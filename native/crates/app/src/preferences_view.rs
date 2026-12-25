@@ -217,6 +217,14 @@ fn noted(from: Option<El>, differs: Option<El>) -> El {
 
 fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
     let varied = main.differs_on(key)?;
+    // Pressed: the line says so until the servers have answered, and the button is not there to
+    // be pressed again.
+    if main.handed_out(key) {
+        let names: Vec<String> = varied.on.iter().map(|one| one.name.clone()).collect();
+        let saving = format!("Saving on {}…", listed(&names));
+        let saving = text(saving).font(TINY).color(look.muted);
+        return Some(row().key("differs").gap(6.0).items_center().child(saving));
+    }
     let there: Vec<String> = { varied.on.iter() }
         .map(|one| format!("{} ({})", one.name, shortened(&one.value)))
         .collect();

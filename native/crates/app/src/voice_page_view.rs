@@ -266,7 +266,7 @@ fn destination(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El 
     .build(&look.kit, layers);
     let key = match way {
         Some(Way::Cloud(provider)) if place.is_some_and(|one| one.here) => {
-            Some(manage_key(look, provider, at))
+            Some(manage_key(look, app, provider, at))
         }
         _ => None,
     };
@@ -275,23 +275,42 @@ fn destination(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El 
     setting(look, "Transcribe with", &about, None, vec![control])
 }
 
-pub(crate) fn key_button(look: &Look, key: &str, press: impl Fn(&mut App) + 'static) -> El {
-    row()
+/// The button of a provider's key. `opening`: it was pressed, and the server has not said yet
+/// whether the key may be changed from here. It says so until then, and is not pressed again.
+pub(crate) fn key_button(
+    look: &Look,
+    key: &str,
+    name: &str,
+    opening: bool,
+    press: impl Fn(&mut App) + 'static,
+) -> El {
+    let button = row()
         .key(key.to_owned())
         .size(28.0, 28.0)
         .radius(8.0)
         .center()
         .role("button")
-        .focusable(true)
-        .label("Manage key")
-        .help("Manage key")
+        .focusable(true);
+    if opening {
+        let name = "Opening the key…";
+        return button
+            .label(name)
+            .help(name)
+            .aria_disabled(true)
+            .child(look.spinner(14.0, look.muted));
+    }
+    button
+        .label(name.to_owned())
+        .help(name.to_owned())
         .hover_fill(look.hover)
         .child(icon(&icons::KEY, 14.0).color(look.muted))
         .on_press(press)
 }
 
-fn manage_key(look: &Look, provider: Provider, at: String) -> El {
-    key_button(look, "voice-manage-key", move |app| {
+fn manage_key(look: &Look, app: &App, provider: Provider, at: String) -> El {
+    let opening = app.opens_voice_key(&at, provider, true);
+    let (key, name) = ("voice-manage-key", "Manage key");
+    key_button(look, key, name, opening, move |app| {
         app.manage_voice_key(&at, provider, true);
     })
 }

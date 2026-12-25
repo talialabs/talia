@@ -5,7 +5,7 @@
 //! the shown one is not, another stands for all (`app/settings_scope.rs`). Which
 //! settings are not the same everywhere stands at their rows, with the button that makes them so.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
@@ -64,6 +64,9 @@ pub struct State {
     /// The project that was compared, none for all. While a change is not answered nothing is
     /// compared, and the page may be about another by then.
     compared: Option<String>,
+    /// The rows whose button was pressed, until the servers have answered and are compared again:
+    /// they say that they are saving, not that they differ.
+    handed: BTreeSet<String>,
 }
 
 impl State {
@@ -226,7 +229,13 @@ impl App {
             return false;
         };
         let state = &mut subject.everywhere;
-        if state.others == others && state.varied == varied && state.compared == compared {
+        // The answers are in: what is still not the same says so again.
+        let was_saving = !std::mem::take(&mut state.handed).is_empty();
+        if !was_saving
+            && state.others == others
+            && state.varied == varied
+            && state.compared == compared
+        {
             return false;
         }
         state.others = others;
@@ -381,11 +390,18 @@ impl Main {
         self.differs_on(key).is_some_and(|one| one.mixed)
     }
 
+    /// Whether the button of a row was pressed and the servers have not answered yet.
+    #[must_use]
+    pub(crate) fn handed_out(&self, key: &str) -> bool {
+        self.everywhere.handed.contains(key)
+    }
+
     /// Gives the other servers what this one has under the key of a row.
     pub(crate) fn use_everywhere(&mut self, key: &str) {
-        if self.differs_on(key).is_none() {
+        if self.differs_on(key).is_none() || self.handed_out(key) {
             return;
         }
+        self.everywhere.handed.insert(key.to_owned());
         // The server prepares the tools with these, so they have a call of their own.
         for tool in [Tool::Hub, Tool::Agent] {
             if self.settings_page() == Some(Page::Devices) && tool.setting() == key {
@@ -395,7 +411,20 @@ impl Main {
         }
         let project = self.shared_project().filter(|_| preferences::scoped(key));
         let project = project.map(str::to_owned);
-        let change = everywhere::align(&self.machine_settings(), project.as_deref(), key);
+        let settings = self.machine_settings();
+        let change = match project.as_deref() {
+            // The rules have no rows while the projects' modes differ, so they are not given along:
+            // each server starts from those that hold there, as when "Custom" is chosen.
+            Some(project)
+                if key == "worktreeCleanup"
+                    && self.is_mixed(key)
+                    && everywhere::has_own_rules(&settings, project) =>
+            {
+                Change::OwnRules
+            }
+            project => everywhere::align(&settings, project, key),
+        };
+        drop(settings);
         match project {
             Some(project) => self.share(change, &project),
             None => self.share_for_all(change),
