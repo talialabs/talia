@@ -324,7 +324,6 @@ impl App {
             }
         }
         self.machines.turn += 1;
-        self.machines.open = false;
         self.seen_as_it_was();
         self.tell_menu_bar();
         self.sync_forwards();
@@ -391,7 +390,6 @@ impl App {
         self.machines.return_to = None;
         self.machines.removing = None;
         self.machines.said = None;
-        self.machines.open = false;
         self.machines.turn += 1;
         let was_there = self.main().is_some() && self.on_window(server);
         // Before the pairing screen, or a scene that is no server's, another one can only be shown.

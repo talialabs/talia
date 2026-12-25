@@ -410,16 +410,14 @@ fn a_capture_ends_in_the_server_that_asked_after_another_was_shown() {
     let main = runtime.state.main_mut().expect("main");
     main.keep_preference(ENABLED, json!(true));
     runtime.update(|app, _| app.take_snapshot());
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     until(&mut runtime, "the second server", |runtime| {
         open(runtime) == Some("two")
     });
     release.send(()).expect("the capture waits");
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
+    crate::machines::switch_to(&mut runtime, &id_a);
     until(&mut runtime, "the picture", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.pictures_for("one").len() == 1)

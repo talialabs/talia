@@ -1072,9 +1072,7 @@ fn pairing_again_keeps_a_definition_being_written() {
     let written = draft(&runtime);
     assert!(written.contains("half written"), "{written}");
 
-    runtime.click("environments");
-    until(&mut runtime, "the menu", shows("add-environment"));
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     until(&mut runtime, "the form", shows("link"));
     runtime.click("link");
     enter(&mut runtime, &second);
@@ -1121,9 +1119,7 @@ fn a_draft_on_a_server_that_is_not_shown_is_asked_about() {
     runtime.click("definition-editor");
     type_in(&mut runtime, "// half written");
 
-    runtime.click("environments");
-    until(&mut runtime, "the menu", shows("add-environment"));
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     until(&mut runtime, "the form", shows("link"));
     runtime.click("link");
     enter(&mut runtime, &second);

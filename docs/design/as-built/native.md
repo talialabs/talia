@@ -29,7 +29,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
+| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
 
@@ -645,8 +645,8 @@ task).
   cannot. A saved address is replaced only on the person's word.
 - The open thread that moved is followed by itself (`follow_moved`): to the
   machine where this app is connected to it, and on a machine it is not paired
-  with into the view above, where the pairing is tried once. Coming back by the
-  list of machines shows the copy that was left, with "Open on …"; choosing the
+  with into the view above, where the pairing is tried once. Switching back
+  to that machine shows the copy that was left, with "Open on …"; choosing the
   thread again follows again. A paired machine that does not answer is not
   followed (the web app shows it over the link).
 - Not built: the web app's full-window form of the linked view (`/linked/…`,
@@ -1849,8 +1849,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   is pinned from its row (kept among this computer's preferences as
   `pinnedEnvironmentIds`; removing the machine drops it). One pin counts in
   every list of machines (`app/pins.rs`, `pin_view.rs`): here, "Run on" of a new
-  thread, the list at the foot of the sidebar (under "Pinned" and "Other
-  environments", as the web's Settings lists saved machines) and load balancing.
+  thread, the settings' saved machines (under "Pinned" and "Other
+  environments") and load balancing.
   An open list keeps its order until it is opened again. The pin shortcut
   (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
   The sidebar's filter by machine lists them first too. The web's settings scope
@@ -5025,7 +5025,7 @@ them back. Where the strip is narrow its buttons take a second line.
 upstream's `resolveEffortGlyph` in `tests/upstream/effort_bars.mjs`). "Shared panel width" keeps one
 width of the right panel for every thread; off, each thread keeps its own (`app/companions.rs`,
 `client/src/tabs/kept.rs`). "Rename environment" sends the server's `environmentName`; it is opened
-from the list of environments and from the heading of the connections page (`app/rename.rs`,
+from the machine's row in Settings, "Environments" (`app/rename.rs`,
 `rename_view.rs`). "Hide window controls when the sidebar is collapsed" is shown on a Mac only, and
 has not been seen on a real Mac window.
 

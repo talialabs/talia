@@ -99,9 +99,7 @@ fn the_app_starts_a_server_and_brings_it_back() {
 
     // The server is removed here: the app offers to sign in to it again, and does not by itself.
     let id = runtime.state.machines.current.clone().expect("a server");
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id}"));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &id);
     until(&mut runtime, "the offer", |runtime| {
         says(runtime, "Connect to this computer")
     });
@@ -260,9 +258,7 @@ fn review_this_computer_does_not_come_back_after_it_was_removed() {
     let mut runtime = start(&home, server_program());
     until(&mut runtime, "the server at the second start", connected);
     let id = runtime.state.machines.current.clone().expect("a server");
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id}"));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &id);
     for _ in 0..1_000 {
         runtime.frame(FRAME);
         std::thread::sleep(Duration::from_millis(5));
