@@ -24,7 +24,8 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     if shown.is_none() && main.voice_way().is_none() && !audio {
         main.thread_id()?;
         if main.voice_needs_model() {
-            return Some(set_up(look));
+            let button = set_up(look, "dictate".to_owned(), 32.0);
+            return Some(row().key("dictation").child(button));
         }
         return main.voice_unavailable().map(|why| unavailable(look, why));
     }
@@ -302,16 +303,15 @@ pub fn comment_preview(look: &Look, main: &Main) -> Option<El> {
     live(look, main.dictating_comment()?)
 }
 
-/// The button while the server has no model: it leads to where one is downloaded.
-fn set_up(look: &Look) -> El {
-    let button = el()
-        .key("dictate")
+/// The microphone's button while the server has no model: it leads to where one is downloaded.
+pub(crate) fn set_up(look: &Look, key: String, side: f32) -> El {
+    el().key(key)
         .role("button")
         .focusable(true)
         .label("Set up voice input")
         .help("Set up voice input")
-        .size(32.0, 32.0)
-        .radius(10.0)
+        .size(side, side)
+        .radius(if side < 32.0 { 8.0 } else { 10.0 })
         .center()
         .hover_fill(look.hover)
         .child(icon(&icons::MIC, 16.0).color(look.muted))
@@ -319,8 +319,7 @@ fn set_up(look: &Look) -> El {
             if let Some(main) = app.main_mut() {
                 main.open_settings(Page::Voice);
             }
-        });
-    row().key("dictation").child(button)
+        })
 }
 
 fn status(said: &str) -> El {

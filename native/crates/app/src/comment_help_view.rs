@@ -18,14 +18,20 @@ use crate::{dictation_view, icons};
 type Send = Rc<dyn Fn(&mut App)>;
 
 /// The microphone of a field, and what is happening beside it; none where this app cannot record
-/// or has nowhere to send the sound, or the field takes no dictation.
+/// or has nowhere to send the sound, or the field takes no dictation. Where only the model is
+/// missing it leads to the voice settings (`TextFieldSpeechControls` opens its dialog there), and
+/// what is written waits in the field.
 pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> Option<El> {
     if !Main::field_takes_speech(field) {
         return None;
     }
     let shown = main.dictating_field(field);
     if shown.is_none() && main.voice_way().is_none() {
-        return None;
+        return main.voice_needs_model().then(|| {
+            row()
+                .key(format!("comment-dictation:{key}"))
+                .child(dictation_view::set_up(look, format!("dictate:{key}"), 28.0))
+        });
     }
     let other = main.field_waits_for_another(field);
     let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);

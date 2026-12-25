@@ -1203,8 +1203,11 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   Escape drops the recording first. Where the box leaves the screen (another tab, a folded file,
   changes read again without its line) the microphone closes and the words go into the comment,
   which waits there; "Done" pressed before that still adds it.
-- Ctrl+C copies marked text before the lines chosen by their numbers, and those with the removed
-  ones among them.
+- Without a speech model on the server the box's microphone is "Set up voice input" and leads to the
+  voice settings; the web app opens a dialog over the box. With voice off, or with nothing chosen and
+  no server on this machine, there is none, as there (`offerSetup: false`).
+- Ctrl+C copies marked text before the lines chosen by their numbers. Both come with the removed
+  lines among them; side by side, marked text keeps to the side it began on.
 - The new-thread screen has no diff, so a comment needs a thread that exists.
 - A sent message's card names the file, the lines and the section and quotes the
   lines (`Record::quoted`); a pull request's summary is its chip alone. A press
@@ -5375,7 +5378,7 @@ As in the web app at `6deba9acf3`: the chord stands inside the button of an issu
 of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
 to send" under a new line comment of a pull request, in the changes and in the guide
 (`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
-comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+comment; a reply to a conversation has no hint in either app.
 
 ## How long a notice stays
 
