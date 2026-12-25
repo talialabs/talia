@@ -324,7 +324,7 @@ impl Main {
 
     /// The window is narrow, and the tab with the keyboard has it whole.
     #[must_use]
-    pub(super) fn is_narrow(&self) -> bool {
+    pub(crate) fn is_narrow(&self) -> bool {
         self.tabs.narrow.get()
     }
 
@@ -1290,6 +1290,21 @@ impl Main {
     /// An empty tab, which offers what can be opened.
     pub fn new_tab(&mut self) {
         self.open_new_tab(Open::InPane);
+    }
+
+    /// "+" of a pane: beside a conversation the tab offers what can stand there.
+    pub fn add_tab(&mut self) {
+        if self.is_side_pane() {
+            self.add_to_panel();
+        } else {
+            self.new_tab();
+        }
+    }
+
+    /// The thread whose empty side pane is the shown tab.
+    #[must_use]
+    pub fn empty_panel_of(&self) -> Option<&ThreadRef> {
+        self.shown_tab()?.content.empty_panel_of()
     }
 
     /// The new tab that is shown.

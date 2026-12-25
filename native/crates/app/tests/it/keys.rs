@@ -165,7 +165,7 @@ fn the_launcher_has_two_columns_and_the_arrows_go_through_them() {
         let row = { runtime.elements().into_iter() }.find(|one| one.path.ends_with(&key));
         row.expect("a row").rect
     };
-    let order: Vec<char> = "btfdplsma"
+    let order: Vec<char> = "btfdplmas"
         .chars()
         .filter(|letter| letters.contains(letter))
         .collect();

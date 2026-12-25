@@ -150,9 +150,9 @@ fn the_side_pane_opens_where_the_page_says() {
     choose(&mut runtime, "layout-side-pane-placement", 1);
     command(&mut runtime, 'b', true);
     assert_eq!(columns(&runtime).len(), 1, "a tab, not a column");
-    assert!(shown(&runtime)[0].is_some(), "it is in front");
+    assert!(runtime.find("open:t").is_some(), "it is in front");
     command(&mut runtime, 'b', true);
-    assert_eq!(shown(&runtime), [None], "and away again");
+    assert!(runtime.find("open:t").is_none(), "and away again");
 
     drop(runtime);
     let mut runtime = kept(&folder);
@@ -160,7 +160,7 @@ fn the_side_pane_opens_where_the_page_says() {
     assert_eq!(prefs.side_pane_placement, SidePanePlacement::NewTab);
     command(&mut runtime, 'b', true);
     assert_eq!(columns(&runtime).len(), 1);
-    assert!(shown(&runtime)[0].is_some());
+    assert!(runtime.find("open:t").is_some());
 }
 
 #[test]
@@ -168,7 +168,6 @@ fn the_side_pane_opens_on_the_chosen_tab() {
     let home = Home::new();
     let folder = home.path().join("home");
     let mut runtime = kept(&folder);
-    // "Files", though the thread has changes, which "Last used" shows first.
     choose(&mut runtime, "layout-side-pane-opens-on", 2);
     command(&mut runtime, 'b', true);
     assert_eq!(shown(&runtime), [None, Some(Surface::Files)]);

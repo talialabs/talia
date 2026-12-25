@@ -42,7 +42,7 @@ pub(crate) fn view(
     let asking = { main.thread_row() }
         .and_then(|row| row.asking.as_ref())
         .filter(|asking| !asking.approval)
-        .map(|asking| subagent::asks(look, asking));
+        .map(|asking| subagent::asks(look, main, asking));
     // The pill stands over the end of the conversation, or over the last of these lines.
     let room = match main.pill_face(app.now) {
         Some(_) => pill_view::ROOM,
@@ -163,8 +163,8 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .role("log")
         .label("Conversation")
         .w_full()
-        .max_w(look.column + 2.0 * COLUMN_PAD)
-        .px(COLUMN_PAD)
+        .max_w(look.column + 2.0 * main.lane_pad())
+        .px(main.lane_pad())
         .pb(16.0)
         // One selection across messages, as on a page.
         .selection_group(true)
@@ -295,8 +295,8 @@ fn delegated(app: &App, main: &Main, dark: bool) -> Option<El> {
     let lane = col()
         .key("delegated")
         .w_full()
-        .max_w(look.column + 2.0 * COLUMN_PAD)
-        .px(COLUMN_PAD)
+        .max_w(look.column + 2.0 * main.lane_pad())
+        .px(main.lane_pad())
         .pt(8.0)
         .pb(8.0);
     Some(lane.child(line))
@@ -372,8 +372,8 @@ fn put_away(app: &App, main: &Main, dark: bool) -> Option<El> {
         .role("status")
         .label(words.clone())
         .w_full()
-        .max_w(look.column + 2.0 * COLUMN_PAD)
-        .px(COLUMN_PAD + 4.0)
+        .max_w(look.column + 2.0 * main.lane_pad())
+        .px(main.lane_pad() + 4.0)
         .pb(8.0)
         .gap(6.0)
         .items_center()

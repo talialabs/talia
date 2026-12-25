@@ -1,7 +1,7 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: the state, and
 //! what changes it.
 
-use crate::browse_view::EXPLORER_OPEN;
+use crate::browse_view::{EXPLORER_OPEN, EXPLORER_WIDTH};
 use crate::diff_tree::TREE_WIDTH;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -541,9 +541,11 @@ impl Main {
         let expanded = !device.on("diffFilesCollapsed");
         self.thread_pulls.sort = Sort::of_id(device.value(Sort::KEPT).as_str());
         self.browse.explorer_hidden = device.value(EXPLORER_OPEN) == Value::Bool(false);
-        if let Some(width) = device.value(TREE_WIDTH).as_f64() {
-            #[expect(clippy::cast_possible_truncation, reason = "a width in pixels")]
-            let width = width as f32;
+        #[expect(clippy::cast_possible_truncation, reason = "a width in pixels")]
+        let width = |key| device.value(key).as_f64().map(|width| width as f32);
+        let (explorer, tree) = (width(EXPLORER_WIDTH), width(TREE_WIDTH));
+        self.browse.explorer_width = explorer;
+        if let Some(width) = tree {
             self.changes.tree_width = Some(width);
             self.pull_code.tree_width = Some(width);
         }

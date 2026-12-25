@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::app::missing_folder::MISSING;
 use crate::app::{App, Main};
-use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM};
+use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{add_project, icons};
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
@@ -104,8 +104,8 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     Some(
         row()
             .w_full()
-            .max_w(look.column + 2.0 * COLUMN_PAD)
-            .px(COLUMN_PAD)
+            .max_w(look.column + 2.0 * main.lane_pad())
+            .px(main.lane_pad())
             .py(12.0)
             .child(card),
     )

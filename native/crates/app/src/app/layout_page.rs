@@ -85,21 +85,20 @@ impl Main {
     }
 
     /// What the side pane shows first where the thread has had nothing there: what
-    /// "Side pane opens on" says, where the thread has it, else a new tab
-    /// (`openSidePaneDefault`).
+    /// "Side pane opens on" says, where the thread has it, else what can be opened
+    /// (`RightPanelEmptyState`). "Last used" is the tabs of the last time, and there were none.
     pub(crate) fn open_side_pane(&mut self) {
         let on = self.layout_prefs().side_pane_opens_on;
-        let last = on == OpensOn::LastUsed;
-        if (last || on == OpensOn::Diff) && self.diff_offered() {
+        if on == OpensOn::Diff && self.diff_offered() {
             self.open_diff();
-        } else if (last || on == OpensOn::Files) && self.project_folder().is_some() {
+        } else if on == OpensOn::Files && self.project_folder().is_some() {
             self.open_surface(Surface::Files);
         } else if on == OpensOn::Browser && self.browser_supported() {
             self.new_browser_tab(None);
         } else if on == OpensOn::PullRequest && self.thread_pull().is_some() {
             self.open_pull();
         } else {
-            self.open_launcher_beside();
+            self.open_empty_panel();
         }
     }
 }

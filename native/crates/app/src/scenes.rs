@@ -2492,7 +2492,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
 }
 
 /// `turns` turns, each a question, some work and one of three answers.
-fn long(app: &mut App, turns: usize) {
+pub(crate) fn long(app: &mut App, turns: usize) {
     let answers = [
         FIXED,
         "Yes. The lamp turns once in ten seconds, and the lens has two panels, so a ship sees a flash every five.",

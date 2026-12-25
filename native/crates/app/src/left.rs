@@ -7,7 +7,7 @@ use rune::{El, ElementInfo, Key, KeyEvent, Tx};
 use crate::app::{App, Main};
 use crate::keys::LAYERS;
 use crate::panel::FLOATING;
-use crate::{composer, pane_view};
+use crate::{composer, corner_view, pane_view};
 
 pub(crate) trait Left {
     /// `close` runs when Tab takes the keyboard from this to the page behind, and not when it goes
@@ -144,7 +144,7 @@ pub(crate) fn into_card(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // Not from a list or a dialog over the card: a floated list has the path of what draws it.
     let under = tx.focused_path().is_none_or(|path| {
         let part = path.split('/').nth(1);
-        matches!(part, Some("main-column" | "sidebar" | "details-toggle"))
+        matches!(part, Some("main-column" | "sidebar" | corner_view::KEY))
             && !path.split('/').any(|part| part == "menu-over")
     });
     if floats && under {

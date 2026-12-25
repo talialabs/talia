@@ -15,7 +15,7 @@ use talia_native_client::work::seen_from;
 use crate::app::pill::{About, Face};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
-use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM, mixed};
+use crate::look::{Look, TINY, TINY_MEDIUM, mixed};
 use crate::{background_view, icons, navigate_view, task_line_view};
 
 /// What draws the window, for the parts of a pane that ask where they lie.
@@ -106,7 +106,7 @@ fn name(about: About) -> &'static str {
 /// How wide the message field is, as far as it has been laid out.
 fn room(look: &Look, main: &Main) -> f32 {
     match main.navigate.size.0 {
-        wide if wide > 0.0 => (wide - 2.0 * COLUMN_PAD - 8.0).clamp(1.0, look.column),
+        wide if wide > 0.0 => (wide - 2.0 * main.lane_pad() - 8.0).clamp(1.0, look.column),
         _ => look.column,
     }
 }

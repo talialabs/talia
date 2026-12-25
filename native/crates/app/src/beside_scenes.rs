@@ -27,6 +27,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("two-servers-linked", |app| {
         beside_of(app, false, None, |app| linked_scenes::running(app, false));
     }),
+    ("two-servers-turns", |app| {
+        both(app, |app| scenes::long(app, 40), |_| ());
+    }),
 ];
 
 pub(crate) fn known(id: &str, label: &str) -> Machine {

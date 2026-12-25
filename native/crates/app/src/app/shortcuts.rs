@@ -473,9 +473,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         split(main, tx, true)
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
-        if main.toggle_terminal() {
-            composer::focus(main, tx);
-        }
+        surfaces::toggle_terminal(main, tx);
         true
     }),
     ("thread.editQueuedMessage", Reach::Thread, |main, _| {
@@ -860,6 +858,8 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
             app.spread_tick(tx);
         }
         app.window_asks(tx);
+        // What the other servers show follows before it is drawn.
+        app.settle_tabs();
         return ran;
     };
     if !main.reaches(name, Reach::List) {

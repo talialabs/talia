@@ -3,6 +3,8 @@
 //!
 //! A pane has one socket, so the player is shown while the panel shows no page of its own.
 
+use std::cell::Cell;
+
 use talia_native_client::browser_float::{Composer, Edge, Frame, Room, SOURCE};
 use talia_native_client::browser_settings;
 use talia_native_client::devices::{Platform, Service};
@@ -11,7 +13,7 @@ use super::Main;
 use super::devices::DeviceTab;
 use super::notices::Notice;
 use super::right::Surface;
-use crate::look::COLUMN_PAD;
+use crate::look::{COLUMN_PAD, lane_pad};
 
 /// A drag shorter than this is no drag yet (`HANDLE_TAP_SLOP_PX`).
 const SLOP: f64 = 6.0;
@@ -59,18 +61,25 @@ pub struct Spot {
     pub column: f32,
     /// What stands at its bottom: the message field.
     pub under: f32,
+    /// The space beside the conversation, set as the pane is drawn.
+    pad: Cell<f32>,
     grab: Option<Grab>,
 }
 
 impl Spot {
+    fn pad(&self) -> f32 {
+        self.pad.get().max(COLUMN_PAD)
+    }
+
     /// The chat as the player keeps off its message field.
     #[must_use]
     pub fn room(&self, source: (f64, f64)) -> Room {
         let (width, height) = self.chat;
         // The field's column, as the composer lays it out.
-        let inside = (width - 2.0 * COLUMN_PAD - 8.0).max(0.0);
+        let pad = self.pad();
+        let inside = (width - 2.0 * pad - 8.0).max(0.0);
         let field = inside.min(self.column);
-        let left = COLUMN_PAD + (inside - field) / 2.0;
+        let left = pad + (inside - field) / 2.0;
         Room {
             source,
             width: width.into(),
@@ -341,6 +350,17 @@ impl Main {
             before.session(thread, &tab.target).is_none()
                 || now.session(thread, &tab.target).is_some()
         });
+    }
+
+    /// The space beside the conversation and its message field.
+    #[must_use]
+    pub fn lane_pad(&self) -> f32 {
+        self.page.float.pad()
+    }
+
+    /// The conversation is drawn this wide now.
+    pub(crate) fn conversation_is(&self, wide: f32) {
+        self.page.float.pad.set(lane_pad(wide));
     }
 
     /// The chat was laid out.

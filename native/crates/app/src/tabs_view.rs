@@ -32,7 +32,7 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
 }
 
 /// [`act`], after which the keyboard goes to the tab that is in front, of whichever server.
-fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
+pub(crate) fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
     let server = app.shown_server().to_owned();
     app.there(&server, |main| {
         change(main);
@@ -59,17 +59,10 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
         .h(pages_view::bar(main))
         .items_end()
-        .pr(if main.under_card_button() {
-            BUTTON
-        } else {
-            0.0
-        })
+        .pr(main.under_corner())
         .window_drag()
         .children(strip(app, main, dark))
 }
-
-/// What the details card's button takes of the window's corner.
-const BUTTON: f32 = 40.0;
 
 /// The tabs over the thread, and "+".
 fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
@@ -98,7 +91,7 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .on_press(|app: &mut App, tx: &mut Tx| {
-            act_there(app, tx, Main::new_tab);
+            act_there(app, tx, Main::add_tab);
         })
         .child(icon(&icons::PLUS, 14.0).color(look.muted));
     let actions = match main.surface() {
@@ -551,22 +544,99 @@ pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
         .children(surfaces::over(app, main, dark, &held.surface))
 }
 
-/// A new tab: the projects a thread can be started in (`NewTabLauncher`).
-/// The widest the rows of a new tab become.
-const ROWS: f32 = 440.0;
+/// The widest the rows of a new tab become, and those of the empty side pane.
+const ROWS: (f32, f32) = (440.0, 320.0);
 
+/// The empty side pane of a thread: only what can be opened there, in the middle.
+fn empty_panel(app: &App, main: &Main, dark: bool) -> Option<El> {
+    main.empty_panel_of()?;
+    let (rows, keys) = surfaces::empty_panel(app.look(dark), main)?;
+    let list = listed(NewTab::Panel, keys)
+        .pt(24.0)
+        .pb(24.0 + 44.0)
+        .children(rows);
+    // What is around the list is as high above it as below, and goes where there is no room.
+    let around = || el().grow(1.0);
+    let body = vec![around(), list, around()];
+    Some(under_tabs(app, main, dark, body))
+}
+
+/// Which of the two lists a new tab has.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NewTab {
+    Whole,
+    Panel,
+}
+
+/// The list of a new tab, which takes the keyboard, so that Escape closes the tab again. `keys`:
+/// its rows as they stand, for the arrow keys.
+fn listed(which: NewTab, keys: Vec<Vec<String>>) -> El {
+    let (label, wide) = match which {
+        NewTab::Whole => ("New tab", ROWS.0),
+        NewTab::Panel => ("Open a surface", ROWS.1),
+    };
+    col()
+        .key(NEW_TAB)
+        .role("group")
+        .label(label)
+        .focusable(true)
+        .w_full()
+        .max_w(wide)
+        .gap(2.0)
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
+            let there = next.is_some();
+            if let (Some(next), Some(main)) = (next, app.main()) {
+                pane_view::focus_now(main, tx, &next, true);
+                tx.scroll_into_view_in(main.pane_key(), next);
+            }
+            there
+        })
+}
+
+/// What a new tab shows, under the pane's tabs.
+fn under_tabs(app: &App, main: &Main, dark: bool, body: Vec<El>) -> El {
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .child(top(app, main, dark))
+        .child(
+            col()
+                .key("panel")
+                .role("main")
+                .grow(1.0)
+                .min_h(0.0)
+                .corners(corners(main))
+                .fill(app.look(dark).panel)
+                .clip_rounded(12.0)
+                .items_center()
+                .px(COLUMN_PAD)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .children(body),
+        )
+}
+
+/// A new tab: the projects a thread can be started in (`NewTabLauncher`).
 pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
+    if let Some(panel) = empty_panel(app, main, dark) {
+        return panel;
+    }
     let look = app.look(dark);
-    let room = (wide - 2.0 * COLUMN_PAD).min(ROWS);
+    let room = (wide - 2.0 * COLUMN_PAD).min(ROWS.0);
     let launcher = surfaces::launcher(look, main, room);
     let (launcher, cells) = launcher.unzip();
     // The folder of the threads without a project is no project of its own: "No project" is.
-    let listed: Vec<_> = (main.pickable_projects().into_iter())
+    let startable: Vec<_> = (main.pickable_projects().into_iter())
         .filter(|project| !main.is_scratch(project))
         .collect();
     let offers_none = main.can_start_without_project();
     // Its rows as they stand, for the arrow keys.
-    let mut keys: Vec<Vec<String>> = (listed.iter())
+    let mut keys: Vec<Vec<String>> = (startable.iter())
         .map(|project| vec![format!("start:{}", project.id)])
         .collect();
     keys.extend(offers_none.then(|| vec!["start-none".to_owned()]));
@@ -577,7 +647,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     keys.extend((pages.clone()).map(|page| vec![format!("start-page:{}", page.title())]));
     keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
-    let projects = listed.into_iter().map(|project| {
+    let projects = startable.into_iter().map(|project| {
         let id = project.id.clone();
         let button = line(look, format!("start:{}", project.id), &project.title);
         let button = if here.as_ref() == Some(&project.id) {
@@ -650,25 +720,8 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 act_there(app, tx, |main| main.open_page_from_launcher(page));
             })
     });
-    // It takes the keyboard, so that Escape closes the tab again.
-    let list = col()
-        .key(NEW_TAB)
-        .role("group")
-        .label("New tab")
-        .focusable(true)
-        .w_full()
-        .max_w(ROWS)
-        .gap(2.0)
+    let list = listed(NewTab::Whole, keys)
         .py(24.0)
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
-            let there = next.is_some();
-            if let (Some(next), Some(main)) = (next, app.main()) {
-                pane_view::focus_now(main, tx, &next, true);
-                tx.scroll_into_view_in(main.pane_key(), next);
-            }
-            there
-        })
         .child(
             row()
                 .px(10.0)
@@ -689,29 +742,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .children(pages)
         .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
         .child(add);
-    col()
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .pr(8.0)
-        .pb(8.0)
-        .child(top(app, main, dark))
-        .child(
-            col()
-                .key("panel")
-                .role("main")
-                .grow(1.0)
-                .min_h(0.0)
-                .corners(corners(main))
-                .fill(look.panel)
-                .clip_rounded(12.0)
-                .items_center()
-                .px(COLUMN_PAD)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(list),
-        )
+    under_tabs(app, main, dark, vec![list])
 }
 
 /// The corners of what the tabs stand on: the shown tab, if it is the first, goes on into it.

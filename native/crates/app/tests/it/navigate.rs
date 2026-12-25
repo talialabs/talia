@@ -538,3 +538,20 @@ fn find_shows_the_whole_script_of_a_workflows_thread_where_its_hit_is() {
     answer(&mut runtime, number, Ok(found(1, 0, &id, &listed)));
     assert!(labelled(&runtime, "Show less"), "the script is whole");
 }
+
+/// The marks of the messages stand in the space beside the conversation, also beside another pane.
+#[test]
+fn the_marks_of_the_messages_are_seen_beside_a_side_pane() {
+    let mut runtime = scene("turns");
+    runtime.click("panel-toggle");
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let rect = |key: &str| {
+        let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let (rail, field) = (rect("overview-rail"), rect("message"));
+    // Wide enough for a mark, where a narrow gutter has a strip of 8 that is not seen.
+    assert!(rail[2] >= 16.0, "{rail:?}");
+    assert!(rail[0] + rail[2] <= field[0], "{rail:?} {field:?}");
+}
