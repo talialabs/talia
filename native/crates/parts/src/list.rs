@@ -22,6 +22,19 @@ pub fn curve() -> Curve {
     out(SHIFT)
 }
 
+/// How a list gets from the rows it had to those it has now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moves {
+    /// It is there at once.
+    Lands,
+    /// What would go far fades out and in, also where it stays between its neighbours: the web app's
+    /// rule since its redesign.
+    Near,
+    /// What stays between its neighbours slides, however far, as in the web app before that. Where a
+    /// group folds, all below it goes far, and would be gone for a moment.
+    Far,
+}
+
 /// A row as its owner lists it.
 pub struct Line<'a> {
     of: Cow<'a, str>,
@@ -175,7 +188,7 @@ impl Order {
     }
 
     /// The rows are these from now on. Whether they move there from the ones before.
-    fn change(&mut self, next: &[Line<'_>], may: bool) -> bool {
+    fn change(&mut self, next: &[Line<'_>], how: Moves) -> bool {
         let mut old = std::mem::take(&mut self.rows);
         if std::mem::take(&mut self.drawn) {
             let [.., room] = self.room.get();
@@ -194,7 +207,10 @@ impl Order {
                 block(&old) == block(&self.rows)
             })
         };
-        let crossing = { self.crossing(&old) }.filter(|crossing| may && !typed(crossing));
+        let crossing = (how != Moves::Lands)
+            .then(|| self.crossing(&old, how))
+            .flatten()
+            .filter(|crossing| !typed(crossing));
         let Some(crossing) = crossing else {
             // Nothing glides on to a place that is no longer its own.
             for glide in self.glides.values() {
@@ -260,7 +276,7 @@ impl Order {
 
     /// The rows that fade out and in. `None` where nothing is to move: a list that fills, one that
     /// stays as it is, or one that changes nearly whole.
-    fn crossing(&self, old: &[Row]) -> Option<Vec<Rc<str>>> {
+    fn crossing(&self, old: &[Row], how: Moves) -> Option<Vec<Rc<str>>> {
         let names =
             |rows: &[Row]| -> Vec<Rc<str>> { rows.iter().map(|row| Rc::clone(&row.of)).collect() };
         let mut change = change(&names(old), &names(&self.rows))?;
@@ -275,7 +291,7 @@ impl Order {
                 continue;
             };
             let by = was.top + self.remaining(&was.name) + held - row.top;
-            let far = by.abs() > row.height * FAR || was.block != row.block;
+            let far = how == Moves::Near && by.abs() > row.height * FAR || was.block != row.block;
             if far && !across.contains(&row.of) {
                 change.crossing.push(Rc::clone(&row.of));
                 change.fading += 2;
@@ -319,9 +335,9 @@ impl Rows {
     /// The list is drawn with these rows from its top. Whether it stands or moves: where not, it
     /// has to land at once ([`El::instant_changes`]).
     ///
-    /// `may`: the change is one to be seen moving.
+    /// `how`: whether the change is one to be seen moving.
     #[must_use]
-    pub fn place<'a>(&self, next: impl IntoIterator<Item = Line<'a>>, may: bool) -> bool {
+    pub fn place<'a>(&self, next: impl IntoIterator<Item = Line<'a>>, how: Moves) -> bool {
         let next: Vec<_> = next.into_iter().collect();
         let mut order = self.order.borrow_mut();
         #[expect(clippy::float_cmp, reason = "the height it was given before")]
@@ -330,7 +346,7 @@ impl Rows {
                 *row.of == *line.of && row.height == line.height && row.block == line.block
             },
         );
-        same || order.change(&next, may)
+        same || order.change(&next, how)
     }
 
     /// The list is not on the window: what it shows next is new.

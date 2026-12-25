@@ -347,6 +347,9 @@ impl App {
 
     /// The dragged folder was let go on another: it goes to its place.
     pub(crate) fn drop_folder(&mut self, dragged: &str, target: &str) {
+        if let Some(main) = self.main() {
+            main.list_lands();
+        }
         self.keep_folders(|kept, groups| {
             kept.reorder(groups, dragged, target);
         });

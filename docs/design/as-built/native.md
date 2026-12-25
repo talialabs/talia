@@ -4641,7 +4641,8 @@ on this device (`sidebarThreadList`) and holds at once.
   too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
   field then shows one letter of what is typed, or none.
 - The results of a search and the project folders are those of the cards.
-- Not there: rows that slide to a new place.
+- Its rows move by the engine of the cards (`parts/src/list.rs`, `app/list_motion.rs`). What moves in
+  the sidebar, and what does not yet as in the web app: [native-sidebar-motion.md](native-sidebar-motion.md).
 - The time is given, and the views have to be of the same time: `ShellFold::observe`, then
   `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
 - `Line` says where the words of the second line come from. `Line::Asks` names the thread whose

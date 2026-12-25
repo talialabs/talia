@@ -401,8 +401,15 @@ fn comes(runtime: &Runtime<App>) -> bool {
 fn settle(runtime: &mut Runtime<App>) {
     // The first frame after a change always draws.
     runtime.update(|_, _| ());
+    let mut rests = 0;
     for _ in 0..600 {
+        // Twice: what a frame sets going while it is laid out, as the rows of a list, wakes the window
+        // for the next one, and this one does not tell. Not in a row: a sign that turns in steps
+        // rests between them.
         if !runtime.frame(FRAME) && !comes(runtime) {
+            rests += 1;
+        }
+        if rests == 2 {
             still::watch(runtime);
             return;
         }
