@@ -1,6 +1,7 @@
 //! Getting around in a long thread: what of it is in sight, the way to its end, from one message
 //! of the user to the next, and find in the thread. One [`State`] is for one view of a thread.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -46,7 +47,14 @@ pub struct State {
     /// Where the reader left this thread, until its rows are there: older pages may have to be
     /// loaded first.
     place: Option<Vec<ScrollAnchor>>,
+    /// How many pages were asked for on the way to it.
+    sought: usize,
+    /// Its pane shows something else, and the conversation will be drawn anew.
+    behind: bool,
 }
+
+/// So many pages are loaded to find where the reader was, and no more: a rewind may have taken it.
+const SOUGHT: usize = 40;
 
 /// This near to the end, the reader is at it (`TIMELINE_FOLLOW_REARM_THRESHOLD_PX`).
 const NEAR_END: f32 = 40.0;
@@ -172,6 +180,7 @@ impl Main {
             self.navigate.hover = None;
             self.navigate.scroll = None;
             self.navigate.place = None;
+            self.navigate.sought = 0;
             self.navigate.opening = true;
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
@@ -291,8 +300,16 @@ impl Main {
     pub(super) fn return_to_place(&mut self) -> bool {
         let left = self.thread_id().and_then(|thread| self.readings.of(thread));
         self.navigate.place = left.map(<[_]>::to_vec);
+        self.navigate.sought = 0;
         self.find_place();
         self.navigate.scroll.is_some() || self.navigate.place.is_some()
+    }
+
+    /// The pane shows its conversation from now on, or something else.
+    pub(super) fn conversation_shows(&mut self, shows: bool) {
+        if std::mem::replace(&mut self.navigate.behind, !shows) && shows {
+            self.return_to_place();
+        }
     }
 
     /// All that this server shows is drawn anew: each conversation is where the reader left it, or at
@@ -307,8 +324,8 @@ impl Main {
         });
     }
 
-    /// Goes to the row the reader left the thread at, once it is there. Pages that were loaded
-    /// then are asked for again.
+    /// Goes to the row the reader left the thread at, once it is there, or to the line that holds
+    /// it now. Pages that were loaded then are asked for again.
     fn find_place(&mut self) {
         let Some((place, thread)) = self.navigate.place.as_ref().zip(self.thread()) else {
             return;
@@ -317,13 +334,33 @@ impl Main {
             { self.rows.iter() }.position(|entry| entry.row.key() == left.key)
         };
         let found = { place.iter().enumerate() }.find_map(|(nth, left)| Some((nth, row(left)?)));
-        // While nothing stands above the first row that is there, those before it may still come.
-        let is_there = found.is_some_and(|(nth, at)| {
-            nth == 0 || { self.rows[..at].iter() }.any(|entry| !matches!(entry.row, Row::Older(_)))
+        // A row is named by its item, by the first of its items, or by its turn.
+        let mut named = HashMap::new();
+        for (at, item) in thread.items.iter().enumerate() {
+            named.entry(&*item.id).or_insert(at);
+            if let Some(run) = &item.run {
+                named.entry(run).or_insert(at);
+            }
+        }
+        let item = |key: &str| {
+            let named = |name: &str| named.get(name).copied();
+            named(key).or_else(|| named(key.split_once(':')?.1))
+        };
+        let loaded =
+            { place.iter().enumerate() }.find_map(|(nth, left)| Some((nth, item(&left.key)?)));
+        // While nothing is loaded before the first of them that is, the ones above it may still come.
+        let is_there = found.is_some_and(|(nth, _)| nth == 0)
+            || loaded.is_some_and(|(nth, at)| nth == 0 || at > 0);
+        let found = found.map(|(nth, _)| place[nth].clone()).or_else(|| {
+            let (_, left) = loaded?;
+            let holds = |key: &str| item(key).is_some_and(|at| at <= left);
+            let line = { self.rows.iter() }.rfind(|entry| holds(entry.row.key()))?;
+            Some(ScrollAnchor::new(line.row.key(), 0.0))
         });
-        let found = found.map(|(nth, _)| Scroll::Place(place[nth].clone()));
+        let found = found.map(Scroll::Place);
         match thread.older {
-            Older::More if !is_there => {
+            Older::More if !is_there && self.navigate.sought < SOUGHT => {
+                self.navigate.sought += 1;
                 self.load_older();
             }
             Older::Loading if !is_there => {}
@@ -633,6 +670,7 @@ impl Main {
         let Some(entry) = find.hit.as_ref().map(|hit| hit.entry.clone()) else {
             return;
         };
+        self.stay();
         let Some(thread) = self.thread() else {
             return;
         };
@@ -660,6 +698,7 @@ impl Main {
 
     /// Goes to a row of the conversation.
     pub(crate) fn go_to_row(&mut self, key: &str) {
+        self.stay();
         self.navigate.scroll = Some(Scroll::Hit(key.to_owned()));
     }
 

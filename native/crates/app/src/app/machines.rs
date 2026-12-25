@@ -1115,6 +1115,7 @@ impl Main {
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);
         self.drafts = old.drafts;
+        self.readings = old.readings;
         self.take_over_keys(std::mem::take(&mut old.pasted));
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;

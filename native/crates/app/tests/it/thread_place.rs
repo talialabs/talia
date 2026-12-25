@@ -329,6 +329,27 @@ fn a_thread_opens_again_where_it_was_left() {
 }
 
 #[test]
+fn a_new_tab_over_a_thread_leaves_its_place() {
+    let mut runtime = scene("turns-older");
+    drawn(&mut runtime);
+    runtime.wheel(OVER.0, OVER.1, 1_500.0);
+    drawn(&mut runtime);
+    let (row, before) = reads(&runtime);
+    let id = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").new_tab());
+    drawn(&mut runtime);
+    assert!(runtime.find(&row).is_none(), "the new tab is in its place");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread(&id));
+    let view = main_of(&runtime).view.clone();
+    sent(&mut runtime, view);
+    let after = top(&runtime, &row);
+    assert!(
+        (after - before).abs() < 1.0,
+        "{row}: {before} became {after}"
+    );
+}
+
+#[test]
 fn a_thread_loads_the_pages_again_that_it_was_left_in() {
     let mut runtime = scene("turns-older");
     drawn(&mut runtime);
