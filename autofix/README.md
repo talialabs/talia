@@ -22,11 +22,11 @@ The complete run of `main` (`clock.yml`, every four hours) ended red. Then `issu
 2. puts what is still red together, by module or by job (`broken.py`), and leaves out what an open issue of its own or a pull request with a title
    that begins with `fix` is about: open and touched within a day, or merged since that run began;
 3. makes an issue `main is red: …` for each other one, with names and messages of the tests, under the name of the account it runs with. More than
-   five modules are one issue. The issue is public, so it is held against the list of private words;
+   five modules are one issue. What came back twice within a week is opened again for a person, and what a person closed as not planned stays so for a week. The issue is public, so it is held against the list of private words;
 4. repairs it as any other. The agent and the reader also get `main.md`, the log and the names of the newest commits. Before the merge, all tests run
-   on the branch, as a pull request leaves out the slow ones, and what the issue names has to be green although it is red on `main`.
+   on the branch, as a pull request leaves out the slow ones, and each test that the issue names has to have passed there. When a job that names no tests is red both there and on `main`, a person decides.
 
-An issue that no agent could repair stays open with its label. It is closed when a complete run is green.
+An issue that no agent could repair stays open with its label. It is closed when a complete run has passed what it names.
 
 ## What holds for all
 
@@ -39,7 +39,7 @@ by its hash: a `.git` made there would otherwise name a program for our git to s
 link either (tried with 2.1.353 on Dec 25, 2026). Its process gets five variables of the environment. Nothing of a repair is compiled or run
 here, only at GitHub. What a run of an `agent/` branch leaves there is used by no other run (`scripts/ci-kept`).
 
-**Limits:** 20 issues a day, 3 of one person (those for `main` do not count here), 3 open at a time. An issue that has an assignee is left alone. What breaks on the way is tried again, at last
+**Limits:** 20 issues a day, 3 of one person 3 open at a time. For `main` 6 a day of their own, at most 2 of the 3. An issue that has an assignee is left alone. What breaks on the way is tried again, at last
 once an hour, 30 times in all; a question that Claude does not answer although it has room, twice; for one issue it is asked 15 times at most. GitHub's checks have six hours. Then a person has it.
 
 ## Running it

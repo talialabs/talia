@@ -9,4 +9,5 @@ together, or a slow test was not run for a change that breaks it.
 - The red test is the test of this repair. Another one is needed only when it would not say what was broken.
 - When it can only be the machine or the network, or it is red now and then because the test itself depends on time, say so and repair that
   cause if it is in the files. Else change nothing.
+- The tests named here keep their names: the merge waits for each of them to pass.
 - After you, all tests run on the repair, and it is merged only when what is named here is green.
