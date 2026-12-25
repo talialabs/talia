@@ -424,7 +424,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     };
     let tight = chat.rows.get(index + 1).is_some_and(|next| match next {
         Row::Item(item) => rows::is_step(item),
-        Row::Group { .. } | Row::Live { .. } => true,
+        Row::Group { .. } | Row::Live { .. } | Row::Thinking { .. } => true,
         _ => false,
     });
     let mut aside = main.side_aside(of_row, line);

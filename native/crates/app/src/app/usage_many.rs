@@ -200,6 +200,7 @@ impl App {
     /// Asks the machines that are not shown for what the page shows. True when something was asked.
     pub(crate) fn usage_tick(&mut self, now: Millis) -> bool {
         self.credit_tick();
+        self.segment_settles();
         let priced = self.prices_tick(now);
         self.follow_tick(now) || priced
     }

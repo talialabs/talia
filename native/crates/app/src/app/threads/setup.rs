@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::Kind;
-use talia_native_client::threads::setup::{Phase, Setup};
+use talia_native_client::threads::setup::{Phase, Setup, Status};
 use talia_native_client::threads::{self as start};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News};
@@ -62,7 +62,7 @@ impl Main {
         if watch.thread != thread {
             return;
         }
-        let failed = self.setup_failed();
+        let before = (self.setup_failed(), self.setup_goes_first());
         let Some(watch) = &mut self.setup else {
             return;
         };
@@ -82,8 +82,8 @@ impl Main {
         }
         watch.revision += 1;
         self.revision += 1;
-        // The "Working" line says it too.
-        if failed != self.setup_failed() {
+        // The "Working" line says it too, and "Thinking" waits for it.
+        if before != (self.setup_failed(), self.setup_goes_first()) {
             self.refold();
         }
     }
@@ -124,6 +124,16 @@ impl Main {
     pub(in crate::app) fn setup_failed(&self) -> bool {
         self.setup_card()
             .is_some_and(|(setup, _)| setup.failed_stage())
+    }
+
+    /// The worktree is still being made for the agent, which has not started: its card tells what
+    /// goes on (`setupOwnsWorkingSlot`).
+    pub(in crate::app) fn setup_goes_first(&self) -> bool {
+        self.setup_card().is_some_and(|(setup, _)| {
+            let started = { setup.stages.iter() }
+                .any(|stage| stage.id == "agent" && stage.status == Status::Done);
+            matches!(setup.phase, Phase::Running | Phase::Done) && !started
+        })
     }
 
     /// Since when a stage is counting seconds.

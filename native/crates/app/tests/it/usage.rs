@@ -791,3 +791,74 @@ fn a_refresh_the_session_may_not_ask_for_says_why() {
     // A price list that cannot be read for another reason says nothing, as the web app.
     assert_eq!(said("NotReached"), []);
 }
+
+fn part(runtime: &rune::Runtime<talia_native::app::App>, start: &str) -> String {
+    let mut elements = runtime.elements().into_iter();
+    let found = elements.find(|one| {
+        let name = one.accessible_name.as_deref();
+        one.key.is_some() && name.is_some_and(|name| name.starts_with(start))
+    });
+    found.and_then(|one| one.key).expect("a part of a bar")
+}
+
+fn reads(runtime: &rune::Runtime<talia_native::app::App>, words: &str) -> bool {
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| one.text.as_deref() == Some(words))
+}
+
+#[test]
+fn an_accounts_part_of_a_bar_opens_what_is_known_of_it() {
+    let mut runtime = scene("usage-limits");
+    let work = part(&runtime, "Work: 38% left");
+    runtime.click(&work);
+    settle(&mut runtime);
+    let shown = |runtime: &rune::Runtime<talia_native::app::App>| {
+        main_of(runtime).usage_segment().map(|(_, pressed)| pressed)
+    };
+    assert_eq!(shown(&runtime), Some(true));
+    assert!(reads(&runtime, "44% left by now"));
+    assert!(!runtime.elements().iter().any(|one| {
+        let words = [one.text.as_deref(), one.accessible_name.as_deref()];
+        words
+            .into_iter()
+            .flatten()
+            .any(|words| words.contains("@example.com"))
+    }));
+    runtime.click("usage-segment-email");
+    settle(&mut runtime);
+    assert!((runtime.elements().iter()).any(|one| {
+        one.text
+            .as_deref()
+            .is_some_and(|words| words.contains("@example.com"))
+    }));
+    // Escape closes the pop-up alone, and Return on the bar opens it again, without the address.
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), None);
+    assert!(runtime.find("usage").is_some());
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), Some(true));
+    assert!(
+        !main_of(&runtime).segment_address_shown(
+            main_of(&runtime)
+                .usage_segment()
+                .map_or("", |(part, _)| part)
+        )
+    );
+}
+
+#[test]
+fn a_credit_is_asked_about_from_the_pop_up() {
+    let mut runtime = scene("usage-limits");
+    let codex = part(&runtime, "Codex: 77% left");
+    runtime.click(&codex);
+    settle(&mut runtime);
+    runtime.click("usage-segment-credit:0");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).usage_segment().is_none());
+    assert!(main_of(&runtime).credit_asked().is_some());
+    let mut within = false;
+    runtime.update(|_, tx| within = tx.focus_within("keep-credit"));
+    assert!(within, "the question has the keyboard");
+}

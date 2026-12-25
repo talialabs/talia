@@ -157,6 +157,7 @@ mod layout_editor_view;
 mod layout_page_view;
 mod left;
 pub mod limits;
+mod limits_panel_view;
 mod link_card;
 mod link_menu_view;
 mod link_scenes;
@@ -381,6 +382,7 @@ mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
 pub mod usage_scenes;
+mod usage_segment_view;
 mod usage_sources_view;
 pub mod usage_view;
 pub mod viewer_scenes;
@@ -1006,6 +1008,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
+            limits_panel_view::pop_up(app, main, dark, cx.window_size().0, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }
@@ -1013,13 +1016,14 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     details_card_view::menu(app, main, dark, cx.window_size(), &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
-    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    code_blocks_view::layers(app, main, dark, &mut menus);
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
     short_list::top::menu(app, main, dark, &mut menus);
     small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
+    browse_view::head_menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
     // The card's own menu, whose press is of the pane the card is of.
@@ -1107,7 +1111,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
-        .children(viewer_view::view(look, main))
+        .children(viewer_view::view(look, main, cx.window_size()))
         .children(diff_comments::peek(look, main))
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))

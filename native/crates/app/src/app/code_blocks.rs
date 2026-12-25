@@ -18,8 +18,6 @@ pub struct State {
     run_on: bool,
     /// The diagrams that show their source instead, by the same.
     sources: HashSet<(String, usize)>,
-    /// The diagram that is shown large: its source.
-    large: Option<String>,
     /// The table whose copy menu is open: the key of its button, and its source.
     menu: Option<(String, String)>,
     /// The table being drawn to be copied as a picture: its source.
@@ -46,11 +44,6 @@ impl State {
             .collect();
         blocks.sort_unstable();
         blocks
-    }
-
-    #[must_use]
-    pub fn large(&self) -> Option<&str> {
-        self.large.as_deref()
     }
 
     #[must_use]
@@ -122,11 +115,6 @@ impl Main {
             self.toggle_wrap();
             self.every_pane(Self::follow_pull_settings);
         }
-    }
-
-    /// Shows a diagram large, or closes it.
-    pub fn set_large_diagram(&mut self, source: Option<String>) {
-        self.code_blocks.large = source;
     }
 
     /// Draws a table aside, to take a picture of it; none when that is done.

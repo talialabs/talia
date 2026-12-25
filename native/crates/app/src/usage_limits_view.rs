@@ -6,24 +6,24 @@ use rune::tok::TextStyle;
 use rune::{Color, El, Icon, Tx, col, el, hex, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::{self, Pace};
-use talia_native_client::time::Millis;
-use talia_native_client::usage::{self, Provider, pools};
+use talia_native_client::usage::{Provider, pools};
 
+use crate::app::usage_segment::part_of;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::color;
-use crate::{agent_sign, icons};
+use crate::{agent_sign, icons, usage_segment_view};
 
 const PERCENT: TextStyle = TextStyle::new(28.0, 600.0);
 /// The column beside the bars.
 const SIDE: f32 = 176.0;
 const BAR: f32 = 32.0;
 
-fn provider(driver: &str) -> Option<Provider> {
+pub(crate) fn provider(driver: &str) -> Option<Provider> {
     Provider::ALL.into_iter().find(|one| one.driver() == driver)
 }
 
-fn mark(look: &Look, driver: &str) -> El {
+pub(crate) fn mark(look: &Look, driver: &str) -> El {
     let sign = agent_sign::logo(look, driver, 16.0);
     if driver == "claudeAgent" {
         sign.color(hex("#d97757").unwrap_or(look.claude))
@@ -70,68 +70,46 @@ fn notices(look: &Look, notices: &[String]) -> Option<El> {
     )
 }
 
+pub(crate) fn pace_words(pace: Pace) -> &'static str {
+    match pace {
+        Pace::Ahead => "Ahead of pace: spending faster than the window elapses",
+        Pace::On => "On pace with the window",
+        Pace::Under => "Under pace: headroom left for the rest of the window",
+    }
+}
+
 fn pace_icon(look: &Look, pace: Pace) -> El {
-    let (sign, words): (&'static Icon, &str) = match pace {
-        Pace::Ahead => (
-            &icons::TRENDING_UP,
-            "Ahead of pace: spending faster than the window elapses",
-        ),
-        Pace::On => (&icons::GAUGE, "On pace with the window"),
-        Pace::Under => (
-            &icons::TRENDING_DOWN,
-            "Under pace: headroom left for the rest of the window",
-        ),
+    let sign: &'static Icon = match pace {
+        Pace::Ahead => &icons::TRENDING_UP,
+        Pace::On => &icons::GAUGE,
+        Pace::Under => &icons::TRENDING_DOWN,
     };
+    let words = pace_words(pace);
     el().role("img")
         .label(words)
         .help(words)
         .child(icon(sign, 14.0).color(look.muted))
 }
 
-/// What the pointer over a login's bar says (`SegmentPopover`).
-fn detail(one: &pools::Segment, now: Millis) -> String {
-    let mut lines =
-        vec![{ one.name.clone() }.unwrap_or_else(|| limits::driver_name(&one.driver).to_owned())];
-    if let Some(plan) = &one.plan {
-        lines.push(format!("Plan: {plan}"));
-    }
-    if !one.place.is_empty() {
-        let how = if one.signed_in { "Signed in" } else { "Via" };
-        lines.push(format!("{how}: {}", one.place));
-    }
-    let word = if limits::shows_used() { "Used" } else { "Left" };
-    lines.push(format!("{word}: {}%", limits::share_shown(one.remaining)));
-    if let Some(at) = one.resets_at {
-        let when = usage::date_time_local(at);
-        let in_time = (at > now).then(|| format!("in {}, ", limits::duration(at - now)));
-        lines.push(format!("Resets: {}{when}", in_time.unwrap_or_default()));
-    }
-    if let Some(left) = one.time_left {
-        lines.push(format!("Even pace: {} by now", limits::share_words(left)));
-    }
-    if one.restores > 0 {
-        lines.push(format!("Restores: +{}% of pool", one.restores));
-    }
-    lines.join("\n")
-}
-
 /// A layer over the whole of a bar.
-fn layer() -> El {
+pub(crate) fn layer() -> El {
     row().absolute(0.0, 0.0).w_full().h_full()
 }
 
 /// A share of a layer's width.
 #[expect(clippy::cast_possible_truncation, reason = "a share of a width")]
-fn share(of_hundred: f64) -> El {
+pub(crate) fn share(of_hundred: f64) -> El {
     el().w(0.0).grow(of_hundred.max(0.0) as f32).h_full()
 }
 
 struct Bar {
     key: String,
+    /// What its pop-up is known by.
+    part: String,
+    open: bool,
     ink: Color,
     /// More than one login stands side by side: each says which it is and what it has.
     named: bool,
-    now: Millis,
 }
 
 fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
@@ -204,38 +182,51 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
         }))
         .child(el().grow(1.0))
         .children(chip);
-    el().key(bar.key.as_str())
-        .w(0.0)
+    let bar = usage_segment_view::trigger(el().key(bar.key.as_str()), &bar.part, bar.open);
+    bar.w(0.0)
         .grow(1.0)
         .min_w(0.0)
         .h(BAR)
         .clip_rounded(6.0)
         .fill(look.hover)
-        .role("img")
         .label(one.spoken())
-        .help(detail(one, bar.now))
         .child(layer().child(fill).children(tick))
         .child(layer().child(words))
 }
 
 fn window_card(
+    app: &App,
     look: &Look,
+    main: &Main,
     pool: &pools::Pool,
     window: &pools::PoolWindow,
-    now: Millis,
     wide: bool,
+    over: &mut Vec<El>,
 ) -> El {
     let ink = provider(&pool.driver).map_or(look.title, |one| color(look, one));
     let named = window.columns.len() > 1;
     let bars = window.columns.iter().enumerate().map(|(at, column)| {
-        let bar = Bar {
-            key: format!("usage-limit-{}-{}-{at}", pool.driver, window.key),
-            ink,
-            named,
-            now,
-        };
+        let key = format!("usage-limit-{}-{}-{at}", pool.driver, window.key);
         match column {
-            pools::Column::Segment(one) => segment(look, &bar, one),
+            pools::Column::Segment(one) => {
+                let part = part_of(&pool.driver, &window.key, &one.login);
+                let shown = main.usage_segment().filter(|(open, _)| *open == part);
+                if let Some((_, pressed)) = shown {
+                    usage_segment_view::pop_up(app, look, main, one, &part, &key, pressed, over);
+                }
+                let open = shown.is_some();
+                segment(
+                    look,
+                    &Bar {
+                        key,
+                        part,
+                        open,
+                        ink,
+                        named,
+                    },
+                    one,
+                )
+            }
             pools::Column::Cap(name) => row()
                 .w(0.0)
                 .grow(1.0)
@@ -313,7 +304,7 @@ fn window_card(
 }
 
 /// Opens a provider's own page about its usage.
-fn manage(look: &Look, key: String, url: &str) -> El {
+pub(crate) fn manage(look: &Look, key: String, url: &str) -> El {
     let url = url.to_owned();
     row()
         .key(key)
@@ -339,11 +330,13 @@ fn manage(look: &Look, key: String, url: &str) -> El {
 }
 
 fn pool_section(
+    app: &App,
     look: &Look,
+    main: &Main,
     view: &pools::View,
     pool: &pools::Pool,
-    now: Millis,
     wide: bool,
+    over: &mut Vec<El>,
 ) -> El {
     let links = { view.links.iter() }.filter(|link| link.driver == pool.driver);
     let heading = row()
@@ -370,7 +363,7 @@ fn pool_section(
     col().key(named).gap(10.0).child(heading).children(
         pool.windows
             .iter()
-            .map(|window| window_card(look, pool, window, now, wide)),
+            .map(|window| window_card(app, look, main, pool, window, wide, over)),
     )
 }
 
@@ -471,8 +464,15 @@ fn empty(look: &Look, noticed: bool) -> El {
         )
 }
 
-/// The tab's parts, from the top, over the chosen machines. None while none has said anything.
-pub fn body(app: &App, look: &Look, main: &Main, wide: bool) -> Option<Vec<El>> {
+/// The tab's parts, from the top, over the chosen machines. None while none has said anything. The
+/// open pop-up of a bar goes into `over`.
+pub fn body(
+    app: &App,
+    look: &Look,
+    main: &Main,
+    wide: bool,
+    over: &mut Vec<El>,
+) -> Option<Vec<El>> {
     let now = main.usage.limits_now();
     let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
     let machines = app.usage_machines();
@@ -528,7 +528,7 @@ pub fn body(app: &App, look: &Look, main: &Main, wide: bool) -> Option<Vec<El>> 
     parts.extend(
         view.pools
             .iter()
-            .map(|pool| pool_section(look, &view, pool, now, wide)),
+            .map(|pool| pool_section(app, look, main, &view, pool, wide, over)),
     );
     // Over the bars: it is what there is to do here.
     if let Some(card) = crate::usage_credit_view::card(app, look, main) {

@@ -125,6 +125,8 @@ pub struct RunTimes {
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
+    /// The provider's turn is over while the run still settles (`turnEnded`).
+    pub ended: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1782,6 +1784,7 @@ impl ThreadFold {
                     stop_asked: stops.contains(run.id.as_str()),
                     limited: limited.as_deref() == Some(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
+                    ended: run_status(run) == RunStatus::Running && self.turn_ended(run),
                     ..run_times(run)
                 })
                 .collect(),
@@ -1888,6 +1891,15 @@ impl ThreadFold {
                     .and_then(|entry| entry.list.as_deref())
             },
         )
+    }
+
+    /// Whether the provider has ended the newest turn of a run (`latestProviderTurnForAttempt`).
+    fn turn_ended(&self, run: &Run) -> bool {
+        let attempt = run.active_attempt_id.as_ref();
+        let turns = { self.turns.iter() }
+            .filter(|turn| attempt.is_some() && turn.run_attempt_id.as_ref() == attempt);
+        let newest = turns.max_by_key(|turn| turn.ordinal);
+        newest.is_some_and(|turn| !matches!(&*turn.status, "" | "pending" | "running"))
     }
 
     /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent
@@ -2207,6 +2219,7 @@ fn run_times(run: &Run) -> RunTimes {
         stop_asked: false,
         limited: false,
         retry_preparation: false,
+        ended: false,
     }
 }
 
