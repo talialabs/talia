@@ -19,7 +19,7 @@ use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::rc::Rc;
 use std::time::Duration;
 
-use rune::{Cx, El, Spring, Transition, Tween, TxHandler, Vec2, col, el, row};
+use rune::{Cx, El, Live, Spring, Transition, Tween, TxHandler, Vec2, col, el, row};
 
 use crate::values::{
     GROW_CORNER, GROW_HIGH, GROW_WIDE, NEW, NEW_LOWER, SURFACE_GONE, SURFACE_LOWER, SURFACE_SEEN,

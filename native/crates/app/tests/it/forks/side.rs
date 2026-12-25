@@ -117,7 +117,8 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     until(&mut runtime, "the card to approve", |runtime| {
         runtime.find("approve").is_some()
     });
-    // The one in the pill, which has to have stood.
+    // The one in the pill, which has to have come and stood.
+    settle(&mut runtime);
     crate::stands(&mut runtime);
     runtime.click("approve");
     until(&mut runtime, "the turn to go on", |runtime| {
