@@ -13,7 +13,8 @@ use crate::settings;
 
 /// The setting with the hosts that are reached over SSH.
 pub const HOSTS: &str = "deviceHosts";
-const GONE: &str = "This device host no longer exists.";
+/// Said of a host that was to be changed and is in no list.
+pub const GONE: &str = "This device host no longer exists.";
 const AMBIGUOUS: &str =
     "Multiple hosts match this SSH destination. Select the environment to edit its hosts.";
 
@@ -62,6 +63,13 @@ impl SshHost {
         self.target == other.target
             && self.port == other.port
             && self.identity_file == other.identity_file
+    }
+
+    /// Whether another server's host is this one: by its id, or by its name and destination
+    /// (`deviceHostRemoved`).
+    #[must_use]
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.id == other.id || (self.label == other.label && self.same_destination(other))
     }
 }
 

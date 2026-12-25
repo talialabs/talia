@@ -46,6 +46,7 @@ pub mod details_card;
 mod device;
 pub mod device_settings;
 pub mod device_settings_clouds;
+pub mod device_settings_machines;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_rename;

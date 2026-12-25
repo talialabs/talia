@@ -63,7 +63,7 @@ impl Main {
 
     pub(super) fn has_typed_browser(&self) -> bool {
         let state = &self.browser_settings;
-        { [&state.url, &state.width, &state.height].iter() }.any(|draft| draft.dirty)
+        { [&state.url, &state.width, &state.height].into_iter() }.any(|draft| draft.dirty)
             || state.profiles.typed()
     }
 

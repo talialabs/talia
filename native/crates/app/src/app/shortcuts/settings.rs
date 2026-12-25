@@ -6,9 +6,9 @@ use std::rc::Rc;
 
 use rune::TextEdit;
 use serde_json::Value;
-use talia_native_client::{Call, Refusal};
 use talia_native_client::shortcuts::page::{self, Row};
 use talia_native_client::shortcuts::{self, Stroke, When};
+use talia_native_client::{Call, Refusal};
 
 use crate::app::Main;
 use crate::app::notices::Notice;

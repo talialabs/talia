@@ -11,13 +11,13 @@ use rune::{TextEdit, WakeKey};
 use serde_json::Value;
 use talia_native_client::client::NOT_REACHED;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::device_settings::{self as hosts, SshHost, Tested};
+use talia_native_client::device_settings::{self as hosts, SshHost};
 use talia_native_client::device_settings_clouds::Kind;
-use talia_native_client::devices::{self, Configure};
 use talia_native_client::time::Millis;
 use talia_native_client::{Refusal, usage};
 
 use super::Main;
+use super::device_settings_machines::switch_of;
 use super::notices::Notice;
 use super::settings::Page;
 
@@ -44,6 +44,15 @@ impl Tool {
         }
     }
 
+    /// The setting that its switch is.
+    #[must_use]
+    pub fn setting(self) -> &'static str {
+        match self {
+            Self::Hub => "enableDeviceSupport",
+            Self::Agent => "enableAgentDeviceAccess",
+        }
+    }
+
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -60,21 +69,13 @@ pub enum Working {
     Check,
 }
 
-/// How the check of what the form says went.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Check {
-    Pending,
-    Done(Tested),
-    Failed(String),
-}
-
 /// What a connection goes to: a check holds only while this is what was checked.
 pub type Destination = (String, String, String);
 
 /// The dialog that adds or edits a host.
 pub struct Editor {
     /// Of this opening, so that a late answer is not taken for another's.
-    number: u64,
+    pub(super) number: u64,
     /// The host as it was when the dialog opened; none for a new one.
     pub edited: Option<SshHost>,
     id: String,
@@ -84,7 +85,8 @@ pub struct Editor {
     pub port: TextEdit,
     /// Identity file and port are shown.
     pub options: bool,
-    check: Option<(Destination, Check)>,
+    /// The last check that was asked for.
+    pub(super) test: Option<u64>,
     pub saving: bool,
 }
 
@@ -109,13 +111,6 @@ impl Editor {
             &self.port.text,
         )
     }
-
-    /// The check of what the form says now.
-    #[must_use]
-    pub fn check(&self) -> Option<&Check> {
-        let (of, check) = self.check.as_ref()?;
-        (*of == self.destination()).then_some(check)
-    }
 }
 
 /// The page as it stands.
@@ -131,11 +126,12 @@ pub struct State {
     pub working: Option<Working>,
     /// Why the last update of a tool did not go through.
     pub failed_update: Option<(Tool, String)>,
-    /// Hosts that are being tried again, and hosts whose connection is being checked.
+    /// Hosts that are being tried again.
     pub retrying: HashSet<String>,
-    pub testing: HashSet<String>,
-    /// A change of the list of hosts waits for its answer.
+    /// A change of a list of hosts waits for its answer.
     pub writing: bool,
+    /// The other servers the page is about, and what they are asked.
+    pub(super) machines: super::device_settings_machines::State,
     /// Devices are being looked for.
     pub looking: bool,
     /// The host whose removal is asked about.
@@ -164,7 +160,7 @@ pub(super) fn title_of(refusal: &Refusal, failed: String, subject: &str) -> Stri
 }
 
 /// What was refused, or that nobody knows.
-fn why(refusal: &Refusal) -> String {
+pub(super) fn why(refusal: &Refusal) -> String {
     if unknown(refusal) {
         MAYBE_DONE.to_owned()
     } else {
@@ -179,12 +175,12 @@ impl Main {
 
     #[must_use]
     pub fn device_hub_on(&self) -> bool {
-        *self.device_setting("enableDeviceSupport") == true
+        *self.device_setting(Tool::Hub.setting()) == true
     }
 
     #[must_use]
     pub fn agent_device_access(&self) -> bool {
-        *self.device_setting("enableAgentDeviceAccess") == true
+        *self.device_setting(Tool::Agent.setting()) == true
     }
 
     #[must_use]
@@ -233,6 +229,7 @@ impl Main {
             self.device_settings.removing_cloud = None;
             self.device_settings.may_change = None;
             self.device_settings.in_vain = None;
+            self.leave_device_machines();
             return;
         }
         let state = &self.device_settings;
@@ -268,26 +265,22 @@ impl Main {
     /// Turns the device hub or the agents' access to it on or off, as the switch that was pressed
     /// showed it.
     pub fn switch_devices(&mut self, tool: Tool, on: bool) {
-        let (key, call, subject) = match tool {
-            Tool::Hub => ("enableDeviceSupport", hosts::use_devices(on), "Device hub"),
-            Tool::Agent => (
-                "enableAgentDeviceAccess",
-                devices::configure(Configure::AgentAccess(on)),
-                "Agent device access",
-            ),
-        };
+        let (call, subject) = switch_of(tool, on);
         if !self.changes_devices()
             || self.device_settings.switching.is_some()
-            || self.device_lock(key).is_some()
+            || self.device_lock(tool.setting()).is_some()
         {
             return;
         }
         self.device_settings.switching = Some(tool);
+        self.share_device_switch(tool, on);
+        self.everywhere.saving += 1;
         self.call(call, move |main, answer| {
+            main.everywhere.saving -= 1;
             main.device_settings.switching = None;
             if let Err(refusal) = answer {
                 // The server saves the switch before it prepares the tools.
-                let held = *main.device_setting(key) == true;
+                let held = main.device_switch(tool);
                 let word = if on { "on" } else { "off" };
                 let failed = if held == on {
                     format!("{subject} is {word}, but an error followed")
@@ -297,6 +290,14 @@ impl Main {
                 main.say_refused(title_of(&refusal, failed, subject), why(&refusal));
             }
         });
+    }
+
+    /// Whether the switch is on here.
+    pub(super) fn device_switch(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Hub => self.device_hub_on(),
+            Tool::Agent => self.agent_device_access(),
+        }
     }
 
     pub fn show_tool_versions(&mut self, tool: Tool) {
@@ -377,7 +378,7 @@ impl Main {
         if !self.may_edit_hosts() || self.cloud_editor().is_some() {
             return;
         }
-        let edited = id.and_then(|id| self.device_hosts().into_iter().find(|one| one.id == id));
+        let edited = id.and_then(|id| self.listed_device_host(id));
         if id.is_some() && edited.is_none() {
             return;
         }
@@ -403,7 +404,7 @@ impl Main {
             options: port.is_some() || identity.is_some(),
             edited,
             id,
-            check: None,
+            test: None,
             saving: false,
         });
     }
@@ -435,10 +436,7 @@ impl Main {
         let edited = self
             .device_editor()
             .and_then(|editor| editor.edited.as_ref());
-        edited.is_some_and(|host| {
-            let listed = hosts::listed(self.server_config().settings());
-            hosts::removed(&listed, host)
-        })
+        edited.is_some_and(|host| self.device_host_gone(host))
     }
 
     /// Whether what the form says can be saved now.
@@ -448,74 +446,34 @@ impl Main {
             && !self.device_settings.writing
             && !self.device_editor_gone()
             && self.device_editor().is_some_and(|editor| {
-                !editor.name.text.trim().is_empty()
-                    && editor.host().is_some()
-                    && editor.check() != Some(&Check::Pending)
+                !editor.name.text.trim().is_empty() && editor.host().is_some()
             })
+            && !self.device_form_pending()
     }
 
-    /// Has the server try the connection that the form says.
+    /// Has every server the page is about try the connection that the form says.
     pub fn check_device_form(&mut self) {
-        if !self.changes_devices() {
+        if !self.changes_devices() || self.device_form_pending() {
             return;
         }
-        let Some(editor) = self.device_editor_mut() else {
+        let Some(editor) = self.device_editor() else {
             return;
         };
         let Some(host) = editor.host() else { return };
-        if editor.check() == Some(&Check::Pending) {
-            return;
+        let asked = (editor.number, editor.destination());
+        let test = self.test_device_host(host, Some(asked));
+        if let Some(editor) = self.device_editor_mut() {
+            editor.test = Some(test);
         }
-        let (number, of) = (editor.number, editor.destination());
-        editor.check = Some((of.clone(), Check::Pending));
-        self.call(hosts::test(&host), move |main, answer| {
-            let editor = main.device_editor_mut();
-            let Some(editor) = editor.filter(|editor| editor.number == number) else {
-                // The dialog that asked is gone: say how it went.
-                return main.say_tested(&host.label, answer);
-            };
-            let check = match answer {
-                Ok(summary) => Check::Done(hosts::tested(&summary)),
-                Err(refusal) => Check::Failed(why_checked(&refusal)),
-            };
-            // A later check, of what was typed since, is not overwritten.
-            if editor.check.as_ref().is_some_and(|(asked, _)| *asked == of) {
-                editor.check = Some((of, check));
-            }
-        });
     }
 
-    /// Checks the connection of a host that is saved.
+    /// Checks the connection of a host that is saved, from every server the page is about.
     pub fn check_device_host(&mut self, id: &str) {
-        if !self.changes_devices() {
+        if !self.changes_devices() || self.testing_device_host(id) {
             return;
         }
-        let Some(host) = self.device_hosts().into_iter().find(|one| one.id == id) else {
-            return;
-        };
-        if !self.device_settings.testing.insert(host.id.clone()) {
-            return;
-        }
-        self.call(hosts::test(&host), move |main, answer| {
-            main.device_settings.testing.remove(&host.id);
-            main.say_tested(&host.label, answer);
-        });
-    }
-
-    fn say_tested(&mut self, label: &str, answer: Result<Value, Refusal>) {
-        match answer {
-            Ok(summary) => {
-                let words = match hosts::tested(&summary) {
-                    Tested::Local => "Already available locally.",
-                    Tested::Connected(_) => "Connected.",
-                };
-                let title = format!("{label}: connection checks passed");
-                self.notify(Notice::success(title).text(words));
-            }
-            Err(refusal) => {
-                let title = format!("{label}: connection check failed");
-                self.say_refused(title, why_checked(&refusal));
-            }
+        if let Some(host) = self.listed_device_host(id) {
+            self.test_device_host(host, None);
         }
     }
 
@@ -529,11 +487,7 @@ impl Main {
         };
         let Some(host) = editor.host() else { return };
         let (number, edited) = (editor.number, editor.edited.clone());
-        if self.write_device_host(&host, false, edited.as_ref(), Some(number))
-            && let Some(editor) = self.device_editor_mut()
-        {
-            editor.saving = true;
-        }
+        self.write_device_host(&host, false, edited.as_ref(), Some(number));
     }
 
     /// Asks whether this host is to be removed.
@@ -547,7 +501,7 @@ impl Main {
     #[must_use]
     pub fn removing_device_host(&self) -> Option<SshHost> {
         let id = self.device_settings.removing.as_deref()?;
-        self.device_hosts().into_iter().find(|one| one.id == id)
+        self.listed_device_host(id)
     }
 
     pub fn keep_device_host(&mut self) {
@@ -564,58 +518,5 @@ impl Main {
         if let Some(host) = found {
             self.write_device_host(&host, true, None, None);
         }
-    }
-
-    /// Sends the list with this change. False when nothing was sent, which was said.
-    fn write_device_host(
-        &mut self,
-        host: &SshHost,
-        remove: bool,
-        edited: Option<&SshHost>,
-        editor: Option<u64>,
-    ) -> bool {
-        let label = host.label.clone();
-        let title = format!(
-            "{label} was not {}",
-            if remove { "removed" } else { "saved" }
-        );
-        let listed = hosts::listed(self.server_config().settings());
-        let next = match hosts::changed(&listed, host, remove, edited) {
-            Ok(next) => next,
-            Err(words) => {
-                self.say_refused(title, words);
-                return false;
-            }
-        };
-        self.device_settings.writing = true;
-        self.call(hosts::save(next), move |main, answer| {
-            main.device_settings.writing = false;
-            let open = main.device_editor_mut();
-            let open = open.filter(|open| Some(open.number) == editor);
-            match answer {
-                Ok(settings) => {
-                    if open.is_some() {
-                        main.device_settings.editor = None;
-                    }
-                    main.settings_saved(settings);
-                }
-                Err(refusal) => {
-                    if let Some(open) = open {
-                        open.saving = false;
-                    }
-                    main.say_refused(title_of(&refusal, title, &label), why(&refusal));
-                }
-            }
-        });
-        true
-    }
-}
-
-/// A check changes nothing, so a lost answer is only that.
-fn why_checked(refusal: &Refusal) -> String {
-    if refusal.tag == NOT_REACHED && !refusal.never_sent() {
-        "No answer came.".to_owned()
-    } else {
-        talia_native_client::commits::refusal_words(refusal)
     }
 }

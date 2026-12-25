@@ -184,8 +184,7 @@ fn updates(look: &Look, main: &Main) -> El {
         (!goes_on, why.is_some()),
         |main| main.set_continues_threads(true),
     );
-    let (control, goes_on) =
-        switch_of(look, main, "continueThreadsAfterServerUpdate", goes_on);
+    let (control, goes_on) = switch_of(look, main, "continueThreadsAfterServerUpdate", goes_on);
     let control = control
         .key("continue-threads")
         .label("Continue threads after restarts")

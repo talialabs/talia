@@ -209,9 +209,7 @@ pub(crate) fn model_row(
         );
     }
     let (toggle, on) = switch_of(look, main, key, on);
-    let toggle = toggle
-        .key(format!("own-{}", own.id))
-        .label(own.label);
+    let toggle = toggle.key(format!("own-{}", own.id)).label(own.label);
     controls.push(match (on, start) {
         (false, None) => toggle.aria_disabled(true).opacity(0.5),
         (_, start) => toggle.on_press(move |app: &mut App| {

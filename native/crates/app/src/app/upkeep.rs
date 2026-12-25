@@ -214,10 +214,7 @@ impl Main {
 
     pub fn set_cleanup_mode(&mut self, mode: Mode) {
         let same = self.differs_on("worktreeCleanup").is_none();
-        if self
-            .cleanup_mode()
-            .is_none_or(|now| now == mode && same)
-        {
+        if self.cleanup_mode().is_none_or(|now| now == mode && same) {
             return;
         }
         match mode {

@@ -151,13 +151,23 @@ impl App {
         }
     }
 
-    /// The page Voice about a server that is not on the window goes on as that of one that is: its
+    /// The page Devices asks again what it may do there. The page Voice about a server that is not
+    /// on the window goes on as that of one that is: its
     /// tests of a microphone and of a model are heard, and a key that was saved to be used is. When
     /// it is to be looked at again.
     pub(super) fn tick_page_machine(&mut self, now: Millis, tx: &mut Tx) -> bool {
-        let Some((machine, Page::Voice)) = self.page_machine.clone() else {
+        let Some((machine, page)) = self.page_machine.clone() else {
             return false;
         };
+        if page == Page::Devices
+            && let Some(due) =
+                { self.machines.parked_main(&machine) }.and_then(|main| main.ask_rights_again(now))
+        {
+            tx.wake_at_unix_key(super::device_settings::WAKE, due);
+        }
+        if page != Page::Voice {
+            return false;
+        }
         if self.on_window(&machine) {
             return false;
         }

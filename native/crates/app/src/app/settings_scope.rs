@@ -71,10 +71,8 @@ impl App {
             return false;
         }
         // What is written there now would go with the page.
-        let busy = main.settings_touched()
-            || self
-                .server_screen(now)
-                .is_some_and(Main::settings_touched);
+        let busy =
+            main.settings_touched() || self.server_screen(now).is_some_and(Main::settings_touched);
         if busy && !chosen {
             return false;
         }
@@ -95,10 +93,12 @@ impl App {
             project.filter(|_| SCOPED_PAGES.contains(&page))
         });
         let having: Vec<String> = match project {
-            Some(of) => (self.machines_with_that_of(&of.server, &of.project).into_iter())
-                .map(|one| one.environment)
-                .filter(|id| there(id))
-                .collect(),
+            Some(of) => (self
+                .machines_with_that_of(&of.server, &of.project)
+                .into_iter())
+            .map(|one| one.environment)
+            .filter(|id| there(id))
+            .collect(),
             None => (self.all_servers().into_iter())
                 .filter(|id| there(id))
                 .collect(),
@@ -132,9 +132,11 @@ impl App {
                 if of.server == subject {
                     Some(of.project.clone())
                 } else {
-                    (self.machines_with_that_of(&of.server, &of.project).into_iter())
-                        .find(|one| one.environment == subject)
-                        .map(|one| one.project)
+                    (self
+                        .machines_with_that_of(&of.server, &of.project)
+                        .into_iter())
+                    .find(|one| one.environment == subject)
+                    .map(|one| one.project)
                 }
             }
             _ => says.clone(),

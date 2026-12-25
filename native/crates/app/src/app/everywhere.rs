@@ -14,6 +14,7 @@ use talia_native_client::preferences;
 use talia_native_client::settings::UPDATE;
 use talia_native_client::wire::ModelSelection;
 
+use super::device_settings::Tool;
 use super::notices::Notice;
 use super::settings::Page;
 use super::settings_scope::Remembered;
@@ -50,6 +51,8 @@ pub struct State {
     outbox: Vec<(Change, Option<String>)>,
     /// The same for the keyboard's bindings.
     bindings: Vec<SharedBinding>,
+    /// The same for the switches of the devices, whose tools the server prepares.
+    switches: Vec<(Tool, bool)>,
     /// What was not done here of what came from another server's page, and why.
     refused: Vec<(String, String)>,
     /// Changes of the settings that are not answered.
@@ -87,6 +90,7 @@ impl App {
     /// what is not the same on all. For every `poll`.
     pub(super) fn tend_everywhere(&mut self) -> bool {
         let mut changed = self.hand_out_settings();
+        changed |= self.tend_device_hosts();
         changed |= self.say_refused_settings();
         changed | self.compare_settings()
     }
@@ -100,6 +104,7 @@ impl App {
                 continue;
             };
             let bindings = std::mem::take(&mut main.everywhere.bindings);
+            let switches = std::mem::take(&mut main.everywhere.switches);
             for (change, project) in std::mem::take(&mut main.everywhere.outbox) {
                 for (to, project) in self.others_with(from, project.as_deref()) {
                     if let Some(main) = self.server_mut(&to) {
@@ -112,6 +117,14 @@ impl App {
                 for (to, _) in self.others_with(from, None) {
                     if let Some(main) = self.server_mut(&to) {
                         main.take_shared_binding(binding.clone());
+                        changed = true;
+                    }
+                }
+            }
+            for (tool, on) in switches {
+                for (to, _) in self.others_with(from, None) {
+                    if let Some(main) = self.server_mut(&to) {
+                        main.take_device_switch(tool, on);
                         changed = true;
                     }
                 }
@@ -213,7 +226,7 @@ impl App {
 impl Main {
     /// Whether what is changed on the open page is for every server. Of the page of providers
     /// these are the settings under "Advanced", which are of no account.
-    fn shares_settings(&self) -> bool {
+    pub(super) fn shares_settings(&self) -> bool {
         match self.settings_page() {
             Some(Page::Providers) => true,
             // What a project has instead of the settings; the rest of its page is its checkout's.
@@ -253,6 +266,13 @@ impl Main {
         }
     }
 
+    /// Has the other servers told of a switch of the devices.
+    pub(super) fn share_device_switch(&mut self, tool: Tool, on: bool) {
+        if self.shares_settings() {
+            self.everywhere.switches.push((tool, on));
+        }
+    }
+
     /// Something that came from another server's page was not done here: it is said where that
     /// page is, with this server's name after `what`.
     pub(super) fn refuse_shared(&mut self, what: impl Into<String>, why: impl Into<String>) {
@@ -266,7 +286,7 @@ impl Main {
     }
 
     /// Makes a change here that was made on the page of another server.
-    fn take_shared(&mut self, change: &Change, project: Option<&str>) {
+    pub(super) fn take_shared(&mut self, change: &Change, project: Option<&str>) {
         if change.model().is_some_and(|model| !self.has_model(&model)) {
             self.refuse_shared(NOT_SAVED, NO_MODEL);
             return;
@@ -341,6 +361,13 @@ impl Main {
     pub(crate) fn use_everywhere(&mut self, key: &str) {
         if self.differs_on(key).is_none() {
             return;
+        }
+        // The server prepares the tools with these, so they have a call of their own.
+        for tool in [Tool::Hub, Tool::Agent] {
+            if self.settings_page() == Some(Page::Devices) && tool.setting() == key {
+                self.switch_devices(tool, self.device_switch(tool));
+                return;
+            }
         }
         let project = self.shared_project().filter(|_| preferences::scoped(key));
         let project = project.map(str::to_owned);

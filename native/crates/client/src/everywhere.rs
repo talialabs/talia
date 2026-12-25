@@ -46,6 +46,8 @@ const ROWS: &[&str] = &[
     "continueThreadsAfterServerUpdate",
     "autoUpdateProviders",
     "keepAwakeWhileAgentsWork",
+    "enableDeviceSupport",
+    "enableAgentDeviceAccess",
     "storageCleanup.browserArtifactsAfterDays",
     "storageCleanup.logsAfterDays",
     BACKGROUND,
@@ -432,7 +434,7 @@ fn usual(key: &str) -> Value {
         | "continueThreadsAfterServerUpdate"
         | "newWorktreesStartFromOrigin"
         | "keepAwakeWhileAgentsWork" => true.into(),
-        "autoUpdateProviders" => false.into(),
+        "autoUpdateProviders" | "enableDeviceSupport" | "enableAgentDeviceAccess" => false.into(),
         "branchNamingMode" => Naming::default().word().into(),
         "branchNamePrefix" => upkeep::PREFIX.into(),
         "branchNameInstructions" | "worktreesDirectory" => "".into(),

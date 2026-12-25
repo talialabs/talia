@@ -459,9 +459,7 @@ impl Main {
             _ => Some(typed.into()),
         };
         match value {
-            Some(value)
-                if value != self.setting_value(setting) || self.is_mixed(setting.key) =>
-            {
+            Some(value) if value != self.setting_value(setting) || self.is_mixed(setting.key) => {
                 self.change_setting(setting, value);
             }
             _ => self.sync_fields(),
