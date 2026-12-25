@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  TALIA_AGENT_SCOPES: ""
+
 jobs:
   policy:
     name: Agent policy
@@ -28,7 +31,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          STRICT: ${{ contains(github.event.pull_request.labels.*.name, 'autofix: read strictly') }}
+          STRICT: "${{ contains(github.event.pull_request.labels.*.name, 'autofix: read strictly') }}"
         run: |
           git fetch -q origin "$HEAD"
           code=0; python3 autofix/gate.py "$(git merge-base "$BASE" "$HEAD")" "$HEAD" || code=$?
