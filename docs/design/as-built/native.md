@@ -1182,7 +1182,9 @@ answers from `tests/upstream/diff-repositories.mjs`) and `app/src/app/changes/re
   app runs.
 - A turn that changed repositories shows all their patches, each file named from
   the thread's folder, or one repository's.
-- "Hide test files (N)" is in the panel's menu and is the pull requests' setting.
+- What can be done with the diff is in buttons at the right of its bar, as in refurnish
+  (`diff_panel::tools`); "Hide test files" is there only where there are some, and is the pull
+  requests' setting.
 - Not built: the web's lines and totals of a turn in the conversation and a file
   link's "Open diff" still count the thread's folder only.
 
@@ -1581,16 +1583,19 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 - Selected terminal output ("Add to chat", with the terminal), comments on lines
   of a file (with Shift and a line number the comment being written reaches to
   that line), a file or folder from the tree.
-- Another thread: offered by `@` and `#`, "Add to message" on its row, or
+- Another thread: offered by `@`, "Add to message" on its row, or
   dragged from the list into the message (also a settled one). Where the server
-  links other machines, `@` and `#` also offer the threads of those this app is
+  links other machines, `@` also offers the threads of those this app is
   connected to.
 - A thread of another server dragged into the message goes as a chip where this
   server links that one, else as a file with its transcript (`thread_drop.rs`,
   `thread_file.rs`; `thread_file.mjs`). The message waits for the file.
-- `@` offers the provider's models first (`model_mentions.mjs`), then threads,
-  machines (paired ones and those this server links), files and projects.
-- `#` offers the project's pull requests (`places/pulls.rs`), then threads.
+- `@` offers threads first, then machines (paired ones and those this server links), the
+  provider's models (`model_mentions.mjs`), projects and files; `#` offers the project's pull
+  requests alone (`places/pulls.rs`).
+- The list is the upper part of the field's card (`mentions.rs`): as wide, on its edge, whose
+  corners are square meanwhile. One line a row, no headings and no line of keys, as in refurnish;
+  the chosen row shows words that do not fit under its label.
 - A thread in these lists says "Thread", "Thread on <machine>" or "Side chat" and no age, and
   commands and skills have no sign, as in refurnish. The chosen row is brought into sight
   whenever it or the rows change (`mentions.rs`), so an answer that comes late hides nothing.
@@ -3061,16 +3066,27 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   keyboard whenever it gets it (`surfaces::field`).
 - "Default diff file state" also acts on the diffs that are open (`Open::fold_all`), but not on one in which a person
   opened or closed a file, nor on a tool call's, whose files are always open.
+- `native/vendor/rune-kit-core` is Rune's kit with repairs its README lists: long words wrap in a
+  diff, the stacked diff has one column of numbers, "More unchanged context may be available",
+  and what the editor needs for comments between its lines.
+- Lines around the changes of the checkout open in the Diff tab too
+  (`Main::read_diff_context`, `review.getDiffFileContents`); of a turn and of a tool call they do
+  not, as in the web app. The kit forgets `set_unknown_rest` with each `set_files`, and what
+  was opened too: `draw_diff` opens it again where the patch is the same (`gap_folds`). A line
+  that was opened takes no comment, unlike in the web app: a comment quotes the patch.
 - "Files" is a tab of the panel and the tree beside an open file: filter, git's marks, ignored
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
-- Comments on lines: a press or a drag over the editor's line numbers. The record is the diff
+- Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
+  editor's line numbers. The record is the diff
   comment's (`client/src/review.rs`), under `file:<path>`, and it moves with its lines as the
-  file is typed in (`tests/upstream/review.mjs`).
-- Different from the web app: comments stand beneath the file, not under their lines (Rune's
-  `CodeEditor` has no room between lines). A regex with lookaround finds nothing (`regex`).
+  file is typed in (`tests/upstream/review.mjs`). Each stands under its last line
+  (`Main::comment_rooms`, the kit's `line_room`), as a tinted strip whose bin shows under the
+  pointer. The kit wants a room's height as a number, so
+  a card is drawn at a guess first, says its own height and is drawn again.
+- Different from the web app: a regex with lookaround finds nothing (`regex`).
   There is no "go to line" field, as the web app has none: links and search results do it.
 - Not built: "Quote" and "Comment" over a text selection (only the line numbers start one),
   comments on a file that is only shown (cut off, outside the project). A file starts as the
@@ -3346,6 +3362,14 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   else asks a foreign server.
 - A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
   is copied as the picture that is on the screen and saved as its SVG.
+- "Open in …" over an open file follows the thread's folder (`app/open_in.rs`): a file of another
+  computer opens in an editor of this one over SSH, and where there is no way there the button is
+  dim and its list says "No SSH route to …". The menu of a link still opens it on the host, as the
+  web app does.
+- The viewer looks as refurnish's: the name with "(1/3)", "Add to chat" or "Draw on image" and
+  "Close" over the picture, a round arrow at each side. Copying, saving, the path and the file
+  viewer are in the menu of a right press (`MediaActions`). Its pictures are the whole thread's;
+  refurnish has only those of one message.
 - Rune draws only block pictures of Markdown: a picture inside a link stays its alt text.
 - Decided, not missing: video and audio stay with the system's player (Rune's media crates are off).
 - The marks are painted into the picture through an SVG of them (`svg-text`, `jpeg-encode`), words in Rune's Inter.
@@ -4722,6 +4746,7 @@ of a thread's pull requests and the card over the one in the details.
 
 - One small menu (`app/small_menu.rs`, `small_menu_view.rs`): a list of words and acts at the pointer, one of which may have a list beside it. The web app's words and order.
 - A picture or video of a message: its full and relative path or address, "Open in file viewer", "Save image" or "Save video", "Copy image". A sent video is only saved.
+- The picture in the viewer: the same, "Open original" for an address, and "Save image" asks where. Selected lines of a diff: "Copy". Both are this menu and not Rune's `popup_menu`, which shows nothing on Linux (native menus are there on a Mac and on Windows only); a headless test does not notice that.
 - A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
 - A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
 - A row that opens a subagent or side chat: "Open in side panel", "Open in main view".

@@ -453,6 +453,7 @@ impl Main {
             | self.disarm_merge()
             | self.close_pull_methods()
             | self.drop_stack_question()
+            | self.disarm_row_merge()
     }
 
     /// The same for one page's merge button alone: a press anywhere but on it.

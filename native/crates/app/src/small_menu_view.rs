@@ -5,6 +5,7 @@ use rune_kit::{Menu, MenuEntry, MenuItem};
 
 use crate::app::small_menu::Act;
 use crate::app::{App, Main};
+use crate::pane_view;
 
 /// A pull request's number, which a right press copies or opens.
 pub(crate) fn pull_number(words: El, number: u64, url: &str, provider: &str) -> El {
@@ -54,11 +55,13 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let item = |words: &str, index: usize, beside: Option<usize>| {
         MenuItem::new(words.to_owned()).on_select_tx(move |app: &mut App, tx: &mut Tx| {
             let downloads = app.downloads.clone();
-            if let Some(main) = app.main_mut() {
-                main.in_pane(pane, |main| {
-                    main.take_small_entry(index, beside, downloads, tx);
-                });
-            }
+            pane_view::act_in(app, pane, |app| {
+                let run = { app.main_mut() }
+                    .and_then(|main| main.take_small_entry(index, beside, downloads, tx));
+                if let Some(run) = run {
+                    run(app, tx);
+                }
+            });
         })
     };
     for (index, (words, act)) in open.entries.iter().enumerate() {

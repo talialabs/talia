@@ -75,6 +75,46 @@ fn a_picture_of_an_answer_has_its_paths_and_is_saved() {
     )));
 }
 
+/// Drawn by the app, over the viewer: a native one is there on a Mac and on Windows only.
+#[test]
+fn the_picture_in_the_viewer_has_its_menu_there() {
+    let mut runtime = scene("viewer");
+    // The same picture is in the answer under it.
+    crate::viewer::opened(&mut runtime, (640, 360));
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    right(&mut runtime, "viewer-area");
+    assert_eq!(
+        entries(&runtime),
+        [
+            "Copy full path",
+            "Copy relative path",
+            "Open in file viewer",
+            "Save image",
+            "Copy image"
+        ]
+    );
+    take(&mut runtime, "Copy relative path");
+    assert_eq!(
+        board.text().as_deref().map(String::as_str),
+        Some("charts/curves.png")
+    );
+    assert!(main_of(&runtime).viewer().is_some());
+    // Escape closes the menu first.
+    right(&mut runtime, "viewer-area");
+    runtime.key(rune::Key::Escape.into());
+    settle(&mut runtime);
+    assert!(main_of(&runtime).small_menu().is_none());
+    assert!(main_of(&runtime).viewer().is_some());
+    right(&mut runtime, "viewer-area");
+    take(&mut runtime, "Open in file viewer");
+    assert!(main_of(&runtime).viewer().is_none());
+    assert!(matches!(
+        main_of(&runtime).surface(),
+        Some(Surface::File(path)) if path == "charts/curves.png"
+    ));
+}
+
 #[test]
 fn a_video_of_an_answer_is_saved_or_opened_as_a_file() {
     let mut runtime = scene("answer-pictures");

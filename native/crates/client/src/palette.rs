@@ -509,8 +509,7 @@ pub fn machines_named<'a>(
 
 /// The threads that a mention in the message of `open` offers for `typed`, the best first
 /// (`matchComposerThreadItems`): this server's, and those of the linked machines, each with its
-/// environment. Picks do not count here. `recent` lists the newest without words, as `#` does;
-/// `@` alone is for files.
+/// environment. Picks do not count here. `@` alone is for files.
 #[must_use]
 pub fn mentioned<'a>(
     typed: &str,
@@ -518,10 +517,9 @@ pub fn mentioned<'a>(
     threads: &'a [Arc<ThreadRow>],
     linked: &[(&'a str, &'a [Arc<ThreadRow>])],
     open: &str,
-    recent: bool,
 ) -> Vec<(Option<&'a str>, &'a ThreadRow)> {
     let query = fold::fold_search_query(typed);
-    if query.is_empty() && !recent {
+    if query.is_empty() {
         return Vec::new();
     }
     let there = linked.iter().flat_map(|(environment, threads)| {
@@ -543,20 +541,15 @@ pub fn mentioned<'a>(
         // A moved thread has the same id on the machine it is on now.
         !(here && row.id == open) && !departed && !row.delegated && (row.listed || own_side_chat)
     });
-    let mut offered: Vec<(Option<&str>, &ThreadRow)> = offered.collect();
-    if query.is_empty() {
-        offered.sort_by(|(_, a), (_, b)| b.marks.updated.cmp(&a.marks.updated));
-    } else {
-        let query = thread::ThreadQuery::new(&query);
-        let ranked = thread::rank(&offered, |(_, row), typos| {
-            let subject = subject(row);
-            let fields = thread::thread_fields(&subject);
-            thread::score(&query, &subject, &fields, millis(now), typos, false)
-        });
-        offered = ranked.into_iter().map(|(at, _)| offered[at]).collect();
-    }
-    offered.truncate(MENTIONED);
-    offered
+    let offered: Vec<(Option<&str>, &ThreadRow)> = offered.collect();
+    let query = thread::ThreadQuery::new(&query);
+    let ranked = thread::rank(&offered, |(_, row), typos| {
+        let subject = subject(row);
+        let fields = thread::thread_fields(&subject);
+        thread::score(&query, &subject, &fields, millis(now), typos, false)
+    });
+    let best = ranked.into_iter().take(MENTIONED);
+    best.map(|(at, _)| offered[at]).collect()
 }
 
 /// The places in `rows` of the threads that the words find, the best first, as the thread list's
@@ -921,18 +914,11 @@ mod tests {
             })
             .collect();
         for case in list(&expected["cases"]) {
-            let found = mentioned(
-                text(&case["query"]),
-                now,
-                &threads,
-                &[],
-                "open",
-                case["recent"] == true,
-            );
+            let found = mentioned(text(&case["query"]), now, &threads, &[], "open");
             let ids: Vec<&str> = found.iter().map(|(_, row)| row.id.as_str()).collect();
             assert_eq!(ids, texts(&case["ids"]), "{case}");
         }
-        assert!(list(&expected["cases"]).len() > 20);
+        assert!(list(&expected["cases"]).len() > 10);
     }
 
     fn row(thread: &Value) -> ThreadRow {

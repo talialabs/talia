@@ -252,6 +252,7 @@ pub mod pull_list_rest_scenes;
 mod pull_list_rest_view;
 pub mod pull_media_scenes;
 mod pull_media_view;
+mod pull_need_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
