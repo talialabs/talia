@@ -552,7 +552,9 @@ fn turns<'a>(
             }
             if let Some(next) = next {
                 match (turn, &mut pending) {
-                    (Some(&turn), _) => turns[turn].anchor = next,
+                    // With one line for each finished turn it stands where the turn began.
+                    (Some(&turn), _) if separate.is_some() => turns[turn].anchor = next,
+                    (Some(_), _) => {}
                     (None, Some(pending)) => pending.1 = next,
                     (None, None) => {}
                 }
@@ -1337,6 +1339,34 @@ pub(super) fn rows(
             rows.push(Row::Item(Arc::clone(&shown[at])));
         }
         rows.extend(cards.remove(&at).into_iter().flatten());
+    }
+    if !all {
+        words_before_lines(rows, &thread.stamps);
+    }
+}
+
+/// What was sent into a turn right after its closed line goes above it, with what began the turn.
+/// Opened, every word stands where it was sent.
+fn words_before_lines(rows: &mut [Row], stamps: &Stamps) {
+    for at in 1..rows.len() {
+        let above = match (&rows[at - 1], &rows[at]) {
+            (
+                Row::Fold {
+                    key,
+                    open: false,
+                    turn: Some(_),
+                    ..
+                },
+                Row::Item(item),
+            ) if matches!(item.kind, Kind::User { .. }) => match &item.run {
+                Some(run) => *key == key_of(run),
+                None => steers(stamps, item, false),
+            },
+            _ => false,
+        };
+        if above {
+            rows.swap(at - 1, at);
+        }
     }
 }
 

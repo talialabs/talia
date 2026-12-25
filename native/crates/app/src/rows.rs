@@ -455,7 +455,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(why) => {
             let (title, words) = match by_user(why) {
-                true => (&**why, ""),
+                true => ("Stopped by you", ""),
                 false => ("Run interrupted", &**why),
             };
             let row = notice(look, &icons::STOPPED, title, words, look.muted, None);
@@ -1096,9 +1096,10 @@ fn todo(item: &Item, shown: &Shown, steps: &[(String, Status)]) -> El {
     let at = at
         .map(|(words, _)| words.trim())
         .filter(|words| !words.is_empty());
+    let count = format!("Tasks {}/{}", done.count(), steps.len());
     let words = match at {
-        Some(at) => at.to_owned(),
-        None => format!("Tasks {}/{}", done.count(), steps.len()),
+        Some(at) => format!("{count} \u{b7} {at}"),
+        None => count,
     };
     let line = Line {
         icon: &icons::TODO,
@@ -1182,9 +1183,7 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         )
         .children(time);
     let detail = (!failed.limit).then(|| {
-        let ink = look.text.alpha(0.8);
-        let (state, pane) = (shown.code, shown.pane);
-        let words = readable_error_view::view(look, &item.id, &failed.detail, ink, state, pane);
+        let words = readable_error_view::plain(look, &failed.detail);
         col().pl(30.0).py(4.0).child(words)
     });
     let verify = failed.verify.clone().map(|url| {

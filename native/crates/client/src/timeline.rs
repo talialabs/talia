@@ -1558,25 +1558,27 @@ mod tests {
             by_turn(&thread, &[]),
             [
                 "ask",
+                "Worked for 1.6s",
                 "so far",
                 "also",
                 "better",
                 "and",
-                "Worked for 1s",
                 "answer"
             ]
         );
-        // Opened, all of the turn's work stands under its line.
+        // Opened, all of the turn stands under its line as it came.
         assert_eq!(
             by_turn(&thread, &["turn-fold:a"]),
             [
                 "ask",
+                "Worked for 1.6s",
+                "tool",
                 "so far",
                 "also",
+                "more",
                 "better",
                 "and",
-                "Worked for 1s",
-                "group:tool",
+                "last",
                 "answer"
             ]
         );
@@ -1586,7 +1588,7 @@ mod tests {
         (newer.id, newer.status) = ("b".into(), RunStatus::Running);
         runs.push(newer);
         thread.runs = runs.into();
-        assert_eq!(by_turn(&thread, &[])[5], "You stopped after 2s");
+        assert_eq!(by_turn(&thread, &[])[1], "You stopped after 2s");
     }
 
     #[test]
@@ -1740,9 +1742,9 @@ mod tests {
         ];
         let runs = [("a", RunStatus::Held), ("b", RunStatus::Completed)];
         let rows = by_turn(&thread(items, &runs), &[]);
-        assert_eq!(rows[..4], ["never", "ask", "so far", "also"]);
-        assert!(rows[4].starts_with("Worked for"), "{rows:?}");
-        assert_eq!(rows[5..], ["answer"]);
+        assert_eq!(rows[..2], ["never", "ask"]);
+        assert!(rows[2].starts_with("Worked for"), "{rows:?}");
+        assert_eq!(rows[3..], ["so far", "also", "answer"]);
     }
 
     /// What one line for each finished turn must not take: each of these had a row before.
@@ -1825,7 +1827,20 @@ mod tests {
         };
         steered.stamps = Arc::new(times::Stamps::from([(Arc::from("so far"), stamp)]));
         let rows = by_turn(&steered, &[]);
-        assert_eq!(rows[..3], ["ask", "so far", "also"]);
+        assert_eq!(rows[2..], ["so far", "also", "answer"]);
+
+        // A word sent in before anything was said goes above the closed line.
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            user("also", "a"),
+            tool("more", "a"),
+            answer("answer", "a"),
+        ];
+        let steered = thread(items, &[("a", done)]);
+        assert_eq!(by_turn(&steered, &[])[..2], ["ask", "also"]);
+        let open = by_turn(&steered, &["turn-fold:a"]);
+        assert_eq!(open[2..], ["tool", "also", "more", "answer"]);
     }
 
     #[test]

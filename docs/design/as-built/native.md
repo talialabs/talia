@@ -4774,8 +4774,8 @@ secret typed in "Add provider" is named by the question before a quit. A quit th
 `timeline::Folds` says how work is folded, from two switches of this device:
 
 - `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
-  has one line above its last answer, however often it was steered. The answers before each steer stay
-  in sight.
+  has one line with the whole time where it began, however often it was steered. The answers before each
+  steer stay in sight under it; a steer that directly follows the closed line goes above it (refurnish).
 - With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
   app has it by default.
 - `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
@@ -4797,7 +4797,7 @@ is only an answer has no line; a turn in which something was stopped says "You s
 went on to its end; more than three subagents are cut to three with the rest behind a press.
 
 `timeline::meta_last` then puts the buttons and the time of an answer (`Row::Meta`) under what followed
-its words in the turn: "Stopped by user", an error, steps, the threads it made. A step that failed or
+its words in the turn: "Stopped by you", an error, steps, the threads it made. A step that failed or
 runs after the last words of a turn has its own row instead of being inside a group. The web app's
 "Reply to this response" does not exist here.
 
@@ -4806,8 +4806,7 @@ runs after the last words of a turn has its own row instead of being inside a gr
 - The live line of several steps has the latest thought over it (`Row::Live::thought`).
 - An opened thought is titled "Thinking" or "Thought" and is drawn as formatted text; its whole text is
   fetched when the snapshot left it out.
-- The task list's row says the text of the step under way, or of the next one; "Tasks 2/5" only when all
-  are done.
+- The task list's row names the step under way, or the next one: "Tasks 1/3 · Fill the oil".
 - A command is shown without its shell (`inline_scripts::wrapped`: `bash -lc '…'` and the like). The
   wrappers of `cmd` and PowerShell are left as they are.
 - Claude's `Skill` tool reads "Skill: name", and its details hold only the arguments.
@@ -4951,7 +4950,7 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
 
 ## What went wrong has a way on
 
-- A provider's raw error (JSON of an API or a gateway) is its sentence, what one can do, "Show details" and "Copy error"
+- A provider's raw error (JSON of an API or a gateway) is its sentence and what one can do as plain text; the Labs line also has "Show details" and "Copy error"
   (`client/src/readable_error.rs`, against `tests/upstream/readable_error.mjs`; `readable_error_view.rs`), on the error's row
   and on the line of a folded turn.
 - The warning that an MCP server needs a sign-in has "Sign in", and for a session that may change the settings "Turn off"

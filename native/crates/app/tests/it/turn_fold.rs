@@ -139,11 +139,11 @@ fn a_steered_turn_has_one_line_and_with_the_setting_off_one_for_each_message() {
     let mut runtime = scene_with(home.path().to_path_buf(), "one-fold", tall, || scenes::NOW);
     let one = [
         "ask",
+        "turn-fold:r1",
         "drawn",
         "blue",
         "coloured",
         "legend",
-        "turn-fold:r1",
         "done",
     ];
     assert_eq!(rows(&runtime), one);
@@ -159,7 +159,7 @@ fn a_steered_turn_has_one_line_and_with_the_setting_off_one_for_each_message() {
         at("turn-fold:r1") < at("plan") && at("plan") < at("done"),
         "{open:?}"
     );
-    assert!(at("coloured") < at("turn-fold:r1"), "{open:?}");
+    assert!(at("turn-fold:r1") < at("coloured"), "{open:?}");
     runtime.click("turn-fold:r1/fold");
     settle(&mut runtime);
     assert_eq!(rows(&runtime), one);
