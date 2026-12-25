@@ -29,8 +29,8 @@ KEPT = Path(os.environ.get("AUTOFIX_KEPT", Path.home() / ".local/state/talia-aut
 SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/autofix.json"))
 WORDS = Path.home() / ".config/talia/private-words"
 # New issues in a day, those of one person among them, and how often one goes back to the agent: for a reader's no, for GitHub's.
-# FAILS: how often Claude may give no answer although it has room.
-A_DAY, A_PERSON, NOES, REDS, FAILS = 20, 3, 2, 3, 2
+# FAILS: how often Claude may give no answer although it has room; MOST: how often it is asked for one issue, whatever happens.
+A_DAY, A_PERSON, NOES, REDS, FAILS, MOST = 20, 3, 2, 3, 2, 15
 # Seconds: for one command, for one file in rustfmt, and until GitHub's checks have to be done.
 LONG, FORMAT, CHECKS = 180, 10, 6 * 3600
 WORKING, OPENED, PERSON, STRICT = "autofix: working", "autofix: pull request", "autofix: needs a person", "autofix: read strictly"
@@ -135,9 +135,13 @@ class Repair:
         settings = json.loads(SETTINGS.read_text())
         wrong = None
         for account in settings["accounts"]:
+            if self.known.get("asked_claude", 0) >= MOST:
+                raise NeedsPerson(f"Claude was asked {MOST} times")
             try:
+                self.save(asked_claude=self.known.get("asked_claude", 0) + 1)
                 return agent.ask(prompt, tools, schema, self.tree, settings["model"], account)
             except agent.NoRoom as why:
+                self.save(asked_claude=self.known["asked_claude"] - 1)
                 wrong = why
         raise wrong
 
@@ -158,8 +162,11 @@ class Repair:
         report = json.dumps(known["fields"], indent=1, ensure_ascii=False)
         while True:
             if not known.get("draft"):
-                self.save(answers=answers)
-                self.ask_for_repair(report, answers, before)
+                # `written`: the files are there, but putting them into git broke. Claude is not paid again for that.
+                if not known.get("written"):
+                    self.save(answers=answers)
+                    self.ask_for_repair(report, answers)
+                self.save(draft=self.commit(folder.changed(str(self.tree), before)), written=False)
             commit, said = known["draft"], known["said"]
             found = gate.look(known["base"], commit, git)
             if found["verdict"] == "person":
@@ -179,7 +186,7 @@ class Repair:
             if known["noes"] > NOES:
                 raise NeedsPerson("the reader still says no: " + "; ".join(read["must"]))
 
-    def ask_for_repair(self, report, answers, before):
+    def ask_for_repair(self, report, answers):
         prompt = (HERE / "fixer.md").read_text() + "\n" + fenced(report=report)
         if answers:
             prompt += ("\nYour repair so far is in the files. Repair what is right in these answers to it, and describe the whole repair "
@@ -188,7 +195,7 @@ class Repair:
         said |= {it: public(said[it]) for it in ("title", "cause", "repair", "unsure")}
         if not said["found"]:
             raise NeedsPerson(f"the agent changed nothing: {said['unsure']}")
-        self.save(said=said, draft=self.commit(folder.changed(str(self.tree), before)))
+        self.save(said=said, written=True)
 
     def commit(self, files):
         """One commit on the base, put together from bytes: git never looks into the agent's folder."""

@@ -23,7 +23,7 @@ link either (tried with 2.1.353 on Dec 25, 2026). Its process gets five variable
 here, only at GitHub. What a run of an `agent/` branch leaves there is used by no other run (`scripts/ci-kept`).
 
 **Limits:** 20 issues a day, 3 of one person, 3 open at a time. An issue that has an assignee is left alone. What breaks on the way is tried again, at last
-once an hour, 30 times in all; a question that Claude does not answer although it has room, twice. GitHub's checks have six hours. Then a person has it.
+once an hour, 30 times in all; a question that Claude does not answer although it has room, twice; for one issue it is asked 15 times at most. GitHub's checks have six hours. Then a person has it.
 
 ## Running it
 
