@@ -32,14 +32,16 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | | Web app | App |
 | --- | --- | --- |
 | Threshold | more than 6 | = |
-| Escape, window blurred | cancels; the row goes back | ~ the row on the pointer is gone at once |
+| Escape, window blurred | cancels; the row goes back | = |
 | The row | itself follows the pointer, raised | ~ a copy on the pointer; the row stays, faint |
-| Neighbours | give way in 200 ms `ease` | ~ cards: a line marks the place; short list: they give way at once |
+| Neighbours | give way in 200 ms `ease` | = short list; ~ cards: a line marks the place, and they make room once it is let go |
 | Empty sections | boxes of 36 with a dashed border, stronger under the row | ~ "Drop to pin", "Drop here", without the border |
 | What letting go does | a badge in the row | = short list; ~ cards: on the line |
-| Out of the list | a small copy with title and count, the row goes back in 150 ms | ~ the copy, turned by 2° |
-| Edge scrolling | 5 % of the height, 600 a second at most | = short list; ~ cards: Rune's own zone and speed |
-| Let go | every row slides from where it was seen, 150 ms `ease-out` | ~ lands at once |
+| Out of the list | a small copy with title and count, the row goes back in 150 ms | ~ the copy, turned by 2°; let go there the row stands in its place at once |
+| Edge scrolling | 5 % of the height, 600 a second at most | = |
+| Let go | every row slides from where it was seen, 150 ms `ease-out` | = ; a project folder lands at once |
+| What was let go, on its way | has the ground of its row | = ; a row without one keeps the pointer's for the first 100 ms, then it fades: words never lie over words |
+| A group of the user's | follows the pointer with its rows | ~ a copy of its heading and rows |
 | A folder of another program | cover over the list | = |
 
 ## Pointer and keyboard
@@ -73,7 +75,9 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 ## The gaps, in the order they are taken
 
 1. Rows of the short list, folds, drafts and timers move (done, first pull request).
-2. Dragging: neighbours that give way, the way back and into place, edge scrolling of the cards.
-3. A thread loads before it is opened.
-4. Settle, un-settle and wake by pulling over rows.
-5. The light over a title that is written anew; the project icon and other small things under the pointer.
+2. Dragging: the short list gives way, what is let go glides into its place or back, the cards scroll at
+   their edges (done, second pull request).
+3. Dragging: the cards give way to the row on the pointer.
+4. A thread loads before it is opened.
+5. Settle, un-settle and wake by pulling over rows.
+6. The light over a title that is written anew; the project icon and other small things under the pointer.

@@ -14,6 +14,11 @@ pub const WEB: &str = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
 /// `apps/web/src/components/Sidebar.motion.ts:1`
 pub const SHIFT: f32 = 0.15;
 
+/// The rows of a list give way to the one on the pointer.
+///
+/// `dnd-kit sortable 10.0.0, sortable.esm.js:378`
+pub const WAY: f32 = 0.2;
+
 /// A transition that names no time of its own.
 ///
 /// `Tailwind 4.3.3, theme.css:492`
@@ -635,4 +640,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 4a281fc3788695e21a6d9e5a23505235fd2fe6b4462974e764527cea39e679bd
+// a5e1d8ebdb42a248c88a660429089e810f4e7b71c2b916cf6f240dfae8aab50c

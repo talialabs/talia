@@ -119,7 +119,8 @@ pub(crate) fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> 
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
         .child(
-            row.fill(look.title.alpha(LIFTED_TINT))
+            row.w_full()
+                .fill(look.title.alpha(LIFTED_TINT))
                 .border(1.0, look.title.alpha(LIFTED_LINE)),
         );
     // On its way it stands in where the rows it joins do, and where it came from no more.
@@ -681,6 +682,7 @@ impl It<'_> {
             title: self.field,
             snoozable: false,
             held: self.held,
+            carried: self.carried.is_some(),
             second: Some(second),
         };
         let body = folders_view::thread(look, thread, line);
