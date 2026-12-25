@@ -32,10 +32,10 @@ const READ_OVER: &str = "The task is in the composer. Read it over, then send.";
 
 #[derive(Default)]
 pub struct State {
-    /// The pages whose header is short, by the tab that was scrolled.
-    folded: HashSet<(String, Tab)>,
-    /// By page: how tall the whole header was drawn last.
-    tall: HashMap<String, f32>,
+    /// The pages whose header is short, by the pane and the tab that was scrolled.
+    folded: HashSet<(String, String, Tab)>,
+    /// By pane and page: how tall the whole header was drawn last.
+    tall: HashMap<(String, String), f32>,
     /// The page whose list of ways to check it out is open.
     checkout: Option<String>,
     /// By page.
@@ -148,13 +148,15 @@ impl Main {
     /// being written.
     #[must_use]
     pub(crate) fn pull_head_folded(&self, tab: Tab) -> bool {
-        let folded = |page| self.pull_head.folded.contains(&(page, tab));
+        let pane = self.place().to_owned();
+        let folded = |page| self.pull_head.folded.contains(&(pane, page, tab));
         self.pull_field(Part::Title).is_none() && self.pull_key().is_some_and(folded)
     }
 
     /// How tall the whole header is.
     pub(crate) fn note_pull_head(&mut self, page: &str, tall: f32) {
-        self.pull_head.tall.insert(page.to_owned(), tall);
+        let key = (self.place().to_owned(), page.to_owned());
+        self.pull_head.tall.insert(key, tall);
     }
 
     /// What is under the tabs was scrolled `down`: the header becomes short once it would be out
@@ -167,7 +169,8 @@ impl Main {
         down: f32,
         short: f32,
     ) -> Option<f32> {
-        let key = (page.to_owned(), tab);
+        let (pane, page) = (self.place().to_owned(), page.to_owned());
+        let key = (pane.clone(), page.clone(), tab);
         if self.pull_head.folded.contains(&key) {
             if down < 4.0 {
                 self.pull_head.folded.remove(&key);
@@ -175,7 +178,7 @@ impl Main {
             }
             return None;
         }
-        let tall = *self.pull_head.tall.get(page)?;
+        let tall = *self.pull_head.tall.get(&(pane, page))?;
         if tall <= short || down <= tall + 32.0 || self.pull_field(Part::Title).is_some() {
             return None;
         }
