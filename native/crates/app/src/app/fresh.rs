@@ -6,16 +6,20 @@ use talia_native_client::thread::{Kind as ItemKind, ThreadView};
 use super::Main;
 
 impl Main {
+    /// The server can start a session anew in a thread that goes on.
+    pub(super) fn can_start_fresh(&self) -> bool {
+        self.server_config().value()["environment"]["capabilities"]["freshContext"] == true
+    }
+
     /// Whether the open thread can start over: it has something to leave behind, and the server
     /// can.
     #[must_use]
     pub fn fresh_offered(&self) -> bool {
-        let able = &self.server_config().value()["environment"]["capabilities"]["freshContext"];
         let said = |thread: &ThreadView| {
             let mut items = thread.items.iter();
             items.any(|item| matches!(item.kind, ItemKind::User { .. }))
         };
-        *able == true && self.new_draft().is_none() && self.thread().is_some_and(said)
+        self.can_start_fresh() && self.new_draft().is_none() && self.thread().is_some_and(said)
     }
 
     /// The open thread's next message starts a fresh session.

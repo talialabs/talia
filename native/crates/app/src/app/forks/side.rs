@@ -158,7 +158,7 @@ impl Main {
     pub fn side_aside(&self, thread: &str, row: &Row) -> Aside {
         let mut aside = Aside::default();
         if let Row::Item(item) | Row::Member(item) | Row::Card { item, .. } = row {
-            aside.events = self.told_events(item);
+            aside.events = self.told_events(item, Some(thread));
         }
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
