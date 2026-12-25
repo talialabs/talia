@@ -85,13 +85,13 @@ fn the_buttons_of_a_card() {
         reason: String::new(),
         app: String::new(),
         options: None,
+        still_asks: None,
         files: Vec::new(),
         waiting: Waiting::default(),
     };
     let labels = |buttons: &Buttons| {
         let of = |one: &Option<Choose>| one.as_ref().map(|one| one.label.clone());
         (
-            of(&buttons.session),
             buttons
                 .more
                 .iter()
@@ -105,8 +105,7 @@ fn the_buttons_of_a_card() {
     assert_eq!(
         all,
         (
-            Some("Always allow this session".to_owned()),
-            vec!["Cancel".to_owned()],
+            vec!["Cancel".to_owned(), "Always allow this session".to_owned(),],
             Some("Decline".to_owned()),
             Some("Approve".to_owned()),
         )
@@ -118,7 +117,7 @@ fn the_buttons_of_a_card() {
         warning: None,
         scope: scope.map(Into::into),
     };
-    // No accept: the broader one is the main button and there is no switch.
+    // No accept: the broader one is the main button.
     approval.options = Some(vec![
         option("decline", "No", None),
         option("acceptForSession", "Yes, for now", None),
@@ -127,7 +126,6 @@ fn the_buttons_of_a_card() {
     assert_eq!(
         labels(&approval.buttons()),
         (
-            None,
             vec!["Always allow in this project".to_owned()],
             Some("No".to_owned()),
             Some("Yes, for now".to_owned()),

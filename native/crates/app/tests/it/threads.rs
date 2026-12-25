@@ -1755,6 +1755,8 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     until(&mut runtime, "the side chat beside", |runtime| {
         runtime.find("side-field-thread-aside").is_some() && runtime.find("approve").is_some()
     });
+    // It is asked there now, and not in the pill.
+    settle(&mut runtime);
     runtime.click("approve");
     until(&mut runtime, "the answer to be heard", |runtime| {
         !marked(runtime)
@@ -1995,6 +1997,7 @@ fn edited_words_of_a_second_launch_stay_when_the_first_one_started_the_thread() 
 #[test]
 fn words_sent_while_an_answer_to_an_approval_is_on_its_way_stay_in_the_field() {
     let mut runtime = scene("approval");
+    crate::stands(&mut runtime);
     runtime.click("approve");
     settle(&mut runtime);
     let sent = actions(&runtime).len();

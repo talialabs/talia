@@ -43,7 +43,7 @@ fn shown(runtime: &Runtime<App>, side: bool) -> (usize, String) {
         return (ask.index, answer.custom.clone());
     }
     let ask = main.ask().expect("a question");
-    (ask.index, main.draft.text.to_string())
+    (ask.index, main.answer_field.text.to_string())
 }
 
 #[test]
@@ -61,23 +61,23 @@ fn the_caret_stays_in_the_answer_from_question_to_question() {
                 "side-answer",
             )
         } else {
-            (scene("question"), "message", "previous", "answer")
+            (scene("question"), "pill-answer", "previous", "answer")
         };
         click(&mut runtime, field);
-        let caret = holds(&runtime);
+        let caret = held(&runtime);
         assert!(caret.is_some(), "side {side}");
         enter_text(&mut runtime, "Rain");
         assert_eq!(shown(&runtime, side), (0, "Rain".to_owned()), "side {side}");
 
         click(&mut runtime, next);
         assert_eq!(shown(&runtime, side).0, 1, "side {side}");
-        assert_eq!(holds(&runtime), caret, "side {side}, after Next");
+        assert_eq!(held(&runtime), caret, "side {side}, after Next");
         enter_text(&mut runtime, "Dawn");
         assert_eq!(shown(&runtime, side).1, "Dawn", "side {side}");
 
         click(&mut runtime, previous);
         assert_eq!(shown(&runtime, side), (0, "Rain".to_owned()), "side {side}");
-        assert_eq!(holds(&runtime), caret, "side {side}, after Previous");
+        assert_eq!(held(&runtime), caret, "side {side}, after Previous");
         enter_text(&mut runtime, "y");
         assert_eq!(shown(&runtime, side).1, "Rainy", "side {side}");
         // Return goes on, as from the field at first.
@@ -91,13 +91,13 @@ fn the_caret_stays_in_the_answer_from_question_to_question() {
 fn left_and_right_go_through_the_buttons_of_an_approval() {
     let mut runtime = scene("approval");
     let before = actions(&runtime).len();
-    let around = ["session", "more", "decline", "approve"];
-    for (key, step) in [(Key::Right, 1), (Key::Left, 3)] {
-        runtime.update(|_, tx| tx.focus("session", true));
+    let around = ["decline", "approve", "more"];
+    for (key, step) in [(Key::Right, 1), (Key::Left, 2)] {
+        runtime.update(|_, tx| tx.focus("decline", true));
         settle(&mut runtime);
         for turn in 1..=5 {
             press(&mut runtime, key.clone(), Mods::NONE);
-            let to = around[turn * step % 4];
+            let to = around[turn * step % 3];
             assert_eq!(held(&runtime).as_deref(), Some(to), "{key:?}, {turn}");
         }
     }

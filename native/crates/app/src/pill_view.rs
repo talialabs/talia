@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use rune::{Cx, El, Icon, ScrollSpec, Shadow, TextStyle, col, el, icon, row, text};
+use rune::{Cx, El, Icon, ScrollSpec, Shadow, TextStyle, Tx, col, el, icon, row, text};
 use talia_native_client::background::{Kind as Work, Line as Background, elapsed_seconds};
 use talia_native_client::doing::{Changed, Step};
 use talia_native_client::thread::agent::State;
@@ -16,7 +16,8 @@ use crate::app::pill::{About, Face};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM, mixed};
-use crate::{background_view, icons, navigate_view, task_line_view};
+use crate::notices_over_view::{self, Said};
+use crate::{approval, ask, background_view, icons, navigate_view, task_line_view};
 
 /// What draws the window, for the parts of a pane that ask where they lie.
 pub(crate) type Frame<'a> = RefCell<&'a mut Cx<App>>;
@@ -55,7 +56,27 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
         .is_some_and(|face| main.pill_is_open(face.about));
     let mut cx = cx.borrow_mut();
     let content = face.as_ref().map(|face| {
-        let more = open.then(|| more(app, look, main, face, room(look, main)));
+        let mut front = match face.about {
+            About::Notice(over) => notices_over_view::said(app, look, main, over),
+            _ => None,
+        };
+        let named = match (face.about, &front) {
+            // The same notice of another thread, or one that goes on, has other buttons.
+            (About::Notice(over), Some(said)) => format!(
+                "notice:{over:?}:{}:{}",
+                main.thread_id().unwrap_or_default(),
+                said.title.replace('/', " ")
+            ),
+            _ => name(main, face.about),
+        };
+        // What it says beside this one.
+        let many = main.over_notices(app.now).len() > 1 || main.work_face(app.now).is_some();
+        // Asked before its body goes into the opened pill, which can be closed again too.
+        let turns = open || many || front.as_ref().is_some_and(Said::has_more);
+        let more = open.then(|| {
+            let whole = front.as_mut().and_then(|said| said.whole(look));
+            more(app, look, main, face, whole, room(look, main))
+        });
         let more = match cx.is_reduced_motion() {
             true => more,
             false => main.pill.surface.opens(more),
@@ -63,8 +84,13 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
         let content = col()
             .items_center()
             .children(more)
-            .child(closed(look, main, face, open, app.now));
-        (name(face.about), content)
+            .child(match (face.about, &mut front) {
+                (About::Notice(_), Some(said)) => {
+                    notice(look, main, said, face, open, turns, app.now)
+                }
+                _ => closed(look, main, face, open, app.now),
+            });
+        (named, content)
     });
     let ground = mixed(look.panel, look.text, 0.046);
     let shadow = |y, blur, dense| Shadow {
@@ -83,6 +109,8 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             false => shadow(2.0, 8.0, 0.07),
         });
     let corner = if open { 18.0 } else { HIGH / 2.0 };
+    let (name, content) = content.unzip();
+    let content = name.as_deref().zip(content);
     let pill = main
         .pill
         .surface
@@ -90,16 +118,54 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
     col().w_full().h(0.0).child(
         col()
             .pin(Some(0.0), None, Some(0.0), Some(OVER - LANE))
+            // As wide as the message field at most: beside it lies the details' card.
+            .pl(COLUMN_PAD)
+            .pr(COLUMN_PAD + 8.0)
             .items_center()
             .child(col().w_full().max_w(look.column).child(pill)),
     )
 }
 
-fn name(about: About) -> &'static str {
+fn name(main: &Main, about: About) -> String {
     match about {
-        About::ForUser => "for-user",
-        About::Work => "work",
-        About::Changed => "changed",
+        // Another question is another content, which stands still before it takes an answer.
+        About::Asked => main.asks().map_or_else(
+            || "asked".to_owned(),
+            |(asked, ask, _)| format!("asked:{}", ask::named(asked, ask.index)),
+        ),
+        About::Approval => match main.pill_ask() {
+            Some(shown) => format!("approval:{}", shown.waits.request),
+            None => "approval".to_owned(),
+        },
+        About::Answered => "answered".to_owned(),
+        About::Notice(over) => format!("notice:{over:?}"),
+        About::ForUser => "for-user".to_owned(),
+        About::Work => "work".to_owned(),
+        About::Changed => "changed".to_owned(),
+    }
+}
+
+/// How long the pill has to stand still before a press of the pointer answers in it, in seconds:
+/// what came under a hand on its way was not meant.
+const STILL_FOR: f64 = 0.5;
+
+/// Whether the pill of this pane has stood still for that long.
+pub(crate) fn is_still(main: &Main, clock: f64) -> bool {
+    let since = main.pill.surface.still_since(clock);
+    since.is_some_and(|since| clock - since >= STILL_FOR)
+}
+
+/// What answers in the pill, once it has stood still for a moment.
+pub(crate) fn once_still(
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        let clock = tx.clock();
+        let still = app.main().is_some_and(|main| is_still(main, clock));
+        // A key, or what reads the screen aloud, presses at no place; a key has its own time.
+        if still || tx.press_point().is_none() {
+            act(app, tx);
+        }
     }
 }
 
@@ -115,34 +181,52 @@ fn room(look: &Look, main: &Main) -> f32 {
 fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El {
     let about = face.about;
     let sign = match about {
+        About::Approval => Some(icon(&icons::GUARDED, 14.0).color(look.waiting)),
+        About::Asked => Some(icon(&icons::QUESTION, 14.0).color(look.working)),
         About::ForUser => Some(icon(&icons::WARNING, 14.0).color(look.waiting)),
+        About::Changed => Some(
+            icon(
+                match main.changed_now() {
+                    Some(_) => &icons::DIFF,
+                    None => &icons::AGENT,
+                },
+                14.0,
+            )
+            .color(look.muted),
+        ),
         _ if face.rests => None,
         _ => Some(look.resting_spinner(15.0, look.muted)),
     };
     let time = face.since.map(|since| elapsed_seconds(now - since));
+    let told = (about == About::Work && main.fresh_armed()).then_some("Starts fresh next");
     let changed = { main.changed_now() }.filter(|_| about == About::Changed);
     let label = match &time {
         Some(time) => format!("{} {time}", face.words),
         None => face.words.clone(),
     };
-    let line = row()
+    let line = match about {
+        // It says so for a moment, and there is nothing in it to open.
+        About::Answered => row().role("status").label(label),
+        _ => row()
+            .role("button")
+            .focusable(true)
+            .press_on_return()
+            .label(label)
+            .expanded(open)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.turn_pill(about);
+                }
+            }),
+    };
+    let line = line
         .key("pill-line")
-        .role("button")
-        .focusable(true)
-        .press_on_return()
-        .label(label)
-        .expanded(open)
         .h(HIGH)
         .pl(if sign.is_some() { 15.0 } else { 13.0 })
         .pr(13.0)
         .gap(8.0)
         .items_center()
         .min_w(0.0)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.turn_pill(about);
-            }
-        })
         .children(sign)
         .child(
             text(face.words.clone())
@@ -153,9 +237,24 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
                 .truncate(),
         )
         .children(time.map(|time| counted(look, time)))
+        // A fact that needs nothing rides along at the end.
+        .children(told.map(|told| {
+            text(format!("\u{b7} {told}"))
+                .font(TINY)
+                .color(look.muted)
+                .min_w(0.0)
+                .max_w(150.0)
+                .truncate()
+                .help(told)
+        }))
         .children(changed.and_then(|changed| lines(look, &changed)))
         .children(open.then(|| icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted)));
-    // One who has scrolled up gets to the end from here; an approval there says so itself.
+    foot(look, main, line)
+}
+
+/// The line, and beside it the way to the end for one who has scrolled up; an approval there says
+/// so itself.
+fn foot(look: &Look, main: &Main, line: El) -> El {
     let to_end = row()
         .key("pill-to-end")
         .role("button")
@@ -171,7 +270,7 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         .fill(look.text.alpha(0.08))
         .hover_fill(look.text.alpha(0.14))
         .child(icon(&icons::ARROW_DOWN, 14.0).color(look.text))
-        .on_press(|app: &mut App, tx: &mut rune::Tx| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             navigate_view::then_show(app, tx, Main::go_to_end);
         });
     // The line stays the same one when a button comes beside it.
@@ -181,6 +280,51 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         .min_w(0.0)
         .child(line)
         .children(main.pill_leads_to_end().then_some(to_end))
+}
+
+/// The line of a notice, which has buttons of its own: one of them opens the pill.
+fn notice(
+    look: &Look,
+    main: &Main,
+    said: &mut Said,
+    face: &Face,
+    open: bool,
+    turns: bool,
+    now: Millis,
+) -> El {
+    let about = face.about;
+    let time = face
+        .since
+        .map(|since| counted(look, elapsed_seconds(now - since)));
+    let label = if open { "Hide details" } else { "Show details" };
+    let turn = turns.then(|| {
+        presses(el().key("pill-line"))
+            .label(label)
+            .help(label)
+            .expanded(open)
+            .size(24.0, 24.0)
+            .radius(12.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(
+                icon(
+                    match open {
+                        true => &icons::CHEVRON_DOWN,
+                        false => &icons::CHEVRON_UP,
+                    },
+                    12.0,
+                )
+                .color(look.muted),
+            )
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.turn_pill(about);
+                }
+            })
+    });
+    let line = said.line(look, open).min_h(HIGH);
+    let line = line.children(time).children(turn).pr(4.0);
+    foot(look, main, line)
 }
 
 fn counted(look: &Look, time: String) -> El {
@@ -208,13 +352,50 @@ fn lines(look: &Look, changed: &Changed) -> Option<El> {
 }
 
 /// What stands above the line while the pill is open.
-fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
+fn more(app: &App, look: &Look, main: &Main, face: &Face, whole: Option<El>, room: f32) -> El {
     let now = app.now;
+    // The notices that do not stand in front, each with its buttons.
+    let others = { main.over_notices(now).into_iter() }
+        .filter(|over| face.about != About::Notice(*over))
+        .filter_map(|over| notices_over_view::said(app, look, main, over))
+        .map(|said| said.below(look));
+    let others: Vec<El> = others.collect();
+    if face.about == About::Approval {
+        let approval = approval::in_pill(look, main);
+        return opened(
+            look,
+            main,
+            WIDEST.min(room),
+            approval.into_iter().chain(others),
+        );
+    }
+    if face.about == About::Asked {
+        let compact = main
+            .asks()
+            .is_some_and(|(.., question)| ask::is_compact(question));
+        let wide = if compact { NARROW } else { WIDEST };
+        let question = ask::in_pill(look, main, app.in_field);
+        return opened(
+            look,
+            main,
+            wide.min(room),
+            question.into_iter().chain(others),
+        );
+    }
+    let work = main.work_face(now);
+    // A notice goes before the turn, which is then the last thing in the list. Where nobody knows
+    // what still runs, nothing is said of it.
+    let behind = work.filter(|_| matches!(face.about, About::Notice(_)));
+    if matches!(face.about, About::Notice(_)) && behind.is_none() {
+        let sections = whole.into_iter().chain(others);
+        return opened(look, main, WIDEST.min(room), sections);
+    }
     let doing = main.doing().unwrap_or_default();
     let helpers = main.helpers();
     let (user, own) = main.background_lines();
     let wide = match face.about {
-        About::ForUser => WIDEST,
+        About::ForUser | About::Notice(_) => WIDEST,
+        _ if !others.is_empty() => WIDEST,
         _ if !doing.commands.is_empty() || own.is_some() || user.is_some() => WIDE,
         _ => NARROW,
     };
@@ -259,7 +440,20 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
             }
         })
     });
-    let rows: Vec<El> = { step.into_iter() }
+    // Where a row below says the same, there is none for the turn itself.
+    let told = step.is_some() || changed.is_some() || user.is_some();
+    let turn = behind.filter(|_| !told).map(|work| {
+        let sign = match work.rests {
+            true => icon(&icons::BRAIN, 14.0).color(look.muted),
+            false => look.resting_spinner(14.0, look.muted),
+        };
+        let words = text(work.words).font(TINY);
+        let time = work.since.map(|since| elapsed_seconds(now - since));
+        entry_of(look, "pill-turn".to_owned(), sign, words)
+            .children(time.map(|time| counted(look, time)))
+    });
+    let rows: Vec<El> = { turn.into_iter() }
+        .chain(step)
         .chain(commands)
         .chain(changed)
         .chain(agents)
@@ -271,14 +465,18 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
         task_line_view::view(look, main).map(|tasks| tasks.pb(4.0)),
         (!rows.is_empty()).then(|| col().px(10.0).py(6.0).children(rows)),
     ];
+    let sections = { whole.into_iter().chain(others) }.chain(sections.into_iter().flatten());
+    opened(look, main, wide.min(room), sections)
+}
+
+/// What is above the line, each part with a line under it.
+fn opened(look: &Look, main: &Main, wide: f32, sections: impl Iterator<Item = El>) -> El {
     let line = look.text.alpha(0.09);
-    let sections = sections
-        .into_iter()
-        .flatten()
-        .map(|section| col().child(section).child(el().h(1.0).mx(10.0).fill(line)));
+    let sections =
+        sections.map(|section| col().child(section).child(el().h(1.0).mx(10.0).fill(line)));
     col()
         .key("pill-more")
-        .w(wide.min(room))
+        .w(wide)
         // In a low pane its first lines would lie over the pane's edge.
         .max_h(match main.navigate.size.1 {
             high if high > 0.0 => (high - ROOM - 24.0).max(LEAST),
@@ -335,7 +533,7 @@ fn files(look: &Look, main: &Main, changed: &Changed) -> El {
         .children(lines(look, changed))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_diff();
+                main.open_turn_diff();
             }
         })
 }
@@ -389,7 +587,7 @@ fn helper(look: &Look, line: &Helper, now: Millis) -> El {
             let title = line.title.clone();
             presses(row)
                 .hover_fill(look.hover)
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut Tx| {
                     crate::subagent::open_on(app, tx, &remote, &title);
                 })
         }

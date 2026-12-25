@@ -174,7 +174,7 @@ fn the_buttons_of_an_approval_stay_on_its_card_in_a_narrow_pane() {
     let buttons = within(&all, &card.path);
     let buttons = buttons.iter().filter(|one| one.role == "button");
     let buttons: Vec<_> = buttons.collect();
-    assert!(buttons.len() >= 4, "{}", buttons.len());
+    assert!(buttons.len() >= 3, "{}", buttons.len());
     for button in &buttons {
         assert!(
             holds(card.rect, button.rect),

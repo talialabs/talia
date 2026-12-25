@@ -443,6 +443,12 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Tool(tool) => tool_row(item, tool, shown),
         Kind::Agent(agent) => subagent::line(item, agent, shown),
+        // Answered in the pill, where there is one.
+        Kind::Approval(approval)
+            if approval.waiting.pending && shown.beside.is_none() && shown.links.has_pill() =>
+        {
+            approval::waits(approval, shown)
+        }
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
         Kind::Secret(asked) => secret_card::view(item, asked, shown),
@@ -450,6 +456,34 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Link(asked) => link_card::view(item, asked, shown),
         Kind::McpSignIn(asked) => {
             mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
+        }
+        // It is answered in the pill, which this opens.
+        Kind::Question(asked) if asked.waiting.pending => {
+            let first = asked.questions.first();
+            let words = first.map_or("", |one| one.question.trim().lines().next().unwrap_or(""));
+            let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
+            let line = work_line(&icons::QUESTION, look.working)
+                .key("question-waits")
+                .role("button")
+                .focusable(true)
+                .label(format!("Question waiting: {words}"))
+                .hover_fill(look.hover)
+                .on_press({
+                    let request = asked.request.clone();
+                    move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.go_to_ask(&request);
+                        }
+                    }
+                })
+                .child(said("Question waiting", look.text))
+                // It has no field: the thread above it asks.
+                .children(
+                    (!shown.links.has_pill())
+                        .then(|| said("answered in the thread above", look.muted).shrink_by(0.0)),
+                )
+                .child(said(words, look.muted).min_w(0.0).truncate());
+            apart(line, false)
         }
         Kind::Question(asked) => {
             let (question, answer) = ask::told(asked);

@@ -35,7 +35,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         .key("access")
         .gap(12.0)
         .child(crate::access_extras_view::machine_heading(look, main))
-        .children(crate::offline_view::banner(look, main).map(|banner| {
+        .children(crate::offline_view::on_page(look, main).map(|banner| {
             col()
                 .key("access-away")
                 .pb(10.0)

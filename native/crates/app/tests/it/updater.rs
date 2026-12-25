@@ -418,6 +418,18 @@ pub(crate) mod restart {
                 says(runtime, "is reconnecting")
             });
             assert_eq!(runtime.state.here.looked_after(), !is_apart);
+            // The line says that it is away, and the opened pill why. A connection that comes back
+            // within two seconds is not spoken of, so the line can go once more before it stays.
+            let start = Instant::now();
+            while runtime.find("pill-more").is_none() {
+                assert!(start.elapsed() < Duration::from_secs(20), "it opens");
+                crate::stands(&mut runtime);
+                if runtime.find("pill-line").is_some() {
+                    runtime.click("pill-line");
+                    settle(&mut runtime);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
             let why = "the server beside the app is of another version";
             assert_eq!(says(&runtime, why), is_apart);
             if is_apart {

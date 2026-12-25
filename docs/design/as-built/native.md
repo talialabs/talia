@@ -8,8 +8,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
-| Questions | one at a time above the message field, digits pick (the choices say "Alt+1" or "⌥1" while a message field has the keyboard, `App::in_field`), free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| Approvals | in the pill over the message field, or on a card where there is none; Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Questions | one at a time in the pill over the message field, with a field of its own for free text; digits pick (the choices say "Alt+1" or "⌥1" while that field has the keyboard) | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
@@ -108,7 +108,7 @@ What `native/` does with a thread. The layout of the workspace is in
 - Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
   whole window; a repeat presses nothing).
 - Switched off (`App::bare_keys_approve`), until the user has said that they want it: Return
-  approves and Escape declines the first approval of the open thread while the
+  approves and Escape declines the approval of the open thread that stands open in the pill while the
   keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
   takes no key for half a second (or the double-click time), and as long after a key
   answered the one before or any other key was pressed; a held key answers once.
@@ -583,13 +583,10 @@ task).
   `client/tests/upstream/agent-model.mjs`). Missing there: the speed icon. A
   provider switched off since has no lists here, so its subagent's model is
   named from the slug.
-- An approval of a subagent or side chat under a thread is answered in that
-  thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`): under
-  the subagent's row, else at the end. A question is answered where it was
-  asked, as in the web app, so only a question stands in the line over the
-  message field. Missing: approvals of tasks delegated to a linked machine
-  here, and the web app's "Subagent approval waiting" pill (there is no scroll
-  pill).
+- An approval or a question of a subagent or side chat under a thread is answered in the pill of
+  that thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`); a line under the
+  subagent's row, else at the end, says that an approval waits. Missing: those of tasks delegated to
+  a linked machine here.
 - A subagent or side chat opened from the conversation (its row, card or wake
   line, the lineage card, the background tray) comes up beside the thread, as
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
@@ -2449,7 +2446,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   message while it waits, else into the field. It is still lost when its pane
   closes (the web app keeps it); the message itself stays in the queue. Each
   thread keeps its own edit.
-- Words that come back while a question or an edit has the field wait beside it,
+- Words that come back while an edit has the field wait beside it,
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
 
@@ -3025,8 +3022,7 @@ and browser.
   dialog, "Add a secret", a card's environment dialog and secret request, a page's sign-in
   and prompt. A new field that leaving would empty belongs there. With a terminal pane in
   front the thread is opened in its conversation's pane, so the cards of that one count.
-- A link's prompt never answers an agent's question: while one has the field, it goes to
-  the message beside it.
+- A link's prompt never answers an agent's question, which has a field of its own.
 - Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
   field has it, plain keys typed at that moment are swallowed, Return neither sends nor
   approves until the message was clicked or changed, a dictation does not send them
@@ -5042,7 +5038,7 @@ what it says, `pill_view.rs` draws it, `parts/surface.rs` is the box, `client/do
 It takes no room, so the field and the conversation do not move; the conversation leaves 40 points free
 at its end while a pill stands there.
 
-- It says one thing, the first of these there is: what waits for the user in the background (opens by
+- It says one thing, the first of these there is: what waits for an answer (below), a notice (below that), what waits for the user in the background (opens by
   itself), the turn at work, what an earlier turn left running, and for 12 seconds after a turn seen
   here what that turn changed. Nothing without a connection. A step is named only once it has gone on
   for 1.5 s; "Waiting on 2 subagents" where nothing else moves.
@@ -5055,8 +5051,33 @@ at its end while a pill stands there.
   "Working for" stays, by the decision on turns, which refurnish does not have. What the turn does right
   now is the line "Activity" (`Row::Live`, also for its first step), which opens the steps since its last
   words; without a pill, as in a side chat, that line names the step.
-- Scrolled up, the pill has a round arrow to the end. "Approval waiting" and "Provider error" keep their
-  own button, above it.
+- Scrolled up, the pill has a round arrow to the end. "Provider error" keeps its own
+  button, above it.
+- **What waits for an answer** (`app/pill_asks.rs`, refurnish's `TimelinePendingApprovalRow`,
+  `ComposerPendingUserInputPanel`, `useChildThreadQuestion`) stands open in it, also without a
+  connection: the approvals and the question of the thread, then those of the threads under it, "1 of
+  3" with arrows. The order does not change and the shown one stays until it is answered; only a
+  question nobody has begun makes way for an approval. An answer is said for 1.2 s before the next one
+  comes. What comes less than 1.5 s after a letter of the message waits closed until typing rests.
+  A press of the pointer answers only once the pill has stood still for half a second
+  (`pill_view::once_still`), on top of `keys::answers`.
+- **Notices** (`app/pill_notices.rs` ranks them as refurnish's `composerPillFace` does, `notices_over_view.rs`
+  draws them): one stands in the line with its buttons, all others are in the opened pill, and under them
+  the turn. First what the user asked for (the accounts of `/usage-limits`, "Switch to …?", which open by
+  themselves), then a reached limit, errors, warnings, what is under way; a fresh session needs nothing and
+  only rides along. A machine that is away is one line; its countdown and reason are in the opened pill.
+  Their buttons take a press only in a pill that stands still. The goal stays in the field, as it is no
+  notice. No "Disconnect server": this app cannot switch a server off without forgetting it.
+- The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
+  Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"
+  reads the server's `fullAccessOverride`.
+- The answer to a question has a field of its own, so the message stays a message and is sent while
+  the question waits. Words typed for it go under the message when it is answered elsewhere or a choice
+  is picked instead. A key pasted into it waits beside
+  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats have no pill: a question
+  over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
+  on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
+  open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
 
 ## A quit with a secret on its way (251)
 

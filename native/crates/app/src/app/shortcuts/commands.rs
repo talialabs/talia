@@ -20,8 +20,8 @@ fn sendable(main: &Main) -> bool {
     let written = !main.draft_words().trim().is_empty()
         || !main.pictures().is_empty()
         || !main.files().is_empty();
-    // A question and the edit of a queued message are answered by Return alone.
-    written && main.question().is_none() && main.editing_queued().is_none()
+    // The edit of a queued message is saved by Return alone.
+    written && main.editing_queued().is_none()
 }
 
 /// `composer.sendAlternate`: the other of queue and steer, while a turn runs.
@@ -140,7 +140,7 @@ pub(super) fn previous_worktree(main: &mut Main) -> bool {
 /// `composer.increaseEffort` and `decreaseEffort` (`getReasoningTraitStep`): the next level that
 /// can be picked, going round.
 pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
-    if main.question().is_some() || main.editing_queued().is_some() {
+    if main.editing_queued().is_some() {
         return false;
     }
     let step = main.selection().and_then(|selection| {

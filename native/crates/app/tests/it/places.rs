@@ -1199,6 +1199,7 @@ fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
     settle(&mut runtime);
     assert_eq!(actions(&runtime).len(), before);
 
+    crate::stands(&mut runtime);
     runtime.click("cancel-clone");
     settle(&mut runtime);
     let project = main_of(&runtime)
@@ -1245,12 +1246,14 @@ fn a_clone_that_failed_is_tried_again_or_its_project_removed() {
         .expect("open")
         .project_id
         .clone();
+    crate::stands(&mut runtime);
     runtime.click("retry-clone");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "projectClone.retry").pop().expect("a call");
     assert_eq!(payload, json!({ "projectId": project }));
 
     // Through the question there is for any project.
+    crate::stands(&mut runtime);
     runtime.click("remove-clone");
     settle(&mut runtime);
     assert!(runtime.find("project-question").is_some());
@@ -1327,6 +1330,7 @@ fn a_real_server_says_why_a_clone_failed() {
             .expect("git");
         assert!(done.success());
     }
+    crate::stands(&mut runtime);
     runtime.click("retry-clone");
     until(&mut runtime, "the second try", |runtime| {
         main_of(runtime).open_clone().is_none() && runtime.find("clone-banner").is_none()

@@ -52,8 +52,10 @@ const PLAIN_AGENT: &[(&str, usize)] = &[
     ("mentions.rs", 1),
     // The command "Subagents".
     ("palette_view.rs", 1),
-    // The pill over the message field: "View all subagents", and one that rests.
-    ("pill_view.rs", 2),
+    // The pill over the message field: "View all subagents", one that rests, and what a turn left.
+    ("pill_view.rs", 3),
+    // Which subagent asks.
+    ("ask.rs", 1),
     // A subagent in the list of work.
     ("rows.rs", 1),
     // The page "Providers" in the settings' list of pages.

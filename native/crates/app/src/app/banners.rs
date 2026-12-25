@@ -12,6 +12,7 @@ use talia_native_client::turns::plan;
 
 use super::Main;
 use super::notices::Notice;
+use super::pill_notices::Over;
 
 #[derive(Default)]
 pub struct State {
@@ -29,6 +30,8 @@ pub struct State {
     restoring: Option<String>,
     /// When that question came up, by Rune's clock.
     restore_shown: Option<f64>,
+    /// Its "Cancel" has been given the keyboard.
+    restore_focused: bool,
 }
 
 /// A thread that last ran on another branch than is checked out.
@@ -222,6 +225,8 @@ impl Main {
         if dirty && !confirmed {
             self.turns.banners.restoring = Some(self.branch_key(&was, &now));
             self.turns.banners.restore_shown = None;
+            self.turns.banners.restore_focused = false;
+            self.unfold_notice(Over::Switch);
             return;
         }
         self.turns.banners.restoring = None;
@@ -230,6 +235,11 @@ impl Main {
 
     pub(crate) fn switch_question_shown(&mut self, clock: f64) {
         self.turns.banners.restore_shown = Some(clock);
+    }
+
+    /// Whether "Cancel" is to take the keyboard: once, however often the pill draws it anew.
+    pub(crate) fn switch_question_focuses(&mut self) -> bool {
+        !std::mem::replace(&mut self.turns.banners.restore_focused, true)
     }
 
     /// Whether a press of the pointer may answer it: not until a double click would be over.

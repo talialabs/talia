@@ -244,14 +244,11 @@ impl Main {
         for (thread, text) in &self.drafts {
             text.clone_into(&mut of(&mut all, thread).written.text);
         }
-        // While a question waits the field holds its answer, and while a queued message is edited
-        // that one's words: the thread's own are beside it.
+        // While a queued message is edited the field holds that one's words: the thread's own are
+        // beside it.
         let fields = self.of_panes(|main| {
-            let text = match (main.own_words_while_editing(), &main.asking) {
-                (Some(own), _) => own.to_owned(),
-                (None, Some(asking)) => asking.kept.clone(),
-                (None, None) => main.draft_words(),
-            };
+            let own = main.own_words_while_editing().map(str::to_owned);
+            let text = own.unwrap_or_else(|| main.draft_words());
             Some((main.selected.clone()?, text))
         });
         for (open, text) in fields.into_iter().flatten() {

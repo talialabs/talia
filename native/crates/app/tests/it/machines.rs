@@ -729,6 +729,9 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     // It comes back at another address and is given its place.
     let server = tokio.block_on(Server::start(&home, 0));
     assert_ne!(server.origin, was);
+    // It hears the pointer once it has stood there for a moment.
+    runtime.frame(FRAME);
+    runtime.frame(1.0);
     runtime.click("pair-again");
     runtime.click("link");
     enter(&mut runtime, &server.pairing_url);

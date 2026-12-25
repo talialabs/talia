@@ -80,9 +80,26 @@ fn press(runtime: &mut Runtime<App>, x: f32, y: f32) -> Vec<String> {
 
 /// The scene, rolled to the end of the transcript.
 fn at_the_end(size: (f32, f32)) -> Runtime<App> {
+    rolled(size, |runtime| {
+        crate::asks_on_cards(runtime);
+        // Another word, which is not found yet: the hit of the first would take the thread back
+        // to it.
+        runtime.update(|app, _| {
+            let Some(main) = app.main_mut() else { return };
+            if let Some(find) = &mut main.navigate.find {
+                find.query.replace_text("no such word");
+            }
+            main.find_typed(scenes::NOW);
+        });
+    })
+}
+
+fn rolled(size: (f32, f32), change: impl Fn(&mut Runtime<App>)) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, || scenes::NOW);
+    change(&mut runtime);
     settle(&mut runtime);
-    for _ in 0..3 {
+    // The end moves on, as each card is measured once it is seen.
+    for _ in 0..12 {
         runtime.wheel(size.0 / 2.0, size.1 / 2.0, -100_000.0);
         settle(&mut runtime);
     }
@@ -143,7 +160,7 @@ fn a_press_on_the_find_bar_does_not_allow_what_is_under_it() {
 /// The bar keeps the presses on its empty places, and its own controls still take theirs.
 #[test]
 fn the_find_bar_s_field_arrows_and_close_take_a_pointer() {
-    let mut runtime = at_the_end((1280.0, 800.0));
+    let mut runtime = rolled((1280.0, 800.0), |_| ());
     let middle = |runtime: &Runtime<App>, key: &str| {
         let all = runtime.elements();
         let found = all.iter().find(|one| one.key.as_deref() == Some(key));
@@ -203,10 +220,11 @@ enum Over {
 /// The thread of commands that wait, with no find bar, and `over` lying on it.
 fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, clock);
-    settle(&mut runtime);
+    crate::asks_on_cards(&mut runtime);
     runtime.click("thread-find-close");
     settle(&mut runtime);
-    for _ in 0..3 {
+    // The end moves on, as each card is measured once it is seen.
+    for _ in 0..12 {
         runtime.wheel(size.0 / 2.0, size.1 / 2.0, -100_000.0);
         settle(&mut runtime);
     }

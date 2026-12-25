@@ -193,6 +193,7 @@ pub mod navigate_scenes;
 pub mod navigate_view;
 mod network_view;
 pub mod new_thread;
+mod notices_over_view;
 mod notices_scenes;
 mod notices_view;
 mod offline_scenes;
@@ -762,7 +763,7 @@ impl Columns {
                         let beside = beside == Some(id);
                         let taken = if beside && split { panel::WIDTH } else { 0.0 };
                         let narrow = narrow || beside && split && wide - taken < NARROW;
-                        new_thread::view(app, main, draft, dark, narrow, wide - taken)
+                        new_thread::view(app, cx, main, draft, dark, narrow, wide - taken)
                     } else {
                         let beside = beside == Some(id);
                         let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;
@@ -997,6 +998,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
+            approval::menus(app, main, dark, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }

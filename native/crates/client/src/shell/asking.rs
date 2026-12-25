@@ -285,16 +285,32 @@ pub(crate) fn newest(threads: &HashMap<String, Thread>) -> HashMap<String, Newes
 }
 
 /// By each thread above them: the threads whose approvals are answered in it too, the longest
-/// waiting first (`childThreadInputsAtom`, `createChildThreadApprovalsAtom`). Questions are not
-/// among them: the web app answers those where they were asked.
+/// waiting first (`childThreadInputsAtom`, `createChildThreadApprovalsAtom`).
 pub(crate) fn approving(threads: &HashMap<String, Thread>) -> HashMap<String, Vec<String>> {
+    above(threads, |_, request| request == Request::Approval)
+}
+
+/// The same of those that ask a question (refurnish's `useChildThreadQuestion`): also one that a
+/// coordinator at work may still answer itself.
+pub(crate) fn questioning(threads: &HashMap<String, Thread>) -> HashMap<String, Vec<String>> {
+    above(threads, |thread, _| {
+        let asked = thread.pending_runtime_request.as_ref();
+        asked.is_some_and(|request| request.kind == "user_input")
+    })
+}
+
+/// By each thread above them, the subagents and side chats whose request is `wanted`.
+fn above(
+    threads: &HashMap<String, Thread>,
+    wanted: impl Fn(&Thread, Request) -> bool,
+) -> HashMap<String, Vec<String>> {
     let asks = |thread: &&Thread| {
         let request = if thread.lineage.side_chat == Some(true) {
             request_of(thread)
         } else {
             request_of_subagent(thread)
         };
-        request == Some(Request::Approval)
+        request.is_some_and(|request| wanted(thread, request))
     };
     let mut children: Vec<&Thread> = threads.values().filter(asks).collect();
     children.sort_by_key(|thread| {
@@ -405,7 +421,7 @@ mod tests {
     }
 
     #[test]
-    fn approvals_are_answered_in_every_thread_above_and_questions_are_not() {
+    fn approvals_are_answered_in_every_thread_above() {
         let found = approving(
             &[
                 thread("top", "completed", json!({})),
@@ -436,5 +452,21 @@ mod tests {
         assert_eq!(under("top"), ["deep", "aside"]);
         assert_eq!(under("middle"), ["deep"]);
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn a_question_is_answered_in_every_thread_above_too() {
+        let found = questioning(
+            &[
+                thread("top", "running", json!({})),
+                thread("asks", "running", child("top", "user_input")),
+                thread("approves", "running", child("top", "command_approval")),
+                thread("done", "completed", child("top", "user_input")),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found["top"], ["asks"]);
     }
 }
