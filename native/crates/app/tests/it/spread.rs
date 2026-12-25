@@ -1053,20 +1053,16 @@ fn a_machine_chosen_by_hand_says_its_own_account() {
         config["settings"]["providerInstances"]["claude_work"] =
             json!({"driver": "claudeAgent", "enabled": true});
         main.set_config(&config);
-        let project = main
-            .new_draft()
-            .expect("a new thread")
-            .row
-            .project_id
-            .clone();
-        let mut view = main.view.clone();
-        let row = &mut Arc::make_mut(&mut view.shell).threads[0];
-        let thread = row.id.clone();
-        Arc::make_mut(row).selection.instance_id = "claude_work".into();
-        main.show_at_once(view);
-        main.act(Action::Open(Some(thread)));
-        main.new_thread_in(&project);
+        // Left for a thread of that account, and begun again there.
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let row = Arc::make_mut(&mut shell.threads[0]);
+        row.selection.instance_id = "claude_work".into();
+        let id = row.id.clone();
+        main.open_thread(&id);
     });
+    settle(&mut runtime);
+    assert_eq!(account(&runtime), "claude_work");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").new_thread());
     settle(&mut runtime);
     assert_eq!(account(&runtime), "claude_work");
     run_on_tower(&mut runtime);

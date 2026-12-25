@@ -146,7 +146,7 @@ fn command(text: &str) -> bool {
 
 /// Before further lines the first line's indentation belongs to them, so only blank lines go from
 /// the start; a command is never indented (`trimMessageText`).
-fn trim_message(text: &str) -> &str {
+pub(crate) fn trim_message(text: &str) -> &str {
     let lead = text.len() - text.trim_start_matches(space).len();
     let blank = text[..lead].rfind('\n').map_or(0, |end| end + 1);
     let trimmed = text[blank..].trim_end_matches(space);

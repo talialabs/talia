@@ -1004,7 +1004,7 @@ fn overview(look: &Look, main: &Main, shown: &Totals, wide: bool) -> Vec<El> {
             data,
             &providers,
             metric,
-            main.usage.hovered,
+            { main.usage.hovered }.map(|at| (at, main.usage.pointer)),
         ));
     let top = if wide {
         row()
@@ -1097,6 +1097,12 @@ pub(crate) fn share_bar(
                 .h_full()
                 .radius(2.0)
                 .fill(ink(part))
+                .help(format!(
+                    "{}\n{}\n{}",
+                    part.label,
+                    written(metric, part.value),
+                    usage::percent(part.value / total)
+                ))
         }));
     let legend = row()
         .flex_wrap()
