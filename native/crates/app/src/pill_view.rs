@@ -118,6 +118,9 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
     col().w_full().h(0.0).child(
         col()
             .pin(Some(0.0), None, Some(0.0), Some(OVER - LANE))
+            // As wide as the message field at most: beside it lies the details' card.
+            .pl(COLUMN_PAD)
+            .pr(COLUMN_PAD + 8.0)
             .items_center()
             .child(col().w_full().max_w(look.column).child(pill)),
     )

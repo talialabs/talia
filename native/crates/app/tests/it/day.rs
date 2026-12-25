@@ -197,6 +197,15 @@ impl Day {
         self.runtime.frame(FRAME);
     }
 
+    /// Presses what asks in the pill, once that has stood there for a moment: before, it hears no
+    /// pointer (`pill_view::once_still`).
+    fn answer(&mut self, role: &str, name: &str) {
+        let what = format!("{role} {name:?}");
+        self.until(&what, |day| day.shows(role, name));
+        crate::stands(&mut self.runtime);
+        self.press(role, name);
+    }
+
     /// Opens the thread of this title from the list.
     fn open(&mut self, title: &str) {
         self.press("listitem", title);
@@ -415,7 +424,7 @@ fn a_thread_works_from_start_to_end() {
 
     // A command waits for a yes.
     day.say("need a permission");
-    day.press("button", "Approve");
+    day.answer("button", "Approve");
     day.until("the question going", |day| !day.shows("button", "Approve"));
     day.rests();
 
@@ -465,13 +474,13 @@ fn a_turn_is_answered_and_added_to() {
     day.pair();
 
     day.say("need a permission");
-    day.press("button", "Decline");
+    day.answer("button", "Decline");
     day.sees("I was not allowed to.");
     day.rests();
 
     day.say("wonder Which colour?");
-    day.press("radio", "Blue");
-    day.press("button", "Answer");
+    day.answer("radio", "Blue");
+    day.answer("button", "Answer");
     day.sees("They said:");
     day.sees("Blue");
     day.rests();
@@ -1297,7 +1306,7 @@ fn every_control_of_the_main_path_does_something() {
     day.until("the question", |day| day.shows("button", "Approve"));
     day.every_control("an approval", "First thread", &[], &mut dead);
     day.again("First thread", &[]);
-    day.press("button", "Approve");
+    day.answer("button", "Approve");
     day.rests();
 
     day.say("break down");

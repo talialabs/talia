@@ -418,6 +418,10 @@ pub(crate) mod restart {
                 says(runtime, "is reconnecting")
             });
             assert_eq!(runtime.state.here.looked_after(), !is_apart);
+            // The line says that it is away, and the opened pill why.
+            crate::stands(&mut runtime);
+            runtime.click("pill-line");
+            settle(&mut runtime);
             let why = "the server beside the app is of another version";
             assert_eq!(says(&runtime, why), is_apart);
             if is_apart {
