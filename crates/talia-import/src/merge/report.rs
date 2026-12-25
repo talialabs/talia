@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
+use super::port::many;
 use crate::report::plain;
 use crate::steps::Step;
 
@@ -138,12 +139,12 @@ impl fmt::Display for Merged {
         };
         writeln!(
             f,
-            "Imported from {}: {} threads, {} new projects, {} attachments, {} scheduled tasks.",
+            "Imported from {}: {}, {}, {}, {}.",
             self.source.display(),
-            self.threads,
-            self.projects.len(),
-            self.attachments,
-            self.schedules.len(),
+            many(self.threads, "thread"),
+            many(self.projects.len(), "new project"),
+            many(self.attachments, "attachment"),
+            many(self.schedules.len(), "scheduled task"),
         )?;
         if let Some(began) = &self.went_on_after {
             writeln!(

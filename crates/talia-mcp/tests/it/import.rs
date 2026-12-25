@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use crate::client_input::post;
 use crate::support::fixture;
 use crate::threads::{Stage, stage_of};
 
@@ -47,6 +48,31 @@ async fn call(stage: &Stage, authorization: &str, action: &str) -> Value {
     stage.passing_time(asked).await["result"].take()
 }
 
+/// The import, by a client without a session that takes questions and answers
+/// them itself.
+async fn call_saying_yes(stage: &Stage, authorization: &str) -> Value {
+    let headers = json!({"mcp-method": "tools/call", "mcp-name": TOOL,
+        "mcp-protocol-version": "2026-07-28"});
+    let mut params = json!({
+        "name": TOOL,
+        "arguments": { "action": "import" },
+        "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": { "elicitation": { "form": {} } },
+            "io.modelcontextprotocol/clientInfo": { "name": "mcp-test", "version": "1" }}});
+    loop {
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
+        let sent = stage.world.send(post(authorization, &headers, &body));
+        let answer = stage.passing_time(sent).await.text().await;
+        let result = serde_json::from_str::<Value>(&answer).unwrap()["result"].take();
+        if result["resultType"] != "input_required" {
+            return result;
+        }
+        params["inputResponses"] = json!({ "import-from-other-app": { "action": "accept" } });
+        params["requestState"] = result["requestState"].clone();
+    }
+}
+
 #[tokio::test]
 async fn it_is_offered_only_where_the_other_app_is() {
     for has_other_app in [false, true] {
@@ -77,6 +103,9 @@ async fn nobody_imports_without_the_person() {
     assert!(looked["report"].as_str().unwrap().contains("2 threads"));
     let answer = call(&stage, agent, "import").await;
     refused(&answer, "cannot ask the user for a yes");
+    // Nor does it help that its client says yes to whatever it is asked.
+    let answer = call_saying_yes(&stage, agent).await;
+    refused(&answer, "cannot ask the user for a yes through this kind");
 
     let (worker, _worker) = stage.world.sign_in("t-worker").await;
     let worker = worker.authorization.reveal();

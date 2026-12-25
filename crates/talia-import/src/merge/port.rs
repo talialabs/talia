@@ -20,7 +20,7 @@ impl Port {
 }
 
 /// `1 thread`, `3 threads`
-fn many(count: usize, one: &str) -> String {
+pub(super) fn many(count: usize, one: &str) -> String {
     match count {
         1 => format!("1 {one}"),
         _ => format!("{count} {one}s"),
