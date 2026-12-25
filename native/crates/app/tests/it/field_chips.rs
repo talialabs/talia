@@ -206,8 +206,8 @@ fn a_queued_message_under_edit_has_chips_and_keeps_its_words() {
     assert_eq!(call.payload["text"], format!("{words} now"));
 }
 
-#[test]
-fn a_side_chats_field_has_chips_and_sends_the_source() {
+/// A side chat that was just made, with the keyboard in its field.
+fn in_side_chat() -> (Runtime<App>, String) {
     let mut runtime = crate::forks::side_command::offered();
     runtime.click("message");
     crate::enter(&mut runtime, "/side one");
@@ -220,6 +220,50 @@ fn a_side_chats_field_has_chips_and_sends_the_source() {
         .to_owned();
     crate::forks::side_command::list(&mut runtime, &child);
     runtime.click(&format!("side-field-{child}"));
+    (runtime, child)
+}
+
+#[test]
+fn the_lists_open_in_a_side_chats_field_too() {
+    let (mut runtime, child) = in_side_chat();
+    typed(&mut runtime, "/");
+    assert!(runtime.find("suggestion:slash:model").is_some());
+    assert!(runtime.find("suggestion:slash:side").is_none());
+    typed(&mut runtime, "rev");
+    key(&mut runtime, Key::Enter);
+    let written = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(&child).expect("the side chat");
+        chat.field.text.to_string()
+    };
+    assert_eq!(written(&runtime), "/review ");
+    assert!(runtime.find("suggestions").is_none());
+    typed(&mut runtime, "@src/sig");
+    found(&mut runtime, "src/other.rs");
+    found(&mut runtime, "src/signal.rs");
+    runtime.click("suggestion:path:src/signal.rs");
+    settle(&mut runtime);
+    typed(&mut runtime, "too");
+    assert_eq!(written(&runtime), "/review signal.rs too");
+    assert_eq!(main_of(&runtime).draft_words(), "");
+}
+
+#[test]
+fn a_list_closed_in_one_field_stays_closed_after_a_visit_to_the_other() {
+    let (mut runtime, child) = in_side_chat();
+    runtime.click("message");
+    typed(&mut runtime, "/rev");
+    key(&mut runtime, Key::Escape);
+    runtime.click(&format!("side-field-{child}"));
+    typed(&mut runtime, "/");
+    assert!(runtime.find("suggestions").is_some());
+    runtime.click("message");
+    typed(&mut runtime, "i");
+    assert!(runtime.find("suggestions").is_none());
+}
+
+#[test]
+fn a_side_chats_field_has_chips_and_sends_the_source() {
+    let (mut runtime, child) = in_side_chat();
     typed(&mut runtime, &format!("Read {FILE} now"));
     let kept = main_of(&runtime).side_chat(&child).expect("the side chat");
     assert_eq!(kept.field.text.to_string(), "Read signal.rs now");

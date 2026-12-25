@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::inline_scripts;
+use crate::thread::agent::Report;
 use crate::time::{Millis, millis};
 use crate::wire::{BackgroundTask, TurnItem};
 
@@ -465,7 +467,7 @@ impl Line {
 
 /// The turn that finished background work started, as one line and what it opens to
 /// (`describeWake`, `wakeText`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Wake {
     pub words: String,
     /// `command`, `monitor`, `subagent`, `delegated_task`, `background_task` or `system`.
@@ -476,6 +478,12 @@ pub struct Wake {
     pub body: String,
     /// The subagent's thread it can open.
     pub child: Option<String>,
+    /// How the work ended, as the server says it.
+    pub outcome: String,
+    /// The delegated tasks it reports, where it names them.
+    pub tasks: Option<Vec<String>>,
+    /// What is known of the subagent it tells of, once the thread's records are read.
+    pub report: Option<Box<Report>>,
     /// The pull requests a watch tells of.
     pub pulls: Vec<PullNews>,
 }
@@ -514,6 +522,9 @@ impl Wake {
                 .unwrap_or(summary)
                 .to_owned(),
             child: None,
+            outcome: outcome.to_owned(),
+            tasks: None,
+            report: None,
             pulls,
         }
     }
@@ -891,13 +902,12 @@ pub fn command_language(command: &str) -> &'static str {
 }
 
 /// A command without the `bash -lc '…'` around it, and with its control characters visible
-/// (`commandDisplayText`, for the usual quoting only).
+/// (`commandDisplayText`).
 #[must_use]
 pub fn command_text(command: &str) -> String {
     let command = command.trim();
-    unwrapped(command)
-        .unwrap_or(command)
-        .chars()
+    let script = inline_scripts::wrapped(command);
+    { script.as_deref().unwrap_or(command).chars() }
         .map(|c| match c {
             '\t' | '\n' | '\r' => c,
             '\u{7f}' => '␡',
@@ -905,24 +915,6 @@ pub fn command_text(command: &str) -> String {
             c => c,
         })
         .collect()
-}
-
-/// The script of `shell -c 'script'`, when it is one word that needs no unquoting.
-fn unwrapped(command: &str) -> Option<&str> {
-    let (program, rest) = command.split_once(' ')?;
-    let program = program.rsplit('/').next()?;
-    if !matches!(program, "bash" | "zsh" | "sh") {
-        return None;
-    }
-    let script = {
-        rest.strip_prefix("-lc ")
-            .or_else(|| rest.strip_prefix("-c "))
-    }?
-    .trim();
-    let quote = script.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
-    let inner = script.strip_prefix(quote)?.strip_suffix(quote)?;
-    let plain = !inner.contains(quote) && (quote == '\'' || !inner.contains('\\'));
-    plain.then_some(inner)
 }
 
 /// Stops the thread's run and what it left running (`thread.stop`, the web app's Stop).

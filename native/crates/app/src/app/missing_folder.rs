@@ -1,6 +1,7 @@
 //! The open thread's folder is gone, so no run can begin in it: what the web app's `ChatView.tsx`
 //! keeps as `missingWorkspace`. Its latest run says so, and the server is asked whether the folder
-//! has come back since.
+//! has come back since. A thread that goes on elsewhere ends it too: the run then speaks of a
+//! folder that is no longer the thread's.
 
 use std::collections::HashMap;
 
@@ -76,6 +77,8 @@ impl Main {
         let known = { self.missing.asked.get(thread) }.is_some_and(|one| one.is_about(path, run));
         if !known || reconnected {
             self.check_folder();
+            // Whether the thread may be moved elsewhere.
+            self.ask_what_is_allowed();
         }
     }
 

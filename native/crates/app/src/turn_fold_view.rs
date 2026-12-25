@@ -7,7 +7,7 @@ use talia_native_client::timeline::turn_fold::{Ending, History, Trouble, TurnEnd
 use crate::app::App;
 use crate::look::{BODY, Look, TINY, TINY_MEDIUM};
 use crate::rows::{Shown, chevron, toggle};
-use crate::{composer, diff_stat, failed, icons, navigate_view};
+use crate::{composer, diff_stat, failed, icons, navigate_view, readable_error_view};
 
 pub(crate) fn view(
     shown: &Shown,
@@ -86,8 +86,15 @@ pub(crate) fn view(
                 look.text,
             )
         }),
-        _ => end.said.clone().map(|words| (words, look.text)),
+        _ => None,
     };
+    // What a provider said comes apart; the words above are the app's own.
+    let ours = under.is_some() || end.ending == Ending::Stopped;
+    let raw = end.said.as_deref().filter(|_| !ours);
+    let failure = raw.map(|raw| {
+        let words = readable_error_view::view(look, key, raw, look.text, shown.code, shown.pane);
+        col().key("ending").pt(8.0).px(4.0).child(words)
+    });
     let line = col()
         .pt(16.0)
         .pb(4.0)
@@ -102,6 +109,7 @@ pub(crate) fn view(
                 .wrap_anywhere()
                 .selectable(true)
         }))
+        .children(failure)
         // A turn that failed says its error here, so the Retry is here too.
         .children((shown.error.retry.as_ref()).map(|(run, asked)| {
             row()

@@ -101,6 +101,10 @@ impl Main {
 
     /// "Record", and "Record again".
     pub fn record_mic_test(&mut self) {
+        // One thing records at a time: what is tried here stays here.
+        if self.is_recording() {
+            self.finish_dictation();
+        }
         self.close_model_test();
         self.dictation.test = None;
         if self.dictation.source.is_none() {

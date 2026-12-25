@@ -546,8 +546,12 @@ impl Main {
             self.aim_new_task();
             self.sync_fields();
             self.sync_sign_in();
-            // What a provider can do decides which messages have the button to edit them.
-            self.refold();
+            // What a provider can do decides which messages have the button to edit them, and which
+            // of their words are the names of skills.
+            if self.held().is_some() {
+                self.refold();
+            }
+            self.each_pane(Self::refold);
             self.watch_voice();
             self.sync_providers();
             self.sync_codex_setup();

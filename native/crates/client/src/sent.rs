@@ -7,7 +7,7 @@
 
 mod mentions;
 
-pub use mentions::SKILL;
+pub use mentions::{SKILL, named};
 
 use std::borrow::Cow;
 use std::ops::Range;

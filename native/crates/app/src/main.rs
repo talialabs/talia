@@ -24,6 +24,9 @@ fn main() -> std::process::ExitCode {
             return kde::helper(args);
         }
     }
+    // Before anything starts a thread: afterwards it does nothing.
+    #[cfg(target_os = "linux")]
+    rune_host::platform::xauthority::name_authority_file();
     let installed = updater::installed();
     if let Some(code) = updater::no_app(installed.as_ref()) {
         return code;

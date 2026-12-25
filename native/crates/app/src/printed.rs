@@ -1,20 +1,22 @@
 //! What an open tool call shows: the command and what it printed, or what a tool was given and what
 //! it answered (the web app's `ShellCommandBlock`, `CommandOutputPanel` and `V2ItemInspector`).
 
-use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, hex, row, text};
-use rune_kit::syntax::Highlighter;
+use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, el, hex, row, text};
+use rune_kit::syntax::{Highlighter, lang_for_path};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::approval_text;
 use talia_native_client::background::command_language;
+use talia_native_client::file_read::Excerpt;
 use talia_native_client::inline_scripts::inline_scripts;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
+use talia_native_client::sign_in;
 use talia_native_client::thread::cut_short;
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::rows;
+use crate::{links_view, rows};
 
 /// The lines of a command before "Show more".
 const COMMAND_LINES: usize = 4;
@@ -30,7 +32,9 @@ pub fn opens(tool: &Tool) -> bool {
             ToolKind::Command => !tool.subject.is_empty(),
             ToolKind::Edit => true,
             ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
-            ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
+            ToolKind::Search | ToolKind::Web => {
+                tool.subject.contains('\n') || !tool.output.is_empty() || !tool.found.is_empty()
+            }
         }
 }
 
@@ -40,9 +44,68 @@ pub fn body(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, aside: &A
     match tool.kind {
         ToolKind::Command => command(look, id, tool, aside.whole, detail),
         ToolKind::Edit => changed(look, item, tool, root, aside.call.as_deref()),
-        ToolKind::Other => call(look, tool, detail),
-        ToolKind::Search | ToolKind::Web => boxed(look).child(mono(look, &tool.subject)),
+        ToolKind::Other => match detail.and_then(|detail| detail.read.as_ref()) {
+            Some(read) if work::action(tool) == work::Action::Read => file(look, read, root),
+            _ => match not_found(item, tool, detail, root) {
+                Some(words) => mono(look, &words).color(look.failed),
+                None => call(look, tool, detail),
+            },
+        },
+        ToolKind::Search | ToolKind::Web => searched(look, tool),
     }
+}
+
+/// What was looked for and what came of it: a search of files says only why it failed.
+fn searched(look: &Look, tool: &Tool) -> El {
+    let failure = (!tool.output.is_empty()).then(|| {
+        col()
+            .max_h(320.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(mono(look, &tool.output).color(look.failed))
+    });
+    let found = tool.found.iter().enumerate().map(|(at, one)| {
+        let name = text(one.name()).font(TINY_MEDIUM).wrap_anywhere();
+        let name = if sign_in::is_web_address(&one.url) {
+            let url = one.url.clone();
+            name.color(look.link)
+                .role("link")
+                .focusable(true)
+                .on_press(move |app: &mut App, tx: &mut Tx| links_view::press(app, &url, tx))
+        } else {
+            name.color(look.text).selectable(true)
+        };
+        let snippet = (!one.snippet.is_empty()).then(|| {
+            text(one.snippet.as_str())
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere()
+                .selectable(true)
+        });
+        col()
+            .key(at.to_string())
+            .gap(2.0)
+            .child(name)
+            .children(snippet)
+    });
+    let found = (!tool.found.is_empty()).then(|| {
+        col()
+            .key("found")
+            .max_h(320.0)
+            .gap(6.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .children(found)
+    });
+    boxed(look)
+        .px(12.0)
+        .py(10.0)
+        .gap(6.0)
+        .children((!tool.subject.is_empty()).then(|| mono(look, &tool.subject)))
+        .children(failure)
+        .children(found)
 }
 
 /// Commands and what they print, at the web's 12.5 points.
@@ -237,6 +300,100 @@ fn failed(look: &Look, reason: &str) -> El {
         .wrap()
 }
 
+/// A read file as its path in the project and its lines, in the colours of its language
+/// (`FileReadResult`).
+fn file(look: &Look, read: &Excerpt, root: Option<&str>) -> El {
+    let last = |first: u64| first + (read.lines.len() as u64).saturating_sub(1);
+    let which = read.start.map(|first| match last(first) {
+        last if last == first => format!("L{first}"),
+        last => format!("L{first}-{last}"),
+    });
+    let line = || el().h(1.0).w_full().fill(look.line);
+    let head = row()
+        .px(10.0)
+        .py(6.0)
+        .gap(8.0)
+        .child(
+            text(work::seen_from(&read.path, root))
+                .font(CODE)
+                .color(look.text)
+                .help(read.path.clone())
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children(which.map(|which| text(which).font(CODE).color(look.muted)));
+    let whole = read.lines.join("\n");
+    let words = Highlighter::builtin().highlight(lang_for_path(&read.path), &whole);
+    let spans = look.syntax_theme().spans(&words, 0);
+    let lines = match read.start {
+        None => col().child(mono(look, &whole).spans(spans)),
+        // Each line beside its number, where a long one is broken too.
+        Some(first) => {
+            let wide = last(first).to_string().len() as f32 * 7.6;
+            let mut start = 0;
+            let mut left = spans.as_slice();
+            col().children((first..).zip(&read.lines).map(|(number, words)| {
+                let end = start + words.len();
+                let from = left.partition_point(|span| span.end as usize <= start);
+                left = &left[from..];
+                let own = left.iter().take_while(|span| (span.start as usize) < end);
+                let own = own.map(|span| Span {
+                    start: (span.start as usize).saturating_sub(start) as u32,
+                    end: ((span.end as usize).min(end) - start) as u32,
+                    ..*span
+                });
+                let code = mono(look, words).spans(own.collect::<Vec<_>>());
+                start = end + 1;
+                let number = text(number.to_string())
+                    .font(CODE)
+                    .color(look.muted.alpha(0.8));
+                row()
+                    .gap(12.0)
+                    .min_h(17.5)
+                    .child(row().w(wide).justify_end().child(number))
+                    .child(col().grow(1.0).min_w(0.0).child(code))
+            }))
+        }
+    };
+    let lines = lines
+        .key("read")
+        .role("group")
+        .label("File contents")
+        .max_h(256.0)
+        .px(10.0)
+        .py(6.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
+    let note = read.note.as_deref().map(|note| {
+        let note = mono(look, note).color(look.muted);
+        col()
+            .child(line())
+            .child(col().px(10.0).py(6.0).child(note))
+    });
+    let shown = boxed(look).child(head).child(line()).child(lines);
+    shown.children(note)
+}
+
+/// What a tool says of a file that is not there, with the whole path of it
+/// (`fileReadNotFoundText`).
+fn not_found(
+    item: &Item,
+    tool: &Tool,
+    detail: Option<&Detail>,
+    root: Option<&str>,
+) -> Option<String> {
+    if item.status != Status::Failed || work::action(tool) != work::Action::Read {
+        return None;
+    }
+    let said = detail.map(|detail| detail.output.text.as_str());
+    let said = said.filter(|said| !said.is_empty()).unwrap_or(&tool.output);
+    let path = said.trim().strip_prefix("File not found:")?.trim();
+    (!path.is_empty() && !path.contains(['\n', '\r']))
+        .then(|| format!("File not found: {}", work::whole_path(path, root)))
+}
+
 /// What a tool was called with and what it answered.
 fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
     let fetched = detail.filter(|detail| detail.fetch == Fetch::Ready);
@@ -245,9 +402,10 @@ fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
         _ => &tool.args,
     };
     let args = args.iter().map(|(name, value)| {
+        let name = (!name.is_empty()).then_some(name.as_str());
         row()
             .gap(8.0)
-            .child(text(name.as_str()).font(CODE).color(look.muted))
+            .children(name.map(|name| text(name).font(CODE).color(look.muted)))
             .child(col().grow(1.0).min_w(0.0).child(mono(look, value)))
     });
     let output = match fetched {
