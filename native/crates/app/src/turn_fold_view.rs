@@ -184,6 +184,7 @@ pub(crate) fn status(look: &Look, history: &History) -> Option<El> {
                     .fill(ink.alpha(0.1))
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
+                            main.show_approval_of(&key);
                             main.go_to_row(&key);
                             navigate_view::show(main, tx);
                         }

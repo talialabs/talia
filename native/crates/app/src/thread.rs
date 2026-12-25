@@ -41,7 +41,7 @@ pub(crate) fn view(
     let asking = { main.thread_row() }
         .and_then(|row| row.asking.as_ref())
         // The pill asks what it can.
-        .filter(|asking| !asking.approval && main.asks_for_child().is_none())
+        .filter(|asking| !asking.approval && !main.pill_asks_below())
         .map(|asking| subagent::asks(look, asking));
     // The pill stands over the end of the conversation, or over the last of these lines.
     let room = match main.pill_face(app.now) {

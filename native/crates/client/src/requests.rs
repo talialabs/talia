@@ -84,6 +84,8 @@ pub struct Approval {
     pub prompt: String,
     pub reason: String,
     pub app: String,
+    /// Why it asks where nothing is to be asked, if it says: `ask_rule` or `safety_check`.
+    pub still_asks: Option<String>,
     /// What the provider offers, if it says.
     pub options: Option<Vec<ApprovalOption>>,
     pub files: Vec<File>,
@@ -101,9 +103,7 @@ pub struct Choose {
 /// The buttons of an approval card, as the web app sorts them.
 #[derive(Clone, Debug, Default)]
 pub struct Buttons {
-    /// The switch that makes `primary` an accept for the whole session.
-    pub session: Option<Choose>,
-    /// Behind "More".
+    /// In the menu beside the two.
     pub more: Vec<Choose>,
     pub decline: Option<Choose>,
     pub primary: Option<Choose>,
@@ -132,6 +132,24 @@ impl Approval {
             "mcp-elicitation" => "App access request",
             _ => "Permission request",
         }
+    }
+
+    /// Why it is asked under full access, which asks nothing (refurnish's
+    /// `fullAccessOverrideExplanation`).
+    #[must_use]
+    pub fn why(&self) -> Option<&'static str> {
+        Some(match self.still_asks.as_deref()? {
+            "ask_rule" => {
+                "Full access skips approvals, but an ask rule in the agent's own settings matches \
+                 this action, so it still asks. Remove or narrow that rule to stop these prompts."
+            }
+            _ => {
+                "Full access skips approvals, but the agent still stops for a few safety checks of \
+                 its own that no setting can skip, such as a delete whose path it can't verify. \
+                 These can't be turned off from here, so check the request and approve it if it's \
+                 what you expect."
+            }
+        })
     }
 
     #[must_use]
@@ -167,13 +185,12 @@ impl Approval {
         });
         let find = |decision| offered.iter().find(|one| one.decision == decision);
         let accept = find(Decision::Accept);
-        let session = accept.and(find(Decision::AcceptForSession));
         let primary = accept
             .or_else(|| find(Decision::AcceptForSession))
             .or_else(|| find(Decision::AcceptAlways));
         let decline = find(Decision::Decline);
         let more = offered.iter().filter(|one| {
-            let shown = [decline, primary, session];
+            let shown = [decline, primary];
             !shown.into_iter().flatten().any(|it| it == *one)
                 && primary.is_none_or(|primary| primary.decision != one.decision)
         });
@@ -187,7 +204,6 @@ impl Approval {
             })
         };
         Buttons {
-            session: session.cloned(),
             more: more.cloned().collect(),
             decline: renamed(decline, "Deny", "Decline"),
             primary: renamed(primary, "Allow", "Approve"),

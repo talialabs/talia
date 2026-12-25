@@ -728,6 +728,7 @@ pub struct TurnItem {
     pub request_kind: Option<String>,
     pub reason: Option<String>,
     pub app_name: Option<String>,
+    pub full_access_override: Option<String>,
     pub options: Option<Vec<ApprovalOption>>,
     pub questions: Option<Vec<Question>>,
     /// `message`: the answer can also come after the turn ended.

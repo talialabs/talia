@@ -7,6 +7,7 @@ use talia_native_client::wire::Question;
 
 use super::*;
 use crate::app::notices::Notice;
+use crate::app::pill::About;
 
 impl Main {
     /// The approvals of the open thread that wait.
@@ -15,6 +16,26 @@ impl Main {
         items.filter_map(|item| match &item.kind {
             Kind::Approval(approval) if approval.waiting.pending => Some(approval),
             _ => None,
+        })
+    }
+
+    /// Those whose menu of other answers is open, here, in a thread under this one or in a side
+    /// chat.
+    pub(crate) fn approvals_with_menu(&self) -> impl Iterator<Item = &Approval> {
+        let below = self
+            .child_approvals()
+            .into_iter()
+            .map(|(_, item)| &item.kind);
+        let chats = self.forks.side.chats.keys();
+        let beside = chats.flat_map(|thread| self.side_items(thread));
+        let others = below.chain(beside).filter_map(|kind| match kind {
+            Kind::Approval(approval) if approval.waiting.pending => Some(approval),
+            _ => None,
+        });
+        self.approvals().chain(others).filter(|approval| {
+            { self.cards.get(&approval.request) }.is_some_and(|card| {
+                card.more && !card.responding && approval.waiting.reply != Reply::Lost
+            })
         })
     }
 
@@ -39,6 +60,8 @@ impl Main {
             return;
         }
         card.responding = true;
+        card.decided = Some(decision);
+        card.more = false;
         card.error = None;
         self.act(Action::Decide {
             thread,
@@ -95,19 +118,23 @@ impl Main {
         self.decide(request, decision);
     }
 
-    /// What Return (`approve`) or Escape would answer: the first approval of the open thread that
-    /// can still be answered, and how (the web app's `TimelinePendingApprovalRow.tsx`).
+    /// What Return (`approve`) or Escape would answer: the approval of the open thread that stands
+    /// open in the pill, or where there is none the first that can still be answered, and how (the
+    /// web app's `TimelinePendingApprovalRow.tsx`). Never that of another thread.
     pub(crate) fn approval_for_key(&self, approve: bool) -> Option<(String, Decision)> {
-        let mut live = self.approvals();
-        let approval = live.find(|one| one.waiting.reply != Reply::Lost)?;
+        let in_pill = self.pill_ask().map(|shown| shown.waits.request);
+        let open = self.pill_is_open(About::Approval);
+        let mut live = self.approvals().filter(|one| {
+            let shown = in_pill.as_ref() == Some(&one.request);
+            one.waiting.reply != Reply::Lost && (!self.has_pill() || open && shown)
+        });
+        let approval = live.next()?;
         let card = self.cards.get(&approval.request)?;
         if card.shown.is_none() || card.responding {
             return None;
         }
         let buttons = approval.buttons();
         let one = match approve {
-            // "Always allow this session" makes the approval count for the session.
-            true if card.always => buttons.session.or(buttons.primary),
             true => buttons.primary,
             false => buttons.decline,
         };
@@ -268,15 +295,15 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
-    /// The question the pill asks, and the thread it is of: the open one, else one under it.
+    /// The question the pill shows, and the thread it is of: the open one, or one under it.
     #[must_use]
     pub fn asked_in_pill(&self) -> Option<(&str, &Asked)> {
-        if !self.has_pill() {
-            return None;
-        }
+        let shown = self.pill_ask()?.waits;
         let own = self.thread().zip(self.question());
-        own.map(|(thread, asked)| (thread.id.as_str(), asked))
-            .or_else(|| self.child_question())
+        let own = own.map(|(thread, asked)| (thread.id.as_str(), asked));
+        { own.into_iter() }
+            .chain(self.child_questions())
+            .find(|(_, asked)| shown.about == About::Asked && asked.request == shown.request)
     }
 
     /// Whether a question or an approval waits in the thread, in one of its side chats or in a
@@ -396,7 +423,7 @@ impl Main {
             return;
         };
         if let Some(ask) = self.ask_mut() {
-            ask.responding = true;
+            (ask.responding, ask.dismissed) = (true, false);
             ask.error = None;
         }
         self.act(Action::Answer {
@@ -430,7 +457,7 @@ impl Main {
             self.cancel_dictation();
         }
         if let Some(ask) = self.ask_mut() {
-            ask.responding = true;
+            (ask.responding, ask.dismissed) = (true, true);
             ask.error = None;
         }
         self.act(Action::Dismiss { thread, request });
@@ -487,15 +514,17 @@ impl Main {
         self.store_field();
         self.asking = None;
         self.answer_field.replace_text("");
+        self.pill.asks = Default::default();
     }
 
-    /// Looks at what waits now: the pill asks the first question, and what was done on a card or a
+    /// Looks at what waits now: the pill shows one of it, and what was done on a card or a
     /// question that no longer waits is forgotten.
     pub(super) fn settle_requests(&mut self) {
         let Some(thread) = self.thread() else {
             return;
         };
         let thread = thread.id.clone();
+        self.settle_pill_ask();
         // Those of the side chats too: their cards are in the panel. And those of the threads
         // under this one, whose cards are among its rows.
         let waiting: HashSet<String> = self
@@ -522,7 +551,6 @@ impl Main {
                 ask.shown = None;
                 self.asking = Some(request);
                 self.load_field();
-                self.pill_is_asked();
             }
         }
         // Questions that went while they were not in the pill.

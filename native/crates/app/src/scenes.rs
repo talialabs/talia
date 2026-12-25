@@ -2327,6 +2327,7 @@ pub(crate) fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting)
         reason: String::new(),
         app: String::new(),
         options: None,
+        still_asks: None,
         files: Vec::new(),
         waiting,
     })

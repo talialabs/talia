@@ -82,8 +82,6 @@ pub struct Pane {
     /// The request whose question the pill asks now, and what is typed as the answer.
     pub(super) asking: Option<String>,
     pub answer_field: TextEdit,
-    /// Which thread under this one the pill asks for, of several that ask.
-    pub(super) asking_child: Option<String>,
     /// When a chosen answer goes on to the next question.
     pub(super) advance_at: Option<Millis>,
     /// The line that says the messages are still coming.
@@ -176,7 +174,6 @@ impl Pane {
             link_cards: link::Links::default(),
             asking: None,
             answer_field: TextEdit::default(),
-            asking_child: None,
             advance_at: None,
             sync_line: sync_line::SyncLine::default(),
             checkout: None,

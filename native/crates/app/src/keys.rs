@@ -15,10 +15,9 @@ use crate::{
 
 /// What stands open in the window and closes on Escape, the first of them first: after a menu, a
 /// list or a dialog, and before the message field's own Escape and the window's, which stop the
-/// turn. As in the web app: the options of an approval are a menu there, the buttons over a
+/// turn. As in the web app: the buttons over a
 /// selection listen to the document (`selectionActions.ts`) and find to the window
 /// (`handleEscape` in `useChatShortcuts.ts`).
-pub(crate) const MORE: EscapeBand = EscapeBand::new("approval options", -50);
 pub(crate) const SELECTION: EscapeBand = EscapeBand::new("selection", -60);
 pub(crate) const FIND: EscapeBand = EscapeBand::new("find in thread", -70);
 

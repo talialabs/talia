@@ -777,6 +777,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             prompt: text(&mut item.prompt),
             reason: text(&mut item.reason),
             app: text(&mut item.app_name),
+            still_asks: item.full_access_override.take(),
             options: item.options.take(),
             files: Vec::new(),
             waiting: Waiting::default(),

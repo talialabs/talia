@@ -17,7 +17,7 @@ use talia_native_parts::surface::Surface;
 
 use talia_native_client::wire::Question;
 
-use super::{App, Ask, Main, Screen};
+use super::{App, Ask, Main, Screen, pill_asks};
 
 /// What a turn changed is said for this long after it.
 const CHANGED_FOR: Millis = 12_000;
@@ -44,13 +44,19 @@ pub struct State {
     typed: Option<Millis>,
     /// What asks came while the message was being typed, and waits closed until that rests.
     held: bool,
+    /// What waits for an answer.
+    pub(super) asks: pill_asks::State,
 }
 
 /// What the pill is about. Another one is another pill: it does not stay open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum About {
-    /// A question waits for its answer, here or in a thread under this one.
+    /// Something waits for a yes or a no, here or in a thread under this one.
+    Approval,
+    /// A question waits for its answer, likewise.
     Asked,
+    /// One of them was just answered.
+    Answered,
     /// Something runs that only the user can finish.
     ForUser,
     /// A turn runs, or something it left running.
@@ -61,7 +67,12 @@ pub enum About {
 
 impl About {
     fn opens_itself(self) -> bool {
-        matches!(self, Self::Asked | Self::ForUser)
+        self.asks() || self == Self::ForUser
+    }
+
+    /// It waits for an answer.
+    pub(crate) fn asks(self) -> bool {
+        matches!(self, Self::Approval | Self::Asked)
     }
 }
 
@@ -78,7 +89,7 @@ pub struct Face {
 
 impl Main {
     /// The open thread has a message field, and so a pill that says what it does.
-    pub(super) fn has_pill(&self) -> bool {
+    pub(crate) fn has_pill(&self) -> bool {
         match self.thread_row() {
             Some(row) => row.runs_under.is_none(),
             None => !self.thread().is_some_and(ThreadView::is_gone),
@@ -129,18 +140,8 @@ impl Main {
     #[must_use]
     pub fn pill_face(&self, now: Millis) -> Option<Face> {
         // What waits for an answer waits without a connection too.
-        if let Some((_, asked)) = self.asked_in_pill() {
-            let words = match self.asks_for_child() {
-                Some((child, ..)) => format!("Question from {}", child.title),
-                None if asked.questions.len() > 1 => "Questions waiting".to_owned(),
-                None => "Question waiting".to_owned(),
-            };
-            return Some(Face {
-                about: About::Asked,
-                words,
-                since: None,
-                rests: true,
-            });
+        if let Some(face) = self.pill_ask_face() {
+            return Some(face);
         }
         // Without one nobody knows what still runs.
         if !self.has_pill() || !self.is_connected() {
@@ -286,7 +287,7 @@ impl Main {
     }
 
     fn pill_opens(&self, about: About) -> bool {
-        about.opens_itself() && !(about == About::Asked && self.pill.held)
+        about.opens_itself() && !(about.asks() && self.pill.held)
     }
 
     /// The question in the pill while it is there to be read.
@@ -295,12 +296,10 @@ impl Main {
         self.asks().filter(|_| self.pill_is_open(About::Asked))
     }
 
-    /// Another question has come into the pill. While a message is being typed it waits closed: a
+    /// Another request has come into the pill. While a message is being typed it waits closed: a
     /// letter of it, or the press on Send, would answer.
     pub(super) fn pill_is_asked(&mut self) {
-        self.pill
-            .turned
-            .take_if(|(_, about)| *about == About::Asked);
+        self.pill.turned.take_if(|(_, about)| about.asks());
         let now = self.time_noted();
         let types = { self.pill.typed }.is_some_and(|at| (at..at + TYPED_FOR).contains(&now));
         self.pill.held = types && !self.draft.text.is_empty();
@@ -313,21 +312,27 @@ impl Main {
 
     /// Opens what came while a message was typed, once that rests or has gone. True when it did.
     pub(super) fn release_pill(&mut self, now: Millis) -> bool {
+        let next = self.say_no_more(now);
         let rests = self.pill.typed.is_none_or(|at| at + TYPED_FOR <= now);
         if !self.pill.held || !(rests || self.draft.text.is_empty()) {
-            return false;
+            return next;
         }
-        self.pill.held = false;
-        self.pill
-            .turned
-            .take_if(|(_, about)| *about == About::Asked);
+        self.open_ask();
         true
+    }
+
+    /// Opens what waits for an answer.
+    pub(super) fn open_ask(&mut self) {
+        self.pill.held = false;
+        self.pill.turned.take_if(|(_, about)| about.asks());
     }
 
     /// Opens the question.
     pub(crate) fn show_question(&mut self) {
-        if !self.pill_is_open(About::Asked) {
-            self.turn_pill(About::Asked);
+        let own = self.question().map(|asked| asked.request.clone());
+        match own {
+            Some(request) => self.show_ask(&request),
+            None => self.open_ask(),
         }
     }
 
@@ -349,6 +354,7 @@ impl Main {
         { named.into_iter().chain(old) }
             .chain(second)
             .chain(held)
+            .chain(self.pill_said_until())
             .min()
     }
 

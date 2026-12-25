@@ -89,40 +89,6 @@ impl Main {
         asked.collect()
     }
 
-    /// The one of them that is shown: the first, or the one that was turned to.
-    pub(super) fn child_question(&self) -> Option<(&str, &Asked)> {
-        let asked = self.child_questions();
-        asked.get(self.child_turned_to(&asked)).copied()
-    }
-
-    fn child_turned_to(&self, asked: &[(&str, &Asked)]) -> usize {
-        let turned = self.asking_child.as_deref();
-        let at = { asked.iter() }.position(|(thread, _)| Some(*thread) == turned);
-        at.unwrap_or(0)
-    }
-
-    /// Whose question the pill shows, which one it is of how many; none for the thread's own.
-    #[must_use]
-    pub fn asks_for_child(&self) -> Option<(ChildAsk, usize, usize)> {
-        if self.question().is_some() {
-            return None;
-        }
-        let asked = self.child_questions();
-        let at = self.child_turned_to(&asked);
-        let (thread, _) = asked.get(at)?;
-        Some((self.child_named(thread), at, asked.len()))
-    }
-
-    /// To the question of the thread after this one, or `back` to that before it, going round.
-    pub fn turn_to_child(&mut self, back: bool) {
-        let asked = self.child_questions();
-        let count = asked.len();
-        let at = self.child_turned_to(&asked) + if back { count.max(1) - 1 } else { 1 };
-        let next = asked.get(at % count.max(1));
-        self.asking_child = next.map(|(thread, _)| (*thread).to_owned());
-        self.settle_requests();
-    }
-
     /// Whether `thread` still asks this. True where nothing is known of it any more.
     pub(super) fn child_may_ask(&self, thread: &str, request: &str) -> bool {
         let child = self.children.followed.get(thread);
@@ -159,7 +125,7 @@ impl Main {
         Some(self.child_named(thread))
     }
 
-    fn child_named(&self, thread: &str) -> ChildAsk {
+    pub(super) fn child_named(&self, thread: &str) -> ChildAsk {
         let row = self.view.shell.thread(thread);
         ChildAsk {
             thread: thread.to_owned(),

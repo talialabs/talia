@@ -1017,6 +1017,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
+            approval::menus(app, main, dark, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }

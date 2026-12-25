@@ -20,7 +20,7 @@ use crate::app::pill::{About, Face};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM, mixed};
-use crate::{ask, background_view, icons, navigate_view, task_line_view};
+use crate::{approval, ask, background_view, icons, navigate_view, task_line_view};
 
 /// What draws the window, for the parts of a pane that ask where they lie.
 pub(crate) type Frame<'a> = RefCell<&'a mut Cx<App>>;
@@ -116,6 +116,11 @@ fn name(main: &Main, about: About) -> String {
             || "asked".to_owned(),
             |(asked, ask, _)| format!("asked:{}", ask::named(asked, ask.index)),
         ),
+        About::Approval => match main.pill_ask() {
+            Some(shown) => format!("approval:{}", shown.waits.request),
+            None => "approval".to_owned(),
+        },
+        About::Answered => "answered".to_owned(),
         About::ForUser => "for-user".to_owned(),
         About::Work => "work".to_owned(),
         About::Changed => "changed".to_owned(),
@@ -154,6 +159,7 @@ fn room(look: &Look, main: &Main) -> f32 {
 fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El {
     let about = face.about;
     let sign = match about {
+        About::Approval => Some(icon(&icons::GUARDED, 14.0).color(look.waiting)),
         About::Asked => Some(icon(&icons::QUESTION, 14.0).color(look.working)),
         About::ForUser => Some(icon(&icons::WARNING, 14.0).color(look.waiting)),
         _ if face.rests => None,
@@ -165,24 +171,29 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         Some(time) => format!("{} {time}", face.words),
         None => face.words.clone(),
     };
-    let line = row()
+    let line = match about {
+        // It says so for a moment, and there is nothing in it to open.
+        About::Answered => row().role("status").label(label),
+        _ => row()
+            .role("button")
+            .focusable(true)
+            .press_on_return()
+            .label(label)
+            .expanded(open)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.turn_pill(about);
+                }
+            }),
+    };
+    let line = line
         .key("pill-line")
-        .role("button")
-        .focusable(true)
-        .press_on_return()
-        .label(label)
-        .expanded(open)
         .h(HIGH)
         .pl(if sign.is_some() { 15.0 } else { 13.0 })
         .pr(13.0)
         .gap(8.0)
         .items_center()
         .min_w(0.0)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.turn_pill(about);
-            }
-        })
         .children(sign)
         .child(
             text(face.words.clone())
@@ -247,6 +258,10 @@ fn lines(look: &Look, changed: &Changed) -> Option<El> {
 /// What stands above the line while the pill is open.
 fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
     let now = app.now;
+    if face.about == About::Approval {
+        let approval = approval::in_pill(look, main);
+        return opened(look, main, WIDEST.min(room), approval.into_iter());
+    }
     if face.about == About::Asked {
         let compact = main
             .asks()
@@ -259,7 +274,7 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
     let helpers = main.helpers();
     let (user, own) = main.background_lines();
     let wide = match face.about {
-        About::Asked | About::ForUser => WIDEST,
+        About::ForUser => WIDEST,
         _ if !doing.commands.is_empty() || own.is_some() || user.is_some() => WIDE,
         _ => NARROW,
     };

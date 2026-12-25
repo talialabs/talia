@@ -114,7 +114,7 @@ impl Main {
         self.keep_links();
     }
 
-    pub(super) fn aside(&self, row: &Row) -> Aside {
+    pub(crate) fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
         if let Row::Answer(item) | Row::Meta { item, .. } = row {
             aside.fork = self.fork_button(item);

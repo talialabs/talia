@@ -26,6 +26,7 @@ fn kind(asked: &Value) -> Kind {
             reason: asked["reason"].as_str().unwrap_or_default().to_owned(),
             app: String::new(),
             options: None,
+            still_asks: None,
             files: Vec::new(),
             waiting,
         }),

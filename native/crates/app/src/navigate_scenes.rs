@@ -125,6 +125,7 @@ pub fn waiting() -> Arc<Item> {
         request: "request-1".into(),
         what: "command".into(),
         prompt: "cargo test --all".into(),
+        still_asks: None,
         files: Vec::new(),
         reason: String::new(),
         app: String::new(),

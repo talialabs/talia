@@ -429,6 +429,12 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Tool(tool) => tool_row(item, tool, shown),
         Kind::Agent(agent) => subagent::line(item, agent, shown),
+        // Answered in the pill, where there is one.
+        Kind::Approval(approval)
+            if approval.waiting.pending && shown.beside.is_none() && shown.links.has_pill() =>
+        {
+            approval::waits(approval, shown)
+        }
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
         Kind::Secret(asked) => secret_card::view(item, asked, shown),
@@ -448,9 +454,12 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 .focusable(true)
                 .label(format!("Question waiting: {words}"))
                 .hover_fill(look.hover)
-                .on_press(|app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.show_question();
+                .on_press({
+                    let request = asked.request.clone();
+                    move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.show_ask(&request);
+                        }
                     }
                 })
                 .child(said("Question waiting", look.text))

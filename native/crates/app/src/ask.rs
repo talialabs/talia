@@ -7,7 +7,9 @@ use rune_kit::TextArea;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
 
-use crate::app::{App, Ask, ChildAsk, Main};
+use crate::app::pill::About;
+use crate::app::pill_asks::Shown as Asks;
+use crate::app::{App, Ask, Main};
 use crate::broadcast_view::Mask;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
@@ -47,7 +49,7 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
     let lost = asked.waiting.reply == Reply::Lost;
     let off = ask.responding || lost || main.dictating_answer();
     let name = named(asked, ask.index);
-    let child = main.asks_for_child();
+    let shown = main.pill_ask()?;
 
     let count = (total > 1).then(|| {
         text(format!("{}/{total}", ask.index + 1))
@@ -100,7 +102,7 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
     let lost = lost.then(|| {
-        let words = match child {
+        let words = match &shown.waits.child {
             Some(_) => crate::approval::LOST_CHILD,
             None => crate::approval::LOST,
         };
@@ -121,7 +123,7 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
             .pb(8.0)
             .gap(4.0)
             .child(seen(None, asked, ask.index, question, &answer))
-            .children(child.map(|child| whose(look, &child)))
+            .children(whose(look, main, &shown))
             .child(head)
             .children(
                 (!question.options.is_empty()).then(|| match is_compact(question) {
@@ -137,8 +139,17 @@ pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
     )
 }
 
-/// Whose question it is, the way to those of the others, and the way there.
-fn whose(look: &Look, (child, at, count): &(ChildAsk, usize, usize)) -> El {
+/// Whose the request in the pill is, the way to the others that wait, and the way to the thread;
+/// none for the only one of the open thread.
+pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
+    let child = main.pill_ask_of(shown);
+    let what = match shown.waits.about {
+        About::Approval => "approval",
+        _ => "question",
+    };
+    if child.is_none() && shown.count < 2 {
+        return None;
+    }
     let step = |key: &'static str, label: &'static str, sign, back: bool| {
         reached(row().key(key).role("button"))
             .label(label)
@@ -150,61 +161,81 @@ fn whose(look: &Look, (child, at, count): &(ChildAsk, usize, usize)) -> El {
             .child(icon(sign, 12.0).color(look.muted))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.turn_to_child(back);
+                    main.turn_ask(back);
                 }
             })
     };
-    let steps = (*count > 1).then(|| {
+    let steps = (shown.count > 1).then(|| {
         row()
             .items_center()
             .gap(2.0)
             .child(step(
-                "question-before",
-                "Previous question",
+                "ask-before",
+                "Previous request",
                 &icons::CHEVRON_LEFT,
                 true,
             ))
             .child(
-                text(format!("{} of {count}", at + 1))
+                text(format!("{} of {}", shown.at + 1, shown.count))
                     .font(TINY)
                     .color(look.muted),
             )
-            .child(step(
-                "question-after",
-                "Next question",
-                &icons::CHEVRON,
-                false,
-            ))
+            .child(step("ask-after", "Next request", &icons::CHEVRON, false))
     });
-    let thread = child.thread.clone();
-    let open = reached(row().key("open-question").role("button"))
-        .label(format!("Open {}", child.title))
-        .h(22.0)
-        .px(8.0)
-        .items_center()
-        .radius(6.0)
-        .hover_fill(look.hover)
-        .child(text("Open").font(TINY_MEDIUM).color(look.text))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_subagent(&thread);
-            }
-        });
+    let open = child.as_ref().map(|child| {
+        let thread = child.thread.clone();
+        reached(row().key("open-child").role("button"))
+            .label(format!("Open {}", child.title))
+            .h(22.0)
+            .px(8.0)
+            .items_center()
+            .radius(6.0)
+            .hover_fill(look.hover)
+            .child(text("Open").font(TINY_MEDIUM).color(look.text))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_subagent(&thread);
+                }
+            })
+    });
+    let words = match &child {
+        Some(child) => child.title.clone(),
+        None => format!("This thread's {what}"),
+    };
+    Some(
+        row()
+            .key("asks-for")
+            .items_center()
+            .gap(6.0)
+            .children(child.map(|_| icon(&icons::AGENT, 13.0).color(look.muted)))
+            .child(
+                text(words)
+                    .font(TINY)
+                    .color(look.muted)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .children(steps)
+            .children(open),
+    )
+}
+
+/// One of a few answers that stand side by side, equally wide; its words are its caller's.
+pub(crate) fn equal(look: &Look, label: &str, off: bool, dense: f32) -> El {
     row()
-        .key("question-of")
-        .items_center()
-        .gap(6.0)
-        .child(icon(&icons::AGENT, 13.0).color(look.muted))
-        .child(
-            text(child.title.as_str())
-                .font(TINY)
-                .color(look.muted)
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
-        )
-        .children(steps)
-        .child(open)
+        .label(label)
+        .aria_disabled(off)
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .min_h(27.0)
+        .px(8.0)
+        .py(4.0)
+        .center()
+        .radius(10.0)
+        .fill(look.text.alpha(dense))
+        .opacity(if off { 0.5 } else { 1.0 })
 }
 
 fn picks(button: El, name: &str, index: usize, value: String) -> El {
@@ -232,22 +263,11 @@ fn side_by_side(
     let buttons = question.options.iter().enumerate().map(|(index, choice)| {
         let value = requests::value_of(choice).to_owned();
         let selected = requests::is_selected(question, answer, &value);
-        let button = row()
+        let dense = if selected { 0.19 } else { 0.07 };
+        let button = equal(look, &choice.label, off, dense)
             .key(format!("choice:{index}"))
             .role("radio")
-            .label(choice.label.as_str())
             .checked(selected)
-            .aria_disabled(off)
-            .grow(1.0)
-            .flex_basis(0.0)
-            .min_w(0.0)
-            .min_h(27.0)
-            .px(8.0)
-            .py(4.0)
-            .center()
-            .radius(10.0)
-            .fill(look.text.alpha(if selected { 0.19 } else { 0.07 }))
-            .opacity(if off { 0.5 } else { 1.0 })
             .child(
                 text(choice.label.as_str())
                     .font(TINY_MEDIUM)

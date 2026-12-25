@@ -2035,6 +2035,7 @@ mod tests {
             reason: String::new(),
             app: String::new(),
             options: None,
+            still_asks: None,
             files: Vec::new(),
             waiting: Waiting {
                 pending,

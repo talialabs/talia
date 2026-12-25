@@ -115,6 +115,7 @@ mod pane;
 pub mod pasted;
 pub mod pdf;
 pub mod pill;
+pub mod pill_asks;
 pub mod pins;
 pub mod places;
 pub(crate) mod pointer;
@@ -703,9 +704,9 @@ pub struct Main {
 pub struct Card {
     /// The answer is under way.
     pub responding: bool,
-    /// "Always allow this session" is on.
-    pub always: bool,
-    /// The options behind "More" are shown.
+    /// What it was.
+    pub decided: Option<Decision>,
+    /// The menu of the other answers is open.
     pub more: bool,
     /// The diffs are shown.
     pub diff: bool,
@@ -725,6 +726,8 @@ pub struct Ask {
     pub answers: HashMap<String, Answer>,
     /// The answer or the dismissal is under way.
     pub responding: bool,
+    /// It was the dismissal.
+    dismissed: bool,
     pub error: Option<String>,
     /// Since when the question at [`Self::index`] has been on the screen.
     pub(crate) shown: Option<f64>,
