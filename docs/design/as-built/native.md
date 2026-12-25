@@ -213,9 +213,13 @@ not among them.
 The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lines say (recorded by
 `tests/upstream/keys_page.mjs`), `app/src/app/shortcuts/settings.rs` the edit and the two calls
 (`server.upsertKeybinding`, `server.removeKeybinding`), `app/src/shortcuts_view.rs` the page. While keys are recorded
-`press` gives every press to the line and to nobody else. Against the web app: a condition is only typed (no builder of
-groups and negations), a row does not show the description under its name, and the list of commands of a new binding is
-a plain one.
+`press` gives every press to the line and to nobody else. The lines stand in parts (Navigation, Threads, Composer, …;
+`page::parted`), and the commands have the names of refurnish and of the pinned web app ("Composer: Effort"); the rest
+is recorded from the redesigned one. Against the web app: a condition is only typed (no builder of groups and
+negations), a line's menu is always in sight, and the list of commands of a new binding is a plain one.
+
+The settings page "Projects" lists the projects of all machines by name, each with its machine (with more than one
+known) and its folder. A project that several machines have is a line for each.
 
 What is left of row 57: scrolling workspaces (the Labs setting, a strip of columns that scrolls sideways, several
 workspaces, the overview of them: about the size of a row of its own, `layout/Overview.tsx` alone has 1,400 lines).

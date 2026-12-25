@@ -319,7 +319,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Scheduled => scheduled_view::page(look, app, main, layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, layer),
         Page::Diffs => preferences_view::diffs(look, app, main, layer),
-        Page::Keybindings => shortcuts_view::page(look, main, column, layer),
+        Page::Keybindings => shortcuts_view::page(look, main, layer),
         Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
         Page::Browser => browser_settings_view::page(look, main, layer),
         Page::Tools => tools_view::tools(look, app, main, layer),
