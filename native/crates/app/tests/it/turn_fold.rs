@@ -322,3 +322,35 @@ fn the_line_says_that_the_setup_failed() {
     assert_eq!(says(&runtime, "Setup failed"), 1);
     chip(&runtime);
 }
+
+#[test]
+fn a_long_unfolded_group_scrolls_by_itself_and_a_step_tells_its_time_on_the_pointers_arrival() {
+    let home = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_with(home.path().to_path_buf(), "long-group", SIZE, || {
+        scenes::NOW
+    });
+    let elements = runtime.elements();
+    let room = { elements.iter() }
+        .find(|one| one.role == "region" && one.label.as_deref() == Some("Tool calls"))
+        .expect("the room of the steps");
+    let high = room.rect[3];
+    assert!((200.0..=288.0).contains(&high), "{high} points high");
+    // The last steps are in sight; the time of the last stands ready, and shows under the pointer.
+    let time = talia_native_client::time::clock(scenes::NOW - 80_000, scenes::NOW);
+    let shows = |runtime: &Runtime<App>| -> Vec<(String, bool)> {
+        (runtime.elements().iter())
+            .filter(|one| one.path.contains("/step-") && one.text.as_deref() == Some(&*time))
+            .map(|one| (one.path.clone(), one.opacity > 0.5))
+            .collect()
+    };
+    let rest = shows(&runtime);
+    assert!(
+        !rest.is_empty() && rest.iter().all(|(_, seen)| !seen),
+        "{rest:?}"
+    );
+    let [x, y, w, h] = room.rect;
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    let seen = shows(&runtime);
+    assert_eq!(seen.iter().filter(|(_, seen)| *seen).count(), 1, "{seen:?}");
+}
