@@ -185,6 +185,9 @@ impl App {
         if let Some(quit) = &mut self.quitting {
             quit.asks = true;
         }
+        if self.is_window_closed() {
+            self.come_forward(tx);
+        }
         true
     }
 

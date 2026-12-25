@@ -1,6 +1,7 @@
 // What scripts/mac-dialogs reads and presses, through what macOS offers to screen readers:
 //   ax trusted | tree <pid> | press <pid> <label, or its beginning and *> [last] | wait <pid> <text> <seconds>
-//   ax panel <pid> <seconds> | key <code> [cmd] [shift] | type <text>
+//   ax panel <pid> <seconds> | key <code> [cmd] [shift] [ctrl] | type <text>
+//   ax close <pid>, the red button | windows <pid>, how many are on the screen
 import ApplicationServices
 import Foundation
 
@@ -111,10 +112,22 @@ case "wait":
   if !until(Double(words[3]) ?? 0, { all(process()).contains { one in one.names.contains { $0.contains(words[2]) } } }) { fail("not there: \(words[2])") }
 case "panel":
   if !until(Double(words[2]) ?? 0, { all(process()).contains(where: isPanel) }) { fail("no dialog") }
+case "close":
+  func red() -> AXUIElement? { all(process()).first { $0.names[4] == "AXCloseButton" }?.element }
+  if !until(6, { red() != nil }) { fail("the window has no red button") }
+  if let button = red() {
+    let said = AXUIElementPerformAction(button, "AXPress" as CFString)
+    // An app that ends at the press gives no answer.
+    if said != .success && said != .cannotComplete { fail("the red button takes no press: \(said.rawValue)") }
+  }
+case "windows":
+  let seen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  print(seen.filter { $0["kCGWindowOwnerPID"] as? Int == Int(process()) && $0["kCGWindowLayer"] as? Int == 0 }.count)
 case "key":
   var flags = CGEventFlags()
   if words.contains("cmd") { flags.insert(.maskCommand) }
   if words.contains("shift") { flags.insert(.maskShift) }
+  if words.contains("ctrl") { flags.insert(.maskControl) }
   for down in [true, false] {
     let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(words[1]) ?? 0, keyDown: down)
     event?.flags = flags

@@ -158,7 +158,7 @@ impl App {
 
     /// Says where those movies are, on whatever server is shown now.
     pub(crate) fn say_recordings(&mut self) -> bool {
-        if self.recorded.is_empty() || self.main().is_none() {
+        if self.recorded.is_empty() || self.main().is_none() || self.is_window_closed() {
             return false;
         }
         let ended = std::mem::take(&mut self.recorded);

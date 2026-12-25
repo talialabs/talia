@@ -196,7 +196,7 @@ act there. A test counts the stops: a new button in a card belongs after the car
   a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
   Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. The rows of a conversation are
   drawn after `view`, so a list that hangs in one says itself that it is there (`App::lists_in_rows`). ⌘W is always taken
-  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
+  (`keys::keeps_window`): Rune closes the window for one that nobody took.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
@@ -2209,8 +2209,8 @@ refuses such a change and the refusal is shown.
   A stashed file taken up again is sent anew only if the server no longer has
   it (`assets.createUrl`). While a queued message is edited the microphone
   writes words; a recording under way ends first. It also ends into its draft
-  when a link replaces the draft (and goes with it) or the app quits (closing
-  the last window quits: read in Rune, not tried on a Mac), and it keeps the
+  when a link replaces the draft (and goes with it), the window is closed or the
+  app quits, and it keeps the
   automatic choice of a machine where it is. Other than the web: a thread left
   while recording keeps the recording, and it stops at the 50 MB a file may
   have. No real microphone was used.
@@ -2707,6 +2707,20 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+- **A Mac's app outlives its window** (`app/closing.rs`, `DesktopLifecycle.ts`). Rune's `keep_running` only
+  puts the window away: the panes, the words in every field and an open dialog are there when it comes back.
+  So closing asks nothing and sends nothing that was typed. Rune answers the Dock icon;
+  `App::come_forward` is for everything else (a notice, a link, the menu, a second start, `talia app`, a
+  question before the app quits). `Tx::focus_window` and `rune_notify::bring_to_front` do not do for a
+  closed window: the first ignores it, the second shows it without anything drawn in it.
+  While it is closed the threads count as not looked at, so the system's notices come; microphones, reading
+  aloud, players and recordings of the browser end; the diagnostics and the load of the machine are not
+  asked for; an HTML page's worker goes after two minutes. The menu's View entries do nothing, ⌘Q quits
+  without the hold, as upstream. An update that waits for the agents goes on waiting until the window is
+  back: whether somebody is in the middle of something is read from what is drawn.
+  In full screen the window leaves that first, because macOS keeps the empty black screen otherwise.
+  `scripts/mac-close` tries it on GitHub's Mac. On Linux the app ends with its window as before.
 
 ## At rest
 

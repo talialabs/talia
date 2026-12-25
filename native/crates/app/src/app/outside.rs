@@ -1494,8 +1494,7 @@ fn opened(app: &mut App, request: Request, tx: &mut Tx) {
     {
         main.notify(Notice::error("Could not open it").text(why));
     }
-    tx.unhide_app();
-    tx.focus_window("main");
+    app.come_forward(tx);
 }
 
 /// How this process goes on: as the app, unless one runs already and took what it was given.
@@ -1629,8 +1628,7 @@ fn listen_for_commands(host: &rune::App<App>) {
                     return;
                 }
                 app.open_workspace(request, answer, tx);
-                tx.unhide_app();
-                tx.focus_window("main");
+                app.come_forward(tx);
             });
         });
     });
@@ -1679,6 +1677,18 @@ impl Start {
         // read the arguments itself.
         #[cfg(target_os = "macos")]
         let host = host.on_open_url(opened_link).on_open_files(opened_files);
+        // There the app goes on when its window is closed. Rune answers the Dock icon by itself.
+        #[cfg(target_os = "macos")]
+        let host = {
+            let window = host.handle();
+            let outlives =
+                move |app: &mut App, _: &mut Tx| app.outlives_window(move || window.open());
+            host.handle().update(outlives);
+            host.keep_running().on_open_failed(|_, why, tx| {
+                eprintln!("talia: no window could be opened: {why}");
+                tx.quit();
+            })
+        };
         let handle = host.handle();
         let request = self.request;
         // The first of an empty queue is never refused.

@@ -90,7 +90,7 @@ impl App {
         if self.main().is_none() {
             // The first screen has no draft to put it in; it says so.
             self.machines.said = Some("Connect to a server to take a snapshot.".to_owned());
-            rune_notify::bring_to_front();
+            self.raise();
             return;
         }
         let running = Arc::clone(&self.capturing);
@@ -183,7 +183,7 @@ impl Main {
             Err(refusal) => Err(refusal.text),
         };
         // The person was at another app.
-        rune_notify::bring_to_front();
+        self.raise();
         match failed {
             Ok(shot) => {
                 // A message sent off before it came does not take it along unseen.
