@@ -59,17 +59,18 @@ impl SshHost {
         value.into()
     }
 
-    fn same_destination(&self, other: &Self) -> bool {
+    #[must_use]
+    pub fn same_destination(&self, other: &Self) -> bool {
         self.target == other.target
             && self.port == other.port
             && self.identity_file == other.identity_file
     }
 
-    /// Whether another server's host is this one: by its id, or by its name and destination
-    /// (`deviceHostRemoved`).
+    /// Whether another server's host is this one. Its id is that server's own affair
+    /// (`groupDeviceHosts`).
     #[must_use]
     pub fn is_same(&self, other: &Self) -> bool {
-        self.id == other.id || (self.label == other.label && self.same_destination(other))
+        self.label == other.label && self.same_destination(other)
     }
 }
 

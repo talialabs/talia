@@ -31,6 +31,7 @@ impl App {
         if !here && self.machines.parked(machine).is_none() {
             return;
         }
+        self.commit_settings_page();
         if let Some(main) = self.main_mut() {
             let about = (!here).then(|| machine.to_owned());
             // A page without the picker, such as that of a project, picks nothing for the others.

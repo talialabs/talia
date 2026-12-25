@@ -32,10 +32,11 @@ pub(crate) struct Offered {
 pub(crate) struct Remembered {
     /// The picked server where it is not the shown one.
     pub(super) server: Option<String>,
+    /// The project as it was chosen, which another server may stand in for.
     project: Option<Of>,
-    /// The server whose page was last given the project. From then on the project is what that
-    /// page says.
-    given: Option<String>,
+    /// The server whose page was last given the project, and what it is there. Once that page says
+    /// something else, another was chosen on it.
+    given: Option<(String, Option<String>)>,
 }
 
 /// Whether the head of a page has the picker of a server.
@@ -103,6 +104,13 @@ impl App {
                 .filter(|id| there(id))
                 .collect(),
         };
+        // A folder of threads without a project is of its server alone.
+        if let Some(of) = project
+            && having.is_empty()
+            && there(&of.server)
+        {
+            return of.server.clone();
+        }
         let best = [front, now].into_iter();
         let best = { best }.find(|id| having.iter().any(|one| one == id));
         best.or(having.first().map(String::as_str))
@@ -122,24 +130,19 @@ impl App {
             .is_some_and(|page| SCOPED_PAGES.contains(&page));
         let subject = main.settings_about().unwrap_or(&front).to_owned();
         let remembered = &main.everywhere.remembered;
-        let given = remembered.given.as_deref() == Some(subject.as_str());
+        let given = remembered.given.as_ref();
+        let given = given.filter(|(server, _)| *server == subject);
         let says = { self.server_screen(&subject) }
             .and_then(Main::kept_scope)
             .map(str::to_owned);
-        let project = match &remembered.project {
-            Some(of) if !given && scoped => {
-                // On a server that does not have it the page is about all projects.
-                if of.server == subject {
-                    Some(of.project.clone())
-                } else {
-                    (self
-                        .machines_with_that_of(&of.server, &of.project)
-                        .into_iter())
-                    .find(|one| one.environment == subject)
-                    .map(|one| one.project)
-                }
+        let (project, stays) = match (given, &remembered.project) {
+            (Some((_, given)), _) => (says.clone(), *given == says),
+            (None, Some(of)) if scoped => {
+                let there = self.project_on(of, &subject, main.everywhere.alone);
+                let stays = there.is_some();
+                (there, stays)
             }
-            _ => says.clone(),
+            (None, _) => (says.clone(), false),
         };
         let mut changed = false;
         if scoped
@@ -157,16 +160,33 @@ impl App {
             remembered.given = None;
             return changed;
         }
-        remembered.project = project.map(|project| Of {
-            server: subject.clone(),
-            project,
-        });
-        remembered.given = Some(subject.clone());
+        remembered.given = Some((subject.clone(), project.clone()));
+        if !stays {
+            remembered.project = project.map(|project| Of {
+                server: subject.clone(),
+                project,
+            });
+        }
         // Else it would be there again when the page comes back to this one.
         if subject != front && main.kept_scope().is_some() {
             main.set_settings_scope(None);
         }
         changed
+    }
+
+    /// What a chosen project is on `server`. None is all projects: only for a server that was
+    /// picked and does not have it. For all servers the page then says that it is not there, and
+    /// changes nothing.
+    fn project_on(&self, of: &Of, server: &str, picked: bool) -> Option<String> {
+        if of.server == server {
+            return Some(of.project.clone());
+        }
+        let mut copies = self
+            .machines_with_that_of(&of.server, &of.project)
+            .into_iter();
+        let there = copies.find(|one| one.environment == server);
+        let there = there.map(|one| one.project);
+        there.or_else(|| (!picked).then(|| of.project.clone()))
     }
 
     /// The project the pages with the picker are to be about; none for all of them.

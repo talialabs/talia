@@ -38,6 +38,7 @@ pub(crate) const SHARED: &[Page] = &[
 const NOT_SAVED: &str = "Setting not saved";
 const NO_MODEL: &str = "This model is unavailable there. Select that environment to choose its \
                         model separately.";
+const NO_RULES: &str = "The project has no cleanup rules of its own there. Choose Custom first.";
 const NOT_KNOWN: &str = "This environment does not support this setting. Update it.";
 
 /// What a server's screen knows of this.
@@ -77,6 +78,7 @@ impl App {
     /// "All environments" of the picker: the page is about all of them, with the project it was
     /// about.
     pub(crate) fn open_settings_everywhere(&mut self, page: Page) {
+        self.commit_settings_page();
         if let Some(main) = self.main_mut() {
             main.everywhere.alone = false;
             main.everywhere.remembered.server = None;
@@ -84,6 +86,16 @@ impl App {
         }
         self.tend_page_machine();
         self.tend_everywhere();
+    }
+
+    /// What is typed on the open page is for whom the page is about now: it is saved before that
+    /// changes.
+    pub(super) fn commit_settings_page(&mut self) {
+        let about = self.main().and_then(Main::settings_about);
+        let about = about.unwrap_or(self.fronted()).to_owned();
+        if let Some(server) = self.server_mut(&about) {
+            server.commit_typed();
+        }
     }
 
     /// Tells the other servers what was changed, says what one of them did not take, and looks at
@@ -289,6 +301,12 @@ impl Main {
     fn take_shared(&mut self, change: &Change, project: Option<&str>) {
         if change.model().is_some_and(|model| !self.has_model(&model)) {
             self.refuse_shared(NOT_SAVED, NO_MODEL);
+            return;
+        }
+        if let (Change::Rule { .. }, Some(project)) = (change, project)
+            && !everywhere::has_own_rules(&self.machine_settings(), project)
+        {
+            self.refuse_shared(NOT_SAVED, NO_RULES);
             return;
         }
         self.make_shared(change, project);

@@ -369,10 +369,9 @@ impl Main {
             Field::Instructions => "branchNameInstructions",
             Field::Days(age) => {
                 match age.typed(&typed) {
-                    Some(days)
-                        if self.cleanup_rules().age(age) != Some(days)
-                            || self.is_mixed(&age_key(age)) =>
-                    {
+                    // The number that stands there already goes nowhere, also where another server
+                    // has none: it would delete at once.
+                    Some(days) if self.cleanup_rules().age(age) != Some(days) => {
                         self.save_rule(age.key(), json!(days));
                     }
                     // Not a number of days that there can be.

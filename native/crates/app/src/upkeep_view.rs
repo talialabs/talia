@@ -650,10 +650,11 @@ fn fold(look: &Look, key: &str, name: &str, open: bool, summary: String) -> El {
         .child(text(summary).font(TINY).color(look.muted))
 }
 
+/// A rule that deletes at once is never turned on by a press on a switch in the middle: its switch
+/// is as the page's server has it, and the note says where it is not so (`StorageSettings.tsx`).
 fn flag_row(look: &Look, main: &Main, flag: Flag) -> El {
     let on = main.cleanup_rules().flag(flag);
-    let (control, on) = switch_of(look, main, flag.key(), on);
-    let control = control
+    let control = switch(look, on)
         .key(format!("upkeep-{}", flag.key()))
         .label(flag.title())
         .on_press(move |app: &mut App| {
@@ -815,7 +816,8 @@ fn rules(look: &Look, main: &Main, layer: &mut Vec<El>, name: &str) -> El {
     let mut rows = Vec::new();
     if let Some(mode) = mode {
         rows.push(mode_row(look, main, layer, mode));
-        if mode != Mode::Custom {
+        // Its rules are one server's where another's project has none of its own.
+        if mode != Mode::Custom || main.is_mixed("worktreeCleanup") {
             return ruled(look, main, name, rows);
         }
     }

@@ -133,6 +133,13 @@ impl Change {
     }
 }
 
+/// Whether a project has rules of its own there for the cleanup of worktrees. A rule given to one
+/// that is turned off, or that takes over what holds for all, would make it delete.
+#[must_use]
+pub fn has_own_rules(settings: &Value, project: &str) -> bool {
+    own(settings, project, "worktreeCleanup").is_some_and(|own| own["mode"] == "custom")
+}
+
 /// The rules of the worktrees' cleanup that hold for all projects or for that one.
 fn held_rules(settings: &Value, project: Option<&str>) -> Map<String, Value> {
     upkeep::worktree_policy(&preferences::effective(settings, project))
@@ -251,6 +258,11 @@ impl<'a> Side<'a> {
             .and_then(|project| own(self.settings, project, key))
     }
 
+    /// What the project does with its worktrees; none where it takes over what all do.
+    fn mode(&self) -> Option<&str> {
+        self.own("worktreeCleanup")?["mode"].as_str()
+    }
+
     /// What holds under the key, and what a row calls it.
     fn said(&self, key: &str) -> String {
         let words = words(key, &self.effective);
@@ -282,7 +294,11 @@ pub fn varied(
         .filter_map(|key| {
             let mut found = Varied::default();
             for (name, other) in &others {
-                let mixed = !same(key, &mine.effective, &other.effective);
+                let mixed = match key {
+                    // Its rules have rows of their own: here it is what the project does.
+                    "worktreeCleanup" => mine.mode() != other.mode(),
+                    _ => !same(key, &mine.effective, &other.effective),
+                };
                 let aligns = match project {
                     Some(_) => mine.own(key) != other.own(key),
                     None => mixed,

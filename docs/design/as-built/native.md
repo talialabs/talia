@@ -3568,12 +3568,17 @@ Missing or not tried:
   by itself, but never while something is typed or a dialog is open.
 - A switch that is not the same everywhere stands in the middle and counts as off, so the first
   press turns it on everywhere (`preferences_view::switch_of`). Selects and texts show what the
-  page's server has, with the note under them.
+  page's server has, with the note under them. The switches of a rule that deletes do too, so that
+  no press on one in the middle turns it on elsewhere (upstream the same).
+- A project's cleanup rules have their rows only where its mode is the same on all servers, and a
+  rule is refused by a server on which the project's mode is not "Custom": it would turn it on.
 - Bindings, and the switches of Devices, are calls of their own (`SharedBinding`,
   `share_device_switch`). A **device host over SSH** (`app/device_settings_machines.rs`) is tried
   from every server the page is about, one that is away counting as failed; it is saved on each that
   is there, in that server's own list and under its own id, and removed where it is. The dialog
   closes when all have it. The page lists the hosts of all, with "only on …" where not all have one.
+  Hosts that cannot be told apart in every list (the same id or destination, otherwise different)
+  are a row for each server, changed there alone (`groupDeviceHosts`).
   Its other rows (how a source stands, tool versions, Expo and Simlock hosts) are those of the
   page's server, and it says so; upstream saves the last two everywhere.
 - "Restore device defaults" puts the servers' settings back on every one that is there, or the

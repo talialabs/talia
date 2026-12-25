@@ -818,3 +818,154 @@ fn the_switch_of_the_devices_is_that_of_every_server() {
     let said = notices(&runtime);
     assert_eq!(said[0].0, "Device hub not changed on Tower");
 }
+
+/// Both have a host "Attic Mac" under the same id, each another machine: saved on both, the edit of
+/// one took the place of the other.
+#[test]
+fn hosts_that_cannot_be_told_apart_are_changed_where_they_are() {
+    let mut runtime = scene("settings-everywhere-devices");
+    let host = |id: &str, label: &str, target: &str| json!({"kind": "ssh", "id": id, "label": label, "target": target});
+    let other = host("attic", "Attic Mac", "root@cellar.test");
+    let same = host("loft", "Attic Mac", "builder@attic.test");
+    let there = json!([other, same]);
+    tower(&mut runtime, |main| set(main, "deviceHosts", there));
+    again(&mut runtime);
+    let said = words(&runtime);
+    for one in [
+        "builder@attic.test · only on Desk",
+        "root@cellar.test · only on Tower",
+        "builder@attic.test · only on Tower",
+    ] {
+        assert!(said.contains(one), "{one} in {said}");
+    }
+    click(&mut runtime, "device-edit-attic");
+    click(&mut runtime, "device-name");
+    runtime.key(rune::KeyEvent::from(rune::Key::End));
+    runtime.key(rune::KeyEvent::from(rune::Key::Text("2".to_owned())));
+    settle(&mut runtime);
+    click(&mut runtime, "device-save");
+    let here = to_desk(&runtime).pop().expect("saved here");
+    assert_eq!(here["deviceHosts"][0]["label"], "Attic Mac2");
+    assert!(to_tower(&mut runtime).is_empty());
+
+    desk(&mut runtime, |main| {
+        let mut settings = main.server_config().settings().clone();
+        settings["deviceHosts"] = here["deviceHosts"].clone();
+        answer(main, "server.updateSettings", Ok(settings));
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "device-remove-attic@env-tower");
+    click(&mut runtime, "device-remove-yes");
+    assert_eq!(to_desk(&runtime).len(), 1);
+    assert_eq!(
+        to_tower(&mut runtime),
+        [json!({"deviceHosts": [host("loft", "Attic Mac", "builder@attic.test")]})]
+    );
+}
+
+/// Turned on by a press on a switch in the middle, it would delete at once.
+#[test]
+fn a_press_on_a_rule_that_is_on_here_alone_turns_it_off() {
+    use talia_native_client::upkeep::Flag;
+    let mut runtime = scene("settings-everywhere-worktrees");
+    settle(&mut runtime);
+    let key = Flag::Unchanged.key();
+    let with = |on: bool| {
+        move |main: &mut Main| {
+            let mut config = main.server_config().value().clone();
+            config["settings"]["storageCleanup"][key] = json!(on);
+            main.set_config(&config);
+        }
+    };
+    desk(&mut runtime, with(true));
+    tower(&mut runtime, with(false));
+    again(&mut runtime);
+    assert!(words(&runtime).contains("Different on Tower (Off)"));
+    let row = format!("upkeep-{key}");
+    runtime.update(|_, tx| tx.scroll_into_view(row.as_str()));
+    settle(&mut runtime);
+    click(&mut runtime, &row);
+    let wanted = [json!({"storageCleanup": {key: false}})];
+    assert_eq!(to_desk(&runtime), wanted);
+    assert_eq!(to_tower(&mut runtime), wanted);
+}
+
+/// A rule sent to a project whose cleanup is off there would turn it on.
+#[test]
+fn a_projects_rules_are_not_given_to_one_that_has_none() {
+    use talia_native_client::upkeep::{Flag, Mode};
+    let mut runtime = scene("settings-everywhere-worktrees");
+    settle(&mut runtime);
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let there = format!("tower-{project}");
+    tower(&mut runtime, |main| {
+        let off = json!({there.as_str(): {"worktreeCleanup": {"mode": "off"}}});
+        set(main, "projectSettingsOverrides", off);
+    });
+    desk(&mut runtime, |main| {
+        let rules = json!({
+            "worktreeKeepWhen": "any-local-files", "worktreeAfterDays": null,
+            "worktreeSettledAfterDays": null, "worktreeOnMerge": false,
+            "worktreeOnDelete": false, "worktreeUnchanged": false,
+        });
+        let custom =
+            json!({project.as_str(): {"worktreeCleanup": {"mode": "custom", "rules": rules}}});
+        set(main, "projectSettingsOverrides", custom);
+        main.set_settings_scope(Some(project.clone()));
+    });
+    again(&mut runtime);
+    let row = format!("upkeep-{}", Flag::Merged.key());
+    assert!(runtime.find(row.as_str()).is_none());
+    change(&mut runtime, |main| {
+        main.set_cleanup_flag(Flag::Merged, true);
+    });
+    assert_eq!(to_desk(&runtime).len(), 1);
+    assert!(to_tower(&mut runtime).is_empty());
+    let said = notices(&runtime);
+    assert_eq!(said[0].0, "Setting not saved on Tower", "{said:?}");
+
+    // Custom on both, they are changed on both.
+    change(&mut runtime, |main| main.set_cleanup_mode(Mode::Custom));
+    change(&mut runtime, |main| {
+        main.set_cleanup_flag(Flag::Merged, false);
+    });
+    let sent = to_tower(&mut runtime);
+    let own = &sent.last().expect("a change")["projectSettingsOverrides"][there.as_str()];
+    assert_eq!(own["worktreeCleanup"]["mode"], "custom", "{sent:?}");
+    assert_eq!(own["worktreeCleanup"]["rules"]["worktreeOnMerge"], false);
+}
+
+/// A folder of threads without a project is one server's: while that is away the page is not about
+/// all projects.
+#[test]
+fn a_project_that_is_not_there_does_not_become_all_projects() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let id = tower(&mut runtime, |main| {
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let mut only = (*shell.projects[0]).clone();
+        only.id = "tower-only".to_owned();
+        only.workspace_root = "/work/beacon".to_owned();
+        only.repository_identity = None;
+        shell.projects.push(Arc::new(only));
+        "tower-only"
+    });
+    again(&mut runtime);
+    click(&mut runtime, "settings-scope-trigger");
+    click(&mut runtime, &format!("settings-scope-option-{id}"));
+    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
+    tower(&mut runtime, |main| {
+        let shell = Arc::make_mut(&mut main.view.shell);
+        shell.projects.retain(|one| one.id != id);
+    });
+    tower(&mut runtime, away);
+    again(&mut runtime);
+    let about = main_of(&runtime).settings_about().map(str::to_owned);
+    let shown = match about {
+        Some(_) => tower(&mut runtime, |main| {
+            main.settings_scope().map(str::to_owned)
+        }),
+        None => main_of(&runtime).settings_scope().map(str::to_owned),
+    };
+    assert_eq!(shown.as_deref(), Some(id));
+}

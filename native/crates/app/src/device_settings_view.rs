@@ -496,6 +496,15 @@ fn local_row(look: &Look, main: &Main) -> El {
     around(look, main, "device-platform-support", part)
 }
 
+/// Its destination, and where it is if that is not everywhere.
+fn under(one: &Listed) -> String {
+    let target = &one.host.target;
+    match &one.on[..] {
+        [] => target.clone(),
+        on => format!("{target} · only on {}", listed(on)),
+    }
+}
+
 fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
     let host = &one.host;
     // How it stands is known of the page's own server.
@@ -504,7 +513,7 @@ fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
     } else {
         (None, None)
     };
-    let testing = main.testing_device_host(&host.id);
+    let testing = main.testing_device_host(&one.key);
     let retrying = main.device_settings.retrying.contains(&host.id);
     let offers_retry = main
         .devices
@@ -521,7 +530,7 @@ fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
         let (id, label) = (host.id.clone(), host.label.clone());
         button(
             look,
-            &format!("device-retry-{}", host.id),
+            &format!("device-retry-{}", one.key),
             if retrying { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
             retrying || !main.changes_devices(),
@@ -537,28 +546,28 @@ fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
     }
     let off = !editable(main);
     let lock = main.device_lock(hosts::HOSTS);
-    let id = host.id.clone();
+    let id = one.key.clone();
     let edit = button(
         look,
-        &format!("device-edit-{}", host.id),
+        &format!("device-edit-{}", one.key),
         "Edit",
         ButtonVariant::Neutral,
         off,
         move |main| main.edit_device_host(Some(&id)),
     );
-    let id = host.id.clone();
+    let id = one.key.clone();
     let test = button(
         look,
-        &format!("device-test-{}", host.id),
+        &format!("device-test-{}", one.key),
         "Test connection",
         ButtonVariant::Neutral,
         !main.changes_devices() || testing,
         move |main| main.check_device_host(&id),
     );
-    let id = host.id.clone();
+    let id = one.key.clone();
     let remove = button(
         look,
-        &format!("device-remove-{}", host.id),
+        &format!("device-remove-{}", one.key),
         "Remove",
         ButtonVariant::Neutral,
         off,
@@ -568,12 +577,9 @@ fn ssh_row(look: &Look, main: &Main, one: &Listed) -> El {
     controls.push(managed(edit, lock.as_deref()));
     controls.push(test);
     controls.push(managed(remove, lock.as_deref()));
-    let under = match &one.on[..] {
-        [] => host.target.clone(),
-        on => format!("{} · only on {}", host.target, listed(on)),
-    };
+    let under = under(one);
     let one = Source {
-        key: format!("device-source-{}", host.id),
+        key: format!("device-source-{}", one.key),
         name: &host.label,
         kind: Some("SSH"),
         under: &under,
@@ -871,12 +877,13 @@ fn question(
 }
 
 fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
-    if let Some(host) = main.removing_device_host() {
+    if let Some(row) = main.removing_device_host() {
+        let host = &row.host;
         let off = !editable(main);
         return Some(question(
             look,
             window,
-            (&host.label, host.target.clone()),
+            (&host.label, under(&row)),
             off,
             Main::keep_device_host,
             Main::remove_device_host,

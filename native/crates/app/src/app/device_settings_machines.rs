@@ -31,12 +31,19 @@ pub struct Outcome {
     pub check: Check,
 }
 
+/// Who asked for a check.
+pub(super) enum By {
+    /// The row of a saved host, by its key.
+    Row(String),
+    /// A dialog, by its number, with what it said.
+    Dialog(u64, Destination),
+}
+
 /// A host that is tried from every server the page is about.
 pub(super) struct Testing {
     pub(super) number: u64,
     host: SshHost,
-    /// What the dialog said, and which one it was; none for the row of a saved host.
-    asked: Option<(u64, Destination)>,
+    asked: By,
     outcomes: Vec<Outcome>,
 }
 
@@ -91,17 +98,27 @@ pub struct State {
     writing: Option<Writing>,
     /// To which server, of which test or change, and what.
     jobs: Vec<(String, u64, Job)>,
+    /// The jobs of other servers that are not answered here.
+    doing: Vec<(String, u64)>,
     /// To the server that asked, what came of its jobs here.
     answers: Vec<(String, u64, Answer)>,
 }
 
+/// A server of the page; none is the one it is drawn from.
+pub(super) type At = Option<String>;
+
 /// A host of the page: one row, on whichever of its servers it is.
 pub struct Listed {
+    /// Names the row.
+    pub key: String,
     pub host: SshHost,
     /// It is in the list of the server the page is drawn from.
     pub here: bool,
-    /// The servers that have it, where not all do.
+    /// The names of the servers that have it, where not all do.
     pub on: Vec<String>,
+    /// The one server it is of, where another host has its id or its destination, so that they
+    /// cannot be told apart in every list: what is changed of it stays there.
+    pub(super) only: Option<At>,
 }
 
 fn checked(answer: Result<Value, Refusal>) -> Check {
@@ -164,11 +181,16 @@ impl App {
                 }
             }
         }
-        // One that was removed says nothing more.
+        // One that was removed, or that another connection took the place of, says nothing more.
         for id in &servers {
-            if let Some(main) = self.server_mut(id) {
-                for (number, gone) in main.device_jobs_at(|at| !servers.contains(at)) {
-                    main.lost_device_machine(number, &gone);
+            let jobs = self.server_screen(id).map(Main::device_jobs);
+            for (number, at) in jobs.unwrap_or_default() {
+                let there = self.server_screen(&at).is_some_and(|main| {
+                    let mut doing = main.device_settings.machines.doing.iter();
+                    doing.any(|(from, job)| from == id && *job == number)
+                });
+                if !there && let Some(main) = self.server_mut(id) {
+                    main.lost_device_machine(number, &at);
                     changed = true;
                 }
             }
@@ -230,57 +252,86 @@ impl Main {
         others.filter(|one| one.there)
     }
 
-    /// The hosts reached over SSH of every server the page is about, each once.
+    /// The hosts reached over SSH of every server the page is about. One that several have is one
+    /// row where its name and destination are the same, and its id is no other's
+    /// (`groupDeviceHosts`).
     #[must_use]
     pub fn listed_device_hosts(&self) -> Vec<Listed> {
-        let mut all: Vec<Listed> = { self.device_hosts().into_iter() }
-            .map(|host| Listed {
-                host,
-                here: true,
-                on: vec![self.environment.clone()],
-            })
-            .collect();
+        let own = { self.device_hosts().into_iter() }.map(|host| (None, &*self.environment, host));
+        let mut all: Vec<(At, &str, SshHost)> = own.collect();
         for machine in self.device_machines_there() {
-            for host in machine.listed.iter().filter_map(SshHost::read) {
-                match all.iter_mut().find(|one| one.host.is_same(&host)) {
-                    Some(one) if one.on.last() == Some(&machine.name) => {}
-                    Some(one) => one.on.push(machine.name.clone()),
-                    None => all.push(Listed {
-                        host,
-                        here: false,
-                        on: vec![machine.name.clone()],
-                    }),
-                }
-            }
+            let hosts = machine.listed.iter().filter_map(SshHost::read);
+            all.extend(hosts.map(|host| (Some(machine.id.clone()), &*machine.name, host)));
         }
         let servers = self.device_machines_there().count() + 1;
-        for one in &mut all {
-            if one.on.len() == servers {
-                one.on.clear();
+        let mut rows: Vec<Listed> = Vec::new();
+        let mut done = vec![false; all.len()];
+        for (place, (at, name, host)) in all.iter().enumerate() {
+            if done[place] {
+                continue;
             }
+            let same: Vec<usize> = { all.iter().enumerate() }
+                .filter(|(_, (.., other))| other.is_same(host))
+                .map(|(other, _)| other)
+                .collect();
+            let apart = { same.iter() }.any(|one| {
+                let (at, _, host) = &all[*one];
+                { all.iter().enumerate() }.any(|(place, (other_at, _, other))| {
+                    let near = other.id == host.id || other.same_destination(host);
+                    let twice = place != *one && other_at == at;
+                    near && (twice || !other.is_same(host))
+                })
+            });
+            let on = if apart {
+                vec![(*name).to_owned()]
+            } else {
+                for one in &same {
+                    done[*one] = true;
+                }
+                { same.iter() }.map(|one| all[*one].1.to_owned()).collect()
+            };
+            let key = match at {
+                Some(at) if rows.iter().any(|one| one.key == host.id) => {
+                    format!("{}@{at}", host.id)
+                }
+                _ => host.id.clone(),
+            };
+            rows.push(Listed {
+                key,
+                host: host.clone(),
+                here: at.is_none(),
+                on: if on.len() == servers { Vec::new() } else { on },
+                only: (apart && servers > 1).then(|| at.clone()),
+            });
         }
-        all
+        rows
     }
 
-    pub(super) fn listed_device_host(&self, id: &str) -> Option<SshHost> {
+    /// The row with this key.
+    pub(super) fn listed_device_host(&self, key: &str) -> Option<Listed> {
         let mut all = self.listed_device_hosts().into_iter();
-        all.find(|one| one.host.id == id).map(|one| one.host)
+        all.find(|one| one.key == key)
     }
 
-    /// Whether no server has this host any more.
-    pub(super) fn device_host_gone(&self, host: &SshHost) -> bool {
-        hosts::removed(&hosts::listed(self.server_config().settings()), host) && {
-            self.device_machines_there()
-        }
-        .all(|one| hosts::removed(&one.listed, host))
+    /// The lists of the servers that are there, or of that one alone.
+    fn device_lists(&self, only: Option<&At>) -> Vec<(At, Vec<Value>)> {
+        let own = hosts::listed(self.server_config().settings());
+        let others = self.device_machines_there();
+        let others = others.map(|one| (Some(one.id.clone()), one.listed.clone()));
+        std::iter::once((None, own))
+            .chain(others)
+            .filter(|(at, _)| only.is_none_or(|only| only == at))
+            .collect()
+    }
+
+    /// Whether none of the servers has this host any more.
+    pub(super) fn device_host_gone(&self, host: &SshHost, only: Option<&At>) -> bool {
+        let lists = self.device_lists(only);
+        !lists.is_empty() && { lists.iter() }.all(|(_, listed)| hosts::removed(listed, host))
     }
 
     /// Has every server try the connection. The number of the test.
-    pub(super) fn test_device_host(
-        &mut self,
-        host: SshHost,
-        asked: Option<(u64, Destination)>,
-    ) -> u64 {
+    pub(super) fn test_device_host(&mut self, host: SshHost, asked: By) -> u64 {
         self.device_settings.opened += 1;
         let number = self.device_settings.opened;
         let own = Outcome {
@@ -319,9 +370,9 @@ impl Main {
 
     /// Whether the connection of a saved host is being checked.
     #[must_use]
-    pub fn testing_device_host(&self, id: &str) -> bool {
+    pub fn testing_device_host(&self, key: &str) -> bool {
         let mut tests = self.device_settings.machines.tests.iter();
-        tests.any(|one| one.asked.is_none() && one.host.id == id)
+        tests.any(|one| matches!(&one.asked, By::Row(row) if row == key))
     }
 
     /// What the check of what the form says now found on each server; none before one was asked
@@ -331,8 +382,10 @@ impl Main {
         let editor = self.device_editor()?;
         let mut tests = self.device_settings.machines.tests.iter();
         let test = tests.find(|one| Some(one.number) == editor.test)?;
-        let (_, of) = test.asked.as_ref()?;
-        (*of == editor.destination()).then_some(&*test.outcomes)
+        match &test.asked {
+            By::Dialog(_, of) if *of == editor.destination() => Some(&test.outcomes),
+            _ => None,
+        }
     }
 
     /// Whether a check of what the form says now is not answered everywhere.
@@ -344,10 +397,11 @@ impl Main {
 
     /// Does here what the page of another server asks.
     fn take_device_job(&mut self, from: String, number: u64, job: Job) {
+        let doing = &mut self.device_settings.machines.doing;
+        doing.push((from.clone(), number));
         match job {
             Job::Test(host) => self.call(hosts::test(&host), move |main, answer| {
-                let answer = Answer::Tested(checked(answer));
-                { &mut main.device_settings.machines.answers }.push((from, number, answer));
+                main.answer_device_job(from, number, Answer::Tested(checked(answer)));
             }),
             Job::Write {
                 host,
@@ -363,20 +417,25 @@ impl Main {
                 match next {
                     Ok(next) => self.call(hosts::save(next), move |main, answer| {
                         let answer = answer.map(|settings| main.settings_saved(settings));
-                        let answers = &mut main.device_settings.machines.answers;
-                        answers.push((from, number, Answer::Written(answer)));
+                        main.answer_device_job(from, number, Answer::Written(answer));
                     }),
                     Err(words) => {
                         let answer = Answer::Written(Err(refusal(words)));
-                        { &mut self.device_settings.machines.answers }.push((from, number, answer));
+                        self.answer_device_job(from, number, answer);
                     }
                 }
             }
         }
     }
 
-    /// The jobs at the servers of which this is so that are not answered.
-    fn device_jobs_at(&self, is: impl Fn(&String) -> bool) -> Vec<(u64, String)> {
+    fn answer_device_job(&mut self, from: String, number: u64, answer: Answer) {
+        let machines = &mut self.device_settings.machines;
+        { &mut machines.doing }.retain(|(to, job)| (to, *job) != (&from, number));
+        machines.answers.push((from, number, answer));
+    }
+
+    /// What other servers were asked and have not answered, each with the server.
+    fn device_jobs(&self) -> Vec<(u64, String)> {
         let machines = &self.device_settings.machines;
         let tests = machines.tests.iter().flat_map(|test| {
             let pending = { test.outcomes.iter() }.filter(|one| one.check == Check::Pending);
@@ -387,7 +446,6 @@ impl Main {
         tests
             .chain(writing)
             .filter_map(|(number, at)| Some((number, at.clone()?)))
-            .filter(|(_, at)| is(at))
             .collect()
     }
 
@@ -424,7 +482,10 @@ impl Main {
         if test.pending() {
             return;
         }
-        let dialog = test.asked.as_ref().map(|(dialog, _)| *dialog);
+        let dialog = match test.asked {
+            By::Dialog(dialog, _) => Some(dialog),
+            By::Row(_) => None,
+        };
         match open.filter(|(open, _)| Some(*open) == dialog) {
             // The dialog shows it.
             Some((_, last)) if last == Some(number) => {}
@@ -473,45 +534,39 @@ impl Main {
         self.notify(Notice::success(title).text(words));
     }
 
-    /// Has each server make this change of its list. False when nothing was sent, which was said.
+    /// Has each server make this change of its list, or that one alone. A host is
+    /// removed where it is. Nothing is sent where one of the lists cannot take it, which is said.
     pub(super) fn write_device_host(
         &mut self,
         host: &SshHost,
         remove: bool,
         edited: Option<&SshHost>,
+        only: Option<&At>,
         editor: Option<u64>,
-    ) -> bool {
+    ) {
         let label = host.label.clone();
         let done = if remove { "removed" } else { "saved" };
-        let original = edited.unwrap_or(host);
-        // The list as it will be; none where this is not for that server.
-        let next = |listed: &[Value]| {
-            let holds = !hosts::removed(listed, original);
-            match hosts::changed(listed, host, remove, edited) {
-                Ok(_) if remove && !holds => None,
-                // It has another host in the place of the edited one.
-                Err(_) if edited.is_some() && !holds => None,
-                next => Some(next),
-            }
+        let lists = self.device_lists(only);
+        let none = if lists.is_empty() {
+            DISCONNECTED
+        } else {
+            hosts::GONE
         };
-        let own = next(&hosts::listed(self.server_config().settings())).transpose();
-        let others = self.device_machines_there();
-        let others: Result<Vec<Option<String>>, &str> = others
-            .map(|one| Ok(next(&one.listed).transpose()?.map(|_| one.id.clone())))
+        let planned: Result<Vec<(At, Vec<Value>)>, &str> = { lists.into_iter() }
+            .filter(|(_, listed)| !remove || !hosts::removed(listed, host))
+            .map(|(at, listed)| Ok((at, hosts::changed(&listed, host, remove, edited)?)))
             .collect();
-        let planned =
-            own.and_then(|own| Ok((own, others?.into_iter().flatten().collect::<Vec<_>>())));
-        let (own, others) = match planned {
-            Ok((None, others)) if others.is_empty() => {
-                self.say_refused(format!("{label} was not {done}"), hosts::GONE);
-                return false;
-            }
+        let planned = planned.and_then(|all| if all.is_empty() { Err(none) } else { Ok(all) });
+        let mut planned = match planned {
             Ok(planned) => planned,
             Err(words) => {
                 self.say_refused(format!("{label} was not {done}"), words);
-                return false;
+                return;
             }
         };
+        let own = planned.iter().position(|(at, _)| at.is_none());
+        let own = own.map(|place| planned.remove(place).1);
+        let others: Vec<String> = planned.into_iter().filter_map(|(at, _)| at).collect();
         self.device_settings.opened += 1;
         let number = self.device_settings.opened;
         self.device_settings.writing = true;
@@ -547,7 +602,6 @@ impl Main {
                 main.device_job_done(number, None, Answer::Written(answer));
             });
         }
-        true
     }
 
     fn device_written(&mut self, number: u64, at: Option<&str>, result: Result<(), Refusal>) {

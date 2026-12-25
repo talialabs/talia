@@ -17,7 +17,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Refusal, usage};
 
 use super::Main;
-use super::device_settings_machines::switch_of;
+use super::device_settings_machines::{At, By, Listed, switch_of};
 use super::notices::Notice;
 use super::settings::Page;
 
@@ -79,6 +79,8 @@ pub struct Editor {
     /// The host as it was when the dialog opened; none for a new one.
     pub edited: Option<SshHost>,
     id: String,
+    /// The one server that a save is for, where it is not all that the page is about.
+    only: Option<At>,
     pub name: TextEdit,
     pub target: TextEdit,
     pub identity: TextEdit,
@@ -378,10 +380,14 @@ impl Main {
         if !self.may_edit_hosts() || self.cloud_editor().is_some() {
             return;
         }
-        let edited = id.and_then(|id| self.listed_device_host(id));
-        if id.is_some() && edited.is_none() {
+        let row = id.and_then(|key| self.listed_device_host(key));
+        if id.is_some() && row.is_none() {
             return;
         }
+        let (edited, only) = match row {
+            Some(row) => (Some(row.host), row.only),
+            None => (None, None),
+        };
         let id = match &edited {
             Some(host) => host.id.clone(),
             None => hosts::host_id(&self.new_id("host")).to_owned(),
@@ -404,6 +410,7 @@ impl Main {
             options: port.is_some() || identity.is_some(),
             edited,
             id,
+            only,
             test: None,
             saving: false,
         });
@@ -433,10 +440,10 @@ impl Main {
     /// Whether another client or an agent took the edited host away: saving would add it again.
     #[must_use]
     pub fn device_editor_gone(&self) -> bool {
-        let edited = self
-            .device_editor()
-            .and_then(|editor| editor.edited.as_ref());
-        edited.is_some_and(|host| self.device_host_gone(host))
+        self.device_editor().is_some_and(|editor| {
+            let edited = editor.edited.as_ref();
+            edited.is_some_and(|host| self.device_host_gone(host, editor.only.as_ref()))
+        })
     }
 
     /// Whether what the form says can be saved now.
@@ -460,8 +467,8 @@ impl Main {
             return;
         };
         let Some(host) = editor.host() else { return };
-        let asked = (editor.number, editor.destination());
-        let test = self.test_device_host(host, Some(asked));
+        let asked = By::Dialog(editor.number, editor.destination());
+        let test = self.test_device_host(host, asked);
         if let Some(editor) = self.device_editor_mut() {
             editor.test = Some(test);
         }
@@ -472,8 +479,8 @@ impl Main {
         if !self.changes_devices() || self.testing_device_host(id) {
             return;
         }
-        if let Some(host) = self.listed_device_host(id) {
-            self.test_device_host(host, None);
+        if let Some(row) = self.listed_device_host(id) {
+            self.test_device_host(row.host, By::Row(row.key));
         }
     }
 
@@ -486,8 +493,8 @@ impl Main {
             return;
         };
         let Some(host) = editor.host() else { return };
-        let (number, edited) = (editor.number, editor.edited.clone());
-        self.write_device_host(&host, false, edited.as_ref(), Some(number));
+        let (number, edited, only) = (editor.number, editor.edited.clone(), editor.only.clone());
+        self.write_device_host(&host, false, edited.as_ref(), only.as_ref(), Some(number));
     }
 
     /// Asks whether this host is to be removed.
@@ -499,7 +506,7 @@ impl Main {
 
     /// The host whose removal is asked about, while it is still there.
     #[must_use]
-    pub fn removing_device_host(&self) -> Option<SshHost> {
+    pub fn removing_device_host(&self) -> Option<Listed> {
         let id = self.device_settings.removing.as_deref()?;
         self.listed_device_host(id)
     }
@@ -515,8 +522,8 @@ impl Main {
         if !self.may_edit_hosts() || self.device_settings.writing {
             return;
         }
-        if let Some(host) = found {
-            self.write_device_host(&host, true, None, None);
+        if let Some(row) = found {
+            self.write_device_host(&row.host, true, None, row.only.as_ref(), None);
         }
     }
 }

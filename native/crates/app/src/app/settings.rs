@@ -261,7 +261,7 @@ impl Main {
 
     /// The page, if it shows this machine. What asks the server for a page asks this.
     #[must_use]
-    pub(super) fn own_settings_page(&self) -> Option<Page> {
+    pub(crate) fn own_settings_page(&self) -> Option<Page> {
         self.settings.page.filter(|_| self.settings.about.is_none())
     }
 
@@ -313,6 +313,7 @@ impl Main {
             || self.settings.choosing.is_some()
             || self.asking_cleanup()
             || self.binding_edit().is_some()
+            || self.has_typed_voice()
             || self.background_dialog_open()
             || self.has_typed_settings()
     }
@@ -321,6 +322,9 @@ impl Main {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         self.unmark_setting();
+        if page != Page::Keybindings || about.is_some() {
+            self.cancel_binding();
+        }
         self.preferences.search_wide = false;
         self.settings.page = Some(page);
         self.settings.about = about;
@@ -372,6 +376,7 @@ impl Main {
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();
+        self.cancel_binding();
         self.everywhere.forget();
         self.settings.page = None;
         self.settings.about = None;
