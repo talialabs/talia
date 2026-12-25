@@ -1844,6 +1844,35 @@ mod tests {
         assert_eq!(open[2..], ["tool", "also", "more", "answer"]);
     }
 
+    /// Nothing is gathered from elsewhere in the turn: only what follows each other shares a line.
+    #[test]
+    fn an_opened_turn_has_each_thought_where_it_was_thought() {
+        let thought = |id: &str| {
+            let kind = Kind::Reasoning {
+                text: format!("about {id}"),
+                streaming: false,
+            };
+            item(id, "a", kind)
+        };
+        let items = vec![
+            user("ask", "a"),
+            thought("first"),
+            answer("so far", "a"),
+            tool("tool", "a"),
+            user("also", "a"),
+            thought("second"),
+            answer("better", "a"),
+            thought("third"),
+            answer("answer", "a"),
+        ];
+        let thread = thread(items, &[("a", RunStatus::Completed)]);
+        let rows = by_turn(&thread, &["turn-fold:a"]);
+        let steps = [
+            "first", "so far", "tool", "also", "second", "better", "third", "answer",
+        ];
+        assert_eq!(rows[2..], steps);
+    }
+
     #[test]
     fn the_two_switches_choose_how_work_is_folded() {
         let home = tempfile::tempdir().unwrap();
