@@ -340,6 +340,19 @@ impl Look {
         spinner.build(&self.kit)
     }
 
+    /// The same, which holds still while the user is in another app. Not for a row that is kept from
+    /// one drawing to the next: it would stay as it was then.
+    pub(crate) fn resting_spinner(&self, size: f32, color: Color) -> El {
+        if self.away.get() {
+            // Another element, as one that only loses its movement goes on asking Rune for frames.
+            rune::icon(&crate::icons::SPINNER_RESTS, size)
+                .color(color)
+                .key("rests")
+        } else {
+            self.spinner(size, color).key("turns")
+        }
+    }
+
     /// `version` of something drawn with this look, as another one after every change of the
     /// colours. A `memo` and a long list keep what they built while their version stays, so
     /// without this they would go on showing the old colours.

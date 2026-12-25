@@ -51,7 +51,18 @@ pub enum Origin {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub origin: Origin,
+    /// What the window calls it.
     pub name: String,
+}
+
+impl Entry {
+    /// What its file is called: the words an answer shows a picture with are no name of one.
+    fn file_name(&self) -> String {
+        match &self.origin {
+            Origin::Named { source, .. } => name_of(source, ""),
+            _ => self.name.clone(),
+        }
+    }
 }
 
 /// The picture at its own size, or as large as is kept of it.
@@ -320,10 +331,10 @@ impl Main {
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text)
                 if text.contains("![") =>
             {
-                for source in pictures::sources(text) {
+                for (source, alt) in pictures::named_sources(text) {
                     if pictured(&source, cwd) {
                         entries.push(Entry {
-                            name: name_of(&source, ""),
+                            name: name_of(&source, alt.trim()),
                             origin: Origin::Named {
                                 item: item.id.clone(),
                                 source,
@@ -1094,7 +1105,7 @@ impl Main {
         let Some(file) = open.tile().file.clone() else {
             return;
         };
-        let name = attached_name(&open.entry().name, &file);
+        let name = attached_name(&open.entry().file_name(), &file);
         if let Some(picture) = Picture::new(&name, file.to_vec()) {
             let count = |main: &Self| {
                 let coming = main.thread_id().map_or(0, |id| main.pictures_coming(id));
@@ -1119,7 +1130,7 @@ impl Main {
     pub fn saved_picture(&self) -> Option<(String, Arc<[u8]>)> {
         let open = self.viewer.open.as_ref()?;
         let file = open.tile().file.clone()?;
-        Some((attached_name(&open.entry().name, &file), file))
+        Some((attached_name(&open.entry().file_name(), &file), file))
     }
 
     /// Writes the picture where the dialog said, over the file the person gave up there.

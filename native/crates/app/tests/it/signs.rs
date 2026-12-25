@@ -34,7 +34,6 @@ const PLACES: &[(&str, &str)] = &[
     ("forks_view/subagents.rs", "the subagents list"),
     ("forks_view/side/agent.rs", "a subagent's tab"),
     ("forks_view/lineage.rs", "the lineage of a thread"),
-    ("thread.rs", "the bar under a subagent's thread"),
     ("workflows_view/run.rs", "a workflow's agent"),
 ];
 
@@ -53,6 +52,8 @@ const PLAIN_AGENT: &[(&str, usize)] = &[
     ("mentions.rs", 1),
     // The command "Subagents".
     ("palette_view.rs", 1),
+    // The pill over the message field: "View all subagents", and one that rests.
+    ("pill_view.rs", 2),
     // A subagent in the list of work.
     ("rows.rs", 1),
     // The settings page "Providers".

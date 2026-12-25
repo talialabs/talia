@@ -186,6 +186,12 @@ pub fn sources(text: &str) -> Vec<String> {
     markdown::picture_sources(&markdown::masked(text))
 }
 
+/// The same with the words that stand for each.
+#[must_use]
+pub fn named_sources(text: &str) -> Vec<(String, String)> {
+    markdown::named_pictures(&markdown::masked(text))
+}
+
 /// Asks where a file an answer names can be got.
 #[must_use]
 pub fn file_address(thread: &str, path: &str, relative: bool) -> Call {

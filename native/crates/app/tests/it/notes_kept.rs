@@ -42,11 +42,10 @@ fn draft(runtime: &Runtime<App>) -> String {
     beside::talk(runtime, talia_native::app::Main::draft_words)
 }
 
-/// The comment is kept: its card and the tray show it, the person is told, the field is as it was.
+/// The comment is kept: its card shows it, the person is told, the field is as it was.
 fn assert_kept(runtime: &Runtime<App>, field: &str) {
     assert_eq!(draft(runtime), field);
     assert!(says(runtime, "Why 900?"), "the card stays");
-    assert!(says(runtime, "1 comment added to the composer"));
     assert!(says(runtime, "Added to your message"));
 }
 

@@ -135,7 +135,8 @@ fn holding(runtime: &mut Runtime<App>, scene: &str, size: (f32, f32)) {
 fn scrolled_under(runtime: &mut Runtime<App>, card: &str, under: &str) -> Option<(f32, f32)> {
     let [x, y, _, high] = found(runtime, "float-chat")?.rect;
     let (x, y) = (x + 10.0, y + high / 2.0);
-    for _ in 0..3 {
+    // The end moves on, as each card is measured once it is seen.
+    for _ in 0..12 {
         runtime.wheel(x, y, -100_000.0);
         settle(runtime);
     }

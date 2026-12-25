@@ -120,7 +120,9 @@ fn used(percent: u8) -> Value {
 fn second_of_two(runtime: &mut Runtime<App>, usage: Value) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.set_config(&json!({"settings": {},
+        // One that was added is on because the settings have it.
+        main.set_config(&json!({
+            "settings": {"providerInstances": {"second": {"driver": "claudeAgent"}}},
             "providers": [login("claudeAgent", used(38)), login("second", usage)]}));
         main.choose_model("second", "claude-opus-5-5");
     });

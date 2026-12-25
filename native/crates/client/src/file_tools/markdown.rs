@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use rune_markdown::{Event, Options, Parser, Tag};
+use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 
 use super::absolute;
 use crate::file_link::{self, Target};
@@ -140,16 +140,40 @@ pub fn picture_path(src: &str, cwd: &str, from: &str) -> Option<String> {
 /// The sources of the pictures a text shows, as written, each once.
 #[must_use]
 pub fn picture_sources(text: &str) -> Vec<String> {
-    let mut sources: Vec<String> = Vec::new();
+    let named = named_pictures(text).into_iter();
+    named.map(|(source, _)| source).collect()
+}
+
+/// The same with the words that stand for each picture, of the first place that shows it.
+#[must_use]
+pub fn named_pictures(text: &str) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
     let mut had = std::collections::HashSet::new();
+    // The pictures whose words are being read; none for one that was there already.
+    let mut open: Vec<Option<usize>> = Vec::new();
     for event in Parser::new_ext(text, Options::all()) {
-        if let Event::Start(Tag::Image { dest_url, .. }) = event
-            && had.insert(dest_url.to_string())
-        {
-            sources.push(dest_url.into_owned());
+        let words = match event {
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                let new = had.insert(dest_url.to_string());
+                open.push(new.then_some(found.len()));
+                if new {
+                    found.push((dest_url.into_owned(), String::new()));
+                }
+                continue;
+            }
+            Event::End(TagEnd::Image) => {
+                open.pop();
+                continue;
+            }
+            Event::Text(words) | Event::Code(words) => words,
+            Event::SoftBreak | Event::HardBreak => " ".into(),
+            _ => continue,
+        };
+        for index in open.iter().copied().flatten() {
+            found[index].1.push_str(&words);
         }
     }
-    sources
+    found
 }
 
 #[cfg(test)]
@@ -247,5 +271,15 @@ mod tests {
         let text =
             "![a](x.png) `![b](y.png)` [![c](z.png)](l) ![a again](x.png)\n\n```\n![d](w.png)\n```";
         assert_eq!(picture_sources(text), ["x.png", "z.png"]);
+    }
+
+    #[test]
+    fn a_picture_has_the_words_that_stand_for_it() {
+        let text = "Here ![The *two* `curves`](x.png) and ![](y.png) ![again](x.png) there";
+        let own = |source: &str, words: &str| (source.to_owned(), words.to_owned());
+        assert_eq!(
+            named_pictures(text),
+            [own("x.png", "The two curves"), own("y.png", "")]
+        );
     }
 }

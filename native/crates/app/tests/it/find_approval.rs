@@ -87,7 +87,8 @@ fn rolled(size: (f32, f32), change: impl Fn(&mut Runtime<App>)) -> Runtime<App> 
     let mut runtime = scene_in("thread-find-approvals", size, || scenes::NOW);
     change(&mut runtime);
     settle(&mut runtime);
-    for _ in 0..3 {
+    // The end moves on, as each card is measured once it is seen.
+    for _ in 0..12 {
         runtime.wheel(size.0 / 2.0, size.1 / 2.0, -100_000.0);
         settle(&mut runtime);
     }
@@ -211,7 +212,8 @@ fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
     crate::asks_on_cards(&mut runtime);
     runtime.click("thread-find-close");
     settle(&mut runtime);
-    for _ in 0..3 {
+    // The end moves on, as each card is measured once it is seen.
+    for _ in 0..12 {
         runtime.wheel(size.0 / 2.0, size.1 / 2.0, -100_000.0);
         settle(&mut runtime);
     }

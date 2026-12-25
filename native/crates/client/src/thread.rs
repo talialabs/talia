@@ -63,6 +63,8 @@ pub struct ThreadView {
     pub behind: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
+    /// The server has said that the thread was archived or deleted.
+    pub put_away: bool,
     /// Messages that wait for the running turn to end, the next first.
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
@@ -1127,6 +1129,7 @@ pub struct ThreadFold {
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
+    put_away: bool,
     /// Asked for, and not yet heard to be complete.
     behind: bool,
 }
@@ -1160,6 +1163,7 @@ impl ThreadFold {
             cursor: None,
             older: Older::None,
             problem: None,
+            put_away: false,
             behind: false,
         }
     }
@@ -1322,6 +1326,7 @@ impl ThreadFold {
         self.checkpoints = projection.checkpoints;
         self.plans = projection.plans;
         self.record = projection.thread;
+        self.put_away = self.record.archived_at.is_some() || self.record.deleted_at.is_some();
         self.scopes = projection.checkpoint_scopes;
         self.subagents.clear();
         let records = (projection.subagents.iter())
@@ -1538,6 +1543,13 @@ impl ThreadFold {
             | "thread.provider-switched" => {
                 self.record = read::<ThreadRecord>(payload)?;
                 self.active_agent = self.record.active_provider_thread_id.clone();
+                Ok(true)
+            }
+            "thread.deleted" | "thread.archived" | "thread.unarchived" => {
+                self.put_away = kind != "thread.unarchived";
+                if let Some(agent) = payload.get("activeProviderThreadId") {
+                    self.active_agent = agent.as_str().map(str::to_owned);
+                }
                 Ok(true)
             }
             "checkpoint-scope.created" => {
@@ -1970,6 +1982,7 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             behind: self.behind,
             problem: self.problem.clone(),
+            put_away: self.put_away,
             context: self.context(),
             workflows: self.workflows.clone().into(),
             subagents: {

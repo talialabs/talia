@@ -1,5 +1,6 @@
 //! Dictating into a markdown field of a pull request's page: a new comment or review summary, a
-//! reply, and a comment on a line (`useTextFieldSpeech`). A recording belongs to the field as it
+//! reply, and a comment on a line (`useTextFieldSpeech`); and into a comment on lines of the
+//! thread's changes or of a file. A recording belongs to the field as it
 //! was; where the field is no longer shown, it is dropped.
 
 use talia_native_client::dictation::{Ask, Draft, change};
@@ -13,6 +14,7 @@ use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 use crate::app::pull_code::Tab;
 use crate::app::pull_lines::Writing;
+use crate::app::review::Place;
 
 const HIDDEN: &str = "The field you were dictating into is gone. The words were not added.";
 const WORDS: &str = "The field you were dictating into is gone. Your words:";
@@ -80,6 +82,11 @@ pub enum Press {
     Mark {
         send: bool,
     },
+    /// "Done" or "Quote" of a comment on lines of the thread's changes or of a file.
+    Note {
+        place: Place,
+        quote: bool,
+    },
 }
 
 impl Main {
@@ -88,7 +95,7 @@ impl Main {
     pub fn field_takes_speech(field: Field) -> bool {
         matches!(
             field,
-            Field::Line | Field::Draft | Field::Reply | Field::Mark
+            Field::Line | Field::Draft | Field::Reply | Field::Mark | Field::Note
         )
     }
 
@@ -108,6 +115,11 @@ impl Main {
             let tab = Tab::Summary;
             return Some(At { page, tab, what });
         }
+        if field == Field::Note {
+            let (page, what) = self.written_in_sight()?;
+            let tab = Tab::Summary;
+            return Some(At { page, tab, what });
+        }
         let what = match field {
             Field::Line => {
                 let writing = self.pull_writing();
@@ -118,9 +130,12 @@ impl Main {
                 thread.filter(|id| self.reply_drawn(id))?.to_owned()
             }
             Field::Draft => (self.composer_drawn()).then(|| self.pull_reviewing().to_string())?,
-            Field::Rewrite | Field::Gone | Field::Body | Field::Guide(_) | Field::Mark => {
-                return None;
-            }
+            Field::Rewrite
+            | Field::Gone
+            | Field::Body
+            | Field::Guide(_)
+            | Field::Mark
+            | Field::Note => return None,
         };
         Some(At {
             page: self.pull_key()?,
@@ -253,12 +268,16 @@ impl Main {
     }
 
     fn start_field_dictation(&mut self, field: Field) {
+        if field == Field::Note {
+            // The box is there to be pressed: the tree no longer stands in the file's place.
+            self.browsing = None;
+        }
         let busy =
             self.dictation.run.as_ref().is_some_and(Run::is_busy) || self.field_submits(field);
         let (false, Some(way), Some(at)) = (busy, self.voice_way(), self.field_at(field)) else {
             return;
         };
-        let project = if field == Field::Mark {
+        let project = if matches!(field, Field::Mark | Field::Note) {
             self.thread_row().map(|row| row.project_id.clone())
         } else {
             self.shown_pull()
@@ -333,6 +352,12 @@ impl Main {
     /// are not sent from where nobody looks.
     pub(super) fn field_pane_left(&mut self) {
         let here = self.keyboard_pane();
+        // A comment on lines goes into the message, which is where one goes on.
+        let run = self.dictation.run.as_ref();
+        let then = run.and_then(|run| run.aimed.as_ref()?.then.as_ref());
+        if matches!(then, Some((Press::Note { .. }, _))) {
+            return;
+        }
         if self.field_pane().is_some_and(|pane| pane != here) {
             self.field_send_dropped("you went to another pane. The words go into the field.");
         }
@@ -387,6 +412,30 @@ impl Main {
         aimed.is_some_and(|aimed| self.field_at(aimed.field).as_ref() != Some(&aimed.at))
     }
 
+    /// The comment on lines that the recording is for. It keeps its words where its box is not on
+    /// the screen, and so it takes the spoken ones too.
+    fn spoken_note(&self, aimed: &Aimed) -> Option<Place> {
+        let place = (aimed.at.page.clone(), aimed.at.what.clone());
+        let kept = aimed.field == Field::Note && self.written_at(&place).is_some();
+        kept.then_some(place)
+    }
+
+    /// The box of such a comment left the screen: the microphone closes, and what was said is
+    /// written down. False for any other recording.
+    pub(super) fn field_ends_kept(&mut self) -> bool {
+        let run = self.dictation.run.as_ref().filter(|run| run.is_busy());
+        let aimed = run.and_then(|run| run.aimed.as_ref());
+        if aimed.and_then(|aimed| self.spoken_note(aimed)).is_none() {
+            return false;
+        }
+        let run = self.dictation.run.as_mut();
+        if let Some(aimed) = run.and_then(|run| run.aimed.as_mut()) {
+            aimed.lost = true;
+        }
+        self.finish_dictation();
+        true
+    }
+
     /// What was read may take the field a recording is for, a reply's where its thread is now
     /// resolved. That recording is ended rather than dropped, so that the words are not lost.
     pub(crate) fn keeping_spoken(&mut self, read: impl FnOnce(&mut Self)) {
@@ -420,7 +469,9 @@ impl Main {
     pub(super) fn field_dictated(&mut self, mut run: Run, transcript: &str) -> Option<Run> {
         let mut aimed = run.aimed.take()?;
         let then = aimed.then.take();
-        if self.field_at(aimed.field).as_ref() != Some(&aimed.at) {
+        let note = self.spoken_note(&aimed);
+        let hidden = self.field_at(aimed.field).as_ref() != Some(&aimed.at);
+        if hidden && note.is_none() {
             let why = if then.is_some() {
                 "Not sent: the field you were dictating into is gone."
             } else {
@@ -438,11 +489,17 @@ impl Main {
             if then.is_some() {
                 self.notify(Notice::error("Not sent: no speech was heard."));
             }
+            if hidden {
+                return None;
+            }
             run.phase = Phase::Silent { until: None };
             run.aimed = Some(aimed);
             return Some(run);
         }
-        let edit = self.help_edit_mut(aimed.field)?;
+        let edit = match &note {
+            Some(place) => self.line_comment_field(place)?,
+            None => self.help_edit_mut(aimed.field)?,
+        };
         let (start, end) = edit.range();
         let current = Draft {
             text: edit.text.to_string(),
@@ -467,9 +524,17 @@ impl Main {
         edit.set_selection(change.replaced.start, change.replaced.end);
         edit.insert(&change.inserted);
         edit.set_selection(change.start, change.end);
-        let (press, pressed) = then?;
+        let Some((press, pressed)) = then else {
+            // Said where the words went to when nobody sees it.
+            let about = note.filter(|_| hidden);
+            if let Some(about) = about.and_then(|place| self.written_at(&place)) {
+                self.notify(Notice::info("Your words are in the comment").text(about));
+            }
+            return None;
+        };
         // Nobody is still waiting for what takes so long: it is for them to send.
-        if self.outbox_time() - pressed > SEND_WAITS {
+        let sends = !matches!(press, Press::Note { .. });
+        if sends && self.outbox_time() - pressed > SEND_WAITS {
             self.notify(Notice::error(
                 "Not sent yet: the words took more than a minute. They are in the field.",
             ));
@@ -497,6 +562,8 @@ impl Main {
             Press::Hold => return self.hold_pull_comment(),
             // The page is asked first; what comes of it is said there.
             Press::Mark { send } => return self.submit_marking(send, self.outbox_time()),
+            // It goes into the message, not to a host.
+            Press::Note { place, quote } => return self.add_comment_at(place, quote),
         }
         if self.pull_talk_tries() == tries {
             self.notify(Notice::error("Not sent. The words are in the field."));
@@ -515,6 +582,11 @@ impl Main {
         let hidden = self.field_recording_hidden();
         if hidden {
             self.cancel_dictation();
+        } else if let Some(aimed) =
+            { self.dictation.run.as_mut() }.and_then(|run| run.aimed.as_mut())
+        {
+            // It is on the screen again: from here on it goes with its field like any other.
+            aimed.lost = false;
         }
         if unsent {
             self.notify(Notice::error(format!(

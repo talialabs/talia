@@ -197,6 +197,8 @@ fn looked(app: &mut App, dark: bool) {
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
     if let Some(main) = app.main_mut() {
+        // The line of what the turn does right now, and the step in it.
+        main.toggle("group:shot");
         main.toggle("shot");
         main.want_tool_media("shot");
         serve(main);

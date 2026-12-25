@@ -31,7 +31,6 @@ pub(crate) fn sent(app: &mut App, dark: bool) {
 pub(crate) fn peek(app: &mut App) {
     diff_scenes::commented(app);
     let Some(main) = app.main_mut() else { return };
-    main.keep_reviewing();
     main.cancel_line_comment();
     let link = main.draft.pills().next().map(|(_, link)| link.to_owned());
     if let Some(link) = link {

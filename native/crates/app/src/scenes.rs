@@ -1501,6 +1501,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         loaded: true,
         behind: false,
         problem: None,
+        put_away: false,
         queued: Arc::default(),
         turns: Arc::default(),
         rewind: Default::default(),
