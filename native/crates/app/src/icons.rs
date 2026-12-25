@@ -230,6 +230,13 @@ icons! {
     MAIL_OPEN r#"<path d="M2 6l6-3.75L14 6v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 6.5l6 3.75L14 6.5"/>"#
 }
 
+/// Rune's spinner as it stands under reduced motion: its dots, and how strong each is there.
+pub static SPINNER_RESTS: Icon = Icon {
+    name: "talia-SPINNER_RESTS",
+    view: 16.0,
+    body: r#"<path fill="currentColor" d="M1 7h2v2h-2zM4 7h2v2h-2zM1 10h2v2h-2zM4 10h2v2h-2zM7 10h2v2h-2zM10 10h2v2h-2zM13 10h2v2h-2zM1 13h2v2h-2zM4 13h2v2h-2zM7 13h2v2h-2zM10 13h2v2h-2zM13 13h2v2h-2zM1 4h2v2h-2z" opacity="0.2"/><path fill="currentColor" d="M1 1h2v2h-2zM4 4h2v2h-2zM4 1h2v2h-2z" opacity="0.24"/><path fill="currentColor" d="M7 1h2v2h-2zM7 4h2v2h-2z" opacity="0.34"/><path fill="currentColor" d="M10 1h2v2h-2zM13 1h2v2h-2zM10 4h2v2h-2z" opacity="0.56"/><path fill="currentColor" d="M7 7h2v2h-2z" opacity="0.64"/><path fill="currentColor" d="M13 4h2v2h-2z" opacity="0.83"/><path fill="currentColor" d="M10 7h2v2h-2zM13 7h2v2h-2z"/>"#,
+};
+
 /// The web app's penguin (`LinuxIcon`), filled and not stroked, on its own square.
 pub static LINUX: Icon = Icon {
     name: "talia-LINUX",

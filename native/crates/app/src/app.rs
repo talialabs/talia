@@ -2513,7 +2513,12 @@ impl Main {
     #[must_use]
     pub fn is_running(&self) -> bool {
         let listed = self.thread_row().is_some_and(|row| row.is_running());
-        let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
+        // A compaction has its own line instead of the "Working" one.
+        let working = |entry: &Entry| match &entry.row {
+            Row::Working { .. } => true,
+            Row::Item(item) => matches!(item.kind, Kind::Compaction { running: true, .. }),
+            _ => false,
+        };
         listed || self.rows.iter().rev().any(working)
     }
 }

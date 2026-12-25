@@ -198,15 +198,19 @@ fn the_buttons_of_an_approval_stay_on_its_card_in_a_narrow_pane() {
 /// The words over the message field that start with this are whole: inside the field's card, on
 /// as many lines as they need.
 pub(crate) fn words_wrap_over_the_field(runtime: &Runtime<App>, start: &str) {
+    let words = words_over_the_field(runtime, "", start);
+    assert!(words[3] > 20.0, "one line: {words:?}");
+}
+
+/// Where the words are that start with this, in the part of the field's card that is called so.
+/// They do not leave the card.
+fn words_over_the_field(runtime: &Runtime<App>, part: &str, start: &str) -> [f32; 4] {
     let all = runtime.elements();
     let field = all.iter().find(|one| one.path.ends_with("/under/composer"));
     let field = field.expect("the field").rect;
     let words = all.iter().find(|one| {
-        !one.exiting
-            && one
-                .text
-                .as_deref()
-                .is_some_and(|text| text.starts_with(start))
+        !one.exiting && one.path.contains(part) && { one.text.as_deref() }
+            .is_some_and(|text| text.starts_with(start))
     });
     let words = words.expect("the words");
     assert!(
@@ -214,7 +218,7 @@ pub(crate) fn words_wrap_over_the_field(runtime: &Runtime<App>, start: &str) {
         "{:?} leaves {field:?}",
         words.rect
     );
-    assert!(words.rect[3] > 20.0, "one line: {:?}", words.rect);
+    words.rect
 }
 
 #[test]
@@ -226,7 +230,19 @@ fn a_notice_over_a_narrow_field_is_read_whole() {
             .to_owned(),
     );
     settle(&mut runtime);
-    words_wrap_over_the_field(&runtime, "The server did not take that");
+    // One line says what happened, and all of it is a press away.
+    let start = "The server did not take that";
+    words_over_the_field(&runtime, "/notice/", start);
+    let details = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.path.contains("/notice/") && one.label.as_deref() == Some("Show details"));
+    let details = details.expect("its button");
+    assert_eq!(details.role, "button");
+    runtime.click(&details.path);
+    settle(&mut runtime);
+    let whole = words_over_the_field(&runtime, "/details-all/", start);
+    assert!(whole[3] > 20.0, "one line: {whole:?}");
 }
 
 /// In a narrow pane the buttons go under the message field instead of leaving it no width: what is

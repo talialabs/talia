@@ -146,7 +146,7 @@ fn several_in_one_table_are_each_their_own() {
         settle(&mut runtime);
         let viewer = main_of(&runtime).viewer().expect("a viewer");
         let shown = viewer.entries[viewer.at].name.clone();
-        assert_eq!(shown, ["one.png", "two.png", "harbour.png"][at]);
+        assert_eq!(shown, ["One", "Two", "Four"][at]);
         runtime.click("close-preview");
         settle(&mut runtime);
     }

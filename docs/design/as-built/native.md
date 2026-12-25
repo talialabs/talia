@@ -2664,7 +2664,11 @@ What the app costs while nobody touches it is decided in four places.
   Anything else is a whole frame at each step. They rest while another app has the keyboard, and in
   rows that a list built beyond its edges (`sight.rs`). A sign
   that rests has another key: an element that only loses its movement goes on asking for frames.
-- **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty.
+- **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty. One in a
+  part that is not memoised is a `Look::resting_spinner`, which stands still while another app has the
+  keyboard.
+- **What appears once** (the pill's list) moves with a `Tween`, not a `Sequence`: for Rune a sequence
+  goes on for as long as its element is there, and every step of a sign is then a whole frame.
 - **Times on the rows** (`app/label_times.rs`) change together: seconds at each whole second, all
   others at each tenth second, so an age is up to ten seconds late. Rows in a closed shelf ask for
   nothing, but a snooze still ends to the moment. A thread that works in a group is in sight under a
