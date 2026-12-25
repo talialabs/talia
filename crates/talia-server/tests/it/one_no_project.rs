@@ -105,7 +105,15 @@ async fn an_early_import_ends_with_one_no_project_and_all_threads_where_they_wor
           '{\"type\":\"root\"}', '{\"instanceId\":\"claudeAgent\",\"model\":\"claude-sonnet-4-6\"}',
           'full-access', 'default', 'user', 'web', '2026-01-01T00:00:00.000Z',
           '2026-01-01T00:00:00.000Z', 'never', 0)";
-    database(&home).execute(task, [&own]).expect("a task");
+    let db = database(&home);
+    db.execute(task, [&own]).expect("a task");
+    let extra = json!([{"path": home.project(), "name": "extra"}]);
+    let changes = "UPDATE projection_projects SET
+        created_at = CASE project_id WHEN ?1 THEN '2025-06-01T00:00:00.000Z' ELSE created_at END,
+        tracked_folders_json = CASE project_id WHEN ?1 THEN '[]' ELSE ?2 END";
+    db.execute(changes, [OLD, &talia_json::stringify(&extra)])
+        .expect("an older project");
+    drop(db);
     // Not imported: two folders of that name are two projects.
     Server::start(&home).await.stop().await;
     assert_eq!(threads(&home), before);
@@ -135,7 +143,13 @@ async fn an_early_import_ends_with_one_no_project_and_all_threads_where_they_wor
     assert_eq!(left[0][..2], [some(OLD), some(path(&ours))]);
     let tracked: Value =
         serde_json::from_str(left[0][2].as_deref().expect("a list")).expect("JSON");
-    assert_eq!(tracked, json!([{"path": theirs, "name": "scratch"}]));
+    assert_eq!(
+        tracked,
+        json!([
+            {"path": theirs, "name": "scratch"},
+            {"path": home.project(), "name": "extra"},
+        ])
+    );
     let tasks = rows(&home, "SELECT project_id FROM scheduled_tasks");
     assert_eq!(tasks, [[some(OLD)]]);
     let told = [
@@ -151,8 +165,22 @@ async fn an_early_import_ends_with_one_no_project_and_all_threads_where_they_wor
     let again = client.call::<ProjectsEnsureScratchRpc>(json!({})).await;
     let again = serde_json::to_value(again.expect("No project")).expect("JSON");
     assert_eq!(again["projectId"], OLD);
+
+    // A project that a person makes of the other server's folder is not the
+    // imported one.
+    let created = client
+        .call::<ProjectsMutateRpc>(json!({
+            "type": "project.create", "commandId": "command-mine", "projectId": "project-mine",
+            "title": "Mine", "workspaceRoot": theirs,
+        }))
+        .await;
+    assert!(created.is_some(), "{}", client.report);
     drop(client);
     server.stop().await;
+    let both = rows(&home, projects);
+    assert_eq!(both.len(), 2, "{both:?}");
+    Server::start(&home).await.stop().await;
+    assert_eq!(rows(&home, projects), both);
     assert_eq!(threads(&home), expected);
     assert_eq!(events(&home), told);
 }

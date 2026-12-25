@@ -10,6 +10,7 @@ use serde_json::json;
 use talia_contracts::{NonBlankString, ProjectTrackedFolder};
 use talia_kernel::{EventSink, ImportedWork, ReadError, Reads, SinkError, Write};
 use talia_model::{EventBody, EventDraft, ProjectId, ThreadId};
+use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::{self, Connection, Row, params};
 use talia_store::{FromRow, Query, WriteTx};
 
@@ -41,6 +42,10 @@ pub(crate) enum Error {
     Folder(#[source] std::io::Error),
     #[error("a thread could not be moved to the imported No project")]
     Left,
+}
+
+fn millis(time: &str) -> Option<i64> {
+    DateTimeUtc::parse(time).map(DateTimeUtc::millis)
 }
 
 struct Text(String);
@@ -77,7 +82,10 @@ pub(crate) async fn merge(
     reads: &dyn Reads,
     sink: &dyn EventSink,
 ) -> Result<(), Error> {
-    let (Some(home), Some(root)) = (imported.home(), managed.scratch_root().await) else {
+    let (Some(home), Some(at)) = (imported.home(), imported.imported_at()) else {
+        return Ok(());
+    };
+    let Some(root) = managed.scratch_root().await else {
         return Ok(());
     };
     let projects = managed.projects();
@@ -88,7 +96,13 @@ pub(crate) async fn merge(
         return Ok(());
     };
     let other = find(&active, &root).await;
-    if other.is_some_and(|other| other.project_id == old.project_id) {
+    // A project that a person made of that folder later is theirs, and one of
+    // this server's that came with the import was given its folder by it.
+    let Some(at) = millis(&at.to_string()) else {
+        return Ok(());
+    };
+    let before = |row: &ProjectRow| millis(&row.created_at).map(|made| made < at);
+    if before(old) != Some(true) || other.is_some_and(|other| before(other) != Some(false)) {
         return Ok(());
     }
     // A thread without a folder of its own works in that of its project.
@@ -194,13 +208,22 @@ impl Change {
             return Err(Error::Left);
         }
         let old = rows::get(tx, &self.old)?.ok_or(Error::Left)?;
+        let mut folders = tracked(&old)?;
         let mut update = Update {
             workspace_root: Some(self.root.clone()),
-            tracked_folders: Some(tracked(&old)?),
             ..Update::default()
         };
         if let Some(id) = &self.other {
             let other = rows::get(tx, id)?.ok_or(Error::Left)?;
+            for folder in added(&other) {
+                let path = folders::absolute(&folder.path);
+                if folders
+                    .iter()
+                    .all(|one| folders::absolute(&one.path) != path)
+                {
+                    folders.push(folder.clone());
+                }
+            }
             // The one that was in use says whether it is put away.
             if old.archived_at.is_some() && other.archived_at.is_none() {
                 update.archived = Some(false);
@@ -219,6 +242,7 @@ impl Change {
             )?;
             self.commit(tx, id, &Command::Delete, &self.events[0])?;
         }
+        update.tracked_folders = Some(folders);
         let update = Command::Update(Box::new(update));
         self.commit(tx, &self.old, &update, &self.events[1])
     }
@@ -256,13 +280,18 @@ impl Change {
     }
 }
 
+/// The folders a person added, without what the server found by itself.
+fn added(project: &ProjectRow) -> impl Iterator<Item = &ProjectTrackedFolder> {
+    let folders = project.tracked_folders.iter();
+    folders.filter(|folder| folder.discovered != Some(Some(true)))
+}
+
 /// Files are written and changes shown only in folders that belong to a project,
 /// so the old one goes on being this project's, as `talia-import` does it. What
 /// the server found in it by itself is not in the new one; what was added stays.
 fn tracked(old: &ProjectRow) -> Result<Vec<ProjectTrackedFolder>, Error> {
     let first = folders::absolute(&old.workspace_root);
-    let mut tracked: Vec<_> = { old.tracked_folders.iter() }
-        .filter(|folder| folder.discovered != Some(Some(true)))
+    let mut tracked: Vec<_> = added(old)
         .filter(|folder| folders::absolute(&folder.path) != first)
         .cloned()
         .collect();

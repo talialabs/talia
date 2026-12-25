@@ -73,8 +73,11 @@ server asks about them.
   the imported one takes the other's threads, scheduled tasks and issue tracker,
   then in one transaction the other is deleted and the imported one gets
   `<base>/scratch`. Threads keep their folders and `updatedAt`; no file moves.
+  Only a project older than the import counts as the imported one, and only one
+  made after it as the other: a project that a person makes of the old folder
+  later is left alone.
   A failure is logged and tried again at the next start. Not carried over: the
-  settings of the one that goes, and an unsent draft begun in it, which stays on
+  settings, scripts, title and icon of the one that goes, and an unsent draft begun in it, which stays on
   the app's disk but is not shown. `talia-server/tests/it/one_no_project.rs`.
 
 - `threads.moveWorkspace` (`src/workspace/moves.rs`, upstream's
