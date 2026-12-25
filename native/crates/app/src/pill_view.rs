@@ -162,6 +162,16 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         About::Approval => Some(icon(&icons::GUARDED, 14.0).color(look.waiting)),
         About::Asked => Some(icon(&icons::QUESTION, 14.0).color(look.working)),
         About::ForUser => Some(icon(&icons::WARNING, 14.0).color(look.waiting)),
+        About::Changed => Some(
+            icon(
+                match main.changed_now() {
+                    Some(_) => &icons::DIFF,
+                    None => &icons::AGENT,
+                },
+                14.0,
+            )
+            .color(look.muted),
+        ),
         _ if face.rests => None,
         _ => Some(look.spinner(15.0, look.muted)),
     };

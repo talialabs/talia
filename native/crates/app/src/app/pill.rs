@@ -19,7 +19,7 @@ use talia_native_client::wire::Question;
 
 use super::{App, Ask, Main, Screen, pill_asks};
 
-/// What a turn changed is said for this long after it.
+/// What a turn changed is said for this long after it, and after one has looked at it.
 const CHANGED_FOR: Millis = 12_000;
 
 /// How long a message has to rest after its last letter before what asks opens over it.
@@ -36,6 +36,8 @@ pub struct State {
     turned: Option<(String, About)>,
     /// The turn that was seen at work here: its thread, and it.
     ran: Option<(String, String)>,
+    /// When what a turn changed was last closed.
+    looked: Option<Millis>,
     /// The answer's field has the keyboard.
     pub(crate) answering: bool,
     /// Return went on from the answer's field: the caret goes along to the next question.
@@ -68,6 +70,12 @@ pub enum About {
 impl About {
     fn opens_itself(self) -> bool {
         self.asks() || self == Self::ForUser
+    }
+
+    /// The turn and what it changed are one thing to look at: open, it stays so when it ends.
+    fn is_as(self, other: Self) -> bool {
+        let turn = |one| matches!(one, Self::Work | Self::Changed);
+        self == other || turn(self) && turn(other)
     }
 
     /// It waits for an answer.
@@ -114,7 +122,13 @@ impl Main {
         let run = self.thread().and_then(doing::running);
         let run = run.map(|run| run.id.clone());
         if let (Some(run), Some(thread)) = (&run, self.thread_id().map(str::to_owned)) {
-            self.pill.ran = Some((thread, run.clone()));
+            let ran = Some((thread, run.clone()));
+            // What was opened of the turn before is not opened of this one.
+            if self.pill.ran.as_ref().is_some_and(|_| self.pill.ran != ran) {
+                let turn = |(_, about): &mut (String, About)| about.is_as(About::Work);
+                self.pill.turned.take_if(turn);
+            }
+            self.pill.ran = ran;
         }
         // What the user closed is not what may need them next.
         if { self.pill.turned.as_ref() }.is_some_and(|(_, about)| *about == About::ForUser)
@@ -274,14 +288,17 @@ impl Main {
         lines
     }
 
-    /// The turn that was at work here and has just ended, with the time at which that is old.
-    fn just_ended(&self, now: Millis) -> Option<(&str, Millis)> {
+    /// The turn that was at work here and has just ended, with the time at which that is old:
+    /// none while one looks at it.
+    fn just_ended(&self, now: Millis) -> Option<(&str, Option<Millis>)> {
         let thread = self.thread()?;
         let (of, run) = self.pill.ran.as_ref()?;
         let ended = { thread.runs.iter() }.rfind(|one| one.id == *run)?;
-        let until = ended.completed? + CHANGED_FOR;
-        (*of == thread.id && ended.status == RunStatus::Completed && now < until)
-            .then_some((run, until))
+        let completed = ended.completed?;
+        let until = self.pill.looked.map_or(completed, |at| at.max(completed)) + CHANGED_FOR;
+        let until = (!self.pill_is_open(About::Changed)).then_some(until);
+        let new = until.is_none_or(|until| now < until);
+        (*of == thread.id && ended.status == RunStatus::Completed && new).then_some((run, until))
     }
 
     fn just_changed(&self, now: Millis) -> Option<String> {
@@ -305,7 +322,7 @@ impl Main {
     pub fn pill_is_open(&self, about: About) -> bool {
         let turned =
             self.pill.turned.as_ref().is_some_and(|(thread, of)| {
-                Some(thread.as_str()) == self.thread_id() && *of == about
+                Some(thread.as_str()) == self.thread_id() && of.is_as(about)
             });
         turned != self.pill_opens(about)
     }
@@ -363,6 +380,9 @@ impl Main {
     pub fn turn_pill(&mut self, about: About) {
         let thread = self.thread_id().map(str::to_owned);
         let turned = self.pill_is_open(about) == self.pill_opens(about);
+        if about == About::Changed && !turned {
+            self.pill.looked = Some(self.time_noted());
+        }
         self.pill.turned = thread.filter(|_| turned).map(|thread| (thread, about));
     }
 
@@ -372,7 +392,7 @@ impl Main {
             .filter_map(|doing| Some(doing.step?.since? + STEP_NAMED_AFTER))
             .find(|at| *at > now);
         let held = { self.pill.typed.filter(|_| self.pill.held) }.map(|at| at + TYPED_FOR);
-        let old = self.just_ended(now).map(|(_, until)| until);
+        let old = self.just_ended(now).and_then(|(_, until)| until);
         let counts = self.pill_face(now).is_some_and(|face| face.since.is_some());
         let second = counts.then(|| now - now % 1_000 + 1_000);
         { named.into_iter().chain(old) }
@@ -401,7 +421,11 @@ impl Main {
     /// What was opened by hand closes with a press beside it. True where that changed something.
     fn close_pill(&mut self) -> bool {
         let by_hand = |(_, about): &mut (String, About)| !about.opens_itself();
-        self.pill.turned.take_if(by_hand).is_some()
+        let closed = self.pill.turned.take_if(by_hand).is_some();
+        if closed {
+            self.pill.looked = Some(self.time_noted());
+        }
+        closed
     }
 }
 
