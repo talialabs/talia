@@ -674,7 +674,7 @@
   "options": [],
   "said": {
    "words": [
-    "Fast mode"
+    "Normal"
    ],
    "ultracode": false,
    "detail": "Normal"
@@ -816,7 +816,13 @@
    }
   ],
   "options": [],
-  "said": null
+  "said": {
+   "words": [
+    "Options"
+   ],
+   "ultracode": false,
+   "detail": "Options"
+  }
  },
  {
   "descriptors": [],
