@@ -1,0 +1,15 @@
+{
+ "commit": "13ac3d8d23f65b41e08861759ffa8ef59c1e6025",
+ "base": "f1029ca0529ec2f9dc262e9aa408466179be5645",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "drawn_page::",
+  "html::",
+  "live_html::",
+  "pdf::",
+  "at_rest::",
+  "focus::"
+ ]
+}
