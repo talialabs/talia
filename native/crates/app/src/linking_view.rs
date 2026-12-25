@@ -11,6 +11,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::handoff_view::said;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened;
 
 const ADDRESS: &str = "link-address";
 const CODE: &str = "link-code";
@@ -184,7 +185,7 @@ fn form(look: &Look, form: &Form) -> El {
         .key(CODE);
     // What is still to be typed has the keyboard.
     let (address, code) = if form.opened_with_address() {
-        (address, code.autofocus())
+        (address, opened(code, CODE))
     } else {
         (address.autofocus(), code)
     };

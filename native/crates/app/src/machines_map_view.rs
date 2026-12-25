@@ -276,6 +276,11 @@ impl Drawn<'_> {
         self.app.machines.map.chosen.as_ref() == Some(focus)
     }
 
+    /// The plus is over this machine: letting it go asks about a link to it.
+    fn goes_to(&self, node: &str) -> bool {
+        matches!(&self.pulled, Some((_, Over::Machine(to))) if to == node)
+    }
+
     fn line_lit(&self, id: &str) -> bool {
         self.lit.as_ref().is_none_or(|lit| lit.edges.contains(id))
     }
@@ -443,7 +448,7 @@ impl Drawn<'_> {
     /// What can be chosen on the map, at its place.
     fn part(&self, key: String, rect: Rect, focus: Focus, name: String) -> El {
         let look = self.look;
-        let under = matches!((&self.pulled, &focus), (Some((_, Over::Machine(to))), Focus::Node(id)) if to == id);
+        let under = matches!(&focus, Focus::Node(id) if self.goes_to(id));
         let chosen = self.chosen(&focus);
         let edge = look.link;
         let (over, held, pressed) = (focus.clone(), focus.clone(), focus);
@@ -606,21 +611,37 @@ impl Drawn<'_> {
             Over::Stack => "Open this group to link to one of its machines".to_owned(),
             Over::Nothing => "Drop on a machine to link".to_owned(),
         };
+        // Beside the pointer, on the side with more room: it says who is linked to whom, and is
+        // never cut off.
+        let (x, y) = (pt(to.x), pt(to.y));
+        let wide = pt(self.layout.width);
+        let side = if y + 44.0 > pt(self.layout.height) {
+            y - 38.0
+        } else {
+            y + 14.0
+        };
+        let place = if x > wide / 2.0 {
+            row()
+                .absolute(0.0, side)
+                .w((x - 14.0).max(0.0))
+                .child(el().grow(1.0))
+        } else {
+            row().absolute(x + 14.0, side).w((wide - x - 14.0).max(0.0))
+        };
         let hint = row()
             .key("map-pull-hint")
             .role("status")
-            .absolute(pt(to.x) + 14.0, pt(to.y) + 14.0)
             .px(8.0)
             .py(4.0)
             .radius(6.0)
             .fill(look.raised)
             .border(1.0, look.line)
-            .child(text(words).font(FINE).color(look.text));
+            .child(text(words).font(FINE).color(look.text).wrap());
         Some(
             el().key("map-pull")
                 .absolute(0.0, 0.0)
                 .child(line)
-                .child(hint),
+                .child(place.child(hint)),
         )
     }
 
@@ -720,7 +741,7 @@ impl Drawn<'_> {
         let Some(first) = first else {
             return one.child(name(look, &node.label, NAME));
         };
-        if !self.chosen(&focus) && attention(&first.health) {
+        if !self.chosen(&focus) && !self.goes_to(&node.id) && attention(&first.health) {
             let ink = tone(look, &first.health).alpha(0.7);
             let dash = health_dash(&first.health);
             one = if dash.is_empty() || matches!(first.health, Health::Failing(_)) {

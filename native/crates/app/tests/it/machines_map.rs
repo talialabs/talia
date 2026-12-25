@@ -7,6 +7,7 @@ use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::client::Event;
 
+use crate::threads::wait_out_a_double_click;
 use crate::{scene, scene_in, settle};
 
 fn named(runtime: &Runtime<App>, key: &str) -> Vec<ElementInfo> {
@@ -292,7 +293,9 @@ fn let_go(runtime: &mut Runtime<App>, over: &str) {
 }
 
 fn title(runtime: &Runtime<App>, key: &str) -> String {
-    let dialog = named(runtime, key).into_iter().next().expect(key);
+    let all = named(runtime, key).into_iter();
+    let dialog = { all }.find(|one| one.key.as_deref() == Some(key));
+    let dialog = dialog.expect(key);
     dialog.accessible_name.expect("a name")
 }
 
@@ -301,6 +304,12 @@ fn a_plus_drawn_to_a_machine_only_opens_the_dialog_that_names_both() {
     let mut runtime = scene("machines-map");
     pull(&mut runtime, "env-tower", "map-node:env:env-shed");
     assert!(says(&runtime, "Link Tower to Shed…"));
+    // The machine stands at the right edge of the map: the words are not cut off there.
+    let (hint, canvas) = (
+        rect(&runtime, "map-pull-hint"),
+        rect(&runtime, "map-canvas"),
+    );
+    assert!(hint[0] >= canvas[0] && hint[0] + hint[2] <= canvas[0] + canvas[2]);
     let_go(&mut runtime, "map-node:env:env-shed");
     assert_eq!(title(&runtime, "link-dialog"), "Link Tower to Shed");
     assert!(says(&runtime, "What agents on Tower may do on Shed"));
@@ -334,7 +343,12 @@ fn a_link_from_the_map_takes_a_code_and_goes_out_from_the_machine_that_links() {
     // Without a code nothing goes.
     press(&mut runtime, "link-send");
     nothing_sent(&mut runtime);
-    typed(&mut runtime, "link-code", "MADE-UP");
+    let mut runtime = scene("machines-map-linking");
+    // The address is there, so what is typed is the code.
+    for letter in "MADE-UP".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
     press(&mut runtime, "link-send");
     assert_eq!(asked(&mut runtime, "env-desk", "peerLinks.link"), []);
     let sent = asked(&mut runtime, "env-tower", "peerLinks.link");
@@ -414,11 +428,8 @@ fn a_link_is_forgotten_from_the_map_only_after_the_question() {
     nothing_sent(&mut runtime);
 
     let mut runtime = scene("machines-map-forget");
-    runtime.update(|app, _| {
-        let main = app.screen_of_mut("env-tower").expect("Tower");
-        main.forget("env-desk", 1e12, 0.0);
-    });
-    settle(&mut runtime);
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "link-forget-yes:env-desk");
     assert_eq!(asked(&mut runtime, "env-desk", "peerLinks.unlink"), []);
     let sent = asked(&mut runtime, "env-tower", "peerLinks.unlink");
     assert_eq!(sent.len(), 1);
