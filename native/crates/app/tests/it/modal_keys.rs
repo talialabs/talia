@@ -108,7 +108,13 @@ const NOT_IN_THE_WAY: [&str; 4] = ["palette", "settings", "usage", "theme-editor
 
 /// Dialogs by their role that are popovers and menus in the web app: they hold back only what waits
 /// for a list, [`WAITS_FOR_LISTS`].
-const LISTS: [&str; 3] = ["pressure-list", "pull-menu", "layout-menu-popover-content"];
+const LISTS: [&str; 4] = [
+    "pressure-list",
+    "pull-menu",
+    "layout-menu-popover-content",
+    // What is known of a part of a limit's bar (`SegmentPopover` in `UsageLimitsPooled.tsx`).
+    "usage-segment-content",
+];
 
 /// The list of recent threads takes every key itself while it is open. One without Ctrl means that
 /// Ctrl was let go, and takes the chosen thread (`switcherKeyEvent`).
@@ -143,8 +149,9 @@ fn is_list(key: &str) -> bool {
 }
 
 /// The function keys that commands are bound to here. Not F6: it takes the keyboard to another
-/// part of the window by itself (Rune), also out of a question that stands in a list.
-const KEYS: [u8; 11] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
+/// part of the window by itself (Rune), also out of a question that stands in a list. Nor F10: with
+/// Shift it opens the menu of what has the keyboard (Rune), as of an opened picture.
+const KEYS: [u8; 10] = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12];
 
 /// So many commands can be bound at a time: these keys with every set of three modifiers.
 const AT_ONCE: usize = KEYS.len() * 8;
