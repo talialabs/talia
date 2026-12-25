@@ -34,4 +34,7 @@ An agent repairs issues by itself: `autofix/README.md`. `agent-policy.yml` holds
 pull request passes it at once.
 
 By hand only: `native.yml` (the app on a Mac), `macos.yml` (the server on a Mac), `scenarios.yml` (upstream's end-to-end scenarios).
+
+Talia Connect's account service has its own two: `connect-tests.yml` tests a pull request that changes it or the pin, `connect.yml` puts it
+up, by hand and with the owner's yes (connect/service/README.md).
 Not on GitHub: the walk of the redesigned web app (not public), whatever needs a login, and `scripts/acceptance`.
