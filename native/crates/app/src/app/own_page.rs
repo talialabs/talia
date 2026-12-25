@@ -417,6 +417,8 @@ impl Main {
     pub(crate) fn draw_pages_here(&mut self) {
         self.html.own.on = true;
         self.html.version += 1;
+        // Those that are laid out already say nothing more by themselves.
+        self.tend_own_pages();
     }
 
     pub(crate) fn set_page_waker(&mut self, waker: Option<Waker>) {
@@ -679,14 +681,12 @@ impl Main {
         self.html.version += 1;
     }
 
-    /// Goes on with the pages that waited for a connection.
+    /// Goes on with the pages that waited: for a connection, for another worker, or for this
+    /// computer to draw at all.
     pub(super) fn tend_own_pages(&mut self) {
-        let own = &self.html.own;
-        let waits = |(key, one): &(&Key, &Shown)| {
-            let is_wanted = one.wanted.is_some() || !one.visible.is_empty();
-            is_wanted && !own.texts.contains_key(&key.1)
-        };
-        let waiting = own.pages.iter().filter(waits);
+        let waits = |one: &Shown| one.wanted.is_some() || !one.visible.is_empty();
+        let pages = self.html.own.pages.iter();
+        let waiting = pages.filter(|(_, one)| waits(one));
         let keys: Vec<Key> = waiting.map(|(key, _)| key.clone()).collect();
         for key in keys {
             self.tend_own_page(&key);
@@ -844,15 +844,7 @@ impl Main {
         for name in given_up {
             self.refuse_own_page(&name, Failed::Undrawn);
         }
-        let waits = |one: &Shown| !one.visible.is_empty() || one.wanted.is_some();
-        let pages = self.html.own.pages.iter();
-        let keys: Vec<Key> = pages
-            .filter(|(_, one)| waits(one))
-            .map(|(key, _)| key.clone())
-            .collect();
-        for key in keys {
-            self.tend_own_page(&key);
-        }
+        self.tend_own_pages();
     }
 
     /// Does what time brings: words under a resting mouse, words for a page that takes long, and
