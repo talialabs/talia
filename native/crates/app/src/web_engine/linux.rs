@@ -276,7 +276,8 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
             PointerButton::Forward,
         ])
         .on_drag(move |app: &mut App, event: &mut Drag, tx: &mut Tx| {
-            drag.tell(Tell::Pointer(event.x.into(), event.y.into()));
+            let mods = held(tx.mods());
+            drag.tell(Tell::Pointer(event.x.into(), event.y.into(), mods));
             let button = match tx.button() {
                 PointerButton::Secondary => Button::Right,
                 PointerButton::Middle => Button::Middle,
@@ -296,15 +297,16 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
                             page.tell(Tell::Clipboard(content.text().to_owned()));
                         });
                     }
-                    drag.tell(Tell::Button(button, true, held(tx.mods())));
+                    drag.tell(Tell::Button(button, true, mods));
                 }
                 Phase::Move => {}
-                Phase::Up => drag.tell(Tell::Button(button, false, held(tx.mods()))),
+                Phase::Up => drag.tell(Tell::Button(button, false, mods)),
             }
         })
-        .on_pointer_move_local(move |_: &mut App, event: PointerEvent, _: &mut Tx| {
+        .on_pointer_move_local(move |_: &mut App, event: PointerEvent, tx: &mut Tx| {
             if !event.pressing {
-                moves.tell(Tell::Pointer(event.x.into(), event.y.into()));
+                let held = held(tx.mods());
+                moves.tell(Tell::Pointer(event.x.into(), event.y.into(), held));
             }
         })
         .on_hover_change(move |_: &mut App, inside, _: &mut Tx| {
@@ -314,12 +316,18 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
         })
         .on_wheel(move |_: &mut App, event: WheelEvent, _: &mut Tx| {
             // The wheel says where the content goes; the page hears where the view goes.
-            // Shift has turned it sideways already.
+            // Shift turns it sideways: Rune has done so with a mouse's, not with a touchpad's.
             let held = Held {
                 shift: false,
                 ..held(event.mods)
             };
-            wheel.tell(Tell::Wheel((-event.dx).into(), (-event.dy).into(), held));
+            let turns = event.precise && event.mods.shift && !event.mods.ctrl && event.dx == 0.0;
+            let (dx, dy) = if turns {
+                (event.dy, 0.0)
+            } else {
+                (event.dx, event.dy)
+            };
+            wheel.tell(Tell::Wheel((-dx).into(), (-dy).into(), held));
             true
         })
         .on_key(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| key(&down, true, event, tx))

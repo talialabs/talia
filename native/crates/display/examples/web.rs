@@ -77,7 +77,7 @@ mod linux {
             };
             match does {
                 "wait" => std::thread::sleep(Duration::from_millis(with.parse().expect("ms"))),
-                "at" => screen.tell(Tell::Pointer(numbers[0], numbers[1])),
+                "at" => screen.tell(Tell::Pointer(numbers[0], numbers[1], Held::default())),
                 "press" => click(Button::Left),
                 "right" => click(Button::Right),
                 "wheel" => screen.tell(Tell::Wheel(0.0, numbers[0], Held::default())),

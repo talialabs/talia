@@ -194,7 +194,7 @@ impl State {
     pub(crate) fn told(&mut self, tell: Tell) {
         match tell {
             Tell::Size(size) => self.resize(sound(size)),
-            Tell::Pointer(x, y) => self.pointer(x, y),
+            Tell::Pointer(x, y, held) => self.pointer(x, y, held),
             Tell::PointerLeft => self.pointer_left(),
             Tell::Button(button, down, held) => self.button(button, down, held),
             Tell::Wheel(right, down, held) => self.wheel(right, down, held),

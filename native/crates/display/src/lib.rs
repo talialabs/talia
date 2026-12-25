@@ -64,7 +64,7 @@ pub enum Press {
 pub enum Tell {
     Size(Size),
     /// Where the pointer is, from the window's corner.
-    Pointer(f64, f64),
+    Pointer(f64, f64, Held),
     PointerLeft,
     Button(Button, bool, Held),
     /// How many of the window's units the view is to go to the right and down.

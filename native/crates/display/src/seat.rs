@@ -60,7 +60,8 @@ fn code(button: Button) -> u32 {
 }
 
 impl State {
-    pub(crate) fn pointer(&mut self, x: f64, y: f64) {
+    pub(crate) fn pointer(&mut self, x: f64, y: f64, held: Held) {
+        self.hold(held);
         self.seat.pointer = Some((x, y));
         self.point(true);
     }
@@ -263,6 +264,8 @@ impl State {
                         for keyboard in &self.seat.keyboards {
                             self.give_map(keyboard);
                         }
+                        // With a new map no modifier is down.
+                        self.seat.held = 0;
                     }
                     let shift = if is_chord { held.shift } else { shift };
                     let held = Held { shift, ..held };
