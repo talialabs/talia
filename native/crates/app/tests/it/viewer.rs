@@ -384,7 +384,14 @@ fn a_video_of_an_answer_is_a_player_and_no_broken_picture() {
 
 #[test]
 fn pictures_of_one_paragraph_stand_side_by_side_and_one_that_is_gone_is_a_box() {
-    let runtime = scene("gone-pictures");
+    let mut runtime = scene("gone-pictures");
+    // They are decoded on a thread of their own, which in a scene wakes nothing.
+    let start = std::time::Instant::now();
+    while !says(&runtime, "Preview The new curves") && start.elapsed().as_secs() < 5 {
+        std::thread::yield_now();
+        runtime.update(|_, _| ());
+        settle(&mut runtime);
+    }
     let rect = |name: &str| {
         let elements = runtime.elements().into_iter();
         let mut found = elements.filter(|one| one.accessible_name.as_deref() == Some(name));

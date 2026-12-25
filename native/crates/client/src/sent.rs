@@ -297,6 +297,14 @@ mod tests {
         sent(words, &Value::Null, &[], nothing(), |_| true).markdown
     }
 
+    #[test]
+    fn a_file_with_brackets_in_its_name_is_no_formula() {
+        assert_eq!(
+            drawn("See [[slug].tsx](app/[slug].tsx)"),
+            "See [&#91;slug&#93;.tsx](app/[slug].tsx)"
+        );
+    }
+
     // The cases of the web app's `wordsHast.test.ts`, "keeps the composer's tildes and list
     // numbers in user messages".
     #[test]
