@@ -128,13 +128,11 @@ impl Main {
         Some(first.id.clone())
     }
 
-    /// Not over a question's answer, nor while something goes with the message or words are
+    /// Not while something goes with the message or words are
     /// dictated into it.
     fn may_recall(&self) -> bool {
         let coming = self.thread_id().map_or(0, |id| self.pictures_coming(id));
-        self.question().is_none()
-            && self.asking.is_none()
-            && self.pictures().is_empty()
+        self.pictures().is_empty()
             && self.files().is_empty()
             && coming == 0
             && !self.dictation_under_way()

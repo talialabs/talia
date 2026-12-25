@@ -5,14 +5,24 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::requests::Decision;
+use talia_native::scenes;
+use talia_native_client::requests::{self, Decision};
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event};
 
 use crate::forks::side_faults::{ASIDE, alt, badge, hear, item, side_scene};
 use crate::panes::{both, press};
 use crate::window::{actions, main_of, stops_of};
-use crate::{enter, scene, settle};
+use crate::{enter, scene, settle, stands};
+
+/// The field of an answer of one's own.
+pub(crate) const ANSWER: &str = "pill-answer";
+
+/// Opens the question that waits closed because a message was being typed.
+pub(crate) fn open_question(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| app.main_mut().expect("the main screen").show_waiting());
+    settle(runtime);
+}
 
 fn last(runtime: &Runtime<App>) -> &Action {
     actions(runtime).last().expect("an action")
@@ -20,6 +30,7 @@ fn last(runtime: &Runtime<App>) -> &Action {
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    stands(runtime);
     runtime.click(key);
     settle(runtime);
 }
@@ -113,19 +124,10 @@ fn an_approval_is_answered_once() {
 }
 
 #[test]
-fn the_switch_makes_an_approval_count_for_the_session() {
+fn the_menu_lets_an_approval_count_for_the_session() {
     let mut runtime = scene("approval");
-    // It is seen: a check in place of the shield.
-    assert!(runtime.find("always-on").is_none());
-    click(&mut runtime, "session");
-    assert!(runtime.find("always-on").is_some());
-    // And heard.
-    let mut nodes = runtime.accessibility_tree().nodes.into_iter();
-    let node = nodes.find(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)");
-    assert!(
-        node.is_some_and(|(_, node)| node.label().is_some_and(|label| label.contains("lways")))
-    );
-    click(&mut runtime, "approve");
+    click(&mut runtime, "more");
+    click(&mut runtime, "option:acceptForSession");
     assert!(
         matches!(
             last(&runtime),
@@ -255,7 +257,7 @@ fn an_approval_that_did_not_arrive_waits_to_be_given_again() {
         });
         settle(&mut runtime);
         // It stands there with why, and nothing goes by itself.
-        assert!(runtime.find("delete/approval").is_some());
+        assert!(runtime.find("approval").is_some());
         assert_eq!(decisions(&runtime), 1);
         // Whoever reads that presses later than a double press (row 459).
         runtime.frame(1.0);
@@ -267,9 +269,9 @@ fn an_approval_that_did_not_arrive_waits_to_be_given_again() {
 #[test]
 fn an_approval_answered_elsewhere_becomes_a_line() {
     let mut runtime = scene("approval");
-    assert!(runtime.find("delete/approval").is_some());
+    assert!(runtime.find("approval").is_some());
     change(&mut runtime, "delete", resolve);
-    assert!(runtime.find("delete/approval").is_none());
+    assert!(runtime.find("approval").is_none());
     assert!(runtime.find("approve").is_none());
     assert!(main_of(&runtime).approvals().next().is_none());
 }
@@ -323,9 +325,8 @@ fn digits_choose_while_nothing_has_the_keyboard() {
     settle(&mut runtime);
     let chosen = main_of(&runtime).answer().expect("an answer");
     assert_eq!(chosen.selected, ["500 m"]);
-    // The next digit after the choices writes one's own.
-    runtime.key(KeyEvent::from(Key::Text("3".to_owned())));
-    settle(&mut runtime);
+    // One's own has a field.
+    click(&mut runtime, ANSWER);
     enter(&mut runtime, "1 km");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).ask().expect("a question").index, 1);
@@ -354,12 +355,12 @@ fn press_badge(runtime: &mut Runtime<App>, choice: &str) {
 fn a_choice_says_what_to_press_for_it_in_the_field_and_out_of_it() {
     let selected = |runtime: &Runtime<App>| main_of(runtime).answer().expect("an answer").selected;
     let mut runtime = scene("question");
-    // In the field a digit alone is typed into the answer.
-    click(&mut runtime, "message");
+    // In the answer's field a digit alone is typed into it.
+    click(&mut runtime, ANSWER);
     assert_ne!(badge(&runtime, "choice:1").as_deref(), Some("2"));
     press_badge(&mut runtime, "choice:1");
     assert_eq!(selected(&runtime), ["500 m"]);
-    assert_eq!(main_of(&runtime).draft.text, "");
+    assert_eq!(main_of(&runtime).answer_field.text, "");
 
     // Out of the field the digit is enough, and the choice says so at once.
     runtime.update(|_, tx| tx.blur());
@@ -368,40 +369,37 @@ fn a_choice_says_what_to_press_for_it_in_the_field_and_out_of_it() {
     press_badge(&mut runtime, "choice:0");
     assert_eq!(selected(&runtime), ["200 m"]);
 
-    // The one for words of one's own goes into the field, and the others follow.
-    press_badge(&mut runtime, "own");
-    assert_ne!(badge(&runtime, "choice:1").as_deref(), Some("2"));
-    press_badge(&mut runtime, "choice:1");
-    assert_eq!(selected(&runtime), ["500 m"]);
-    assert_eq!(main_of(&runtime).draft.text, "");
+    // In the message field it is a letter of the message.
+    click(&mut runtime, "message");
+    assert_eq!(badge(&runtime, "choice:1"), None);
+    runtime.key(KeyEvent::from(Key::Text("2".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(selected(&runtime), ["200 m"]);
+    assert_eq!(main_of(&runtime).draft.text, "2");
 }
 
 #[test]
-fn the_field_is_the_own_answer_and_the_message_comes_back() {
+fn the_answer_has_a_field_and_the_message_keeps_its_own() {
     let mut runtime = scene("question");
-    // A message was being written before the question came.
-    change(&mut runtime, "limit", resolve);
-    runtime.click("message");
+    let words = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        [&main.draft, &main.answer_field].map(|field| field.text.to_string())
+    };
+    click(&mut runtime, "message");
     runtime.key(KeyEvent::from(Key::Text("Also".to_owned())));
-    settle(&mut runtime);
-    change(&mut runtime, "limit", |kind| {
-        if let Kind::Question(asked) = kind {
-            asked.waiting.pending = true;
-        }
-    });
-    assert_eq!(&*main_of(&runtime).draft.text, "");
-    runtime.click("message");
+    click(&mut runtime, ANSWER);
     runtime.key(KeyEvent::from(Key::Text("800 m".to_owned())));
     settle(&mut runtime);
+    assert_eq!(words(&runtime), ["Also", "800 m"]);
     // Another thread and back: both are where they were.
     click(&mut runtime, "t4/card");
-    assert_eq!(&*main_of(&runtime).draft.text, "");
+    assert_eq!(words(&runtime), ["", ""]);
     click(&mut runtime, "t1/card");
     change(&mut runtime, "limit", |_| {});
-    assert_eq!(&*main_of(&runtime).draft.text, "800 m");
+    assert_eq!(words(&runtime), ["Also", "800 m"]);
     // Answered somewhere else: what was typed goes under the message.
     change(&mut runtime, "limit", resolve);
-    assert_eq!(&*main_of(&runtime).draft.text, "Also\n\n800 m");
+    assert_eq!(words(&runtime), ["Also\n\n800 m", ""]);
     assert!(runtime.find("question").is_none());
 }
 
@@ -428,16 +426,6 @@ fn unfolded(runtime: &Runtime<App>) -> bool {
     all.any(|one| !one.exiting && one.key.as_deref() == Some("option:cancel"))
 }
 
-/// The key of what has the keyboard; a field's is the one around its input.
-fn held(runtime: &Runtime<App>) -> Option<String> {
-    let mut all = runtime.elements().into_iter();
-    let path = all.find(|one| one.focused)?.path;
-    let mut steps = path
-        .rsplit('/')
-        .filter(|step| !matches!(*step, "input" | "scroll"));
-    steps.next().map(ToOwned::to_owned)
-}
-
 /// Every stop that was sent, whatever thread it is for.
 fn stopped(runtime: &Runtime<App>) -> usize {
     ["t1", "t3", ASIDE]
@@ -452,30 +440,17 @@ fn escape(runtime: &mut Runtime<App>) {
 }
 
 #[test]
-fn escape_folds_the_other_options_and_the_turn_goes_on() {
-    // With the keyboard nowhere, in the message field, on "More" and on a choice behind it.
-    for at in ["", "message", "more", "option:cancel"] {
-        let mut runtime = scene("approval");
-        click(&mut runtime, "more");
-        assert!(unfolded(&runtime), "{at}");
-        match at {
-            "" => runtime.update(|_, tx| tx.blur()),
-            "message" => runtime.click(at),
-            _ => runtime.update(move |_, tx| tx.focus(at, true)),
-        }
-        settle(&mut runtime);
-        assert_eq!(held(&runtime).unwrap_or_default(), at);
-        escape(&mut runtime);
-        assert!(!unfolded(&runtime), "{at}: folded");
-        assert_eq!(stopped(&runtime), 0, "{at}: the turn goes on");
-        assert!(!answered(&runtime), "{at}");
-        // The keyboard stays, and goes from a choice back to the button.
-        let left = if at == "option:cancel" { "more" } else { at };
-        assert_eq!(held(&runtime).unwrap_or_default(), left);
-        // With nothing open Escape stops the turn, as before.
-        escape(&mut runtime);
-        assert_eq!(stopped(&runtime), 1, "{at}");
-    }
+fn escape_closes_the_other_options_and_the_turn_goes_on() {
+    let mut runtime = scene("approval");
+    click(&mut runtime, "more");
+    assert!(unfolded(&runtime));
+    escape(&mut runtime);
+    assert!(!unfolded(&runtime));
+    assert_eq!(stopped(&runtime), 0, "the turn goes on");
+    assert!(!answered(&runtime));
+    // With nothing open Escape stops the turn, as before.
+    escape(&mut runtime);
+    assert_eq!(stopped(&runtime), 1);
 }
 
 /// The web app's menu is gone as soon as one of its options is chosen.
@@ -487,50 +462,6 @@ fn escape_stops_the_turn_once_an_option_was_chosen() {
     assert!(answered(&runtime));
     escape(&mut runtime);
     assert_eq!(stopped(&runtime), 1);
-}
-
-#[test]
-fn escape_closes_a_menu_over_the_window_before_the_options() {
-    let mut runtime = scene("approval");
-    click(&mut runtime, "more");
-    let before = runtime.elements().len();
-    click(&mut runtime, "model");
-    assert!(runtime.elements().len() > before, "the list is open");
-    escape(&mut runtime);
-    assert!(unfolded(&runtime), "the list closes first");
-    escape(&mut runtime);
-    assert!(!unfolded(&runtime));
-    assert_eq!(stopped(&runtime), 0);
-}
-
-/// Of two approvals the keyboard goes back to the button of its own card.
-#[test]
-fn escape_gives_the_keyboard_back_to_the_card_it_was_on() {
-    let mut runtime = scene("approval");
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let mut view = main.view.clone();
-        let thread = Arc::make_mut(view.thread.as_mut().expect("a thread"));
-        let mut items = thread.items.to_vec();
-        let mut other = (**items.last().expect("the approval")).clone();
-        "other".clone_into(&mut other.id);
-        if let Kind::Approval(one) = &mut other.kind {
-            "other".clone_into(&mut one.request);
-        }
-        items.push(Arc::new(other));
-        thread.items = items.into();
-        main.show_at_once(view);
-        main.card("other", |card| card.more = true);
-    });
-    settle(&mut runtime);
-    runtime.update(|_, tx| tx.focus("option:cancel", true));
-    settle(&mut runtime);
-    assert_eq!(held(&runtime).as_deref(), Some("option:cancel"));
-    escape(&mut runtime);
-    let mut all = runtime.elements().into_iter();
-    let at = all.find(|one| one.focused).expect("a button").path;
-    assert!(at.contains("more:other"), "{at}");
-    assert_eq!(stopped(&runtime), 0);
 }
 
 #[test]
@@ -561,4 +492,54 @@ fn escape_folds_the_options_in_the_second_pane() {
     assert_eq!(stopped(&runtime), 0);
     escape(&mut runtime);
     assert_eq!(stops_of(&runtime, "t3").len(), 1);
+}
+
+/// The answer is on its way while one looks at what else waits, and comes back to it.
+#[test]
+fn an_answer_on_its_way_is_not_sent_again_after_a_look_at_another_request() {
+    let mut runtime = scene("question");
+    let approval: Arc<Item> = {
+        let other = scene("approval");
+        let thread = main_of(&other).thread().expect("a thread");
+        let waits =
+            |item: &&Arc<Item>| matches!(&item.kind, Kind::Approval(one) if one.waiting.pending);
+        Arc::clone(thread.items.iter().find(waits).expect("an approval"))
+    };
+    let sent = |runtime: &Runtime<App>| {
+        let sent = actions(runtime).iter();
+        sent.filter(|one| matches!(one, Action::Answer { .. }))
+            .count()
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        while sent_none(main) {
+            let value = {
+                let (_, _, question) = main.asks().expect("a question");
+                requests::value_of(&question.options[0]).to_owned()
+            };
+            main.pick(&value, scenes::NOW);
+            main.advance();
+        }
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        thread.items = { thread.items.iter().cloned() }.chain([approval]).collect();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime), 1);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.turn_ask(false);
+        assert!(main.ask().is_none(), "the approval is shown");
+        main.turn_ask(false);
+        assert!(main.ask().is_some_and(|ask| ask.responding));
+        main.advance();
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime), 1);
+}
+
+fn sent_none(main: &talia_native::app::Main) -> bool {
+    main.ask().is_some_and(|ask| !ask.responding)
 }

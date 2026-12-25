@@ -8,7 +8,6 @@ use talia_native_client::terminal::{Match, context};
 
 use super::Id;
 use crate::app::Main;
-use crate::app::notices::Notice;
 
 /// The longest query (`maxLength` of the web app's field).
 const LONGEST_QUERY: usize = 200;
@@ -265,12 +264,6 @@ impl Main {
         let Some(selection) = term.vt.selection() else {
             return false;
         };
-        if self.asking.is_some() {
-            let notice = Notice::info("Terminal output can't be added to a question answer.")
-                .text("Answer or dismiss the question first, then add it to chat.");
-            self.notify(notice);
-            return false;
-        }
         let name = self.terminal_title(terminal);
         let uuid = self.uuid();
         let Some((link, record)) = context::record(terminal, &name, &selection, &uuid) else {

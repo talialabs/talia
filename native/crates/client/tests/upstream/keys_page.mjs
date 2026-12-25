@@ -1,6 +1,7 @@
 // Writes expected/keys_page.json: what the redesigned web app's Keybindings settings make of a table
-// of bindings, searches, conditions and key presses (`KeybindingsSettings.logic.ts`), with its
-// command names. Needs `. scripts/upstream-env.sh`, then `node keys_page.mjs`.
+// of bindings, searches, conditions and key presses (`KeybindingsSettings.logic.ts`), with
+// the names and the parts of the commands from the pinned one. Needs `. scripts/upstream-env.sh`,
+// then `node keys_page.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +10,12 @@ import { join } from "node:path";
 const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
 const upstream = process.env.TALIA_UPSTREAM;
 const read = (path) => execFileSync("git", ["-C", upstream, "show", `${WEB}:${path}`], { maxBuffer: 1 << 28 }).toString("utf8");
+const LOGIC = "apps/web/src/components/settings/KeybindingsSettings.logic.ts";
+// The names ("Composer: Effort") and the parts of the page are the pinned web app's.
+const pinned = readFileSync(join(upstream, LOGIC), "utf8");
+const span = (source, from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+const NAMES = ["const COMMAND_LABELS", "function titleCaseCommandSegment"];
+const parts = span(pinned, "export interface KeybindingGroup", "export function buildKeybindingRows");
 
 const contracts = read("packages/contracts/src/keybindings.ts");
 const constant = (name) => contracts.match(new RegExp(`^(export )?const ${name}\\b[\\s\\S]*?;\\n`, "m"))[0].replace(/^export /, "");
@@ -67,7 +74,7 @@ try {
   writeFileSync(join(dir, "path.ts"), folding);
   const usage = read("apps/web/src/components/usage/usageShortcuts.ts").replace(/export function resolveUsageShortcut[\s\S]*$/, "");
   writeFileSync(join(dir, "usage.ts"), local(usage).replace(/ as const satisfies [\s\S]*?\[\];/g, ";"));
-  writeFileSync(join(dir, "logic.ts"), local(read("apps/web/src/components/settings/KeybindingsSettings.logic.ts")));
+  writeFileSync(join(dir, "logic.ts"), local(read(LOGIC)).replace(span(read(LOGIC), ...NAMES), () => span(pinned, ...NAMES)) + parts);
   const layout = read("apps/web/src/layout/layoutBehavior.ts");
   const scrolling = [...layout.match(/SCROLLING_WORKSPACE_COMMANDS[\s\S]*?\]\)/)[0].matchAll(/"([a-zA-Z.]+)"/g)].map((match) => match[1]);
 
@@ -101,6 +108,8 @@ try {
   }
   const names = [...new Set([...statics, "script.open-pr.run", "thread.jump.3", "modelPicker.jump.2", "some.new_thing-here"])];
   const labels = names.map((command) => [command, logic.commandLabel(command)]);
+  const grouped = logic.groupKeybindingRows(names.map((command) => ({ command })));
+  const groups = grouped.map((group) => [group.title, group.rows.map((row) => row.command)]);
   const options = logic.buildKeybindingCommandOptions(shared.mergeWithDefaultKeybindings(sets[2]));
   const whens = ["", "a", "!a", "a && b || c", "a && (b || c)", "!(a && !b)", "true", "false", "a &&", "(a", "a b", "a | b", "a&&b", "!!a", "  terminalFocus  ", "1a", "a.b", "a-b"];
   const parsed = whens.map((text) => {
@@ -122,7 +131,7 @@ try {
   const lines = (values) => `[\n${values.map(line).join(",\n")}\n]`;
   writeFileSync(
     new URL("expected/keys_page.json", import.meta.url),
-    `{"commands":${line(statics)},\n"scrolling":${line(scrolling)},\n"labels":${lines(labels)},\n"options":${line(options)},\n"whens":${lines(parsed)},\n"typed":${lines(typed)},\n"variables":${line(variables)},\n"recorded":${lines(recorded)},\n"tables":[\n${tables
+    `{"commands":${line(statics)},\n"scrolling":${line(scrolling)},\n"labels":${lines(labels)},\n"groups":${lines(groups)},\n"options":${line(options)},\n"whens":${lines(parsed)},\n"typed":${lines(typed)},\n"variables":${line(variables)},\n"recorded":${lines(recorded)},\n"tables":[\n${tables
       .map((table) => `{"custom":${line(table.custom)},"platform":${line(table.platform)},"send":${line(table.send)},"rows":${lines(table.rows)},"found":${lines(table.found)}}`)
       .join(",\n")}\n]}\n`,
   );

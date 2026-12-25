@@ -19,7 +19,7 @@ use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::rc::Rc;
 use std::time::Duration;
 
-use rune::{Cx, El, Spring, Transition, Tween, TxHandler, Vec2, col, el, row};
+use rune::{Cx, El, Live, Spring, Transition, Tween, TxHandler, Vec2, col, el, row};
 
 use crate::values::{
     GROW_CORNER, GROW_HIGH, GROW_WIDE, NEW, NEW_LOWER, SURFACE_GONE, SURFACE_LOWER, SURFACE_SEEN,
@@ -74,8 +74,12 @@ pub struct Surface(Rc<Kept>);
 
 #[derive(Default)]
 struct Kept {
-    /// The content's own size, once it has been laid out.
-    size: Cell<Option<[f32; 2]>>,
+    /// The content's own size, once it has been laid out, which the box glides to.
+    ///
+    /// Not `El::animated_width`: where a second drawing follows before the first is shown, as with
+    /// what is measured here, Rune takes the new width for one already reached, and the box stays
+    /// as small as it was, with what is in it cut off.
+    size: RefCell<Option<[Live<f32>; 2]>>,
     /// What was last drawn; nothing while the surface is away.
     drawn: Cell<Option<Drawn>>,
     /// When the last movement is over, on Rune's clock.
@@ -83,6 +87,20 @@ struct Kept {
     /// What is new in it, and what opens in that.
     new: Comes,
     opens: Comes,
+}
+
+impl Kept {
+    fn is_as_large_as(&self, size: [f32; 2], at_once: bool) {
+        let mut kept = self.size.borrow_mut();
+        let kept = kept.get_or_insert_with(|| size.map(Live::new));
+        for (kept, size) in kept.iter().zip(size) {
+            if at_once && kept.get() != size {
+                kept.snap(size);
+            } else {
+                kept.set(size);
+            }
+        }
+    }
 }
 
 /// What of a drawing moves something when it changes.
@@ -165,7 +183,7 @@ impl Surface {
             .justify_center()
             .items_end();
         let Some((name, content)) = content else {
-            self.0.size.set(None);
+            self.0.size.take();
             self.0.drawn.set(None);
             self.0.new.gone();
             self.0.opens.gone();
@@ -175,8 +193,8 @@ impl Surface {
         let face = BuildHasherDefault::<DefaultHasher>::default().hash_one(name);
         let lies = format!("{key}-face-{name}");
         let measured = cx.layout_size(&lies);
-        if measured.is_some() {
-            self.0.size.set(measured);
+        if let Some(measured) = measured {
+            self.0.is_as_large_as(measured, reduced);
         }
         let place = cx.layout(&format!("{key}-place"));
 
@@ -211,10 +229,10 @@ impl Surface {
             .on_background_press(TxHandler::any(rune::Tx::live_only))
             .child(inside);
         // The size last measured, also in the pass that has not yet measured new content.
-        if let Some([width, height]) = self.0.size.get() {
+        if let Some([width, height]) = &*self.0.size.borrow() {
             frame = frame
-                .animated_width(width, glide(GROW_WIDE))
-                .animated_height(height, glide(GROW_HIGH));
+                .live_width(width.smooth_with(glide(GROW_WIDE)))
+                .live_height(height.smooth_with(glide(GROW_HIGH)));
         }
         let frame = if reduced {
             frame.transition(Transition::none())

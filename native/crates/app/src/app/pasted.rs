@@ -2,8 +2,9 @@
 //! beside the field and never in it: what is in the field is written to disk. Securing one saves
 //! it on the server and puts its reference into the message.
 //!
-//! The keys are of a field: a thread's message, or that of a side chat or subagent beside its
-//! thread. They are not of a pane: whichever pane shows the field shows them.
+//! The keys are of a field: a thread's message, that of a side chat or subagent beside its
+//! thread, or the answer to a question in the pill. They are not of a pane: whichever pane shows
+//! the field shows them.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -25,6 +26,8 @@ pub struct Place {
     thread: String,
     /// The field of the side chat's pane, not the thread's message.
     side: bool,
+    /// The field of the answer to this request of the thread.
+    request: Option<String>,
 }
 
 impl Place {
@@ -32,6 +35,7 @@ impl Place {
         Self {
             thread: thread.to_owned(),
             side: true,
+            request: None,
         }
     }
 
@@ -39,6 +43,14 @@ impl Place {
         Self {
             thread: thread.to_owned(),
             side: false,
+            request: None,
+        }
+    }
+
+    pub(crate) fn answer(thread: &str, request: &str) -> Self {
+        Self {
+            request: Some(request.to_owned()),
+            ..Self::message(thread)
         }
     }
 }
@@ -181,6 +193,48 @@ impl Main {
         true
     }
 
+    /// The field of the question in the pill.
+    pub(crate) fn answer_place(&self) -> Option<Place> {
+        let ask = self.ask()?;
+        Some(Place::answer(&ask.thread, self.asking.as_deref()?))
+    }
+
+    /// The same for the answer to the question in the pill.
+    pub(crate) fn paste_answer_keys(&mut self, content: &str) -> bool {
+        let Some(place) = self.answer_place() else {
+            return false;
+        };
+        let Some(rest) = self.take_keys(&place, &writing::plain(content)) else {
+            return false;
+        };
+        let (from, to) = self.answer_field.range();
+        if !rest.is_empty() || from != to {
+            self.answer_field.insert(&rest);
+        }
+        self.write_own();
+        true
+    }
+
+    /// The question is no longer asked: the keys that waited with its answer wait with the message
+    /// of `thread`, where what was typed for it goes.
+    pub(super) fn keys_to_message(&mut self, request: &str, thread: &str) {
+        for key in &mut self.pasted.keys {
+            if key.of.request.as_deref() == Some(request) {
+                key.of = Place::message(thread);
+            }
+        }
+    }
+
+    /// The pane whose field has this request's answer, or else one that knows of it: every pane
+    /// does.
+    fn pane_answering(&self, request: &str) -> Option<PaneId> {
+        let find = |is: &dyn Fn(&Self) -> bool| {
+            let mut panes = self.panes().into_iter();
+            panes.find(|pane| self.with_pane(*pane, is) == Some(true))
+        };
+        find(&|main| main.is_asking(request)).or_else(|| find(&|main| main.knows_ask(request)))
+    }
+
     /// The same for the field of a side chat or a subagent.
     pub(crate) fn paste_side_keys(&mut self, thread: &str, content: &str) -> bool {
         let place = Place::side(thread);
@@ -229,6 +283,12 @@ impl Main {
             let chat = self.side_chat(&place.thread);
             return chat.map(|chat| written(&chat.field)).unwrap_or_default();
         }
+        if let Some(request) = &place.request {
+            let words = |main: &Self| main.answer_words(request);
+            return { self.pane_answering(request) }
+                .and_then(|pane| self.with_pane(pane, words))
+                .unwrap_or_default();
+        }
         match self.pane_of(&place.thread) {
             Some(pane) => self.with_pane(pane, Self::draft_words),
             None => self.drafts.get(&place.thread).cloned(),
@@ -239,6 +299,12 @@ impl Main {
     /// Puts `text` for the bytes `range` of a field's words. In a field that is there this is an
     /// edit: the caret stays with its words, and undo still works.
     fn splice(&mut self, place: &Place, range: Range<usize>, text: &str) {
+        if let Some(request) = &place.request {
+            if let Some(pane) = self.pane_answering(request) {
+                self.in_pane(pane, |main| main.splice_answer(request, range, text));
+            }
+            return;
+        }
         let edit = |field: &mut TextEdit| splice(field, range.clone(), text);
         if place.side {
             if let Some(field) = self.side_field(&place.thread) {

@@ -8,8 +8,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
-| Questions | one at a time above the message field, digits pick (the choices say "Alt+1" or "⌥1" while a message field has the keyboard, `App::in_field`), free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| Approvals | in the pill over the message field, or on a card where there is none; Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Questions | one at a time in the pill over the message field, with a field of its own for free text; digits pick (the choices say "Alt+1" or "⌥1" while that field has the keyboard) | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
@@ -108,7 +108,7 @@ What `native/` does with a thread. The layout of the workspace is in
 - Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
   whole window; a repeat presses nothing).
 - Switched off (`App::bare_keys_approve`), until the user has said that they want it: Return
-  approves and Escape declines the first approval of the open thread while the
+  approves and Escape declines the approval of the open thread that stands open in the pill while the
   keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
   takes no key for half a second (or the double-click time), and as long after a key
   answered the one before or any other key was pressed; a held key answers once.
@@ -213,9 +213,13 @@ not among them.
 The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lines say (recorded by
 `tests/upstream/keys_page.mjs`), `app/src/app/shortcuts/settings.rs` the edit and the two calls
 (`server.upsertKeybinding`, `server.removeKeybinding`), `app/src/shortcuts_view.rs` the page. While keys are recorded
-`press` gives every press to the line and to nobody else. Against the web app: a condition is only typed (no builder of
-groups and negations), a row does not show the description under its name, and the list of commands of a new binding is
-a plain one.
+`press` gives every press to the line and to nobody else. The lines stand in parts (Navigation, Threads, Composer, …;
+`page::parted`), and the commands have the names of refurnish and of the pinned web app ("Composer: Effort"); the rest
+is recorded from the redesigned one. Against the web app: a condition is only typed (no builder of groups and
+negations), a line's menu is always in sight, and the list of commands of a new binding is a plain one.
+
+The settings page "Projects" lists the projects of all machines by name, each with its machine (with more than one
+known) and its folder. A project that several machines have is a line for each.
 
 What is left of row 57: scrolling workspaces (the Labs setting, a strip of columns that scrolls sideways, several
 workspaces, the overview of them: about the size of a row of its own, `layout/Overview.tsx` alone has 1,400 lines).
@@ -579,13 +583,10 @@ task).
   `client/tests/upstream/agent-model.mjs`). Missing there: the speed icon. A
   provider switched off since has no lists here, so its subagent's model is
   named from the slug.
-- An approval of a subagent or side chat under a thread is answered in that
-  thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`): under
-  the subagent's row, else at the end. A question is answered where it was
-  asked, as in the web app, so only a question stands in the line over the
-  message field. Missing: approvals of tasks delegated to a linked machine
-  here, and the web app's "Subagent approval waiting" pill (there is no scroll
-  pill).
+- An approval or a question of a subagent or side chat under a thread is answered in the pill of
+  that thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`); a line under the
+  subagent's row, else at the end, says that an approval waits. Missing: those of tasks delegated to
+  a linked machine here.
 - A subagent or side chat opened from the conversation (its row, card or wake
   line, the lineage card, the background tray) comes up beside the thread, as
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
@@ -1028,6 +1029,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   push nothing (`starts_view::float`), and so they do at the rows of the details
   card, which stands beside a new thread too: machine (where there are several),
   checkout, branch, changes, actions and limits (`panel.rs`).
+  "Work in" is there before the server has said what the folder is, which counts as a
+  repository until then (`knownIsGitRepo ?? true`); it goes, with its open list, where
+  the folder is none.
 - The machine stands in the strip as soon as a second one is known: a button where
   the project is on several, else only its name, also without a project
   (`spread_view::chip`). The web app leaves the name out for the machine it is
@@ -1370,6 +1374,12 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   drawn: what no drawn part covers is dropped (link definitions, uncited
   footnotes, extra cells, words after a fence's language, a link's title, a
   picture's words), and the invisible, bidi and tag letters.
+- A `<table>` becomes a table of Markdown (`client/pull_html/table.rs`), with
+  empty cells where one spans others. It stays its rows' words, one row a line,
+  where a table cannot stand (in a list, a quote or an open link), where a cell
+  holds code, lists or tables, and past 128 columns. `<b>` in a cell is not bold.
+  One without head cells has its first row in the head, drawn like the others;
+  a text with such a table loses the fill of its other tables' heads.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1417,7 +1427,14 @@ timeline and body previews are held against the web's code by
   `pull_media_view.rs`, scenes `pull-media*`): a changed picture of the diff as
   it stands in the shown commit (GitHub only, and no "before", as in the web
   app), and the pictures a text names, fetched by the server where the host asks
-  for a sign-in. Videos stay links, and a picture's authored width is not kept.
+  for a sign-in. Videos stay links. A picture that is not alone in its
+  paragraph (in a table, a link, a heading, beside another) stands in its line,
+  as in a chat (`media/lined.rs`), as wide as its tag says or it is, and no wider
+  than the text; in a table the columns with pictures share what the words of the
+  others leave. The width of a text is known only once it was laid out, so its
+  first frame counts with 480 points. A link that holds one picture and nothing
+  else has no sign beside it, also in a chat; pressed, it opens the picture if it
+  leads to it, else its address. The bodies of issues still show no pictures.
   The web app has no upload into a comment, and no edit of a held one.
   The addresses are a stranger's, so (`client/src/pull_shelf.rs`): a text's
   pictures are got when it is on the screen (a whole text at once, where the web
@@ -2445,7 +2462,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   message while it waits, else into the field. It is still lost when its pane
   closes (the web app keeps it); the message itself stays in the queue. Each
   thread keeps its own edit.
-- Words that come back while a question or an edit has the field wait beside it,
+- Words that come back while an edit has the field wait beside it,
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
 
@@ -2691,6 +2708,11 @@ What the app costs while nobody touches it is decided in four places.
   nothing, but a snooze still ends to the moment. A thread that works in a group is in sight under a
   closed shelf. A side chat or linked thread in a tab asks for its own seconds
   (`Main::counts_beside`): it has no row that would.
+- **What the providers offer in each folder** is not in the configuration: with several accounts it
+  is megabytes, sent whole at each change of a usage limit (47 blocks of 4.6 MB were counted in 20
+  minutes). The app asks with `workspaceSnapshotsOnDemand` and gets one folder of one provider when a
+  message field or a sent `$skill` needs it (`places::scan`). That answer leaves out what the
+  provider has everywhere, so where it names no folder the configuration's list counts.
 - **Messages of a server** (`Main::draws_as`, `client/src/shell/unseen.rs`). Of 227 messages of ten
   busy threads 221 changed only when the thread was written last, which nothing shows. The window is
   built anew only if something drawn differs. Both comparisons name every field, so a new one does
@@ -3019,8 +3041,7 @@ and browser.
   dialog, "Add a secret", a card's environment dialog and secret request, a page's sign-in
   and prompt. A new field that leaving would empty belongs there. With a terminal pane in
   front the thread is opened in its conversation's pane, so the cards of that one count.
-- A link's prompt never answers an agent's question: while one has the field, it goes to
-  the message beside it.
+- A link's prompt never answers an agent's question, which has a field of its own.
 - Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
   field has it, plain keys typed at that moment are swallowed, Return neither sends nor
   approves until the message was clicked or changed, a dictation does not send them
@@ -5041,7 +5062,7 @@ what it says, `pill_view.rs` draws it, `parts/surface.rs` is the box, `client/do
 It takes no room, so the field and the conversation do not move; the conversation leaves 40 points free
 at its end while a pill stands there.
 
-- It says one thing, the first of these there is: what waits for the user in the background (opens by
+- It says one thing, the first of these there is: what waits for an answer (below), a notice (below that), what waits for the user in the background (opens by
   itself), the turn at work, what an earlier turn left running, and for 12 seconds after a turn seen
   here what that turn changed. Nothing without a connection. A step is named only once it has gone on
   for 1.5 s; "Waiting on 2 subagents" where nothing else moves.
@@ -5054,8 +5075,33 @@ at its end while a pill stands there.
   "Working for" stays, by the decision on turns, which refurnish does not have. What the turn does right
   now is the line "Activity" (`Row::Live`, also for its first step), which opens the steps since its last
   words; without a pill, as in a side chat, that line names the step.
-- Scrolled up, the pill has a round arrow to the end. "Approval waiting" and "Provider error" keep their
-  own button, above it.
+- Scrolled up, the pill has a round arrow to the end. "Provider error" keeps its own
+  button, above it.
+- **What waits for an answer** (`app/pill_asks.rs`, refurnish's `TimelinePendingApprovalRow`,
+  `ComposerPendingUserInputPanel`, `useChildThreadQuestion`) stands open in it, also without a
+  connection: the approvals and the question of the thread, then those of the threads under it, "1 of
+  3" with arrows. The order does not change and the shown one stays until it is answered; only a
+  question nobody has begun makes way for an approval. An answer is said for 1.2 s before the next one
+  comes. What comes less than 1.5 s after a letter of the message waits closed until typing rests.
+  A press of the pointer answers only once the pill has stood still for half a second
+  (`pill_view::once_still`), on top of `keys::answers`.
+- **Notices** (`app/pill_notices.rs` ranks them as refurnish's `composerPillFace` does, `notices_over_view.rs`
+  draws them): one stands in the line with its buttons, all others are in the opened pill, and under them
+  the turn. First what the user asked for (the accounts of `/usage-limits`, "Switch to …?", which open by
+  themselves), then a reached limit, errors, warnings, what is under way; a fresh session needs nothing and
+  only rides along. A machine that is away is one line; its countdown and reason are in the opened pill.
+  Their buttons take a press only in a pill that stands still. The goal stays in the field, as it is no
+  notice. No "Disconnect server": this app cannot switch a server off without forgetting it.
+- The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
+  Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"
+  reads the server's `fullAccessOverride`.
+- The answer to a question has a field of its own, so the message stays a message and is sent while
+  the question waits. Words typed for it go under the message when it is answered elsewhere or a choice
+  is picked instead. A key pasted into it waits beside
+  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats have no pill: a question
+  over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
+  on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
+  open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
 
 ## A quit with a secret on its way (251)
 

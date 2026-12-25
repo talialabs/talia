@@ -37,10 +37,10 @@ Compare against upstream, not against your own reading: run upstream's own code 
 One change, one branch, one pull request. You take it all the way yourself.
 
 1. **Branch** from the newest `origin/main`, in your own worktree.
-2. **Write it.** Here: `cargo fmt`, clippy of the crate you work on, the one test you are working on, and `cargo test -p talia-source-rules --test it`, each through `scripts/heavy`. All other tests run on GitHub.
+2. **Write it.** Here: `cargo fmt`, clippy of the crate you work on, the one test you are working on, and `cargo test -p talia-source-rules --test it`, each through `scripts/heavy`. All other tests run on GitHub. When `heavy` says that the disk is short, delete your own `target/` or push without them: GitHub lints and tests the pull request.
 3. **Open the pull request** when it compiles and lint is clean: `gh pr create`. The title is what a person gets, in plain words, as `fix(native): a sent message shows at once`; it goes into the list of what is new. The body says the problem, the change, and how you know that it works. Add no reviewers.
 4. **CI starts by itself.** At the same time, one round of review by an agent that did not write it (the skill `sol-loop`). A second short round only when the first found a real bug and its repair changed behaviour; up to three for sign-in and secrets, deleting data, the updater and signing, and what agents may do. Small remarks never cause a round. Notes alone need no review.
-5. **Wait without waiting:** `watch_pull_request`, then end your turn. No loops, no `sleep`. T3 Code wakes you.
+5. **Wait without waiting:** `watch_pull_request`, then end your turn. No loops, no `sleep`. T3 Code wakes you. If you were started by another agent you cannot watch: say the pull request in your answer, and that agent watches it and wakes you to merge.
 6. **Merge it yourself:** `gh pr merge <number> -R talialabs/talia --squash --delete-branch`, when `Check` is green, the review is fine, and no test in `Tests` is red because of you. A test that is as red on `main` does not hold you up; say so in the pull request. Bring in `main` only when GitHub says there is a conflict.
 
 Merge small and early: a finished part goes in before you begin the next one. Do not run tests twice for the same commit, and do not run everything for one change.

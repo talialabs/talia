@@ -96,6 +96,7 @@ pub(crate) fn all_said(runtime: &Runtime<App>) -> String {
 fn the_notice_leads_to_a_sign_in_that_takes_the_code() {
     let mut runtime = scene("signed-out");
     assert!(runtime.find("signed-out").is_some());
+    crate::stands(&mut runtime);
     click(&mut runtime, "signed-out-set-up");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
     let stream = followed(&runtime, "claudeAgent");
@@ -701,11 +702,13 @@ fn a_provider_that_cannot_be_used_is_said_with_the_way_on() {
     );
     assert_eq!(
         title(&runtime).as_deref(),
-        Some("Claude 1.0.0 is known to be broken")
+        Some("Claude 1.0.0 is known to be broken. Update it.")
     );
+    crate::stands(&mut runtime);
     click(&mut runtime, "signed-out-refresh");
     let (_, payload) = asked(&runtime, "server.refreshProviders");
     assert_eq!(payload["instanceId"], "claudeAgent");
+    crate::stands(&mut runtime);
     click(&mut runtime, "provider-setup");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
     runtime
@@ -723,6 +726,7 @@ fn a_provider_that_cannot_be_used_is_said_with_the_way_on() {
     );
     assert!(title(&runtime).is_some_and(|title| title.starts_with("Claude is not set up on")));
     assert!(runtime.find("signed-out-refresh").is_none());
+    crate::stands(&mut runtime);
     click(&mut runtime, "signed-out-dismiss");
     assert_eq!(title(&runtime), None);
 }
@@ -755,6 +759,7 @@ fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
         });
         opened.collect::<Vec<_>>()
     };
+    crate::stands(&mut runtime);
     click(&mut runtime, "provider-terminal");
     let first = opened(&runtime);
     assert_eq!(first.len(), 1);
@@ -765,6 +770,7 @@ fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
     let held = runtime.elements().into_iter().find(|one| one.focused);
     assert_eq!(held.and_then(|one| one.key), Some(screen));
     // Pressed again it is the same one.
+    crate::stands(&mut runtime);
     click(&mut runtime, "provider-terminal");
     assert_eq!(opened(&runtime).len(), 1);
 }

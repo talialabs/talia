@@ -2,9 +2,9 @@
 //! it: where it opens, and that it goes and comes with its thread.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
+use talia_native::app::App;
 use talia_native::app::changes::Scope;
 use talia_native::app::right::Surface;
-use talia_native::app::App;
 
 use crate::pulls::press;
 use crate::window::main_of;

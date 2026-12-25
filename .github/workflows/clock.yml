@@ -1,0 +1,54 @@
+# The clock of the versions: starts version.yml when the last one began two hours ago and has ended.
+#
+# GitHub's own clock (`schedule`) is not enough: of the first eight times of version.yml on December 24 and 25 it kept one, 51 minutes late.
+# So every push to `main` looks at the clock as well, and there is nothing new without one. The many times below are for what was merged
+# last before a quiet hour. Whether there is a version is asked by version.yml itself; off is off (the variable VERSIONS).
+name: Clock
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+
+permissions:
+  actions: write # starts version.yml
+
+# One after the other: the second one sees what the first one started.
+concurrency:
+  group: clock
+  cancel-in-progress: false
+
+env:
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
+jobs:
+  versions:
+    if: vars.VERSIONS == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Every two hours
+        run: |
+          set -euo pipefail
+          last=$(gh api "repos/$GH_REPO/actions/workflows/version.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0] | [.created_at, .status, .conclusion // "-", .html_url] | @tsv')
+          IFS=$'\t' read -r began status ended url <<<"$last"
+          minutes=$(( ($(date +%s) - $(date -d "$began" +%s)) / 60 ))
+          echo "the last one began $minutes minutes ago: $status $ended $url"
+          # While one goes on none is started: it would only wait, and nobody would hear how this one ended.
+          [ "$minutes" -ge 118 ] && [ "$status" = completed ] || exit 0
+          # The push may be some moments old, and version.yml asks GitHub's list of them.
+          sleep 30
+          gh workflow run version.yml --ref main
+          # Until GitHub lists it, a second clock would start another.
+          sleep 15
+          # Nobody gets a mail about a run that a run started: this one is red then, once for each. GitHub calls one `cancelled` that ran
+          # out of its time.
+          case $ended in
+            success | skipped) ;;
+            *) echo "::error::the last version went wrong ($ended): $url. The next one was started"; exit 1 ;;
+          esac

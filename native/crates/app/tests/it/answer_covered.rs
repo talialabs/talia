@@ -16,7 +16,7 @@ use crate::forks::side_faults::{ASIDE, asked, hear, item, open_aside, waits};
 use crate::held_keys::stroke;
 use crate::threads::right_click;
 use crate::window::{actions, main_of};
-use crate::{beside, scene, scene_in, settle};
+use crate::{beside, scene, scene_in, settle, stands};
 
 const NARROW: (f32, f32) = (900.0, SIZE.1);
 const LINK: &str = "https://github.com/harbour/lighthouse/pull/44";
@@ -32,6 +32,7 @@ fn key(runtime: &mut Runtime<App>, key: Key, shift: bool) {
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    stands(runtime);
     runtime.click(key);
     settle(runtime);
 }
@@ -220,30 +221,6 @@ fn no_key_answers_an_approval_behind_a_menu() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The switch says nothing by itself: what the button then sends does.
-#[test]
-fn no_key_turns_the_session_switch_behind_a_menu() {
-    let decided = |under: bool, by_key: bool| {
-        let mut runtime = scene("approval");
-        if under {
-            lay(&mut runtime, Over::Model);
-        }
-        if by_key {
-            go(&mut runtime, "session");
-            assert!(is_at(&runtime, "session"));
-            key(&mut runtime, Key::Text(" ".to_owned()), false);
-        }
-        if under {
-            key(&mut runtime, Key::Escape, false);
-            assert!(!over(&runtime));
-        }
-        click(&mut runtime, "approve");
-        answers(&runtime)
-    };
-    assert_eq!(decided(true, true), decided(false, false));
-    assert_ne!(decided(false, true), decided(false, false));
-}
-
 #[test]
 fn no_key_sends_the_answer_of_a_question_behind_a_menu() {
     let mut wrong = Vec::new();
@@ -314,6 +291,7 @@ fn a_click_answers_as_ever() {
     ];
     for (begin, button) in cases {
         let mut runtime = begin();
+        stands(&mut runtime);
         let before = answers(&runtime);
         // Heard in the press itself, not a frame later.
         assert!(runtime.find(button).is_some(), "no {button}");

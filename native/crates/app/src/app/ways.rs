@@ -233,7 +233,7 @@ impl Main {
         if open {
             held.model = self.shown_for(&thread);
         }
-        let busy = open && (self.asking.is_some() || self.editing_queued().is_some());
+        let busy = open && self.editing_queued().is_some();
         if busy || self.is_rewinding(&thread) || self.written_for(&thread) != held.message {
             return true;
         }
@@ -453,7 +453,7 @@ impl Main {
             && self.draft.text.is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
-            && self.asking.is_none()
+            && self.question().is_none()
             && self.editing_queued().is_none()
             && self.new_draft().is_none()
             && self.approvals().next().is_none()
@@ -535,8 +535,8 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
-        // The field then holds an answer, or a queued message's words.
-        if self.asking.is_some() || self.editing_queued().is_some() {
+        // The field then holds a queued message's words.
+        if self.editing_queued().is_some() {
             return false;
         }
         let text = self.draft_words();
@@ -617,9 +617,9 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if self.asking.is_some() || self.editing_queued().is_some() {
+        if self.editing_queued().is_some() {
             self.notify(Notice::error(
-                "Restore this prompt after the agent's question is answered.",
+                "Restore this prompt after the queued message is updated.",
             ));
             return;
         }

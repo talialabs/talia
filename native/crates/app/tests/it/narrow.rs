@@ -174,7 +174,7 @@ fn the_buttons_of_an_approval_stay_on_its_card_in_a_narrow_pane() {
     let buttons = within(&all, &card.path);
     let buttons = buttons.iter().filter(|one| one.role == "button");
     let buttons: Vec<_> = buttons.collect();
-    assert!(buttons.len() >= 4, "{}", buttons.len());
+    assert!(buttons.len() >= 3, "{}", buttons.len());
     for button in &buttons {
         assert!(
             holds(card.rect, button.rect),
@@ -285,21 +285,33 @@ fn a_side_chats_field_keeps_a_width_to_type_in() {
     assert!(field.rect[2] >= 100.0, "{} {:?}", field.path, field.rect);
 }
 
-/// In a low window the list of a new thread's projects is as high as what is over the message field,
-/// and scrolls: no project is cut off above it.
+/// In a low window the heading of a new thread is whole over the message field, and the list of its
+/// projects ends inside the window and scrolls: no project is cut off, the last line neither.
 #[test]
 fn a_new_threads_projects_are_not_cut_off_in_a_low_window() {
-    let runtime = crate::scene_in("new-thread", (640.0, 420.0), || scenes::NOW);
-    let all = runtime.elements();
-    let of = |end: &str| all.iter().find(|one| one.path.ends_with(end));
-    let above = of("/panel/above").expect("over the field");
-    let list = of("/panel/above/#0/projects").expect("the projects");
-    assert!(
-        holds(above.rect, list.rect),
-        "{:?} {:?}",
-        above.rect,
-        list.rect
-    );
+    let size = (640.0, 420.0);
+    let mut runtime = crate::scene_in("new-thread", size, || scenes::NOW);
+    crate::menu_keys::more_projects(&mut runtime);
+    let rect = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements().into_iter().filter(|one| !one.exiting);
+        let mut all = all.filter(|one| one.key.as_deref() == Some(key));
+        all.next().unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let above = rect(&runtime, "above");
+    let heading = rect(&runtime, "draft-heading");
+    assert!(holds(above, heading), "{above:?} {heading:?}");
+
+    runtime.click("draft-project");
+    settle(&mut runtime);
+    let card = rect(&runtime, "draft-menu");
+    let list = rect(&runtime, "projects");
+    assert!(holds([0.0, 0.0, size.0, size.1], card), "{card:?}");
+    assert!(holds(card, list), "{card:?} {list:?}");
+    // One line up from the first is the last, which comes into sight.
+    runtime.key(KeyEvent::from(Key::Up));
+    settle(&mut runtime);
+    let last = rect(&runtime, "draft-add-project");
+    assert!(holds(list, last), "{list:?} {last:?}");
 }
 
 /// The lists of `@`, `/` and `$` are no wider than the message field's box, as on the web page: in a

@@ -431,6 +431,7 @@ fn a_subagent_that_waits_marks_its_parent_and_its_row_leads_to_the_answer() {
     until(&mut runtime, "its approval", |runtime| {
         runtime.find("approve").is_some()
     });
+    crate::stands(&mut runtime);
     runtime.click("approve");
     runtime.frame(FRAME);
     press(&mut runtime, "Back");
@@ -474,6 +475,7 @@ fn a_subagents_approval_is_answered_from_the_thread_above_it() {
         labelled(runtime, "Approval from ").is_some() && runtime.find("approve").is_some()
     });
     assert!(labelled(&runtime, "Open subagent").is_some());
+    crate::stands(&mut runtime);
     runtime.click("approve");
     runtime.frame(FRAME);
     until(&mut runtime, "the card gone, and the mark", |runtime| {

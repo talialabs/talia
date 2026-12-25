@@ -1520,6 +1520,7 @@ mod tests {
                 reason: String::new(),
                 app: app.into(),
                 options: None,
+                still_asks: None,
                 files: Vec::new(),
                 waiting: Default::default(),
             };

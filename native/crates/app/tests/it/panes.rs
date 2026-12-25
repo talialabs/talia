@@ -227,6 +227,7 @@ fn an_approval_is_answered_in_its_pane() {
     for button in ["approve", "decline"] {
         let mut runtime = scene("beside-approval");
         let (_, right) = both(&runtime);
+        crate::stands(&mut runtime);
         press(&mut runtime, right, button);
         let answered = actions(&runtime).iter().rev();
         let said = answered.map(|action| format!("{action:?}"));
@@ -242,11 +243,13 @@ fn an_approval_is_answered_in_its_pane() {
 fn a_question_is_answered_in_its_pane() {
     let mut runtime = scene("beside-question");
     let (left, right) = both(&runtime);
+    crate::stands(&mut runtime);
     press(&mut runtime, right, "choice:1");
     // It goes on to the next question by itself, also while the keyboard is elsewhere.
     let main = main_mut(&mut runtime);
     assert!(main.in_pane(right, |main| main.advance()).is_some());
     settle(&mut runtime);
+    crate::stands(&mut runtime);
     press(&mut runtime, right, "choice:0");
     assert!(path_in(&runtime, left, "choice:0").is_none());
     press(&mut runtime, right, "answer");

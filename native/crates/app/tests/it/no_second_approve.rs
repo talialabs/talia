@@ -56,7 +56,7 @@ fn tab_to(runtime: &mut Runtime<App>, path: &str) {
 
 /// The thread's approval, and `more` below it.
 pub(crate) fn beside(more: impl FnOnce(&Item) -> Item) -> Runtime<App> {
-    let mut runtime = scene("approval");
+    let mut runtime = crate::scene_timed("approval", crate::goes_on);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -119,27 +119,28 @@ fn twice(runtime: &mut Runtime<App>, at: usize, between: impl Fn(&mut Runtime<Ap
     press(runtime, Key::Text(" ".to_owned()));
     between(runtime);
     for key in [Key::Text(" ".to_owned()), Key::Enter] {
+        crate::later(3.0);
         runtime.frame(3.0);
+        settle(runtime);
         press(runtime, key);
     }
 }
 
 #[test]
 fn a_second_press_approves_no_other_command() {
-    for at in [0, 1] {
-        for gone in [false, true] {
-            let mut runtime = beside(another);
-            assert_eq!(approves(&runtime).len(), 2);
-            twice(&mut runtime, at, |runtime| {
-                // The server has the answer, and the card becomes a line.
-                if gone {
-                    let id = if at == 0 { "delete" } else { "second" };
-                    change(runtime, id, resolve);
-                }
-            });
-            let sent = sent(&runtime);
-            assert_eq!(sent.len(), 1, "card {at}, gone {gone}: {sent:?}");
-        }
+    for gone in [false, true] {
+        let mut runtime = beside(another);
+        // One is shown at a time.
+        assert_eq!(approves(&runtime).len(), 1);
+        twice(&mut runtime, 0, |runtime| {
+            // The server has the answer, and the next one comes after a moment.
+            if gone {
+                change(runtime, "delete", resolve);
+            }
+        });
+        let sent = sent(&runtime);
+        assert_eq!(sent, ["decided delete"], "gone {gone}");
+        assert_eq!(approves(&runtime).len(), 1, "the next one is there");
     }
 }
 
@@ -218,15 +219,19 @@ fn the_last_card_hands_the_keyboard_to_no_button() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Who wants to approve both can: Tab goes on to the other card.
+/// Who wants to approve both can: Tab goes to the next one, once it has come.
 #[test]
 fn both_are_approved_when_both_are_chosen() {
     let mut runtime = beside(another);
-    for _ in 0..2 {
-        let waiting = sent(&runtime).len();
-        let button = approves(&runtime)[waiting].clone();
+    for id in ["delete", "second"] {
+        runtime.frame(1.0);
+        let button = approves(&runtime)[0].clone();
         tab_to(&mut runtime, &button);
         press(&mut runtime, Key::Text(" ".to_owned()));
+        change(&mut runtime, id, resolve);
+        crate::later(1.3);
+        runtime.frame(1.3);
+        settle(&mut runtime);
     }
     assert_eq!(sent(&runtime).len(), 2, "{:?}", sent(&runtime));
 }

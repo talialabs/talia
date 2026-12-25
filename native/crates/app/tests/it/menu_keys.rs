@@ -596,7 +596,7 @@ fn rows(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// Eight more projects than the scene has.
-fn more_projects(runtime: &mut Runtime<App>) {
+pub(crate) fn more_projects(runtime: &mut Runtime<App>) {
     let main = runtime.state.main_mut().expect("main");
     let mut shell = (*main.view.shell).clone();
     for number in 0..8 {

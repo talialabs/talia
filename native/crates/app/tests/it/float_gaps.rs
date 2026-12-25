@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
+use talia_native_client::Action;
 use talia_native_client::thread::Kind;
 
 use crate::window::main_of;
@@ -127,29 +128,16 @@ fn a_press_on_the_resting_microphone_of_the_pill_opens_no_tab_under_it() {
     assert_eq!(open_thread(&runtime), open);
 }
 
-/// The places of `under` that the composer's menu covers with no row of its own.
-fn empty_places(runtime: &Runtime<App>, under: &str) -> Vec<(f32, f32)> {
+/// The places of `under` that the composer's menu covers.
+fn covered_places(runtime: &Runtime<App>, under: &str) -> Vec<(f32, f32)> {
     let [x, y, width, height] = drawn(runtime, "suggestions");
     let [a, b, c, d] = drawn(runtime, under);
-    let rows: Vec<_> = runtime
-        .elements()
-        .into_iter()
-        .filter(|one| {
-            one.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("suggestion:"))
-        })
-        .map(|one| one.rect)
-        .collect();
     let (left, right) = (x.max(a) + 1.0, (x + width).min(a + c) - 1.0);
     let (top, bottom) = (y.max(b) + 1.0, (y + height).min(b + d) - 1.0);
     let mut places = Vec::new();
     for across in [left, (left + right) / 2.0, right] {
         for down in [top, (top + bottom) / 2.0, bottom] {
-            let in_a_row = rows
-                .iter()
-                .any(|[x, y, w, h]| across >= *x && across <= x + w && down >= *y && down <= y + h);
-            if left < right && top < bottom && !in_a_row {
+            if left < right && top < bottom {
                 places.push((across, down));
             }
         }
@@ -173,6 +161,7 @@ fn a_press_on_the_composers_menu_allows_nothing_underneath() {
                 let mut runtime = scene("approval");
                 runtime.set_viewport((width, height), 1.0);
                 settle(&mut runtime);
+                crate::stands(&mut runtime);
                 runtime.click("message");
                 runtime.key(rune::KeyEvent::from(rune::Key::Text(sign.to_owned())));
                 settle(&mut runtime);
@@ -180,7 +169,7 @@ fn a_press_on_the_composers_menu_allows_nothing_underneath() {
                     eprintln!("float_gaps {width}x{height} {sign}: no {button} or no menu");
                     continue;
                 }
-                let places = empty_places(&runtime, button);
+                let places = covered_places(&runtime, button);
                 eprintln!(
                     "float_gaps {width}x{height} {sign}: menu {:?}, {button} {:?}, {} places",
                     drawn(&runtime, "suggestions"),
@@ -195,7 +184,8 @@ fn a_press_on_the_composers_menu_allows_nothing_underneath() {
                     let asked = crate::window::actions(&runtime).len();
                     press_at(&mut runtime, x, y);
                     let done = &crate::window::actions(&runtime)[asked..];
-                    if !done.is_empty() {
+                    let decides = |one: &Action| matches!(one, Action::Decide { .. });
+                    if done.iter().any(decides) {
                         eprintln!("float_gaps THROUGH {sign} {button} at {x},{y}: {done:?}");
                         through.push((width, height, sign, button, x, y));
                         break;

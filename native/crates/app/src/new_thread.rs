@@ -12,9 +12,18 @@ use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{choose, composer, draft_heading_view, icons, pane_view, starts_view, tabs_view};
+use crate::{navigate_view, pill_view};
 
 /// `room`: how wide the pane is.
-pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool, room: f32) -> El {
+pub(crate) fn view(
+    app: &App,
+    cx: &pill_view::Frame,
+    main: &Main,
+    draft: &Draft,
+    dark: bool,
+    narrow: bool,
+    room: f32,
+) -> El {
     let look = app.look(dark);
     let above = match &draft.stage {
         Stage::Sending(words) => sending(look, message(app, main, dark, words), "Starting…"),
@@ -25,6 +34,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool, roo
         ),
         _ => draft_heading_view::view(app, look, main, draft, room),
     };
+    let pill = main.pill_face(app.now).is_some();
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -48,8 +58,13 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool, roo
                         .grow(1.0)
                         .min_h(0.0)
                         .justify_end()
+                        // The opened pill keeps within it.
+                        .on_layout(navigate_view::laid_out)
                         .child(above),
                 )
+                // The pill has its own room here: the projects are not behind it.
+                .child(el().h(if pill { pill_view::ROOM } else { 0.0 }))
+                .child(pill_view::view(app, cx, main, dark))
                 .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))
                 .child(col().key("below").grow(1.0))

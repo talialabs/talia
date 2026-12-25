@@ -102,7 +102,7 @@ enum At {
     Hover,
     /// The other of two panes, which nothing asks in.
     Pane,
-    /// What waits is scrolled out of sight.
+    /// The conversation is scrolled away from its end.
     Above,
     /// It has only just come.
     Fresh,
@@ -205,7 +205,7 @@ fn begin(asks: &'static str, at: At) -> Runtime<App> {
 }
 
 /// Sixty messages stand above what waits, and the first of them is in view.
-pub(crate) fn scroll_away(runtime: &mut Runtime<App>) {
+fn scroll_away(runtime: &mut Runtime<App>) {
     let main = main_mut(runtime);
     let mut view = main.view.clone();
     let thread = view.thread.as_deref().cloned().expect("a thread");
@@ -284,7 +284,6 @@ const APPROVAL: &[(At, [&str; 4])] = &[
     (At::Details, NONE),
     (At::Hover, NONE),
     (At::Pane, NONE),
-    (At::Above, NONE),
     (At::Fresh, NONE),
     (At::Closed, NONE),
 ];
@@ -292,7 +291,11 @@ const APPROVAL: &[(At, [&str; 4])] = &[
 #[test]
 fn an_approval_is_answered_by_its_buttons_alone() {
     let mut wrong = differs("approval", false, APPROVAL);
-    let bare = [(At::Nowhere, NONE), (At::Recording, NONE)];
+    let bare = [
+        (At::Nowhere, NONE),
+        (At::Above, NONE),
+        (At::Recording, NONE),
+    ];
     wrong.extend(differs("approval", false, &bare));
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -302,6 +305,8 @@ fn an_approval_is_answered_by_bare_keys_where_they_are_switched_on() {
     let mut wrong = differs("approval", true, APPROVAL);
     let bare = [
         (At::Nowhere, ["", "Accept t1", "", "Decline t1"]),
+        // The pill keeps it in sight.
+        (At::Above, ["", "Accept t1", "", "Decline t1"]),
         // Escape drops the recording first.
         (At::Recording, ["", "Accept t1", "", ""]),
     ];
@@ -336,13 +341,12 @@ fn a_question_is_answered_by_its_digits_and_its_choices() {
 }
 
 /// In the message field the keys are the field's. With an approval waiting Return declines it with
-/// what is written, as in the web app; with a question it is the answer to it, and the next one is
-/// asked.
+/// what is written, as in the web app; a question has a field of its own, and the message is sent.
 #[test]
 fn in_the_message_field_return_alone_answers_with_what_is_written() {
     for on in [false, true] {
         let mut wrong = differs("approval", on, &[(At::Message, ["", "Decline t1", "", ""])]);
-        let question = [(At::Message, ["", "Pick 1", "", ""])];
+        let question = [(At::Message, ["", "Send t1", "", ""])];
         wrong.extend(differs("question", on, &question));
         assert!(wrong.is_empty(), "{wrong:#?}");
     }

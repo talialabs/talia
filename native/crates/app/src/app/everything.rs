@@ -696,7 +696,7 @@ impl Main {
             return self.updates.looks;
         }
         self.updates.looks = true;
-        let call = Call::read("server.refreshProviders", json!({}));
+        let call = Call::read("server.refreshProviders", json!({"omitProviders": true}));
         // What it finds comes with the configuration.
         self.call(call, |main, _| main.updates.looks = false);
         true

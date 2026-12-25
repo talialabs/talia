@@ -15,12 +15,11 @@ use crate::{
 
 /// What stands open in the window and closes on Escape, the first of them first: after a menu, a
 /// list or a dialog, and before the message field's own Escape and the window's, which stop the
-/// turn. As in the web app: the options of an approval are a menu there, the buttons over a
+/// turn. As in the web app: the buttons over a
 /// selection listen to the document (`selectionActions.ts`) and find to the window
 /// (`handleEscape` in `useChatShortcuts.ts`).
 /// The settings, in the place of the thread, are before what is open in it.
 pub(crate) const SETTINGS: EscapeBand = EscapeBand::new("settings", -40);
-pub(crate) const MORE: EscapeBand = EscapeBand::new("approval options", -50);
 pub(crate) const SELECTION: EscapeBand = EscapeBand::new("selection", -60);
 pub(crate) const FIND: EscapeBand = EscapeBand::new("find in thread", -70);
 
@@ -178,7 +177,8 @@ pub(crate) fn in_use(shown: &[ElementInfo]) -> bool {
     { shown.iter().filter(|one| !one.exiting) }.any(|one| {
         let field = matches!(one.role, "textbox" | "searchbox" | "combobox");
         // The keyboard is in a part of the message's field.
-        let message = one.path.split('/').any(|part| part == composer::FIELD);
+        let kept = [composer::FIELD, ask::ANSWER];
+        let message = one.path.split('/').any(|part| kept.contains(&part));
         LAYERS.contains(&one.role) || (one.focused && field && !message)
     })
 }

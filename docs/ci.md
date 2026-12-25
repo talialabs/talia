@@ -16,7 +16,7 @@ Why `Tests` is not required by GitHub: a test that is red on `main` would then s
 ones (`scripts/ci-slow-tests`), and of those the ones named after a changed file. It runs everything when the checks themselves change. All of it by hand, on any branch:
 `gh workflow run ci.yml --ref <branch>`. Some slow tests of the app: `gh workflow run native.yml --ref <branch> -f mac=false -f named="keys:: threads::"`.
 
-The rules of `main` at GitHub: only by pull request, squashed, `Check` green, no reviewer needed; no deleting, no rewriting.
+The rules of `main` at GitHub: only by pull request, squashed, `Check` and `Agent policy` green, no reviewer needed; no deleting, no rewriting.
 
 ## What is not compiled again
 
@@ -29,6 +29,9 @@ The rules of `main` at GitHub: only by pull request, squashed, `Check` green, no
 
 The last job, `Tests`, has the failures of all test jobs in one log. A test that passes only the second time is named there as `FLAKY`. Pictures and logs of a walk or of parity are artifacts for
 three days: `gh run download <id> -n walk-1`. `parity/known.tsv` lists the steps let through because talia does not serve that yet.
+
+An agent repairs issues by itself: `autofix/README.md`. `agent-policy.yml` holds its branches, `agent/…`, to `autofix/gate.py` of `main`; every other
+pull request passes it at once.
 
 By hand only: `native.yml` (the app on a Mac), `macos.yml` (the server on a Mac), `scenarios.yml` (upstream's end-to-end scenarios).
 Not on GitHub: the walk of the redesigned web app (not public), whatever needs a login, and `scripts/acceptance`.

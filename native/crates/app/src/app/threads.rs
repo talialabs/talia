@@ -695,6 +695,7 @@ impl Main {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
                 Err(refusal) => main.say(None, refusal_words(&refusal)),
             }
+            main.close_lost_workspaces();
             // It may be in no repository.
             main.every_pane(Self::follow_diff);
         });
