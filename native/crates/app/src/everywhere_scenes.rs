@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::app::App;
 use crate::app::settings::Page;
 use crate::scenes::Scene;
-use crate::{settings_scenes, spread_scenes};
+use crate::{device_settings_scenes, settings_scenes, spread_scenes};
 
 fn page(app: &mut App, dark: bool, page: Page) {
     spread_scenes::spread(app, dark);
@@ -50,9 +50,25 @@ fn providers(app: &mut App) {
     page(app, false, Page::Providers);
 }
 
+/// Both have the Mac in the attic, "Tower" under an id of its own and with a host that "Desk" does
+/// not have.
+fn devices(app: &mut App) {
+    page(app, false, Page::Devices);
+    let host = |id: &str, label: &str, target: &str| json!({"kind": "ssh", "id": id, "label": label, "target": target});
+    let attic = |id: &str| host(id, "Attic Mac", "builder@attic.test");
+    if let Some(main) = app.main_mut() {
+        device_settings_scenes::give(main, "Desk", json!([attic("attic")]));
+    }
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        let hosts = json!([attic("loft"), host("shed", "Shed", "shed.test")]);
+        device_settings_scenes::give(tower, "Tower", hosts);
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-everywhere-threads", threads),
     ("settings-everywhere-threads-dark", threads_dark),
     ("settings-everywhere-worktrees", worktrees),
     ("settings-everywhere-providers", providers),
+    ("settings-everywhere-devices", devices),
 ];

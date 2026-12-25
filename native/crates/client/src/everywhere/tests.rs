@@ -119,7 +119,7 @@ fn settings_that_differ_are_named_with_their_servers() {
     let found = varied(&mine, None, &others);
     let found: Vec<(&str, &str)> = found
         .iter()
-        .map(|(key, names)| (*key, names[0].as_str()))
+        .map(|(key, found)| (*key, found.on[0].name.as_str()))
         .collect();
     assert_eq!(
         found,
@@ -144,9 +144,17 @@ fn a_project_differs_by_what_it_has_of_its_own() {
         project: Some("p9"),
     }];
     let found = varied(&mine, Some("p1"), &others);
+    let found: Vec<_> = (found.iter())
+        .map(|(key, one)| (*key, one.on[0].value.as_str(), one.mixed, one.aligns))
+        .collect();
+    // The prefix is another there by what holds for all projects, which a project cannot bring in
+    // line.
     assert_eq!(
-        found.keys().copied().collect::<Vec<_>>(),
-        ["branchNamingMode"]
+        found,
+        [
+            ("branchNamePrefix", "b", true, false),
+            ("branchNamingMode", "Semantic", true, true),
+        ]
     );
 }
 
