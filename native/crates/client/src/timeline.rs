@@ -776,9 +776,9 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     gathered
 }
 
-/// Ends a run of steps. A line holds what is of one attempt (`nextEntry.attempt?.id`): most
-/// providers' thoughts are of their turn's, and calls of none that is told, so those have lines of
-/// their own in the order they came. What a turn does right now is one line for all of it.
+/// Ends a run of steps. A line holds what is of one attempt (`nextEntry.attempt?.id`), and of a
+/// call that came with a page of older rows none is known, while most providers' thoughts always
+/// tell theirs: there each stands apart, in the order they came.
 fn push_steps(
     rows: &mut Vec<Row>,
     stamps: &Stamps,
@@ -786,14 +786,13 @@ fn push_steps(
     live: bool,
     open: &HashSet<String>,
 ) {
-    let root = |item: &Item| stamps.get(item.id.as_str()).and_then(|stamp| stamp.root_of);
-    while !live && let Some(first) = steps.first() {
-        let first = root(first);
-        let next = steps.iter().position(|item| root(item) != first);
+    let made_in = |item: &Item| stamps.get(item.id.as_str()).and_then(|stamp| stamp.made_in);
+    while let Some(first) = steps.first() {
+        let first = made_in(first);
+        let next = steps.iter().position(|item| made_in(item) != first);
         let mut alike: Vec<_> = steps.drain(..next.unwrap_or(steps.len())).collect();
-        push_line(rows, &mut alike, false, open);
+        push_line(rows, &mut alike, live && steps.is_empty(), open);
     }
-    push_line(rows, steps, live, open);
 }
 
 fn push_line(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
@@ -2009,8 +2008,8 @@ mod tests {
         assert_eq!(rows[2..], steps);
     }
 
-    /// A thought of the turn's attempt stands between the calls; one that hangs on a node of its
-    /// own, as Codex's do, is of their line.
+    /// Calls of which no attempt is known stand apart from the thoughts between them; where all
+    /// tell the same, they are one line.
     #[test]
     fn a_thought_of_the_attempt_ends_the_line_of_the_calls() {
         let thought = |id: &str| {
@@ -2039,7 +2038,7 @@ mod tests {
                 created: Some(1_000),
                 updated: Some(3_000),
                 end: Some(3_000),
-                root_of: Some(1),
+                made_in: Some(1),
                 ..Default::default()
             };
             (Arc::from(id), stamp)
