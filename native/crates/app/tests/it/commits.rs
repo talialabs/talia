@@ -480,14 +480,28 @@ fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
 #[test]
 fn a_branch_made_beside_a_new_thread_is_its_branch() {
     let mut runtime = scene("new-thread");
-    status(&mut runtime, on_main(true, 0));
-    if runtime.find("git-options").is_none() {
+    // The state of the new thread's folder is followed once the server is heard.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_at_once(main.view.clone());
+    });
+    settle(&mut runtime);
+    if runtime.find("card-branch").is_none() {
         click(&mut runtime, "details-toggle");
     }
+    // The card starts without the buttons of git.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
+    status(&mut runtime, on_main(true, 0));
     click(&mut runtime, "git-options");
     click(&mut runtime, "git-commit-push");
     click(&mut runtime, "question-branch");
-    let (number, _) = started(&runtime);
+    let (number, payload) = started(&runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let folder = main.new_draft().expect("the new thread").folder();
+    assert_eq!(payload["cwd"], folder);
     let read = calls(&runtime, "vcs.listRefs").len();
     let done = json!({"kind": "action_finished", "result": {
         "commit": {"status": "created"}, "branch": {"status": "created", "name": "feat/lamp"},
