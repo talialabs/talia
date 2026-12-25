@@ -56,8 +56,8 @@ const PLAIN_AGENT: &[(&str, usize)] = &[
     ("pill_view.rs", 2),
     // A subagent in the list of work.
     ("rows.rs", 1),
-    // The settings page "Providers".
-    ("settings_page.rs", 1),
+    // The page "Providers" in the settings' list of pages.
+    ("settings_list_view.rs", 1),
     // The panel of the subagents and of a linked thread.
     ("surfaces.rs", 3),
     // "Subagent of" over a thread that an agent delegated.

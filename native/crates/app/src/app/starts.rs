@@ -305,6 +305,17 @@ impl Main {
                 .is_some_and(|draft| draft.stage == Stage::Writing && draft.offers_worktree())
     }
 
+    /// "Work in" was offered while nobody knew what the folder is; its open list does not stay
+    /// without its button. That is in the pane with the keyboard, whichever one had an answer.
+    pub(super) fn close_lost_workspaces(&mut self) {
+        let front = self.keyboard_pane();
+        if self.threads.menu == Some(Menu::Mode)
+            && self.with_pane(front, Self::chooses_workspace) != Some(true)
+        {
+            self.threads.menu = None;
+        }
+    }
+
     /// What has to be asked when a list of the strip opens.
     pub(super) fn draft_menu_opened(&mut self) {
         self.clear_ref_search();
