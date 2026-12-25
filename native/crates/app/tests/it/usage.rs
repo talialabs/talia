@@ -893,11 +893,23 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
 
 #[test]
 fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
-    use crate::held_keys::{SPACE, stroke, tab_to};
-    let mut runtime = scene("usage-limits");
+    use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+
+    use crate::held_keys::{SPACE, has_the_keyboard, stroke, tab_to};
+
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let clock = || talia_native::scenes::NOW + PASSED.load(SeqCst);
+    let mut runtime = crate::scene_in("usage-limits", SIZE, clock);
     let open = |runtime: &rune::Runtime<talia_native::app::App>| {
         let segment = main_of(runtime).usage_segment();
         segment.map(|(part, pressed)| (part.to_owned(), pressed))
+    };
+    // A person's Tab: a card that is left is gone by the next one.
+    let tab = |runtime: &mut rune::Runtime<talia_native::app::App>| {
+        stroke(runtime, rune::PhysicalKeyCode::Tab, false);
+        PASSED.fetch_add(500, SeqCst);
+        runtime.update(|app, tx| talia_native::app::poll(app, 0.0, tx));
+        settle(runtime);
     };
     tab_to(&mut runtime, "usage-limit-claudeAgent-");
     let (first, pressed) = open(&runtime).expect("the card of the first account");
@@ -905,11 +917,34 @@ fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
     stroke(&mut runtime, SPACE, false);
     assert_eq!(open(&runtime), Some((first.clone(), true)));
     // Escape gives the keyboard back and opens nothing.
-    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert_eq!(open(&runtime), None);
+    assert!(has_the_keyboard(&runtime, "usage-limit-claudeAgent-"));
     // Tab goes on to the next account, and only that one's card is open.
-    stroke(&mut runtime, rune::PhysicalKeyCode::Tab, false);
+    tab(&mut runtime);
     let (second, pressed) = open(&runtime).expect("the card of the second account");
     assert!(second != first && !pressed);
+
+    // In the pop-up of one with a banked credit Tab reaches its button.
+    for _ in 0..20 {
+        if has_the_keyboard(&runtime, "usage-limit-codex-") {
+            break;
+        }
+        tab(&mut runtime);
+    }
+    stroke(&mut runtime, SPACE, false);
+    let (codex, pressed) = open(&runtime).expect("the pop-up");
+    assert!(pressed);
+    for _ in 0..5 {
+        if has_the_keyboard(&runtime, "usage-segment-credit:0") {
+            break;
+        }
+        tab(&mut runtime);
+        assert_eq!(open(&runtime), Some((codex.clone(), true)));
+    }
+    assert!(has_the_keyboard(&runtime, "usage-segment-credit:0"));
+    // Past its last control it is closed.
+    tab(&mut runtime);
+    assert!(!open(&runtime).is_some_and(|(_, pressed)| pressed));
 }

@@ -18,7 +18,7 @@ pub struct State {
     pressed: Option<String>,
     /// The part whose address is shown.
     revealed: Option<String>,
-    /// The part whose pop-up was closed, which gives the keyboard back to it.
+    /// The part whose pop-up was closed by a key and gives the keyboard back to it.
     closed: Option<String>,
 }
 
@@ -86,13 +86,19 @@ impl Main {
         state.rest.show(part);
     }
 
-    /// The pop-up that a press opened is closed from within, or the keyboard has left it.
-    pub fn dismiss_segment(&mut self) {
-        // Another part's card may be open by now.
-        if let Some(closed) = self.usage.segment.pressed.take() {
+    /// The keyboard has left the pop-up that a press opened. Another part's card may be open by
+    /// now, which stays.
+    pub fn left_segment(&mut self) {
+        if self.usage.segment.pressed.is_some() {
             self.close_segment();
-            self.usage.segment.closed = Some(closed);
         }
+    }
+
+    /// A key closed the pop-up: the keyboard goes back to its part, which shows no card for that.
+    pub fn give_back_segment(&mut self) {
+        let closed = self.usage.segment.pressed.take();
+        self.close_segment();
+        self.usage.segment.closed = closed;
     }
 
     /// The pointer came into the pop-up, which stays.

@@ -14,6 +14,8 @@ use crate::sign_in_view::redacted;
 use crate::usage_limits_view::mark;
 
 const WIDTH: f32 = 288.0;
+/// What the pop-up holds, which the keyboard goes into.
+const BODY: &str = "usage-segment-body";
 const LABEL: f32 = 72.0;
 
 /// Tells the screen where the pointer is and keeps the wake it asks for.
@@ -51,9 +53,14 @@ pub(crate) fn trigger(bar: El, part: &str, open: bool) -> El {
                 None
             });
         })
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.press_segment(&pressed);
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            main.press_segment(&pressed);
+            // A key's press goes on in the pop-up, where Tab reaches its buttons.
+            if tx.press_point().is_none() && main.usage_segment().is_some_and(|(_, on)| on) {
+                tx.focus(BODY, false);
             }
         })
 }
@@ -213,6 +220,7 @@ pub(crate) fn pop_up(
     let label = { one.name.as_deref() }.unwrap_or(limits::driver_name(&one.driver));
     let label = format!("Usage limits of {label}");
     if pressed {
+        let back = key.to_owned();
         Popover::new("usage-segment")
             .anchor_key(key)
             .label(label)
@@ -224,18 +232,26 @@ pub(crate) fn pop_up(
             .close_on_escape(true)
             .on_close(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.dismiss_segment();
+                    main.close_segment();
                 }
             })
-            // The keyboard went on to something else.
             .child(
                 col()
+                    .key(BODY)
+                    .focusable(true)
+                    .on_escape(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.give_back_segment();
+                        }
+                        tx.focus(back.as_str(), true);
+                    })
+                    // The keyboard went on to something else.
                     .on_focus_within_change(|app: &mut App, within: bool, tx: &mut Tx| {
                         if !within
                             && tx.focus_visible()
                             && let Some(main) = app.main_mut()
                         {
-                            main.dismiss_segment();
+                            main.left_segment();
                         }
                     })
                     .child(body),
