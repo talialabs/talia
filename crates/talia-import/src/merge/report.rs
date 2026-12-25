@@ -65,6 +65,7 @@ pub struct Merged {
     pub keybindings_kept: Vec<String>,
     /// Why the settings did not come.
     pub settings_failed: Option<String>,
+    pub keybindings_failed: Option<String>,
     /// Settings that are not taken over, and why.
     pub settings_not_taken: Vec<LeftOut>,
     /// What only the newer app has.
@@ -261,6 +262,9 @@ impl fmt::Display for Merged {
         )?;
         if let Some(why) = &self.settings_failed {
             writeln!(f, "\nThe settings did not come: {}", plain(why))?;
+        }
+        if let Some(why) = &self.keybindings_failed {
+            writeln!(f, "\nThe keybindings did not come: {}", plain(why))?;
         }
         left_out(f, "Settings that do not come:", &self.settings_not_taken)?;
         names(

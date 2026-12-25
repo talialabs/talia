@@ -145,11 +145,14 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
 - **Only adds.** `rows::TABLES` names every table of the database and what becomes of its rows; a test fails for one that a later
   migration adds. A thread that is here stays as it is, also when it went on in T3 Code since (the report names those), and one that was
   deleted here stays deleted. Rows are inserted, never replaced; a thread with a row whose id is taken is left out whole and named.
-- **What was removed here stays away.** `imported.json` keeps under `came` the settings, keybindings and rows (scheduled tasks, widgets,
-  issue trackers, viewed files) that came, as nothing here says later that they were there. The settings and keybindings of a plain
-  `talia import` are not in it: one that somebody took back since comes again. If the file cannot be read, nothing is imported.
+- **What was removed here stays away.** `imported.json` keeps under `came` the settings, keybindings, files (themes, attachments,
+  workflow definitions) and rows (scheduled tasks, widgets, issue trackers, viewed files, workflow runs) that came, as nothing here says
+  later that they were there. The settings and keybindings of a plain `talia import` are not in it: one that somebody took back since comes
+  again. If the file cannot be read, nothing is imported.
 - **Forks** show what was said before them from the rows of the thread that they go on from. T3 Code keeps those when it is deleted there, so
-  they come along, deleted as they are (`Thread::begins_in_deleted`). If that thread is there and does not come, the fork does not either.
+  they come along, deleted as they are (`Thread::begins_in_deleted`). If that thread does not come, or is here without the turn (it came
+  before, and went on there), the fork does not come either.
+- **Workflow runs** come whole: not the steps of one that is here, nor of one that began for the same reason (`workflow`, `idempotency_key`).
 - **An old thread** whose transcript cannot all be converted is left out: `orchestration_v2_legacy_imports` says which.
 - **Ids stay.** That is how the next import knows what is here, and how a thread finds its agent's session.
 - **Projects** on the same folder are joined (also "No project"): the one here keeps its id, title and settings, and gets what it lacks

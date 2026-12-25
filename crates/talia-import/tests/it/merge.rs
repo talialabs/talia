@@ -503,17 +503,46 @@ async fn a_fork_comes_with_what_it_goes_on_from() {
     let snoozed = "SELECT count(*) FROM orchestration_v2_projection_threads
          WHERE thread_id = 'made-snoozed'";
     assert_eq!(talia.count(snoozed), 0);
+    // Both servers keep snapshots under the ids of what they share.
+    let note = std::fs::read_to_string(talia.home.join("userdata/imported.json")).unwrap();
+    assert!(
+        note.contains("made-settled") && note.contains("made-archived"),
+        "{note}"
+    );
     let again = talia.merge(&home).await;
     assert_eq!((again.threads, reasons(&again)), (0, vec![]));
 
-    // Without it the fork would begin in the middle.
+    // One of a turn that came later there, which does not come here.
+    home.database()
+        .execute_batch(
+            "INSERT INTO orchestration_v2_projection_threads
+             SELECT 'made-new', project_id, 'New there', default_provider, runtime_mode,
+                    interaction_mode, NULL, created_at, updated_at, NULL, NULL,
+                    json_set(payload_json, '$.id', 'made-new', '$.activeProviderThreadId', NULL,
+                             '$.forkedFrom', json_object('type', 'run', 'threadId', 'made-long',
+                                                         'runId', 'later')),
+                    provider_instance_id, NULL
+             FROM orchestration_v2_projection_threads WHERE thread_id = 'made-tree'",
+        )
+        .unwrap();
+    let again = talia.merge(&home).await;
+    let why = "it goes on from a turn that the thread here does not have";
+    assert_eq!(reasons(&again), [("New there", why)]);
+}
+
+/// Without what it goes on from, a fork would begin in the middle.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_stays_with_what_does_not_come() {
     let home = unpacked(NEWEST);
     let sql = [
         forks("made-tree", "made-long"),
         forks("made-busy", "made-tree"),
         forks("made-snoozed", "made-pinned"),
+        forks("made-archived", "made-settled"),
         "UPDATE orchestration_v2_projection_messages SET payload_json = '{\"id\": 1}'
-         WHERE thread_id = 'made-long';"
+         WHERE thread_id = 'made-long';
+         UPDATE orchestration_v2_projection_threads SET payload_json = '{\"id\": 1}'
+         WHERE thread_id = 'made-settled';"
             .to_owned(),
     ];
     home.database().execute_batch(&sql.concat()).unwrap();
@@ -531,6 +560,15 @@ async fn a_fork_comes_with_what_it_goes_on_from() {
     let gone = "it goes on from a thread that did not come";
     let mut why = reasons(&merged);
     why.sort_unstable();
+    // The list of threads cannot show this one, so the copy leaves it out.
+    let settled = why.remove(0);
+    assert!(
+        settled.0 == "Done with" && settled.1.contains("cannot be read"),
+        "{settled:?}"
+    );
+    let left = "SELECT count(*) FROM orchestration_v2_projection_threads
+         WHERE thread_id = 'made-settled'";
+    assert_eq!(talia.count(left), 0);
     assert_eq!(
         why,
         [
@@ -539,6 +577,7 @@ async fn a_fork_comes_with_what_it_goes_on_from() {
                 "Prices with tax",
                 "one of its messages cannot be read. The other app still has it"
             ),
+            ("Put away", gone),
             ("Still at work", gone),
             ("Stock in a worktree", gone),
             (
@@ -568,6 +607,79 @@ async fn an_old_thread_with_a_broken_message_stays_out() {
         let rows = rows(&talia.db(), table);
         assert!(!rows.iter().any(|row| row.contains("made-long")), "{table}");
     }
+}
+
+/// Both apps ran the same workflow for the same reason, and the runs of the
+/// other one are not those of this one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_run_comes_whole_or_not_at_all() {
+    const RUN: &str = "INSERT INTO workflow_runs
+        (run_id, workflow, version, engine_tag, idempotency_key, title, status, started_at,
+         updated_at, ended_at) VALUES";
+    const REST: &str = "'Daily', 'completed', '2026-12-01T00:00:00.000Z',
+        '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');";
+    let home = unpacked(NEWEST);
+    let there = format!(
+        "{RUN} ('new', 'daily', 1, 'v', 'monday', {REST}
+         {RUN} ('twice', 'daily', 1, 'v', 'tuesday', {REST}
+         {RUN} ('same', 'daily', 1, 'v', 'friday', {REST}
+         INSERT INTO workflow_run_result_previews VALUES ('new', '1'), ('twice', '1');
+         INSERT INTO workflow_steps (run_id, name, kind, status, started_at)
+         VALUES ('new', 'a', 'step', 'completed', 'x'), ('twice', 'a', 'step', 'completed', 'x'),
+                ('same', 'theirs', 'step', 'completed', 'x');"
+    );
+    home.database().execute_batch(&there).unwrap();
+    let talia = Talia::of(&home).await;
+    let here = format!(
+        "{RUN} ('mine', 'daily', 2, 'v', 'tuesday', {REST}
+         {RUN} ('same', 'daily', 1, 'v', 'friday', {REST}"
+    );
+    talia.db().execute_batch(&here).unwrap();
+    let merged = talia.merge(&home).await;
+    assert_eq!(merged.threads, 7);
+    let texts = |sql: &str| -> Vec<String> {
+        let db = talia.db();
+        let mut statement = db.prepare(sql).unwrap();
+        let found = statement.query_map([], |row| row.get(0)).unwrap();
+        found.map(Result::unwrap).collect()
+    };
+    let runs = "SELECT run_id FROM workflow_runs ORDER BY 1";
+    assert_eq!(texts(runs), ["mine", "new", "same"]);
+    let steps = "SELECT DISTINCT run_id FROM workflow_steps ORDER BY 1";
+    assert_eq!(texts(steps), ["new"]);
+    assert_eq!(
+        texts("SELECT run_id FROM workflow_run_result_previews"),
+        ["new"]
+    );
+    talia
+        .sql("DELETE FROM workflow_runs WHERE run_id = 'new'")
+        .await;
+    talia.merge(&home).await;
+    assert_eq!(texts(runs), ["mine", "same"]);
+}
+
+/// What somebody says in a thread that just came is not missing anywhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn somebody_goes_on_while_it_still_runs() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let state = talia.home.clone();
+    let progress = move |step: &str| {
+        if step == "Bringing schedules and settings" {
+            let db = connect(&state.join("userdata/statev2.sqlite"));
+            db.execute_batch(
+                "INSERT INTO orchestration_v2_projection_messages
+                   (message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+                 SELECT 'new-here', thread_id, role, streaming, created_at, updated_at,
+                        json_set(payload_json, '$.id', 'new-here')
+                 FROM orchestration_v2_projection_messages WHERE thread_id = 'made-long' LIMIT 1",
+            )
+            .unwrap();
+        }
+    };
+    let merged = talia.hearing(&home, Box::new(progress)).await;
+    assert_eq!(talia.count("SELECT count(*) FROM orchestration_v2_projection_messages WHERE message_id = 'new-here'"), 1);
+    assert!(merged.is_complete(), "{merged}");
 }
 
 /// A scheduled task and a project that somebody removed here since.

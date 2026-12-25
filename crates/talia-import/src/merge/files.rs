@@ -1,6 +1,7 @@
 //! The files of the copy, beside those of the talia in use: one that is here
 //! stays as it is.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -11,25 +12,54 @@ use crate::files::{Skipped, copy_file};
 /// Folders of the state folder that a thread or the look of the app needs.
 const FOLDERS: &[&str] = &["themes", "providers/antigravity"];
 
-pub(super) const ATTACHMENTS: &str = "attachments";
+const ATTACHMENTS: &str = "attachments";
+/// Beside the state folder. For the definitions of workflows, which nothing
+/// runs there.
+pub(super) const WORKFLOWS: &str = "workflows-imported";
 
-/// Moves the files below `from` that are not below `to`, and says how many.
-pub(super) fn move_missing(from: &Path, to: &Path) -> Result<usize> {
-    let entries = match fs::read_dir(from) {
+/// Files by their place below the state folder; those of [`WORKFLOWS`] by
+/// that name.
+pub(crate) type Names = BTreeSet<String>;
+
+/// What an import of files works on: what came earlier, and what of the other
+/// app is here now.
+#[derive(Debug, Default)]
+pub(super) struct Noted {
+    pub before: Names,
+    pub here: Names,
+}
+
+fn below(name: &str, entry: &fs::DirEntry) -> String {
+    format!("{name}/{}", entry.file_name().to_string_lossy())
+}
+
+/// The entries of a folder that may not be there.
+fn entries(folder: &Path) -> Result<Vec<fs::DirEntry>> {
+    let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(0),
-        Err(error) => return Err(file("read", from)(error)),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(file("read", folder)(error)),
     };
+    { entries.collect::<Result<_, _>>() }.map_err(file("read", folder))
+}
+
+/// Moves the files below `from`, which is the folder `name`, that are not below
+/// `to` and were not removed from there, and says how many.
+fn move_missing(from: &Path, to: &Path, name: &str, noted: &mut Noted) -> Result<usize> {
     let mut moved = 0;
     let mut is_made = to.is_dir();
-    for entry in entries {
-        let entry = entry.map_err(file("read", from))?;
+    for entry in entries(from)? {
         let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let name = below(name, &entry);
         if entry.file_type().map_err(file("read", &source))?.is_dir() {
-            moved += move_missing(&source, &target)?;
+            moved += move_missing(&source, &target, &name, noted)?;
             continue;
         }
         if target.symlink_metadata().is_ok() {
+            noted.here.insert(name);
+            continue;
+        }
+        if noted.before.contains(&name) {
             continue;
         }
         if !is_made {
@@ -47,6 +77,7 @@ pub(super) fn move_missing(from: &Path, to: &Path) -> Result<usize> {
             fs::copy(&source, &partial).map_err(file("copy", &source))?;
             fs::rename(&partial, &target).map_err(file("move", &source))?;
         }
+        noted.here.insert(name);
         moved += 1;
     }
     Ok(moved)
@@ -54,11 +85,32 @@ pub(super) fn move_missing(from: &Path, to: &Path) -> Result<usize> {
 
 /// Brings the files of the copy in `stage` to `state`; says how many
 /// attachments there were that are new.
-pub(super) fn bring(stage: &Path, state: &Path) -> Result<usize> {
-    for folder in FOLDERS {
-        move_missing(&stage.join(folder), &state.join(folder))?;
+pub(super) fn bring(stage: &Path, state: &Path, noted: &mut Noted) -> Result<usize> {
+    for name in FOLDERS {
+        move_missing(&stage.join(name), &state.join(name), name, noted)?;
     }
-    move_missing(&stage.join(ATTACHMENTS), &state.join(ATTACHMENTS))
+    let (from, to) = (stage.join(ATTACHMENTS), state.join(ATTACHMENTS));
+    move_missing(&from, &to, ATTACHMENTS, noted)
+}
+
+/// The names of all files that [`bring`] would bring from `state`, of an import
+/// that copied all of them.
+pub(crate) fn names(state: &Path) -> Result<Names> {
+    fn add(folder: &Path, name: &str, found: &mut Names) -> Result<()> {
+        for entry in entries(folder)? {
+            let (path, name) = (entry.path(), below(name, &entry));
+            match entry.file_type().map_err(file("read", &path))?.is_dir() {
+                true => add(&path, &name, found)?,
+                false => _ = found.insert(name),
+            }
+        }
+        Ok(())
+    }
+    let mut found = Names::new();
+    for name in FOLDERS.iter().chain([&ATTACHMENTS]) {
+        add(&state.join(name), name, &mut found)?;
+    }
+    Ok(found)
 }
 
 /// Where a file is until it is whole: half of one must not be taken for one that
@@ -77,27 +129,29 @@ pub(super) struct Workflows {
 }
 
 /// Copies the definitions of workflows to a folder where nothing runs them.
-pub(super) fn workflows(from: &Path, to: &Path) -> Result<Workflows> {
+pub(super) fn workflows(from: &Path, to: &Path, noted: &mut Noted) -> Result<Workflows> {
     let mut skipped = Skipped::default();
     let mut found = Workflows::default();
-    below(from, to, &mut skipped, &mut found)?;
+    copy_missing(from, to, WORKFLOWS, noted, &mut skipped, &mut found)?;
     found.not_copied.extend(skipped.in_words());
     Ok(found)
 }
 
-fn below(from: &Path, to: &Path, skipped: &mut Skipped, found: &mut Workflows) -> Result<()> {
-    let entries = match fs::read_dir(from) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(error) if error.kind() == ErrorKind::PermissionDenied => {
-            skipped.closed.push(from.to_owned());
-            return Ok(());
-        }
-        Err(error) => return Err(file("read", from)(error)),
-    };
-    for entry in entries {
-        let entry = entry.map_err(file("read", from))?;
+fn copy_missing(
+    from: &Path,
+    to: &Path,
+    name: &str,
+    noted: &mut Noted,
+    skipped: &mut Skipped,
+    found: &mut Workflows,
+) -> Result<()> {
+    if fs::read_dir(from).is_err_and(|error| error.kind() == ErrorKind::PermissionDenied) {
+        skipped.closed.push(from.to_owned());
+        return Ok(());
+    }
+    for entry in entries(from)? {
         let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let name = below(name, &entry);
         let kind = entry.file_type().map_err(file("read", &source))?;
         // The packages are made again from the lock file, and are many.
         if entry.file_name() == "node_modules" {
@@ -107,14 +161,17 @@ fn below(from: &Path, to: &Path, skipped: &mut Skipped, found: &mut Workflows) -
             let why = "such a file mostly holds keys, which are not copied";
             found.not_copied.push((source, why.to_owned()));
         } else if kind.is_dir() {
-            below(&source, &target, skipped, found)?;
+            copy_missing(&source, &target, &name, noted, skipped, found)?;
         } else if !kind.is_file() {
             skipped.special.push(source);
-        } else if target.symlink_metadata().is_err() {
+        } else if target.symlink_metadata().is_ok() {
+            noted.here.insert(name);
+        } else if !noted.before.contains(&name) {
             fs::create_dir_all(to).map_err(file("create", to))?;
             let partial = partial(&target);
             if copy_file(&source, &partial, skipped)? {
                 fs::rename(&partial, &target).map_err(file("move", &source))?;
+                noted.here.insert(name);
                 found.copied += 1;
             }
         }
@@ -143,7 +200,8 @@ mod tests {
         // One that was cut off left this.
         write(&to.join("daily/index.ts.partial"), "wh");
 
-        let found = workflows(&from, &to).unwrap();
+        let mut noted = Noted::default();
+        let found = workflows(&from, &to, &mut noted).unwrap();
         assert_eq!(found.copied, 1);
         let mut names: Vec<&str> = { found.not_copied.iter() }
             .map(|(path, _)| path.file_name().unwrap().to_str().unwrap())
@@ -160,6 +218,41 @@ mod tests {
             .collect();
         there.sort();
         assert_eq!(there, ["index.ts"]);
-        assert_eq!(workflows(&from, &to).unwrap().copied, 0);
+        // The person moved it to where it runs.
+        fs::remove_file(to.join("daily/index.ts")).unwrap();
+        noted.before = noted.here;
+        noted.here = Names::new();
+        assert_eq!(workflows(&from, &to, &mut noted).unwrap().copied, 0);
+        assert_eq!(
+            noted.here.into_iter().collect::<Vec<_>>(),
+            ["workflows-imported/mine.ts"]
+        );
+    }
+
+    #[test]
+    fn a_theme_that_was_deleted_here_stays_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        let (stage, state) = (folder.path().join("stage"), folder.path().join("state"));
+        let make = || {
+            for name in ["themes/sea.json", "attachments/one.png"] {
+                let path = stage.join(name);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, name).unwrap();
+            }
+        };
+        make();
+        let all = names(&stage).unwrap();
+        let mut noted = Noted::default();
+        assert_eq!(bring(&stage, &state, &mut noted).unwrap(), 1);
+        assert_eq!(noted.here, all);
+        fs::remove_file(state.join("themes/sea.json")).unwrap();
+        make();
+        let mut noted = Noted {
+            before: all,
+            here: Names::new(),
+        };
+        assert_eq!(bring(&stage, &state, &mut noted).unwrap(), 0);
+        assert!(!state.join("themes/sea.json").exists());
+        assert!(state.join("attachments/one.png").exists());
     }
 }

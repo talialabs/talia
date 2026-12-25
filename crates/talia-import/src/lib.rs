@@ -554,20 +554,22 @@ impl Making {
             _ => Ok(false),
         };
         store.close().await;
-        let (shared, parked, (threads, old)) = parked?;
+        let (mut shared, parked, (threads, old)) = parked?;
         let sign_ins = sign_ins?;
         let access = access?;
         if rewritten? {
             take_place(&anew, &state.database())?;
         }
-        shared.write(&self.staging)?;
         self.remove_lock()?;
 
         progress("Copying attachments, conversations and settings");
         let copied = tokio::task::block_in_place(|| {
             let source = &self.source;
             let (home, state) = (source.home(), source.state());
-            files::copy(home, state, &self.staging, &self.state, &attachments)
+            let copied = files::copy(home, state, &self.staging, &self.state, &attachments)?;
+            shared.came.files = merge::file_names(&self.staging)?;
+            shared.write(&self.staging)?;
+            Ok::<_, Error>(copied)
         })?;
         let access = access::Access {
             machines: access.machines,
