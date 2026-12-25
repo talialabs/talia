@@ -601,7 +601,8 @@ task).
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
   press on the subagent's row, or by "Open in main view" in the tab, in its
   place. "Open subagents and side chats in" (Settings, Chat) set to "Main
-  view" turns a click and the key round. A subagent's tab
+  view" turns a click and the key round. The row of a subagent is marked as
+  selected while its tab is in sight. A subagent's tab
   (`forks_view/side/agent.rs`) has its state, elapsed time, message field or,
   for one of the agent's own program, the read-only bar, and a stop: "Stop
   entire workflow" for a running workflow of Claude's, else "Stop subagent"

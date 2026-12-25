@@ -255,6 +255,12 @@ fn drawn(
             None => line,
         });
     };
+    // Its tab stands beside the conversation already.
+    let line = if shown.beside.is_none() && shown.links.subagent_is_shown(&thread) {
+        line.a11y_selected(true)
+    } else {
+        line
+    };
     let other = thread.clone();
     // The list gives a row its room below, which must not squeeze the line's fixed height.
     col().child(

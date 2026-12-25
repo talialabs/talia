@@ -515,12 +515,23 @@ pub(crate) fn row_at(
     );
     let plays = media::may_play(&entry.row).then(|| main.players_version());
     let lane = preview_lane(main, &entry.row, shown.look.column);
+    let subagent = match &entry.row {
+        Row::Item(item) | Row::Member(item) => match &item.kind {
+            Kind::Agent(agent) => agent.thread.as_deref(),
+            Kind::Wake(wake) => {
+                (wake.report.as_ref()).and_then(|report| report.agent.thread.as_deref())
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let beside = subagent.is_some_and(|thread| main.subagent_is_shown(thread));
     let written = talia_native_client::time::hour12();
     let deps = (
         entry.version,
         (dark, shown.look.math, shown.look.stamp, written),
         now,
-        (tight, shown.pill),
+        (tight, shown.pill, beside),
         (
             drawn,
             around.clone(),
