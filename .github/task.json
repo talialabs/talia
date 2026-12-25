@@ -1,0 +1,21 @@
+{
+ "commit": "d52396cf41360f973d8cd80ff9b06b1b50a9ba4a",
+ "base": "905da74e8232343da0d6d38542e52377ed4f3b58",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "group",
+  "turn_fold::",
+  "forks::",
+  "requests::",
+  "viewer::",
+  "small_menus::",
+  "linked::",
+  "navigate::",
+  "find::",
+  "tool",
+  "scroll",
+  "reading"
+ ]
+}
