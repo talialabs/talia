@@ -14,8 +14,8 @@ use talia_native_client::shell::inbox::Kind;
 use talia_native_client::shell::short_drag::{
     At, Dropped, Item, Marker, Section, Target, Verb, World, verb,
 };
-use talia_native_client::thread_groups::drag::{Pending, row_name};
 use talia_native_client::thread_groups::Part;
+use talia_native_client::thread_groups::drag::{Pending, row_name};
 
 use super::App;
 use super::Main;
