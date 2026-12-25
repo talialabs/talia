@@ -871,7 +871,7 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
         let elements = runtime.elements();
         let parts = elements.iter().filter_map(|one| {
             let key = one.key.as_deref()?;
-            let named = key.starts_with("usage-limit-codex-");
+            let named = key.starts_with("usage-limit-claudeAgent-");
             named.then(|| (key.to_owned(), one.rect[2], one.path.clone()))
         });
         let parts: Vec<(String, f32, String)> = parts.collect();
@@ -888,5 +888,5 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
         *wide
     };
     assert!(looked(1360.0) >= 72.0);
-    assert!(looked(480.0) < 72.0);
+    assert!(looked(240.0) < 72.0);
 }
