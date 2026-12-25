@@ -1815,7 +1815,11 @@ counted from its lines, not measured (scene `usage-pointed`).
   under a resting pointer, or when the keyboard comes onto it, a hover card, after a press a
   popover that takes the keyboard and goes when the keyboard leaves it.
   One of several parts that is less than 72 points wide has no words, and its pop-up tells them
-  (`SEGMENT_LABEL_MIN_WIDTH`); the ticket of its banked credits needs 120, the time of its reset 172.
+  (`SEGMENT_LABEL_MIN_WIDTH`). Refurnish's bar is at most 472 wide, so eight accounts never have words there;
+  ours is up to 760, where eight parts of 91 have room for a share but not for a name. So the names of a
+  bar stand only where all of them fit (measured; none asks for more than 99, refurnish's 9em), and the
+  banked credits and the time of the reset only in the room that is left. The mark of the pace is two
+  notches at the edges, as a line across lay over the words.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
   less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It
