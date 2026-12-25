@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # GitHub's Mac presses the red button of the packaged app and looks whether the app goes on: its window is
 # gone, it costs next to nothing, and the Dock icon (the same event as `open`), the menu, a link and a second
-# start each bring the window back with the words that stood in it. Then the same out of full screen, and ⌘Q
-# without a window ends the app. The server is the one inside the app, with the invented data of native/looks.
+# start each bring the window back with the words that stood in it. Then ⌘Q without a window ends the app, and,
+# started anew, it is closed out of full screen. The server is the one inside the app, with the invented data of native/looks.
 #   native/scripts/mac-close <talia.app> <folder>
 # Into <folder> go pictures of the screen and what the app tells a screen reader.
 #
@@ -49,12 +49,16 @@ for _ in $(seq 180); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/nu
 [ -s "$dir/world" ] || { cat "$out/server.log"; error "the server with the invented data did not start"; exit 1; }
 
 cp "$dir/session.json" "$dir/home/Library/Application Support/talia desktop/session.json"
-open -n "$app" --env "HOME=$dir/home" --env TALIA_APP_TRIAL=thread --stdout "$out/app.out" --stderr "$out/app.log" ||
-  { error "the app could not be opened"; exit 1; }
-for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
-[ -n "$pid" ] || { error "the app did not start"; exit 1; }
-for _ in $(seq 120); do grep -qF "talia: a thread is open" "$out/app.log" && break; sleep 0.5; done
-sleep 4
+start() { # start <log>
+  open -n "$app" --env "HOME=$dir/home" --env TALIA_APP_TRIAL=thread --stdout "$out/$1.out" --stderr "$out/$1.log" ||
+    { error "the app could not be opened"; exit 1; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  [ -n "$pid" ] || { error "the app did not start"; exit 1; }
+  for _ in $(seq 120); do grep -qF "talia: a thread is open" "$out/$1.log" && break; sleep 0.5; done
+  sleep 4
+}
+start app
 
 look() { screencapture -x "$out/$1.png"; "$dir/ax" tree "$pid" > "$out/$1.txt" 2>&1; }
 script() { osascript -e "with timeout of 30 seconds" -e "$1" -e "end timeout" >> "$out/script.log" 2>&1; }
@@ -70,7 +74,7 @@ close() { # close <name>
   sleep 3
   look "$1-closed"
   [ "$("$dir/ax" windows "$pid")" = 0 ] || { error "$1: the window went and came again"; return 1; }
-  alive || { cat "$out/app.log"; error "$1: the app ended with its window"; exit 1; }
+  alive || { cat "$out"/app*.log; error "$1: the app ended with its window"; exit 1; }
   note "ok      $1: the window is gone and the app goes on"
 }
 back() { # back <name>: the window is there again, with the words
@@ -106,17 +110,23 @@ for _ in $(seq 40); do kill -0 "$second" 2>/dev/null || break; sleep 0.25; done
 if kill -0 "$second" 2>/dev/null; then kill "$second"; error "again: a second app runs beside the first"; fi
 back again
 
+close quit
+script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+"$dir/ax" key 12 cmd
+for _ in $(seq 60); do alive || break; sleep 0.25; done
+if alive; then look quit; error "quit: ⌘Q without a window did not end the app"; else note "ok      quit: ⌘Q without a window ended the app"; fi
+
+# The app anew, whatever came of that.
+if alive; then kill "$pid"; for _ in $(seq 40); do alive || break; sleep 0.25; done; fi
+start app-again
+script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+"$dir/ax" wait "$pid" "$words" 10 && note "ok      quit: the words are there after a new start" || error "quit: the words are gone after a new start"
+
 # Its own space: closed without leaving it first, macOS would go on showing it, black.
 "$dir/ax" key 3 cmd ctrl; sleep 4; look full-start
 [ "$("$dir/ax" full "$pid")" = yes ] || error "full: the window did not go into full screen"
 close full; open "$app"; back full
 [ "$("$dir/ax" full "$pid")" = no ] || error "full: the window came back in full screen: it was put away without leaving it"
-
-close quit
-script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
-"$dir/ax" key 12 cmd
-for _ in $(seq 60); do alive || break; sleep 0.25; done
-if alive; then look quit; error "quit: ⌘Q without a window did not end the app"; else note "ok      quit: ⌘Q without a window ended the app"; pid=; fi
 
 sleep 5
 find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -newer "$dir/ax" -exec cp {} "$out/" \; 2>/dev/null

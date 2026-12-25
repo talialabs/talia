@@ -121,12 +121,36 @@ case "close":
   // In full screen the bar with the button is there only while the mouse is at the top.
   if all(process()).contains(where: { read($0.element, "AXFullScreen") as? Bool == true }) {
     for y in [200, 100, 50, 20, 5, 1, 0] { mouse(.mouseMoved, CGPoint(x: 300, y: y)); usleep(50_000) }
-    if !until(6, { red().flatMap(middle) != nil }) { fail("no red button came with the mouse at the top") }
     // The bar slides in.
-    sleep(1)
-    guard let point = red().flatMap(middle) else { fail("the red button went away again") }
-    for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(kind, point) }
-    print("pressed with the mouse at \(Int(point.x)), \(Int(point.y))")
+    sleep(2)
+    // Where it is on GitHub's Mac, under the menu bar. The bar is a window of its own, which the
+    // app's list of windows leaves out: Dec 25, on macOS 15.
+    let place = CGPoint(x: 14, y: 38)
+    for one in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {
+      guard let bounds = one["kCGWindowBounds"] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.contains(place) else { continue }
+      print("        window there: \(one["kCGWindowOwnerName"] ?? "?"), layer \(one["kCGWindowLayer"] ?? "?"), \(frame)")
+    }
+    var under: AXUIElement?
+    let said = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(place.x), Float(place.y), &under)
+    if let one = under {
+      let names = ["AXRole", "AXSubrole", "AXTitle", "AXDescription"].map { text(one, $0) }
+      print("        under the place: \(names.joined(separator: " | "))")
+    } else { print("        under the place: nothing (\(said.rawValue))") }
+    let ofWindow = all(process()).filter { $0.role == "AXWindow" }.compactMap { read($0.element, "AXCloseButton") }.map { $0 as! AXUIElement }.first
+    let ways: [(String, AXUIElement?)] = [
+      ("in the tree", red()), ("named by the window", ofWindow),
+      ("under the place", under.flatMap { text($0, "AXSubrole") == "AXCloseButton" ? $0 : nil }),
+    ]
+    var point = place, how = "no button was found, so at the place itself"
+    for (name, button) in ways {
+      let at = button.flatMap(middle)
+      let told = at.map { "\(Int($0.x)), \(Int($0.y))" } ?? "none"
+      print("        red button \(name): \(told)")
+      // One that is told somewhere else is not the one in the bar.
+      if let at, point == place, abs(at.x - place.x) < 12, abs(at.y - place.y) < 12 { point = at; how = "the button \(name)" }
+    }
+    for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(kind, point); usleep(100_000) }
+    print("        pressed with the mouse at \(Int(point.x)), \(Int(point.y)): \(how)")
     exit(0)
   }
   if !until(6, { red() != nil }) { fail("the window has no red button") }
