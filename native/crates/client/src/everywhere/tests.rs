@@ -152,8 +152,8 @@ fn a_project_differs_by_what_it_has_of_its_own() {
     assert_eq!(
         found,
         [
-            ("branchNamePrefix", "b", true, false),
-            ("branchNamingMode", "Semantic", true, true),
+            ("branchNamePrefix", "b, as all projects", true, false),
+            ("branchNamingMode", "Semantic prefix", true, true),
         ]
     );
 }

@@ -1,5 +1,7 @@
 //! The settings of every connected server at once, on two of them: "Desk" is shown.
 
+use std::sync::Arc;
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
@@ -551,7 +553,7 @@ fn a_binding_is_changed_on_every_server_and_the_one_that_refuses_is_named() {
     desk(&mut runtime, give);
     tower(&mut runtime, give);
     change(&mut runtime, |main| main.open_settings(Page::Keybindings));
-    let id = main_of(&runtime).binding_rows()[0].id.clone();
+    let id = main_of(&runtime).binding_rows()[0].id().clone();
     change(&mut runtime, |main| main.remove_binding(&id));
     let method = "server.removeKeybinding";
     let here = desk(&mut runtime, |main| asked(main, method));
@@ -624,12 +626,13 @@ fn a_project_that_only_another_server_has_can_be_chosen() {
     let mut runtime = scene("settings-everywhere-threads");
     settle(&mut runtime);
     let id = tower(&mut runtime, |main| {
-        let mut only = main.view.shell.projects[0].clone();
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let mut only = (*shell.projects[0]).clone();
         only.id = "tower-only".to_owned();
         only.title = "Lighthouse".to_owned();
         only.workspace_root = "/work/lighthouse".to_owned();
         only.repository_identity = None;
-        main.view.shell.projects.push(only);
+        shell.projects.push(Arc::new(only));
         "tower-only"
     });
     again(&mut runtime);
