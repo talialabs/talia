@@ -19,6 +19,30 @@ index 6cabddd416..63927aa6f7 100644
      loading: firstLoad(environments) || firstLoad(t3Chat),
      refresh: refreshManagedTunnelUsage,
    };
+diff --git a/apps/web/src/cloud/useCloudLinkController.ts b/apps/web/src/cloud/useCloudLinkController.ts
+index 45994c809f..ffc65ae251 100644
+--- a/apps/web/src/cloud/useCloudLinkController.ts
++++ b/apps/web/src/cloud/useCloudLinkController.ts
+@@ -23,6 +23,7 @@ import {
+   useEnvironmentCanConfigureRelay,
+ } from "../state/session";
+ import { useAtomCommand } from "../state/use-atom-command";
++import { UPSTREAM_ONLY } from "../upstreamOnly";
+ import { isCloudEnvironmentLinkError } from "./linkEnvironment";
+ import { refreshManagedTunnelUsage } from "./managedRelayState";
+ import {
+@@ -105,7 +106,10 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
+   const managedTunnelActive = linkData ? isManagedTunnelActive(linkData, relayProviderKind) : false;
+   const managedTunnelOutOfSync =
+     linkData !== null && !managedTunnelActive && isManagedTunnelActive(linkData, undefined);
+-  const publishAgentActivity = cloudLinkState.data?.publishAgentActivity ?? false;
++  // Nothing here shows agent activity, so no machine is linked for publishing it: turning
++  // Talia Connect off unlinks.
++  const publishAgentActivity =
++    UPSTREAM_ONLY && (cloudLinkState.data?.publishAgentActivity ?? false);
+   const holdWebhooksWhileOffline = cloudLinkState.data?.holdWebhooksWhileOffline ?? false;
+   const linked = !linkRevoked && (cloudLinkState.data?.linked ?? false);
+   const canConfigureRelay = useEnvironmentCanConfigureRelay(environmentId);
 diff --git a/apps/web/src/components/GitHubStarPrompt.tsx b/apps/web/src/components/GitHubStarPrompt.tsx
 index 60afd5c44f..7f4fcbfbf6 100644
 --- a/apps/web/src/components/GitHubStarPrompt.tsx
@@ -189,56 +213,123 @@ index 91b165aa1b..66106147bf 100644
          </div>
        </div>
 diff --git a/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx b/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
-index a603c0802d..1027db86be 100644
+index a603c0802d..1b313480ab 100644
 --- a/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
 +++ b/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
-@@ -23,6 +23,10 @@ import { useRawLocationHref } from "./useRawLocationSearch";
+@@ -6,6 +6,7 @@ import {
+   promptLinkRepositoryName,
+ } from "@t3tools/shared/promptLinks";
+ import { parseThreadLinkPrompt } from "@t3tools/shared/promptLinksCopy";
++import * as Option from "effect/Option";
+ import * as Schema from "effect/Schema";
+ import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+ import { type ReactNode, useEffect, useRef, useState } from "react";
+@@ -23,6 +24,15 @@ import { useRawLocationHref } from "./useRawLocationSearch";
  import { Button } from "../ui/button";
  import { Checkbox } from "../ui/checkbox";
  import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
-+import { UPSTREAM_ONLY } from "../../upstreamOnly";
-+import { hasCloudPublicConfig } from "../../cloud/publicConfig";
-+import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 +import { useAuth } from "@clerk/react";
++import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
++import { useRelayEnvironmentDiscovery } from "~/state/environments";
++import { relayEnvironmentDiscovery } from "~/state/relay";
++import { useAtomCommand } from "~/state/use-atom-command";
++import { hasCloudPublicConfig } from "../../cloud/publicConfig";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
++import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
++import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
  
  const OPENER_STORAGE_KEY = "t3code:prompt-link-opener";
  const Opener = Schema.NullOr(Schema.Literals(["app", "browser"]));
-@@ -131,6 +135,30 @@ export function useHostedPromptLinkLanding(enabled: boolean): ReactNode | null {
+@@ -131,6 +141,83 @@ export function useHostedPromptLinkLanding(enabled: boolean): ReactNode | null {
    );
  }
  
-+/** Sign in first; "Continue here" waits until a machine of the account is connected. */
-+function PhoneContinue({
++/** A line of its own under the buttons. */
++function Reason({ children }: { readonly children: ReactNode }) {
++  return <p className="order-last basis-full text-sm text-muted-foreground">{children}</p>;
++}
++
++/** "Continue here", and while no computer is connected, why and what to do about it. */
++function ContinueHere({
 +  canContinue,
 +  onContinue,
++  onPhone,
 +}: {
 +  readonly canContinue: boolean;
 +  readonly onContinue: () => void;
++  readonly onPhone: boolean;
 +}) {
-+  const { isLoaded, isSignedIn } = useAuth();
++  const gt = useGT();
++  const m = useMessages();
++  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
++  const loadFailed = useClerkLoadFailed();
 +  const { openAuthPrompt } = useT3ConnectAuthPrompt();
-+  if (!canContinue && isLoaded && !isSignedIn) {
++  const machines = useRelayEnvironmentDiscovery();
++  const refresh = useAtomCommand(relayEnvironmentDiscovery.refresh, { reportFailure: false });
++  // On a phone there is no app button, so this one leads.
++  const variant = onPhone ? "default" : "outline";
++  const continueButton = (
++    <Button variant="outline" disabled={!canContinue} onClick={onContinue}>
++      <T>Continue here</T>
++    </Button>
++  );
++  if (canContinue) return continueButton;
++  if (loadFailed) {
 +    return (
-+      <Button onClick={openAuthPrompt}>
++      <>
++        <Button variant={variant} onClick={retryClerkLoad}>
++          <T>Retry sign-in</T>
++        </Button>
++        <Reason>{gt`Could not load sign-in`}</Reason>
++      </>
++    );
++  }
++  if (isLoaded && !isSignedIn) {
++    return (
++      <Button variant={variant} onClick={openAuthPrompt}>
 +        <T>Sign in to T3 Connect</T>
 +      </Button>
 +    );
 +  }
++  if (!isLoaded || machines.refreshing) return continueButton;
++  const failure =
++    machines.offline && !machines.listed
++      ? gt`You appear to be offline.`
++      : thrownErrorMessage(Option.getOrNull(machines.error), m);
++  if (failure !== null) {
++    return (
++      <>
++        <Button variant={variant} onClick={() => void refresh()}>
++          <T>Retry</T>
++        </Button>
++        <Reason>{failure}</Reason>
++      </>
++    );
++  }
 +  return (
-+    <Button variant="outline" disabled={!canContinue} onClick={onContinue}>
-+      <T>Continue here</T>
-+    </Button>
++    <>
++      {continueButton}
++      {machines.listed ? (
++        <Reason>
++          <T>No computer connected</T> ·{" "}
++          <a href="/" className="underline underline-offset-2">
++            <T>Go home</T>
++          </a>
++        </Reason>
++      ) : null}
++    </>
 +  );
 +}
 +
  function HostedPromptLinkLanding({
    appPath,
    canContinue,
-@@ -195,10 +223,20 @@ function HostedPromptLinkLanding({
+@@ -195,10 +282,21 @@ function HostedPromptLinkLanding({
          <p className="mt-3 text-xs text-muted-foreground">{details.join(" · ")}</p>
        ) : null}
        <div className="mt-6 flex flex-wrap gap-2">
 -        <Button render={<a href={deepLink} />} onClick={() => onChoose("app", remember)}>
++        {/* A phone has no app to open the link in: it goes on here. */}
 +        <Button
 +          hidden={!UPSTREAM_ONLY && onPhone}
 +          render={<a href={deepLink} />}
@@ -247,11 +338,11 @@ index a603c0802d..1027db86be 100644
            {onPhone ? gt`Open in app` : gt`Open in desktop app`}
          </Button>
 -        {canContinue ? (
-+        {/* A phone has no app to open the link in: it signs in and goes on here. */}
-+        {!UPSTREAM_ONLY && onPhone && hasCloudPublicConfig() ? (
-+          <PhoneContinue
++        {!UPSTREAM_ONLY && hasCloudPublicConfig() ? (
++          <ContinueHere
 +            canContinue={canContinue}
 +            onContinue={() => onChoose("browser", remember)}
++            onPhone={onPhone}
 +          />
 +        ) : canContinue ? (
            <Button variant="outline" onClick={() => onChoose("browser", remember)}>
@@ -301,7 +392,7 @@ index 24489a18dd..b002d39908 100644
                target="_blank"
                rel="noreferrer"
 diff --git a/apps/web/src/components/settings/SavedEnvironmentRows.tsx b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
-index 213b263871..eecdbdbf9f 100644
+index 213b263871..e466b8f3b6 100644
 --- a/apps/web/src/components/settings/SavedEnvironmentRows.tsx
 +++ b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
 @@ -82,6 +82,7 @@ import {
@@ -312,7 +403,15 @@ index 213b263871..eecdbdbf9f 100644
  
  type SavedBackendListRowProps = {
    environment: EnvironmentPresentation;
-@@ -881,7 +882,7 @@ function ConfiguredCloudLinkRow({
+@@ -762,6 +763,7 @@ function ConfiguredCloudLinkRow({
+           .filter(Boolean)
+           .join(" ")}{" "}
+         <a
++          hidden={!UPSTREAM_ONLY}
+           href={connectReachabilityHelpUrl(reachability.cause)}
+           target="_blank"
+           rel="noreferrer"
+@@ -881,7 +883,7 @@ function ConfiguredCloudLinkRow({
            description={gt`Run \`t3 connect link\` on the host, then restart T3 Code there.`}
          />
        )}

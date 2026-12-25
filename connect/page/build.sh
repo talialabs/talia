@@ -11,7 +11,7 @@
 #   TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID
 #
 # The build runs in a git worktree of the pinned upstream of its own, under ~/code/t3code-wt, which
-# is removed afterwards. Takes a few minutes, about 4 GB of disk and a few GB of memory.
+# is removed afterwards. Takes a few minutes, about 4 GB of disk and up to 8 GB of memory.
 # connect/page/dist is there only after a run that went through to the end.
 set -euo pipefail
 
@@ -93,6 +93,14 @@ rm -r "$work/apps/web/public/.well-known"
   ELECTRON_SKIP_BINARY_DOWNLOAD=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 CI=1 \
     pnpm install --frozen-lockfile --prefer-offline \
     --filter '@t3tools/scripts...' --filter '@t3tools/web...'
+  # Upstream's build does not check types: a patch that still fits while a name it uses is gone
+  # would fail only in the browser.
+  tsc="$TALIA_UPSTREAM/node_modules/.pnpm/node_modules/typescript/bin/tsc"
+  for folder in $(sed -n 's,^+++ b/\([^/]*/[^/]*\)/.*,\1,p' "$page"/patches/*.patch | sort -u); do
+    echo "build.sh: types of $folder"
+    node --max-old-space-size=8192 "$tsc" --noEmit -p "$folder/tsconfig.json" ||
+      die "$folder does not type check with the patches"
+  done
   node "$page/translations.mjs" "$work" "$TALIA_CONNECT_PAGE_URL"
   cd apps/web
   # Only what is set here goes into the page: nothing from the shell it was started in.
@@ -118,6 +126,8 @@ cp "$page/_headers" "$next/_headers"
   cat "$work/LICENSE"
 } >"$next/LICENSE-upstream.txt"
 
+# Before the renaming, which writes the page's address into the files whether it arrived or not.
+node "$page/check.mjs" --settings "$next"
 node "$page/rename.mjs" "$next" "$TALIA_CONNECT_PAGE_URL"
 node "$page/check.mjs" "$next"
 mv "$next" "$out"
