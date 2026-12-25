@@ -77,9 +77,11 @@ target=${CARGO_TARGET_DIR:-$root/target}
 link=()
 if [ "$(uname)" = Linux ]; then
   mkdir -p "$target"
-  cc -O2 -c "$here/release/old-glibc.c" -o "$target/old-glibc.o"
+  # Cargo links again only for another name, not for another content.
+  old="$(resolved "$target")/old-glibc-$(cksum <"$here/release/old-glibc.c" | cut -d' ' -f1).o"
+  cc -O2 -c "$here/release/old-glibc.c" -o "$old"
   # -lm once more, behind the file that asks for it: some linkers read each library only once.
-  link=(-- -C "link-arg=-Wl,--wrap=hypot,--wrap=hypotf" -C "link-arg=$(resolved "$target")/old-glibc.o" -C link-arg=-lm)
+  link=(-- -C "link-arg=-Wl,--wrap=hypot,--wrap=hypotf" -C "link-arg=$old" -C link-arg=-lm)
 fi
 (cd "$root" && "$here/heavy" cargo rustc --release -p talia-server --bin talia ${link[@]+"${link[@]}"})
 built=$target/release/talia
