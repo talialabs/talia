@@ -174,7 +174,7 @@ impl App {
         main: &'a Main,
     ) -> impl Iterator<Item = (&'a str, &'a ThreadRow)> {
         self.every_screen(main)
-            .filter(|(_, screen)| thread_groups::enabled(screen.server_config().value()))
+            .filter(|(_, screen)| screen.draws_groups())
             .flat_map(|(server, screen)| {
                 let rows = screen.view.shell.threads.iter();
                 rows.map(move |row| (server, &**row))
@@ -357,7 +357,7 @@ impl App {
     /// Whether the shown server has thread groups on, so that its list may hold headings.
     pub(crate) fn lists_groups(&self) -> bool {
         let main = self.main();
-        main.is_some_and(|main| thread_groups::enabled(main.server_config().value()))
+        main.is_some_and(|main| main.draws_groups())
     }
 
     pub(super) fn toggled_groups(&self) -> &[String] {

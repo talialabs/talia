@@ -2904,6 +2904,22 @@ thread and the width of the list stay.
   the first one of the server's list.
 - The tabs of the last time are shown with the copied list as they are. Those of
   threads that are gone are closed by the server's list only.
+- `config.json` beside the list has the few things of the server's configuration
+  that rows are drawn with (`offline/config.rs`: accounts, kind of machine,
+  thread groups on or off), so that no row changes when the server speaks. The
+  web app keeps the whole configuration. Lists draw with `Main::drawn_config`
+  and `drawn_accounts`; whoever asks what the server can do or allows takes
+  `server_config`, which is empty until the server has said it.
+- What this device keeps of an SSH server goes by the address in the saved list
+  (`pull_sharing::address`), never by `Main::origin`: that is a door on this
+  computer with another port at each start.
+- A client that finds nothing waits longer each time, up to five minutes. Whoever
+  makes a server reachable (an SSH connection that is up, the server on this
+  computer) calls `App::connect_now`, also for one that is not shown.
+- The first start of a program that is new on a Mac takes seconds, because
+  macOS looks through it: 3.4 s for `talia` (244 MB), 14 ms from then on. After
+  an update the server may not run until the new version has shown that it does
+  (2 s), so meanwhile the program is only asked for its version (`Local::warm`).
 
 
 ## Open files

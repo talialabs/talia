@@ -506,7 +506,7 @@ impl App {
             |it| *it.server == *current && main.thread_id() == Some(it.row.id.as_str()),
             |server| {
                 self.server_screen(server)
-                    .is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
+                    .is_some_and(|screen| screen.draws_groups())
             },
             |server| self.server_screen(server).is_some_and(Main::can_arrange),
             working_shelf(main),

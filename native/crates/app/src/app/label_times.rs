@@ -7,7 +7,6 @@ use talia_native_client::glance;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread::ThreadView;
 use talia_native_client::thread::agent::Alone;
-use talia_native_client::thread_groups;
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
@@ -63,7 +62,7 @@ impl App {
             .filter_map(|main| {
                 let open = main.of_all_panes(|main| main.thread_id().map(str::to_owned));
                 let open: Vec<String> = open.into_iter().flatten().collect();
-                let groups = thread_groups::enabled(main.server_config().value());
+                let groups = main.draws_groups();
                 { main.view.shell.threads.iter() }
                     .filter_map(|row| {
                         // A closed shelf shows the open thread's own row, and its page says when it

@@ -186,7 +186,7 @@ pub(crate) fn project_lines(app: &App, main: &Main) -> Vec<Line> {
                     continue;
                 }
                 away += 1;
-                let kind = screen.server_config().machine();
+                let kind = screen.drawn_config().machine();
                 others.push((&screen.environment, kind));
             }
             others.sort_by_key(|&(name, _)| name);

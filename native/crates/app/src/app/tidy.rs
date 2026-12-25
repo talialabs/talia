@@ -13,7 +13,7 @@ use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::glance;
 use talia_native_client::shell::{self, Section, ThreadRow, order};
-use talia_native_client::thread_groups::{self, Group};
+use talia_native_client::thread_groups::Group;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
 use talia_native_client::tidy::{self, End, Entry, Part, Pick, Selection, Several, Tally};
@@ -465,7 +465,7 @@ pub fn groups(app: &App) -> Option<Vec<Group>> {
     let picks = picked_drawn(app);
     let on = |pick: &Pick| {
         let screen = app.server_screen(&pick.server);
-        screen.is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
+        screen.is_some_and(|screen| screen.draws_groups())
     };
     if !picks.iter().all(on) {
         return None;
@@ -1016,7 +1016,7 @@ impl Main {
     /// Whether the list still draws the row of this thread, as far as its screen knows.
     fn draws(&self, row: &ThreadRow, narrowed: bool) -> bool {
         // One in a group stays with it while it works (`thread_groups::in_place`).
-        let in_place = row.group.is_some() && thread_groups::enabled(self.server_config().value());
+        let in_place = row.group.is_some() && self.draws_groups();
         self.lists(&row.project_id, narrowed)
             && if let Some(drawn) = self.drawn_in_short(row) {
                 drawn

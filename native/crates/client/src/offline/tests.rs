@@ -408,6 +408,26 @@ fn a_client_that_started_before_its_session_was_saved_keeps_its_copy() {
     assert!(Place::new(store, &session).list().is_file());
 }
 
+/// The server says its configuration once, perhaps while the system still asks whether the token
+/// may be kept.
+#[test]
+fn a_configuration_heard_before_the_session_was_saved_is_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::new(folder.path().join("app"));
+    let session = session("environment", "made-up token");
+    let mut keeper = Keeper::new(store.clone(), &session);
+    let place = Place::new(store.clone(), &session);
+    for accent in ["#112233", "#445566"] {
+        keeper.config_item(&json!({"type": "snapshot", "config": configuration(accent)}));
+    }
+    written(&mut keeper);
+    assert!(!place.config().exists(), "nothing of a session not saved");
+    store.save(&session).unwrap();
+    written(&mut keeper);
+    let kept = config::read(&place).unwrap();
+    assert_eq!(kept["providers"][1]["accentColor"], "#445566", "the last");
+}
+
 fn snapshot_of_text(text: &str) -> Value {
     let mut item = stream()[0].clone();
     item["projection"]["turnItems"][0]["text"] = text.into();
@@ -597,4 +617,93 @@ fn only_an_abandoned_temporary_file_is_removed() {
         .unwrap();
     place.prepare();
     assert!(young.exists() && !old.exists());
+}
+
+/// A configuration as a server says it, with a colour for the second account.
+fn configuration(accent: &str) -> Value {
+    json!({
+        "environment": {"label": "A machine", "platform": {"os": "darwin", "machine": "laptop"}},
+        "providers": [
+            {"instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+                "models": [{"slug": "a-model"}], "auth": {"email": "made-up-address"}},
+            {"instanceId": "claude_work", "driver": "claudeAgent", "displayName": "Work",
+                "accentColor": accent, "enabled": true},
+        ],
+        "settings": {"threadGroupsEnabled": true, "worktreeDirectory": "/made-up-folder",
+            "providerInstances": {
+                "claude_work": {"driver": "claudeAgent",
+                    "environment": [{"name": "KEY", "value": "made-up-secret"}],
+                    "config": {"homePath": "/made-up-home"}},
+                "agent": {"driver": "acpRegistry", "environment": [{"value": "made-up-secret"}],
+                    "config": {"source": "registry", "agentId": "one", "args": ["made-up-secret"]}},
+            }},
+    })
+}
+
+#[test]
+fn of_the_configuration_only_what_rows_are_drawn_with_is_kept() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    place.prepare();
+    let mut copy = ConfigCopy::default();
+    let providers = |accent: &str| {
+        let providers = &configuration(accent)["providers"];
+        json!({"type": "providerStatuses", "payload": {"providers": providers}})
+    };
+    assert!(
+        copy.hear(&providers("#112233")).is_none(),
+        "before the whole"
+    );
+    let whole = json!({"type": "snapshot", "config": configuration("#112233")});
+    perform(&place, copy.hear(&whole).unwrap()).unwrap();
+    // What is said again, or does not concern a row, is not written again.
+    assert!(copy.hear(&whole).is_none());
+    assert!(copy.hear(&providers("#112233")).is_none());
+    assert!(
+        copy.hear(&json!({"type": "hostPressureUpdated", "payload": {"cpu": 1}}))
+            .is_none()
+    );
+
+    let text = std::fs::read_to_string(place.config()).unwrap();
+    assert!(!text.contains("made-up"), "{text}");
+    let kept = config::read(&place).unwrap();
+    // The signs are those of the live configuration.
+    let accounts = |config: &Value| {
+        let list = crate::model_list::ModelList::read(config);
+        let signs = list.providers().map(|one| {
+            let one = one.clone();
+            (one.instance, one.driver, one.name, one.accent, one.initials)
+        });
+        signs.collect::<Vec<_>>()
+    };
+    assert_eq!(accounts(&kept), accounts(&configuration("#112233")));
+    assert_eq!(accounts(&kept).len(), 2);
+    assert!(crate::thread_groups::enabled(&kept));
+    assert_eq!(kept["environment"]["platform"]["machine"], "laptop");
+    let agent = &kept["settings"]["providerInstances"]["agent"];
+    assert_eq!(
+        *agent,
+        json!({"config": {"source": "registry", "agentId": "one"}})
+    );
+
+    perform(&place, copy.hear(&providers("#445566")).unwrap()).unwrap();
+    let kept = config::read(&place).unwrap();
+    assert_eq!(kept["providers"][1]["accentColor"], "#445566");
+}
+
+/// A sign-in that is gone takes the kept configuration with it, as the list.
+#[test]
+fn the_kept_configuration_is_of_one_sign_in() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store.clone(), &session);
+    place.prepare();
+    let mut copy = ConfigCopy::default();
+    let whole = json!({"type": "snapshot", "config": configuration("#112233")});
+    perform(&place, copy.hear(&whole).unwrap()).unwrap();
+    let again = self::session("environment", "another made-up token");
+    store.save(&again).unwrap();
+    let later = Place::new(store, &again);
+    later.prepare();
+    assert!(config::read(&later).is_none());
+    assert!(!place.config().exists());
 }

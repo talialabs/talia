@@ -660,6 +660,8 @@ impl App {
         self.ssh.targets.insert(environment_id.to_owned(), target);
         self.ssh.trouble.remove(environment_id);
         self.ssh.due.retain(|id| id != environment_id);
+        // Until now the door led nowhere, and what tried it waits, longer each time.
+        self.connect_now(environment_id);
     }
 
     /// Keeps an added machine and shows it.

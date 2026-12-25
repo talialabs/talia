@@ -26,13 +26,13 @@ pub(crate) fn at(look: &Look, address: Option<&str>, size: f32, ink: Color) -> O
 
 /// The icon of the provider instance `instance`; none for other providers.
 pub(crate) fn of(look: &Look, main: &Main, instance: &str, size: f32, ink: Color) -> Option<El> {
-    let address = instance_icon(main.server_config().value(), instance);
+    let address = instance_icon(main.drawn_config().value(), instance);
     at(look, address.as_deref(), size, ink)
 }
 
 /// What changes when the sign of `instance` does: for a row that is kept.
 pub(crate) fn version(look: &Look, main: &Main, instance: &str) -> Option<(u64, u64)> {
-    let address = instance_icon(main.server_config().value(), instance)?;
+    let address = instance_icon(main.drawn_config().value(), instance)?;
     let pixels = look.icons.agent(&address, look.muted)?;
     Some(pixels.signature())
 }
@@ -40,7 +40,7 @@ pub(crate) fn version(look: &Look, main: &Main, instance: &str) -> Option<(u64, 
 /// The program that runs the account `instance`, which is what says which logo is its: an account
 /// has an id of its own (`claude_work`). One that is not listed goes by its id.
 pub(crate) fn driver<'a>(main: &'a Main, instance: &'a str) -> &'a str {
-    let entry = main.catalog().list.provider(instance);
+    let entry = main.drawn_accounts().provider(instance);
     entry.map_or(instance, |one| one.driver.as_str())
 }
 
@@ -61,7 +61,7 @@ fn stack(thread: &ThreadRow) -> impl Iterator<Item = &str> {
 /// What changes when the signs of a row do, for one that is kept.
 pub(crate) fn row_version(look: &Look, main: &Main, thread: &ThreadRow) -> impl std::hash::Hash {
     let all = stack(thread).map(|instance| {
-        let entry = main.catalog().list.provider(instance);
+        let entry = main.drawn_accounts().provider(instance);
         (
             instance.to_owned(),
             version(look, main, instance),
@@ -87,7 +87,7 @@ pub(crate) fn row_signs(look: &Look, main: &Main, thread: &ThreadRow) -> El {
             signs = signs.child(under);
             continue;
         }
-        let account = plain(&main.catalog().list, instance);
+        let account = plain(main.drawn_accounts(), instance);
         let tab = account.map(|account| inline(look, account, look.window));
         signs = signs.child(sign).children(tab);
     }
@@ -181,13 +181,13 @@ pub(crate) fn of_agent(
 /// The sign of the account `instance` with its tab beside it, as a small sign in a line has it.
 pub(crate) fn in_line(look: &Look, main: &Main, instance: &str, size: f32, ground: Color) -> El {
     let sign = of_agent(look, main, Some(instance), driver(main, instance), size);
-    beside(look, sign, plain(&main.catalog().list, instance), ground)
+    beside(look, sign, plain(main.drawn_accounts(), instance), ground)
 }
 
 /// The account `instance` is, as the model button and the list's rail tell it: none where there
 /// is one account of its kind, without a colour (`shouldShowInstanceBadge`).
 pub(crate) fn account<'a>(main: &'a Main, instance: &str) -> Option<Account<'a>> {
-    let entry = main.catalog().list.provider(instance)?;
+    let entry = main.drawn_accounts().provider(instance)?;
     Some(Account {
         letters: entry.letters.as_deref()?,
         accent: entry.accent.as_deref(),

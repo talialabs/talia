@@ -32,7 +32,7 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
     } else {
         format!("Run on: {label}")
     };
-    let sign = glance_view::machine_sign(main.server_config().machine());
+    let sign = glance_view::machine_sign(main.drawn_config().machine());
     Some(pane_view::opens(
         main,
         mark_of(Menu::Machine),
@@ -154,7 +154,7 @@ fn divider(look: &Look) -> El {
 
 fn machine(app: &App, look: &Look, main: &Main, one: &Choice, chosen: bool, pinned: bool) -> El {
     let kind = app.server_screen(&one.environment);
-    let kind = kind.map(|screen| screen.server_config().machine());
+    let kind = kind.map(|screen| screen.drawn_config().machine());
     let status = if one.connected { "Online" } else { "Offline" };
     let environment = one.environment.clone();
     line(
