@@ -14,6 +14,7 @@ use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use tempfile::TempDir;
 
+use crate::double_press::{middle, places, wait};
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene_with, settle};
 
@@ -99,7 +100,13 @@ fn confirm_key(runtime: &Runtime<App>) -> String {
 fn use_the_first(runtime: &mut Runtime<App>) {
     press_credit(runtime, 0);
     let key = confirm_key(runtime);
-    press(runtime, &key);
+    confirm(runtime, &key);
+}
+
+/// Presses "Use credit" once its question has stood for longer than a double click takes.
+fn confirm(runtime: &mut Runtime<App>, key: &str) {
+    wait(runtime, 1.1);
+    press(runtime, key);
 }
 
 #[test]
@@ -451,7 +458,7 @@ fn use_the_first_offer(runtime: &mut Runtime<App>, at: usize) {
     let asked = runtime.state.main().and_then(Main::credit_asked);
     let asked = asked.expect("a question");
     let key = format!("confirm-credit:{}:{}", asked.machine, asked.input);
-    press(runtime, &key);
+    confirm(runtime, &key);
 }
 
 fn lose_towers(runtime: &mut Runtime<App>) {
@@ -644,4 +651,63 @@ fn a_question_goes_when_the_credit_is_no_longer_offered_as_it_was() {
     assert!(runtime.find("reset-credit").is_none());
     let said = main_of(&runtime).credit_said();
     assert_eq!(said, Some("The limits have changed. Nothing was sent."));
+}
+
+#[test]
+fn quick_presses_where_use_credit_comes_up_do_not_use_it() {
+    let mut runtime = scene("usage-limits");
+    press_credit(&mut runtime, 0);
+    let key = confirm_key(&runtime);
+    let [x, y] = middle(places(&runtime, &key)[0]);
+    let click = |runtime: &mut Runtime<App>| {
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    for _ in 0..4 {
+        click(&mut runtime);
+        assert!(main_of(&runtime).credit_asked().is_some());
+        assert!(sent(&runtime, CONSUME).is_empty());
+    }
+    wait(&mut runtime, 1.1);
+    click(&mut runtime);
+    assert_eq!(sent(&runtime, CONSUME).len(), 1);
+}
+
+#[test]
+fn the_credit_of_the_list_over_the_field_is_asked_about_once_the_session_is_known() {
+    // What the session may do, and whether that leads to the question.
+    for (may, asks) in [(true, true), (false, false)] {
+        let mut runtime = scene("limits-panel");
+        let elements = runtime.elements();
+        let mut keys = elements.iter().filter_map(|one| one.key.clone());
+        let button = keys.find(|key| key.contains(":credit:"));
+        press(&mut runtime, &button.expect("the credit's button"));
+        assert_eq!(main_of(&runtime).usage.metric, Metric::Limits);
+        assert!(main_of(&runtime).credit_asked().is_none());
+        main_of_mut(&mut runtime).may_manage(Some(may));
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).credit_asked().is_some(), asks);
+        // Where it may not, the pop-up of the login is open and says so.
+        assert_eq!(main_of(&runtime).usage_segment().is_some(), !asks);
+        assert!(sent(&runtime, CONSUME).is_empty());
+    }
+}
+
+#[test]
+fn a_question_goes_with_the_machine_that_leaves_the_window() {
+    let mut runtime = two_machines([
+        ("one@example.com", "2026-12-22T09:59:00.000Z"),
+        ("two@example.com", "2026-12-22T09:58:00.000Z"),
+    ]);
+    let mut machines = runtime.state.usage_machines().into_iter();
+    let shown = machines.find(|one| one.shown).expect("the shown machine");
+    let shown = shown.id.to_owned();
+    press_credit(&mut runtime, 0);
+    assert!(main_of(&runtime).credit_asked().is_some());
+    runtime.update(|app, tx| app.show_workflows_of("env-tower", tx));
+    settle(&mut runtime);
+    let left = runtime.state.scripted_aside(&shown).expect("it is aside");
+    assert!(left.credit_asked().is_none());
 }

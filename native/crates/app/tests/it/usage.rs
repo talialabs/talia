@@ -864,26 +864,29 @@ fn a_credit_is_asked_about_from_the_pop_up() {
 }
 
 #[test]
-fn a_narrow_bar_carries_numbers_and_has_a_line_for_each_account() {
-    let parts = |width: f32| {
+fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
+    let looked = |width: f32| {
         let mut runtime =
             crate::scene_in("usage-limits", (width, 860.0), || talia_native::scenes::NOW);
         let elements = runtime.elements();
-        let keyed = |start: &str| {
-            let keys = elements.iter().filter_map(|one| one.key.clone());
-            keys.filter(|key| key.starts_with(start))
-                .collect::<Vec<_>>()
-        };
-        let (bars, lines) = (keyed("usage-limit-"), keyed("usage-line-"));
-        if let Some(line) = lines.first() {
-            runtime.click(line);
-            settle(&mut runtime);
-            assert!(main_of(&runtime).usage_segment().is_some());
-            assert!(runtime.find("usage-segment-email").is_some());
+        let parts = elements.iter().filter_map(|one| {
+            let key = one.key.as_deref()?;
+            let named = key.starts_with("usage-limit-codex-");
+            named.then(|| (key.to_owned(), one.rect[2], one.path.clone()))
+        });
+        let parts: Vec<(String, f32, String)> = parts.collect();
+        assert!(parts.len() > 2);
+        for (key, wide, path) in &parts {
+            let mut under = elements.iter().filter(|one| one.path.starts_with(path));
+            let words = under.any(|one| one.text.is_some());
+            assert_eq!(words, *wide >= 72.0, "{key} is {wide} wide");
         }
-        (bars.len(), lines.len())
+        let (key, wide, _) = &parts[0];
+        runtime.click(key);
+        settle(&mut runtime);
+        assert!(runtime.find("usage-segment-email").is_some());
+        *wide
     };
-    let (bars, lines) = parts(1360.0);
-    assert!(bars > 0 && lines == 0);
-    assert_eq!(parts(700.0), (bars, bars));
+    assert!(looked(1360.0) >= 72.0);
+    assert!(looked(480.0) < 72.0);
 }

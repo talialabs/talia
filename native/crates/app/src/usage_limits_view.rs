@@ -355,10 +355,7 @@ fn window_card(
                 .font(TINY)
                 .color(look.muted)
         }));
-    let bars = col()
-        .gap(8.0)
-        .child(bars)
-        .children(told);
+    let bars = col().gap(8.0).child(bars).children(told);
     let top = if room.wide {
         row()
             .gap(BESIDE)

@@ -76,6 +76,7 @@ pub mod group_icon;
 pub mod handoff;
 pub mod handoff_link;
 pub mod handoff_request;
+pub mod hidden_limits;
 pub mod html;
 pub mod http;
 pub mod inline_scripts;

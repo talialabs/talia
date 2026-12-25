@@ -372,7 +372,7 @@ impl App {
         let machines = { self.usage_machines().into_iter() }.filter(|one| one.chosen || one.shown);
         let told = machines.filter_map(|one| {
             let credit = &one.main?.credit;
-            let Asked { offer, window } = credit.about.as_ref()?;
+            let Asked { offer, window, .. } = credit.about.as_ref()?;
             let words = if credit.running.is_some() {
                 "Using reset credit…".to_owned()
             } else {
@@ -411,7 +411,8 @@ impl App {
         if waits {
             return;
         }
-        let there = self.main().is_some_and(Main::on_limits) && self.usage_asks_together().is_empty();
+        let there =
+            self.main().is_some_and(Main::on_limits) && self.usage_asks_together().is_empty();
         let wished = self.main_mut().and_then(|main| main.credit.wished.take());
         let shown = |id: &str| {
             let mut machines = self.usage_machines().into_iter();

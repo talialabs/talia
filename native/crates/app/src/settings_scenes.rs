@@ -106,16 +106,6 @@ pub fn limits_panel(app: &mut App, dark: bool) {
     }
 }
 
-/// The same under the share of the low-usage notice.
-pub fn shares(app: &mut App, dark: bool) {
-    limits(app, dark, 86);
-    let now = app.time();
-    if let Some(main) = app.main_mut() {
-        several(main, now);
-        main.toggle_low();
-    }
-}
-
 /// The settings page over the window.
 pub fn page(app: &mut App, dark: bool, page: Page) {
     limits(app, dark, 46);

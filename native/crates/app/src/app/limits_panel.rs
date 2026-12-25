@@ -1,5 +1,5 @@
 //! `/usage-limits`: the limits of the thread's provider, over the message field (the web app's
-//! `useUsageLimitsPanel.ts`), and the pop-up with the same under the share of the low-usage notice.
+//! `useUsageLimitsPanel.ts`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,15 +22,6 @@ struct Open {
 pub struct State {
     /// By thread.
     open: HashMap<String, Open>,
-    /// The thread whose notice has its pop-up open, and the accounts shown in it.
-    low: Option<(String, HashSet<String>)>,
-}
-
-/// Where the accounts are drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
-    Panel,
-    PopUp,
 }
 
 impl Main {
@@ -59,12 +50,11 @@ impl Main {
     }
 
     /// What is known of the limits that count for the open thread: of the accounts that its model
-    /// may use up, or, in the notice's pop-up, of all.
+    /// may use up.
     #[must_use]
-    pub fn limits_report(&self, place: Place, now: Millis) -> Option<Report> {
+    pub fn limits_report(&self, now: Millis) -> Option<Report> {
         let config = self.server_config();
         let (instance, model) = self.usage_account().filter(|_| config.loaded())?;
-        let model = model.filter(|_| place == Place::Panel);
         panel::read(config.value(), &instance, model.as_deref(), now)
     }
 
@@ -124,7 +114,7 @@ impl Main {
             return false;
         };
         // The time only counts down in it.
-        let key = { self.limits_report(Place::Panel, 0).and(self.limits_key()) };
+        let key = self.limits_report(0).and(self.limits_key());
         let Some(key) = key else {
             self.limits_panel.open.remove(&thread);
             self.notify(Notice::info(
@@ -144,7 +134,7 @@ impl Main {
     pub fn limits_panel(&self, now: Millis) -> Option<Report> {
         let open = self.limits_panel.open.get(self.thread_id()?)?;
         (self.limits_key()? == open.key)
-            .then(|| self.limits_report(Place::Panel, now))
+            .then(|| self.limits_report(now))
             .flatten()
     }
 
@@ -159,70 +149,34 @@ impl Main {
         self.limits_panel.open.remove(thread);
     }
 
-    /// The low-usage notice's pop-up is open.
     #[must_use]
-    pub fn low_open(&self) -> bool {
-        let of = self.limits_panel.low.as_ref().map(|(of, _)| of.as_str());
-        of.is_some() && of == self.thread_id()
+    pub fn limits_address_shown(&self, account: &str) -> bool {
+        let open = { self.thread_id() }.and_then(|thread| self.limits_panel.open.get(thread));
+        open.is_some_and(|open| open.revealed.contains(account))
     }
 
-    pub fn toggle_low(&mut self) {
-        let open = self.low_open();
-        let thread = self.thread_id().filter(|_| !open);
-        self.limits_panel.low = thread.map(|thread| (thread.to_owned(), HashSet::new()));
-    }
-
-    pub fn close_low(&mut self) {
-        self.limits_panel.low = None;
-    }
-
-    #[must_use]
-    pub fn limits_address_shown(&self, place: Place, account: &str) -> bool {
-        let Some(thread) = self.thread_id() else {
-            return false;
-        };
-        let shown = match place {
-            Place::Panel => { self.limits_panel.open.get(thread) }.map(|open| &open.revealed),
-            Place::PopUp => { self.limits_panel.low.as_ref() }.map(|(_, revealed)| revealed),
-        };
-        shown.is_some_and(|shown| shown.contains(account))
-    }
-
-    pub fn toggle_limits_address(&mut self, place: Place, account: &str) {
+    pub fn toggle_limits_address(&mut self, account: &str) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let shown = match place {
-            Place::Panel => {
-                { self.limits_panel.open.get_mut(&thread) }.map(|open| &mut open.revealed)
-            }
-            Place::PopUp => { self.limits_panel.low.as_mut() }.map(|(_, revealed)| revealed),
-        };
-        if let Some(shown) = shown
-            && !shown.remove(account)
+        if let Some(open) = self.limits_panel.open.get_mut(&thread)
+            && !open.revealed.remove(account)
         {
-            shown.insert(account.to_owned());
+            open.revealed.insert(account.to_owned());
         }
     }
 
     /// Forgets what is open of a thread that is no longer shown or has gone on. While its account
     /// is not known, as in a reconnection, it stays.
-    pub(super) fn settle_limits(&mut self, now: Millis) {
-        if self.limits_panel.open.is_empty() && self.limits_panel.low.is_none() {
+    pub(super) fn settle_limits(&mut self) {
+        if self.limits_panel.open.is_empty() {
             return;
         }
-        let shown = self.of_panes(|main| {
-            let thread = main.thread_id()?.to_owned();
-            Some((thread, main.limits_key(), main.low_limit(now).is_some()))
-        });
+        let shown = self.of_panes(|main| Some((main.thread_id()?.to_owned(), main.limits_key())));
         let shown: Vec<_> = shown.into_iter().flatten().collect();
-        let find = |thread: &str| shown.iter().find(|(one, ..)| one == thread);
         self.limits_panel.open.retain(|thread, open| {
-            find(thread).is_some_and(|(_, key, _)| key.as_ref().is_none_or(|key| *key == open.key))
+            let key = { shown.iter() }.find(|(one, _)| one == thread);
+            key.is_some_and(|(_, key)| key.as_ref().is_none_or(|key| *key == open.key))
         });
-        let low = self.limits_panel.low.as_ref();
-        if low.is_some_and(|(thread, _)| !find(thread).is_some_and(|(.., low)| *low)) {
-            self.limits_panel.low = None;
-        }
     }
 }

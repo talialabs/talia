@@ -131,6 +131,7 @@ fn a_reset_credit_is_used_once_on_a_real_server() {
     assert!(asked("account/rateLimitResetCredit/consume").is_empty());
     let question = main_of(&runtime).credit_asked().expect("a question");
     let confirm = format!("confirm-credit:{}:{}", question.machine, question.input);
+    crate::double_press::wait(&mut runtime, 1.1);
     runtime.click(&confirm);
     until(&mut runtime, "the outcome", |runtime| {
         main_of(runtime).credit_said().is_some()

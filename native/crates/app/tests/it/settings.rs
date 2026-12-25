@@ -30,7 +30,7 @@ fn the_card_shows_what_is_left_of_the_limits() {
     let mut runtime = scene("limits");
     // Three windows: the week of them stands for the rest until they are opened.
     assert_eq!(said(&runtime, "limits-fold-0"), "Weekly, 59% left");
-    // Nothing is low, so nothing is said above the message field.
+    // Nothing is low, so the thread list says nothing.
     assert!(runtime.find("low-limit").is_none());
     runtime.click("limits-fold-0");
     settle(&mut runtime);
@@ -54,25 +54,30 @@ fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
 }
 
 #[test]
-fn a_nearly_spent_session_is_said_until_it_is_put_away() {
-    let mut runtime = scene("limits-low");
-    assert_eq!(said(&runtime, "low-limit"), "Claude usage low, 14% left");
-    runtime.click("low-dismiss");
+fn a_nearly_spent_session_has_a_row_at_the_foot_of_the_list_until_it_is_hidden() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let start = || {
+        let path = folder.path().to_owned();
+        crate::scene_with(path, "limits-low", SIZE, || scenes::NOW)
+    };
+    let mut runtime = start();
+    let said = said(&runtime, "low-limit");
+    assert_eq!(
+        said,
+        "Claude session: 14% left. Resets in 1h 35m. Open usage"
+    );
+    runtime.click("low-limit");
     settle(&mut runtime);
-    assert!(runtime.find("low-limit").is_none());
-}
+    let main = main_of(&runtime);
+    assert_eq!(main.page(), Some(talia_native::app::pages::Page::Usage));
+    let shown = main.usage.metric;
+    assert_eq!(shown, talia_native::app::usage::Metric::Limits);
 
-#[test]
-fn the_notice_offers_another_provider() {
-    let mut runtime = scene("limits-low");
-    runtime.click("low-switch");
+    runtime.click("hide-limit:claudeAgent:session:Session");
     settle(&mut runtime);
-    let chosen = main_of(&runtime).selection().expect("a model");
-    assert_eq!(chosen.instance_id, "codex");
-    assert_eq!(chosen.model, "gpt-6-sol");
-    // Until a message hands the thread over, its own account's limits count.
-    assert_eq!(said(&runtime, "low-limit"), "Claude usage low, 14% left");
-    assert_eq!(said(&runtime, "limits-fold-0"), "Weekly, 59% left");
+    // The week is not low, and the session stays hidden after a restart.
+    assert!(runtime.find("low-limit").is_none());
+    assert!(start().find("low-limit").is_none());
 }
 
 /// The key of a pane's own, and its element's label.
@@ -89,33 +94,6 @@ fn reads(runtime: &Runtime<App>, words: &str) -> bool {
     elements.any(|one| {
         one.text.as_deref() == Some(words) || one.accessible_name.as_deref() == Some(words)
     })
-}
-
-#[test]
-fn the_share_of_the_notice_opens_the_limits_of_every_account() {
-    let mut runtime = scene("limits-low");
-    let (share, label) = of_pane(&runtime, "low-share").expect("the share");
-    assert_eq!(label, "14% left, show usage limits");
-    runtime.click(&share);
-    settle(&mut runtime);
-    assert!(main_of(&runtime).low_open());
-    // The address is not written out before it is asked for.
-    assert!(!reads(&runtime, "keeper@example.com"));
-    let (address, _) = of_pane(&runtime, "limits-pop-up").map_or_else(
-        || panic!("no pop-up"),
-        |_| {
-            let elements = runtime.elements().into_iter();
-            let keys = elements.filter_map(|one| one.key);
-            let mut keys = keys.filter(|key| key.contains(":address:"));
-            (keys.next().expect("an address"), ())
-        },
-    );
-    runtime.click(&address);
-    settle(&mut runtime);
-    assert!(reads(&runtime, "keeper@example.com"));
-    runtime.key(KeyEvent::from(Key::Escape));
-    settle(&mut runtime);
-    assert!(!main_of(&runtime).low_open());
 }
 
 #[test]

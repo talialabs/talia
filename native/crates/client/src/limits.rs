@@ -818,13 +818,15 @@ fn known(
                 known.needs_access = own.needs_access;
                 known.unavailable = why.clone().filter(|_| !own.needs_access);
                 if why.is_none() {
-                    known.entries.extend(own.windows.into_iter().map(|window| Entry {
-                        key: window.id.clone(),
-                        driver: driver.to_owned(),
-                        account: None,
-                        window,
-                        pool: None,
-                    }));
+                    known
+                        .entries
+                        .extend(own.windows.into_iter().map(|window| Entry {
+                            key: window.id.clone(),
+                            driver: driver.to_owned(),
+                            account: None,
+                            window,
+                            pool: None,
+                        }));
                 }
             }
         }
@@ -1067,7 +1069,9 @@ pub fn tightest<'a>(
         let on = reading.accounts.iter().filter(|one| one.enabled);
         on.filter_map(move |one| tightest_of(reading, config, &one.instance, now))
     });
-    let lowest = logins.filter(|one| !hidden(one)).min_by_key(|one| one.left)?;
+    let lowest = logins
+        .filter(|one| !hidden(one))
+        .min_by_key(|one| one.left)?;
     (tone(lowest.left, false) != Tone::Plain).then_some(lowest)
 }
 
@@ -1138,7 +1142,10 @@ mod tests {
             Some(("Claude session".to_owned(), 9, claude.to_owned()))
         );
         let next = said(&|one| one.key() == claude, [&here, &there]);
-        assert_eq!(next.map(|one| (one.0, one.1)), Some(("Codex session".to_owned(), 15)));
+        assert_eq!(
+            next.map(|one| (one.0, one.1)),
+            Some(("Codex session".to_owned(), 15))
+        );
         assert_eq!(said(&|_| true, [&here, &there]), None);
     }
 
@@ -1162,7 +1169,11 @@ mod tests {
                 json!({"label": one.label, "kind": one.kind.word(), "left": one.left,
                     "resetsAt": one.resets_at})
             });
-            assert_eq!(ours.unwrap_or(Value::Null), one["tightest"], "{name}: tightest");
+            assert_eq!(
+                ours.unwrap_or(Value::Null),
+                one["tightest"],
+                "{name}: tightest"
+            );
         }
         use_consumed(false);
     }

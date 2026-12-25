@@ -192,30 +192,29 @@ fn body(look: &Look, main: &Main, shown: &Totals, data: &Usage, model: &Model) -
         } else {
             format!("{count} tokens have no known price")
         };
-        let name = model.name.clone();
-        let set = button(
-            look,
-            "usage-model-set-price",
-            "Set price",
-            ButtonVariant::Neutral,
-            false,
-            move |main| {
-                main.open_prices(Some(&name));
-            },
-        );
-        row()
-            .key("usage-model-unpriced-row")
-            .gap(12.0)
-            .items_center()
-            .child(
-                text(words)
-                    .key("usage-model-unpriced")
-                    .font(SMALL_MEDIUM)
-                    .color(look.muted),
-            )
-            .child(el().grow(1.0))
-            .child(set)
+        text(words)
+            .key("usage-model-unpriced")
+            .font(SMALL_MEDIUM)
+            .color(look.muted)
     });
+    let name = model.name.clone();
+    let price = button(
+        look,
+        "usage-model-set-price",
+        "Set price",
+        ButtonVariant::Neutral,
+        false,
+        move |main| {
+            main.open_prices(Some(&name));
+        },
+    );
+    let price = row()
+        .key("usage-model-price-row")
+        .gap(12.0)
+        .items_center()
+        .children(unpriced)
+        .child(el().grow(1.0))
+        .child(price.label(format!("Set price for {}", model.name)));
     col()
         .key("usage-model-content")
         .min_h(0.0)
@@ -238,6 +237,6 @@ fn body(look: &Look, main: &Main, shown: &Totals, data: &Usage, model: &Model) -
                         .items_start()
                         .children(bars),
                 )
-                .children(unpriced),
+                .child(price),
         )
 }

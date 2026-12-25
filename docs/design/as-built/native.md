@@ -1720,15 +1720,19 @@ counted from its lines, not measured (scene `usage-pointed`).
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
   A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
   under a resting pointer a hover card, after a press a popover that takes the keyboard.
-  A bar of less than 672 points carries numbers, and each account has a line under it that
-  opens the same pop-up (the older redesign's form; refurnish draws the whole page as meters,
-  which is not copied).
+  One of several parts that is less than 72 points wide has no words, and its pop-up tells them
+  (`SEGMENT_LABEL_MIN_WIDTH`); the ticket of its banked credits needs 120, the time of its reset 172.
+- The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
+  less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
+  `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It
+  opens the Usage page at its limits; "Hide until it resets" is kept in `hidden-limits` of the app's
+  folder. There is no notice over the message field any more, nor its "Switch to".
 - `/usage-limits` is the app's own command where something is known of the provider's
   limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
   `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
-  the limits open over the message field and nothing is sent. The share in the
-  low-usage notice opens the same list. A reset credit is used on the Usage page
-  only: its button there goes to that page, which asks.
+  the limits open over the message field and nothing is sent. A reset credit is used on the
+  Usage page only: its button there goes to that page, which asks once it is known whether the
+  session may (`App::wish_credit`); where it may not, the login's pop-up opens and says why.
 - Which account counts is `Main::usage_account`: another provider chosen for a
   started thread counts only once a message has handed the thread over.
 - The access question needs the session's scopes,
@@ -1736,7 +1740,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   settings has the switch that changes the answer. Both give access, so: the
   login is in the key of what is pressed, each entry is made when it is sent,
   one write at a time, and no write is repeated after a broken connection.
-- A model's row opens its details (`app/src/usage_model_view.rs`); the list
+- A model's row opens its details (`app/src/usage_model_view.rs`), where "Set price" always
+  stands; the list
   "All providers" leaves providers out of every figure.
 - Own model prices and mappings (`app/src/app/usage_rest.rs`,
   `usage_rest_view.rs`): what a field takes, what the table says and what a
@@ -1779,7 +1784,8 @@ counted from its lines, not measured (scene `usage-pointed`).
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
-  "Use reset" stands in the pop-up of an account's part; a dialog asks, and what came of it
+  "Use reset" stands in the pop-up of an account's part; a dialog asks, which hears no press of
+  the pointer before it has stood for longer than a double click, and what came of it
   stands under the bar it was asked from (`usage_credit_view.rs`).
   After a refusal that is known to have used nothing (`client/src/usage/credit_refusals.rs`,
   by its exact words) it can be pressed again at once.

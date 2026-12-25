@@ -585,7 +585,6 @@ const FIRST: &[(&str, Scene)] = &[
         trackers_scenes::sign_in_failed(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
-    ("limits-low-open", |app| settings_scenes::shares(app, false)),
     ("limits-panel", |app| {
         settings_scenes::limits_panel(app, false)
     }),
