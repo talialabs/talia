@@ -1,0 +1,20 @@
+{
+ "commit": "3eac75f3eea80c6a56208120341d0e0ba7256916",
+ "base": "f1029ca0529ec2f9dc262e9aa408466179be5645",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "kept_words::",
+  "float_approval::",
+  "answer_twice::",
+  "pane_fields::",
+  "find_approval::",
+  "requests::",
+  "signs::",
+  "forks::side::",
+  "pasted::",
+  "dictation::",
+  "turn_fold::"
+ ]
+}
