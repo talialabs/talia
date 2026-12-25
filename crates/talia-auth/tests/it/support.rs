@@ -16,7 +16,9 @@ use axum::routing::{any_service, get};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use talia_app::{App, ClientSession, Feature, Registry, ServerOptions, assemble};
-use talia_auth::{AuthFeature, LinkRefused, LinkSessions, SessionCheck, StartupPairing, TicketUse};
+use talia_auth::{
+    AuthFeature, ConnectCodes, LinkRefused, LinkSessions, SessionCheck, StartupPairing, TicketUse,
+};
 use talia_kernel::Env;
 use talia_prims::{ManualClock, Random, UuidSource};
 use talia_store::{StateDir, Store};
@@ -86,6 +88,7 @@ struct Provided {
     sessions: talia_app::Need<dyn SessionCheck>,
     links: talia_app::Need<dyn LinkSessions>,
     pairing: talia_app::Need<dyn StartupPairing>,
+    connect: talia_app::Need<dyn ConnectCodes>,
 }
 
 impl Feature for Surroundings {
@@ -100,6 +103,7 @@ impl Feature for Surroundings {
             sessions: app.needs(),
             links: app.needs(),
             pairing: app.needs(),
+            connect: app.needs(),
         });
     }
 }
@@ -111,6 +115,7 @@ pub struct Server {
     pub sessions: Arc<dyn SessionCheck>,
     pub links: Arc<dyn LinkSessions>,
     pub pairing: Arc<dyn StartupPairing>,
+    pub connect: Arc<dyn ConnectCodes>,
     pub app: App,
     router: Router,
     host: Option<String>,
@@ -257,6 +262,7 @@ impl Server {
             sessions,
             links,
             pairing: Arc::clone(provided.pairing.get()),
+            connect: Arc::clone(provided.connect.get()),
             app,
             router,
             host: host.map(str::to_owned),

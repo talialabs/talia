@@ -115,3 +115,13 @@ async fn a_socket_that_answers_after_a_wake_stays() {
     });
     assert!(matches!(ended, Ended::Closed));
 }
+
+/// A server that comes up while a try of it is failing is not waited for as long as one that is
+/// away.
+#[tokio::test]
+async fn a_try_that_was_under_way_when_the_server_came_up_is_soon_followed_by_another() {
+    let (mut worker, actions, _said) = worker();
+    actions.send(Action::RetryNow).unwrap();
+    let ended = worker.attempt().await;
+    assert!(matches!(ended, Ok(Connection::FailedAfterWake { .. })));
+}

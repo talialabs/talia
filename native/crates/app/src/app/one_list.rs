@@ -3,8 +3,7 @@
 //! screen. A press on a row, its menu, the questions about its thread and the filter by project are
 //! done on the screen of the row's server, whether or not that one is shown.
 
-use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use rune::{TextEdit, Tx};
@@ -17,7 +16,7 @@ use talia_native_client::time::Millis;
 use super::folders;
 use super::settings::Page;
 use super::short_list;
-use super::thread_groups::{Entry, Grouped};
+use super::thread_groups::Entry;
 use super::threads::drafts::DraftRow;
 use super::tidy::{shelves, working_shelf};
 use super::{App, Main, Screen};
@@ -62,88 +61,6 @@ pub(crate) struct Listed {
 impl AsRef<ThreadRow> for Listed {
     fn as_ref(&self) -> &ThreadRow {
         &self.row
-    }
-}
-
-/// A row, and the same under its project's shared name.
-type Made = (Arc<ThreadRow>, Arc<ThreadRow>);
-
-/// What putting the list together costs once and is asked for several times. With thousands of
-/// threads it is most of what a picture of the window takes.
-#[derive(Default)]
-pub(crate) struct Kept {
-    /// Something asks that changes nothing meanwhile.
-    steady: Cell<bool>,
-    list: RefCell<Option<Arc<[Listed]>>>,
-    /// Rows under their project's shared name, each with the row it was made of, by where that one
-    /// is. It is held here, so no other row can be there.
-    named: RefCell<HashMap<*const ThreadRow, Made>>,
-}
-
-/// While it is there, [`App::one_list`] is put together once.
-pub(crate) struct Steady<'a>(&'a Kept);
-
-impl Drop for Steady<'_> {
-    fn drop(&mut self) {
-        self.0.steady.set(false);
-        self.0.list.take();
-    }
-}
-
-impl Kept {
-    /// For a stretch in which nothing changes what is listed, as while a picture is made.
-    pub(crate) fn steady(&self) -> Steady<'_> {
-        self.list.take();
-        self.steady.set(true);
-        Steady(self)
-    }
-
-    /// [`Names::named`], without making the row again that was made for the last list.
-    fn named(&self, names: &Names, server: &str, row: Arc<ThreadRow>) -> Arc<ThreadRow> {
-        let Some(name) = names.title(server, &row.project_id) else {
-            return row;
-        };
-        let mut kept = self.named.borrow_mut();
-        if let Some((_, made)) = kept.get(&Arc::as_ptr(&row))
-            && made.project == name
-        {
-            return Arc::clone(made);
-        }
-        let made = names.named(server, &row);
-        kept.insert(Arc::as_ptr(&row), (row, Arc::clone(&made)));
-        made
-    }
-
-    /// Forgets the rows that nobody else has any more, once they are as many as those listed.
-    fn tidy(&self, listed: usize) {
-        let mut kept = self.named.borrow_mut();
-        if kept.len() > 2 * listed + 64 {
-            kept.retain(|_, (row, _)| Arc::strong_count(row) > 1);
-        }
-    }
-}
-
-/// What rows call their projects where that is not the project's own title, by server and project.
-#[derive(Default)]
-pub(crate) struct Names(HashMap<String, HashMap<String, String>>);
-
-impl Names {
-    /// What a row calls this project, where that is not its own title.
-    pub(crate) fn title(&self, server: &str, project: &str) -> Option<&str> {
-        let name = self.0.get(server)?.get(project)?;
-        Some(name)
-    }
-
-    /// The row as the list of all servers draws it.
-    pub(crate) fn named(&self, server: &str, row: &Arc<ThreadRow>) -> Arc<ThreadRow> {
-        match self.0.get(server).and_then(|of| of.get(&row.project_id)) {
-            Some(name) => {
-                let mut row = ThreadRow::clone(row);
-                row.project.clone_from(name);
-                Arc::new(row)
-            }
-            None => Arc::clone(row),
-        }
     }
 }
 
@@ -357,24 +274,6 @@ impl App {
         found
     }
 
-    /// With one server each project keeps its own title.
-    pub(crate) fn project_names(&self, main: &Main) -> Names {
-        let mut names = Names::default();
-        if !self.several_servers() {
-            return names;
-        }
-        for group in self.project_groups(main) {
-            for &member in &group.members {
-                let title = group.title_of(member);
-                if title != member.project.title {
-                    let of = names.0.entry(member.server.to_owned()).or_default();
-                    of.insert(member.project.id.clone(), title.to_owned());
-                }
-            }
-        }
-        names
-    }
-
     /// What the list is narrowed to, as the list of projects calls it.
     pub(crate) fn scoped_titles(&self, main: &Main) -> Vec<String> {
         if !self.several_servers() {
@@ -410,57 +309,6 @@ impl App {
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
         }
-    }
-
-    /// The list, with `main` the shown server's screen.
-    pub(crate) fn one_list(&self, main: &Main) -> Arc<[Listed]> {
-        if let Some(list) = &*self.kept_list.list.borrow() {
-            // Every test that draws the window looks whether it may be kept.
-            debug_assert_eq!(**list, *self.put_together(main));
-            return Arc::clone(list);
-        }
-        let list: Arc<[Listed]> = self.put_together(main).into();
-        if self.kept_list.steady.get() {
-            *self.kept_list.list.borrow_mut() = Some(Arc::clone(&list));
-        }
-        list
-    }
-
-    fn put_together(&self, main: &Main) -> Vec<Listed> {
-        let shown = self.in_scope_of(main);
-        let shelved = working_shelf(main);
-        let listed = self.grouped_list(main, shown, |listed| {
-            self.dragging.arrange(listed, shelved);
-        });
-        self.as_listed(main, listed)
-    }
-
-    /// The rows as the sidebar draws them, whatever their order.
-    pub(crate) fn as_listed(&self, main: &Main, listed: Vec<Grouped>) -> Vec<Listed> {
-        let current = self.shown_server();
-        let names = self.project_names(main);
-        let mut ids: HashMap<&str, usize> = HashMap::new();
-        for (_, row, ..) in &listed {
-            *ids.entry(&row.id).or_default() += 1;
-        }
-        let ids: HashMap<String, usize> = { ids.into_iter() }
-            .map(|(id, count)| (id.to_owned(), count))
-            .collect();
-        self.kept_list.tidy(listed.len());
-        { listed.into_iter() }
-            .map(|(server, row, group, pinned)| Listed {
-                group,
-                pinned,
-                there: *server != *current,
-                key: if ids[row.id.as_str()] > 1 {
-                    format!("{server}:{}", row.id)
-                } else {
-                    row.id.clone()
-                },
-                row: self.kept_list.named(&names, &server, row),
-                server,
-            })
-            .collect()
     }
 
     /// The new threads of every server that something is written in, each with its server, the
@@ -792,53 +640,5 @@ impl App {
         { shown.into_iter().chain(self.machines.every_parked()) }
             .filter_map(|main| main.glance_tick(now))
             .min()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use talia_native_client::shell::ThreadState;
-
-    use super::*;
-
-    fn row(id: &str) -> Arc<ThreadRow> {
-        let mut row = ThreadRow::sample(id, id, "own title", ThreadState::Completed, 0);
-        "p".clone_into(&mut row.project_id);
-        Arc::new(row)
-    }
-
-    fn names(title: &str) -> Names {
-        let projects = HashMap::from([("p".to_owned(), title.to_owned())]);
-        Names(HashMap::from([("one".to_owned(), projects)]))
-    }
-
-    /// With two servers every row under a shared name was copied for each picture.
-    #[test]
-    fn a_row_under_a_shared_name_is_made_once() {
-        let kept = Kept::default();
-        let (first, second) = (row("first"), row("second"));
-        let made = kept.named(&names("Shared"), "one", Arc::clone(&first));
-        assert_eq!((&*made.project, &*first.project), ("Shared", "own title"));
-        let again = kept.named(&names("Shared"), "one", Arc::clone(&first));
-        assert!(Arc::ptr_eq(&made, &again));
-        let renamed = kept.named(&names("Other"), "one", Arc::clone(&first));
-        assert_eq!(renamed.project, "Other");
-        let other = kept.named(&names("Other"), "one", Arc::clone(&second));
-        assert_eq!((&*other.id, &*other.project), ("second", "Other"));
-        // Without another name it is the row itself.
-        let own = kept.named(&Names::default(), "one", Arc::clone(&first));
-        assert!(Arc::ptr_eq(&own, &first));
-    }
-
-    #[test]
-    fn rows_that_nobody_has_any_more_are_forgotten() {
-        let kept = Kept::default();
-        let stays = row("stays");
-        kept.named(&names("Shared"), "one", Arc::clone(&stays));
-        for at in 0..70 {
-            kept.named(&names("Shared"), "one", row(&at.to_string()));
-        }
-        kept.tidy(1);
-        assert_eq!(kept.named.borrow().len(), 1);
     }
 }

@@ -1,40 +1,40 @@
 //! Settings, "Environments" (the web app's `/settings/connections`): this app's own, then every
 //! saved server with what can be done to it, and "Add environment".
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::machines_map::node_id;
 
 use crate::app::{App, Main, pins};
 use crate::environments::{self, address_of, connection_of};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::machines_map_view;
 use crate::pin_view::pin;
 use crate::preferences_view::around;
 use crate::settings_page::{card, heading};
 
-pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
+/// `column`: how wide the page is.
+pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
     let this_app = crate::access_extras_view::this_app(look, app);
-    let head = this_app.is_some().then(|| heading(look, "This app"));
     col()
         .key("environments-page")
         .gap(12.0)
-        .children(head)
-        .children(this_app.map(|one| {
-            let one = card(look, vec![one]);
-            around(look, main, "local-environment", one)
-        }))
+        .children(this_app.map(|one| around(look, main, "local-environment", one)))
         .child(around(
             look,
             main,
             "remote-environments",
-            saved(look, app, main),
+            saved(look, app, main, column),
         ))
 }
 
-/// "Environments": the pinned servers first and each part under its heading.
-fn saved(look: &Look, app: &App, main: &Main) -> El {
+/// "Environments": the map of the machines and their links, or their list.
+fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
+    let room = column >= machines_map_view::ROOM && !app.machines.known.is_empty();
+    let as_map = room && !app.machines.map.as_list;
     let add = button(look, "add-another", "Add environment", |app, _| {
         app.add_environment(None);
     });
@@ -44,12 +44,70 @@ fn saved(look: &Look, app: &App, main: &Main) -> El {
         .items_center()
         .child(heading(look, "Environments"))
         .child(el().grow(1.0))
+        .children(room.then(|| ways_to_see(look, as_map)))
         .children(app.machines.unsaved().then(|| {
             button(look, "save-again-here", "Save again", |app, _| {
                 app.save_again();
             })
         }))
         .child(add);
+    let body = if as_map {
+        machines_map_view::map(look, app, main, column)
+    } else {
+        list(look, app, main)
+    };
+    col().gap(8.0).child(head).child(body)
+}
+
+/// "Map" and "List": the one that is shown is marked.
+fn ways_to_see(look: &Look, as_map: bool) -> El {
+    let one = |key: &str, words: &str, shown: bool, as_list: bool| {
+        el().key(key.to_owned())
+            .role("radio")
+            .label(words.to_owned())
+            .focusable(true)
+            .press_on_return()
+            .checked(shown)
+            .h(24.0)
+            .px(10.0)
+            .center()
+            .radius(6.0)
+            .fill(if shown {
+                look.hover
+            } else {
+                Color::TRANSPARENT
+            })
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| app.machines.map.as_list = as_list)
+            .child(text(words.to_owned()).font(TINY).color(if shown {
+                look.text
+            } else {
+                look.muted
+            }))
+    };
+    row()
+        .key("environments-view")
+        .role("radiogroup")
+        .label("Show environments as")
+        .focus_group()
+        .padding(1.0)
+        .gap(2.0)
+        .radius(7.0)
+        .border(1.0, look.line)
+        .child(one("environments-as-map", "Map", as_map, false))
+        .child(one("environments-as-list", "List", !as_map, true))
+}
+
+/// What the list has of one machine, for its details on the map. `id` is that of the node.
+pub(crate) fn entry_of(look: &Look, app: &App, main: &Main, id: &str) -> Option<El> {
+    let mut known = app.machines.known.iter();
+    let machine = known.find(|one| node_id(&one.environment_id) == id)?;
+    let pinned = main.machine_pinned(&machine.environment_id);
+    Some(entry(look, app, main, machine, pinned))
+}
+
+/// The pinned servers first, and each part under its heading.
+fn list(look: &Look, app: &App, main: &Main) -> El {
     let mut known: Vec<&Machine> = app.machines.known.iter().collect();
     known.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
     let pinned: Vec<bool> = { known.iter() }
@@ -85,7 +143,7 @@ fn saved(look: &Look, app: &App, main: &Main) -> El {
     if !rows.is_empty() {
         list = list.child(rows_of(rows, pinned.last() == Some(&true)));
     }
-    col().gap(8.0).child(head).child(list)
+    list
 }
 
 fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
@@ -149,6 +207,20 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
         );
     let (again, renamed, asked, connected) =
         (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
+    // One that turned the app away, say for its version, is not tried again by itself.
+    let refused = !connecting
+        && matches!(
+            connection,
+            Some(Connection::Blocked {
+                pair_again: false,
+                ..
+            })
+        );
+    let retried = id.to_owned();
+    // One that was not opened, as the Keychain refused its token: it is asked for once more. Any
+    // other needs no switch: a press on a thread of it is all that it takes, and a page of the
+    // settings about one machine has the picker of it.
+    let there = (!app.has_screen(id)).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
     let asks = (app.machines.removing.as_deref() == Some(id))
         .then(|| environments::confirm(app, look, machine));
@@ -172,6 +244,24 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .focusable(true)
                 .checked(pinned),
         )
+        .children(there.map(|there| {
+            of_row(
+                look,
+                format!("machine-show:{there}"),
+                "Open",
+                format!("Open {label}"),
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| app.go_to_machine(&there, tx))
+        }))
+        .children(refused.then(|| {
+            of_row(
+                look,
+                format!("machine-reconnect:{id}"),
+                "Reconnect",
+                format!("Reconnect {label}"),
+            )
+            .on_press(move |app: &mut App| app.reconnect_machine(&retried))
+        }))
         .children(pair.then(|| {
             of_row(
                 look,

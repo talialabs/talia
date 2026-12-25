@@ -133,28 +133,33 @@ pub(crate) fn view(
 }
 
 /// The words of a running turn's line, which open and close its work where not all of it shows.
-pub(crate) fn working(look: &Look, words: String, history: Option<&History>) -> El {
-    let said = text(words.as_str())
+pub(crate) fn working(look: &Look, words: Option<String>, history: Option<&History>) -> Option<El> {
+    let history = history.filter(|history| history.foldable);
+    // What opens the work has words also where the pill says that it goes on.
+    let words = words.or_else(|| history.map(|_| "Work history".to_owned()))?;
+    let said = text(words)
         .font(BODY)
         .color(look.muted)
         .font_features([(*b"tnum", 1)]);
     let line = row().key("history").gap(6.0).items_center().child(said);
-    let Some(history) = history.filter(|history| history.foldable) else {
-        return line;
+    let Some(history) = history else {
+        return Some(line);
     };
     let (key, open) = (history.key.clone(), history.open);
     let name = match open {
         true => "Close work history",
         false => "Open work history",
     };
-    line.role("button")
+    let line = line
+        .role("button")
         .label(name)
         .expanded(open)
         .focusable(true)
         .press_on_return()
         .keyboard_focus_only()
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
-        .child(chevron(look, open))
+        .child(chevron(look, open));
+    Some(line)
 }
 
 /// At the end of a running turn's line: what waits, what is wrong, or else the lines it changed.

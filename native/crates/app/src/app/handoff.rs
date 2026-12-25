@@ -496,17 +496,21 @@ impl Main {
         if self.own_settings_page() != Some(Page::Links) {
             return;
         }
+        self.ask_links();
+    }
+
+    /// Asks which machines are linked. The server tries each of them.
+    pub(crate) fn ask_links(&mut self) {
         self.handoff.listed += 1;
         let number = self.handoff.listed;
         self.call(handoff::list(), move |main, answer| {
-            if main.handoff.listed != number {
-                return;
+            if main.handoff.listed == number {
+                main.handoff.links = Some(
+                    answer
+                        .map_err(|refusal| refusal_words(&refusal))
+                        .and_then(|answer| handoff::links(&answer)),
+                );
             }
-            main.handoff.links = Some(
-                answer
-                    .map_err(|refusal| refusal_words(&refusal))
-                    .and_then(|answer| handoff::links(&answer)),
-            );
         });
     }
 }

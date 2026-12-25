@@ -193,7 +193,8 @@ fn every_field_a_press_opens_takes_what_is_typed() {
 #[test]
 fn the_pairing_link_field_has_the_keyboard_when_a_press_opens_it() {
     let mut runtime = shown("environments");
-    reach(&mut runtime, "add-environment");
+    crate::machines::environments(&mut runtime);
+    reach(&mut runtime, "add-another");
     for letter in ["a", " ", "b"] {
         runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
         settle(&mut runtime);

@@ -324,7 +324,6 @@ impl App {
             }
         }
         self.machines.turn += 1;
-        self.machines.open = false;
         self.seen_as_it_was();
         self.tell_menu_bar();
         self.sync_forwards();
@@ -402,7 +401,6 @@ impl App {
         self.machines.return_to = None;
         self.machines.removing = None;
         self.machines.said = None;
-        self.machines.open = false;
         self.machines.turn += 1;
         let was_there = self.main().is_some() && self.on_window(server);
         // Before the pairing screen, or a scene that is no server's, another one can only be shown.
@@ -616,6 +614,7 @@ impl Main {
     pub(super) fn put_aside(&mut self) -> Option<String> {
         // A server put aside is not polled: its microphone would stay open, unseen.
         self.dictation_parks();
+        self.close_background_work();
         // A page nobody sees holds no agent up. After the microphone, so that the words asked for
         // are not cancelled with their mark.
         let mut said = None;
@@ -705,6 +704,7 @@ impl Main {
         self.close_palette();
         // It is drawn for the server with the keyboard alone.
         self.close_floating_card();
+        self.close_background_work();
         self.close_row_menu();
         self.close_tab_menu();
         self.put_away_what_hangs();

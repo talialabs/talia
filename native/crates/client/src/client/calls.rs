@@ -12,6 +12,7 @@ use super::opened::{ask_again_after, denied};
 use super::{COMMAND_TIMEOUT, Ended, Event, Link, UPLOAD, Worker, random};
 use crate::commands;
 use crate::rpc::{Refusal, RequestId};
+use crate::settings;
 
 /// `_tag` of a refusal that did not come from the server: there is no connection, it broke, or the
 /// time was over.
@@ -377,7 +378,13 @@ impl Worker {
         let number = self.followed[index].number;
         let values = values.iter();
         let values = values.filter_map(|value| serde_json::from_str(value.get()).ok());
-        let news = News::Values(values.collect());
+        let values: Vec<Value> = values.collect();
+        if let Some(kept) = &mut self.kept
+            && self.followed[index].follow.method == settings::SUBSCRIBE
+        {
+            values.iter().for_each(|event| kept.config_item(event));
+        }
+        let news = News::Values(values);
         self.tell(Event::Streamed { number, news });
         true
     }

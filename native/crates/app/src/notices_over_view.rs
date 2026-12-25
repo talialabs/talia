@@ -2,7 +2,7 @@
 //! opened pill all of its words (refurnish's `NoticeFace`). Which one stands in front is decided in
 //! [`crate::app::pill_notices`].
 
-use rune::{Color, El, Icon, col, icon, row, text};
+use rune::{Color, El, Icon, col, el, icon, row, text};
 
 use crate::app::pill_notices::Over;
 use crate::app::{App, Main};
@@ -33,13 +33,26 @@ impl Said {
         self.more.is_some() || self.body.is_some()
     }
 
+    fn words(&self) -> String {
+        match &self.more {
+            Some(more) => format!("{}. {more}", self.title),
+            None => self.title.clone(),
+        }
+    }
+
+    /// It is read out by [`Said::told`], so that it is not said again when it changes its place.
     fn named(&self, part: El) -> El {
-        part.key(self.key)
+        part.key(self.key).role("group").label(self.words())
+    }
+
+    /// What a screen reader says of it when it comes, wherever in the pill it stands and whether
+    /// that is open: nothing of it is seen (refurnish's `ComposerNoticeAnnouncements`).
+    pub(crate) fn told(&self) -> El {
+        el().key(format!("{}-told", self.key))
             .role(if self.alert { "alert" } else { "status" })
-            .label(match &self.more {
-                Some(more) => format!("{}. {more}", self.title),
-                None => self.title.clone(),
-            })
+            .label(self.words())
+            .absolute(0.0, 0.0)
+            .size(1.0, 1.0)
     }
 
     /// Its line in the closed pill, or under what is `open` above it.

@@ -60,6 +60,36 @@ pub struct Local {
     pub first_delay: Duration,
 }
 
+impl Local {
+    /// Has macOS look through a program that is new here now, which takes it seconds at the first
+    /// start of one, so that the server does not wait for it later. The program is only asked for
+    /// its version: it reads and writes no data.
+    pub fn warm(&self) {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let Some(program) = &self.program else {
+            return;
+        };
+        let mut command = std::process::Command::new(program);
+        command.arg("--version").current_dir(&self.home);
+        if let Some(env) = &self.env {
+            command.env_clear().envs(env.iter().cloned());
+        } else {
+            for (name, _) in std::env::vars_os().filter(|(name, _)| for_a_server(name)) {
+                command.env_remove(name);
+            }
+        }
+        { command.stdin(Stdio::null()) }
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // Not looked at in time, it is looked at when the server starts.
+        let _ = std::thread::Builder::new()
+            .name("talia-warm".to_owned())
+            .spawn(move || command.status());
+    }
+}
+
 /// What there is to say of the server on this computer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {

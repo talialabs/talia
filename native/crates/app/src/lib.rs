@@ -174,6 +174,8 @@ pub mod live_html_view;
 mod logo;
 pub mod look;
 mod low_limits_view;
+mod machines_map_scenes;
+mod machines_map_view;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;
@@ -862,10 +864,7 @@ fn hears_every_press() -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
-    let drawn = {
-        let _once = app.kept_list.steady();
-        drawn(app, cx)
-    };
+    let drawn = drawn(app, cx);
     front::seen(app, &drawn);
     broadcast_view::shown(app, drawn)
 }
@@ -900,6 +899,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .w_full()
                 .h_full()
                 .child(page)
+                // Else the last press on a server's screen would go on to count here.
+                .child(hears_every_press())
                 .children(updater_view::question(app, dark))
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
@@ -1147,6 +1148,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
+        .children(background_view::dialog(app, main, dark, cx.window_size()))
         .children((!covered).then(settings_page::away))
         .children(settings.into_iter().flatten())
         .child(hears_every_press())

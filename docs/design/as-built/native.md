@@ -29,7 +29,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
+| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a line over its foot says when one that is not on the window is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
 
@@ -645,8 +645,8 @@ task).
   cannot. A saved address is replaced only on the person's word.
 - The open thread that moved is followed by itself (`follow_moved`): to the
   machine where this app is connected to it, and on a machine it is not paired
-  with into the view above, where the pairing is tried once. Coming back by the
-  list of machines shows the copy that was left, with "Open on …"; choosing the
+  with into the view above, where the pairing is tried once. Switching back
+  to that machine shows the copy that was left, with "Open on …"; choosing the
   thread again follows again. A paired machine that does not answer is not
   followed (the web app shows it over the link).
 - Not built: the web app's full-window form of the linked view (`/linked/…`,
@@ -1852,8 +1852,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   is pinned from its row (kept among this computer's preferences as
   `pinnedEnvironmentIds`; removing the machine drops it). One pin counts in
   every list of machines (`app/pins.rs`, `pin_view.rs`): here, "Run on" of a new
-  thread, the list at the foot of the sidebar (under "Pinned" and "Other
-  environments", as the web's Settings lists saved machines) and load balancing.
+  thread, the settings' saved machines (under "Pinned" and "Other
+  environments") and load balancing.
   An open list keeps its order until it is opened again. The pin shortcut
   (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
   The sidebar's filter by machine lists them first too. The web's settings scope
@@ -2735,13 +2735,19 @@ What the app costs while nobody touches it is decided in four places.
   built anew only if something drawn differs. Both comparisons name every field, so a new one does
   not compile until somebody has thought of it.
 
-- **The list of all threads** (`one_list::Kept`). Measured on a Mac with some 2,000 threads and several
-  servers: a picture of the window took 40 to 60 ms, two or three times a second, and most of it was
-  this list, put together twice a picture with every row copied for its project's shared name. While
-  a picture is made it is now put together once, and a row under a shared name is made once for as
-  long as the row itself is the same. A test build puts it together again and compares.
+- **The list of all threads** (`app/kept_list.rs`). With some 2,000 threads of several servers it was a
+  third of what the app at rest cost and a fifth of what it cost in use: put together anew at every
+  message, before anything of the window was drawn. It is now made of one value, `Source` (each
+  server's threads, what is filtered, the preferences that order it, a drop that is held), and the
+  code that makes it sees nothing else. The same source is the same list; rows that say more but
+  stay where they are are changed in it (`ThreadRow::placed_as`, which names every field); only the
+  rest makes it anew. A test build makes it again each time and compares, so what is forgotten in
+  `Source` fails there. `App::lists_made` counts, for `tests/it/list_motion.rs`.
+- **A message that draws nothing** does not say that the list may move either (`show_at_once`). It
+  did, and that stayed so until the next picture: until then each turn of the app looked again.
 - **When to look again** (`App::next_change_of`) is asked at every turn. The subagents of the open
-  thread are asked last, and only if one of them is at work: their rows shorten what each said.
+  thread are asked last, and only if one of them is at work, and without making their rows
+  (`Main::lineage_counts`): those shorten what each said.
 
 `tests/it/at_rest.rs` steps every scene and fails where a sign needs whole frames.
 
@@ -2917,6 +2923,22 @@ thread and the width of the list stay.
   the first one of the server's list.
 - The tabs of the last time are shown with the copied list as they are. Those of
   threads that are gone are closed by the server's list only.
+- `config.json` beside the list has the few things of the server's configuration
+  that rows are drawn with (`offline/config.rs`: accounts, kind of machine,
+  thread groups on or off), so that no row changes when the server speaks. The
+  web app keeps the whole configuration. Lists draw with `Main::drawn_config`
+  and `drawn_accounts`; whoever asks what the server can do or allows takes
+  `server_config`, which is empty until the server has said it.
+- What this device keeps of an SSH server goes by the address in the saved list
+  (`pull_sharing::address`), never by `Main::origin`: that is a door on this
+  computer with another port at each start.
+- A client that finds nothing waits longer each time, up to five minutes. Whoever
+  makes a server reachable (an SSH connection that is up, the server on this
+  computer) calls `App::connect_now`, also for one that is not shown.
+- The first start of a program that is new on a Mac takes seconds, because
+  macOS looks through it: 3.4 s for `talia` (244 MB), 14 ms from then on. After
+  an update the server may not run until the new version has shown that it does
+  (2 s), so meanwhile the program is only asked for its version (`Local::warm`).
 
 
 ## Open files
@@ -5049,7 +5071,7 @@ them back. Where the strip is narrow its buttons take a second line.
 upstream's `resolveEffortGlyph` in `tests/upstream/effort_bars.mjs`). "Shared panel width" keeps one
 width of the right panel for every thread; off, each thread keeps its own (`app/companions.rs`,
 `client/src/tabs/kept.rs`). "Rename environment" sends the server's `environmentName`; it is opened
-from the list of environments and from the heading of the connections page (`app/rename.rs`,
+from the machine's row in Settings, "Environments" (`app/rename.rs`,
 `rename_view.rs`). "Hide window controls when the sidebar is collapsed" is shown on a Mac only, and
 has not been seen on a real Mac window.
 
@@ -5465,3 +5487,21 @@ The bar of a subagent that its provider's program runs says the effort and how i
 
 What did not work is one line over the field with "Show details" for all of it (`failed::details`);
 the words are measured by their number, not by their width.
+
+## The map of machines in the settings
+
+`machines_map_view.rs` draws what `talia_native_client::machines_map` lays out, in the layout's own
+coordinates; one `scale` fits the whole to the page. Settings, "Environments" shows it from 480
+points on, else the list. The choice of the list is not kept over a start.
+
+- **Asking for links is not free:** a server tries each linked machine when it is asked. So the map
+  asks each when it comes up and when that one can be asked again (`map-asks:<id>`, which is there
+  only then), never by the clock.
+- **Links have no elements of their own for the pointer.** The ground of the map hears where the
+  pointer is and looks for a line within 7 points (`Lines::at`). What is on a line can also be
+  reached by the keyboard: the name on it, or its row in the details of its machines.
+- **The layout is kept** until the graph, the open stacks or the width change: each move of the
+  pointer draws the map again.
+- **Removing a machine** chooses it on the map, because its question is in its details. Choosing
+  something else takes the question away.
+- One way per machine is shown: the app keeps one address for each.

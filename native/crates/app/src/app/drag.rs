@@ -97,6 +97,11 @@ impl Default for State {
 }
 
 impl State {
+    /// The drop the list is shown by. Another has another number.
+    pub(super) fn held_drop(&self) -> Option<u64> {
+        self.held.as_ref().map(|(drop, _)| *drop)
+    }
+
     /// Puts the rows as the held drop leaves them. Without a Working section what runs is among
     /// the active ones.
     pub(super) fn arrange(&self, listed: &mut [(Arc<str>, Arc<ThreadRow>)], shelved: bool) {
@@ -501,7 +506,7 @@ impl App {
             |it| *it.server == *current && main.thread_id() == Some(it.row.id.as_str()),
             |server| {
                 self.server_screen(server)
-                    .is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
+                    .is_some_and(|screen| screen.draws_groups())
             },
             |server| self.server_screen(server).is_some_and(Main::can_arrange),
             working_shelf(main),

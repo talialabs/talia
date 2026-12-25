@@ -124,6 +124,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
     crate::spread_scenes::ALL,
+    crate::machines_map_scenes::ALL,
     crate::everywhere_scenes::ALL,
     crate::beside_scenes::ALL,
     crate::ssh_scenes::ALL,

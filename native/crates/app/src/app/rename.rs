@@ -70,7 +70,6 @@ impl App {
 
     /// Opens "Rename environment" for a paired server.
     pub fn ask_to_rename(&mut self, environment: &str) {
-        self.machines.open = false;
         let filled = self.called(environment);
         self.renaming = Some(Renaming {
             environment: environment.to_owned(),

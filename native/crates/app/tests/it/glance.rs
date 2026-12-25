@@ -7,6 +7,7 @@ use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native_client::send::Picture;
+use talia_native_client::settings::Machine;
 use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
@@ -1272,4 +1273,54 @@ fn rows_say_which_of_two_accounts_of_a_provider_a_thread_is_on() {
     });
     settle(&mut runtime);
     assert_eq!(badge(&runtime, "t1"), None);
+}
+
+/// Before a server has said its configuration, the rows are drawn with what was kept of it.
+#[test]
+fn rows_have_their_signs_before_the_server_has_spoken() {
+    let mut runtime = scene("two-accounts");
+    let badge = |runtime: &Runtime<App>, row: &str| {
+        let at = format!("{row}/card/");
+        let elements = runtime.elements();
+        let mut found = elements
+            .iter()
+            .filter(|one| one.path.contains(&at) && one.path.ends_with("provider-badge"));
+        found.next().and_then(|one| one.accessible_name.clone())
+    };
+    let hear = |runtime: &mut Runtime<App>, live: bool, work: &str| {
+        let providers = json!([
+            {"instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true},
+            {"instanceId": "claude_work", "driver": "claudeAgent", "displayName": work,
+                "enabled": true},
+        ]);
+        let config = json!({"providers": providers,
+            "environment": {"platform": {"machine": "laptop"}}});
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a screen");
+            if live {
+                main.set_config(&config);
+            } else {
+                main.heard(Event::KeptConfig(config));
+            }
+        });
+        settle(runtime);
+    };
+    // A start: nothing was said yet.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        main.set_config(&serde_json::Value::Null);
+    });
+    hear(&mut runtime, false, "Kept Work");
+    assert_eq!(badge(&runtime, "t1").as_deref(), Some("Claude"));
+    assert_eq!(badge(&runtime, "t5").as_deref(), Some("Kept Work"));
+    let main = runtime.state.main().expect("a screen");
+    assert_eq!(main.drawn_config().machine(), Machine::Laptop);
+    assert!(
+        !main.server_config().loaded(),
+        "nothing may be allowed by it"
+    );
+    // The server's own word holds, also where a kept one comes late.
+    hear(&mut runtime, true, "New Work");
+    hear(&mut runtime, false, "Kept Work");
+    assert_eq!(badge(&runtime, "t5").as_deref(), Some("New Work"));
 }

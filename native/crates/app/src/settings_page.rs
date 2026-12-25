@@ -362,7 +362,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Projects => project_setup_view::page(look, app, main, layer),
         Page::SourceControl => trackers_view::page(look, main, layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, layer),
-        Page::Environments => crate::environments_page::page(look, app, main),
+        Page::Environments => crate::environments_page::page(look, app, main, column),
         Page::Access => access_view::page(look, app, main, layer),
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Devices => device_settings_view::page(look, main),

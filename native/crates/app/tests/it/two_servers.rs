@@ -670,9 +670,7 @@ fn a_server_that_is_removed_takes_its_panes_along_and_what_is_left_keeps_its_own
         assert_eq!(two.front(), B);
         let pane = two.of(removed).expect("a server").keyboard_pane();
         let gone = two.ids[removed].clone();
-        two.runtime.click("environments");
-        two.runtime.click(&format!("remove-environment:{gone}"));
-        two.runtime.click("remove-confirm");
+        crate::machines::forget(&mut two.runtime, &gone);
         two.until("only the other", |two| {
             two.shown() == Some(left) && two.alone()
         });

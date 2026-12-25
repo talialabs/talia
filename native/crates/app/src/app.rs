@@ -77,6 +77,7 @@ pub mod html;
 pub mod issue_links;
 pub mod issues;
 mod keeping;
+mod kept_list;
 pub mod keyboard;
 mod label_times;
 pub mod layout_page;
@@ -90,6 +91,7 @@ pub mod live_html;
 pub mod local_env;
 mod low_limits;
 pub mod machines;
+pub mod machines_map;
 pub mod many;
 pub mod mcp_frame;
 pub mod mcp_sign_in;
@@ -418,7 +420,7 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
-    pub(crate) kept_list: one_list::Kept,
+    pub(crate) kept_list: kept_list::Kept,
     /// The window is covered or put away.
     pub(crate) unseen: bool,
     /// Pictures that move stand still.
@@ -943,7 +945,7 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
-            kept_list: one_list::Kept::default(),
+            kept_list: kept_list::Kept::default(),
             unseen: false,
             pictures_held: false,
             tabbed: false,
@@ -1778,6 +1780,7 @@ impl Main {
                 changed = true;
             }
             changed |= main.release_pill(now);
+            changed |= main.age_pill(now);
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {
@@ -2179,7 +2182,6 @@ impl Main {
             (None, None) => true,
             _ => false,
         };
-        let open = || self.of_all_panes(|main| main.thread_id().map(str::to_owned));
         *connection == before.connection
             && *retry_in == before.retry_in
             && still(thread, &before.thread)
@@ -2190,10 +2192,13 @@ impl Main {
             && Arc::ptr_eq(details, &before.details)
             && Arc::ptr_eq(catalog, &before.catalog)
             && Arc::ptr_eq(branches, &before.branches)
-            && (Arc::ptr_eq(shell, &before.shell) || {
-                let open: Vec<String> = open().into_iter().flatten().collect();
-                shell.draws_as(&before.shell, &open)
-            })
+            && (Arc::ptr_eq(shell, &before.shell) || self.shell_draws_as(&before.shell))
+    }
+
+    fn shell_draws_as(&self, before: &talia_native_client::shell::ShellView) -> bool {
+        let open = self.of_all_panes(|main| main.thread_id().map(str::to_owned));
+        let open: Vec<String> = open.into_iter().flatten().collect();
+        self.view.shell.draws_as(before, &open)
     }
 
     /// What was refused for want of a connection was refused before the connection `view` tells
@@ -2297,7 +2302,11 @@ impl Main {
         if !Arc::ptr_eq(&before, shell) {
             // A list that is there and that a server goes on telling of.
             let told = before.loaded && shell.loaded && !before.copied && !shell.copied;
-            self.list_news(told && before.lists == shell.lists);
+            let told = told && before.lists == shell.lists;
+            // An agent that works says so many times a minute: nothing of the list is new then.
+            if !told || !self.shell_draws_as(&before) {
+                self.list_news(told);
+            }
         }
         self.outbox_heard();
         self.settle_unanswered();
@@ -2450,6 +2459,7 @@ impl Main {
             }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::ReadAloud { number, heard } => self.read_aloud_heard(number, heard),
+            Event::KeptConfig(config) => self.keep_drawn_config(config),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),

@@ -1,4 +1,4 @@
-//! The servers this app knows: the list at the foot of the sidebar, adding one, switching, removing
+//! The servers this app knows: which there are, adding one, switching, removing
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
@@ -10,6 +10,7 @@ use crate::app::outside::ByHand;
 use crate::app::settings::Page;
 use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
+use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::pull_talk::Draft;
 use talia_native_client::shell::Section;
@@ -30,8 +31,8 @@ pub(crate) type Place = (Option<String>, Option<String>);
 pub struct State {
     /// Every paired server, without its token. Read from the store when it changes.
     pub known: Vec<Machine>,
-    /// The list is open.
-    pub open: bool,
+    /// Of the settings page "Environments".
+    pub map: super::machines_map::State,
     /// The environment whose removal waits to be confirmed.
     pub removing: Option<String>,
     /// What that removal would lose of what was written and not sent, as the question says it.
@@ -302,14 +303,6 @@ impl App {
             || self.machines.parked(environment_id).is_some()
     }
 
-    pub fn toggle_machines(&mut self) {
-        self.machines.open = !self.machines.open;
-        self.machines.removing = None;
-        if self.machines.open {
-            self.read_machines();
-        }
-    }
-
     /// Whether the pairing screen has somewhere to go back to.
     #[must_use]
     pub fn can_go_back(&self) -> bool {
@@ -426,7 +419,6 @@ impl App {
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.return_to = None;
-        self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
         self.machines.turn += 1;
@@ -504,7 +496,6 @@ impl App {
     /// again. Its session stays in the file until a new one is written over it.
     pub fn add_machine(&mut self) {
         self.machines.return_to = None;
-        self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
         self.machines.turn += 1;
@@ -799,6 +790,9 @@ impl App {
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
         self.machines.removing_loses = environment_id.and_then(|id| self.not_sent_of(id));
         self.machines.removing = environment_id.map(str::to_owned);
+        if let Some(id) = environment_id {
+            self.show_in_details(Some(Focus::Node(node_id(id))));
+        }
     }
 
     /// "Remove" of the question. What would be lost is looked up again: where that is no longer
@@ -815,8 +809,8 @@ impl App {
     /// A question about removal that is no longer drawn is not there to be answered later: the
     /// settings were closed on it. True when one was taken away.
     pub(crate) fn drop_unseen_removal(&mut self) -> bool {
-        // The list of the sidebar's foot and the pairing screen draw it too.
-        let unseen = self.machines.removing.is_some() && !self.machines.open && { self.main() }
+        // The pairing screen draws it too.
+        let unseen = self.machines.removing.is_some() && { self.main() }
             .is_some_and(|main| main.settings_page() != Some(Page::Environments));
         if unseen {
             self.machines.removing = None;

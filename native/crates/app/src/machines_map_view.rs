@@ -1,0 +1,1579 @@
+//! The map of machines and links on the settings page "Environments" (`EnvironmentsMap.tsx`,
+//! `EnvironmentsMapDetails.tsx`): this app, the machines it has saved, the machines only those
+//! link to, and under the map what is known of the one that is chosen.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use rune::{
+    Color, El, LineCap, Path, PointerEvent, ScrollSpec, Shape, TextStyle, Tx, col, el, icon, row,
+    text,
+};
+use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::handoff::{Health, Link};
+use talia_native_client::linking;
+use talia_native_client::machines_map::{
+    Around, Arrow, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase, Rect, RouteState,
+    Stack, StackKind, StackShape, around, canvas_height, fit, layout_width, stacks,
+};
+use talia_native_client::time::millis;
+use talia_native_client::usage::date_time_local;
+
+use crate::app::{App, Main};
+use crate::glance_view::machine_sign;
+use crate::icons;
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+
+/// Under this width the page has its list instead: the names would be too small to read.
+pub(crate) const ROOM: f32 = 480.0;
+/// A small map gets a low place; a tall one grows to this and is then drawn smaller.
+const HEIGHT: (f64, f64) = (180.0, 840.0);
+/// What a link allows, from the least to the most: its line gets heavier and darker.
+const WIDTHS: [f32; 5] = [1.25, 1.75, 2.25, 2.75, 3.5];
+const STRENGTHS: [f32; 5] = [0.4, 0.5, 0.62, 0.76, 0.9];
+/// What is not in focus steps back; lines more than cards, for they cross each other.
+const BACK: f32 = 0.4;
+const LINE_BACK: f32 = 0.25;
+/// How near a line the pointer is on it.
+const REACH: f32 = 7.0;
+const NAME: TextStyle = TINY_MEDIUM.lh(16.0);
+const FINE: TextStyle = TextStyle::new(11.0, 400.0).lh(16.0);
+/// The cards in an open stack are this low, and have one line.
+const COMPACT: f64 = 32.0;
+/// The room of the line in a stack's card that says how many machines answer.
+const PARTIAL: f32 = 20.0;
+
+#[allow(clippy::cast_possible_truncation)]
+fn pt(number: f64) -> f32 {
+    number as f32
+}
+
+fn at(rect: Rect, one: El) -> El {
+    one.absolute(pt(rect.x), pt(rect.y))
+        .w(pt(rect.width))
+        .h(pt(rect.height))
+}
+
+fn count(number: usize, one: &str, more: &str) -> String {
+    format!("{number} {}", if number == 1 { one } else { more })
+}
+
+/// How much a link allows, of five.
+fn level(access: &str) -> usize {
+    let known = linking::ACCESS.iter().position(|one| one.0 == access);
+    known.unwrap_or_default()
+}
+
+fn access_words(access: &str) -> &'static str {
+    linking::ACCESS[level(access)].1
+}
+
+fn attention(health: &Health) -> bool {
+    *health != Health::Reachable(None)
+}
+
+/// The worst first.
+fn trouble(health: &Health) -> u8 {
+    match health {
+        Health::Expired => 0,
+        Health::Failing(_) => 1,
+        Health::Unreachable(_) => 2,
+        Health::Reachable(Some(_)) => 3,
+        Health::Reachable(None) => 4,
+    }
+}
+
+fn tone(look: &Look, health: &Health) -> Color {
+    match health {
+        Health::Expired | Health::Failing(_) => look.failed,
+        Health::Unreachable(_) | Health::Reachable(None) => look.muted,
+        Health::Reachable(Some(_)) => look.waiting,
+    }
+}
+
+fn health_words(health: &Health) -> String {
+    match health {
+        Health::Expired => "Expired".to_owned(),
+        Health::Unreachable(_) => "Not answering".to_owned(),
+        Health::Failing(_) => "Failing".to_owned(),
+        Health::Reachable(None) => "Reachable".to_owned(),
+        Health::Reachable(Some(days)) => {
+            format!(
+                "Expires in {days} {}",
+                if *days == 1 { "day" } else { "days" }
+            )
+        }
+    }
+}
+
+/// Its line says the same without a colour.
+fn health_dash(health: &Health) -> &'static [f32] {
+    match health {
+        Health::Expired => &[1.0, 5.0],
+        Health::Failing(_) => &[8.0, 3.0, 1.0, 3.0],
+        Health::Unreachable(_) => &[5.0, 4.0],
+        Health::Reachable(_) => &[],
+    }
+}
+
+/// The colour, the width and the dashes of a way's line.
+fn way_line(look: &Look, state: RouteState) -> (Color, f32, &'static [f32]) {
+    match state {
+        RouteState::InUse => (look.done, 1.75, &[]),
+        RouteState::Standby => (look.muted.alpha(0.6), 1.0, &[]),
+        RouteState::Trying => (look.waiting, 1.0, &[1.0, 4.0]),
+        RouteState::Down => (look.muted.alpha(0.6), 1.0, &[4.0, 4.0]),
+    }
+}
+
+fn way_words(state: RouteState) -> &'static str {
+    match state {
+        RouteState::InUse => "In use",
+        RouteState::Standby => "Standby",
+        RouteState::Trying => "Connecting",
+        RouteState::Down => "Not connected",
+    }
+}
+
+fn dot(look: &Look, phase: Phase) -> Color {
+    match phase {
+        Phase::Connected => look.done,
+        Phase::Connecting | Phase::Reconnecting => look.waiting,
+        Phase::Offline => look.muted.alpha(0.5),
+    }
+}
+
+/// One drawn line, in the coordinates of the map.
+struct Stroke {
+    d: String,
+    width: f32,
+    ink: Color,
+    dash: &'static [f32],
+}
+
+/// The strokes of one way or link and the tips of its arrows. The first says that it is in focus.
+type Line = (bool, Vec<Stroke>, Vec<(String, Color)>);
+
+/// A line in dashes: drawn and left out in turn, in points.
+fn stroke(shape: Shape, line: &Stroke) -> Shape {
+    if line.dash.is_empty() {
+        return shape.stroke_svg(&line.d, line.width, LineCap::Round, line.ink);
+    }
+    let mut shape = shape;
+    for part in Path::from_svg(&line.d).subpaths {
+        let mut points = part.points;
+        if part.closed
+            && let Some(&first) = points.first()
+        {
+            points.push(first);
+        }
+        let length: f32 = { points.windows(2) }
+            .map(|two| (two[1][0] - two[0][0]).hypot(two[1][1] - two[0][1]))
+            .sum();
+        let mut from = 0.0;
+        let mut dashes = line.dash.iter().cycle();
+        while from < length
+            && let (Some(on), Some(off)) = (dashes.next(), dashes.next())
+        {
+            let piece = rune::shape::slice(&points, from, (from + on).min(length));
+            for two in piece.windows(2) {
+                shape = shape.line(two[0], two[1], line.width, LineCap::Round, line.ink);
+            }
+            from += on + off;
+        }
+    }
+    shape
+}
+
+fn arrow(tip: Arrow, long: f64, wide: f64) -> String {
+    let (x, y) = (tip.x, tip.y);
+    format!(
+        "M{} {}L{x} {y}L{} {}Z",
+        x - long,
+        y - wide,
+        x - long,
+        y + wide
+    )
+}
+
+/// The outline of a card in dashes, which borders do not have.
+fn dashed_edge(width: f32, height: f32, radius: f32, ink: Color, dash: &'static [f32]) -> El {
+    let (w, h, r) = (width - 1.0, height - 1.0, radius);
+    let d = format!(
+        "M{r} 0.5H{}A{r} {r} 0 0 1 {w} {r}V{}A{r} {r} 0 0 1 {} {h}H{r}A{r} {r} 0 0 1 0.5 {}V{r}A{r} {r} 0 0 1 {r} 0.5Z",
+        w - r,
+        h - r,
+        w - r,
+        h - r,
+    );
+    el().absolute(0.0, 0.0)
+        .w(width)
+        .h(height)
+        .shape_with(move |_, _| {
+            let line = Stroke {
+                d: d.clone(),
+                width: 1.0,
+                ink,
+                dash,
+            };
+            stroke(Shape::new(), &line)
+        })
+}
+
+/// Five rising bars, filled as far as the link allows.
+fn meter(access: &str, ink: Color) -> El {
+    let level = level(access);
+    el().w(19.0).h(12.0).shape_with(move |_, _| {
+        let mut shape = Shape::new();
+        for (step, x) in [0.0, 4.0, 8.0, 12.0, 16.0].into_iter().enumerate() {
+            let height = 4.0 + x / 2.0;
+            let ink = if step <= level {
+                ink
+            } else {
+                ink.alpha(ink.a * 0.22)
+            };
+            shape = shape.rounded_rect([x, 12.0 - height, 3.0, height], 0.75, ink);
+        }
+        shape
+    })
+}
+
+fn health_sign(look: &Look, health: &Health) -> El {
+    let ink = tone(look, health);
+    match health {
+        Health::Expired => icon(&icons::CLOSE, 12.0).color(ink),
+        Health::Failing(_) => icon(&icons::WARNING, 12.0).color(ink),
+        Health::Reachable(Some(_)) => icon(&icons::CLOCK, 12.0).color(ink),
+        Health::Unreachable(_) => el().size(8.0, 8.0).radius(4.0).border(1.0, ink),
+        Health::Reachable(None) => el().size(8.0, 8.0).radius(4.0).fill(look.done),
+    }
+}
+
+/// The map as it is drawn now, for the parts of the picture.
+struct Drawn<'a> {
+    look: &'a Look,
+    app: &'a App,
+    graph: &'a Graph,
+    stacks: &'a [Stack],
+    layout: &'a Layout,
+    /// What is in focus, and what goes with it. Everything where nothing is.
+    focus: Option<&'a Focus>,
+    lit: Option<Around>,
+}
+
+impl Drawn<'_> {
+    fn chosen(&self, focus: &Focus) -> bool {
+        self.app.machines.map.chosen.as_ref() == Some(focus)
+    }
+
+    fn line_lit(&self, id: &str) -> bool {
+        self.lit.as_ref().is_none_or(|lit| lit.edges.contains(id))
+    }
+
+    fn node_lit(&self, id: &str) -> bool {
+        self.lit.as_ref().is_none_or(|lit| lit.nodes.contains(id))
+    }
+
+    fn stack_lit(&self, stack: &Stack) -> bool {
+        self.lit.is_none() || stack.edges.iter().any(|one| self.line_lit(one))
+    }
+
+    fn label(&self, id: &str) -> &str {
+        self.graph.node(id).map_or("", |one| one.label.as_str())
+    }
+
+    fn edges_to(&self, id: &str) -> Vec<&Edge> {
+        self.graph.links.iter().filter(|one| one.to == id).collect()
+    }
+
+    /// Every line, those in focus last: they lie over the others.
+    fn lines(&self) -> El {
+        let look = self.look;
+        let mut strokes: Vec<Line> = Vec::new();
+        for route in &self.graph.routes {
+            let Some(line) = self.layout.routes.get(&route.id) else {
+                continue;
+            };
+            let lit = self.line_lit(&route.id);
+            let (ink, width, dash) = way_line(look, route.state);
+            let ink = if lit {
+                ink
+            } else {
+                ink.alpha(ink.a * LINE_BACK)
+            };
+            let line = Stroke {
+                d: line.d.clone(),
+                width,
+                ink,
+                dash,
+            };
+            strokes.push((lit, vec![line], Vec::new()));
+        }
+        for stack in self.stacks {
+            let Some(shape) = self.layout.stacks.get(&stack.id) else {
+                continue;
+            };
+            for line in &shape.lines {
+                let mine = { line.source.as_ref() }.is_none_or(|one| self.node_lit(one));
+                let lit = self.stack_lit(stack) && mine;
+                let (mut ink, width, dash) = match &line.access {
+                    // One line for the ways to all of them, none in use.
+                    None => way_line(look, RouteState::Down),
+                    Some(access) => {
+                        let level = level(access);
+                        let strong = self.lit.is_some() && lit;
+                        let strength = if strong { 1.0 } else { STRENGTHS[level] };
+                        (look.text.alpha(strength), WIDTHS[level], [].as_slice())
+                    }
+                };
+                if !lit {
+                    ink = ink.alpha(ink.a * LINE_BACK);
+                }
+                let tip = line.arrow.map(|tip| (arrow(tip, 8.0, 4.5), ink));
+                let line = Stroke {
+                    d: line.d.clone(),
+                    width,
+                    ink,
+                    dash,
+                };
+                strokes.push((lit, vec![line], tip.into_iter().collect()));
+            }
+        }
+        let both = self.graph.two_way();
+        for edge in &self.graph.links {
+            let Some(line) = self.layout.links.get(&edge.id) else {
+                continue;
+            };
+            let chosen = self.chosen(&Focus::Edge(edge.id.clone()));
+            let focused = chosen || (self.lit.is_some() && self.line_lit(&edge.id));
+            let level = level(&edge.link.access);
+            let strength = match () {
+                () if focused => 1.0,
+                () if self.lit.is_some() => STRENGTHS[level] * LINE_BACK,
+                () => STRENGTHS[level],
+            };
+            let back = both.get(edge.id.as_str()).map(|(_, back)| *back);
+            // A link both ways has two halves, each into the machine it reaches: trouble of one
+            // direction shows at its own end.
+            let parts = match (&line.two_way, back) {
+                (Some(two), Some(back)) => vec![
+                    (&two.forward, line.arrow, &edge.health),
+                    (&two.back, two.back_arrow, &back.health),
+                ],
+                _ => vec![(&line.d, line.arrow, &edge.health)],
+            };
+            let mut lines = Vec::new();
+            let mut tips = Vec::new();
+            for (d, tip, health) in parts {
+                let ink = match () {
+                    () if chosen => look.link,
+                    () if attention(health) => tone(look, health),
+                    () => look.text,
+                };
+                let ink = ink.alpha(ink.a * strength);
+                lines.push(Stroke {
+                    d: d.clone(),
+                    // Heavier too, for who does not see the colour.
+                    width: WIDTHS[level] + if chosen { 1.0 } else { 0.0 },
+                    ink,
+                    dash: health_dash(health),
+                });
+                tips.push((arrow(tip, 7.0, 4.0), ink));
+            }
+            strokes.push((focused || self.lit.is_none(), lines, tips));
+        }
+        strokes.sort_by_key(|one| one.0);
+        el().absolute(0.0, 0.0)
+            .w(pt(self.layout.width))
+            .h(pt(self.layout.height))
+            .shape_with(move |_, _| {
+                let mut shape = Shape::new();
+                for (_, lines, tips) in &strokes {
+                    for line in lines {
+                        shape = stroke(shape, line);
+                    }
+                    for (tip, ink) in tips {
+                        shape = shape.fill_svg(tip, *ink);
+                    }
+                }
+                shape
+            })
+    }
+
+    /// The names on the ways. A name stays solid when it steps back, so no line shows through.
+    fn way_names(&self) -> Vec<El> {
+        let look = self.look;
+        let names = self.graph.routes.iter().filter_map(|route| {
+            let pill = self.layout.routes.get(&route.id)?.pill;
+            let lit = self.line_lit(&route.id);
+            let (ink, edge) = match route.state {
+                _ if !lit => (look.muted.alpha(0.45), look.line),
+                RouteState::InUse => (look.text, look.done.alpha(0.7)),
+                RouteState::Trying => (look.muted, look.waiting.alpha(0.6)),
+                RouteState::Standby | RouteState::Down => (look.muted, look.line),
+            };
+            Some(
+                at(pill, row())
+                    .key(format!("map-way:{}", route.id))
+                    .center()
+                    .px(6.0)
+                    .radius(pt(pill.height) / 2.0)
+                    .fill(look.panel)
+                    .border(1.0, edge)
+                    .child(text(route.route.clone()).font(FINE).color(ink).truncate()),
+            )
+        });
+        names.collect()
+    }
+
+    /// What can be chosen on the map, at its place.
+    fn part(&self, key: String, rect: Rect, focus: Focus, name: String) -> El {
+        let look = self.look;
+        let chosen = self.chosen(&focus);
+        let edge = look.link;
+        let (over, pressed) = (focus.clone(), focus);
+        let one = at(rect, row())
+            .key(key)
+            .role("button")
+            .label(name)
+            .focusable(true)
+            .press_on_return()
+            .checked(chosen)
+            .items_center()
+            .fill(look.raised)
+            .hover_border(look.muted)
+            .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+                app.point_on_map(&over, on);
+            })
+            .on_press(move |app: &mut App| app.choose_on_map(pressed.clone()));
+        if chosen {
+            one.border(2.0, edge)
+        } else {
+            one.border(1.0, look.line)
+        }
+    }
+
+    fn node(&self, node: &Node, rect: Rect) -> El {
+        let lit = self.node_lit(&node.id);
+        let key = format!("map-node:{}", node.id);
+        let focus = Focus::Node(node.id.clone());
+        let one = match &node.kind {
+            Kind::Client => self.client(node, key, rect, focus),
+            Kind::Target { .. } => self.target(node, key, rect, focus),
+            Kind::Saved { phase, .. } if rect.height < COMPACT => {
+                let state = phase_words(*phase);
+                self.part(key, rect, focus, format!("{}, {state}", node.label))
+                    .radius(6.0)
+                    .px(8.0)
+                    .gap(6.0)
+                    .child(el().size(8.0, 8.0).radius(4.0).fill(dot(self.look, *phase)))
+                    .child(name(self.look, &node.label, FINE))
+            }
+            Kind::Saved { phase, outgoing } => {
+                self.saved(node, *phase, outgoing, (key, rect, focus))
+            }
+        };
+        one.opacity(if lit { 1.0 } else { BACK })
+    }
+
+    fn client(&self, node: &Node, key: String, rect: Rect, focus: Focus) -> El {
+        self.part(key, rect, focus, node.label.clone())
+            .radius(pt(rect.height) / 2.0)
+            .px(14.0)
+            .gap(8.0)
+            .child(icon(&icons::APP_WINDOW, 16.0).color(self.look.muted))
+            .child(name(self.look, &node.label, NAME))
+    }
+
+    fn saved(
+        &self,
+        node: &Node,
+        phase: Phase,
+        outgoing: &Known,
+        (key, rect, focus): (String, Rect, Focus),
+    ) -> El {
+        let look = self.look;
+        let out = self.graph.links.iter().filter(|one| one.from == node.id);
+        let status = status_words(phase, outgoing, out.count());
+        let mut said = vec![node.label.clone(), status.clone()];
+        if phase != Phase::Connected {
+            said.push("links unknown".to_owned());
+        }
+        let ways = self.graph.routes.iter().filter(|one| one.to == node.id);
+        said.extend(ways.map(|one| format!("{}: {}", one.route, way_words(one.state))));
+        let environment = node.id.strip_prefix("env:").unwrap_or(&node.id);
+        let sign = { self.app.screen_of(environment) }.map_or(&icons::SERVER, |one| {
+            machine_sign(one.server_config().machine())
+        });
+        let failed = phase == Phase::Connected && matches!(outgoing, Known::Failed(_));
+        self.part(key, rect, focus, said.join(", "))
+            .radius(8.0)
+            .px(10.0)
+            .gap(8.0)
+            .child(
+                el().size(24.0, 24.0)
+                    .radius(6.0)
+                    .center()
+                    .fill(look.hover)
+                    .child(icon(sign, 14.0).color(look.text))
+                    .child(
+                        el().absolute(17.0, 17.0)
+                            .size(10.0, 10.0)
+                            .radius(5.0)
+                            .fill(dot(look, phase))
+                            .border(2.0, look.raised),
+                    ),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(
+                        text(node.label.clone())
+                            .font(NAME)
+                            .color(look.text)
+                            .wrap_anywhere()
+                            .max_lines(2),
+                    )
+                    .child(
+                        text(status)
+                            .font(FINE)
+                            .color(if failed { look.failed } else { look.muted })
+                            .truncate(),
+                    ),
+            )
+    }
+
+    /// A machine known only through links to it.
+    fn target(&self, node: &Node, key: String, rect: Rect, focus: Focus) -> El {
+        let look = self.look;
+        let into = self.edges_to(&node.id);
+        // With one link its access is named. Of several, the one in focus says what it may do.
+        let focused: Vec<&&Edge> = { into.iter() }
+            .filter(|one| self.lit.is_some() && self.line_lit(&one.id))
+            .collect();
+        let shown = match (into.as_slice(), focused.as_slice()) {
+            ([one], _) => Some(*one),
+            (_, [one]) => Some(**one),
+            _ => None,
+        };
+        let first = shown.or_else(|| into.iter().copied().min_by_key(|one| trouble(&one.health)));
+        let mut said = vec![node.label.clone(), "known only through a link".to_owned()];
+        said.extend(
+            into.iter()
+                .map(|one| format!("from {}: {}", self.label(&one.from), link_words(one))),
+        );
+        let compact = rect.height < COMPACT;
+        let mut one = self
+            .part(key, rect, focus.clone(), said.join(", "))
+            .radius(if compact { 6.0 } else { 8.0 })
+            .px(if compact { 8.0 } else { 10.0 })
+            .gap(8.0);
+        let Some(first) = first else {
+            return one.child(name(look, &node.label, NAME));
+        };
+        if !self.chosen(&focus) && attention(&first.health) {
+            let ink = tone(look, &first.health).alpha(0.7);
+            let dash = health_dash(&first.health);
+            one = if dash.is_empty() || matches!(first.health, Health::Failing(_)) {
+                one.border(1.0, ink)
+            } else {
+                let radius = if compact { 6.0 } else { 8.0 };
+                one.border(0.0, look.line).child(dashed_edge(
+                    pt(rect.width),
+                    pt(rect.height),
+                    radius,
+                    ink,
+                    dash,
+                ))
+            };
+        }
+        let one = one.child(
+            el().w(12.0)
+                .center()
+                .child(health_sign(look, &first.health)),
+        );
+        if compact {
+            return one.child(name(look, &node.label, FINE));
+        }
+        let (words, ink) = match shown {
+            None => (
+                count(into.len(), "link in", "links in"),
+                tone(look, &first.health),
+            ),
+            Some(shown) if attention(&shown.health) => (
+                format!(
+                    "{} · {}",
+                    shown.link.access_words(),
+                    health_words(&shown.health)
+                ),
+                tone(look, &shown.health),
+            ),
+            Some(shown) => (shown.link.access_words().to_owned(), look.muted),
+        };
+        one.child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(name(look, &node.label, NAME))
+                .child(text(words).font(FINE).color(ink).truncate()),
+        )
+        .children(shown.map(|one| meter(&one.link.access, look.muted)))
+    }
+
+    /// What a link allows, on its line.
+    fn badges(&self) -> Vec<El> {
+        let look = self.look;
+        let both = self.graph.two_way();
+        let badges = self.graph.links.iter().filter_map(|edge| {
+            let badge = self.layout.links.get(&edge.id)?.badge?;
+            let focus = Focus::Edge(edge.id.clone());
+            let chosen = self.chosen(&focus);
+            // Without a clear place of its own it is there only while its link is in focus.
+            if badge.on_demand && !chosen && self.focus != Some(&focus) {
+                return None;
+            }
+            let back = both.get(edge.id.as_str()).map(|(_, back)| *back);
+            let health = back
+                .map(|back| &back.health)
+                .into_iter()
+                .chain([&edge.health])
+                .min_by_key(|one| trouble(one))?;
+            let lit = self.line_lit(&edge.id);
+            let ink = match () {
+                () if chosen => look.link,
+                () if !lit => look.muted.alpha(0.45),
+                () => tone(look, health),
+            };
+            let (over, pressed) = (focus.clone(), focus);
+            let pill = row()
+                .key(format!("map-link:{}", edge.id))
+                .role("button")
+                .label(self.link_name(edge, back))
+                .focusable(true)
+                .press_on_return()
+                .checked(chosen)
+                .h_full()
+                .max_w_full()
+                .px(6.0)
+                .gap(6.0)
+                .items_center()
+                .radius(pt(badge.rect.height) / 2.0)
+                .fill(look.raised)
+                .border(1.0, if chosen { look.link } else { look.line })
+                .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+                    app.point_on_map(&over, on);
+                })
+                .on_press(move |app: &mut App| app.choose_on_map(pressed.clone()))
+                .children(back.map(|_| icon(&icons::ARROWS_DOWN_UP, 12.0).color(ink)))
+                .child(meter(&edge.link.access, ink))
+                .child(
+                    text(edge.link.access_words())
+                        .font(FINE)
+                        .color(ink)
+                        .truncate(),
+                );
+            // It hangs off its own lane and grows away from the lanes beside it.
+            let place = at(badge.rect, row()).key(format!("map-link-place:{}", edge.id));
+            Some(if badge.right {
+                place.child(pill)
+            } else {
+                place.child(el().grow(1.0)).child(pill)
+            })
+        });
+        badges.collect()
+    }
+
+    fn link_name(&self, edge: &Edge, back: Option<&Edge>) -> String {
+        let (from, to) = (self.label(&edge.from), self.label(&edge.to));
+        match back {
+            None => format!("Link from {from} to {to}: {}", link_words(edge)),
+            Some(back) => format!(
+                "Two-way link between {from} and {to}, {}. {from} to {to}: {}. {to} to {from}: {}",
+                edge.link.access_words(),
+                health_words(&edge.health),
+                health_words(&back.health)
+            ),
+        }
+    }
+
+    fn stack(&self, stack: &Stack, shape: &StackShape) -> El {
+        let look = self.look;
+        let all = stack.members.len();
+        let range = range(stack);
+        let offline = stack.kind == StackKind::Offline;
+        let focus = Focus::Stack(stack.id.clone());
+        let said = match &stack.kind {
+            StackKind::Offline => format!("Offline: {all} environments with no links, {range}"),
+            StackKind::Targets(sources) => {
+                let from: Vec<&str> = sources.iter().map(|one| self.label(&one.id)).collect();
+                format!(
+                    "{range}, {all} machines linked from {}. {} of {all} reachable",
+                    from.join(", "),
+                    stack.reachable
+                )
+            }
+        };
+        let face = shape.face;
+        let band = if stack.partial() { PARTIAL } else { 0.0 };
+        let (title, under) = if offline {
+            let pill = row()
+                .px(6.0)
+                .radius(8.0)
+                .fill(look.hover)
+                .child(text(all.to_string()).font(FINE).color(look.muted));
+            (
+                row()
+                    .gap(6.0)
+                    .child(name(look, "Offline", NAME))
+                    .child(pill),
+                row().child(text(range).font(FINE).color(look.muted).truncate()),
+            )
+        } else {
+            let only = match &stack.kind {
+                StackKind::Targets(sources) if sources.len() == 1 => sources.first(),
+                _ => None,
+            };
+            (
+                row().child(name(look, &range, NAME)),
+                row()
+                    .gap(6.0)
+                    .items_center()
+                    .children(only.map(|one| meter(&one.access, look.muted)))
+                    .child(
+                        text(count(all, "machine", "machines"))
+                            .font(FINE)
+                            .color(look.muted),
+                    ),
+            )
+        };
+        // The machine that is chosen is inside: its card shows that.
+        let holds = matches!(&self.app.machines.map.chosen, Some(Focus::Node(id))
+            if stack.members.contains(id) && !self.layout.nodes.contains_key(id));
+        let mut card = self
+            .part(format!("map-stack:{}", stack.id), face, focus.clone(), said)
+            .radius(8.0)
+            .clip_rounded(8.0);
+        if holds {
+            card = card.border(2.0, look.link);
+        } else if stack.partial() && !self.chosen(&focus) {
+            card = card.border(1.0, look.waiting.alpha(0.6));
+        }
+        let part_of = (stack.reachable * 100) / all.max(1);
+        #[allow(clippy::cast_precision_loss)]
+        let part_of = part_of as f32 / 100.0;
+        let answering = stack.partial().then(|| {
+            let words = match stack.reachable {
+                0 => "None reachable".to_owned(),
+                some => format!("{some} reachable"),
+            };
+            row()
+                .h(PARTIAL)
+                .w_full()
+                .px(10.0)
+                .gap(6.0)
+                .items_center()
+                .fill(look.waiting.alpha(0.16))
+                .child(icon(&icons::WARNING, 12.0).color(look.waiting))
+                .child(text(words).font(FINE).color(look.text))
+                .child(
+                    row()
+                        .grow(1.0)
+                        .h(4.0)
+                        .radius(2.0)
+                        .fill(look.waiting.alpha(0.25))
+                        .child(el().h_full().w_frac(part_of).radius(2.0).fill(look.waiting)),
+                )
+        });
+        let card = card.child(
+            col()
+                .w_full()
+                .h_full()
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .justify_center()
+                        .pl(10.0)
+                        .pr(32.0)
+                        .child(title)
+                        .child(under),
+                )
+                .children(answering),
+        );
+        let sheet = |lift: f64| {
+            let rect = Rect {
+                x: face.x + lift,
+                y: face.y - lift,
+                ..face
+            };
+            at(rect, el())
+                .radius(8.0)
+                .fill(look.raised)
+                .border(1.0, look.line)
+        };
+        let hidden = all - stack.shown().len();
+        let toggle = match () {
+            () if stack.open => "Collapse these machines".to_owned(),
+            () if hidden > 0 => {
+                format!("Show the first {} machines on the map", stack.shown().len())
+            }
+            () => "Show each machine on the map".to_owned(),
+        };
+        let id = stack.id.clone();
+        let toggle = el()
+            .key(format!("map-stack-toggle:{}", stack.id))
+            .role("button")
+            .label(toggle)
+            .expanded(stack.open)
+            .focusable(true)
+            .press_on_return()
+            .absolute(
+                pt(face.x + face.width) - 28.0,
+                pt(face.y) + (pt(face.height) - band) / 2.0 - 11.0,
+            )
+            .size(22.0, 22.0)
+            .radius(6.0)
+            .center()
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| app.toggle_stack(&id))
+            .child(
+                icon(
+                    if stack.open {
+                        &icons::CHEVRONS_IN
+                    } else {
+                        &icons::CHEVRONS_OUT
+                    },
+                    14.0,
+                )
+                .color(look.muted),
+            );
+        let more = shape.more.map(|rect| {
+            at(rect, row())
+                .key(format!("map-stack-more:{}", stack.id))
+                .role("button")
+                .label(format!("and {hidden} more"))
+                .checked(self.chosen(&focus))
+                .focusable(true)
+                .press_on_return()
+                .px(8.0)
+                .items_center()
+                .radius(6.0)
+                .border(1.0, look.line)
+                .hover_border(look.muted)
+                .on_press(move |app: &mut App| app.show_in_details(Some(focus.clone())))
+                .child(
+                    text(format!("and {hidden} more"))
+                        .font(FINE)
+                        .color(look.muted)
+                        .truncate(),
+                )
+        });
+        el().key(format!("map-stack-parts:{}", stack.id))
+            .absolute(0.0, 0.0)
+            .w(pt(self.layout.width))
+            .h(pt(self.layout.height))
+            .opacity(if self.stack_lit(stack) { 1.0 } else { BACK })
+            .children((!stack.open).then(|| sheet(8.0)))
+            .children((!stack.open).then(|| sheet(4.0)))
+            .children(shape.tray.map(|rect| {
+                at(rect, el())
+                    .radius(12.0)
+                    .fill(look.text.alpha(0.03))
+                    .border(1.0, look.line)
+            }))
+            .child(card)
+            .child(toggle)
+            .children(more)
+    }
+
+    fn columns(&self) -> Vec<El> {
+        let titles = self.layout.columns.iter().map(|(column, x)| {
+            let words = match column {
+                Column::Client => "This app",
+                Column::Machines => "Environments",
+                Column::Targets => "Linked machines",
+            };
+            text(words)
+                .font(FINE)
+                .color(self.look.muted)
+                .absolute(pt(*x), 0.0)
+        });
+        titles.collect()
+    }
+}
+
+fn name(look: &Look, words: &str, font: TextStyle) -> El {
+    text(words.to_owned())
+        .font(font)
+        .color(look.text)
+        .truncate()
+}
+
+fn range(stack: &Stack) -> String {
+    if stack.first == stack.last {
+        stack.first.clone()
+    } else {
+        format!("{} … {}", stack.first, stack.last)
+    }
+}
+
+fn link_words(edge: &Edge) -> String {
+    format!(
+        "{}, {}",
+        edge.link.access_words(),
+        health_words(&edge.health)
+    )
+}
+
+fn phase_words(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Connected => "Connected",
+        Phase::Connecting => "Connecting…",
+        Phase::Reconnecting => "Reconnecting…",
+        Phase::Offline => "Offline",
+    }
+}
+
+fn status_words(phase: Phase, outgoing: &Known, links: usize) -> String {
+    let words = match outgoing {
+        _ if phase != Phase::Connected => phase_words(phase),
+        Known::Loading => "Loading links…",
+        Known::Failed(_) => "Links could not be loaded",
+        Known::Off => "Linked environments is off",
+        Known::Unknown => "Links not readable from here",
+        Known::Loaded if links == 0 => "No links out",
+        Known::Loaded => return count(links, "link out", "links out"),
+    };
+    words.to_owned()
+}
+
+/// Where the lines of the links run, to tell which one the pointer is on.
+struct Lines {
+    links: Vec<(String, Vec<[f32; 2]>)>,
+    cards: Vec<Rect>,
+    /// Where the names on the links are, by link.
+    badges: HashMap<String, Rect>,
+}
+
+impl Lines {
+    fn new(layout: &Layout) -> Self {
+        let links = layout.links.iter().map(|(id, line)| {
+            let parts = Path::from_svg(&line.d).subpaths.into_iter();
+            (id.clone(), parts.flat_map(|one| one.points).collect())
+        });
+        let stacks = layout
+            .stacks
+            .values()
+            .map(|one| one.tray.unwrap_or(one.face));
+        Self {
+            links: links.collect(),
+            badges: { layout.links.iter() }
+                .filter_map(|(id, line)| Some((id.clone(), line.badge?.rect)))
+                .collect(),
+            cards: layout.nodes.values().copied().chain(stacks).collect(),
+        }
+    }
+
+    /// The nearest link the pointer is on, unless it is on a card that lies over it. On the name of
+    /// the link that is pointed at it stays that one: the name is mostly beside its line.
+    fn at(&self, x: f32, y: f32, pointed: Option<&Focus>) -> Option<&str> {
+        let on = |card: &Rect| {
+            (pt(card.x)..pt(card.x + card.width)).contains(&x)
+                && (pt(card.y)..pt(card.y + card.height)).contains(&y)
+        };
+        if let Some(Focus::Edge(id)) = pointed
+            && self.badges.get(id).is_some_and(on)
+        {
+            return self.badges.get_key_value(id).map(|(id, _)| id.as_str());
+        }
+        if self.cards.iter().any(on) {
+            return None;
+        }
+        let far = |points: &[[f32; 2]]| {
+            { points.windows(2) }
+                .map(|two| {
+                    let [[a, b], [c, d]] = [two[0], two[1]];
+                    let (w, h) = (c - a, d - b);
+                    let long = (w * w + h * h).max(f32::EPSILON);
+                    let along = (((x - a) * w + (y - b) * h) / long).clamp(0.0, 1.0);
+                    (x - a - along * w).hypot(y - b - along * h)
+                })
+                .fold(f32::INFINITY, f32::min)
+        };
+        { self.links.iter() }
+            .map(|(id, points)| (far(points), id))
+            .filter(|(far, _)| *far <= REACH)
+            .min_by(|one, other| one.0.total_cmp(&other.0))
+            .map(|(_, id)| id.as_str())
+    }
+}
+
+/// The map with its legend over it and the details under it. `column` is how wide it can be.
+pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
+    let graph = app.machines_graph(main);
+    let state = &app.machines.map;
+    let stacks = stacks(&graph, &state.open);
+    let width = f64::from(column) - 2.0;
+    let layout = app.map_layout(&graph, &stacks, layout_width(width));
+    let height = canvas_height(&layout, width, HEIGHT.0, HEIGHT.1);
+    let view = fit(&layout, width, height);
+    let there = |focus: &Focus| match focus {
+        Focus::Node(id) => graph.node(id).is_some(),
+        Focus::Edge(id) => { graph.links.iter() }.any(|one| one.id == *id),
+        Focus::Stack(id) => stacks.iter().any(|one| one.id == *id),
+    };
+    let chosen = state.chosen.as_ref().filter(|one| there(one));
+    let focus = state.pointed.as_ref().filter(|one| there(one)).or(chosen);
+    let drawn = Drawn {
+        look,
+        app,
+        graph: &graph,
+        stacks: &stacks,
+        layout: &layout,
+        focus,
+        lit: focus.map(|one| around(&graph, &stacks, one)),
+    };
+    let lines = Rc::new(Lines::new(&layout));
+    let ground = Rc::clone(&lines);
+    let scene = el()
+        .key("map-scene")
+        .absolute(pt(view.x), pt(view.y))
+        .w(pt(layout.width))
+        .h(pt(layout.height))
+        .origin(0.0, 0.0)
+        .scale(pt(view.scale))
+        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
+            if !on {
+                app.point_at_line(None);
+            }
+        })
+        .on_pointer_move_local(move |app: &mut App, at: PointerEvent, _: &mut Tx| {
+            let link = lines.at(at.x, at.y, app.machines.map.pointed.as_ref());
+            app.point_at_line(link);
+        })
+        .on_background_press(move |app: &mut App, tx: &mut Tx| {
+            let link = tx
+                .press_point()
+                .and_then(|at| ground.at(at.x, at.y, app.machines.map.pointed.as_ref()));
+            let link = link.map(str::to_owned);
+            app.press_line(link.as_deref());
+        })
+        .child(drawn.lines())
+        .children(drawn.columns())
+        .children(drawn.way_names())
+        .children(drawn.badges())
+        .children(
+            stacks
+                .iter()
+                .filter_map(|one| Some(drawn.stack(one, layout.stacks.get(&one.id)?))),
+        )
+        .children(
+            graph
+                .nodes
+                .iter()
+                .filter_map(|one| Some(drawn.node(one, *layout.nodes.get(&one.id)?))),
+        );
+    let canvas = el()
+        .key("map-canvas")
+        .role("group")
+        .label("Map of your machines")
+        .directional_focus()
+        .w_full()
+        .h(pt(height))
+        .clip_rounded(0.0)
+        .child(scene);
+    // One for each machine that can be asked: it is asked when it can be, and the others are not.
+    let asks = app.link_hosts(main).into_iter().map(|id| {
+        el().key(format!("map-asks:{id}"))
+            .on_mount(move |app: &mut App, _: &mut Tx| app.ask_map_links(&id))
+    });
+    let asks = el().key("map-asks").absolute(0.0, 0.0).children(asks);
+    let card = col()
+        .key("machines-map")
+        .radius(12.0)
+        .border(1.0, look.line)
+        .clip_rounded(12.0);
+    look.card_face(card)
+        .child(asks)
+        .child(legend(look, &graph))
+        .child(canvas)
+        .child(
+            col()
+                .key("map-details")
+                .role("group")
+                .label("Details")
+                .min_h(64.0)
+                .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+                .child(details(&drawn, main, chosen)),
+        )
+}
+
+/// How the two families of lines are read: ways by their state, links by their weight.
+fn legend(look: &Look, graph: &Graph) -> El {
+    let sample = |words: &str, line: El| {
+        row()
+            .gap(6.0)
+            .items_center()
+            .child(line)
+            .child(text(words.to_owned()).font(FINE).color(look.muted))
+    };
+    let way = |words: &str, state: RouteState| {
+        let (ink, width, dash) = way_line(look, state);
+        let line = el().w(18.0).h(4.0).shape_with(move |_, _| {
+            let d = "M0 2H18".to_owned();
+            stroke(
+                Shape::new(),
+                &Stroke {
+                    d,
+                    width: width + 0.25,
+                    ink,
+                    dash,
+                },
+            )
+        });
+        sample(words, line)
+    };
+    let ink = look.text.alpha(0.7);
+    let link = el()
+        .w(22.0)
+        .h(6.0)
+        .shape_with(move |_, _| Shape::new().fill_svg("M0 3L22 0.5V5.5Z", ink));
+    let both = el().w(22.0).h(8.0).shape_with(move |_, _| {
+        Shape::new()
+            .line([5.0, 4.0], [17.0, 4.0], 1.75, LineCap::Butt, ink)
+            .fill_svg("M0 4L6 0.5V7.5ZM22 4L16 0.5V7.5Z", ink)
+    });
+    row()
+        .key("map-legend")
+        .role("group")
+        .label("How to read the lines")
+        .px(12.0)
+        .py(8.0)
+        .gap(12.0)
+        .items_center()
+        .flex_wrap()
+        .child(way("In use", RouteState::InUse))
+        .child(way("Standby", RouteState::Standby))
+        .child(way("Offline", RouteState::Down))
+        .children((!graph.links.is_empty()).then(|| sample("Link", link)))
+        .children((!graph.two_way().is_empty()).then(|| sample("Two-way", both)))
+}
+
+fn section() -> El {
+    col().px(16.0).py(12.0).gap(10.0)
+}
+
+fn head(look: &Look, title: &str, detail: Option<String>) -> El {
+    row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(8.0)
+        .items_center()
+        .flex_wrap()
+        .child(
+            text(title.to_owned())
+                .role("heading")
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .wrap_anywhere(),
+        )
+        .children(detail.map(|words| text(words).font(TINY).color(look.muted).wrap()))
+}
+
+fn note(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(TINY).color(look.muted).wrap()
+}
+
+fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+    Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .on_press(press)
+        .build(&look.kit)
+        .key(key.to_owned())
+        .press_on_return()
+}
+
+/// What is known of the chosen one, and what can be done with it.
+fn details(drawn: &Drawn, main: &Main, chosen: Option<&Focus>) -> El {
+    let (look, graph) = (drawn.look, drawn.graph);
+    match chosen {
+        None => summary(look, graph),
+        Some(Focus::Node(id)) => match graph.node(id) {
+            Some(node) => node_details(drawn, main, node),
+            None => summary(look, graph),
+        },
+        Some(Focus::Stack(id)) => match drawn.stacks.iter().find(|one| one.id == *id) {
+            Some(stack) => stack_details(drawn, stack),
+            None => summary(look, graph),
+        },
+        Some(Focus::Edge(id)) => {
+            let both = graph.two_way();
+            if let Some((one, back)) = both.get(id.as_str()) {
+                return section()
+                    .child(note(look, "Two links, one each way."))
+                    .child(link_details(drawn, one))
+                    .child(link_details(drawn, back));
+            }
+            match graph.links.iter().find(|one| one.id == *id) {
+                Some(edge) => section().child(link_details(drawn, edge)),
+                None => summary(look, graph),
+            }
+        }
+    }
+}
+
+fn summary(look: &Look, graph: &Graph) -> El {
+    let all = graph.summary();
+    let bad = graph
+        .links
+        .iter()
+        .filter(|one| attention(&one.health))
+        .count();
+    let machines = count(all.machines, "machine", "machines");
+    let title = match all.links {
+        None => machines,
+        Some(0) => format!("{machines}, no links"),
+        Some(some) => format!("{machines}, {}", count(some, "link", "links")),
+    };
+    let detail = match () {
+        () if all.loading => Some("Loading links…".to_owned()),
+        () if bad > 0 => Some(count(bad, "needs attention", "need attention")),
+        () => None,
+    };
+    section().child(row().child(head(look, &title, detail)))
+}
+
+/// A row of the details that leads on: what it is about, more of it, and its state at the end.
+fn leads(look: &Look, key: String, to: Focus, named: String, parts: Vec<El>) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(named)
+        .focusable(true)
+        .press_on_return()
+        .min_h(28.0)
+        .px(6.0)
+        .gap(12.0)
+        .items_center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.show_in_details(Some(to.clone())))
+        .children(parts)
+}
+
+/// A cell of such a row. All of them share the room that is left.
+fn cell(words: &str, font: TextStyle, ink: Color) -> El {
+    el().grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .child(text(words.to_owned()).font(font).color(ink).truncate())
+}
+
+fn state_cell(look: &Look, health: &Health, words: String) -> El {
+    // As wide in every row, so that the cells before it stand under each other.
+    row()
+        .min_w(150.0)
+        .gap(6.0)
+        .items_center()
+        .child(health_sign(look, health))
+        .child(text(words).font(TINY).color(tone(look, health)))
+}
+
+fn when(at: &str) -> String {
+    millis(at).map_or_else(|| at.to_owned(), date_time_local)
+}
+
+/// Links of one machine, one row each, under what they have in common.
+fn links(drawn: &Drawn, title: String, key: &str, edges: &[&Edge], other: fn(&Edge) -> &str) -> El {
+    let look = drawn.look;
+    let rows = edges.iter().map(|edge| {
+        let label = drawn.label(other(edge));
+        let state = if attention(&edge.health) {
+            health_words(&edge.health)
+        } else {
+            format!("Expires {}", when(&edge.link.expires_at))
+        };
+        let address = edge.link.urls.first().map_or("", String::as_str);
+        leads(
+            look,
+            format!("{key}:{}", edge.id),
+            Focus::Edge(edge.id.clone()),
+            format!("{label}, {}, {state}", edge.link.access_words()),
+            vec![
+                meter(&edge.link.access, look.text),
+                cell(label, TINY_MEDIUM, look.text),
+                cell(edge.link.access_words(), TINY, look.muted),
+                cell(address, TINY, look.muted),
+                state_cell(look, &edge.health, state),
+            ],
+        )
+    });
+    col()
+        .key(key.to_owned())
+        .gap(4.0)
+        .child(text(title).font(TINY_MEDIUM).color(look.text))
+        .children((!edges.is_empty()).then(|| scrolled(&format!("{key}-rows"), rows.collect())))
+}
+
+/// Rows of which only some are in sight at once.
+fn scrolled(key: &str, rows: Vec<El>) -> El {
+    col()
+        .key(key.to_owned())
+        .max_h(252.0)
+        .scroll(ScrollSpec::default())
+        .children(rows)
+}
+
+fn node_details(drawn: &Drawn, main: &Main, node: &Node) -> El {
+    let (look, app, graph) = (drawn.look, drawn.app, drawn.graph);
+    let into = drawn.edges_to(&node.id);
+    match &node.kind {
+        Kind::Client => {
+            let phases = graph.nodes.iter().filter_map(|one| match one.kind {
+                Kind::Saved { phase, .. } => Some(phase),
+                _ => None,
+            });
+            let phases: Vec<Phase> = phases.collect();
+            let on = phases
+                .iter()
+                .filter(|one| **one == Phase::Connected)
+                .count();
+            let detail = format!("{on} of {} connected", phases.len());
+            section()
+                .child(row().child(head(look, &node.label, Some(detail))))
+                .child(note(
+                    look,
+                    "Each line from here is a saved route to an environment.",
+                ))
+        }
+        Kind::Target { address } => {
+            let host = address.clone();
+            let add = button(look, "map-add", "Add environment", move |app, _| {
+                app.add_environment(host.as_deref());
+            });
+            let detail = "Known only through a link".to_owned();
+            section()
+                .child(
+                    row()
+                        .gap(8.0)
+                        .items_center()
+                        .child(head(look, &node.label, Some(detail)))
+                        .child(add),
+                )
+                .children(into.into_iter().map(|one| link_details(drawn, one)))
+                .child(note(look, "Not connected, so its links are not shown."))
+        }
+        Kind::Saved { phase, outgoing } => {
+            let out: Vec<&Edge> = { graph.links.iter() }
+                .filter(|one| one.from == node.id)
+                .collect();
+            let label = &node.label;
+            let said = match outgoing {
+                _ if *phase != Phase::Connected => {
+                    Some("Not connected, so its links are not shown.".to_owned())
+                }
+                Known::Off => Some(format!(
+                    "To link from {label}, turn on Linked environments in its Labs settings."
+                )),
+                Known::Unknown => Some(format!("This app may not read the links {label} holds.")),
+                Known::Failed(why) => {
+                    Some(format!("Could not load the links {label} holds: {why}"))
+                }
+                Known::Loading => Some("Loading linked environments…".to_owned()),
+                Known::Loaded => None,
+            };
+            let known = *phase == Phase::Connected && *outgoing == Known::Loaded;
+            let out_title = match out.len() {
+                0 => "Links to no one".to_owned(),
+                some => format!("Links to {}", count(some, "machine", "machines")),
+            };
+            let in_title = match into.len() {
+                0 => "No known machine links here".to_owned(),
+                some => format!("Linked from {}", count(some, "machine", "machines")),
+            };
+            col()
+                .children(crate::environments_page::entry_of(
+                    look, app, main, &node.id,
+                ))
+                .child(
+                    section()
+                        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+                        .children(said.map(|words| note(look, words)))
+                        .children(
+                            known.then(|| {
+                                links(drawn, out_title, "map-links-out", &out, |one| &one.to)
+                            }),
+                        )
+                        .child(links(drawn, in_title, "map-links-in", &into, |one| {
+                            &one.from
+                        })),
+                )
+        }
+    }
+}
+
+fn stack_details(drawn: &Drawn, stack: &Stack) -> El {
+    let look = drawn.look;
+    let all = stack.members.len();
+    let detail = match &stack.kind {
+        StackKind::Offline => {
+            format!("{} · No links", count(all, "environment", "environments"))
+        }
+        StackKind::Targets(sources) => {
+            let from: Vec<&str> = sources.iter().map(|one| drawn.label(&one.id)).collect();
+            let mut parts = vec![count(all, "machine", "machines"), from.join(", ")];
+            if let [only] = sources.as_slice() {
+                parts.push(access_words(&only.access).to_owned());
+            }
+            parts.push(match stack.reachable {
+                0 => "None reachable".to_owned(),
+                some => format!("{some} reachable"),
+            });
+            parts.join(" · ")
+        }
+    };
+    let id = stack.id.clone();
+    let words = if stack.open {
+        "Collapse"
+    } else {
+        "Show on map"
+    };
+    let toggle = button(look, "map-stack-show", words, move |app, _| {
+        app.toggle_stack(&id)
+    });
+    let mut into: HashMap<&str, Vec<&Edge>> = HashMap::new();
+    for edge in &drawn.graph.links {
+        into.entry(edge.to.as_str()).or_default().push(edge);
+    }
+    let rows = stack.members.iter().filter_map(|id| {
+        let node = drawn.graph.node(id)?;
+        let edges = into.get(id.as_str()).map_or(&[][..], Vec::as_slice);
+        let (said, address) = match (&node.kind, edges) {
+            (Kind::Saved { phase, .. }, _) => (phase_words(*phase).to_owned(), ""),
+            (Kind::Target { address }, edges) => (
+                match edges {
+                    [one] => one.link.access_words().to_owned(),
+                    _ => count(edges.len(), "link in", "links in"),
+                },
+                address.as_deref().unwrap_or_default(),
+            ),
+            (Kind::Client, _) => return None,
+        };
+        let worst = edges.iter().min_by_key(|one| trouble(&one.health));
+        let state = worst.map(|one| health_words(&one.health));
+        let named = [Some(node.label.clone()), Some(said.clone()), state.clone()];
+        let named: Vec<String> = named.into_iter().flatten().collect();
+        let mut parts = vec![
+            cell(&node.label, TINY_MEDIUM, look.text),
+            cell(&said, TINY, look.muted),
+            cell(address, TINY, look.muted),
+        ];
+        parts.extend(
+            worst
+                .zip(state)
+                .map(|(one, words)| state_cell(look, &one.health, words)),
+        );
+        Some(leads(
+            look,
+            format!("map-member:{id}"),
+            Focus::Node(id.clone()),
+            named.join(", "),
+            parts,
+        ))
+    });
+    section()
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(head(look, &range(stack), Some(detail)))
+                .child(toggle),
+        )
+        .child(scrolled("map-members", rows.collect()))
+}
+
+/// One link in full.
+fn link_details(drawn: &Drawn, edge: &Edge) -> El {
+    let look = drawn.look;
+    let link: &Link = &edge.link;
+    let end = |side: &str, id: &str| {
+        let to = Focus::Node(id.to_owned());
+        let name = text(drawn.label(id).to_owned())
+            .font(SMALL_MEDIUM)
+            .color(look.text)
+            .wrap_anywhere();
+        // Its details are these: there is nothing to lead to.
+        if drawn.chosen(&to) {
+            return el().px(4.0).child(name);
+        }
+        el().key(format!("map-{side}:{}", edge.id))
+            .role("button")
+            .label(format!("Show {} on the map", drawn.label(id)))
+            .focusable(true)
+            .press_on_return()
+            .px(4.0)
+            .radius(4.0)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| app.show_in_details(Some(to.clone())))
+            .child(name)
+    };
+    let fact = |title: &str, value: El| {
+        row()
+            .gap(16.0)
+            .child(
+                el().w(72.0)
+                    .child(text(title.to_owned()).font(TINY).color(look.muted)),
+            )
+            .child(col().grow(1.0).min_w(0.0).child(value))
+    };
+    let words = |words: String, ink: Color| text(words).font(TINY).color(ink).wrap();
+    let access = linking::ACCESS[level(&link.access)];
+    let ink = if attention(&edge.health) {
+        tone(look, &edge.health)
+    } else {
+        look.text
+    };
+    col()
+        .key(format!("map-link-details:{}", edge.id))
+        .gap(6.0)
+        .child(
+            row()
+                .gap(4.0)
+                .items_center()
+                .flex_wrap()
+                .child(end("link-from", &edge.from))
+                .child(icon(&icons::ARROW_RIGHT, 14.0).color(look.muted))
+                .child(end("link-to", &edge.to)),
+        )
+        .child(fact(
+            "Access",
+            col()
+                .gap(2.0)
+                .child(
+                    row()
+                        .gap(8.0)
+                        .items_center()
+                        .child(meter(&link.access, look.text))
+                        .child(text(access.1).font(TINY_MEDIUM).color(look.text)),
+                )
+                .child(note(look, access.2)),
+        ))
+        .child(fact(
+            "Status",
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(health_sign(look, &edge.health))
+                .child(words(edge.health.words(), ink).grow(1.0).min_w(0.0)),
+        ))
+        .child(fact("Expires", words(when(&link.expires_at), look.text)))
+        .child(fact(
+            "Addresses",
+            text(link.urls.join("\n"))
+                .font(TINY)
+                .color(look.text)
+                .wrap_anywhere(),
+        ))
+}

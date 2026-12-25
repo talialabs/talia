@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 
 use rune::{Cx, El, Icon, ScrollSpec, Shadow, TextStyle, Tx, col, el, icon, row, text};
-use talia_native_client::background::{Kind as Work, Line as Background, elapsed_seconds};
+use talia_native_client::background::elapsed_seconds;
 use talia_native_client::doing::{Changed, Step};
 use talia_native_client::thread::agent::State;
 use talia_native_client::thread::panel::Line as Helper;
@@ -115,8 +115,12 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
         .pill
         .surface
         .draw(*cx, &main.pill_key(), frame, corner, content);
-    col().w_full().h(0.0).child(
+    let told = { main.over_notices(app.now).into_iter() }
+        .filter_map(|over| notices_over_view::said(app, look, main, over))
+        .map(|said| said.told());
+    col().w_full().h(0.0).children(told).child(
         col()
+            .key("pill-place")
             .pin(Some(0.0), None, Some(0.0), Some(OVER - LANE))
             // As wide as the message field at most: beside it lies the details' card.
             .pl(main.lane_pad())
@@ -399,14 +403,6 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, whole: Option<El>, roo
         _ if !doing.commands.is_empty() || own.is_some() || user.is_some() => WIDE,
         _ => NARROW,
     };
-    // Those that have a row here need none under "Details".
-    let listed = |line: &Background| {
-        { line.tasks.iter() }.all(|shown| {
-            shown.task.kind() == Work::Subagent && { helpers.iter() }
-                .any(|one| one.active && one.thread == shown.child)
-        })
-    };
-    let plain = own.as_ref().is_some_and(listed);
     let step = doing.step.as_ref().map(|step| {
         let key = format!("pill-step:{}", step.item);
         entry(look, key, &icons::BRAIN, &step.words).children(took(look, step, now))
@@ -459,7 +455,7 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, whole: Option<El>, roo
         .chain(agents)
         .chain(all)
         .collect();
-    let background = background_view::lines(look, main, now, plain);
+    let background = background_view::lines(look, main, now);
     let sections = [
         (!background.is_empty()).then(|| col().children(background)),
         task_line_view::view(look, main).map(|tasks| tasks.pb(4.0)),
@@ -477,15 +473,27 @@ fn opened(look: &Look, main: &Main, wide: f32, sections: impl Iterator<Item = El
     col()
         .key("pill-more")
         .w(wide)
-        // In a low pane its first lines would lie over the pane's edge.
-        .max_h(match main.navigate.size.1 {
-            high if high > 0.0 => (high - ROOM - 24.0).max(LEAST),
-            _ => f32::MAX,
-        })
+        .max_h(highest(main))
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
         .children(sections)
+}
+
+/// How high it opens: in a low pane its first lines would lie over the pane's edge.
+fn highest(main: &Main) -> f32 {
+    let (wide, high) = main.navigate.size;
+    // Not laid out yet; laid out, it can have no height at all.
+    if wide <= 0.0 {
+        return f32::MAX;
+    }
+    // Over the field of a new thread the closed pill stands below what was measured.
+    let closed = if main.new_draft().is_some() {
+        0.0
+    } else {
+        ROOM
+    };
+    (high - closed - 24.0).max(LEAST)
 }
 
 fn first_line(command: &str) -> String {

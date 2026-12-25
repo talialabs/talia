@@ -13,7 +13,10 @@ type Press = Box<dyn Fn(&mut App, &mut Tx)>;
 
 /// The same on a page, where nothing moves it.
 pub(crate) fn on_page(look: &Look, main: &Main) -> Option<El> {
-    said(look, main, false).map(|said| said.below(look))
+    said(look, main, false).map(|said| {
+        let told = said.told();
+        said.below(look).child(told)
+    })
 }
 
 pub(crate) fn banner(look: &Look, main: &Main) -> Option<Said> {

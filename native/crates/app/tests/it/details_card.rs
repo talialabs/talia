@@ -532,8 +532,7 @@ fn a_put_aside_servers_forward_is_listed_and_stopped_from_the_palette() {
     let main = runtime.state.main().expect("the main screen");
     let local = main.forwarded_to(port).expect("a forward");
 
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     shown(&mut runtime, &id_b);

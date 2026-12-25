@@ -27,6 +27,13 @@ fn a_thread_link_is_read_as_the_web_app_reads_it() {
         assert_eq!(read, case["link"], "{href}");
         let candidates = link.map_or(Value::Null, |link| json!(link.candidates("own")));
         assert_eq!(candidates, case["candidates"], "{href}");
+        // The page of Talia Connect is one as upstream's hosted app is.
+        let ours = href.replace("app.t3.codes", "app.talialabs.dev");
+        assert_eq!(
+            thread_link(&ours, &origins),
+            thread_link(href, &origins),
+            "{ours}"
+        );
     }
 }
 

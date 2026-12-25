@@ -835,7 +835,8 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     {
         let lock = format!("{}-native", program.driver);
         let source = if program.driver == CLAUDE {
-            let channel = claude_channel(&program.server, &program.home);
+            let managed = managed_folder(cfg!(target_os = "macos"));
+            let channel = claude_channel(&program.server, &program.home, managed);
             Source::Releases {
                 url: format!("{CLAUDE_RELEASES}/{channel}"),
             }
@@ -950,14 +951,22 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     })
 }
 
+/// Where an administrator's settings of Claude lie (`readUpdateChannel`).
+fn managed_folder(macos: bool) -> &'static Path {
+    Path::new(if macos {
+        "/Library/Application Support/ClaudeCode"
+    } else {
+        "/etc/claude-code"
+    })
+}
+
 /// The release channel Claude's settings ask `claude update` for. It reads the
 /// server's configuration folder, not the instance's.
-fn claude_channel(server: &Env, home: &Path) -> String {
+fn claude_channel(server: &Env, home: &Path, managed: &Path) -> String {
     let config = server
         .get(OsStr::new("CLAUDE_CONFIG_DIR"))
         .filter(|folder| !folder.is_empty())
         .map_or_else(|| home.join(".claude"), PathBuf::from);
-    let managed = Path::new("/etc/claude-code");
     let mut files = vec![
         config.join("settings.json"),
         managed.join("managed-settings.json"),
@@ -983,4 +992,35 @@ fn claude_channel(server: &Env, home: &Path) -> String {
         })
         .next_back()
         .unwrap_or_else(|| "latest".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `claude update` installs what the managed settings' channel names. With
+    /// another one compared, a finished update looks as if it did nothing.
+    #[test]
+    fn the_channel_is_the_managed_settings_one() -> std::io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let (home, managed) = (folder.path().join("home"), folder.path().join("managed"));
+        std::fs::create_dir_all(home.join(".claude"))?;
+        std::fs::create_dir_all(managed.join("managed-settings.d"))?;
+        let channel = || claude_channel(&Env::new(), &home, &managed);
+        assert_eq!(channel(), "latest");
+        let stable = r#"{"autoUpdatesChannel":"stable"}"#;
+        std::fs::write(managed.join("managed-settings.json"), stable)?;
+        assert_eq!(channel(), "stable");
+        let latest = r#"{"autoUpdatesChannel":"latest"}"#;
+        std::fs::write(managed.join("managed-settings.d/10-channel.json"), latest)?;
+        assert_eq!(channel(), "latest");
+        Ok(())
+    }
+
+    #[test]
+    fn the_managed_settings_of_a_mac_lie_in_its_library() {
+        let mac = "/Library/Application Support/ClaudeCode";
+        assert_eq!(managed_folder(true), Path::new(mac));
+        assert_eq!(managed_folder(false), Path::new("/etc/claude-code"));
+    }
 }
