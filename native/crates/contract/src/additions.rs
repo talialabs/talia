@@ -71,6 +71,8 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ),
     // talia's own: it lists sessions one by one (`talia-projects`)
     ("ExecutionEnvironmentCapabilities", "agentSessionList", FLAG),
+    // and imports from the other app (`talia-import`)
+    ("ExecutionEnvironmentCapabilities", "appImport", FLAG),
     // §8 Relay client installation
     (
         "RelayClientInstallProgressEventSchemaProgress",

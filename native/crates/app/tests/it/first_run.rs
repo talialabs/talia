@@ -473,6 +473,67 @@ fn settings_projects_opens_the_welcome_at_its_projects() {
     assert_eq!(asked(&runtime, "projects.mutate"), [] as [u64; 0]);
 }
 
+/// The scene "tools" on a server that found T3 Code, at the projects' settings.
+fn beside_the_other_app(providers: Value) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    agents(&mut runtime, providers);
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    assert!(runtime.find("import-app").is_none(), "nothing is there");
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(&mut runtime);
+    runtime
+}
+
+/// The button starts a thread in which an agent that can ask the person imports.
+#[test]
+fn t3_code_is_imported_by_an_agent_in_a_new_thread() {
+    let with =
+        |driver: &str| json!({"models": [{"slug": format!("{driver}-model"), "name": "It"}]});
+    let mut runtime = beside_the_other_app(json!([
+        provider("cursor", "Cursor", with("cursor")),
+        provider("codex", "Codex", with("codex")),
+    ]));
+    press(&mut runtime, "import-app");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    let all = actions(&runtime);
+    let launches: Vec<&Value> = { all.iter() }
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "orchestration.launchThread" => {
+                Some(&call.payload)
+            }
+            _ => None,
+        })
+        .collect();
+    let [launch] = launches[..] else {
+        panic!("{} threads were started", launches.len());
+    };
+    let words = launch["initialMessage"]["text"].as_str().expect("words");
+    assert!(words.contains("`talia_import`"), "{words}");
+    assert_eq!(launch["modelSelection"]["instanceId"], "codex");
+    assert_eq!(launch["modelSelection"]["model"], "codex-model");
+}
+
+#[test]
+fn t3_code_is_not_imported_by_an_agent_that_cannot_ask() {
+    let cursor = provider(
+        "cursor",
+        "Cursor",
+        json!({"models": [{"slug": "a", "name": "A"}]}),
+    );
+    let mut runtime = beside_the_other_app(json!([cursor]));
+    press(&mut runtime, "import-app");
+    assert!(says(&runtime, "Claude Code or Codex does this"));
+    assert_eq!(
+        asked(&runtime, "orchestration.launchThread"),
+        [] as [u64; 0]
+    );
+}
+
 /// The imports that were asked for, as streams.
 fn imports(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
     { actions(runtime).iter() }
@@ -516,7 +577,7 @@ fn sessions_are_chosen_and_what_did_not_come_is_said() {
     press(&mut runtime, "start");
     let created = asked(&runtime, "projects.mutate");
     assert_eq!((created.len(), imports(&runtime).len()), (1, 0));
-    let answer = Ok(json!({"sequence": 1}));
+    let answer = Ok(the_harbour());
     let number = created[0];
     hear(&mut runtime, Event::Answered { number, answer });
     let [(number, payload)] = &imports(&runtime)[..] else {
@@ -543,6 +604,14 @@ fn sessions_are_chosen_and_what_did_not_come_is_said() {
     assert!(runtime.find("welcome").is_none());
 }
 
+/// What a server answers when the project was made.
+fn the_harbour() -> Value {
+    let now = "2026-12-20T08:00:00.000Z";
+    json!({"id": "harbour", "title": "harbour", "workspaceRoot": "/home/keeper/harbour",
+        "defaultModelSelection": null, "scripts": [], "createdAt": now, "updatedAt": now,
+        "deletedAt": null})
+}
+
 /// The server goes away in the middle: that is said, and the rest stays ticked.
 #[test]
 fn an_import_that_was_cut_off_can_be_gone_on_with() {
@@ -553,7 +622,7 @@ fn an_import_that_was_cut_off_can_be_gone_on_with() {
         tag: talia_native_client::NOT_REACHED.into(),
         text: "The server is not connected.".into(),
     };
-    let answer = Ok(json!({"sequence": 1}));
+    let answer = Ok(the_harbour());
     hear(&mut runtime, Event::Answered { number, answer });
     let (number, _) = imports(&runtime)[0];
     let news = News::Ended(Some(refusal()));

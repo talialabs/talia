@@ -9,6 +9,7 @@ pub mod acp_registry;
 pub mod activity;
 pub(crate) mod adding;
 pub mod alerts;
+pub mod app_import;
 pub mod appearance;
 pub mod archive;
 mod asked;

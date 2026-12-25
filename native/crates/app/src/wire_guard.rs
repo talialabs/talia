@@ -3,7 +3,7 @@
 //! button does nothing for a person and the test is green.
 //!
 //! Debug builds only, so nothing of it is in the shipped app. The names are read from
-//! `crates/talia-contracts/schema/rpc.json` when a test runs; nothing is copied here.
+//! `crates/talia-contracts` when a test runs; nothing is copied here.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,6 +32,7 @@ fn answer(name: &str, payload: &Value, answer: Result<&Value, &Refusal>) {
 }
 
 fn has(name: &str) -> bool {
+    const ADDED: &str = include_str!("../../../../crates/talia-contracts/src/lib.rs");
     if name.starts_with('/') {
         return served(name);
     }
@@ -43,10 +44,13 @@ fn has(name: &str) -> bool {
         );
         let text = std::fs::read_to_string(path).unwrap_or_default();
         let schema: Value = serde_json::from_str(&text).unwrap_or_default();
-        let methods: Vec<String> = (schema["methods"].as_array().into_iter().flatten())
+        let mut methods: Vec<String> = (schema["methods"].as_array().into_iter().flatten())
             .filter_map(|one| one["method"].as_str().map(str::to_owned))
             .collect();
         assert!(!methods.is_empty(), "no methods in {path}");
+        // Those that talia has besides (`ADDED_METHODS`).
+        let named = ADDED.split("method: \"").skip(1);
+        methods.extend(named.filter_map(|rest| rest.split('"').next().map(str::to_owned)));
         methods
     });
     methods.iter().any(|one| one == name)
@@ -229,6 +233,7 @@ mod tests {
     #[test]
     fn a_name_the_server_does_not_have_is_found() {
         assert!(has("orchestration.dispatchCommand"));
+        assert!(has("agentSessions.importChosen"));
         assert!(!has("orchestration.dispatch"));
         assert!(has("/api/auth/session"));
         assert!(!has("/api/auth/sessions"));

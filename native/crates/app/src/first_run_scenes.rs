@@ -130,8 +130,16 @@ fn listed(app: &mut App) {
     }
 }
 
+/// Beside a T3 Code, which some of the sessions are of.
 fn sessions(app: &mut App) {
     listed(app);
+    let mut config = config();
+    config["providers"][0]["models"] =
+        json!([{"slug": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"}]);
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+    }
 }
 
 fn sessions_result(app: &mut App) {

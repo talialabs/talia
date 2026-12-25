@@ -3854,6 +3854,10 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   up to 30 sessions is shown open, longer ones by folder; an open folder shows 30 rows and "Show more".
 - Settings, Projects, "Import projects and their threads" opens the welcome at the projects, which are
   then above the agents, also without a ready agent; "Back" and Escape leave it.
+- Import from T3 Code (`appImport`, talia's own: the server found one on its computer): a card in the welcome and a
+  row in Settings, Projects. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
+  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. The thread takes the default model if that is one of
+  Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
 - Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).

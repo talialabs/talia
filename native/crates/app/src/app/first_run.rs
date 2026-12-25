@@ -660,6 +660,13 @@ impl App {
         }
     }
 
+    /// Something else than "Start" was chosen in the welcome: it does not come again by itself.
+    pub(super) fn end_welcome(&mut self) {
+        if !self.leave_welcome() {
+            self.finish_welcome(Run::default());
+        }
+    }
+
     /// The box of one folder of the welcome.
     pub fn welcome_pick(&mut self, path: &str, now: Millis) {
         if let Some(main) = self.main_mut() {

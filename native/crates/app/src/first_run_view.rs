@@ -3,8 +3,8 @@
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
-use talia_native_client::first_run::Status;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
+use talia_native_client::first_run::{Status, app_import};
 use talia_native_client::time::{self, Millis};
 use talia_native_parts::checkbox::Checkbox;
 
@@ -17,6 +17,10 @@ use crate::{
     notices_view, offline_view, rows, sessions_view, settings_page, sign_in_view, updates_view,
 };
 
+/// What the import from the other app does.
+const OTHER_APP: &str = "An agent brings its threads, projects and settings in a new chat. It \
+                         asks before it starts, and goes with you through what is left. T3 Code \
+                         keeps everything.";
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
 
@@ -116,12 +120,24 @@ pub(crate) fn welcome(
         .children(shown.map(|one| agent(look, main, one, config)))
         .children(more);
     let projects = sources.map(|sources| projects(app, look, main, welcome, &sources));
+    let other = main.other_app_is_there().then(|| {
+        other_app(
+            look,
+            app_import::agent(config, "").is_ok(),
+            welcome.importing,
+        )
+    });
     let end = footer(app, main, look, welcome, ready);
     // What it was opened for comes first.
     let parts: Vec<El> = if welcome.review {
-        projects.into_iter().chain([end, agents]).collect()
+        (other.into_iter().chain(projects))
+            .chain([end, agents])
+            .collect()
     } else {
-        [agents].into_iter().chain(projects).chain([end]).collect()
+        ([agents].into_iter().chain(other))
+            .chain(projects)
+            .chain([end])
+            .collect()
     };
     let page = col()
         .key("welcome-page")
@@ -591,10 +607,43 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     })
     .key("import-projects");
     let title = "Import projects and their threads";
-    settings_page::card(
-        look,
-        vec![settings_page::setting(look, title, label, None, vec![open])],
-    )
+    let mut settings = vec![settings_page::setting(look, title, label, None, vec![open])];
+    if app.main().is_some_and(Main::other_app_is_there) {
+        let start = small(look, "Import", ButtonVariant::Outline, |app: &mut App| {
+            app.import_other_app();
+        })
+        .key("import-app");
+        let about = OTHER_APP;
+        let title = "Import from T3 Code";
+        settings.push(settings_page::setting(
+            look,
+            title,
+            about,
+            None,
+            vec![start],
+        ));
+    }
+    settings_page::card(look, settings)
+}
+
+/// The same in the welcome.
+fn other_app(look: &Look, ready: bool, busy: bool) -> El {
+    let press = Button::new("Import from T3 Code")
+        .variant(ButtonVariant::Outline)
+        .control_size(ControlSize::Small)
+        .disabled(!ready || busy)
+        .on_press(|app: &mut App| app.import_other_app())
+        .build(&look.kit)
+        .key("import-app");
+    card(look)
+        .key("other-app")
+        .child(
+            text("T3 Code is on this computer")
+                .font(SMALL_MEDIUM)
+                .color(look.text),
+        )
+        .child(muted(look, OTHER_APP))
+        .child(row().child(press))
 }
 
 /// What the pairing screen says of it while no server is paired.

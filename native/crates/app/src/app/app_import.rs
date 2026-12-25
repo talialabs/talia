@@ -1,0 +1,64 @@
+//! "Import from T3 Code": a new thread in which an agent brings everything with the server's tool
+//! (`talia_native_client::first_run::app_import`).
+
+use talia_native_client::first_run::app_import;
+
+use super::notices::Notice;
+use super::{App, Main};
+
+const NOT_STARTED: &str = "Could not start the import";
+
+impl App {
+    /// The press of "Import from T3 Code", in the settings or in the welcome, which it ends.
+    pub fn import_other_app(&mut self) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let instance = main.selection().map(|now| now.instance_id.clone());
+        let instance = instance.unwrap_or_default();
+        if let Err(why) = app_import::agent(main.server_config().value(), &instance) {
+            if let Some(main) = self.main_mut() {
+                main.notify(Notice::info(NOT_STARTED).text(why));
+            }
+            return;
+        }
+        self.end_welcome();
+        if let Some(main) = self.main_mut() {
+            main.import_other_app();
+        }
+    }
+}
+
+impl Main {
+    /// Whether the server found T3 Code on its computer and can import it.
+    #[must_use]
+    pub fn other_app_is_there(&self) -> bool {
+        app_import::offered(self.server_config().value())
+    }
+
+    /// In the new thread of `project`: chooses an agent that can, and sends the words.
+    pub(super) fn send_app_import(&mut self, project: &str) {
+        self.new_thread_in(project);
+        let new = self.new_draft();
+        let Some(thread) = new
+            .filter(|draft| draft.row.project_id == project)
+            .map(|draft| draft.row.id.clone())
+        else {
+            self.notify(Notice::error(NOT_STARTED));
+            return;
+        };
+        let instance = self.selection().map(|now| now.instance_id.clone());
+        let instance = instance.unwrap_or_default();
+        match app_import::agent(self.server_config().value(), &instance) {
+            Ok(None) => {}
+            Ok(Some(other)) => self.choose_model(&other.instance, &other.model),
+            Err(why) => {
+                self.notify(Notice::info(NOT_STARTED).text(why));
+                return;
+            }
+        }
+        self.set_message_words(app_import::PROMPT.to_owned());
+        // The next tick sends it.
+        self.hold(&thread, false, None);
+    }
+}
