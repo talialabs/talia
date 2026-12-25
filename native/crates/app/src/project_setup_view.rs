@@ -9,6 +9,7 @@ pub(crate) mod icon;
 mod lucide;
 mod picker;
 mod places;
+mod same_actions;
 
 use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{ButtonVariant, SelectOption, TextInput};
@@ -650,7 +651,9 @@ pub(crate) fn dialogs(look: &Look, app: &App, main: &Main, window: (f32, f32)) -
     let picker = picker::dialog(look, main, window);
     let files = files::dialog(look, app, main, window);
     let folder = places::dialog(look, main, window);
-    picker.into_iter().chain(files).chain(folder).collect()
+    let actions = same_actions::dialog(look, app, main, window);
+    let dialogs = picker.into_iter().chain(files).chain(folder);
+    dialogs.chain(actions).collect()
 }
 
 /// The arrow of a row whose setting the project set itself.

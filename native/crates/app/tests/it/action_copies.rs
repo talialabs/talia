@@ -399,3 +399,134 @@ fn a_setting_goes_to_the_same_folder_of_the_repository_alone() {
     assert_eq!(desk(&mut runtime, sent).len(), 2);
     assert_eq!(tower(&mut runtime, sent).len(), 1);
 }
+
+/// The page, where "Tower" has another action, with the question whether to replace it. It was on
+/// the screen long enough for an answer.
+fn asked() -> (Runtime<App>, String) {
+    let (mut runtime, id) = page();
+    tower(&mut runtime, |main| give(main, "rm -r out"));
+    settle(&mut runtime);
+    press(&mut runtime, "same-actions-open");
+    runtime.frame(1.0);
+    assert!(shows(&runtime, "The list of Desk goes to Tower"));
+    (runtime, id)
+}
+
+#[test]
+fn lists_are_made_the_same_after_a_question_that_shows_both() {
+    let (mut runtime, id) = page();
+    tower(&mut runtime, |main| give(main, "rm -r out"));
+    settle(&mut runtime);
+    show(&mut runtime, "same-actions-open");
+    runtime.click("same-actions-open");
+    runtime.frame(0.01);
+    // At once: the second press of a double click.
+    runtime.click("replace-actions");
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
+    for words in ["Tower gets", "make test", "Tower loses", "rm -r out"] {
+        assert!(shows(&runtime, words), "{words}");
+    }
+    assert!(shows(&runtime, "cannot be brought back"));
+
+    // No is an answer.
+    runtime.frame(1.0);
+    runtime.click("leave-actions");
+    settle(&mut runtime);
+    assert!(runtime.find("same-actions").is_none());
+    assert!(tower(&mut runtime, sent).is_empty());
+
+    press(&mut runtime, "same-actions-open");
+    runtime.frame(1.0);
+    runtime.click("replace-actions");
+    settle(&mut runtime);
+    let there = format!("tower-{id}");
+    assert_eq!(tower(&mut runtime, sent).len(), 1);
+    let given = tower(&mut runtime, |main| commands(main, &there));
+    assert_eq!(given, ["make test"]);
+    assert!(desk(&mut runtime, sent).is_empty(), "nothing changes here");
+    assert!(runtime.find("same-actions").is_none());
+    tower(&mut runtime, takes);
+    settle(&mut runtime);
+    assert!(runtime.find("page-actions-differ").is_none());
+}
+
+/// What would be lost is not what the question showed.
+#[test]
+fn a_list_that_changed_under_the_question_is_not_replaced() {
+    let (mut runtime, _) = asked();
+    tower(&mut runtime, |main| give(main, "rm -r all"));
+    settle(&mut runtime);
+    assert!(runtime.find("same-actions-late").is_some());
+    assert!(shows(&runtime, "No machine is left"));
+    runtime.click("replace-actions");
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
+
+    // Asked again it is, with what is there now.
+    runtime.click("leave-actions");
+    settle(&mut runtime);
+    press(&mut runtime, "same-actions-open");
+    assert!(shows(&runtime, "rm -r all"));
+    assert!(runtime.find("same-actions-late").is_none());
+}
+
+/// It changed after the yes, before the change was made.
+#[test]
+fn a_list_that_changed_after_the_answer_is_not_replaced() {
+    let (mut runtime, _) = asked();
+    runtime.click("replace-actions");
+    tower(&mut runtime, |main| give(main, "rm -r all"));
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
+    assert_eq!(titles(&runtime), ["Actions not saved on Tower"]);
+}
+
+#[test]
+fn a_machine_that_was_away_under_the_question_gets_no_list() {
+    let (mut runtime, _) = asked();
+    tower(&mut runtime, |main| {
+        main.view.connection = Connection::Connecting { failures: 3 };
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("same-actions-away").is_some());
+    tower(&mut runtime, |main| {
+        main.view.connection = Connection::Connected { failures: 0 };
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("same-actions-late").is_some());
+    runtime.click("replace-actions");
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
+}
+
+/// The commands that would go are not those that were shown.
+#[test]
+fn nothing_is_given_once_the_own_list_changed() {
+    let (mut runtime, _) = asked();
+    desk(&mut runtime, |main| give(main, "make check"));
+    settle(&mut runtime);
+    assert!(shows(
+        &runtime,
+        "The actions on Desk were changed just now."
+    ));
+    runtime.click("replace-actions");
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
+}
+
+/// Also an action that only a newer app can read is seen before a machine gets it.
+#[test]
+fn an_action_that_cannot_be_read_is_shown_as_it_is() {
+    let (mut runtime, _) = page();
+    desk(&mut runtime, |main| {
+        let mut config = main.server_config().value().clone();
+        config["settings"]["defaultProjectScripts"] = json!([test_action("make test"), {"id": "new", "steps": ["make lamp"]},
+                {"id": "more", "name": "More", "command": "make", "runOnPush": true}]);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "same-actions-open");
+    assert!(shows(&runtime, "make lamp"));
+    assert!(shows(&runtime, "runOnPush: true"));
+}

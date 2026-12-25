@@ -30,7 +30,7 @@ const PREVIEW: &str = "action-preview-url";
 const LAST_RUN: &str = "lastInvokedScriptByProject";
 const NOT_OPENED: &str = "Could not open preview";
 /// No button of a question answers sooner, so that a double click cannot answer it.
-const DOUBLE_CLICK: f64 = 0.5;
+pub(crate) const DOUBLE_CLICK: f64 = 0.5;
 
 /// Why a save, a delete or an import is not made before the server's settings are known: it would
 /// be made from the wrong list and would take the project's other settings with it.

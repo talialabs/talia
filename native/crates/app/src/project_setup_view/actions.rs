@@ -5,6 +5,7 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::ButtonVariant;
 use talia_native_client::places::actions::visible;
 use talia_native_client::shell::ProjectAction;
+use talia_native_parts::button::{Button, Variant};
 
 use super::inherited;
 use crate::actions::{NAME, form, icon_of, offers, pinned, sign, small};
@@ -96,10 +97,21 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
     let differ = main.actions_differ_on();
     if !differ.is_empty() {
         let said = format!(
-            "The actions on {} are not these. A change of one here leaves them as they are.",
+            "The actions on {} are not these. A change of one here leaves them as they are. They \
+             can be replaced with these; you see both and are asked first.",
             listed(&differ)
         );
-        let row = setting(look, "Different actions", &said, None, Vec::new());
+        let same = Button::new("Replace them…")
+            .variant(Variant::Secondary)
+            .disabled(busy)
+            .build(look.paint())
+            .key("same-actions-open")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.ask_same_actions();
+                }
+            });
+        let row = setting(look, "Different actions", &said, None, vec![same]);
         rows.push(row.key("page-actions-differ"));
     }
     let adding = setting(look, "Add action", &about, reset, vec![add]);
