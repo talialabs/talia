@@ -391,6 +391,7 @@ fn a_file_and_a_shell_are_those_of_the_panes_server() {
     let mut two = Two::side_by_side();
     // Both have the same file open, and each changes its own.
     for at in [A, B] {
+        two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::File("notes.txt".to_owned()));
         });
@@ -969,6 +970,7 @@ fn a_shell_gets_the_keyboard_back_from_its_search_and_its_menu_and_a_late_paste(
     let mut two = Two::side_by_side();
     // The web app's name for the first terminal of a thread, so that both have the same.
     for at in [A, B] {
+        two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });
@@ -1416,6 +1418,7 @@ fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
     for secondly in [false, true] {
         let mut two = Two::side_by_side();
         ask_for_the_link(&mut two, B);
+        two.click(A, "message");
         two.change(A, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });

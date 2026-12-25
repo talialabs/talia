@@ -25,7 +25,7 @@ use talia_native_client::tabs::{
 };
 
 use super::carry::Places;
-use super::{App, Main, Screen};
+use super::{App, Main, Screen, linked};
 
 /// What is open on the window, shared by all servers.
 #[derive(Clone, Default)]
@@ -279,9 +279,12 @@ impl Main {
         let page = self.pages.open;
         let moving = std::mem::replace(&mut self.pages.moving, true);
         self.sync_panes();
-        if self.selected != self.tab_thread() || self.selected.is_none() {
-            self.follow_tab();
-        }
+        // Not where a press is still worked on, which may be a pane that has just closed.
+        self.in_pane(self.keyboard_pane(), |main| {
+            if main.selected != main.tab_thread() || main.selected.is_none() {
+                main.follow_tab();
+            }
+        });
         self.follow_turned();
         self.follow_drawn_pages();
         self.pages.moving = moving;
@@ -345,7 +348,8 @@ impl Main {
         let tab = seen.or_else(|| last().filter(own)).or_else(any);
         let tab = tab.map(|tab| tab.id.clone());
         if let Some(tab) = tab {
-            self.walk_behind(&tab);
+            // Nobody chose its thread anew: one that moved to another machine is not followed again.
+            linked::State::keeping_gone_to(self, |main| main.walk_behind(&tab));
             return;
         }
         if !self.view.shell.loaded {
