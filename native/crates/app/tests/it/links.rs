@@ -933,8 +933,8 @@ fn an_entry_is_of_the_path_as_written_when_the_search_fails() {
         .expect("whether it is there");
     runtime.update(move |app, _| {
         let refusal = Refusal {
-            tag: "FilesystemError".to_owned(),
-            text: "The disk is away.".to_owned(),
+            tag: "EnvironmentAuthorizationError".to_owned(),
+            text: "The files may not be read.".to_owned(),
         };
         app.main_mut()
             .expect("the main screen")
