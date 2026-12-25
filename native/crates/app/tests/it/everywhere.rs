@@ -124,6 +124,13 @@ fn a_row_says_where_it_differs_and_one_press_makes_it_the_same() {
     };
     assert_eq!(words(&runtime), 1);
     click(&mut runtime, "everywhere-defaultModelSelection");
+    // Until the other server answers the row says that it saves, and cannot be pressed again.
+    let saving = |runtime: &Runtime<App>| {
+        let texts = runtime.elements().into_iter().filter_map(|one| one.text);
+        texts.filter(|text| text.starts_with("Saving on")).count()
+    };
+    assert_eq!((words(&runtime), saving(&runtime)), (0, 1));
+    assert!(runtime.find("everywhere-defaultModelSelection").is_none());
     // This server has it, so only the other is told.
     assert!(to_desk(&runtime).is_empty());
     let there = tower(&mut runtime, |main| sent(main));
@@ -141,7 +148,7 @@ fn a_row_says_where_it_differs_and_one_press_makes_it_the_same() {
     settle(&mut runtime);
     runtime.update(|_, _| ());
     settle(&mut runtime);
-    assert_eq!(words(&runtime), 0);
+    assert_eq!((words(&runtime), saving(&runtime)), (0, 0));
     assert!(notices(&runtime).is_empty());
 }
 
@@ -838,7 +845,7 @@ fn hosts_that_cannot_be_told_apart_are_changed_where_they_are() {
     ] {
         assert!(said.contains(one), "{one} in {said}");
     }
-    click(&mut runtime, "device-edit-attic");
+    click(&mut runtime, "device-edit-attic@here");
     click(&mut runtime, "device-name");
     runtime.key(rune::KeyEvent::from(rune::Key::End));
     runtime.key(rune::KeyEvent::from(rune::Key::Text("2".to_owned())));
@@ -890,30 +897,55 @@ fn a_press_on_a_rule_that_is_on_here_alone_turns_it_off() {
     assert_eq!(to_tower(&mut runtime), wanted);
 }
 
-/// A rule sent to a project whose cleanup is off there would turn it on.
-#[test]
-fn a_projects_rules_are_not_given_to_one_that_has_none() {
-    use talia_native_client::upkeep::{Flag, Mode};
-    let mut runtime = scene("settings-everywhere-worktrees");
-    settle(&mut runtime);
-    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+/// The page of a project that has rules of its own here, which delete nothing or what was merged,
+/// and whose cleanup is off on the tower. Its id there.
+fn off_on_the_tower(runtime: &mut Runtime<App>, merged: bool) -> String {
+    settle(runtime);
+    let project = main_of(runtime).view.shell.projects[0].id.clone();
     let there = format!("tower-{project}");
-    tower(&mut runtime, |main| {
+    let rules = |merged: bool| {
+        json!({
+            "worktreeKeepWhen": "any-local-files", "worktreeAfterDays": null,
+            "worktreeSettledAfterDays": null, "worktreeOnMerge": merged,
+            "worktreeOnDelete": false, "worktreeUnchanged": false,
+        })
+    };
+    tower(runtime, |main| {
         let off = json!({there.as_str(): {"worktreeCleanup": {"mode": "off"}}});
+        set(main, "storageCleanup", rules(false));
         set(main, "projectSettingsOverrides", off);
     });
-    desk(&mut runtime, |main| {
-        let rules = json!({
-            "worktreeKeepWhen": "any-local-files", "worktreeAfterDays": null,
-            "worktreeSettledAfterDays": null, "worktreeOnMerge": false,
-            "worktreeOnDelete": false, "worktreeUnchanged": false,
-        });
+    desk(runtime, |main| {
+        let rules = rules(merged);
         let custom =
             json!({project.as_str(): {"worktreeCleanup": {"mode": "custom", "rules": rules}}});
         set(main, "projectSettingsOverrides", custom);
         main.set_settings_scope(Some(project.clone()));
     });
-    again(&mut runtime);
+    again(runtime);
+    there
+}
+
+/// The rules that delete here are not on the page then, so they are not given along.
+#[test]
+fn custom_used_everywhere_starts_from_the_rules_of_each_server() {
+    let mut runtime = scene("settings-everywhere-worktrees");
+    let there = off_on_the_tower(&mut runtime, true);
+    runtime.update(|_, tx| tx.scroll_into_view("everywhere-worktreeCleanup"));
+    settle(&mut runtime);
+    click(&mut runtime, "everywhere-worktreeCleanup");
+    let sent = to_tower(&mut runtime);
+    let own = &sent[0]["projectSettingsOverrides"][there.as_str()]["worktreeCleanup"];
+    assert_eq!(own["mode"], "custom", "{sent:?}");
+    assert_eq!(own["rules"]["worktreeOnMerge"], false, "{sent:?}");
+}
+
+/// A rule sent to a project whose cleanup is off there would turn it on.
+#[test]
+fn a_projects_rules_are_not_given_to_one_that_has_none() {
+    use talia_native_client::upkeep::{Flag, Mode};
+    let mut runtime = scene("settings-everywhere-worktrees");
+    let there = off_on_the_tower(&mut runtime, false);
     let row = format!("upkeep-{}", Flag::Merged.key());
     assert!(runtime.find(row.as_str()).is_none());
     change(&mut runtime, |main| {

@@ -493,7 +493,13 @@ impl Main {
             return;
         };
         let Some(host) = editor.host() else { return };
-        let (number, edited, only) = (editor.number, editor.edited.clone(), editor.only.clone());
+        let (number, edited) = (editor.number, editor.edited.clone());
+        // A server that came back since may have another host under its id.
+        let only = editor.only.clone().or_else(|| {
+            let edited = edited.as_ref()?;
+            let mut rows = self.listed_device_hosts().into_iter();
+            rows.find(|row| row.host == *edited)?.only
+        });
         self.write_device_host(&host, false, edited.as_ref(), only.as_ref(), Some(number));
     }
 

@@ -290,18 +290,19 @@ impl Main {
                 }
                 { same.iter() }.map(|one| all[*one].1.to_owned()).collect()
             };
-            let key = match at {
-                Some(at) if rows.iter().any(|one| one.key == host.id) => {
-                    format!("{}@{at}", host.id)
-                }
-                _ => host.id.clone(),
+            let apart = apart && servers > 1;
+            // The key of one is never that of the other once that is gone.
+            let key = if apart {
+                format!("{}@{}", host.id, at.as_deref().unwrap_or("here"))
+            } else {
+                host.id.clone()
             };
             rows.push(Listed {
                 key,
                 host: host.clone(),
                 here: at.is_none(),
                 on: if on.len() == servers { Vec::new() } else { on },
-                only: (apart && servers > 1).then(|| at.clone()),
+                only: apart.then(|| at.clone()),
             });
         }
         rows

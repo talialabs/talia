@@ -360,10 +360,11 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
     .build(&look.kit, layers);
     let key = company.map(|company| {
         let at = app.shown_server().to_owned();
-        key_button(look, "reader-manage-key", move |app| {
+        let opening = app.opens_voice_key(&at, company, false);
+        let (key, name) = ("reader-manage-key", "Manage read-aloud key");
+        key_button(look, key, name, opening, move |app| {
             app.manage_voice_key(&at, company, false);
         })
-        .label("Manage read-aloud key")
     });
     let controls = key.into_iter().chain([select]).collect::<Vec<_>>();
     let control = row().gap(6.0).items_center().children(controls);

@@ -175,8 +175,8 @@ impl App {
     }
 
     /// What a chosen project is on `server`. None is all projects: only for a server that was
-    /// picked and does not have it. For all servers the page then says that it is not there, and
-    /// changes nothing.
+    /// picked and does not have it. For all servers, or when the server it was chosen on is gone,
+    /// the page says that it is not there, and changes nothing.
     fn project_on(&self, of: &Of, server: &str, picked: bool) -> Option<String> {
         if of.server == server {
             return Some(of.project.clone());
@@ -186,7 +186,8 @@ impl App {
             .into_iter();
         let there = copies.find(|one| one.environment == server);
         let there = there.map(|one| one.project);
-        there.or_else(|| (!picked).then(|| of.project.clone()))
+        let unknown = !picked || self.server_screen(&of.server).is_none();
+        there.or_else(|| unknown.then(|| of.project.clone()))
     }
 
     /// The project the pages with the picker are to be about; none for all of them.

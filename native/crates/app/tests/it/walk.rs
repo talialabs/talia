@@ -38,11 +38,18 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// other repositories and those of the message field, which stand over it. A control whose middle lies under such a list ("Comment on this line", "Copy
 /// file path") is not in reach while it is open: a press between its rows ends at the list. The
 /// scenes without a list press it.
+/// The list of `/`, `$`, `@` and `#` is the upper part of the message field and lies over the last
+/// answer's buttons.
+/// So do the card of a pull request's size, which lies over the button of its row and the next one's,
+/// and that of a part of a bar of the limits, which lies over the bar below: both keep a press.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 12] = [
+const OVER_THE_PAGE: [&str; 16] = [
     "link-card-card",
     "issue-card-card",
+    "pull-size-card-card",
+    "usage-segment-card-card",
+    "usage-segment-content",
     "pick-menu",
     "diff-menu",
     "issue-menu",
@@ -51,6 +58,7 @@ const OVER_THE_PAGE: [&str; 12] = [
     "pull-submenu",
     "views-menu",
     "repositories-picker",
+    "suggestions",
     "device-tools",
     "menu",
 ];
@@ -175,6 +183,32 @@ fn only_drags(element: &ElementInfo) -> bool {
         && ["/block-", "/queue-rows/"]
             .iter()
             .any(|place| element.path.contains(place))
+}
+
+/// Whether it is a part of a bar of the limits whose card is open already, by the pointer that
+/// rests on it: a press pins that card, which then stays when the pointer goes, and draws it as it
+/// was. A press on the part whose card a press opened has to close it.
+fn pins_a_card(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    element
+        .key
+        .as_deref()
+        .is_some_and(|key| key.starts_with("usage-limit-"))
+        && { runtime.state.main() }
+            .and_then(|main| main.usage_segment())
+            .is_some_and(|(_, pressed)| !pressed)
+        && { runtime.accessibility_tree().nodes.into_iter() }.any(|(_, node)| {
+            node.label() == element.accessible_name.as_deref() && node.is_expanded() == Some(true)
+        })
+}
+
+/// Whether it is a step of an open file's path, pressed after another press. A step shows its folder
+/// in the tree and brings the tree up where it is hidden: after an earlier press it is up already,
+/// and the made-up screens have no listing, so no row comes of opening the folder. The first press
+/// of each step is walked as any other.
+fn reveals_again(parent: Option<&ElementInfo>, element: &ElementInfo) -> bool {
+    parent.is_some()
+        && element.key.as_deref() == Some("step")
+        && element.path.contains("/file-steps/")
 }
 
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
@@ -324,6 +358,8 @@ fn walk(
         let expected = chosen(&runtime, &here)
             || open_already(&runtime, &here)
             || only_drags(&here)
+            || reveals_again(parent, &here)
+            || pins_a_card(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
         pressed += 1;
