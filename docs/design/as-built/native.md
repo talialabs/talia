@@ -647,8 +647,11 @@ task).
   machine where this app is connected to it, and on a machine it is not paired
   with into the view above, where the pairing is tried once. Switching back
   to that machine shows the copy that was left, with "Open on …"; choosing the
-  thread again follows again. A paired machine that does not answer is not
-  followed (the web app shows it over the link).
+  thread again follows again. Closing the tab it went on in shows that copy
+  too: a thread that is in front only because another tab closed is not
+  followed (`one_row::Came`), or that tab would come back each time. A paired
+  machine that does not answer is not followed (the web app shows it over the
+  link).
 - Not built: the web app's full-window form of the linked view (`/linked/…`,
   "Open subagents and side chats in: Main view", "Open in main view").
 - A dot in a row says that the subagent has a tab beside this thread.

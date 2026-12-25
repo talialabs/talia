@@ -442,6 +442,9 @@ impl Main {
             return false;
         };
         self.rearrange(|layout, ids| layout.drop(carried.load.dragged(), &over, ids));
+        if carried.load.is_row() {
+            self.front_chosen();
+        }
         true
     }
 
