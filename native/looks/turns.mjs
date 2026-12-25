@@ -38,6 +38,18 @@ What changed:
 
 All 14 tests pass. The [manual](https://example.com/fog) asks for a start within 30 seconds, which this now meets.`;
 
+/** One thread more where `LOOKS_MEDIA` is set (scripts/mac-run): a video and a sound, which data.mjs puts into its project. */
+export const MEDIA = {
+  id: "media",
+  project: "lighthouse",
+  title: "Show the run of the lamp",
+  at: 81 * HOUR,
+  prompt: "Show me one turn of the lamp, and let me hear the horn.",
+  until: "completed",
+  after: ["visit"],
+  steps: [{ say: "One turn of the lamp:\n\n![The run](media/run.mp4)\n\nAnd the horn:\n\n![The horn](media/horn.mp3)" }],
+};
+
 const bash = (command, description) => ({ name: "Bash", input: { command, description } });
 
 /**

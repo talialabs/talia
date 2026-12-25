@@ -2,10 +2,18 @@
 //! nobody can click or look: that it says on stderr what the server has answered, and with
 //! `new-thread` that it goes on to the new-thread page. Without the variable nothing happens.
 //!
+//! `media-rests` opens the thread with a video and a sound and says when both are open,
+//! `media-video` plays the one again and again, `media-sound` first the one and then the other.
+//!
 //! In a build for the trial of the update ([`TRIAL`]) `update` presses the arrow once a version is
 //! ready. In every other build it does nothing.
 
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
 use talia_native_client::updater::signature::TRIAL;
+
+use crate::app::players::Face;
 
 use super::Main;
 
@@ -26,6 +34,9 @@ impl Main {
         if !was_loaded && self.view.shell.loaded {
             let threads = self.view.shell.threads.len();
             eprintln!("talia: connected, {threads} threads listed");
+            if trial.starts_with("media-") {
+                self.open_thread("media");
+            }
             if trial == "new-thread" {
                 self.new_thread();
                 eprintln!("talia: on the new-thread page");
@@ -34,5 +45,68 @@ impl Main {
         if !was_there && self.thread().is_some() {
             eprintln!("talia: a thread is open");
         }
+    }
+
+    /// What `media-…` does next, whenever the players were looked at. `step` is how far it is.
+    pub(super) fn trial_of_media(&mut self) {
+        const VIDEO: &str = "media/run.mp4";
+        const SOUND: &str = "media/horn.mp3";
+        static TRIAL: OnceLock<Option<String>> = OnceLock::new();
+        static STEP: AtomicU8 = AtomicU8::new(0);
+        let trial = TRIAL.get_or_init(|| std::env::var(NAME).ok());
+        let Some(does) = trial.as_deref().and_then(|t| t.strip_prefix("media-")) else {
+            return;
+        };
+        let face = |main: &Self, key| main.seen.player(key).map(|shown| shown.face);
+        let (Some(video), Some(sound)) = (face(self, VIDEO), face(self, SOUND)) else {
+            return;
+        };
+        let says = |what: &str, face: &Face| {
+            eprintln!(
+                "talia: {what} ({:.1} of {:.1} seconds, picture {:?}, {:?})",
+                face.at,
+                face.length.unwrap_or(0.0),
+                face.size,
+                face.lost,
+            );
+        };
+        let step = STEP.load(Relaxed);
+        let done = match step {
+            0 if video.lost.is_some() || sound.lost.is_some() => {
+                says("the video is lost", &video);
+                says("the sound is lost", &sound);
+                9
+            }
+            0 if video.length.is_some() && sound.length.is_some() => {
+                says("the video and the sound are open", &video);
+                if does == "rests" {
+                    9
+                } else {
+                    self.press_player(VIDEO);
+                    1
+                }
+            }
+            1 if self.player_at(VIDEO) > 2.0 => {
+                says("the video plays", &video);
+                if does == "sound" {
+                    self.press_player(SOUND);
+                    3
+                } else {
+                    self.move_player(VIDEO, 5.0);
+                    2
+                }
+            }
+            2 if self.player_at(VIDEO) > 9.0 => {
+                says("the video plays on from another place", &video);
+                self.move_player(VIDEO, -7.0);
+                2
+            }
+            3 if sound.playing && !video.playing && sound.at > 1.0 => {
+                says("the sound plays and the video has stopped", &sound);
+                9
+            }
+            same => same,
+        };
+        STEP.store(done, Relaxed);
     }
 }

@@ -15,7 +15,10 @@ pub(super) fn waits(action: &Action) -> bool {
         Action::Call { call, .. } => call.only_asks(),
         Action::Fetch { source, .. } => matches!(
             source,
-            Source::Path(_) | Source::Own(_) | Source::Media { served: true, .. }
+            Source::Path(_)
+                | Source::Played(_)
+                | Source::Own(_)
+                | Source::Media { served: true, .. }
         ),
         Action::Access { ask, .. } => matches!(ask, Ask::Session),
         Action::Branches { .. } => true,

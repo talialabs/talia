@@ -25,7 +25,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
-| A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
+| A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said ("Videos and sounds") | `app/src/player_view.rs`, `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
@@ -3436,7 +3436,6 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   viewer are in the menu of a right press (`MediaActions`). Its pictures are the whole thread's;
   refurnish has only those of one message.
 - Rune draws only block pictures of Markdown: a picture inside a link stays its alt text.
-- Decided, not missing: video and audio stay with the system's player (Rune's media crates are off).
 - The marks are painted into the picture through an SVG of them (`svg-text`, `jpeg-encode`), words in Rune's Inter.
   A picture over 4096 points on a side is not drawn on. The picture is fitted while it is drawn on.
 - Under a line of steps, opened or not, stand the pictures they looked at (`Row::Viewed`); one a
@@ -3447,6 +3446,41 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   (`pictures::written_mark`, upstream's `deriveWorkspaceMutationId`), and got again only if the
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
+
+## Videos and sounds
+
+`client/src/media_relay.rs`, `app/src/clips.rs`, `app/src/app/players.rs`, `app/src/player_view.rs`; scenes `players*`.
+
+- What a message brings and what an answer names (`![](run.mp4)`) has its player in its place. None starts by
+  itself. One is heard at a time in the whole window: `clips::begin` counts, and whoever has not the last number
+  falls silent, the voice messages and the answer that is read aloud too.
+- Who decodes: the system. `AVFoundation` on a Mac, on Linux the GStreamer 1.0 that is installed (Rune opens it
+  when the first is played), both through `rune::Player`, which was in the app already for the voice messages.
+  No library is added. A sound up to 8 MB that the system cannot read (Ogg and Opus on a Mac) is fetched and
+  decoded by the app itself (`AudioClip`); a video it cannot read is a card with "Open" and "Retry".
+- They look as the app's file cards and pictures do: a corner of 16, a square grey tile with the sign, grey small
+  buttons. A video nobody has touched shows its first picture, its length and one button; its controls come with
+  the pointer or the keyboard, in one dark strip.
+- A file that is gone says "Video unavailable" or "Audio unavailable" at once, with its caption and "Retry", as the
+  web app does for a video. It is asked for again only by that button and by a new connection.
+- Where the bytes come from: the system's player gets an address on `127.0.0.1` with 128 random bits for one
+  file. The app passes each range it asks for on to the checked server and streams the answer back, so a large
+  file of another machine is never loaded whole and the player never sees the session or the signed address.
+  Not Rune's `MediaStream`: on a Mac its loader reads one after another on one queue, and "to the end of the
+  file" loads the rest whole.
+- The server's address of a file lasts an hour. One that breaks off after that is asked for again and goes on at
+  its second.
+- A row is drawn again when its player shows something else (`players_version`), a long sound once a second. A
+  video whose controls are gone (2.5 s after the pointer rests) draws its pictures alone; one that stands still
+  draws nothing.
+- Keys, where one of its controls has the keyboard: K or Space plays, Left and Right move 5 s, Home and End, M is
+  the sound, F the full window.
+- The waveform of a sound comes with sounds up to 2 MB, which are got whole for it; a longer one has a bar.
+- The settings, another page and a server put aside pause them; another thread ends them; a video also pauses
+  while the window is not seen.
+- The Mac app allows plain http on this machine for this (`NSAllowsLocalNetworking`, `scripts/mac-app`). A
+  video with an `http://` address of the web is not played there: it has the card.
+- Not there: picture in picture, volume, captions.
 
 ## Pictures that move, and formats
 
@@ -4466,8 +4500,9 @@ and what a folder says are recorded from the web app's own code
   so it fails with "The server closed the connection before anything was sent."
 - Left open: a server that copies the public id still gets the token, and plain
   http is open to anybody on the way. https is the answer to both.
-- A video or a sound is played by the system's program from a signed address. The
-  server is checked just before; the program's own connections are not.
+- A video or a sound that is played here is got over the checked connection (`media_relay.rs`). "Open" on
+  one that cannot be gives the system's program a signed address: the server is checked just before, the
+  program's own connections are not.
 - TCP keepalive ends a request on a dead connection in about a minute while it
   waits for the answer. One that is still sending ends when the system gives up
   retransmitting, or when its own time is over.

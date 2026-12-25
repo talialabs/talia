@@ -1359,6 +1359,8 @@ impl Main {
     pub(super) fn dictation_parks(&mut self) {
         self.field_server_left();
         self.stop_recording_player(None);
+        self.close_full_player();
+        self.pause_players(false);
         self.where_dictated(|main| {
             main.dictation_leaves();
             // Nothing of a server that is put aside is shown or ticked.

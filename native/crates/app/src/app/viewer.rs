@@ -19,6 +19,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
+use super::players::{self, Shelf};
 use super::{Main, PaneId};
 
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
@@ -149,6 +150,8 @@ pub struct Seen {
     answers: HashMap<String, Answer>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
     played: HashMap<String, Option<String>>,
+    /// What plays those here, where this app does.
+    pub(super) players: Shelf,
     /// Pictures that are being decoded.
     decoding: Vec<Image>,
     /// Frames of attached pictures and of files that are being read.
@@ -221,6 +224,10 @@ pub(crate) fn attached_key(id: &str) -> String {
     format!("\0attachment:{id}")
 }
 
+pub(crate) fn is_attached(key: &str) -> bool {
+    key.starts_with("\0attachment:")
+}
+
 /// The name a source is known by: of a file, its last part.
 pub(crate) fn name_of(source: &str, alt: &str) -> String {
     if !alt.is_empty() {
@@ -275,6 +282,12 @@ impl Seen {
     #[must_use]
     pub fn played(&self, source: &str) -> Option<&str> {
         self.played.get(source)?.as_deref()
+    }
+
+    /// The player of a video or a sound, by the same key.
+    #[must_use]
+    pub fn player(&self, source: &str) -> Option<players::Shown> {
+        self.players.get(source)
     }
 }
 
@@ -978,30 +991,32 @@ impl Main {
 
     fn want_played(&mut self, beside: Option<&str>, source: &str, cwd: Option<&str>) {
         let key = kept(beside, source);
-        if self.seen.played.contains_key(&key) {
+        if self.seen.played.contains_key(&key) || self.seen.players.is_lost(&key) {
             return;
         }
         let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned) else {
             return;
         };
+        let media = pictures::media(source).unwrap_or(Media::Video);
         match pictures::named(source, cwd) {
             Named::Web(address) => {
+                self.player_at_address(&key, media, &address);
                 self.seen.played.insert(key, Some(address));
                 self.seen.version += 1;
             }
             Named::File { path, relative } => {
                 let call = pictures::file_address(&thread, &path, relative);
-                self.play_from(key, call);
+                self.play_from(key, media, call);
             }
             Named::Data(_) | Named::Blocked => {}
         }
     }
 
     /// The same for a video or a sound that was sent with a message.
-    pub fn want_attached_media(&mut self, id: &str) {
+    pub fn want_attached_media(&mut self, id: &str, media: Media) {
         let key = attached_key(id);
-        if !self.seen.played.contains_key(&key) {
-            self.play_from(key, attached::ask(id));
+        if !self.seen.played.contains_key(&key) && !self.seen.players.is_lost(&key) {
+            self.play_from(key, media, attached::ask(id));
         }
     }
 
@@ -1028,19 +1043,28 @@ impl Main {
     }
 
     /// Asks where `key` is played from.
-    fn play_from(&mut self, key: String, call: Call) {
+    pub(super) fn play_from(&mut self, key: String, media: Media, call: Call) {
+        self.player_asked(&key, media, &call);
+        let asked = call.clone();
         self.seen.played.insert(key.clone(), None);
         let origin = self.origin.clone();
+        let of = self.shelf_of();
         self.call(call, move |main, answer| {
+            // Another thread is open now.
+            if main.shelf_of() != of {
+                return;
+            }
             let address = answer.ok();
             match address.as_ref().and_then(attached::address) {
                 Some(path) => {
                     let address = format!("{}{path}", origin.trim_end_matches('/'));
+                    main.player_at_path(&key, path);
                     main.seen.played.insert(key, Some(address));
                 }
-                // Asked again when its row is drawn anew.
+                // Its card says so, and has the button that asks again.
                 None => {
                     main.seen.played.remove(&key);
+                    main.refuse_player(&key, media, asked);
                 }
             }
             main.seen.version += 1;
@@ -1089,6 +1113,7 @@ impl Main {
         }
         self.seen.answers.clear();
         self.seen.played.clear();
+        self.seen.players.clear();
         self.seen.decoding.clear();
         self.seen.moving.clear();
         self.seen.files.clear();
