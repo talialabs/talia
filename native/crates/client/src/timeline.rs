@@ -1327,6 +1327,7 @@ mod tests {
             loaded: true,
             behind: false,
             problem: None,
+            put_away: false,
             queued: std::sync::Arc::default(),
             rewind: Default::default(),
         }

@@ -34,7 +34,7 @@ out. "same" is from reading both, not from running them side by side.
 | Shortcut: Auto, Hold, Toggle; 300 ms | same | app/dictation.rs:73,692 |
 | The shortcut records into the focused comment field | missing: only the message field | app/src/app/shortcuts.rs:217 |
 | Mic in a comment on a quote | same | dictation_view.rs:108 |
-| Mic in a comment on a diff line | missing | app/src/diff_comments.rs |
+| Mic in a comment on a line of the diff or of a file | same | app/src/diff_comments.rs, `Field::Note` |
 | Mic in a pull request's line comment | missing | app/src/pull_review_view.rs |
 | Mic in a pull request's review form | missing | app/src/pull_review_view.rs |
 | Mic in an issue's comment | missing | app/src/issues_view.rs |

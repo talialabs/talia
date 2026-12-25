@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use rune::PointerPress;
 use serde_json::json;
-use talia_native_client::shell::ShellView;
+use talia_native_client::shell::{ShellView, ThreadRow};
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Pane,
     Tab, Target, ThreadRef, server_of,
@@ -753,6 +753,25 @@ impl Main {
         pane.is_some_and(|pane| pane.tabs.iter().any(|tab| tab.content.key() == chat.key()))
     }
 
+    /// The threads of this server that have a tab, in any pane.
+    pub(super) fn open_chats(&self) -> Vec<String> {
+        let layout = self.tabs.layout.iter();
+        let tabs = layout.flat_map(|layout| layout.tabs());
+        tabs.filter(|tab| self.is_mine(tab))
+            .filter_map(|tab| match &tab.content {
+                Content::Chat(Target::Thread(thread)) => Some(thread.thread.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// In any pane.
+    pub(super) fn has_a_tab(&self, thread: &str) -> bool {
+        let chat = self.chat(thread);
+        let layout = self.tabs.layout.as_ref();
+        layout.is_some_and(|layout| layout.tabs().any(|tab| tab.content.key() == chat.key()))
+    }
+
     /// Goes to the thread's tab if that is in another pane. A thread is never in two.
     pub(super) fn go_to_other_pane(&mut self, thread: &str) -> bool {
         self.take_row();
@@ -838,6 +857,7 @@ impl Main {
         let id = id_of(target);
         let row = { self.view.shell.thread(id) }.map(|row| &**row);
         let written = self.threads.row(id);
+        let row = row.or_else(|| written.filter(|_| self.is_unlisted(id)));
         Name {
             title: match row {
                 Some(row) if row.kin.agent => agent::title(&row.title).into(),
@@ -1036,19 +1056,25 @@ impl Main {
     }
 
     /// Closes the tabs of threads that `before` had and the list has no more, such as the side
-    /// chats of a deleted one. A new thread takes the place of the last. The one being deleted here
-    /// stays if it is alone: the answer to that says where the user goes.
-    pub(super) fn close_gone_tabs(&mut self, before: &ShellView) {
+    /// chats of a deleted one, and those of `left_out` ([`Main::follow_unlisted`]). A new thread
+    /// takes the place of the last. The one being deleted here stays if it is alone: the answer to
+    /// that says where the user goes.
+    pub(super) fn close_gone_tabs(&mut self, before: &ShellView, left_out: &[Arc<ThreadRow>]) {
         // A list that is not there yet says nothing about its threads.
         let shell = &self.view.shell;
         let known = shell.loaded && !shell.copied && !self.tabs.kept && !self.tabs.unsure;
         let Some(layout) = self.tabs.layout.as_ref().filter(|_| known) else {
             return;
         };
+        let had = |id: &str| {
+            let left_out = || left_out.iter().find(|row| row.id == id);
+            before.thread(id).or_else(left_out).cloned()
+        };
         // The one in front, taken away elsewhere: what is typed for it is for no other thread.
         let taken = self.keyboard_thread().is_some_and(|id| {
-            before.thread(id).is_some()
+            had(id).is_some()
                 && shell.thread(id).is_none()
+                && !self.is_unlisted(id)
                 && !self.may_be_left_out(id)
                 && !self.is_deleting(id)
                 && !self.is_archiving(id)
@@ -1066,7 +1092,7 @@ impl Main {
         let mine = layout.tabs().filter(|tab| self.is_mine(tab));
         let gone = mine.filter_map(|tab| match &tab.content {
             Content::Chat(target) if !self.is_there(target) => {
-                Some((tab.id.clone(), Arc::clone(before.thread(id_of(target))?)))
+                Some((tab.id.clone(), had(id_of(target))?))
             }
             _ => None,
         });

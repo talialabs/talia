@@ -1866,8 +1866,10 @@ impl Main {
             // A pull request's field that is gone takes no words.
             let lost = (run.and_then(|run| run.aimed.as_ref())).is_some_and(|one| one.lost);
             if self.field_recording_hidden() && !lost && !self.field_server_was_left() {
-                self.field_send_dropped("the field you were dictating into is gone.");
-                self.cancel_dictation();
+                if !self.field_ends_kept() {
+                    self.field_send_dropped("the field you were dictating into is gone.");
+                    self.cancel_dictation();
+                }
                 changed = true;
             }
         } else if (self.is_recording() || opening) && unseen && !goes_on {

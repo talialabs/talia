@@ -534,8 +534,11 @@ fn opened(runtime: &Runtime<App>) -> Value {
 #[test]
 fn the_folder_and_a_changed_file_open_in_an_editor() {
     let mut runtime = scene("git");
-    // A server with no editor offers nothing to press.
-    assert!(runtime.find("environment").is_none());
+    // Where the server has no editor the list says so.
+    click(&mut runtime, "environment");
+    assert!(says(&runtime, "No installed editors found"));
+    click(&mut runtime, "environment");
+    assert!(!says(&runtime, "No installed editors found"));
     runtime.update(|app, _| {
         let config = json!({"availableEditors": ["vscode", "file-manager"]});
         app.main_mut().expect("the main screen").set_config(&config);

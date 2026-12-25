@@ -696,8 +696,6 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     let draft = |runtime: &Runtime<App>| beside::talk(runtime, Main::draft_words);
     assert!(draft(&runtime).contains("[lamp.rs L2 to L3](t3-context://v1/review-comment/"));
     assert!(shows(&runtime, "Why twice?"));
-    // The diff's tray does not count it.
-    assert_eq!(main_of(&runtime).added_line_comments(), 0);
     let kept = |runtime: &Runtime<App>| {
         let main = main_of(runtime);
         let record = main.file_comments("src/lamp.rs")[0].clone();

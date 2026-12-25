@@ -62,6 +62,10 @@ pub struct ThreadRecord {
     /// Repositories that a finished rewind left as they were.
     #[serde(default)]
     pub rollback_unrestored: Option<Unrestored>,
+    #[serde(default)]
+    pub archived_at: Option<String>,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
