@@ -2,15 +2,16 @@
 
 use std::sync::Arc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main, Server};
+use talia_native::scenes::NOW;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{SIZE, scene_in, settle};
 
 fn desk<T>(runtime: &mut Runtime<App>, act: impl FnOnce(&mut Main) -> T) -> T {
     act(runtime.state.main_mut().expect("the main screen"))
@@ -61,7 +62,11 @@ fn give(main: &mut Main, command: &str) {
 
 /// The project's page, where both have the same action.
 fn page() -> (Runtime<App>, String) {
-    let mut runtime = scene("settings-everywhere-project");
+    page_in(SIZE)
+}
+
+fn page_in(size: (f32, f32)) -> (Runtime<App>, String) {
+    let mut runtime = scene_in("settings-everywhere-project", size, || NOW);
     desk(&mut runtime, |main| give(main, "make test"));
     tower(&mut runtime, |main| give(main, "make test"));
     settle(&mut runtime);
@@ -96,8 +101,16 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     all.any(|text| text.contains(words))
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+/// Scrolls what is named into view, as a person does before pressing it.
+fn show(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    let named = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(named));
+    settle(runtime);
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    show(runtime, key);
     runtime.click(key);
     settle(runtime);
 }
@@ -121,6 +134,45 @@ fn write(runtime: &mut Runtime<App>, name: &str, command: &str) {
 fn titles(runtime: &Runtime<App>) -> Vec<String> {
     let said = main_of(runtime).notices_said().into_iter();
     said.map(|(_, title, _)| title).collect()
+}
+
+/// Whether the page is scrolled so that all of this is seen.
+fn in_sight(runtime: &Runtime<App>, key: &str) -> bool {
+    let place = |key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let ([_, top, _, high], [_, from, _, all]) = (place(key), place("settings-content"));
+    top >= from - 0.5 && top + high <= from + all + 0.5
+}
+
+/// Return in the first field saves as the button does, which may be further down than is seen.
+#[test]
+fn the_machines_are_in_sight_when_an_action_is_saved() {
+    for size in [SIZE, (640.0, 420.0)] {
+        let (mut runtime, _) = page_in(size);
+        press(&mut runtime, "add-page-action");
+        assert!(in_sight(&runtime, "action-goes"), "at the name, {size:?}");
+        desk(&mut runtime, |main| {
+            let form = main.action_form.as_mut().expect("the form");
+            form.command = rune::TextEdit::new("make all");
+        });
+        for letter in ["C", "I"] {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        }
+        settle(&mut runtime);
+        let form = main_of(&runtime).page_form().expect("the form");
+        assert_eq!(form.name.text, "CI", "the name has the keyboard");
+        assert!(in_sight(&runtime, "action-goes"), "written, {size:?}");
+        if size == SIZE {
+            show(&mut runtime, "save-action");
+            assert!(in_sight(&runtime, "action-goes"), "at the button");
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        assert_eq!(desk(&mut runtime, sent).len(), 1, "{size:?}");
+    }
 }
 
 #[test]
@@ -238,29 +290,67 @@ fn a_machine_that_is_away_is_named_and_gets_nothing() {
     assert!(tower(&mut runtime, sent).is_empty());
 }
 
-/// It comes back in the moment of the press, when the form still says that it is left out.
+/// Nobody may have read words that changed while the form was open, however long before the press.
 #[test]
-fn a_machine_that_came_after_the_words_were_drawn_gets_no_command() {
+fn a_machine_that_comes_while_the_form_is_open_gets_no_command() {
     let (mut runtime, _) = page();
     let connection = |runtime: &mut Runtime<App>, state| {
         tower(runtime, |main| main.view.connection = state);
+        settle(runtime);
     };
     connection(&mut runtime, Connection::Connecting { failures: 3 });
-    settle(&mut runtime);
     open(&mut runtime, Main::new_page_action);
-    desk(&mut runtime, |main| {
-        let form = main.action_form.as_mut().expect("the form");
-        form.name = rune::TextEdit::new("Build");
-        form.command = rune::TextEdit::new("make all");
-    });
-    settle(&mut runtime);
     connection(&mut runtime, Connection::Connected { failures: 0 });
-    runtime.click("save-action");
-    settle(&mut runtime);
+    let late = "Saved on Desk only. Came only now, so left out: Tower.";
+    assert!(shows(&runtime, late));
+    write(&mut runtime, "Build", "make all");
     desk(&mut runtime, takes);
     settle(&mut runtime);
     assert!(tower(&mut runtime, sent).is_empty());
     assert!(runtime.find("page-actions-differ").is_some());
+
+    // The next form names it from the start.
+    open(&mut runtime, Main::new_page_action);
+    assert!(shows(&runtime, "Saved on Desk and Tower."));
+}
+
+/// As for the form: the list of `t3.json` stays open for as long as the person likes.
+#[test]
+fn a_machine_that_comes_while_the_imports_are_open_gets_none() {
+    let (mut runtime, _) = page();
+    tower(&mut runtime, |main| {
+        main.view.connection = Connection::Connecting { failures: 3 };
+    });
+    settle(&mut runtime);
+    open(&mut runtime, Main::toggle_import_scripts);
+    desk(&mut runtime, |main| {
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scene has no server");
+        };
+        let asked = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.readFile" => Some(*number),
+            _ => None,
+        });
+        let file = r#"{"scripts": [{"name": "Dev", "command": "npm run dev"}]}"#;
+        let number = asked.expect("t3.json was read");
+        let answer = Ok(json!({"contents": file, "truncated": false}));
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    let left_out = "Not connected, so left out: Tower.";
+    assert!(shows(
+        &runtime,
+        &format!("Imported on Desk only. {left_out}")
+    ));
+    tower(&mut runtime, |main| {
+        main.view.connection = Connection::Connected { failures: 0 };
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Imported on Desk only. Came only now"));
+    press(&mut runtime, "import-action-0");
+    desk(&mut runtime, takes);
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
 }
 
 /// "Automatically pull" of a project is not given to another folder of the same repository.

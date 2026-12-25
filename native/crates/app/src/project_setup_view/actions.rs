@@ -79,7 +79,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.new_page_action();
-                tx.focus(NAME, true);
+                to_form(tx);
             }
         })
         .build(&look.kit)
@@ -88,7 +88,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
     let reset = inherited(look, main, project, KEY, "actions");
     let mut about = "Runs in this checkout or its worktree, with an optional shortcut.".to_owned();
     // A press of the arrow asks nothing more.
-    if let Some(goes) = main.action_goes("Reset", false, false)
+    if let Some(goes) = main.action_goes("Reset", false, false, &[])
         && reset.is_some()
     {
         about = format!("{about} {goes}");
@@ -126,6 +126,13 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
         .child(head)
         .children(importing)
         .child(col().key("page-action-rows").child(card(look, rows)))
+}
+
+/// The form opens under all actions, where the window may end: it is shown from where it says to
+/// which machines a command goes.
+fn to_form(tx: &mut Tx) {
+    tx.focus(NAME, true);
+    tx.scroll_into_view("action-head");
 }
 
 /// One action, with when it runs by itself, its command, its shortcut and the way to its form.
@@ -182,7 +189,7 @@ fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: boo
         edit.on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.edit_action_of(true, &id, &command);
-                tx.focus(NAME, true);
+                to_form(tx);
             }
         })
     };

@@ -3888,7 +3888,9 @@ Missing or not tried:
   as upstream's: another folder is another project. The project's page names the machines that are not connected and so
   left out.
 - **The actions of a project** (`app/action_copies.rs`; `useProjectScriptSettings.ts`) are commands, so where a change
-  goes stands beside its button, and only those machines get it, after the page's own has taken it. From the project's
+  goes stands over the first field of the form (Return saves there, with the button out of sight), and only those
+  machines get it, after the page's own has taken it. They are settled as the form or the list of imports opens: one that
+  comes later is named and gets nothing, as nobody may have read words that changed. From the project's
   page a new or imported action goes to every machine that is there, a change or a deletion only to those with the same
   list, each made in the machine's own list; upstream hides lists that differ and says nothing of where it saves. The
   form at a thread changes one machine, as upstream, and says which. The way back to the actions of all projects stays

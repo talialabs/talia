@@ -39,6 +39,12 @@ pub(crate) struct There {
     same: bool,
 }
 
+impl There {
+    fn is(&self, other: &Self) -> bool {
+        self.server == other.server && self.project == other.project
+    }
+}
+
 /// What a server's screen knows of the other machines of the project whose page is open.
 #[derive(Default)]
 pub(crate) struct State {
@@ -148,23 +154,39 @@ impl Main {
         }
     }
 
-    /// Where a change made on the page goes besides this machine: what [`Main::action_goes`] says.
-    /// Asked for as the button is drawn, since a machine can come between that and the press.
-    pub(crate) fn action_targets(&self, page: bool, adding: bool) -> Vec<There> {
+    /// Where a change made on the page can go besides this machine. Asked for once, when the form
+    /// or the list opens: a machine that comes later may not have been read by anybody, however
+    /// early the words changed, and so gets nothing.
+    pub(crate) fn actions_reach(&self, page: bool, adding: bool) -> Vec<There> {
         let others = if page { self.action_others() } else { &[] };
         let told = { others.iter() }.filter(|one| !one.away && (adding || one.same));
         told.cloned().collect()
     }
 
+    /// Which of the machines that were `told` at the opening a change goes to now: what
+    /// [`Main::action_goes`] says.
+    pub(crate) fn action_targets(&self, page: bool, adding: bool, told: &[There]) -> Vec<There> {
+        let mut now = self.actions_reach(page, adding);
+        now.retain(|one| told.iter().any(|told| told.is(one)));
+        now
+    }
+
     /// Where a change of the actions is made, for beside its button: `verb` is what is done, as
     /// "Saved". None where only one machine is known.
-    pub(crate) fn action_goes(&self, verb: &str, page: bool, adding: bool) -> Option<String> {
+    pub(crate) fn action_goes(
+        &self,
+        verb: &str,
+        page: bool,
+        adding: bool,
+        told: &[There],
+    ) -> Option<String> {
         let state = &self.action_copies;
         if state.machine.is_empty() {
             return None;
         }
         let mut names = vec![state.machine.clone()];
-        names.extend((self.action_targets(page, adding).into_iter()).map(|one| one.machine));
+        let targets = self.action_targets(page, adding, told);
+        names.extend(targets.iter().map(|one| one.machine.clone()));
         let mut said = match names.len() {
             1 => format!("{verb} on {} only.", names[0]),
             _ => format!("{verb} on {}.", listed(&names)),
@@ -181,6 +203,12 @@ impl Main {
             let away = named(&|one| one.away);
             if !away.is_empty() {
                 said += &format!(" Not connected, so left out: {}.", listed(&away));
+            }
+            let late = named(&|one| {
+                !one.away && (adding || one.same) && !targets.iter().any(|to| to.is(one))
+            });
+            if !late.is_empty() {
+                said += &format!(" Came only now, so left out: {}.", listed(&late));
             }
         }
         Some(said)

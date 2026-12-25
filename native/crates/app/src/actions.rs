@@ -78,6 +78,8 @@ pub struct Form {
     pub problem: Option<String>,
     /// What it held when it opened.
     opened: Written,
+    /// The other machines that a change could go to when it opened. No other gets it.
+    told: Vec<There>,
 }
 
 /// What of a form the person writes or picks.
@@ -376,6 +378,7 @@ impl Main {
         form.opened = form.written();
         form.project = owner.project.to_owned();
         form.on_page = page;
+        form.told = self.actions_reach(page, form.editing.is_none());
         self.places.action_forms += 1;
         form.number = self.places.action_forms;
         self.actions_open = false;
@@ -760,12 +763,13 @@ pub(crate) fn offers(look: &Look, main: &Main, offered: &[Offered], page: bool) 
             .items_center()
             .child(text("From t3.json").font(TINY).color(look.muted))
     });
-    let goes = main.action_goes("Imported", page, true);
+    let told = main.told_of_import();
+    let goes = main.action_goes("Imported", page, true, told);
     let goes = goes.filter(|_| !offered.is_empty()).map(|words| {
         let words = text(words).font(TINY).color(look.muted).wrap();
         col().key("import-goes").px(10.0).py(3.0).child(words)
     });
-    let targets = main.action_targets(page, true);
+    let targets = main.action_targets(page, true, told);
     let entries = offered.iter().enumerate().map(|(index, offer)| {
         let targets = targets.clone();
         let shown = offer.clone();
@@ -1021,7 +1025,7 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
 pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
     let saving = main.places.saving_actions;
     let save = {
-        let targets = main.action_targets(typed.on_page, typed.editing.is_none());
+        let targets = main.action_targets(typed.on_page, typed.editing.is_none(), &typed.told);
         move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.save_action(targets.clone());
@@ -1087,12 +1091,19 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
         (false, true) => "Save changes",
         (false, false) => "Save action",
     };
-    col()
-        .key("action-form")
-        .px(6.0)
-        .py(6.0)
+    let head = col()
+        .key("action-head")
         .gap(6.0)
         .child(text(title).font(SMALL_MEDIUM).color(look.title))
+        // Over the first field, not beside the button: Return in a field saves too, and the button
+        // may then be further down than the window shows.
+        .children(
+            main.action_goes("Saved", typed.on_page, typed.editing.is_none(), &typed.told)
+                .map(|words| {
+                    let words = text(words).font(TINY).color(look.text).wrap();
+                    col().key("action-goes").child(words)
+                }),
+        )
         .child(text("Name").font(TINY).color(look.muted))
         .child(
             row()
@@ -1107,7 +1118,13 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
                     "Test",
                     |form| &mut form.name,
                 ))),
-        )
+        );
+    col()
+        .key("action-form")
+        .px(6.0)
+        .py(6.0)
+        .gap(6.0)
+        .child(head)
         .children(typed.picking.then(|| icon_choices(look, typed)))
         .child(text("Command").font(TINY).color(look.muted))
         .child(command_field(look, &typed.command, save.clone()))
@@ -1149,13 +1166,6 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
             typed.stop_on_settle,
             |form| form.stop_on_settle = !form.stop_on_settle,
         ))
-        .children(
-            main.action_goes("Saved", typed.on_page, typed.editing.is_none())
-                .map(|words| {
-                    let words = text(words).font(TINY).color(look.text).wrap();
-                    col().key("action-goes").child(words)
-                }),
-        )
         .children(typed.problem.as_ref().map(|words| {
             col()
                 .role("alert")
@@ -1290,12 +1300,11 @@ fn answer(
 /// What the user is asked before an action goes.
 pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let asked = main.current_form().filter(|form| form.deleting);
-    let Some((page, saved)) = asked.and_then(|form| Some((form.on_page, form.editing.as_ref()?)))
-    else {
+    let Some((form, saved)) = asked.and_then(|form| Some((form, form.editing.as_ref()?))) else {
         return;
     };
-    let goes = main.action_goes("Deleted", page, false);
-    let targets = main.action_targets(page, false);
+    let goes = main.action_goes("Deleted", form.on_page, false, &form.told);
+    let targets = main.action_targets(form.on_page, false, &form.told);
     let look = &app.look(dark);
     let title = format!("Delete action \"{}\"?", visible(&saved.name));
     let card = col()
