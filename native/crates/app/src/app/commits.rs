@@ -19,7 +19,7 @@ use talia_native_client::commits::{
 use talia_native_client::details_card::repositories::Pinned;
 use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, Follow, News, commands};
+use talia_native_client::{Call, Follow, News, commands, threads};
 
 use super::Main;
 use super::links::Followed;
@@ -80,6 +80,8 @@ struct Running {
     action: Stacked,
     term: Term,
     thread: Option<String>,
+    /// The server had that thread when the action began.
+    known: bool,
     /// The message typed for it.
     message: Option<String>,
     by_key: bool,
@@ -535,6 +537,9 @@ impl Main {
             return;
         }
         let thread = self.thread_id().map(str::to_owned);
+        // The server has not got a new thread yet, and is told of none.
+        let known = thread.clone().filter(|_| self.new_draft().is_none());
+        let on_server = known.is_some();
         let run = Run {
             action_id: self.new_id("action"),
             cwd: cwd.clone(),
@@ -543,7 +548,7 @@ impl Main {
             files: start.files,
             feature_branch: start.feature_branch,
             expected_branch: start.expected_branch,
-            thread: thread.clone(),
+            thread: known,
             project: None,
         };
         self.commits.success = None;
@@ -554,6 +559,7 @@ impl Main {
             action: start.action,
             term: status.term(),
             thread,
+            known: on_server,
             message: start.message,
             by_key: start.by_key,
             progress: Progress::default(),
@@ -579,6 +585,23 @@ impl Main {
             ..Start::new(question.action)
         };
         self.start_action_in(question.cwd, start);
+    }
+
+    /// The branch was made in `cwd`, where a new thread was being written. It may have gone to
+    /// another project since: then it is not that one's.
+    fn draft_got_branch(&mut self, thread: &str, cwd: &str, branch: &str) {
+        let draft = self.threads.draft_mut(thread);
+        let writes = |draft: &&mut super::threads::Draft| {
+            draft.stage == super::threads::Stage::Writing && draft.folder() == cwd
+        };
+        let Some(draft) = draft.filter(writes) else {
+            return;
+        };
+        draft.base = Some(threads::Ref {
+            name: branch.to_owned(),
+            ..threads::Ref::default()
+        });
+        self.ask_refs(thread);
     }
 
     fn action_news(&mut self, cwd: &str, news: News) {
@@ -619,7 +642,17 @@ impl Main {
                 let said_in = run.thread.clone();
                 // A branch made in a listed repository is not the thread's.
                 let own = run.name.is_none();
-                if let Some((thread, branch)) = run.thread.zip(done.branch).filter(|_| own) {
+                let made = run.thread.zip(done.branch).filter(|_| own);
+                // The server has not got a new thread yet: the branch is written down here
+                // (`persistThreadBranchSync`).
+                let made = made.filter(|(thread, branch)| {
+                    let there = run.known || self.view.shell.thread(thread).is_some();
+                    if !there {
+                        self.draft_got_branch(thread, &run.cwd, branch);
+                    }
+                    there
+                });
+                if let Some((thread, branch)) = made {
                     let command = self.new_id("command");
                     let payload = commands::branch(&command, &thread, &branch);
                     self.call(Call::command(payload), |main, answer| {

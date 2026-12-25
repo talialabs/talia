@@ -97,13 +97,13 @@ struct Load {
 }
 
 impl Main {
-    /// The pane whose conversation the card is about: that of the thread the keyboard is with, a
-    /// terminal or a diff of it included, or else the only conversation on the screen.
+    /// The pane whose conversation the card is about, also one that is yet to begin: that of the
+    /// thread the keyboard is with, a terminal or a diff of it included, or else the only
+    /// conversation on the screen.
     pub(crate) fn card_pane(&self) -> Option<PaneId> {
         let talks = |main: &Self| {
             main.held().is_none()
                 && main.page().is_none()
-                && main.new_draft().is_none()
                 && !main.on_new_tab()
                 && main.thread_row().is_some()
         };

@@ -324,6 +324,33 @@ pub fn show_more(look: &Look, hidden: usize) -> Option<El> {
     Some(more)
 }
 
+/// Those of these projects whose server keeps pins.
+fn pinnable(app: &App, members: &[(Arc<str>, String)]) -> Vec<(Arc<str>, String)> {
+    let pins = |server: &str| {
+        app.server_screen(server).is_some_and(|screen| {
+            let capabilities = &screen.server_config().value()["environment"]["capabilities"];
+            capabilities["projectOrganization"].as_bool() == Some(true)
+        })
+    };
+    let kept = members.iter().filter(|(server, _)| pins(server));
+    kept.cloned().collect()
+}
+
+fn pin_all(app: &mut App, kept: &[(Arc<str>, String)], pinned: bool) {
+    for (server, project) in kept {
+        if let Some(main) = app.server_mut(server) {
+            main.pin_project(project, pinned);
+        }
+    }
+}
+
+/// What a press of that line's pin does.
+pub(crate) fn toggle_pins(app: &mut App, members: &[(Arc<str>, String)]) {
+    let kept = pinnable(app, members);
+    let pinned = pinned(app, &kept);
+    pin_all(app, &kept, !pinned);
+}
+
 /// The pin of a line of the filter's list, for the projects of it whose server keeps pins. It
 /// shows under the pointer, and stays on a pinned one.
 #[must_use]
@@ -333,14 +360,7 @@ pub fn project_pin(
     name: &str,
     members: &[(Arc<str>, String)],
 ) -> Option<El> {
-    let pins = |server: &str| {
-        app.server_screen(server).is_some_and(|screen| {
-            let capabilities = &screen.server_config().value()["environment"]["capabilities"];
-            capabilities["projectOrganization"].as_bool() == Some(true)
-        })
-    };
-    let mut kept = members.to_vec();
-    kept.retain(|(server, _)| pins(server));
+    let kept = pinnable(app, members);
     if kept.is_empty() {
         return None;
     }
@@ -362,13 +382,7 @@ pub fn project_pin(
         .label(words)
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 14.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            for (server, project) in &kept {
-                if let Some(main) = app.server_mut(server) {
-                    main.pin_project(project, !pinned);
-                }
-            }
-        });
+        .on_press(move |app: &mut App| pin_all(app, &kept, !pinned));
     Some(if pinned { button } else { list::over(button) })
 }
 
