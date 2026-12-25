@@ -1104,3 +1104,57 @@ fn delete_now_for_a_picked_server_cleans_that_one() {
     click(&mut runtime, "delete-now-confirm");
     assert_eq!(runs(&mut runtime), (0, 1));
 }
+
+/// The ages of the artifacts and logs are settings too: sent there and not answered, the server
+/// could go by them already, though the question does not name them.
+#[test]
+fn delete_now_waits_for_a_rule_used_everywhere() {
+    let mut runtime = scene("settings-everywhere-maintenance");
+    settle(&mut runtime);
+    desk(&mut runtime, |main| {
+        let mut config = main.server_config().value().clone();
+        config["settings"]["storageCleanup"]["logsAfterDays"] = json!(7);
+        main.set_config(&config);
+    });
+    again(&mut runtime);
+    let key = "everywhere-storageCleanup.logsAfterDays";
+    runtime.update(|_, tx| tx.scroll_into_view(key));
+    settle(&mut runtime);
+    click(&mut runtime, key);
+    assert_eq!(
+        to_tower(&mut runtime),
+        [json!({"storageCleanup": {"logsAfterDays": 7}})]
+    );
+    assert!(!main_of(&runtime).may_delete_now());
+    assert!(words(&runtime).contains("Tower: Saving the rules…"));
+}
+
+/// Its right to clean is asked for again when it is there again.
+#[test]
+fn delete_now_leaves_out_a_server_that_is_away_and_takes_it_back() {
+    let mut runtime = scene("settings-everywhere-maintenance");
+    settle(&mut runtime);
+    let follows = |runtime: &mut Runtime<App>| {
+        tower(runtime, |main| {
+            let Server::Scripted(actions) = &main.server else {
+                panic!("a scene has no server");
+            };
+            let report = "server.getStorageCleanupReport";
+            let followed = |one: &&Action| matches!(one, Action::Follow { follow, .. } if follow.method == report);
+            actions.iter().filter(followed).count()
+        })
+    };
+    let before = follows(&mut runtime);
+    tower(&mut runtime, away);
+    again(&mut runtime);
+    click(&mut runtime, "delete-now");
+    // The rule was the tower's.
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(!words(&runtime).contains("Tower: Last run"));
+    tower(&mut runtime, |main| {
+        main.view.connection = State::Connected { failures: 0 };
+    });
+    again(&mut runtime);
+    assert!(words(&runtime).contains("Tower: Last run"));
+    assert!(follows(&mut runtime) > before);
+}

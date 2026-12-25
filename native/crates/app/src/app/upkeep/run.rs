@@ -11,6 +11,7 @@ use talia_native_client::upkeep::{self, Report};
 
 use super::{Asked, DOUBLE_CLICK, LONGEST_RUN, Session, maybe_done};
 use crate::app::notices::Notice;
+use crate::app::pull_sharing::address;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 
@@ -30,12 +31,18 @@ fn run_rules(settings: &Value) -> Value {
     Value::Object(rules.into_iter().collect())
 }
 
+/// Whether this change of the settings is of what a run goes by.
+pub(in crate::app) fn changes_a_run(payload: &Value) -> bool {
+    { RUN_KEYS.iter() }.any(|key| payload["patch"].get(key).is_some())
+}
+
 /// A server whose files a run deletes, as it stands now.
 #[derive(Clone, PartialEq)]
 pub struct Cleaner {
     /// None for the one the page is drawn from.
     pub id: Option<String>,
     pub name: String,
+    address: String,
     /// What of its settings the run goes by.
     pub rules: Value,
     /// This connection may have it run.
@@ -97,7 +104,7 @@ impl App {
                 changed = true;
                 let there = self.server_mut(&to).filter(|main| main.takes_settings());
                 if let Some(main) = there {
-                    main.take_run(&rules);
+                    main.take_run(name, &rules);
                 } else if let Some(main) = self.server_mut(&from) {
                     let title = format!("Could not run cleanup on {name}");
                     let notice = Notice::error(title).text("Environment disconnected");
@@ -125,13 +132,14 @@ impl App {
             let Some(main) = self.server_mut(id) else {
                 continue;
             };
-            let watched = shares && *id != about && main.can_clean(RUNS);
+            // One that comes back is asked anew what it did and what it lets this app do.
+            let watched = shares && *id != about && main.can_clean(RUNS) && main.takes_settings();
             if main.upkeep.shared.watched != watched {
                 main.upkeep.shared.watched = watched;
                 main.follow_cleanup();
                 changed = true;
             }
-            if watched && main.takes_settings() {
+            if watched {
                 others.push(main.cleaner(Some(id.clone())));
             }
         }
@@ -141,10 +149,16 @@ impl App {
             } else {
                 Vec::new()
             };
-            if let Some(main) = self.server_mut(id)
-                && main.upkeep.shared.others != others
-            {
+            let Some(main) = self.server_mut(id) else {
+                continue;
+            };
+            if main.upkeep.shared.others != others {
                 main.upkeep.shared.others = others;
+                changed = true;
+            }
+            // Nobody is left who could be asked for it.
+            if main.asking_cleanup() && main.agreed().is_empty() {
+                main.keep_everything();
                 changed = true;
             }
         }
@@ -152,6 +166,10 @@ impl App {
     }
 
     fn say_runs(&mut self) -> bool {
+        // It waits while the window pairs with a server.
+        if self.main().is_none() {
+            return false;
+        }
         let mut told = Vec::new();
         for id in self.all_servers() {
             if let Some(main) = self.server_mut(&id) {
@@ -180,6 +198,7 @@ impl Main {
         Cleaner {
             id,
             name: self.environment.clone(),
+            address: address(self).to_owned(),
             rules: run_rules(&self.machine_settings()),
             allowed: state.may_run,
             saving,
@@ -201,13 +220,21 @@ impl Main {
     #[must_use]
     pub fn cleaners(&self) -> Vec<Cleaner> {
         let others = &self.upkeep.shared.others;
-        let mut own = self.cleaner(None);
+        let own = self.can_clean(RUNS).then(|| self.cleaner(None));
+        let mut all: Vec<Cleaner> = own.into_iter().chain(others.iter().cloned()).collect();
         if others.is_empty() {
-            self.machine_name().clone_into(&mut own.name);
-            return vec![own];
+            for own in &mut all {
+                self.machine_name().clone_into(&mut own.name);
+            }
         }
-        let own = self.can_clean(RUNS).then_some(own);
-        own.into_iter().chain(others.iter().cloned()).collect()
+        // Two of one name are told apart by their addresses.
+        let names: Vec<String> = all.iter().map(|one| one.name.clone()).collect();
+        for one in &mut all {
+            if names.iter().filter(|name| **name == one.name).count() > 1 {
+                one.name = format!("{} ({})", one.name, one.address);
+            }
+        }
+        all
     }
 
     /// Whether "Delete now" can be pressed: one that may run it has a rule. With several, all that
@@ -230,11 +257,8 @@ impl Main {
     /// Whether a change of what a run goes by is not answered yet: the server may still delete by
     /// the old rules.
     fn rules_on_their_way(&self) -> bool {
-        self.project_entries_on_their_way() || { self.upkeep.sent.iter() }.any(|(_, payload)| {
-            RUN_KEYS
-                .iter()
-                .any(|key| payload["patch"].get(key).is_some())
-        })
+        self.project_entries_on_their_way() || { self.upkeep.sent.iter() }
+            .any(|(_, payload)| changes_a_run(payload))
     }
 
     /// What is agreed to now: each server that is to run, and by what.
@@ -251,7 +275,7 @@ impl Main {
             self.upkeep.asking = Some(Asked {
                 shown: None,
                 rules: self.agreed(),
-                changed: false,
+                changed: None,
             });
         }
     }
@@ -276,23 +300,28 @@ impl Main {
             && asked.rules != rules
         {
             // Asked again, about what would go now.
+            let same = asked.rules.iter().map(|(id, _)| id);
+            asked.changed = Some(if same.eq(rules.iter().map(|(id, _)| id)) {
+                "The rules changed while you were asked. This is what goes by them now."
+            } else {
+                "Other machines can be cleaned now than when you were asked. This is what goes now."
+            });
             asked.rules = rules;
             asked.shown = Some(clock);
-            asked.changed = true;
             return;
         }
         self.upkeep.asking = None;
         let several = !self.upkeep.shared.others.is_empty();
         for one in all.into_iter().filter(|one| one.allowed) {
             match one.id {
-                None => self.run_cleanup(several),
+                None => self.run_cleanup(several.then_some(one.name)),
                 Some(id) => self.upkeep.shared.runs.push((id, one.name, one.rules)),
             }
         }
     }
 
     /// Runs here what was agreed to on the page of another server, if that still is what it does.
-    fn take_run(&mut self, agreed: &Value) {
+    fn take_run(&mut self, name: String, agreed: &Value) {
         let now = self.cleaner(None);
         let why = match () {
             () if now.running => "It is running already.",
@@ -301,26 +330,23 @@ impl Main {
                 "Its rules changed while you were asked. Nothing was deleted there."
             }
             () => {
-                self.run_cleanup(true);
+                self.run_cleanup(Some(name));
                 return;
             }
         };
-        let title = format!("Could not run cleanup on {}", now.name);
+        let title = format!("Could not run cleanup on {name}");
         { &mut self.upkeep.shared.told }.push(Notice::error(title).text(why));
     }
 
-    /// Has the server delete by its rules. One of `several` says how it went on whichever server
-    /// the window shows, by its name.
-    fn run_cleanup(&mut self, several: bool) {
+    /// Has the server delete by its rules. One of several has the name it was asked about by, and
+    /// says how it went on whichever server the window shows.
+    fn run_cleanup(&mut self, of_several: Option<String>) {
         self.upkeep.running = true;
         let call = Call::change(upkeep::RUN, upkeep::nothing()).within(LONGEST_RUN);
         self.call(call, move |main, answer| {
             main.upkeep.running = false;
-            let machine = if several {
-                main.environment.clone()
-            } else {
-                main.machine_name().to_owned()
-            };
+            let several = of_several.is_some();
+            let machine = of_several.unwrap_or_else(|| main.machine_name().to_owned());
             let notice = match answer {
                 Ok(report) => {
                     main.set_cleanup_report(&report);

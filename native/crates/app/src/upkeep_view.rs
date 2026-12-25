@@ -114,8 +114,7 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
         .map(|age| age_row(look, main, layer, age))
         .collect();
     let cleaners = main.cleaners();
-    let run = (main.can_clean("storageCleanupRun") || cleaners.iter().any(|one| one.id.is_some()))
-        .then(|| run_section(look, main, &cleaners, app.now));
+    let run = (!cleaners.is_empty()).then(|| run_section(look, main, &cleaners, app.now));
     if main.asking_cleanup() {
         layer.push(question(look, main, &cleaners));
     }
@@ -954,14 +953,14 @@ fn run_section(look: &Look, main: &Main, all: &[Cleaner], now: Millis) -> El {
 }
 
 /// What the last runs did, in short (`lastRunSummary`).
-fn last_run_words(all: &[Cleaner]) -> String {
+fn last_run_words(all: &[Cleaner], machines: usize) -> String {
     let said: Vec<(&str, String)> = { all.iter() }
         .filter_map(|one| Some((&*one.name, one.report.as_ref()?.counts_words())))
         .collect();
     match &said[..] {
-        [(_, words)] if all.len() == 1 => words.clone(),
+        [(_, words)] if machines == 1 => words.clone(),
         [(_, first), rest @ ..]
-            if said.len() == all.len() && rest.iter().all(|(_, words)| words == first) =>
+            if said.len() == machines && rest.iter().all(|(_, words)| words == first) =>
         {
             format!("{first} on every machine")
         }
@@ -974,12 +973,19 @@ fn last_run_words(all: &[Cleaner]) -> String {
 
 fn last_run(look: &Look, main: &Main, all: &[Cleaner]) -> El {
     let open = main.last_run_open();
-    let head =
-        fold(look, "last-run", "Last run", open, last_run_words(all)).on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_last_run();
-            }
-        });
+    let machines = main.settings_go_to().len() + 1;
+    let head = fold(
+        look,
+        "last-run",
+        "Last run",
+        open,
+        last_run_words(all, machines),
+    )
+    .on_press(|app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.toggle_last_run();
+        }
+    });
     let mut rows = vec![head];
     for one in all.iter().filter(|_| open) {
         let Some(report) = &one.report else { continue };
@@ -1072,10 +1078,8 @@ fn result(look: &Look, machine: &str, entry: &Entry) -> El {
 /// What is asked before a run. The web app runs at once; this window asks, because what is deleted
 /// is gone.
 fn question(look: &Look, main: &Main, all: &[Cleaner]) -> El {
-    let changed = main.cleanup_question_changed().then(|| {
-        let words = "The rules changed while you were asked. This is what goes by them now.";
-        note(look, "delete-now-changed", words)
-    });
+    let changed = main.cleanup_question_changed();
+    let changed = changed.map(|words| note(look, "delete-now-changed", words));
     let goes = || all.iter().filter(|one| one.allowed);
     let saving = { goes().find_map(|one| one.why) }.map(|why| note(look, "delete-now-saving", why));
     let title = format!("Delete now on {}?", names(goes()));

@@ -15,6 +15,7 @@ use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{preferences, settings};
 
 pub use run::Cleaner;
+pub(super) use run::changes_a_run;
 
 use super::Main;
 use super::notices::Notice;
@@ -75,8 +76,8 @@ struct Asked {
     shown: Option<f64>,
     /// The servers it was asked about, none for the page's own, and the rules of each.
     rules: Vec<(Option<String>, Value)>,
-    /// They changed while it was up.
-    changed: bool,
+    /// What changed while it was up, once it was asked again.
+    changed: Option<&'static str>,
 }
 
 /// The key of the row of an age.
@@ -609,10 +610,10 @@ impl Main {
         self.upkeep.asking.is_some()
     }
 
-    /// Whether the rules changed while the question was up.
+    /// What changed while the question was up, when it is asked again.
     #[must_use]
-    pub fn cleanup_question_changed(&self) -> bool {
-        self.upkeep.asking.as_ref().is_some_and(|one| one.changed)
+    pub fn cleanup_question_changed(&self) -> Option<&'static str> {
+        self.upkeep.asking.as_ref()?.changed
     }
 
     /// The question is on the screen.
