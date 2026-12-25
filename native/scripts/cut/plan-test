@@ -73,7 +73,7 @@ is main "20 main $a success $T $all\n21 main $back success $T $all\n" 20 $V 20 2
 two="20 main $a success $T $all\n21 main $b success $T $all\n"
 is version-try/1 "20 main $a success $T $all\n21 version-try/2 $b success $T $all\n" "" $V "" "" "$begins"
 # Without the list of pushes nothing is taken.
-mv "$top/main" "$top/main.old"; : >"$top/main"; is cut "$two" "" $V "" "" "$begins"; mv "$top/main.old" "$top/main"
+mv "$top/main" "$top/main.old"; : >"$top/main"; is main "$two" "" $V "" "" "$begins"; mv "$top/main.old" "$top/main"
 # GitHub has thrown the build folder away; and a cut that did not come to its end.
 is main "20 main $a success $T about,server\n" 20 $V "" 20 "1 change: two"
 is main "20 main $a success $T $all\n21 main $b success $T warm,server\n" 20 $V 20 20 "1 change: two"

@@ -10,8 +10,8 @@ that name nor a commit that was merged later with others is in it). A trial (`ve
 of its own branch, and nothing goes on from a trial.
 It gives what is new (the commits since) and the run whose server and build folder are taken. Writes `about.json`'s fields
 as lines name=value. Needs gh and some history.
-The number is one more than the highest there was: of the versions that lie in the user's folder, by whatever way they were
-made (refs/published/<version> at GitHub), and of the cuts before this one.
+The number is one more than the highest there was: of the versions that were given out (refs/published/<version> at GitHub), and of
+the runs before this one.
 """
 import calendar
 import json
