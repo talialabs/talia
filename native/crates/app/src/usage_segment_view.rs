@@ -69,7 +69,7 @@ fn group(look: &Look, lines: Vec<El>) -> Option<El> {
     })
 }
 
-fn contents(app: &App, look: &Look, main: &Main, one: &Segment, part: &str) -> El {
+fn contents(app: &App, look: &Look, main: &Main, one: &Segment, window: &str, part: &str) -> El {
     let now = main.usage.limits_now();
     let name = { one.name.as_deref() }.unwrap_or(limits::driver_name(&one.driver));
     let address = (!one.email.is_empty()).then(|| {
@@ -142,12 +142,12 @@ fn contents(app: &App, look: &Look, main: &Main, one: &Segment, part: &str) -> E
     let offers = app.credit_offers().into_iter().enumerate();
     let theirs = offers.filter(|(_, offer)| offer.login == one.login && offer.driver == one.driver);
     let credits = theirs.map(|(at, offer)| {
-        let off = app.credit_off(&offer).is_some()
-            || app.credit_held(&offer).is_some()
-            || app.credit_managed(&offer).is_some();
+        let why_not = app.credit_why_not(&offer);
+        let window = window.to_owned();
         let summary = offer.summary.clone();
         let action = offer.action;
-        row()
+        let off = why_not.is_some();
+        let line = row()
             .gap(12.0)
             .items_center()
             .child(
@@ -162,16 +162,19 @@ fn contents(app: &App, look: &Look, main: &Main, one: &Segment, part: &str) -> E
                 Button::new(action)
                     .variant(ButtonVariant::Outline)
                     .disabled(off)
-                    // The question stands in the card of the credits, and has the keyboard.
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.close_segment();
                         }
-                        app.ask_credit(offer.clone());
+                        app.ask_credit(offer.clone(), &window);
                     })
                     .build(&look.kit)
                     .key(format!("usage-segment-credit:{at}")),
-            )
+            );
+        col()
+            .gap(2.0)
+            .child(line)
+            .children(why_not.map(|why| text(why).font(TINY).color(look.muted).wrap()))
     });
     col()
         .gap(10.0)
@@ -188,12 +191,13 @@ pub(crate) fn pop_up(
     look: &Look,
     main: &Main,
     one: &Segment,
+    window: &str,
     part: &str,
     key: &str,
     pressed: bool,
     layer: &mut Vec<El>,
 ) {
-    let body = contents(app, look, main, one, part);
+    let body = contents(app, look, main, one, window, part);
     let label = { one.name.as_deref() }.unwrap_or(limits::driver_name(&one.driver));
     let label = format!("Usage limits of {label}");
     if pressed {

@@ -106,6 +106,8 @@ fn a_new_price_offers_the_model_names_of_every_machine() {
     let mut runtime = scene("usage-many");
     let names = runtime.state.usage_model_names();
     assert!(names.iter().any(|one| one == "gpt-6-terra"), "{names:?}");
+    runtime.click("usage-machines-trigger");
+    settle(&mut runtime);
     runtime.click("usage-prices-open");
     settle(&mut runtime);
     runtime.click("prices-add");

@@ -714,6 +714,7 @@ impl Main {
         self.close_row_menu();
         // What waits to be confirmed named this server; it is asked again, not kept.
         self.drop_upkeep_questions();
+        self.forget_credit_question();
         self.leave_file_pages();
         // What is typed into a card of this server is not kept while another is shown.
         // The forms are made anew when it is shown again.
