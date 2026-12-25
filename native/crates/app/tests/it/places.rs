@@ -237,6 +237,27 @@ fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
 }
 
 #[test]
+fn a_row_let_go_in_the_empty_space_below_the_list_goes_under_the_last_one() {
+    // Without group headings, and with them.
+    for (name, thread, last) in [("tools", "t3", "t5"), ("thread-groups", "t1", "t4")] {
+        let mut runtime = scene(name);
+        let [x, y, w, h] = row_of(&runtime, last);
+        assert!(row_of(&runtime, thread)[1] < y, "{name}: it is above");
+        let to = y + h + 16.0;
+        let elements = runtime.elements();
+        let mut shelves = elements.iter();
+        let shelves = shelves.find(|one| one.key.as_deref() == Some("shelves"));
+        let foot = shelves.expect("the shelves").rect[1];
+        assert!(to < foot, "{name}: no empty space at {to}, above {foot}");
+
+        let line = carry(&mut runtime, thread, (x + w / 2.0, to));
+        assert!(line, "{name}: no line");
+        let (moved, last) = (row_of(&runtime, thread), row_of(&runtime, last));
+        assert!(moved[1] > last[1], "{name}: it went back");
+    }
+}
+
+#[test]
 fn escape_closes_the_list_until_another_one_is_begun() {
     let mut runtime = scene("tools");
     writing(&mut runtime, "/");

@@ -237,6 +237,7 @@ fn takes_group_row(line: El, head: &Head) -> El {
             thread: "",
             heading: Some((part, &hovered)),
             marker: None,
+            below: false,
             y: point.y,
         });
         app.aim_row(over);
@@ -247,6 +248,7 @@ fn takes_group_row(line: El, head: &Head) -> El {
             thread: "",
             heading: Some((part, &dropped)),
             marker: None,
+            below: false,
             y: point.y,
         });
     })

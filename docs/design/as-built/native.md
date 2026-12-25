@@ -711,9 +711,12 @@ task).
   `shell::unshelved` gives each row the section and the key it has in that list. It is the
   same drag that adds the thread to a message field (row 50) or opens it beside another (J6),
   so a ghost of the row follows the pointer and the list takes the drop only over one of its
-  cards (not above or below the list). Rows also go to and from the shelves, and into
-  groups ("Thread groups" below). A row that scrolls out of the list while dragged
-  keeps the place it had.
+  cards, or in the empty space between the last one and the shelves (not above the list).
+  There it lands below the last card, also one from a shelf, and below a closed group that
+  ends the list: it joins no group there, and leaves its own unless that is the last one. A
+  row from a shelf whose group is not the last is not taken there, as it keeps its group.
+  Rows also go to and from the shelves, and into groups ("Thread groups" below). A row that
+  scrolls out of the list while dragged keeps the place it had.
 - A thread that stops working returns to the list as of when the app saw it,
   where the server dates nothing (it stops to ask), and one that merely stops is
   kept on the "Working" shelf for two seconds more (`client/src/shell/returns.rs`,
