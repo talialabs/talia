@@ -527,7 +527,8 @@ impl Main {
             main.arrange_with(change);
             // A tab of another server is in front now: what follows here is not to take that back.
             let left = !main.is_quiet() && !main.has_focus();
-            let behind = std::mem::replace(&mut main.beside.behind, left || main.beside.behind);
+            let behind = main.beside.behind;
+            main.beside.behind |= left;
             if main.is_front() || main.keeps_keyboard().is_some() {
                 main.follow_tab();
             } else {
