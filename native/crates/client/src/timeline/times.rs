@@ -48,6 +48,9 @@ pub struct Stamp {
     pub(super) end: Option<Millis>,
     /// The superseded attempt it was made in.
     pub attempt: Option<Arc<Superseded>>,
+    /// The attempt whose first node it hangs on: what the agent thinks, of most providers. A call
+    /// has a node of its own, and which attempt that is of a loaded thread does not tell.
+    pub root_of: Option<i64>,
     /// An error of a provider that is trying again.
     pub retrying: bool,
     /// How many tests a command says failed.
@@ -77,6 +80,7 @@ impl Stamp {
             updated,
             end,
             attempt: None,
+            root_of: None,
             retrying: item.kind == "error"
                 && item.status == "running"
                 && item.retry["attempt"].is_u64(),
@@ -112,6 +116,7 @@ pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
             updated: item.completed.or(item.started),
             end: item.completed.or(item.started),
             attempt: None,
+            root_of: None,
             retrying: false,
             failed_tests: None,
             report: None,

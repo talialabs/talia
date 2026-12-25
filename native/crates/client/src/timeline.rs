@@ -752,15 +752,15 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
                     && answered == item.run
                     && (item.status == Status::Running || work::failed(&item));
                 if alone || steps.first().is_some_and(|first| first.run != item.run) {
-                    push_steps(&mut gathered, &mut steps, false, open);
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 }
                 steps.push(item);
                 if alone {
-                    push_steps(&mut gathered, &mut steps, false, open);
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 }
             }
             row => {
-                push_steps(&mut gathered, &mut steps, false, open);
+                push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 if let Row::Answer(item) = &row {
                     answered.clone_from(&item.run);
                 }
@@ -772,11 +772,31 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     let live = steps
         .last()
         .is_some_and(|last| at_work(last.run.as_deref()) && !work::failed(last));
-    push_steps(&mut gathered, &mut steps, live, open);
+    push_steps(&mut gathered, &thread.stamps, &mut steps, live, open);
     gathered
 }
 
-fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
+/// Ends a run of steps. A line holds what is of one attempt (`nextEntry.attempt?.id`): most
+/// providers' thoughts are of their turn's, and calls of none that is told, so those have lines of
+/// their own in the order they came. What a turn does right now is one line for all of it.
+fn push_steps(
+    rows: &mut Vec<Row>,
+    stamps: &Stamps,
+    steps: &mut Vec<Arc<Item>>,
+    live: bool,
+    open: &HashSet<String>,
+) {
+    let root = |item: &Item| stamps.get(item.id.as_str()).and_then(|stamp| stamp.root_of);
+    while !live && let Some(first) = steps.first() {
+        let first = root(first);
+        let next = steps.iter().position(|item| root(item) != first);
+        let mut alike: Vec<_> = steps.drain(..next.unwrap_or(steps.len())).collect();
+        push_line(rows, &mut alike, false, open);
+    }
+    push_line(rows, steps, live, open);
+}
+
+fn push_line(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
     let (Some(first), Some(last)) = (steps.first(), steps.last()) else {
         return;
     };
@@ -1987,6 +2007,55 @@ mod tests {
             "first", "so far", "tool", "also", "second", "better", "third", "answer",
         ];
         assert_eq!(rows[2..], steps);
+    }
+
+    /// A thought of the turn's attempt stands between the calls; one that hangs on a node of its
+    /// own, as Codex's do, is of their line.
+    #[test]
+    fn a_thought_of_the_attempt_ends_the_line_of_the_calls() {
+        let thought = |id: &str| {
+            let kind = Kind::Reasoning {
+                text: format!("about {id}"),
+                streaming: false,
+            };
+            item(id, "a", kind)
+        };
+        let items = vec![
+            user("ask", "a"),
+            tool("one", "a"),
+            tool("two", "a"),
+            thought("first"),
+            tool("alone", "a"),
+            thought("second"),
+            thought("third"),
+            tool("last", "a"),
+            answer("answer", "a"),
+        ];
+        let open = ["turn-fold:a"];
+        let mut thread = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(by_turn(&thread, &open)[2..], ["group:one", "answer"]);
+        let stamps = ["first", "second", "third"].map(|id| {
+            let stamp = times::Stamp {
+                created: Some(1_000),
+                updated: Some(3_000),
+                end: Some(3_000),
+                root_of: Some(1),
+                ..Default::default()
+            };
+            (Arc::from(id), stamp)
+        });
+        thread.stamps = Arc::new(times::Stamps::from(stamps));
+        assert_eq!(
+            by_turn(&thread, &open)[2..],
+            [
+                "group:one",
+                "first",
+                "alone",
+                "group:second",
+                "last",
+                "answer"
+            ]
+        );
     }
 
     #[test]

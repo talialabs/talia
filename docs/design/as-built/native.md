@@ -4884,6 +4884,14 @@ its words in the turn: "Stopped by user", an error, steps, the threads it made. 
 runs after the last words of a turn has its own row instead of being inside a group. The web app's
 "Reply to this response" does not exist here.
 
+A line of several steps holds the steps of one attempt, as the web app's does
+(`Stamp::root_of`, `timeline::push_steps`). Most providers hang a thought on the turn's own node and each
+call on a node of its own, and a loaded thread does not say to which attempt those belong. So a thought
+ends the line of the calls before it, thoughts right after each other share one, and a call alone between
+two thoughts has its own words. Codex gives its thoughts nodes too: they stay in the line of the calls.
+While a thread is open the web app learns the nodes and puts new thoughts in the calls' lines until it is
+loaded again; here they stand as they will after that. What a turn does right now stays one line.
+
 `turn_fold::elsewhere` finds the items that are not of the turn whose run they name. The server puts the
 line of a context handoff right before the message whose turn makes it, with that turn's run: it is of no
 turn, has a row of its own in every way of folding and adds no time. A step that a later turn took over

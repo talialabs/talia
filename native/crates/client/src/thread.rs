@@ -2114,10 +2114,18 @@ impl ThreadFold {
                 (attempt, Arc::new(of))
             })
             .collect();
+        let roots: HashMap<_, _> = (self.attempts.iter())
+            .map(|attempt| {
+                let of = (attempt.run_id.as_str(), attempt.root_node_id.as_str());
+                (of, attempt.attempt_ordinal)
+            })
+            .collect();
         (self.entries.iter())
             .map(|entry| {
                 let (id, mut stamp) = entry.stamp.clone();
                 let wire = &entry.wire;
+                let root = wire.run.as_deref().zip(wire.node.as_deref());
+                stamp.root_of = root.and_then(|root| roots.get(&root).copied());
                 stamp.attempt = { superseded.iter() }
                     .find(|(attempt, _)| {
                         wire.run.as_ref() == Some(&attempt.run_id)
