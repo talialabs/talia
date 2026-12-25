@@ -9,23 +9,26 @@ use talia_native_client::limits::{self, Pace};
 use talia_native_client::usage::{Provider, pools};
 
 use crate::app::usage_credit::Told;
-use crate::app::usage_segment::{line_of, part_of};
+use crate::app::usage_segment::part_of;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::color;
 use crate::{agent_sign, icons, usage_credit_view, usage_segment_view};
 
 const PERCENT: TextStyle = TextStyle::new(28.0, 600.0);
-const NUMBER: TextStyle = TextStyle::new(10.0, 600.0);
 /// The column beside the bars, and what is between them.
 const SIDE: f32 = 176.0;
 const BESIDE: f32 = 24.0;
 const PADDING: f32 = 16.0;
 const BAR: f32 = 32.0;
-const NARROW_BAR: f32 = 20.0;
-/// Below this width of a bar its parts have no room for words: they carry numbers, and each
-/// account has a line of its own under the bar (`@max-2xl` of `UsageLimitsPooled.tsx`).
-const NAMED: f32 = 672.0;
+/// Between the parts of a bar.
+const GAP: f32 = 4.0;
+/// One of several parts that is narrower than this has no words: its pop-up says them
+/// (`SEGMENT_LABEL_MIN_WIDTH` of refurnish's `UsageMeters.tsx`).
+const WORDS: f32 = 72.0;
+/// What the name and the share need beside the banked credits, and beside the time of the reset.
+const CREDITS: f32 = 120.0;
+const REFILL: f32 = 172.0;
 const HATCH: f32 = 7.0;
 
 pub(crate) fn provider(driver: &str) -> Option<Provider> {
@@ -137,12 +140,7 @@ struct Bar {
     ink: Color,
     /// More than one login stands side by side: each says which it is and what it has.
     named: bool,
-    /// The number it carries in a narrow bar, instead of any words.
-    number: Option<usize>,
-}
-
-fn ink_of(one: &pools::Segment, ink: Color) -> Color {
-    one.accent.as_deref().and_then(hex).unwrap_or(ink)
+    width: f32,
 }
 
 fn ticket(look: &Look, credits: u64) -> El {
@@ -154,12 +152,7 @@ fn ticket(look: &Look, credits: u64) -> El {
 }
 
 fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
-    let ink = ink_of(one, bar.ink);
-    let height = if bar.number.is_some() {
-        NARROW_BAR
-    } else {
-        BAR
-    };
+    let ink = one.accent.as_deref().and_then(hex).unwrap_or(bar.ink);
     let left = f64::from(one.remaining);
     // What the reset brings back, hatched over what is spent.
     let back = if one.restores > 0 {
@@ -185,7 +178,7 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
         layer()
             .items_center()
             .child(share(f64::from(time.clamp(2, 98))))
-            .child(el().w(2.0).h(height - 4.0).radius(1.0).fill(look.title))
+            .child(el().w(2.0).h(BAR - 4.0).radius(1.0).fill(look.title))
             .child(share(100.0 - f64::from(time.clamp(2, 98))))
     });
     let who = if bar.named {
@@ -193,7 +186,10 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
     } else {
         limits::driver_name(&one.driver).to_owned()
     };
-    let chip = (one.refill.is_some() || one.credits > 0).then(|| {
+    let roomy = |needed: f32| !bar.named || bar.width >= needed;
+    let refill = one.refill.as_deref().filter(|_| roomy(REFILL));
+    let credits = one.credits > 0 && roomy(CREDITS);
+    let chip = (refill.is_some() || credits).then(|| {
         row()
             .px(6.0)
             .h(18.0)
@@ -201,18 +197,14 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
             .gap(6.0)
             .items_center()
             .fill(look.raised.alpha(0.85))
-            .children(
-                { one.refill.as_deref() }.map(|words| text(words).font(TINY).color(look.text)),
-            )
-            .children((one.credits > 0).then(|| ticket(look, one.credits)))
+            .children(refill.map(|words| text(words).font(TINY).color(look.text)))
+            .children(credits.then(|| ticket(look, one.credits)))
     });
-    let words = layer().px(8.0).gap(6.0).items_center();
-    let words = if let Some(number) = bar.number {
+    let words = roomy(WORDS).then(|| {
         layer()
-            .center()
-            .child(text(number.to_string()).font(NUMBER).color(look.title))
-    } else {
-        words
+            .px(8.0)
+            .gap(6.0)
+            .items_center()
             .child(text(who).font(TINY_MEDIUM).color(look.text).truncate())
             .children(bar.named.then(|| {
                 text(format!("{}%", limits::share_shown(one.remaining)))
@@ -221,55 +213,17 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
             }))
             .child(el().grow(1.0))
             .children(chip)
-    };
+    });
     let bar = usage_segment_view::trigger(el().key(bar.key.as_str()), &bar.part, bar.open);
     bar.w(0.0)
         .grow(1.0)
         .min_w(0.0)
-        .h(height)
+        .h(BAR)
         .clip_rounded(6.0)
         .fill(look.hover)
         .label(one.spoken())
         .child(layer().child(fill).children(tick))
-        .child(layer().child(words))
-}
-
-/// The line of an account under a narrow bar.
-fn legend(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
-    let number = bar.number.unwrap_or_default();
-    let square = el()
-        .size(16.0, 16.0)
-        .radius(4.0)
-        .center()
-        .fill(ink_of(one, bar.ink).alpha(0.35))
-        .child(text(number.to_string()).font(NUMBER).color(look.title));
-    let line = row()
-        .key(bar.key.as_str())
-        .w_full()
-        .min_h(24.0)
-        .px(4.0)
-        .gap(8.0)
-        .radius(6.0)
-        .items_center()
-        .hover_fill(look.hover);
-    usage_segment_view::trigger(line, &bar.part, bar.open)
-        .label(format!("{number}. {}", one.spoken()))
-        .child(square)
-        .child(
-            text(one.who())
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .min_w(0.0)
-                .truncate(),
-        )
-        .child(
-            text(format!("{}%", limits::share_shown(one.remaining)))
-                .font(TINY_MEDIUM)
-                .color(look.title),
-        )
-        .child(el().grow(1.0))
-        .children({ one.refill.as_deref() }.map(|words| text(words).font(TINY).color(look.muted)))
-        .children((one.credits > 0).then(|| ticket(look, one.credits)))
+        .children(words.map(|words| layer().child(words)))
 }
 
 /// How the cards are laid out.
@@ -277,8 +231,8 @@ fn legend(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
 struct Room {
     /// The bars stand beside the figure.
     wide: bool,
-    /// The bars are too narrow for words.
-    narrow: bool,
+    /// How wide a bar is.
+    bar: f32,
 }
 
 impl Room {
@@ -286,8 +240,15 @@ impl Room {
         let beside = if wide { SIDE + BESIDE } else { 0.0 };
         Self {
             wide,
-            narrow: width - 2.0 * PADDING - beside < NAMED,
+            bar: width - 2.0 * PADDING - beside,
         }
+    }
+
+    /// How wide each of `count` parts of a bar is.
+    #[expect(clippy::cast_precision_loss, reason = "a few logins")]
+    fn part(self, count: usize) -> f32 {
+        let count = count.max(1) as f32;
+        (self.bar - GAP * (count - 1.0)) / count
     }
 }
 
@@ -304,55 +265,44 @@ fn window_card(
 ) -> El {
     let ink = provider(&pool.driver).map_or(look.title, |one| color(look, one));
     let named = window.columns.len() > 1;
-    let mut opener = |one: &pools::Segment, key: String, part: String, at: usize| {
-        let shown = main.usage_segment().filter(|(open, _)| *open == part);
-        if let Some((_, pressed)) = shown {
-            usage_segment_view::pop_up(
-                app,
-                look,
-                main,
-                one,
-                &window.key,
-                &part,
-                &key,
-                pressed,
-                over,
-            );
-        }
-        Bar {
-            key,
-            part,
-            open: shown.is_some(),
-            ink,
-            named,
-            number: room.narrow.then_some(at + 1),
-        }
-    };
-    let mut lines = Vec::new();
-    let mut bars = Vec::new();
-    for (at, column) in window.columns.iter().enumerate() {
-        bars.push(match column {
+    let part_width = room.part(window.columns.len());
+    let bars = window.columns.iter().enumerate().map(|(at, column)| {
+        let key = format!("usage-limit-{}-{}-{at}", pool.driver, window.key);
+        match column {
             pools::Column::Segment(one) => {
                 let part = part_of(&pool.driver, &window.key, &one.login);
-                if room.narrow {
-                    let key = format!("usage-line-{}-{}-{at}", pool.driver, window.key);
-                    let line = opener(one, key, line_of(&part), at);
-                    lines.push(legend(look, &line, one));
+                let shown = main.usage_segment().filter(|(open, _)| *open == part);
+                if let Some((_, pressed)) = shown {
+                    usage_segment_view::pop_up(
+                        app,
+                        look,
+                        main,
+                        one,
+                        &window.key,
+                        &part,
+                        &key,
+                        pressed,
+                        over,
+                    );
                 }
-                let key = format!("usage-limit-{}-{}-{at}", pool.driver, window.key);
-                segment(look, &opener(one, key, part, at), one)
+                let open = shown.is_some();
+                segment(
+                    look,
+                    &Bar {
+                        key,
+                        part,
+                        open,
+                        ink,
+                        named,
+                        width: part_width,
+                    },
+                    one,
+                )
             }
-            pools::Column::Cap(_) if room.narrow => row()
-                .w(0.0)
-                .grow(1.0)
-                .h(NARROW_BAR)
-                .center()
-                .radius(6.0)
-                .border(1.0, look.line)
-                .child(text("$0 cap").font(TINY).color(look.muted).truncate()),
             pools::Column::Cap(name) => row()
                 .w(0.0)
                 .grow(1.0)
+                .min_w(0.0)
                 .h(BAR)
                 .px(8.0)
                 .gap(6.0)
@@ -360,13 +310,15 @@ fn window_card(
                 .radius(6.0)
                 .border(1.0, look.line)
                 .children(
-                    name.as_deref()
+                    { name.as_deref() }
+                        .filter(|_| part_width >= WORDS)
                         .map(|name| text(name).font(TINY).color(look.muted).truncate()),
                 )
-                .child(text("$0 cap").font(TINY).color(look.muted)),
+                .child(text("$0 cap").font(TINY).color(look.muted).truncate()),
             pools::Column::Empty => el().w(0.0).grow(1.0),
-        });
-    }
+        }
+    });
+    let bars = row().gap(GAP).children(bars);
     let label = window.label.as_deref();
     let pace = window.pace.map(|one| match one {
         Pace::Ahead => ", ahead of pace",
@@ -405,8 +357,7 @@ fn window_card(
         }));
     let bars = col()
         .gap(8.0)
-        .child(row().gap(4.0).children(bars))
-        .children((!lines.is_empty()).then(|| col().children(lines)))
+        .child(bars)
         .children(told);
     let top = if room.wide {
         row()

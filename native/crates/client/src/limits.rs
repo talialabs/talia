@@ -1,9 +1,6 @@
 //! What the providers say about their subscription limits, read from `server.getConfig`, as the web
-//! app's details card and its "usage low" notice show it (`usageLimits.ts`,
-//! `ThreadDetailsUsage.logic.ts`). Recorded from upstream's own code by
-//! `tests/upstream/limits.mjs`.
-//!
-//! The card's rows are recorded from the redesigned card's own code by
+//! app's details card and the row at the foot of its sidebar show it (`usageLimits.ts`,
+//! `ThreadDetailsUsage.logic.ts`, `SidebarUsageLimitWarning.tsx`). Recorded from their own code by
 //! `tests/upstream/details_limits.mjs`.
 
 use jiff::tz::TimeZone;
@@ -24,6 +21,19 @@ pub enum Kind {
     Weekly,
     Monthly,
     Other,
+}
+
+impl Kind {
+    /// As the server writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Session => "session",
+            Kind::Weekly => "weekly",
+            Kind::Monthly => "monthly",
+            Kind::Other => "other",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -762,22 +772,27 @@ fn hub_pool(
     Some(entries.collect())
 }
 
-/// The session and week rows of the card for a thread on `instance` with `model`
-/// (`resolveThreadDetailsLimits` and `ThreadDetailsUsage`). Only this login's numbers, or else
-/// those of the hubs it goes through. None where the server never reported limits.
-#[must_use]
-pub fn details(
+/// What is known of a login's limits.
+#[derive(Default)]
+struct Known {
+    needs_access: bool,
+    unavailable: Option<String>,
+    entries: Vec<Entry>,
+}
+
+/// Only this login's numbers, or else those of the hubs it goes through, and its quotas. None where
+/// the server never reported limits (`resolveThreadDetailsLimits`, `resolveThreadHttpQuotas`).
+fn known(
     reading: &Reading,
     config: &Value,
     instance: &str,
     model: Option<&str>,
     now: Millis,
-) -> Option<Details> {
+) -> Option<Known> {
     let account = reading.account(instance);
     let driver = account.map_or("", |account| account.driver.as_str());
     let own = account.and_then(|account| account.limits.clone());
-    let mut details = Details::default();
-    let mut entries = Vec::new();
+    let mut known = Known::default();
     if let Some((account, mut own)) = account.zip(own.clone()) {
         if account.driver == "antigravity" {
             own.windows.sort_by(|a, b| pools::compare(driver, a, b));
@@ -798,12 +813,12 @@ pub fn details(
             .then(|| hub_pool(config, &hubs, driver, model, now))
             .flatten();
         match pool {
-            Some(pool) => entries = pool,
+            Some(pool) => known.entries = pool,
             None => {
-                details.needs_access = own.needs_access;
-                details.unavailable = why.clone().filter(|_| !own.needs_access);
+                known.needs_access = own.needs_access;
+                known.unavailable = why.clone().filter(|_| !own.needs_access);
                 if why.is_none() {
-                    entries.extend(own.windows.into_iter().map(|window| Entry {
+                    known.entries.extend(own.windows.into_iter().map(|window| Entry {
                         key: window.id.clone(),
                         driver: driver.to_owned(),
                         account: None,
@@ -819,7 +834,7 @@ pub fn details(
     for (index, quota) in quotas.enumerate() {
         for window in &quota.windows {
             quoted = true;
-            entries.push(Entry {
+            known.entries.push(Entry {
                 key: format!("quota-{index}-{}", window.id),
                 driver: driver.to_owned(),
                 account: Some(quota.label.clone()),
@@ -829,14 +844,35 @@ pub fn details(
         }
     }
     if quoted {
-        details.unavailable = None;
+        known.unavailable = None;
     }
     if own.is_none() && !quoted {
         return None;
     }
+    Some(known)
+}
+
+/// The session and week rows of the card for a thread on `instance` with `model`
+/// (`resolveThreadDetailsLimits` and `ThreadDetailsUsage`). Only this login's numbers, or else
+/// those of the hubs it goes through. None where the server never reported limits.
+#[must_use]
+pub fn details(
+    reading: &Reading,
+    config: &Value,
+    instance: &str,
+    model: Option<&str>,
+    now: Millis,
+) -> Option<Details> {
+    let known = known(reading, config, instance, model, now)?;
+    let account = reading.account(instance);
+    let mut details = Details {
+        needs_access: known.needs_access,
+        unavailable: known.unavailable,
+        ..Details::default()
+    };
     // By provider and quota, in the order they come.
     let mut groups: Vec<Vec<Entry>> = Vec::new();
-    for entry in entries {
+    for entry in known.entries {
         let same = |group: &&mut Vec<Entry>| {
             (group.first())
                 .is_some_and(|one| one.driver == entry.driver && one.account == entry.account)
@@ -938,211 +974,6 @@ fn group(entries: &[Entry], provider: Option<&Account>, alone: bool, now: Millis
     })
 }
 
-/// Lower case, with each run of other signs as one `_`.
-fn token(name: &str) -> String {
-    let mut out = String::new();
-    for sign in name.to_lowercase().chars() {
-        if sign.is_ascii_alphanumeric() {
-            out.push(sign);
-        } else if !out.ends_with('_') {
-            out.push('_');
-        }
-    }
-    out
-}
-
-/// A session under a quarter left (`resolveLowLimitSignal`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Low {
-    /// What a dismissal is remembered by, until the window resets.
-    pub key: String,
-    pub driver: String,
-    pub window: Window,
-    /// When the usage was read.
-    pub checked_at: Millis,
-}
-
-const LOW: u8 = 25;
-
-fn low_window(window: &Window) -> bool {
-    left(window) < LOW
-}
-
-/// The session window of an account's own login, else its shortest window.
-#[must_use]
-pub fn own_session(account: &Account) -> Option<&Window> {
-    let limits = account.limits.as_ref()?;
-    if notice_of_report(limits).is_some() {
-        return None;
-    }
-    limits.windows.iter().min_by_key(|window| window.kind)
-}
-
-/// `usageLimits.ts`' own `limitsNotice`, which does not know of usage access.
-fn notice_of_report(limits: &Limits) -> Option<()> {
-    let unavailable = limits
-        .unavailable
-        .as_ref()
-        .is_some_and(|(reason, _)| reason == "unsupported" || reason == "probeFailed");
-    (unavailable || limits.windows.is_empty()).then_some(())
-}
-
-/// The accounts of a driver that have limits, one for each login, the freshest reading of it.
-fn logins<'a>(reading: &'a Reading, driver: &str) -> Vec<&'a Account> {
-    let mut logins: Vec<&Account> = Vec::new();
-    let usable = reading.accounts.iter().filter(|one| {
-        one.driver == driver
-            && one.enabled
-            && one.installed
-            && one.available
-            && one
-                .limits
-                .as_ref()
-                .is_some_and(|limits| notice_of_report(limits).is_none())
-    });
-    for account in usable {
-        let same = logins.iter_mut().find(|other| {
-            !account.email.trim().is_empty()
-                && other
-                    .email
-                    .trim()
-                    .eq_ignore_ascii_case(account.email.trim())
-                && other.workspace == account.workspace
-        });
-        match same {
-            Some(other) => {
-                let checked = |one: &Account| one.limits.as_ref().map(|limits| limits.checked_at);
-                if checked(account) > checked(other) {
-                    *other = account;
-                }
-            }
-            None => logins.push(account),
-        }
-    }
-    logins
-}
-
-/// How big a plan is among those of its driver, where the providers have said.
-fn capacity(account: &Account, kind: Kind) -> Option<f64> {
-    let plan = account.plan.as_str();
-    match (account.driver.as_str(), kind) {
-        ("codex", Kind::Session | Kind::Weekly) => match plan {
-            "ChatGPT Plus Subscription" => Some(1.0),
-            "ChatGPT Pro 100 Subscription" => Some(5.0),
-            "ChatGPT Pro 200 Subscription" => Some(20.0),
-            _ => None,
-        },
-        ("claudeAgent", Kind::Session) => match plan {
-            "Pro" => Some(1.0),
-            "Max" => Some(5.0),
-            "Ultra" => Some(20.0),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-struct Pool<'a> {
-    key: String,
-    members: Vec<(&'a Account, Window)>,
-}
-
-/// When a session that a spent week blocks can be used again, if the clocks tell.
-fn opens_again(weekly: &Window, session: &Window, cutoff: Millis) -> Option<Millis> {
-    let weekly_reset = weekly.resets_at.filter(|at| *at > cutoff)?;
-    let session_reset = session.resets_at.filter(|at| *at > cutoff)?;
-    if session_reset > weekly_reset && session.used >= 100.0 {
-        return Some(session_reset);
-    }
-    Some(weekly_reset)
-}
-
-/// The windows of several logins as one each: the used share weighted by the size of their plans,
-/// with the earliest reset.
-fn pooled(accounts: &[&Account], now: Millis) -> Vec<Window> {
-    let mut pools: Vec<Pool<'_>> = Vec::new();
-    for &account in accounts {
-        let Some(limits) = &account.limits else {
-            continue;
-        };
-        for reported in &limits.windows {
-            // Claude's weekly window, or Codex', spent: its session is spent too.
-            let spent = |window: &&Window| {
-                window.used >= 100.0
-                    && match account.driver.as_str() {
-                        "claudeAgent" => window.id == "seven_day",
-                        "codex" => window.kind == Kind::Weekly,
-                        _ => false,
-                    }
-            };
-            let blocked = (reported.kind == Kind::Session)
-                .then(|| limits.windows.iter().find(spent))
-                .flatten();
-            let mut window = reported.clone();
-            if let Some(weekly) = blocked {
-                window.used = 100.0;
-                window.minutes = None;
-                window.resets_at = opens_again(weekly, reported, limits.checked_at.max(now));
-            }
-            let slot = format!("{:?}:{}", window.kind, window.id);
-            let mut key = if account.driver == "codex" && window.id != "individual" {
-                format!("{:?}", window.kind)
-            } else {
-                slot.clone()
-            };
-            let has = |pool: &Pool<'_>| {
-                pool.members
-                    .iter()
-                    .any(|(other, _)| other.instance == account.instance)
-            };
-            if pools.iter().any(|pool| pool.key == key && has(pool)) {
-                key = slot;
-            }
-            match pools.iter_mut().find(|pool| pool.key == key) {
-                Some(pool) => pool.members.push((account, window)),
-                None => pools.push(Pool {
-                    key,
-                    members: vec![(account, window)],
-                }),
-            }
-        }
-    }
-    let mut windows: Vec<Window> = pools
-        .into_iter()
-        .map(|pool| {
-            let first = &pool.members[0].1;
-            let weights: Vec<Option<f64>> = pool
-                .members
-                .iter()
-                .map(|(account, _)| capacity(account, first.kind))
-                .collect();
-            let known = weights.iter().all(Option::is_some);
-            let weights = weights
-                .iter()
-                .map(|weight| weight.filter(|_| known).unwrap_or(1.0));
-            let (mut used, mut total) = (0.0, 0.0);
-            for ((_, window), weight) in pool.members.iter().zip(weights) {
-                used += window.used * weight;
-                total += weight;
-            }
-            let resets = pool
-                .members
-                .iter()
-                .filter_map(|(_, window)| window.resets_at);
-            Window {
-                id: first.id.clone(),
-                kind: first.kind,
-                label: first.label.clone(),
-                used: 100.0 - round(100.0 - (used / total).clamp(0.0, 100.0)),
-                resets_at: resets.min(),
-                minutes: None,
-            }
-        })
-        .collect();
-    windows.sort_by_key(|window| window.kind);
-    windows
-}
-
 /// Whether a thread that started with the account `own` can go on with `chosen` in the same session.
 /// Else the next message hands it over, and until then the limits that count are its own account's
 /// (`resolveComposerProviderSelection`).
@@ -1171,104 +1002,73 @@ pub fn goes_on_with(config: &Value, own: &str, chosen: &str) -> bool {
         }
 }
 
-/// The notice for the thread's provider and model, when its session is under a quarter left.
-#[must_use]
-pub fn low(reading: &Reading, instance: &str, model: Option<&str>, now: Millis) -> Option<Low> {
-    let account = reading.account(instance)?;
-    let driver = account.driver.as_str();
-    let logins = logins(reading, driver);
-    let past = |window: &Window| window.resets_at.is_some_and(|at| at <= now);
-    let (window, checked_at) = if logins.len() <= 1
-        && let Some(window) = own_session(account)
-    {
-        let checked = account.limits.as_ref().map(|limits| limits.checked_at);
-        (window.clone(), checked)
-    } else {
-        // Of Claude's weekly windows, the one of the chosen model stands for the whole week.
-        let selected = format!("_{}_", token(model.unwrap_or_default()));
-        let scoped: Vec<String> = logins
-            .iter()
-            .filter_map(|one| one.limits.as_ref())
-            .flat_map(|limits| &limits.windows)
-            .filter(|window| {
-                driver == "claudeAgent"
-                    && window
-                        .id
-                        .strip_prefix("seven_day_")
-                        .is_some_and(|scope| selected.contains(&format!("_{scope}_")))
-            })
-            .map(|window| window.id.clone())
-            .collect();
-        let applies = |window: &Window| {
-            !past(window)
-                && (driver != "claudeAgent"
-                    || if window.id.starts_with("seven_day_") {
-                        scoped.contains(&window.id)
-                    } else {
-                        window.id != "seven_day" || scoped.is_empty()
-                    })
-        };
-        let applicable: Vec<Account> = logins
-            .iter()
-            .map(|one| {
-                let mut one = (*one).clone();
-                if let Some(limits) = &mut one.limits {
-                    limits.windows.retain(applies);
-                }
-                one
-            })
-            .collect();
-        let applicable: Vec<&Account> = applicable.iter().collect();
-        let window = pooled(&applicable, now).into_iter().min_by_key(left)?;
-        let checked = logins
-            .iter()
-            .filter_map(|one| one.limits.as_ref())
-            .map(|limits| limits.checked_at)
-            .max();
-        (window, checked)
-    };
-    if !low_window(&window) || past(&window) {
-        return None;
+/// The limit with the least left, of one login.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tight {
+    pub driver: String,
+    pub kind: Kind,
+    pub label: String,
+    pub left: u8,
+    /// When the next of it comes back.
+    pub resets_at: Option<Millis>,
+}
+
+impl Tight {
+    /// What a dismissal is remembered by.
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{}:{}:{}", self.driver, self.kind.word(), self.label)
     }
-    Some(Low {
-        key: format!("{instance}\u{0}{}", window.id),
-        driver: driver.to_owned(),
-        window,
-        checked_at: checked_at?,
+
+    /// `Claude session`; a model's own allowance keeps its name.
+    #[must_use]
+    pub fn name(&self) -> String {
+        let lower = self.label.to_lowercase();
+        let window = if lower == self.kind.word() {
+            &lower
+        } else {
+            &self.label
+        };
+        format!("{} {window}", driver_name(&self.driver))
+    }
+}
+
+/// The least of what is known of `instance` for any model (`tightestLimit`).
+fn tightest_of(reading: &Reading, config: &Value, instance: &str, now: Millis) -> Option<Tight> {
+    let driver = &reading.account(instance)?.driver;
+    let known = known(reading, config, instance, None, now)?;
+    let moments = known.entries.iter().map(|one| {
+        let moment = read_window(&one.window, one.pool.as_ref(), now);
+        (one, moment)
+    });
+    let (one, moment) = moments.min_by_key(|(_, moment)| moment.left)?;
+    let resets_at = match &one.pool {
+        Some(pool) => { moment.next }.and_then(|at| pool.members[at].window.resets_at),
+        None => one.window.resets_at,
+    };
+    Some(Tight {
+        driver: driver.clone(),
+        kind: one.window.kind,
+        label: one.window.label.clone(),
+        left: moment.left,
+        resets_at,
     })
 }
 
-/// Another ready provider to move to: of another driver, whose session is not low; the one that ran
-/// the most recent threads first (`recent` counts them by instance), then the roomiest.
+/// The lowest of the logins' tightest limits, if it is so low that the card colours it. A login
+/// whose own is `hidden` is passed over (`useUsageLimitNotice`).
 #[must_use]
-pub fn switch_to<'a>(
-    reading: &'a Reading,
-    current: &str,
-    recent: impl Fn(&str) -> usize,
-) -> Option<&'a Account> {
-    let driver = &reading.account(current)?.driver;
-    let mut candidates: Vec<(&Account, usize, i16)> = reading
-        .accounts
-        .iter()
-        .filter(|one| {
-            one.driver != *driver
-                && one.enabled
-                && one.installed
-                && one.ready
-                && one.available
-                && one.has_models
-        })
-        .filter_map(|one| {
-            let window = own_session(one);
-            if window.is_some_and(low_window) {
-                return None;
-            }
-            let remaining = window.map_or(-1, |window| i16::from(left(window)));
-            Some((one, recent(&one.instance), remaining))
-        })
-        .collect();
-    candidates.sort_by_key(|(_, threads, remaining)| std::cmp::Reverse((*threads, *remaining)));
-    candidates.first().map(|(account, _, _)| *account)
+pub fn tightest<'a>(
+    servers: impl Iterator<Item = (&'a Reading, &'a Value)>,
+    now: Millis,
+    hidden: impl Fn(&Tight) -> bool,
+) -> Option<Tight> {
+    let logins = servers.flat_map(|(reading, config)| {
+        let on = reading.accounts.iter().filter(|one| one.enabled);
+        on.filter_map(move |one| tightest_of(reading, config, &one.instance, now))
+    });
+    let lowest = logins.filter(|one| !hidden(one)).min_by_key(|one| one.left)?;
+    (tone(lowest.left, false) != Tone::Plain).then_some(lowest)
 }
 
 #[cfg(test)]
@@ -1316,51 +1116,30 @@ mod tests {
     }
 
     #[test]
-    fn two_logins_of_one_driver_are_pooled() {
-        let account = |instance: &str, email: &str, used: u8| {
-            json!({"instanceId": instance, "driver": "claudeAgent", "enabled": true,
-                "installed": true, "status": "ready", "auth": {"email": email},
+    fn the_lowest_login_that_is_not_hidden_is_said() {
+        let account = |instance: &str, driver: &str, used: u8, on: bool| {
+            json!({"instanceId": instance, "driver": driver, "enabled": on,
+                "installed": true, "status": "ready", "auth": {"email": instance},
                 "usageLimits": {"checkedAt": at(-1), "windows": [
                     {"id": "five_hour", "kind": "session", "label": "Session",
-                     "usedPercent": used, "resetsAt": at(60), "windowDurationMins": 300}]}})
+                     "usedPercent": used, "resetsAt": at(125), "windowDurationMins": 300}]}})
         };
-        let one = json!({"providers": [account("a", "a@x", 90)]});
-        let reading = Reading::read(&one);
+        let here = json!({"providers": [
+            account("a", "claudeAgent", 91, true), account("off", "codex", 99, false)]});
+        let there = json!({"providers": [account("b", "codex", 85, true)]});
+        let readings = [Reading::read(&here), Reading::read(&there)];
+        let said = |hidden: &dyn Fn(&Tight) -> bool, configs: [&Value; 2]| {
+            let servers = readings.iter().zip(configs);
+            tightest(servers, NOW, hidden).map(|one| (one.name(), one.left, one.key()))
+        };
+        let claude = "claudeAgent:session:Session";
         assert_eq!(
-            low(&reading, "a", None, NOW).map(|low| left(&low.window)),
-            Some(10)
+            said(&|_| false, [&here, &there]),
+            Some(("Claude session".to_owned(), 9, claude.to_owned()))
         );
-        // The second login has room, so together they are not low.
-        let two = json!({"providers": [account("a", "a@x", 90), account("b", "b@x", 0)]});
-        let reading = Reading::read(&two);
-        assert_eq!(low(&reading, "a", None, NOW), None);
-        // Twice the same login is one.
-        let same = json!({"providers": [account("a", "a@x", 90), account("b", "a@x", 90)]});
-        let reading = Reading::read(&same);
-        assert!(low(&reading, "a", None, NOW).is_some());
-    }
-
-    #[test]
-    fn upstreams_own_code_says_the_same() {
-        let recorded: Value =
-            serde_json::from_str(include_str!("../tests/upstream/expected/limits.json"))
-                .expect("recorded answers");
-        let now = recorded["now"].as_i64().expect("a time");
-        for one in recorded["answers"].as_array().expect("cases") {
-            let name = one["name"].as_str().expect("a name");
-            let reading = Reading::read(&one["config"]);
-            let instance = one["config"]["providers"][0]["instanceId"]
-                .as_str()
-                .expect("an id");
-            let model = one["model"].as_str();
-            let ours = low(&reading, instance, model, now).map(|low| {
-                json!({"window": low.window.id, "left": left(&low.window),
-                    "resetsAt": low.window.resets_at, "checkedAt": low.checked_at})
-            });
-            assert_eq!(ours.unwrap_or(Value::Null), one["low"], "{name}: low");
-            let ours = switch_to(&reading, instance, |_| 0).map(|account| account.instance.clone());
-            assert_eq!(json!(ours), one["switchTo"], "{name}: switch");
-        }
+        let next = said(&|one| one.key() == claude, [&here, &there]);
+        assert_eq!(next.map(|one| (one.0, one.1)), Some(("Codex session".to_owned(), 15)));
+        assert_eq!(said(&|_| true, [&here, &there]), None);
     }
 
     #[test]
@@ -1379,6 +1158,11 @@ mod tests {
             let ours = details(&reading, &one["config"], instance, model, now);
             let ours = ours.as_ref().map_or(Value::Null, written);
             assert_eq!(ours, one["card"], "{name}");
+            let ours = tightest_of(&reading, &one["config"], instance, now).map(|one| {
+                json!({"label": one.label, "kind": one.kind.word(), "left": one.left,
+                    "resetsAt": one.resets_at})
+            });
+            assert_eq!(ours.unwrap_or(Value::Null), one["tightest"], "{name}: tightest");
         }
         use_consumed(false);
     }

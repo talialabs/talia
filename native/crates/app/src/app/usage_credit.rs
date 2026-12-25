@@ -14,7 +14,9 @@ use talia_native_client::{Call, Refusal, Store, tools, trackers, updates};
 
 use crate::app::pages::Page;
 use crate::app::usage::Metric;
+use crate::app::usage_segment::part_of;
 use crate::app::{App, Main};
+use crate::keys::settled;
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
@@ -217,6 +219,8 @@ struct Asked {
     /// The window whose bar it was asked from: the answer stands under that. Empty where it was
     /// asked elsewhere.
     window: String,
+    /// When its dialog came up, on the window's clock.
+    shown: Option<f64>,
 }
 
 /// What came of a credit, or that it is on its way, for the bar it was asked from.
@@ -232,6 +236,9 @@ pub struct Told {
 #[derive(Default)]
 pub struct State {
     asked: Option<Asked>,
+    /// The credit that was pressed in the list over the message field, asked about as soon as it
+    /// is known whether the session may use one.
+    wished: Option<Value>,
     /// What is on its way, or what `said` is about.
     about: Option<Asked>,
     /// Held while what this screen sent is on its way.
@@ -361,7 +368,8 @@ impl App {
     #[must_use]
     pub fn credit_told(&self) -> Vec<Told> {
         let offers = self.credit_offers();
-        let machines = self.usage_machines().into_iter().filter(|one| one.chosen);
+        // The shown machine says itself why a question went, chosen or not.
+        let machines = { self.usage_machines().into_iter() }.filter(|one| one.chosen || one.shown);
         let told = machines.filter_map(|one| {
             let credit = &one.main?.credit;
             let Asked { offer, window } = credit.about.as_ref()?;
@@ -387,8 +395,55 @@ impl App {
         told.collect()
     }
 
+    /// The credit of the shown machine that `input` redeems is asked about on the limits page,
+    /// which was just opened.
+    pub fn wish_credit(&mut self, input: Value) {
+        if let Some(main) = self.main_mut() {
+            main.credit.wished = Some(input);
+        }
+        self.wish_settles();
+    }
+
+    fn wish_settles(&mut self) {
+        let waits = self.main().is_none_or(|main| {
+            main.credit.wished.is_none() || main.may_answer_providers().is_none()
+        });
+        if waits {
+            return;
+        }
+        let there = self.main().is_some_and(Main::on_limits) && self.usage_asks_together().is_empty();
+        let wished = self.main_mut().and_then(|main| main.credit.wished.take());
+        let shown = |id: &str| {
+            let mut machines = self.usage_machines().into_iter();
+            machines.any(|one| one.shown && one.id == id)
+        };
+        let mut offers = self.credit_offers().into_iter();
+        let offer = offers.find(|one| Some(&one.input) == wished.as_ref() && shown(&one.machine));
+        let Some(offer) = offer.filter(|_| there) else {
+            return;
+        };
+        if self.credit_why_not(&offer).is_none() {
+            self.ask_credit(offer, "");
+            return;
+        }
+        // Why not is said in the pop-up of the login.
+        let part = self.of_limits(|places, hidden, now| {
+            let pools = pools::read(places, hidden, now).pools.into_iter();
+            let mut windows = pools
+                .filter(|pool| pool.driver == offer.driver)
+                .flat_map(|pool| pool.windows);
+            let window = windows.find(|window| window.has(&offer.login))?;
+            Some(part_of(&offer.driver, &window.key, &offer.login))
+        });
+        if let (Some(part), Some(main)) = (part, self.main_mut()) {
+            main.close_segment();
+            main.press_segment(&part);
+        }
+    }
+
     /// A question whose credit is no longer offered as it was goes, and says why.
     pub(super) fn credit_settles(&mut self) {
+        self.wish_settles();
         let Some(asked) = self.main().and_then(|main| main.credit.asked.clone()) else {
             return;
         };
@@ -427,6 +482,7 @@ impl App {
             main.credit.asked = Some(Asked {
                 offer,
                 window: window.to_owned(),
+                shown: None,
             });
         }
         for (_, main) in self.machines.parked_mut() {
@@ -442,10 +498,7 @@ impl App {
         let Some(asked) = main.credit.asked.take() else {
             return;
         };
-        let left = main.settings_page().is_some()
-            || main.page() != Some(Page::Usage)
-            || main.usage.metric != Metric::Limits;
-        if left || self.credit_why_not(&asked.offer).is_some() {
+        if !main.on_limits() || self.credit_why_not(&asked.offer).is_some() {
             return;
         }
         if !self.credit_stands(&asked.offer) {
@@ -498,6 +551,27 @@ impl Main {
 
     pub fn keep_credit(&mut self) {
         self.credit.asked = None;
+    }
+
+    fn on_limits(&self) -> bool {
+        self.settings_page().is_none()
+            && self.page() == Some(Page::Usage)
+            && self.usage.metric == Metric::Limits
+    }
+
+    /// The question's dialog came up.
+    pub fn credit_question_shown(&mut self, clock: f64) {
+        if let Some(asked) = &mut self.credit.asked {
+            asked.shown = Some(clock);
+        }
+    }
+
+    /// Whether the question has stood for longer than a double click takes: a press of the pointer
+    /// before that was for what was there before.
+    #[must_use]
+    pub fn credit_question_stood(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.credit.asked.as_ref().and_then(|asked| asked.shown);
+        shown.is_some_and(|shown| settled(shown, clock, double_click))
     }
 
     fn send_credit(&mut self, asked: Asked) {
@@ -655,6 +729,7 @@ impl Main {
     /// that was lost.
     pub(super) fn forget_credit_question(&mut self) {
         self.credit.asked = None;
+        self.credit.wished = None;
     }
 }
 
@@ -735,6 +810,7 @@ mod tests {
         Asked {
             offer: offer(),
             window: String::new(),
+            shown: None,
         }
     }
 

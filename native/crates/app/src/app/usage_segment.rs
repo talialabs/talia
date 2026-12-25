@@ -26,21 +26,11 @@ pub fn part_of(driver: &str, window: &str, login: &str) -> String {
     format!("{driver}\0{window}\0{login}")
 }
 
-/// What ends the name of a part's line under a narrow bar.
-const LINE: &str = "\0line";
-
-/// The line under a narrow bar opens the same pop-up, over itself.
-#[must_use]
-pub fn line_of(part: &str) -> String {
-    format!("{part}{LINE}")
-}
-
 impl App {
     /// The pop-up goes with its part of the bar, so that it does not come back by itself.
     pub(super) fn segment_settles(&mut self) {
         let open = self.main().and_then(Main::usage_segment);
-        let Some(open) = open.map(|(part, _)| part.strip_suffix(LINE).unwrap_or(part).to_owned())
-        else {
+        let Some(open) = open.map(|(part, _)| part.to_owned()) else {
             return;
         };
         let drawn = self.of_limits(|places, hidden, now| {

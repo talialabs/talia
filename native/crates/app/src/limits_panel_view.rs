@@ -176,16 +176,7 @@ impl<'a> Shown<'a> {
                             main.close_low();
                         }
                         crate::limits::open_limits(app);
-                        let shown = |app: &App, id: &str| {
-                            let mut machines = app.usage_machines().into_iter();
-                            machines.any(|one| one.shown && one.id == id)
-                        };
-                        let mut offers = app.credit_offers().into_iter();
-                        let offer =
-                            offers.find(|one| one.input == input && shown(app, &one.machine));
-                        if let Some(offer) = offer {
-                            app.ask_credit(offer, "");
-                        }
+                        app.wish_credit(input.clone());
                     })
                     .build(&self.look.kit)
                     .key(format!("{}:credit:{at}:{index}", self.named)),

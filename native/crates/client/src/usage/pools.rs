@@ -127,6 +127,15 @@ pub struct PoolWindow {
     pub columns: Vec<Column>,
 }
 
+impl PoolWindow {
+    /// Whether this login has a part of it.
+    #[must_use]
+    pub fn has(&self, login: &str) -> bool {
+        { self.columns.iter() }
+            .any(|column| matches!(column, Column::Segment(one) if one.login == login))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pool {
     pub driver: String,
@@ -1573,13 +1582,28 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
             });
         }
     }
-    // Two logins that read alike are told apart by their instance.
-    let alike: Vec<bool> = { found.iter() }
-        .map(|one| { found.iter() }.any(|other| other.who == one.who && other.login != one.login))
+    // Two logins that read alike are told apart by their instance. A hub's account may be named
+    // after its address, which is not said: those are counted.
+    let alike: Vec<Option<usize>> = { found.iter() }
+        .map(|one| {
+            let mut logins: Vec<&str> = Vec::new();
+            for other in found.iter().filter(|other| other.who == one.who) {
+                if !logins.contains(&other.login.as_str()) {
+                    logins.push(&other.login);
+                }
+            }
+            let at = logins.iter().position(|login| *login == one.login)?;
+            (logins.len() > 1).then_some(at + 1)
+        })
         .collect();
     for (one, alike) in found.iter_mut().zip(alike) {
-        if alike {
-            one.who = format!("{} · {}", one.who, one.target());
+        if let Some(at) = alike {
+            let target = one.target();
+            one.who = if target.contains('@') {
+                format!("{} · {at}", one.who)
+            } else {
+                format!("{} · {target}", one.who)
+            };
         }
     }
     found
@@ -1636,6 +1660,23 @@ mod offer_tests {
         // The time that is left goes on, and the question stays the same one.
         let later = offers(&places, &[], now + 3_600_000).remove(0);
         assert!(later != found[0] && later.is_still(&found[0]));
+        // Two that read alike are told apart without the address in the hub's name for them.
+        let mut second = config.clone();
+        let accounts = &mut second["usageLimitSources"][0]["accounts"];
+        let mut other = accounts[0].clone();
+        accounts[0]["id"] = json!("codex-keeper@example.com.json");
+        other["id"] = json!("codex-kevin@example.com.json");
+        other["email"] = json!("kevin@example.com");
+        accounts.as_array_mut().expect("accounts").push(other);
+        let places = [Place {
+            id: "here",
+            label: "Here",
+            config: &second,
+        }];
+        let two = offers(&places, &[], now);
+        assert_eq!(two.len(), 2);
+        assert!(two.iter().all(|one| !one.who.contains('@')), "{two:?}");
+        assert_ne!(two[0].who, two[1].who);
         let mut fewer = later;
         fewer.count = 1;
         assert!(!fewer.is_still(&found[0]));
