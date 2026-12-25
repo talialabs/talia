@@ -15,6 +15,7 @@ use super::Main;
 use super::notices::Notice;
 use super::pages::Page;
 
+mod row_merge;
 mod sweep;
 
 /// The host's work on an action can take a while.
@@ -36,6 +37,8 @@ pub struct State {
     may_operate: Option<bool>,
     session_asked: bool,
     session_failed: bool,
+    /// The row whose "Merge" asks to be pressed again, and since when.
+    merge_asked: Option<(String, Millis)>,
     /// A drag over "Close", and the batches it started.
     sweeps: sweep::Sweeps,
 }
@@ -98,6 +101,8 @@ struct Press {
     number: u64,
     /// When it was pressed.
     at: Millis,
+    /// The button said that it is ready to merge: it is merged only while that is so.
+    claimed: bool,
 }
 
 impl Press {
@@ -124,6 +129,10 @@ impl Main {
 
     /// Does a row's action at once; a second press while it runs does nothing.
     pub fn quick_pull(&mut self, entry: &Entry, action: &'static str, now: Millis) {
+        self.quick(entry, action, now, false);
+    }
+
+    fn quick(&mut self, entry: &Entry, action: &'static str, now: Millis, claimed: bool) {
         let key = entry.key();
         if self.pull_review.running.contains_key(&key) {
             return;
@@ -146,6 +155,7 @@ impl Main {
             action,
             number,
             at: now,
+            claimed,
         };
         if action == "merge" {
             self.quick_read(press);
@@ -181,6 +191,11 @@ impl Main {
             if !pull_review::can_perform(&detail, "merge") {
                 let why = "This pull request cannot be merged.".to_owned();
                 return main.quick_failed(&press, Failure::Said(why), false);
+            }
+            if press.claimed && !press.entry.still_ready(&detail) {
+                let why = "It has changed since the list was read. Look at it first.".to_owned();
+                main.quick_failed(&press, Failure::Said(why), false);
+                return main.refresh_pulls();
             }
             if !detail.capabilities.stack_actions {
                 return main.quick_merge(press, &detail);
