@@ -1499,7 +1499,7 @@ async fn fetch(
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
         Source::Played(path) => told_place(relay.open(keys, &path).await)?,
-        Source::Shown(path) => told_place(relay.page(keys, &path).await)?,
+        Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
         // The path was signed for this session.
         Source::Path(path) => {
             match http::file(keys, &path).await {

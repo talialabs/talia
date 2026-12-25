@@ -54,9 +54,11 @@ pub fn machine() -> Option<Rc<dyn Engine>> {
 #[cfg(any(target_os = "macos", test))]
 const LEAVES: &str = r"addEventListener('click', event => {
   const link = event.composedPath().find(one => one instanceof Element && one.matches('a[href], area[href]'));
-  if (!link || !/^https?:$/.test(new URL(link.href, location).protocol)) return;
+  if (!link) return;
+  const to = new URL(link.getAttribute('href'), document.baseURI);
+  if (!/^https?:$/.test(to.protocol)) return;
   const base = location.origin + location.pathname.split('/').slice(0, 2).join('/') + '/';
-  if (!new URL(link.href, location).href.startsWith(base)) link.target = '_blank';
+  if (!to.href.startsWith(base)) link.setAttribute('target', '_blank');
 }, true);";
 
 /// Whether the person's browser may be given this address.
@@ -126,7 +128,7 @@ mod system {
                     if is_web(&address) {
                         links.borrow_mut().push(address);
                         if let Some(waker) = &waker {
-                            waker.wake();
+                            waker();
                         }
                     }
                     NewWindowResponse::Deny

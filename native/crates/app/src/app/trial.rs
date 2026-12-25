@@ -60,8 +60,8 @@ impl Main {
     pub(super) fn trial_of_page(&mut self) {
         static SAID: OnceLock<()> = OnceLock::new();
         if SAID.get().is_none()
-            && self.file_web().is_some_and(|web| web.tend() == Ok(true))
             && std::env::var(NAME).is_ok_and(|trial| trial == PAGE)
+            && self.file_web().is_some_and(|web| web.tend() == Ok(true))
             && SAID.set(()).is_ok()
         {
             eprintln!("talia: the web engine has the page");

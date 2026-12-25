@@ -204,6 +204,10 @@ rune-host = { path = "vendor/rune-host" }
 # when Rune has the repairs.
 rune-kit-core = { path = "vendor/rune-kit-core" }
 
+# No window of a page's without a press, which `wry` has no word for. Delete when it has one.
+[patch.crates-io]
+wry = { path = "vendor/wry" }
+
 # Charts lose their colours and tables their lines without them. Delete when Blitz has the repairs.
 [patch."https://github.com/DioxusLabs/blitz"]
 blitz-dom = { path = "vendor/blitz-dom" }

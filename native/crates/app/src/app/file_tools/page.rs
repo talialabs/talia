@@ -25,8 +25,12 @@ use super::super::right::Surface;
 use super::Main;
 use crate::web_engine::{Engine, Web};
 
-/// How often a page looks whether the window has a place for it.
+/// How often a page looks whether the window has a place for it: at first, and when it takes long,
+/// as behind a dialog.
 const SOON: Millis = 30;
+const LATER: Millis = 250;
+/// So many looks are soon ones.
+const SOON_LOOKS: u32 = 20;
 
 /// How far the page of a file is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +57,8 @@ pub struct Preview {
     at: At,
     /// What the web engine runs, and the address it was got from.
     web: Option<(Rc<dyn Web>, String)>,
+    /// How often it was looked for a place for it.
+    looks: u32,
     /// The server's revision of the page and of the files it asked for, where it tells one.
     revision: Option<String>,
     /// The workspace's state when the revision was last asked.
@@ -65,6 +71,12 @@ pub struct Preview {
 
 fn revision(answer: &Value) -> Option<String> {
     answer["fileRevision"].as_str().map(str::to_owned)
+}
+
+/// Where the engine has the page now.
+fn preview_address(main: &Main) -> Option<String> {
+    let (_, at) = main.page.preview.as_ref()?.web.as_ref()?;
+    Some(at.clone())
 }
 
 impl Main {
@@ -167,6 +179,7 @@ impl Main {
             seen,
             at,
             web,
+            looks: 0,
             revision: None,
             workspace: self.workspace_revision(),
             asking: false,
@@ -196,8 +209,9 @@ impl Main {
                 return;
             };
             if main.file_tools.engine.is_some() {
+                let at = preview_address(main);
                 main.get_file(
-                    Source::Shown(address),
+                    Source::Shown { path: address, at },
                     |_| None,
                     move |main, file| match file {
                         Ok(file) => main.run_file_page(number, &file.bytes),
@@ -272,7 +286,14 @@ impl Main {
     /// when to look again.
     pub(in crate::app) fn tick_file_web(&mut self, now: Millis) -> (bool, Option<Millis>) {
         match self.file_web().map(Web::tend) {
-            Some(Ok(false)) => (false, Some(now + SOON)),
+            Some(Ok(false)) => {
+                let looks = self.page.preview.as_mut().map_or(0, |preview| {
+                    preview.looks = preview.looks.saturating_add(1);
+                    preview.looks
+                });
+                let next = if looks > SOON_LOOKS { LATER } else { SOON };
+                (false, Some(now + next))
+            }
             Some(Err(why)) => {
                 if let Some(preview) = &mut self.page.preview {
                     preview.web = None;
@@ -503,8 +524,9 @@ mod tests {
         }
     }
 
-    /// The server gives the page's address, and this machine the one for the engine.
-    fn run(main: &mut Main, address: &str) {
+    /// The server gives the page's address, and this machine the one for the engine. The address the
+    /// engine has already is named to it.
+    fn run(main: &mut Main, address: &str, before: Option<&str>) {
         let number = *asked(main, "assets.createUrl").last().expect("asked");
         let there = json!({ "relativeUrl": "/api/assets/made-up/index.html" });
         main.heard(Event::Answered {
@@ -518,9 +540,12 @@ mod tests {
             .find_map(|action| match action {
                 Action::Fetch {
                     number,
-                    source: Source::Shown(_),
+                    source: Source::Shown { at, .. },
                     ..
-                } => Some(*number),
+                } => {
+                    assert_eq!(at.as_deref(), before);
+                    Some(*number)
+                }
                 _ => None,
             })
             .expect("the page is got for the engine");
@@ -542,14 +567,22 @@ mod tests {
         main.set_web_engine(Some(Rc::new(MadeUp(Rc::clone(&told)))), None);
         main.close_file_page();
         main.sync_file_page();
-        run(main, "http://127.0.0.1:1/a/index.html");
+        run(main, "http://127.0.0.1:1/a/index.html", None);
         assert_eq!(main.file_page("site/index.html"), Some(&At::Web));
         main.draw_file_page_again();
         // What is there stays until the new one is.
         assert!(main.file_web().is_some());
-        run(main, "http://127.0.0.1:1/a/index.html");
+        run(
+            main,
+            "http://127.0.0.1:1/a/index.html",
+            Some("http://127.0.0.1:1/a/index.html"),
+        );
         main.draw_file_page_again();
-        run(main, "http://127.0.0.1:1/b/index.html");
+        run(
+            main,
+            "http://127.0.0.1:1/b/index.html",
+            Some("http://127.0.0.1:1/a/index.html"),
+        );
         let wanted = [
             "open http://127.0.0.1:1/a/index.html",
             "reload",

@@ -220,7 +220,10 @@ fn everything(client: &Client, file: &std::path::Path, from: u64) {
         ),
         (
             from + 16,
-            Source::Shown("/api/assets/s/index.html".to_owned()),
+            Source::Shown {
+                path: "/api/assets/s/index.html".to_owned(),
+                at: None,
+            },
         ),
     ] {
         client.act(Action::Fetch {
@@ -498,11 +501,14 @@ async fn the_web_engine_gets_a_page_with_its_folder_and_nothing_else_of_the_serv
     let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
     connected.await.expect("connected");
     let mut places = Vec::new();
-    // Asked for twice: after a change the engine goes on at the same address.
-    for number in [1, 2] {
+    // After a change the engine goes on at the same address, with the server's new path behind it.
+    for (number, token) in [(1, "before"), (2, "page")] {
         client.act(Action::Fetch {
             number,
-            source: Source::Shown("/api/assets/page/index.html".to_owned()),
+            source: Source::Shown {
+                path: format!("/api/assets/{token}/index.html"),
+                at: places.last().cloned(),
+            },
             decode: |_| None,
         });
         for _ in 0..200 {

@@ -116,16 +116,22 @@ impl Relay {
     pub(crate) async fn open(&self, keys: &Keys, path: &str) -> Result<Played, HttpError> {
         let (ending, kind) = kind_of(path);
         // With its ending: a player also goes by that.
-        self.put(keys, path, &format!("file{ending}"), Kind::File(kind))
+        self.put(keys, path, &format!("file{ending}"), Kind::File(kind), None)
             .await
     }
 
     /// An address for the HTML file at the server's `path`, once the server has said that it is
-    /// there. What the page asks for by an address in its folder is got from there.
-    pub(crate) async fn page(&self, keys: &Keys, path: &str) -> Result<Played, HttpError> {
+    /// there. What the page asks for by an address in its folder is got from there. An address `at`
+    /// that this gave before for the same file goes on, with the server's new path behind it.
+    pub(crate) async fn page(
+        &self,
+        keys: &Keys,
+        path: &str,
+        at: Option<&str>,
+    ) -> Result<Played, HttpError> {
         let name = path.split(['?', '#']).next().unwrap_or_default();
         let name = name.rsplit('/').next().unwrap_or_default();
-        self.put(keys, path, name, Kind::Page).await
+        self.put(keys, path, name, Kind::Page, at).await
     }
 
     async fn put(
@@ -134,6 +140,7 @@ impl Relay {
         path: &str,
         name: &str,
         kind: Kind,
+        at: Option<&str>,
     ) -> Result<Played, HttpError> {
         let size = tokio::time::timeout(PATIENCE, size_of(keys, path))
             .await
@@ -145,18 +152,20 @@ impl Relay {
         let port = self.port(keys).await.map_err(|error| unready(&error))?;
         let files = Arc::clone(&lock(&self.0).files);
         let mut files = lock(&files);
-        // Shown before: the engine goes on at the same address after a change of the page.
-        if matches!(kind, Kind::Page) {
-            let is_it = |one: &&Shared| matches!(one.kind, Kind::Page) && one.path == path;
-            if let Some(one) = files.iter().find(is_it) {
-                let address = format!("http://127.0.0.1:{port}/{}/{name}", one.secret);
-                return Ok(Played { address, size });
-            }
+        let address = |secret: &str| format!("http://127.0.0.1:{port}/{secret}/{name}");
+        if let Some(at) = at
+            && let Some(one) = files.iter_mut().find(|one| address(&one.secret) == at)
+        {
+            path.clone_into(&mut one.path);
+            return Ok(Played {
+                address: at.to_owned(),
+                size,
+            });
         }
         if files.len() >= MOST {
             files.pop_front();
         }
-        let address = format!("http://127.0.0.1:{port}/{secret}/{name}");
+        let address = address(&secret);
         files.push_back(Shared {
             secret,
             path: path.to_owned(),

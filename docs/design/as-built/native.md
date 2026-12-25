@@ -2987,14 +2987,16 @@ thread and the width of the list stay.
   Nothing else of the server can be named, and no session goes with it. The server's `sandbox` policy
   is left out there: it takes the origin away, and with it modules, `fetch` of the page's own data
   and storage. It protects the web app the page is a frame of; here there is none.
-- The internet is there as in a browser (decided by the user on December 25, 2026), so a page can send
+- The internet is there as in a browser, over https (decided by the user on December 25, 2026), so a page can send
   out what it reads in its folder. It gets no camera, microphone or place, downloads nothing, opens no
   window, and what it stores is gone with it.
 - A link out of the folder goes to the person's browser: a script before the page's own gives it
-  `target=_blank`, and the engine then asks for a window, which it does only after a press. A script
+  `target=_blank`, and the engine then asks for a window, which it does only after a press: `vendor/wry`
+  says so to it, since on a Mac pages may otherwise open windows as they like. A script
   that sets `location` stays in the preview.
-- The same address again is loaded anew where it was scrolled to; the relay gives the same one as long
-  as the server's does not change.
+- After a change the page is loaded anew where it was scrolled to. The server signs a new path every
+  time, so the app names the address the engine has (`Source::Shown`), and the relay puts the new path
+  behind it. A page that is open for longer than the signature holds gets a new one that way too.
 - `mac-run` shows `native/looks/media/page` on GitHub's Mac; the page lists what works.
 
 ### What a page of the project can reach

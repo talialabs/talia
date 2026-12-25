@@ -105,8 +105,9 @@ pub enum Source {
     /// file are got yet.
     Played(String),
     /// An HTML file of the server's by the path it gave, for the system's web engine, which gets
-    /// what lies beside it too. Answers as [`Played`](Self::Played) does.
-    Shown(String),
+    /// what lies beside it too. Answers as [`Played`](Self::Played) does. `at` is the address the
+    /// engine has the same file at: it stays, though the server's path is another every time.
+    Shown { path: String, at: Option<String> },
     /// It is here already.
     File(Arc<[u8]>),
 }
