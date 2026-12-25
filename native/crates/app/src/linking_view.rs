@@ -372,12 +372,12 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
     if main.settings_page() != Some(Page::Links) {
         return None;
     }
-    open(&app.look(dark), main)
+    open(app.look(dark), main)
 }
 
 /// The same dialogs, opened from the map of machines for the server `main`.
 pub fn on_map(app: &App, main: &Main, dark: bool) -> Option<El> {
-    open(&app.look(dark), main)
+    open(app.look(dark), main)
 }
 
 fn open(look: &Look, main: &Main) -> Option<El> {
