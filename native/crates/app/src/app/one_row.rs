@@ -54,15 +54,18 @@ pub(super) struct Drawn {
 
 impl Row {
     /// Reads what was open the last time, once. `current` is the server that is shown first, and
-    /// what is of no server that is `known` is dropped.
-    pub(super) fn read(&self, store: &Store, current: &str, known: &[String]) {
+    /// what is of no server that is `known` is dropped. Without `known` nothing is: the list of
+    /// servers could not be read whole.
+    pub(super) fn read(&self, store: &Store, current: &str, known: Option<&[String]>) {
         if self.0.read.replace(true) {
             return;
         }
         let ids = &mut |kind: &str| talia_native_client::new_id(kind);
         if let Some(mut opened) = store.tabs(current, ids) {
-            let gone = |server: &str| server != current && !known.iter().any(|one| one == server);
-            opened.forget(gone, ids);
+            if let Some(known) = known {
+                let there = |server: &str| known.iter().any(|one| one == server);
+                opened.forget(|server| server != current && !there(server), ids);
+            }
             self.put(opened);
         }
     }
@@ -595,12 +598,17 @@ pub(crate) fn pass_keyboard(app: &mut App, tx: &mut Tx) -> bool {
         Screen::Main(main) => Some(&**main),
         Screen::Pairing(_) => None,
     };
+    let arrived = shown.is_some_and(|main| main.beside.arrived.get());
     for main in shown.into_iter().chain(app.machines.parked_screens()) {
         passes |= main.beside.passes.take();
+        main.beside.arrived.set(false);
     }
     if passes && let Some(main) = app.main() {
-        tx.settle();
-        tx.scroll_to_bottom_instant(main.scroll_key());
+        if arrived {
+            // What came in meanwhile is at the end. One that was in sight stays where it was read.
+            tx.settle();
+            tx.scroll_to_bottom_instant(main.scroll_key());
+        }
         crate::tabs_view::focus(main, tx);
         // One that has nothing to go to yet would ask again at every turn.
         main.beside.passes.set(false);

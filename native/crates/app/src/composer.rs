@@ -363,7 +363,9 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
         }
         _ => None,
     };
-    let Some(main) = app.main_mut().filter(|_| pastes || letter.is_some()) else {
+    let main = app.main_mut().filter(|_| pastes || letter.is_some());
+    // The tab in front may be of a server that is not there: the words are for no other thread.
+    let Some(main) = main.filter(|main| main.has_focus()) else {
         return false;
     };
     // Beside a diff or a page it is the message of the same thread.

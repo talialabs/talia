@@ -13,7 +13,7 @@ use serde_json::json;
 use talia_native_client::shell::ShellView;
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Pane,
-    Tab, Target, ThreadRef,
+    Tab, Target, ThreadRef, server_of,
 };
 use talia_native_client::thread::agent;
 use talia_native_client::work;
@@ -62,6 +62,8 @@ pub struct State {
     /// The key of the pane whose thread went without being asked, until the keyboard is taken
     /// from it.
     left_pane: Option<String>,
+    /// That thread was at the front, where a tab of another server is now.
+    gone_from_front: bool,
     /// The thread that came in its place, if any, until the person goes to a field.
     came: Option<Option<String>>,
     /// The thread that had the keyboard on the screen this one takes the place of.
@@ -176,8 +178,18 @@ impl Main {
         companions.1 = self.layout_prefs();
         let keeps = self.keeps_keyboard();
         let before = self.tabs.layout.take();
-        // What was asked for from elsewhere on the window is done where the keyboard is.
-        let here = (!self.beside.asked).then(|| self.place.clone());
+        // What was asked for from elsewhere on the window is done where the keyboard is, and so is
+        // what is done at a tab whose server is not there to do it.
+        let front = !self.aside && !self.beside.behind && self.is_front();
+        let tab = before.as_ref().and_then(Layout::tab);
+        let lost = front && tab.is_some_and(|tab| !self.is_mine(tab));
+        let here = (!self.beside.asked && !lost).then(|| self.place.clone());
+        // What the others show stays before the person: nobody asked for something else there.
+        let shown: Vec<String> = { before.iter().filter(|_| self.is_quiet()) }
+            .flat_map(Layout::visible)
+            .filter(|tab| !self.is_mine(tab))
+            .map(|tab| tab.id.clone())
+            .collect();
         let room = self.columns_room();
         let layout = self.with_ids(|_, ids| {
             let mut layout = before.clone().unwrap_or_else(|| Layout::new(ids));
@@ -186,6 +198,12 @@ impl Main {
                 focus(&mut layout, &here, ids);
             }
             change(&mut companions, &mut layout, ids);
+            for tab in shown {
+                let there = layout.find_tab(&tab);
+                if there.is_some_and(|at| layout.pane_at(at).active.as_ref() != Some(&tab)) {
+                    layout.focus_tab(&tab, ids);
+                }
+            }
             if let Some(pane) = keeps {
                 focus(&mut layout, &pane, ids);
             }
@@ -809,12 +827,29 @@ impl Main {
         }
     }
 
+    /// Whether what opens by itself would take the place of a tab of another server: it gets one
+    /// beside that instead.
+    fn anchors_elsewhere(&mut self) -> impl Fn(&Layout) -> bool + use<> {
+        self.take_row();
+        let quiet = self.is_quiet();
+        let (owners, own) = (self.tabs.owners.clone(), self.tabs.environment.clone());
+        move |layout| {
+            let tab = layout.anchor().map(|at| layout.tab_at(at));
+            quiet && tab.is_some_and(|tab| server_of(&owners, tab) != Some(&own))
+        }
+    }
+
     /// The thread has become the open one: its tab is shown, or it gets one.
     pub(super) fn show_tab_of(&mut self, thread: &str) {
         let chat = self.chat(thread);
+        let foreign = self.anchors_elsewhere();
         self.arrange_with(|companions, layout, ids| {
             let before = layout.clone();
-            layout.show(chat, ids);
+            if foreign(layout) {
+                layout.open(chat, Open::InPane, NewTabAt::AfterCurrent, ids);
+            } else {
+                layout.show(chat, ids);
+            }
             companions.follow(&before, layout, ids);
         });
     }
@@ -822,8 +857,14 @@ impl Main {
     /// A new thread takes the place of the tab with the keyboard, unless it has a tab.
     pub(super) fn give_tab_to(&mut self, thread: &str) {
         let chat = self.chat(thread);
+        let foreign = self.anchors_elsewhere();
         self.arrange_with(|companions, layout, ids| {
             let before = layout.clone();
+            if foreign(layout) {
+                layout.open(chat, Open::InPane, NewTabAt::AfterCurrent, ids);
+                companions.follow(&before, layout, ids);
+                return;
+            }
             let anchor = layout.anchor().map(|at| layout.tab_at(at).id.clone());
             if let (Some(anchor), None) = (anchor, layout.find_content(&chat)) {
                 layout.replace(&anchor, chat, false, ids);
@@ -944,8 +985,12 @@ impl Main {
         self.rearrange_behind(|layout, ids| {
             layout.close_where(|tab| gone.contains(&tab.id), ids);
         });
-        // Nothing of it is there any more: that is no arrangement to keep.
-        let is_blank = |layout: &mut Layout| layout.workspace().is_blank();
+        // Nothing of it is there any more: that is no arrangement to keep. A new tab that another
+        // server has open is one.
+        let own = |tab: &Tab| self.is_mine(tab);
+        let blank = { self.tabs.layout.as_ref() }
+            .is_some_and(|all| all.workspace().is_blank() && all.workspace().tabs().all(own));
+        let is_blank = |_: &mut Layout| blank;
         if !gone.is_empty() && self.tabs.layout.take_if(is_blank).is_some() {
             self.give_row();
         }
@@ -1024,6 +1069,7 @@ impl Main {
     /// What is typed is still meant for the thread that went, not for the one that is there now.
     pub(super) fn stay_with_gone(&mut self) {
         self.tabs.came = Some(self.keyboard_thread().map(str::to_owned));
+        self.tabs.gone_from_front = !self.has_focus();
     }
 
     /// The person was at a thread on the screen this one takes the place of, or at one that had
@@ -1049,16 +1095,18 @@ impl Main {
         }
     }
 
-    /// The thread that went was the last of this server on the screen, and another server has the
+    /// A tab of another server came in the place of the thread that went, and that one has the
     /// keyboard now: what is typed is not for that one either. True when it is so.
     pub(super) fn hand_over_gone(&mut self) -> bool {
-        !self.is_shown() && self.tabs.came.take().is_some()
+        let handed = std::mem::take(&mut self.tabs.gone_from_front);
+        handed && self.tabs.came.take().is_some()
     }
 
     /// It went while its server was not on the screen: nobody was typing there.
     pub(super) fn gone_while_away(&mut self) {
         self.tabs.left_pane = None;
         self.tabs.came = None;
+        self.tabs.gone_from_front = false;
     }
 
     /// Whether a key that nothing has taken may still be meant for a thread that went elsewhere.
@@ -1070,6 +1118,7 @@ impl Main {
     /// The person has gone to a field or a button, or has pressed in the thread.
     pub(crate) fn found_keyboard(&mut self) {
         self.tabs.came = None;
+        self.tabs.gone_from_front = false;
     }
 
     /// [`Main::rearrange`], which leaves a page that covers the thread where it is.
@@ -1262,10 +1311,15 @@ impl Main {
             self.close_page();
             return true;
         }
-        if self.close_picked() || self.close_shown_panel_tab() {
+        if self.close_picked() || self.has_focus() && self.close_shown_panel_tab() {
             return true;
         }
-        let tab = self.shown_tab().map(|tab| tab.id.clone());
+        // The tab in front may be of a server that is not there.
+        let tab = match self.has_focus() {
+            true => self.shown_tab(),
+            false => self.layout().and_then(Layout::tab),
+        };
+        let tab = tab.map(|tab| tab.id.clone());
         let tab = tab.filter(|tab| self.can_close_tab(tab));
         tab.map(|tab| self.close_tab(&tab)).is_some()
     }

@@ -1069,7 +1069,8 @@ impl Main {
                 let field = name == "composer.dictation" && self.speaking_field().is_some();
                 let beside =
                     || name == "thread.copyReference" && self.pull_beside_reference().is_some();
-                list && (field || self.page().is_none() || beside())
+                // The tab in front may be of a server that is not there: no key is for another one.
+                list && self.has_focus() && (field || self.page().is_none() || beside())
             }
         }
     }

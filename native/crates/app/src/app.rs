@@ -1132,7 +1132,8 @@ impl App {
         let known: Vec<String> = { self.machines.known.iter() }
             .map(|one| one.environment_id.clone())
             .collect();
-        self.window.row.read(&self.store, &environment_id, &known);
+        let known = (!self.store.machines_damaged()).then_some(&*known);
+        self.window.row.read(&self.store, &environment_id, known);
         main.load_tabs(
             self.store.clone(),
             environment_id.clone(),

@@ -599,12 +599,17 @@ impl Main {
     /// The pane whose layout pane is to keep the keyboard, whatever is opened now. What a server
     /// does while another one has the keyboard leaves it there, unless a person asked for it.
     pub(super) fn keeps_keyboard(&self) -> Option<String> {
-        if (self.aside || self.beside.behind) && !self.beside.asked {
+        if self.is_quiet() {
             let focused = self.tabs.layout.as_ref().and_then(|layout| layout.pane());
             return focused.map(|pane| pane.id.clone());
         }
         (self.panes.behind && !self.is_front())
             .then(|| self.panes.all[self.panes.front].place.clone())
+    }
+
+    /// What this server does now was not asked for where the person is.
+    pub(super) fn is_quiet(&self) -> bool {
+        (self.aside || self.beside.behind) && !self.beside.asked
     }
 
     /// Who asks now: the pane, with what it shows.

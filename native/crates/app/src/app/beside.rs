@@ -58,6 +58,8 @@ pub(crate) struct Beside {
     pub(super) asked: bool,
     /// The keyboard goes to what is in front once it is settled which server's that is.
     pub(crate) passes: Cell<bool>,
+    /// It came to the window just now.
+    pub(super) arrived: Cell<bool>,
     /// For a scene: its panes come right of those that are there ([`App::lay_out_scripted`]).
     pub(super) joins_beside: bool,
     /// What it asks of the window, which only the app can do.
@@ -581,6 +583,7 @@ impl App {
             }
             main.beside.behind = true;
             main.take_up(focused, now);
+            main.beside.arrived.set(true);
             return true;
         }
         false
