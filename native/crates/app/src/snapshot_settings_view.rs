@@ -2,7 +2,7 @@
 //! system that cannot do a thing has no control for it.
 
 use rune::privacy::{self, Permission};
-use rune::{El, ShortcutError, col, el, icon, row, text};
+use rune::{Color, El, ScrollSpec, ShortcutError, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
 
 use crate::app::notices::Notice;
@@ -12,6 +12,9 @@ use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{card, heading, setting, setting_noted, switch};
+
+/// How wide the set-up is.
+const WIDTH: f32 = 560.0;
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let page = col().key("settings-snap-shot").gap(16.0);
@@ -32,9 +35,6 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
             // The thread that asks the desktop has not answered yet.
             None => page.child(said(look, "Checking this desktop…").key("snap-shot-looking")),
         };
-    }
-    if let Some(step) = app.snapshot_step() {
-        return page.child(setup(look, app, step));
     }
     let on = choices.enabled;
     let about = "Capture a window and attach it to your current draft.";
@@ -64,7 +64,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                 })),
         );
     let mut capture = vec![marked(look, main, "snap-shot-enabled", enable)];
-    if on {
+    // While it is set up, the dialog has the keys and what the app may read.
+    if on && app.snapshot_step().is_none() {
         capture.push(shortcut(look, app));
         let row = app_text(look, app, &choices);
         capture.push(marked(look, main, "snap-shot-accessibility", row));
@@ -389,6 +390,42 @@ fn allow(app: &mut App, which: Permission, title: &str) {
                 .text(format!("Allow talia under Privacy & Security, {title}.")),
         );
     }
+}
+
+/// The set-up, over the window as in the web app (`SnapShotSetupDialog.tsx`): it holds the
+/// keyboard, and Escape or a press beside it ends it as "Finish later" does.
+pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
+    let desktop = app.snapshots.as_deref()?;
+    let card = if desktop.linux().is_some() {
+        let desktop = app.snap.linux.desktop.as_ref()?;
+        crate::snapshot_linux_view::dialog(look, app, desktop, app.snap.step?)
+    } else {
+        setup(look, app, app.snapshot_step()?)
+    };
+    let card = card
+        .w((window.0 - 48.0).min(WIDTH))
+        .max_h(window.1 - 48.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .box_shadow(look.raised_shadow)
+        .modal(true, |app: &mut App| {
+            if !app.snap.linux.busy && !app.snapshot_testing() {
+                app.close_snapshot_setup(false);
+            }
+        });
+    Some(
+        col()
+            .key("snap-shot-over")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
 }
 
 fn setup(look: &Look, app: &App, step: Step) -> El {
