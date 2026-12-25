@@ -4,14 +4,15 @@ the web app's own code at the commit the app follows, and out of refurnish, whic
 
   native/scripts/part-values           reads both checkouts and writes the file
   native/scripts/part-values --check   red when the file was changed by hand, or when a comparison
-                                       with the web app (`const WEB` in native/) is at another commit;
+                                       with the web app (`const WEB` in native/) is at another commit,
+                                       or what was measured in a browser (parts/tests/web) is;
                                        and, where the checkouts are, when they say something else
   native/scripts/part-values --table   how the same names differ in the pinned web app, for people
 
 TALIA_UPSTREAM and REFURNISH say where the checkouts are. They are only read (`git show`).
 """
 
-import hashlib, math, os, re, subprocess, sys
+import hashlib, json, math, os, re, subprocess, sys
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parent.parent
@@ -429,6 +430,11 @@ def check():
         if at and at[1] != WEB:
             sys.exit(f"{file.relative_to(NATIVE)} compares with {at[1][:10]}, the values are of {WEB[:10]}: "
                      "move WEB in native/scripts/part-values, run it, and look at what changed")
+    for file in sorted(NATIVE.glob("crates/parts/tests/web/*.json")):
+        at = json.loads(file.read_text())["refurnish"]
+        if at != CALM:
+            sys.exit(f"{file.relative_to(NATIVE)} was measured on refurnish at {at[:10]}, the values are of {CALM[:10]}: "
+                     "run native/tools/parts-video/web-buttons.mjs with --ref, and look at what changed")
     if UPSTREAM.is_dir() and REFURNISH.is_dir():
         if written() != text:
             sys.exit("the web app's code says something else: run native/scripts/part-values")

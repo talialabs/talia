@@ -2,11 +2,13 @@
 //! on the web app's own button in a browser: `tests/web/buttons.json`, written by
 //! `tools/parts-video/web-buttons.mjs`.
 
-use rune::{App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, Runtime, col};
+use rune::{
+    App as Host, AppSpec, Color, Cx, El, ElementInfo, Env, Icon, PaintCommand, Runtime, col,
+};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::Value;
-use talia_native_parts::Paint;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
+use talia_native_parts::{Paint, values};
 
 static DOT: Icon = Icon {
     name: "test-dot",
@@ -77,11 +79,14 @@ struct Page {
     disabled: bool,
     unavailable: bool,
     loading: bool,
+    turning: bool,
+    icon_color: Option<Color>,
+    styled: bool,
     presses: usize,
 }
 
-fn view(page: &Page, _: &mut Cx<Page>) -> El {
-    let paint = Paint {
+fn paint(page: &Page) -> Paint<'_> {
+    Paint {
         kit: &page.kit,
         ground: page.inks.ground,
         raised: page.inks.ground,
@@ -91,8 +96,12 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         hover: page.inks.words.alpha(0.06),
         input: page.inks.muted,
         red: page.inks.red,
-        styled: false,
-    };
+        styled: page.styled,
+    }
+}
+
+fn view(page: &Page, _: &mut Cx<Page>) -> El {
+    let paint = paint(page);
     let press = |page: &mut Page| page.presses += 1;
     let mut words = Button::new(page.words)
         .variant(page.variant)
@@ -100,31 +109,31 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .on(page.on)
         .disabled(page.disabled)
         .unavailable(page.unavailable)
-        .loading(page.loading);
+        .loading(page.loading)
+        .turning(page.turning);
     if page.before {
         words = words.icon(&DOT);
     }
     if page.after {
         words = words.trailing(&DOT);
     }
-    let alone = IconButton::new(&DOT, "Send it now")
+    let mut alone = IconButton::new(&DOT, "Send it now")
         .variant(page.variant)
         .size(page.square)
         .on(page.on)
         .disabled(page.disabled)
         .unavailable(page.unavailable)
-        .loading(page.loading);
+        .loading(page.loading)
+        .turning(page.turning);
+    if let Some(color) = page.icon_color {
+        (words, alone) = (words.icon_color(color), alone.icon_color(color));
+    }
+    // What a press does is always there: the button itself has to keep it from being done.
     let [words, alone] = [
         words.build(paint).key("words"),
         alone.build(paint).key("alone"),
     ]
-    .map(|one| {
-        if page.unavailable {
-            one
-        } else {
-            one.on_press(press)
-        }
-    });
+    .map(|one| one.on_press(press));
     let narrow = col().w(page.room).items_start();
     col()
         .w_full()
@@ -165,6 +174,9 @@ fn window(theme: &str) -> Runtime<Page> {
             disabled: false,
             unavailable: false,
             loading: false,
+            turning: false,
+            icon_color: None,
+            styled: false,
             presses: 0,
         }
     });
@@ -414,8 +426,9 @@ fn its_ground_comes_and_goes_with_the_pointer_and_a_press() {
 }
 
 #[test]
-fn with_reduced_motion_nothing_of_it_moves() {
+fn with_reduced_motion_only_its_colour_comes_and_goes() {
     let mut runtime = window("light");
+    change(&mut runtime, |page| page.variant = Variant::Ghost);
     runtime.set_system_reduced_motion(true);
     let boxes = |runtime: &Runtime<Page>| {
         let (icon, words) = inside(runtime, "words");
@@ -424,11 +437,21 @@ fn with_reduced_motion_nothing_of_it_moves() {
     };
     let stood = boxes(&runtime);
     let (x, y) = middle(&runtime, "words");
-    for act in [Runtime::pointer_move, Runtime::pointer_down] {
+    for (act, ground) in [
+        (Runtime::pointer_move as fn(&mut _, _, _), 0.06),
+        (Runtime::pointer_down, 0.1),
+    ] {
         act(&mut runtime, x, y);
+        // The web app's changes its colours in the same time with this setting as without it.
+        let mut seen = Vec::new();
         for _ in 0..8 {
             runtime.frame(FRAME);
             assert_eq!(boxes(&runtime), stood);
+            seen.push(ground_of(&runtime, "words").a);
+        }
+        assert!(seen[0] < ground && seen.is_sorted(), "{seen:?}");
+        for at in [6, 7] {
+            assert!((seen[at] - ground).abs() < 0.001, "{seen:?}");
         }
         rest(&mut runtime);
         assert_eq!(asked(&mut runtime), 0);
@@ -460,8 +483,9 @@ fn one_that_is_off_or_at_work_is_dimmed_and_takes_no_press() {
             let what = format!("{name}, {disabled}, {unavailable}, {loading}");
             let button = found(&runtime, name);
             assert!(button.disabled, "{what}");
-            // Who is told why it cannot be pressed has to get there.
-            assert_eq!(button.focusable, unavailable, "{what}");
+            // Who is told why it cannot be pressed, or waits for it, has to get there.
+            assert_eq!(button.focusable, unavailable || loading, "{what}");
+            assert_eq!(button.busy, loading, "{what}");
             assert!((button.layer_opacity - 0.64).abs() < 0.01, "{what}");
             let still = ground_of(&runtime, name);
             let (x, y) = middle(&runtime, name);
@@ -471,6 +495,19 @@ fn one_that_is_off_or_at_work_is_dimmed_and_takes_no_press() {
             }
             assert_eq!(ground_of(&runtime, name), still, "{what}");
             runtime.click(name);
+            if button.focusable {
+                for _ in 0..3 {
+                    if !found(&runtime, name).focused {
+                        runtime.key(rune::KeyEvent::from(rune::Key::Tab));
+                        runtime.frame(FRAME);
+                    }
+                }
+                assert!(found(&runtime, name).focused, "{what}");
+                for key in [rune::Key::Text(" ".into()), rune::Key::Enter] {
+                    runtime.key(rune::KeyEvent::from(key));
+                    runtime.frame(FRAME);
+                }
+            }
         }
         assert_eq!(spinners(&runtime), if loading { 2 } else { 0 });
         assert_eq!(runtime.state.presses, 2);
@@ -516,4 +553,155 @@ fn one_that_is_set_to_work_in_a_covered_window_asks_for_no_frame() {
     runtime.set_live_visible(false);
     runtime.update(|page, _| page.loading = true);
     assert_eq!(asked(&mut runtime), 0);
+}
+
+/// The ring that is drawn round the element of that key: its width, how far out, its colour.
+fn ring_of(runtime: &mut Runtime<Page>, key: &str) -> Option<(f32, f32, Color)> {
+    let drawn = runtime.frame_snapshot(0.0);
+    let all = runtime.elements();
+    let at = all.iter().position(|one| one.key.as_deref() == Some(key));
+    { drawn.snapshot.commands.iter() }.find_map(|one| match one {
+        PaintCommand::Outline {
+            element_index,
+            width,
+            offset,
+            color,
+            ..
+        } if *element_index == at => Some((*width, *offset, *color)),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_keyboard_is_shown_by_a_ring_inside_its_edge() {
+    for theme in ["light", "dark"] {
+        let mut runtime = window(theme);
+        let ring = Some((values::RING, -values::RING, paint(&runtime.state).ring()));
+        for name in ["words", "alone"] {
+            assert_eq!(ring_of(&mut runtime, name), None, "{theme}, {name}");
+            runtime.key(rune::KeyEvent::from(rune::Key::Tab));
+            rest(&mut runtime);
+            assert_eq!(ring_of(&mut runtime, name), ring, "{theme}, {name}");
+        }
+        assert_eq!(ring_of(&mut runtime, "words"), None, "{theme}");
+    }
+}
+
+/// Where the spinner inside the element of that key is.
+fn spinner_in(runtime: &Runtime<Page>, key: &str) -> Option<[f32; 4]> {
+    let around = found(runtime, key).rect;
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| {
+        let middle = one.rect[1] + one.rect[3] / 2.0;
+        one.role == "progressbar" && middle > around[1] && middle < around[1] + around[3]
+    })
+    .map(|one| one.rect)
+}
+
+#[test]
+fn at_work_it_keeps_its_box_and_its_words_their_place() {
+    for (_, size) in SIZES {
+        for (before, after) in [(false, false), (true, false), (false, true), (true, true)] {
+            for turning in [false, true] {
+                let mut runtime = window("light");
+                change(&mut runtime, |page| {
+                    (page.size, page.before, page.after) = (size, before, after);
+                });
+                let (icon, words) = inside(&runtime, "words");
+                let stood = found(&runtime, "words").rect;
+                let words = words.expect("its words").rect;
+                runtime.update(|page, _| {
+                    (page.loading, page.turning) = (!turning, turning);
+                });
+                for _ in 0..12 {
+                    runtime.frame(FRAME);
+                }
+                let what = format!("{size:?}, {before}, {after}, {turning}");
+                assert_eq!(found(&runtime, "words").rect, stood, "{what}");
+                let now = inside(&runtime, "words").1.expect("its words");
+                assert_eq!(now.rect, words, "{what}");
+                let plain = !before && !after;
+                let seen = now.text_color.expect("their colour").a > 0.0;
+                assert_eq!(seen, !plain, "{what}");
+                let spinner = spinner_in(&runtime, "words").expect("its spinner");
+                if plain {
+                    let middle = |rect: [f32; 4]| rect[0] + rect[2] / 2.0;
+                    assert!((middle(spinner) - middle(stood)).abs() < 0.51, "{what}");
+                } else if before != after {
+                    let icon = icon.expect("its icon").rect;
+                    assert!((spinner[0] - icon[0]).abs() < 0.01, "{what}");
+                    assert!((spinner[2] - icon[2]).abs() < 0.01, "{what}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_keyboard_stays_on_one_that_begins_to_work() {
+    let mut runtime = window("light");
+    runtime.key(rune::KeyEvent::from(rune::Key::Tab));
+    rest(&mut runtime);
+    for loading in [true, false] {
+        runtime.update(|page, _| page.loading = loading);
+        for _ in 0..12 {
+            runtime.frame(FRAME);
+        }
+        let button = found(&runtime, "words");
+        assert!(button.focused && button.focus_visible, "{loading}");
+        assert_eq!(button.busy, loading);
+    }
+}
+
+#[test]
+fn one_that_gives_up_what_turns_in_it_is_still_pressed() {
+    let mut runtime = window("light");
+    runtime.update(|page, _| page.turning = true);
+    runtime.frame(FRAME);
+    for (at, name) in ["words", "alone"].into_iter().enumerate() {
+        let button = found(&runtime, name);
+        assert!(
+            button.busy && button.focusable && !button.disabled,
+            "{name}"
+        );
+        assert!((button.layer_opacity - 1.0).abs() < 0.01, "{name}");
+        assert!(spinner_in(&runtime, name).is_some(), "{name}");
+        runtime.click(name);
+        runtime.frame(FRAME);
+        assert_eq!(runtime.state.presses, at + 1);
+    }
+}
+
+#[test]
+fn an_icon_with_a_colour_of_its_own_keeps_it_under_the_pointer() {
+    let mut runtime = window("light");
+    let red = runtime.state.inks.red;
+    change(&mut runtime, |page| {
+        (page.variant, page.icon_color) = (Variant::GhostMuted, Some(red));
+    });
+    for name in ["words", "alone"] {
+        for _ in 0..2 {
+            let icon = inside(&runtime, name).0.expect("its icon");
+            assert_eq!(icon.text_color, Some(red), "{name}");
+            let (x, y) = middle(&runtime, name);
+            runtime.pointer_move(x, y);
+            rest(&mut runtime);
+        }
+        leave(&mut runtime);
+    }
+}
+
+#[test]
+fn a_muted_one_that_is_on_has_the_usual_words_with_a_style_too() {
+    let mut runtime = window("light");
+    change(&mut runtime, |page| {
+        (page.variant, page.styled) = (Variant::GhostMuted, true);
+    });
+    let ink = |runtime: &Runtime<Page>| {
+        let words = inside(runtime, "words").1.expect("its words");
+        words.text_color
+    };
+    assert_ne!(ink(&runtime), Some(runtime.state.kit.c.text_base));
+    change(&mut runtime, |page| page.on = true);
+    assert_eq!(ink(&runtime), Some(runtime.state.kit.c.text_base));
 }

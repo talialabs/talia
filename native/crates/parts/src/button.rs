@@ -11,7 +11,7 @@
 //! The web's press to 0.97 is not here: refurnish took it away.
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, icon, text};
+use rune::{Color, El, Icon, icon, row, text};
 use rune_kit::{ButtonSkin, ButtonVariant, Spinner};
 
 use crate::Paint;
@@ -113,8 +113,11 @@ struct Look {
     disabled: bool,
     unavailable: bool,
     loading: bool,
+    turning: bool,
     /// Another size of its icon than the usual one.
     drawn: Option<f32>,
+    /// Another colour of its icon than the usual one.
+    inked: Option<Color>,
 }
 
 /// The colours of a button, and those under the pointer and held down.
@@ -134,12 +137,19 @@ impl Look {
             disabled: false,
             unavailable: false,
             loading: false,
+            turning: false,
             drawn: None,
+            inked: None,
         }
     }
 
     const fn takes_presses(self) -> bool {
         !(self.disabled || self.unavailable || self.loading)
+    }
+
+    /// Something turns in it.
+    const fn works(self) -> bool {
+        self.loading || self.turning
     }
 
     fn dress(self, paint: Paint) -> Dress {
@@ -160,6 +170,10 @@ impl Look {
         if paint.styled {
             if self.on {
                 skin.fill = rune_kit::over(skin.pressed, skin.fill);
+                if self.variant == Variant::GhostMuted {
+                    let inks = &paint.kit.c;
+                    (skin.ink, skin.icon) = (inks.text_base, inks.icon_base);
+                }
             }
             return Dress {
                 skin,
@@ -214,16 +228,21 @@ impl Look {
 
     /// The icon, or what turns in its place while the work goes on.
     fn sign(self, paint: Paint, glyph: &'static Icon, usual: f32, dress: &Dress) -> El {
-        let size = self.drawn.unwrap_or(usual);
-        if self.loading {
+        if self.works() {
             return self.spinner(paint, usual, dress);
         }
-        self.tinted(icon(glyph, size).color(dress.skin.icon), dress)
+        let sign = icon(glyph, self.drawn.unwrap_or(usual));
+        match self.inked {
+            Some(color) => sign.color(color),
+            None => self.tinted(sign.color(dress.skin.icon), dress),
+        }
     }
 
     fn spinner(self, paint: Paint, usual: f32, dress: &Dress) -> El {
         let size = self.drawn.unwrap_or(usual);
-        let spinner = Spinner::new().size(size).color(dress.skin.icon);
+        let color = self.inked.unwrap_or(dress.skin.icon);
+        // As many steps a second as every other one of the app. Rune's own takes 30.
+        let spinner = Spinner::new().size(size).color(color).fps(10.0);
         spinner.build(paint.kit)
     }
 
@@ -241,7 +260,8 @@ impl Look {
         let built = built
             .focus_ring(values::RING, -values::RING, paint.ring())
             .hover_motion(ease, ease)
-            .press_motion(ease, ease);
+            .press_motion(ease, ease)
+            .busy(self.works());
         if !self.takes_presses() {
             return built;
         }
@@ -273,6 +293,15 @@ macro_rules! shared {
             self
         }
 
+        /// The colour of its icon, where that says something: the red of a stop, or a warning. It
+        /// stays so under the pointer, and is that of what turns in its place. An icon behind the
+        /// words keeps its own.
+        #[must_use]
+        pub fn icon_color(mut self, color: Color) -> Self {
+            self.look.inked = Some(color);
+            self
+        }
+
         /// What it opens is open, or what it turns is on: it looks as if held down.
         #[must_use]
         pub fn on(mut self, on: bool) -> Self {
@@ -295,10 +324,19 @@ macro_rules! shared {
             self
         }
 
-        /// Its work goes on: something turns where its icon is, and it is not pressed again.
+        /// Its work goes on: something turns in it, and it is seen dimmed and not pressed again. It
+        /// keeps its size and the keyboard.
         #[must_use]
         pub fn loading(mut self, loading: bool) -> Self {
             self.look.loading = loading;
+            self
+        }
+
+        /// Something turns in it as in one that is at work, but a press of it still does what it
+        /// says: it gives up what goes on.
+        #[must_use]
+        pub fn turning(mut self, turning: bool) -> Self {
+            self.look.turning = turning;
             self
         }
     };
@@ -362,24 +400,37 @@ impl Button {
             ..kit.ty.ui_medium
         };
         let words = text(self.words.as_str()).font(font).truncate().min_w(0.0);
-        let words = look.tinted(words.color(dress.skin.ink), &dress);
-        let pulled = |sign: El| sign.mx(-values::ICON_PULL);
-        let before = match self.before {
-            None if look.loading => Some(look.spinner(paint, bounds.icon, &dress)),
-            glyph => glyph.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress)),
+        // Without an icon there is no place for what turns: it is seen instead of the words, which
+        // keep their room, so that nothing beside the button moves.
+        let instead = look.works() && self.before.is_none() && self.after.is_none();
+        let words = if instead {
+            words.color(Color::TRANSPARENT)
+        } else {
+            look.tinted(words.color(dress.skin.ink), &dress)
         };
+        let pulled = |sign: El| sign.mx(-values::ICON_PULL);
+        let spinner = || look.spinner(paint, bounds.icon, &dress);
+        let before = { self.before }.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress));
         let mut button = rune_kit::Button::new(self.words)
-            .disabled(look.disabled || look.loading)
-            .aria_disabled(look.unavailable)
+            .disabled(look.disabled)
+            .aria_disabled(look.unavailable || look.loading)
             .skin(dress.skin.clone())
             .label_with(move |_, _| words);
+        if let Some(glyph) = self.after {
+            let sign = if look.works() && before.is_none() {
+                spinner()
+            } else {
+                let size = look.drawn.unwrap_or(bounds.icon);
+                look.tinted(icon(glyph, size).color(dress.skin.icon), &dress)
+            };
+            button = button.trailing(pulled(sign));
+        } else if instead {
+            let edge = Some(0.0);
+            let over = row().pin(edge, edge, edge, edge).center();
+            button = button.trailing(over.child(spinner()));
+        }
         if let Some(sign) = before {
             button = button.leading(pulled(sign));
-        }
-        if let Some(glyph) = self.after {
-            let size = look.drawn.unwrap_or(bounds.icon);
-            let sign = icon(glyph, size).color(dress.skin.icon);
-            button = button.trailing(pulled(look.tinted(sign, &dress)));
         }
         let built = button
             .build(kit)
@@ -427,8 +478,8 @@ impl IconButton {
         let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
         let built = rune_kit::IconButton::from_el(sign)
             .label(self.name)
-            .disabled(look.disabled || look.loading)
-            .aria_disabled(look.unavailable)
+            .disabled(look.disabled)
+            .aria_disabled(look.unavailable || look.loading)
             .skin(dress.skin.clone())
             .side(bounds.high)
             .build(paint.kit)

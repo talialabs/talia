@@ -59,6 +59,10 @@ and `Destructive` or `DestructiveOutline` (`Danger`).
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.
 - The web app gives many an icon a size of its own at the place; `icon_size` is for those.
+- At work (`loading`) a button keeps its size, its place and the keyboard: what turns takes the place
+  of its icon, or of the words where it has none. `turning` is for one that gives up what goes on
+  ("Skip cleanup"): it looks the same, not dimmed, and is still pressed.
+- `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
 - `Outline` is the app's own and not refurnish's, which fills it.
 
 ## A new part
@@ -76,6 +80,7 @@ and `Destructive` or `DestructiveOutline` (`Danger`).
 ## Approved pictures
 
 `pictures/` has each part in each state, and each change at its start, middle and end, as CI's Linux
-machine draws it. CI is red when a picture looks otherwise, or a part asks for a frame at rest. A
+machine draws it. `pictures.mjs` is red when a picture looks otherwise, or a part asks for a frame at
+rest. No CI job runs it yet, so run it before a pull request that touches a part. A
 look that changed on purpose brings its new pictures in the same commit; the lead who merges opens
 them and says so. How: `tools/parts-video/README.md`.

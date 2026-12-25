@@ -18,6 +18,8 @@ rune-kit.workspace = true
 serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
+# What is drawn (`frame_snapshot`), which Rune records only with this. The app is built with the same.
+rune = { workspace = true, features = ["devtools", "tooling"] }
 serde_json.workspace = true
 
 [features]
