@@ -140,7 +140,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 false => words.clone(),
             };
             let head = head.label(label).hover_group().hover_fill(look.hover);
-            apart(head, shown.tight || shown.open)
+            apart(line_under(None, head), shown.tight || shown.open)
         }
         Row::Live {
             key, item, thought, ..
@@ -174,11 +174,8 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             let head = step(look, &line, key, shown.open)
                 .label(read_as(&words, None, line.failed))
                 .hover_fill(look.hover);
-            let Some((_, over)) = over else {
-                return apart(head, shown.tight);
-            };
-            let over = thought_over(look, over, key);
-            apart(col().child(over).child(head), shown.tight)
+            let over = over.map(|(_, over)| thought_over(look, over, key));
+            apart(line_under(over, head), shown.tight)
         }
         Row::Answer(item) => answer(item, shown),
         Row::Meta { item, .. } => match &item.kind {
@@ -246,6 +243,12 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
+}
+
+/// The line of several steps, with what stands over it. Its holder is always there: the line stays
+/// the same control when a thought comes or goes, and when its turn ends.
+fn line_under(over: Option<El>, head: El) -> El {
+    col().children(over).child(head)
 }
 
 /// The latest thought of a turn over the line of its step under way.
