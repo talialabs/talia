@@ -61,20 +61,6 @@ pub(crate) fn seen(main: &mut Main, seen: Seen) {
     }
 }
 
-/// An event of the server's browser tabs.
-pub(crate) fn said(main: &mut Main, event: Value) {
-    let followed = |action: &Action| match action {
-        Action::Follow { number, follow } if follow.method == "subscribePreviewEvents" => {
-            Some(*number)
-        }
-        _ => None,
-    };
-    if let Some(number) = last(main, followed) {
-        let news = News::Values(vec![event]);
-        main.heard(Event::Streamed { number, news });
-    }
-}
-
 /// The socket is open and the page is the user's to move.
 fn connected(main: &mut Main) {
     seen(main, Seen::Open);

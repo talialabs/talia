@@ -1,11 +1,12 @@
 //! What the app and its page worker say to each other over the worker's standard input and output:
-//! a JSON head and, for a page's text and for pixels, a body, as with the PDF worker.
+//! a JSON head and, for a page's text and files and for pixels, a body, as with the PDF worker.
 
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::ops::Range;
 
 use serde_json::{Value, json};
-use talia_native_page::{Input, Look, Scroller, Size, Told};
+use talia_native_page::{Beside, Bytes, Input, Look, Scroller, Size, Told};
 
 use crate::pdf::wire::{receive, send};
 
@@ -22,6 +23,8 @@ pub enum Ask {
         html: String,
         look: Look,
         size: Size,
+        /// Of a page that is a file: what lies beside it.
+        beside: Option<Beside>,
     },
     Close {
         page: u64,
@@ -87,6 +90,11 @@ pub enum Said {
         page: u64,
         why: String,
     },
+    /// A page that is a file is not opened yet: these lie beside it, and it asked for them.
+    Wants {
+        page: u64,
+        files: Vec<String>,
+    },
     /// The page cannot be shown here.
     Refused {
         page: u64,
@@ -115,10 +123,22 @@ impl Ask {
                 html,
                 look,
                 size,
+                beside,
             } => {
-                let head = json!({"open": page, "dark": look.dark, "look": look.variables,
+                let mut head = json!({"open": page, "dark": look.dark, "look": look.variables,
                     "size": size});
-                send(to, &head, html.as_bytes())
+                let Some(beside) = beside else {
+                    return send(to, &head, html.as_bytes());
+                };
+                // The files follow the page, each as long as is said here.
+                let long = |bytes: &Option<Bytes>| bytes.as_ref().map(Bytes::len);
+                let files = beside.files.iter();
+                let files: Vec<_> = files.map(|(name, bytes)| (name, long(bytes))).collect();
+                head["beside"] = json!({"files": files, "all": beside.is_all, "html": html.len()});
+                let bytes = beside.files.values().flatten();
+                let mut body = html.clone().into_bytes();
+                bytes.for_each(|bytes| body.extend_from_slice(bytes));
+                send(to, &head, &body)
             }
             Self::Close { page } => send(to, &json!({"close": page}), &[]),
             Self::Resize { page, size } => send(to, &json!({"resize": page, "size": size}), &[]),
@@ -133,9 +153,26 @@ impl Ask {
     /// # Errors
     /// When the app is gone.
     pub fn receive(from: &mut impl Read) -> io::Result<Self> {
-        let (head, body) = receive(from)?;
+        let (head, mut body) = receive(from)?;
         let number = |name: &str| head[name].as_u64();
         if let Some(page) = number("open") {
+            let beside = match &head["beside"] {
+                Value::Null => None,
+                said => {
+                    let html: usize = part(&said["html"])?;
+                    let mut rest = Bytes::from(body.split_off(html.min(body.len())));
+                    let named: Vec<(String, Option<usize>)> = part(&said["files"])?;
+                    let mut files = BTreeMap::new();
+                    for (name, long) in named {
+                        if long.is_some_and(|long| long > rest.len()) {
+                            return Err(invalid());
+                        }
+                        files.insert(name, long.map(|long| rest.split_to(long)));
+                    }
+                    let is_all = said["all"] == true;
+                    Some(Beside { files, is_all })
+                }
+            };
             return Ok(Self::Open {
                 page,
                 html: String::from_utf8(body).map_err(io::Error::other)?,
@@ -144,6 +181,7 @@ impl Ask {
                     variables: part(&head["look"])?,
                 },
                 size: part(&head["size"])?,
+                beside,
             });
         }
         if let Some(page) = number("close") {
@@ -191,6 +229,7 @@ impl Said {
             ),
             Self::Told { page, told } => send(to, &json!({"told": page, "what": told}), &[]),
             Self::Lacks { page, why } => send(to, &json!({"lacks": page, "why": why}), &[]),
+            Self::Wants { page, files } => send(to, &json!({"wants": page, "files": files}), &[]),
             Self::Refused { page, why } => send(to, &json!({"refused": page, "why": why}), &[]),
         }
     }
@@ -241,6 +280,10 @@ impl Said {
             let why = part(&head["why"])?;
             return Ok(Self::Lacks { page, why });
         }
+        if let Some(page) = number("wants") {
+            let files = part(&head["files"])?;
+            return Ok(Self::Wants { page, files });
+        }
         if let Some(page) = number("refused") {
             let why = part(&head["why"])?;
             return Ok(Self::Refused { page, why });
@@ -275,6 +318,21 @@ mod tests {
                     variables: "--a:\"b\"".into(),
                 },
                 size,
+                beside: None,
+            },
+            Ask::Open {
+                page: 1,
+                html: "<p>ä".into(),
+                look: Look::default(),
+                size,
+                beside: Some(Beside {
+                    files: BTreeMap::from([
+                        ("a.css".into(), Some(Bytes::from_static(b"p{}"))),
+                        ("b.js".into(), None),
+                        ("c/d.png".into(), Some(Bytes::from_static(&[0, 255]))),
+                    ]),
+                    is_all: true,
+                }),
             },
             Ask::Resize { page: 2, size },
             Ask::Hold {
@@ -317,6 +375,10 @@ mod tests {
             Said::Lacks {
                 page: 4,
                 why: "it has a <video>".into(),
+            },
+            Said::Wants {
+                page: 4,
+                files: vec!["a.css".into()],
             },
             Said::Refused {
                 page: 4,

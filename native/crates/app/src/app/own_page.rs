@@ -18,11 +18,14 @@ use talia_native_client::NOT_REACHED;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::browser;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::file_tools;
 use talia_native_client::time::Millis;
-use talia_native_page::{Held, Input, Keys, Look, Mouse, Scroller, Size, Told};
+use talia_native_page::{
+    BESIDE, Beside, Bytes, Held, Input, Keys, Look, Mouse, Scroller, Size, Told,
+};
 
 use super::browser::{Pressed, page_key};
-use super::html::Spot;
+use super::html::{Place, Spot};
 use super::live_html::PRESSED;
 use super::{App, Main};
 use crate::page::host::{Lost, PATIENCE, Worker};
@@ -50,6 +53,11 @@ const STRIKES: u32 = 2;
 const LOSSES: u32 = 3;
 /// Longer than any page the server takes.
 const LONGEST: usize = 32 * 1024 * 1024;
+/// How many files beside a page it gets, how large they may be together, and how often it may ask
+/// for more: a style sheet names others, a script loads the next.
+const MOST_BESIDE: usize = 300;
+const LARGEST_BESIDE: usize = 32 * 1024 * 1024;
+const ROUNDS: u32 = 6;
 
 /// A page as one spot shows it.
 pub type Key = (Spot, String);
@@ -213,6 +221,43 @@ impl Shown {
     }
 }
 
+/// The folder of a page that is a file.
+struct Folder {
+    /// Where the server has the page, for a short while.
+    address: String,
+    beside: Beside,
+    /// The files that are on their way.
+    awaited: HashSet<String>,
+    rounds: u32,
+    /// Which reading of the page it is: a file that comes for another one is dropped.
+    turn: u64,
+}
+
+impl Folder {
+    /// The page asked for these. Which of them are to be got.
+    fn wants(&mut self, files: Vec<String>) -> Vec<(String, String)> {
+        self.rounds += 1;
+        let long = |bytes: &Bytes| bytes.len();
+        let here: usize = self.beside.files.values().flatten().map(long).sum();
+        let is_much = self.beside.files.len() + files.len() > MOST_BESIDE;
+        if is_much || here > LARGEST_BESIDE || self.rounds > ROUNDS {
+            self.beside.is_all = true;
+            return Vec::new();
+        }
+        let mut asked = Vec::new();
+        for file in files {
+            // The worker runs a page nobody vouches for: it gets nothing outside the folder.
+            if let Some(address) = file_tools::beside(&self.address, &file) {
+                self.awaited.insert(file.clone());
+                asked.push((file, address));
+            } else {
+                self.beside.files.insert(file, None);
+            }
+        }
+        asked
+    }
+}
+
 pub struct State {
     /// Whether pages are drawn here. Off where nothing may start a process.
     pub on: bool,
@@ -227,6 +272,8 @@ pub struct State {
     /// What the pages say, as the server has them, and those that were asked for.
     texts: HashMap<String, Arc<str>>,
     asking: HashSet<String>,
+    /// The folders of those that are files.
+    folders: HashMap<String, Folder>,
     failed: HashMap<String, Failed>,
     /// No worker can be started, or none lives.
     is_broken: bool,
@@ -260,6 +307,7 @@ impl Default for State {
             pages: HashMap::new(),
             texts: HashMap::new(),
             asking: HashSet::new(),
+            folders: HashMap::new(),
             failed: HashMap::new(),
             is_broken: false,
             lacks: HashMap::new(),
@@ -385,7 +433,8 @@ impl State {
         let is_used = pages.any(|((_, name), one)| {
             name == attachment && (one.number.is_some() || !one.visible.is_empty())
         });
-        if !is_used {
+        // The text of a file is not asked for here ([`Main::show_page_of_file`]).
+        if !is_used && !self.folders.contains_key(attachment) {
             self.texts.remove(attachment);
         }
     }
@@ -490,12 +539,93 @@ impl Main {
         self.html.own.pages.remove(&key);
     }
 
+    /// Draws a file as the page it is, in the spot that has this name. `address` is where the
+    /// server has it. What was painted of it before stays until it is painted anew.
+    pub(super) fn show_page_of_file(&mut self, name: &str, text: String, address: String) {
+        let own = &mut self.html.own;
+        own.try_again(name);
+        own.lacks.remove(name);
+        own.clock += 1;
+        let folder = Folder {
+            address,
+            beside: Beside::default(),
+            awaited: HashSet::new(),
+            rounds: 0,
+            turn: own.clock,
+        };
+        own.folders.insert(name.to_owned(), folder);
+        self.own_text(name, Some(text));
+        self.html.version += 1;
+    }
+
+    /// A file is not shown as a page any more: nothing of it runs or is kept.
+    pub(super) fn drop_page_of_file(&mut self, name: &str) {
+        let named = |key: &&Key| key.1 == name;
+        let keys: Vec<Key> = { self.html.own.pages.keys() }
+            .filter(named)
+            .cloned()
+            .collect();
+        for key in keys {
+            self.drop_own_page(key.0, &key.1);
+        }
+        let own = &mut self.html.own;
+        own.try_again(name);
+        own.lacks.remove(name);
+        own.folders.remove(name);
+        own.texts.remove(name);
+        self.html.version += 1;
+    }
+
+    /// Gets what a page that is a file asked for, and opens it anew with that.
+    fn get_beside(&mut self, key: &Key, files: Vec<String>) {
+        let own = &mut self.html.own;
+        let Some(folder) = own.folders.get_mut(&key.1) else {
+            return;
+        };
+        let turn = folder.turn;
+        let asked = folder.wants(files);
+        if let Some(one) = own.pages.get_mut(key) {
+            // The worker did not open it.
+            one.number = None;
+            one.held = 0..0;
+        }
+        if asked.is_empty() {
+            self.tend_own_page(key);
+            return;
+        }
+        for (file, address) in asked {
+            let key = key.clone();
+            self.get_file(
+                Source::Path(address),
+                |_| None,
+                move |main, got| {
+                    let folder = main.html.own.folders.get_mut(&key.1);
+                    let Some(folder) = folder.filter(|folder| folder.turn == turn) else {
+                        return;
+                    };
+                    folder.awaited.remove(&file);
+                    // One that cannot be had is missing, as in a browser.
+                    let got = got.ok().filter(|got| got.bytes.len() <= LONGEST);
+                    let bytes = got.map(|got| Bytes::copy_from_slice(&got.bytes));
+                    folder.beside.files.insert(file, bytes);
+                    if folder.awaited.is_empty() {
+                        main.tend_own_page(&key);
+                    }
+                },
+            );
+        }
+    }
+
     /// Closes the pages of panes that are gone: a pane that closes says nothing of what was in it.
     fn drop_loose_own_pages(&mut self) {
         let pages = self.html.own.pages.keys();
         let gone = pages.filter(|(spot, _)| self.pane_ref(spot.pane).is_none());
         let gone: Vec<Key> = gone.cloned().collect();
         for key in gone {
+            if key.0.place == Place::File {
+                self.drop_page_of_file(&key.1);
+                continue;
+            }
             self.drop_own_page(key.0, &key.1);
             self.html.own.forget_text(&key.1);
         }
@@ -531,6 +661,11 @@ impl Main {
             self.start_page_worker();
             return;
         };
+        let folder = own.folders.get(&key.1);
+        if folder.is_some_and(|folder| !folder.awaited.is_empty()) {
+            return;
+        }
+        let beside = folder.map(|folder| folder.beside.clone());
         let wanted = one.wanted();
         if one.number.is_none() && wanted.is_empty() {
             return;
@@ -549,6 +684,7 @@ impl Main {
                 html,
                 look,
                 size,
+                beside,
             });
         }
         let own = &mut self.html.own;
@@ -595,15 +731,17 @@ impl Main {
     }
 
     fn ask_own_text(&mut self, key: &Key) {
-        // It waits: tending goes on once there is a connection.
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
+        // It waits: tending goes on once there is a connection. A file is read by its tab.
+        if key.0.place == Place::File
+            || !matches!(self.view.connection, Connection::Connected { .. })
+        {
             return;
         }
         if !self.html.own.asking.insert(key.1.clone()) {
             return;
         }
         let name = key.1.clone();
-        // The connection broke: the page is asked for again once there is another one. The file comes
+        // Not answered: the page is asked for again with the next news or connection. The file comes
         // by itself, so that may fail while there is a connection, and is said.
         self.call(attached::ask(&key.1), move |main, answer| {
             if matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
@@ -720,6 +858,7 @@ impl Main {
             | Said::Drawn { page, .. }
             | Said::Told { page, .. }
             | Said::Lacks { page, .. }
+            | Said::Wants { page, .. }
             | Said::Refused { page, .. } => *page,
         };
         // One that was closed in the meantime.
@@ -769,6 +908,7 @@ impl Main {
                 own.lacks.insert(key.1, why);
                 self.html.version += 1;
             }
+            Said::Wants { files, .. } => self.get_beside(&key, files),
             Said::Refused { .. } => self.refuse_own_page(&key.1, Failed::Undrawn),
         }
     }
@@ -800,7 +940,10 @@ impl Main {
             // What a page does outside of itself has to be what the person just pressed.
             Told::Link(url) => {
                 if one.take_press(now) {
-                    self.html.live.open_link(key.0, url);
+                    match url.strip_prefix(BESIDE) {
+                        Some(file) => self.open_linked_file(key.0.pane, file),
+                        None => self.html.live.open_link(key.0, url),
+                    }
                 }
             }
             Told::Copy(text) => {

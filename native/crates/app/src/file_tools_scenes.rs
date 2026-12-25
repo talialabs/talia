@@ -1,13 +1,12 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: made-up data for its pictures.
 
 use serde_json::json;
+use talia_native_client::attached::File;
 use talia_native_client::{Action, Event, Refusal};
 
-use crate::app::browser::Area;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Server};
-use crate::browser_scenes;
-use crate::scenes::{self, Scene, tools};
+use crate::scenes::{Scene, tools};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-picture", |app| picture(app, false)),
@@ -25,11 +24,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-page", |app| page(app, false, Drawn::Page)),
     ("file-page-dark", |app| page(app, true, Drawn::Page)),
     ("file-page-failed", |app| page(app, false, Drawn::Refused)),
-    ("file-page-closed", |app| page(app, false, Drawn::Closed)),
     ("file-page-source", |app| page(app, false, Drawn::Source)),
-    ("file-page-unsupported", |app| {
-        file(app, false, PAGE_PATH, PAGE_SOURCE);
-    }),
     ("file-conflict", |app| conflict(app, false)),
     ("file-conflict-dark", |app| conflict(app, true)),
 ];
@@ -104,6 +99,24 @@ fn answer(main: &mut Main, method: &str, value: serde_json::Value) {
     }
 }
 
+/// The file that was asked for last says this.
+fn fetched(main: &mut Main, text: &str) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        let file = Ok(File {
+            bytes: text.as_bytes().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    }
+}
+
 const PAGE_PATH: &str = "site/index.html";
 const PAGE_SOURCE: &str = "<!doctype html>\n<title>Lamp notes</title>\n<h1>Lamp notes</h1>\n\
 <p>Trim the wick on Friday.</p>\n";
@@ -113,52 +126,28 @@ const PAGE_SOURCE: &str = "<!doctype html>\n<title>Lamp notes</title>\n<h1>Lamp 
 enum Drawn {
     Page,
     Refused,
-    Closed,
     Source,
 }
 
-/// The tab of an HTML file, on a server that has a browser.
+/// The tab of an HTML file.
 fn page(app: &mut App, dark: bool, drawn: Drawn) {
     tools(app, dark);
+    let draws = app.draws_pages();
     let Some(main) = app.main_mut() else { return };
-    let mut config = main.server_config().value().clone();
-    config["environment"]["capabilities"]["serverBrowser"] = json!(true);
-    main.set_config(&config);
-    "http://127.0.0.1:3773".clone_into(&mut main.origin);
-    let area = Area {
-        width: 500.0,
-        height: 600.0,
-        scale: 1.0,
-    };
-    main.browser_area(area, scenes::NOW);
+    if draws {
+        main.draw_pages_here();
+    }
     open(main, PAGE_PATH, PAGE_SOURCE);
-    let address = json!({"relativeUrl": "/api/assets/made-up/index.html"});
-    answer(main, "assets.createUrl", address);
+    main.sync_file_page();
     if drawn == Drawn::Refused {
-        refuse(main, "preview.open", "The server's browser did not start.");
+        refuse(main, "assets.createUrl", "The file is not there any more.");
         return;
     }
-    let status = json!({
-        "_tag": "Success",
-        "url": "http://127.0.0.1:3773/api/assets/made-up/index.html",
-        "title": "Lamp notes",
-    });
-    answer(
-        main,
-        "preview.open",
-        json!({"tabId": "page-1", "runtime": "server", "reveal": false, "navStatus": status}),
-    );
-    match drawn {
-        Drawn::Page => browser_scenes::painted(main),
-        Drawn::Closed => {
-            let closed = json!({
-                "type": "closed", "threadId": main.thread_id(), "tabId": "page-1",
-                "serverEpoch": "one", "revision": 9,
-            });
-            browser_scenes::said(main, closed);
-        }
-        Drawn::Source => main.set_rendered(PAGE_PATH, false),
-        Drawn::Refused => {}
+    let address = json!({"relativeUrl": "/api/assets/made-up/index.html"});
+    answer(main, "assets.createUrl", address);
+    fetched(main, PAGE_SOURCE);
+    if drawn == Drawn::Source {
+        main.set_rendered(PAGE_PATH, false);
     }
 }
 

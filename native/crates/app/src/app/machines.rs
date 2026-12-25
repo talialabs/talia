@@ -1468,14 +1468,14 @@ mod tests {
         app.park();
         let main = app.machines.parked_mut().map(|(_, main)| main).next();
         let main = main.expect("put aside");
-        assert_eq!(asked(main, "preview.close"), 1);
+        assert_eq!(main.file_page("site/index.html"), None);
         // Also when something there is looked at again.
         let drawn = asked(main, "assets.createUrl");
-        main.sync_browser();
+        main.sync_file_page();
         assert_eq!(asked(main, "assets.createUrl"), drawn);
         assert!(app.show_parked("one", None));
         let main = app.main_mut().expect("the main screen");
-        main.sync_browser();
+        main.sync_file_page();
         assert_eq!(asked(main, "assets.createUrl"), drawn + 1);
     }
 }

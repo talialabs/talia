@@ -371,14 +371,15 @@ const DONE: &[(&str, Reach, Run)] = &[
         there
     }),
     ("preview.refresh", Reach::Thread, |main, _| {
-        let there = main.shown_browser_tab().is_some();
-        if there && matches!(main.surface(), Some(Surface::File(_))) {
-            // Its address may be at its end: a new one, not the old one again.
-            main.draw_file_page_again();
-        } else if there {
+        if main.shown_browser_tab().is_some() {
             main.tell_browser(&Input::Reload);
+        } else if matches!(main.surface(), Some(Surface::File(path)) if main.file_page(path).is_some())
+        {
+            main.draw_file_page_again();
+        } else {
+            return false;
         }
-        there
+        true
     }),
     ("preview.resetZoom", Reach::Thread, |main, _| {
         zoom(main, None)

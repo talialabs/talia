@@ -240,12 +240,10 @@ impl Main {
         pages.iter().find(shown).or(pages.first()).cloned()
     }
 
-    /// The tab of the server's browser whose page the pane shows: a browser tab's, or the one
-    /// that draws the HTML file of a file tab.
+    /// The tab of the server's browser whose page the pane shows.
     pub(super) fn shown_browser_tab(&self) -> Option<&str> {
         match self.surface() {
             Some(Surface::Browser(tab)) => Some(tab),
-            Some(Surface::File(path)) => self.file_page_tab(path),
             _ => None,
         }
     }
@@ -276,10 +274,8 @@ impl Main {
         self.every_pane(|main| {
             main.settle_float();
             main.list_browser_tabs();
-            main.sync_file_page();
             main.watch_shown_tab();
         });
-        self.close_loose_file_pages();
         self.settle_recordings();
         self.every_pane(Self::show_address);
         self.every_pane(Self::sync_browser_extras);
@@ -434,12 +430,6 @@ impl Main {
             .threads
             .get(thread)
             .is_some_and(|tabs| tabs.listed)
-    }
-
-    /// A tab the panel does not list was opened: it is there, whether or not its event has come.
-    pub(super) fn hidden_browser_tab(&mut self, thread: &str, snapshot: &Value) {
-        let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
-        tabs.opened(snapshot);
     }
 
     /// Opens a new tab of the open thread's browser, on an address or blank, and shows it.

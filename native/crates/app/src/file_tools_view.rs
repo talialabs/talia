@@ -50,13 +50,11 @@ pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
             "Table",
             ["Show table", "Show source"],
         ),
-        Form::Page if main.browser_supported() => (
+        Form::Page => (
             main.renders_page(path),
             "Preview",
             ["Show rendered page", "Show HTML source"],
         ),
-        // Said rather than offered: there is nothing that would draw it.
-        Form::Page => return vec![page::unsupported(look)],
         Form::Picture | Form::Text => return Vec::new(),
     };
     vec![views(look, path, rendered, words, labels)]
@@ -130,7 +128,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
             }
         }
         Form::Page if main.renders_page(path) => {
-            let page = page::view(look, main, path, app.downloads.is_some());
+            let page = page::view(look, main, path, dark);
             Some(match editing {
                 Some(editing) => asked(look, main, path, editing, page),
                 None => page,

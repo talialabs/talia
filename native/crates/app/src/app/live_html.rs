@@ -510,7 +510,7 @@ impl Main {
                 let key = match spot.place {
                     Place::Conversation => self.with_pane(spot.pane, Self::scroll_key)?,
                     Place::Dialog => crate::live_html_view::LARGE_SCROLL.to_owned(),
-                    Place::Side => return None,
+                    Place::Side | Place::File => return None,
                 };
                 Some((key, by))
             })

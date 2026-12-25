@@ -1851,7 +1851,6 @@ impl Main {
             changed |= drawn;
             wakes.at(crate::terminal_view::WAKE, due);
         });
-        self.close_loose_file_pages();
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
         changed | synced | turned
