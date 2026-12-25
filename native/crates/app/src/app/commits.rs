@@ -80,6 +80,8 @@ struct Running {
     action: Stacked,
     term: Term,
     thread: Option<String>,
+    /// The server had that thread when the action began.
+    known: bool,
     /// The message typed for it.
     message: Option<String>,
     by_key: bool,
@@ -537,6 +539,7 @@ impl Main {
         let thread = self.thread_id().map(str::to_owned);
         // The server has not got a new thread yet, and is told of none.
         let known = thread.clone().filter(|_| self.new_draft().is_none());
+        let on_server = known.is_some();
         let run = Run {
             action_id: self.new_id("action"),
             cwd: cwd.clone(),
@@ -556,6 +559,7 @@ impl Main {
             action: start.action,
             term: status.term(),
             thread,
+            known: on_server,
             message: start.message,
             by_key: start.by_key,
             progress: Progress::default(),
@@ -583,19 +587,21 @@ impl Main {
         self.start_action_in(question.cwd, start);
     }
 
-    /// False where the thread is not one that is still being written.
-    fn draft_got_branch(&mut self, thread: &str, branch: &str) -> bool {
+    /// The branch was made in `cwd`, where a new thread was being written. It may have gone to
+    /// another project since: then it is not that one's.
+    fn draft_got_branch(&mut self, thread: &str, cwd: &str, branch: &str) {
         let draft = self.threads.draft_mut(thread);
-        let Some(draft) = draft.filter(|draft| draft.stage == super::threads::Stage::Writing)
-        else {
-            return false;
+        let writes = |draft: &&mut super::threads::Draft| {
+            draft.stage == super::threads::Stage::Writing && draft.folder() == cwd
+        };
+        let Some(draft) = draft.filter(writes) else {
+            return;
         };
         draft.base = Some(threads::Ref {
             name: branch.to_owned(),
             ..threads::Ref::default()
         });
         self.ask_refs(thread);
-        true
     }
 
     fn action_news(&mut self, cwd: &str, news: News) {
@@ -639,7 +645,13 @@ impl Main {
                 let made = run.thread.zip(done.branch).filter(|_| own);
                 // The server has not got a new thread yet: the branch is written down here
                 // (`persistThreadBranchSync`).
-                let made = made.filter(|(thread, branch)| !self.draft_got_branch(thread, branch));
+                let made = made.filter(|(thread, branch)| {
+                    let there = run.known || self.view.shell.thread(thread).is_some();
+                    if !there {
+                        self.draft_got_branch(thread, &run.cwd, branch);
+                    }
+                    there
+                });
                 if let Some((thread, branch)) = made {
                     let command = self.new_id("command");
                     let payload = commands::branch(&command, &thread, &branch);

@@ -310,7 +310,9 @@ impl Main {
             .filter(|new| !started || new.draft.unconfirmed.is_some());
         let open = new.as_ref().is_some_and(|new| new.open);
         let writes = new.is_some() && !started;
-        if let Some(new) = new {
+        if let Some(mut new) = new {
+            // What was asked of another machine for it ended as it was thrown away.
+            new.draft.route.preparing = false;
             self.threads.drafts.push(*new.draft);
             if let Some(chosen) = new.chosen {
                 self.field.chosen.insert(id.clone(), chosen);

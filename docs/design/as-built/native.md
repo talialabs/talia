@@ -1020,7 +1020,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   not if another thread or project was chosen since. The line is not there when no
   machine has a `scratchWorkspaceRoot`. It starts on this computer; where that has
   no folder for it, on the machine shown; else on the only one that has
-  (`app/scratch.rs`, `useScratchProject.ts`). "Run on" then offers every machine
+  (`app/scratch.rs`, `useScratchProject.ts`). Until another machine has made its
+  folder the button says "Preparing machine…" and the thread is not sent; the last
+  choice counts, and a machine that is lost meanwhile gets nothing. "Run on" then offers every machine
   with such a folder. "No project" of the New tab page stays on that page's machine.
 - The lists under the field ("Work in", "Branch", "Run on") float at their button and
   push nothing (`starts_view::float`), and so they do at the rows of the details
