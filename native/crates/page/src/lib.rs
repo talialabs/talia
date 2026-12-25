@@ -350,6 +350,10 @@ impl Page {
         }
         let mouse = input.mouse();
         let is_leaving = matches!(input, Input::Leave(_));
+        let focused = match input {
+            Input::Focus(is) => Some(is),
+            _ => None,
+        };
         self.host.redraws();
         let event = UiEvent::new(input.event(), at);
         self.kind.document().handle_ui_event(event);
@@ -358,12 +362,16 @@ impl Page {
             let mut doc = self.document();
             doc.release_pointer_capture(BlitzPointerId::MOUSE, None);
         }
+        if let (Kind::Run(doc), Some(is)) = (&mut self.kind, focused) {
+            doc.eval(&format!("__page.focused({is})"));
+        }
         // A page with scripts asks for a redraw after every event, whether or not it changed.
         let asked = self.host.redraws();
         let changed = match &mut self.kind {
             Kind::Still(_) => asked > 0,
             Kind::Run(doc) => {
                 asked > 1
+                    || focused.is_some()
                     || doc.next_frame_deadline().is_some()
                     || self.canvases.is_changed(&doc.inner())
             }

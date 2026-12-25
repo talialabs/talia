@@ -104,6 +104,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
 
         let is_mouse = event.is_mouse();
 
+        self.doc.inner_mut().related_node_id = hover_node_id;
         if let Some(target) = prev_hover_node_id {
             self.dispatch_input_event(target, DomEventData::PointerOut(event.clone()), timestamp);
             if is_mouse {
@@ -131,6 +132,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             }
         }
 
+        self.doc.inner_mut().related_node_id = prev_hover_node_id;
         if let Some(target) = hover_node_id {
             self.dispatch_input_event(target, DomEventData::PointerOver(event.clone()), timestamp);
 
@@ -163,6 +165,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 }
             }
         }
+        self.doc.inner_mut().related_node_id = None;
     }
 
     /// Move the drag target to the node under a drag, dispatching `dragenter` to the new
@@ -523,6 +526,11 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         let mut event_state = EventState::default();
         event_state = self.run_handler_event(&mut ptr_event, event_state);
         let mut default_prevented = is_default_prevented(&ptr_event, &event_state);
+        // Whoever says no to a move of the mouse does not take the mouse event from others.
+        if data.is_mouse() && matches!(ptr_event.data, DomEventData::PointerMove(_)) {
+            event_state = EventState::default();
+            default_prevented = false;
+        }
 
         // Generate the corresponding compatibility event (mouse events for the
         // mouse, touch events for fingers and pen/stylus input) and expose it to

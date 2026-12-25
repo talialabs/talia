@@ -83,17 +83,21 @@
     Object.defineProperty(globalThis, name, property);
   }
 
+  // A listener that fails says so and does not keep the others from hearing.
+  const call = (listener, at, event) => {
+    try { return listener.call(at, event); } catch (error) { setTimeout(() => { throw error; }, 0); }
+  };
   const run = (at, event, capture) => {
     event.currentTarget = at;
     event.eventPhase = at === event.target ? 2 : capture ? 1 : 3;
     for (const one of [...(listeners.get(at)?.get(event.type) ?? [])]) {
       if (one.capture !== capture || !listeners.get(at).get(event.type).includes(one)) continue;
-      one.listener.call(at, event);
+      call(one.listener, at, event);
       if (event.stopped > 1) return;
     }
     if (capture) return;
     const own = at[`on${event.type}`];
-    if (typeof own === "function" && own.call(at, event) === false) event.preventDefault();
+    if (typeof own === "function" && call(own, at, event) === false) event.preventDefault();
   };
   // Down from the window to the target, and back up.
   const dispatch = function (event) {
@@ -112,6 +116,17 @@
     dispatchEvent: (event) => dispatch.call(globalThis, event),
   });
 
+  // What a page's own classes that are heard are made of, and nodes are, too.
+  const EventTarget = function EventTarget() {
+    if (!new.target) throw new TypeError("Please use the 'new' operator");
+  };
+  Object.assign(EventTarget.prototype, {
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: dispatch,
+  });
+  remembering(EventTarget.prototype, null);
+  Object.setPrototypeOf(node, EventTarget.prototype);
+  globalThis.EventTarget = EventTarget;
+
   for (const name of [
     "Event", "CustomEvent", "UIEvent", "MouseEvent", "PointerEvent", "KeyboardEvent",
     "InputEvent", "FocusEvent", "WheelEvent",
@@ -119,26 +134,28 @@
     // The events Blitz makes take their methods from this prototype, so it stays.
     const prototype = globalThis[name]?.prototype ?? {};
     const constructor = function (type, init = {}) {
-      return Object.assign(Object.create(prototype), {
-        type: String(type), bubbles: false, cancelable: false, composed: false, detail: null,
+      const own = new.target?.prototype ?? prototype;
+      return Object.create(own, Object.getOwnPropertyDescriptors({
+        type: String(type), bubbles: false, cancelable: false, composed: false, detail: null, view: null,
         target: null, currentTarget: null, isTrusted: false, defaultPrevented: false, stopped: 0,
         timeStamp: performance.now(),
         preventDefault() { if (this.cancelable) this.defaultPrevented = true; },
         stopPropagation() { this.stopped ||= 1; },
         stopImmediatePropagation() { this.stopped = 2; },
-        composedPath() {
-          const path = [];
-          for (let at = this.target; at; at = at.parentNode) path.push(at);
-          return [...path, globalThis];
-        },
         initEvent(type, bubbles, cancelable) { Object.assign(this, { type, bubbles, cancelable }); },
         ...init,
-      });
+      }));
     };
     constructor.prototype = prototype;
     Object.defineProperty(constructor, "name", { value: name });
     globalThis[name] = constructor;
   }
+  Event.prototype.composedPath = function () {
+    if (!this.currentTarget) return [];
+    const path = [];
+    for (let at = this.target; at && at !== globalThis; at = at.parentNode) path.push(at);
+    return this.target === globalThis || path.at(-1) === document ? [...path, globalThis] : path;
+  };
 
   // `onclick="…"` in the page's text, also in text that a script puts in later.
 
@@ -618,7 +635,9 @@
       // `function onkeydown() {}` takes the place of the property.
       if (globalThis.onkeydown || globalThis.onkeyup || globalThis.onkeypress) tell("keys");
     },
+    focused(is) { dispatch.call(globalThis, new FocusEvent(is ? "focus" : "blur")); },
     resized() {
+      dispatch.call(globalThis, new UIEvent("resize"));
       for (const observer of sizes) measure(observer);
       for (const query of queries) {
         const now = matches(query.media);

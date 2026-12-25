@@ -120,6 +120,7 @@ impl ScriptRuntime {
 
         // Install JavaScript APIs after the native bindings.
         runtime.eval_internal(BOOTSTRAP_JS, "<blitz-bootstrap>");
+        crate::dom::event::inherit_events(&runtime.ctx, &mut runtime.context);
         runtime.eval_internal(GEOMETRY_JS, "<blitz-geometry>");
 
         runtime

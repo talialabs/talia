@@ -149,8 +149,13 @@ fn head(this: &JsValue, _: &[JsValue], context: &mut Context) -> JsResult<JsValu
 fn active_element(this: &JsValue, _: &[JsValue], context: &mut Context) -> JsResult<JsValue> {
     let ctx = dom_ctx(context)?;
     let _ = this_node_id(this)?;
-    let focus_id = ctx.doc.borrow().get_focussed_node_id();
-    Ok(node_or_null(&ctx, focus_id, context))
+    let active_id = {
+        let doc = ctx.doc.borrow();
+        let root = doc.try_root_element().map(|root| root.id);
+        let focused = doc.get_focussed_node_id().filter(|id| Some(*id) != root);
+        focused.or_else(|| doc.find_body_node().map(|body| body.id)).or(root)
+    };
+    Ok(node_or_null(&ctx, active_id, context))
 }
 
 fn default_view(this: &JsValue, _: &[JsValue], context: &mut Context) -> JsResult<JsValue> {

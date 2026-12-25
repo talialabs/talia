@@ -330,6 +330,8 @@ pub struct BaseDocument {
     /// This is never a layout-generated (anonymous) node, so it remains valid
     /// across box-tree reconstruction.
     pub(crate) hover_node_id: Option<NodeId>,
+    /// While events say that the pointer goes from one node to another: the other one.
+    pub related_node_id: Option<NodeId>,
     /// The node an ongoing drag is over (if any). In a parent document this is the
     /// sub-document's node while the drag is over a sub-document.
     pub(crate) drag_target_node_id: Option<NodeId>,
@@ -588,6 +590,7 @@ impl BaseDocument {
             inline_scratch: InlineBuilderScratch::default(),
 
             hover_node_id: None,
+            related_node_id: None,
             drag_target_node_id: None,
             hover_hit_node_id: None,
             hover_node_is_text: false,

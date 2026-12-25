@@ -59,10 +59,11 @@ be drawn on a canvas and writes down the colours of it, which are held against C
 `events.html` says in a comment what is done to it, there and here, and writes down who heard it.
 
 From the page's text to its pixels at two per point: 12 ms in the median of 180, 92 ms at the 95th
-percentile, 229 ms at most. A replay on two canvases takes 10 ms for each picture. On 56 pages: 16 ms here, 219 ms in a Chromium that is kept open, 720 ms
-with a new one for each picture, as the server does it. A mouse move costs 0.01 ms, painting what it
-changed 20 ms at worst on the median page. The process has 30 to 50 MB with a page open. The app's
-program is 32 MB larger for it on Linux (167 instead of 135), 12 MB when compressed.
+percentile, 229 ms at most. A replay on two canvases takes 10 ms for each picture, 150 round bodies
+that move 40. On 56 pages: 16 ms here, 219 ms in a Chromium that is kept open, 720 ms with a new one
+for each picture, as the server does it. A mouse move costs 0.01 ms, painting what it changed 20 ms
+at worst on the median page. The process has 30 to 50 MB with a page open. The app's program is 32 MB
+larger for it on Linux (167 instead of 135), 12 MB when compressed.
 
 Starting the script engine takes some 45 ms, all else of a usual page a few, so the worker has an
 engine ready before the next page comes (`engine.rs`), and starts when a page's text is asked for.
@@ -76,12 +77,17 @@ engine ready before the next page comes (`engine.rs`), and starts when a page's 
 - What a script puts into the page is looked at once, when the page is opened: a `<select>` that a
   press or a timer brings later is drawn as well as it goes.
 - A page has no scroll of its own: it is as tall as it is, also when enlarged.
-- A canvas: `toBlob` gives none, small capitals are plain letters, colours in other spaces are read
-  back as sRGB, and a line of more than 100,000 dashes is drawn whole.
+- A canvas: `toBlob` gives none, `toDataURL("image/jpeg")` is a PNG, small capitals are plain
+  letters, colours in other spaces are read back as sRGB, a line of more than 100,000 dashes is
+  drawn whole, and a trail that is covered with thin ground again and again stays faintly visible.
 - The app gives a page the wheel only over a part that scrolls: a script that zooms with it over a
   drawing hears nothing.
 - The system's colours (`Canvas`, `ButtonFace`) have other shades. A slider does not stop at the marks
   of its `<datalist>`.
+- Events: one of the mouse without a press does not say which keys are held, `repeat` of a key is
+  always false, and what an element has as `onclick` is heard after its listeners, whichever came
+  first. `<img onload="…">` in the page's text does not run.
+- There is no `FormData`, `Blob`, `FileReader` or `checkValidity`.
 - No sound: `AudioContext` and `Audio` do nothing, so that a game with sounds runs without them.
 
 A page of the server stands on the app's ground (its own style says `background: var(--background)`),

@@ -59,6 +59,29 @@ const gone = new AbortController();
 document.addEventListener("mouseup", () => say("wrong: it was taken back"), { signal: gone.signal });
 gone.abort();
 link.onclick = () => false;
+
+// What an event says of itself, by its type: which of two types comes first is the browser's.
+const facts = new Map();
+let isTold = true;
+const kinds = [PointerEvent, MouseEvent, KeyboardEvent, UIEvent, Event];
+const types = ["over", "out", "enter", "leave", "move", "down", "up"].flatMap((end) => ["pointer" + end, "mouse" + end]);
+for (const type of [...types, "click", "keydown", "keyup"]) {
+  facts.set(type, []);
+  document.addEventListener(type, (e) => {
+    if (type === "pointerdown" && e.target === holder) isTold = false;
+    if (!isTold && !type.startsWith("key")) return;
+    const other = e.relatedTarget === undefined ? "none" : e.relatedTarget === null ? "null" : name(e.relatedTarget);
+    facts.get(type).push([
+      type, name(e.target), other, kinds.filter((kind) => e instanceof kind).map((kind) => kind.name).join("+"),
+      e.view === window, `path${e.composedPath().length}`, 0, e.button ?? "none", e.which, e.detail,
+    ]);
+  }, true);
+}
+say("active", name(document.activeElement));
+window.addEventListener("keyup", (e) => {
+  say("active", name(document.activeElement), `path${e.composedPath().map(name).join(">")}`);
+  for (const all of facts.values()) for (const one of all) say(...one);
+});
 </script>
 </body>
 </html>

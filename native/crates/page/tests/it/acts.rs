@@ -204,6 +204,58 @@ fn a_page_takes_the_width_it_is_given() {
 }
 
 #[test]
+fn a_script_that_draws_as_wide_as_the_page_hears_that_it_has_another_width() {
+    let mut page = page(
+        "<canvas id=c style='display:block;width:100%;height:50px'></canvas><p id=p></p><script>\
+         const draw = () => { c.width = c.clientWidth; c.height = 50;\
+         const g = c.getContext('2d'); g.fillStyle = c.width > 200 ? 'red' : 'lime';\
+         g.fillRect(0, 0, c.width, 50); p.textContent += `${innerWidth} ${c.width} ` };\
+         addEventListener('resize', draw); draw()</script>",
+    );
+    assert_eq!(colour(&mut page, "canvas"), [255, 0, 0, 255]);
+    let size = Size {
+        width: 120.0,
+        scale: 2.0,
+    };
+    page.resize(size, Duration::from_millis(5));
+    assert_eq!(words(&mut page, "p"), "400 384 120 104 ");
+    assert_eq!(colour(&mut page, "canvas"), [0, 255, 0, 255]);
+}
+
+#[test]
+fn a_script_hears_that_the_page_has_the_keys_and_has_them_no_more() {
+    let mut page = page(
+        "<p id=p></p><script>onfocus = () => p.textContent += 'on ';\
+         addEventListener('blur', (e) => p.textContent += `off ${e instanceof FocusEvent}`)</script>",
+    );
+    for is in [true, false] {
+        assert!(page.input(Input::Focus(is), Duration::from_millis(10)));
+    }
+    assert_eq!(words(&mut page, "p"), "on off true");
+}
+
+#[test]
+fn a_page_makes_what_is_heard_itself() {
+    let mut page = page(
+        "<button>x</button><p id=p></p><script>\
+         class Store extends EventTarget { set(value) {\
+         return this.dispatchEvent(new CustomEvent('new', { detail: value, cancelable: true })) } }\
+         class Told extends Event { constructor(words) { super('told'); this.words = words } }\
+         const store = new Store(), said = [];\
+         store.addEventListener('new', () => { throw new Error('mine alone') });\
+         store.addEventListener('new', (e) => { said.push(e.detail, e.target === store,\
+         e instanceof Event, e.composedPath().length); e.preventDefault() });\
+         p.addEventListener('told', (e) => said.push(e.words, e instanceof Told));\
+         document.querySelector('button').onclick = () => { said.push(store.set(3));\
+         p.dispatchEvent(new Told('hi')); said.push(p instanceof EventTarget);\
+         p.textContent = said.join(' ') }</script>",
+    );
+    let button = middle(place(&mut page, "button"));
+    click(&mut page, button);
+    assert_eq!(words(&mut page, "p"), "3 true true 1 false hi true true");
+}
+
+#[test]
 fn a_timer_of_a_page_runs_in_its_own_time() {
     let mut page = page(
         "<p id=p>0</p><script>let n=0;setInterval(()=>{\

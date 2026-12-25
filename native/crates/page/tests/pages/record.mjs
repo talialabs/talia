@@ -90,7 +90,8 @@ async function act(what) {
   const [kind, ...rest] = what.split(" ");
   if (kind === "key") {
     for (const type of ["rawKeyDown", "keyUp"]) {
-      await page("Input.dispatchKeyEvent", { type, key: rest[0], code: rest[0] });
+      const windowsVirtualKeyCode = { ArrowRight: 39 }[rest[0]];
+      await page("Input.dispatchKeyEvent", { type, key: rest[0], code: rest[0], windowsVirtualKeyCode });
     }
     return;
   }

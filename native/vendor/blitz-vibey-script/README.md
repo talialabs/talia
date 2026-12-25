@@ -8,6 +8,11 @@ its `[patch]` and its `Cargo.toml` holds here as well.
 
 - `ScriptHost` (`host.rs`): the global function `__blitz_host(name, …)` asks the crate around this
   one. `crates/page` draws the page's `<canvas>` elements with it.
+- Events (`runtime/events.rs`, `dom/event.rs`): heard from the window down and up again, with
+  `eventPhase`, by `onclick` after the listeners. They are
+  instances of `PointerEvent`, `KeyboardEvent` and so on, which inherit from each other as in a
+  browser, and have `movementX`, `offsetX`, `which`, `relatedTarget` and `view`.
+- `document.activeElement` is the body when nothing has the focus.
 - `value` of a slider is the slider's, not its attribute.
 - A script beside a page that is at no place (`<script src="js/a.js">`) is left out, as in a
   browser that can't find it.
