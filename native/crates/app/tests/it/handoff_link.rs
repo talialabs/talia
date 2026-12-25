@@ -181,7 +181,7 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     runtime.click("handoff-project");
     settle(&mut runtime);
     assert!(runtime.find(&line).is_some(), "the projects there");
-    runtime.key(&KeyEvent::from(Key::Escape));
+    runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find(&line).is_none());
     assert!(
