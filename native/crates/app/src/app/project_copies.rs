@@ -1,12 +1,14 @@
-//! The name and the pin of a project that several machines have: both are of the project and not of
-//! one copy of it, so a change goes to every machine or, while one of them cannot take it, to none
-//! (`useProjectGroupUpdate.ts`). Unlike there, one that refuses does not keep the change from the
+//! The name, the icon, the pin and the archiving of a project that several machines have: all are of
+//! the project and not of one copy of it, so a change goes to every machine or, while one of them
+//! cannot take it, to none (`useProjectGroupUpdate.ts`). Unlike there, one that refuses does not keep the change from the
 //! others, and each that refused is named.
 
 use std::sync::Arc;
 
+use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::places::projects;
+use talia_native_client::project_setup::icon;
 use talia_native_client::shell::groups::{groups, same_folder};
 
 use super::notices::Notice;
@@ -18,6 +20,26 @@ use super::{App, Main};
 pub(super) enum Change {
     Title(String),
     Pinned(bool),
+    /// Put away, which hides it and deletes nothing, or taken back: of the copies there are only
+    /// those (server and project) that the page named when it was pressed.
+    Archived {
+        on: bool,
+        told: Vec<(String, String)>,
+    },
+    /// A picture's path or what was chosen instead; neither is the automatic icon.
+    Icon {
+        picture: Option<String>,
+        chosen: Option<Value>,
+    },
+}
+
+/// Whether a picture's path is of one machine's disk and not of the project's folder, which has the
+/// same files on each.
+pub(crate) fn is_outside(picture: &str) -> bool {
+    let bytes = picture.as_bytes();
+    let slash = |at: usize| matches!(bytes.get(at), Some(b'/' | b'\\'));
+    let drive = bytes.first().is_some_and(u8::is_ascii_alphabetic) && bytes.get(1) == Some(&b':');
+    slash(0) || (bytes.first() == Some(&b'~') && slash(1)) || (drive && slash(2))
 }
 
 impl Change {
@@ -25,7 +47,21 @@ impl Change {
         match self {
             Change::Title(title) => projects::rename(command, project, title),
             Change::Pinned(on) => projects::organize(command, project, "pinned", *on),
+            Change::Archived { on, .. } => projects::organize(command, project, "archived", *on),
+            Change::Icon { picture, chosen } => {
+                icon::update(command, project, picture.as_deref(), chosen.as_ref())
+            }
         }
+    }
+
+    /// Whether it is for all that the lists show as one project, and not only for the same folder.
+    fn organizes(&self) -> bool {
+        matches!(self, Change::Pinned(_) | Change::Archived { .. })
+    }
+
+    /// Whether the other machines cannot use it.
+    fn stays(&self) -> bool {
+        matches!(self, Change::Icon { picture: Some(picture), .. } if is_outside(picture))
     }
 
     fn failed(&self) -> &'static str {
@@ -33,6 +69,9 @@ impl Change {
             Change::Title(_) => "Failed to rename project",
             Change::Pinned(true) => "Failed to pin project",
             Change::Pinned(false) => "Failed to unpin project",
+            Change::Archived { on: true, .. } => "Failed to archive project",
+            Change::Archived { on: false, .. } => "Failed to unarchive project",
+            Change::Icon { .. } => "Failed to update project icon",
         }
     }
 }
@@ -44,9 +83,20 @@ pub(super) struct State {
     outbox: Vec<(String, Change)>,
     /// What this server did not take, and why.
     refused: Vec<(&'static str, String)>,
-    /// Pins, and names, that were sent and not answered.
-    pinning: usize,
+    /// Pins and archives, names, and icons that were sent and not answered.
+    organizing: usize,
     naming: usize,
+    giving: usize,
+}
+
+impl State {
+    fn waiting(&mut self, change: &Change) -> &mut usize {
+        match change {
+            Change::Title(_) => &mut self.naming,
+            Change::Pinned(_) | Change::Archived { .. } => &mut self.organizing,
+            Change::Icon { .. } => &mut self.giving,
+        }
+    }
 }
 
 /// A project on one machine.
@@ -56,13 +106,17 @@ pub(crate) struct Copied {
     pub(crate) project: String,
     pub(crate) machine: String,
     pub(crate) title: String,
+    pub(crate) folder: String,
     pub(crate) pinned: bool,
+    pub(crate) archived: bool,
+    pub(crate) picture: Option<String>,
+    pub(crate) icon: Option<Value>,
     /// The machine is not connected.
     pub(crate) away: bool,
 }
 
 impl App {
-    /// The copies of a project that are called as it is: on each machine that has one the same
+    /// The copies of a project that are called as it is and have its icon: on each machine that has one the same
     /// folder of the repository, itself first. Of several there
     /// the newest that was not put away.
     pub(crate) fn named_with(&self, main: &Main, project: &str) -> Vec<Copied> {
@@ -70,7 +124,7 @@ impl App {
         self.copies(&screens, self.shown_server(), project, true)
     }
 
-    /// The copies of a project that are pinned with it: all that the lists show as one project.
+    /// The copies of a project that are pinned and archived with it: all that the lists show as one project.
     pub(crate) fn pinned_with(&self, main: &Main, project: &str) -> Vec<Copied> {
         let screens: Vec<_> = self.every_screen(main).collect();
         self.copies(&screens, self.shown_server(), project, false)
@@ -128,7 +182,11 @@ impl App {
                     project: one.project.id.clone(),
                     machine: self.machine_name(one.server, screen),
                     title: one.project.title.clone(),
+                    folder: one.project.workspace_root.clone(),
                     pinned: one.project.pinned,
+                    archived: one.project.archived,
+                    picture: one.project.favicon_path.clone(),
+                    icon: one.project.project_icon.clone(),
                     away: self.is_away(one.server),
                 })
             })
@@ -146,7 +204,11 @@ impl App {
                     project: project.clone(),
                     machine: self.machine_name(server, screen),
                     title: one.title.clone(),
+                    folder: one.workspace_root.clone(),
                     pinned: one.pinned,
+                    archived: one.archived,
+                    picture: one.favicon_path.clone(),
+                    icon: one.project_icon.clone(),
                     away: self.is_away(server),
                 })
             })
@@ -154,7 +216,7 @@ impl App {
         self.change_copies(&copies, &Change::Pinned(pinned));
     }
 
-    /// Sends the names and pins that were changed to every machine that has the project, and says
+    /// Sends the names, icons, pins and archives that were changed to every machine that has the project, and says
     /// which did not take one. For every `poll`, and before the app ends.
     pub(super) fn tend_project_copies(&mut self) -> bool {
         let mut changed = false;
@@ -165,8 +227,16 @@ impl App {
             for (project, change) in std::mem::take(&mut main.project_setup.copies.outbox) {
                 changed = true;
                 let screens: Vec<_> = self.all_screens().collect();
-                let named = matches!(change, Change::Title(_));
-                let copies = self.copies(&screens, &server, &project, named);
+                let mut copies = self.copies(&screens, &server, &project, !change.organizes());
+                if change.stays() {
+                    copies.retain(|one| one.server == server);
+                }
+                if let Change::Archived { told, .. } = &change {
+                    copies.retain(|one| {
+                        let mut told = told.iter();
+                        told.any(|(server, id)| *server == one.server && *id == one.project)
+                    });
+                }
                 drop(screens);
                 // It has just gone: its server says so.
                 if copies.is_empty() {
@@ -235,10 +305,12 @@ impl App {
             let screen = self.server_screen(&one.server)?;
             if one.away {
                 Some(format!("Connect {name} and try again."))
-            } else if matches!(change, Change::Pinned(_)) && !screen.organizes_projects() {
-                Some(format!(
-                    "{name} does not keep pins. Update it and try again."
-                ))
+            } else if change.organizes() && !screen.organizes_projects() {
+                let what = match change {
+                    Change::Archived { .. } => "cannot archive projects",
+                    _ => "does not keep pins",
+                };
+                Some(format!("{name} {what}. Update it and try again."))
             } else {
                 None
             }
@@ -261,9 +333,38 @@ impl Main {
         outbox.push((project.to_owned(), change));
     }
 
-    /// A pin was sent and not answered.
-    pub(crate) fn pinning_project(&self) -> bool {
-        self.project_setup.copies.pinning > 0
+    /// Puts the project away, or takes that back, with the copies of it that were `told`, each by
+    /// its server and id; none is itself alone. One that came since was not read by anybody and is left as it is.
+    pub fn archive_project(&mut self, project: &str, on: bool, told: Vec<(String, String)>) {
+        let outbox = &mut self.project_setup.copies.outbox;
+        outbox.push((project.to_owned(), Change::Archived { on, told }));
+    }
+
+    /// Adding an archived project's folder again brings the project back, on this machine, at once:
+    /// a thread is made in it next.
+    pub(super) fn bring_project_back(&mut self, project: &str) {
+        let mut projects = self.view.shell.projects.iter();
+        if projects.any(|one| one.id == project && one.archived) {
+            let (on, told) = (false, Vec::new());
+            self.change_copy(project, Change::Archived { on, told }, false);
+        }
+    }
+
+    /// Gives the project this icon on every machine that has it.
+    pub(super) fn give_icon_to(
+        &mut self,
+        project: &str,
+        picture: Option<String>,
+        chosen: Option<Value>,
+    ) {
+        let outbox = &mut self.project_setup.copies.outbox;
+        outbox.push((project.to_owned(), Change::Icon { picture, chosen }));
+    }
+
+    /// A pin or an archive was sent and not answered.
+    #[must_use]
+    pub fn organizing_project(&self) -> bool {
+        self.project_setup.copies.organizing > 0
     }
 
     /// A name was sent and not answered.
@@ -271,17 +372,23 @@ impl Main {
         self.project_setup.copies.naming > 0
     }
 
+    /// An icon is on its way and not answered.
+    #[must_use]
+    pub fn giving_icon(&self) -> bool {
+        let copies = &self.project_setup.copies;
+        let mut queued = copies.outbox.iter();
+        copies.giving > 0 || queued.any(|(_, one)| matches!(one, Change::Icon { .. }))
+    }
+
     fn change_copy(&mut self, project: &str, change: Change, several: bool) {
+        if let Change::Icon { picture, .. } = &change {
+            self.forget_project_picture(project, picture.as_deref());
+        }
         let call = change.call(&self.new_id("command"), project);
-        let pins = matches!(change, Change::Pinned(_));
-        let sent = &mut self.project_setup.copies;
-        sent.pinning += usize::from(pins);
-        sent.naming += usize::from(!pins);
+        *self.project_setup.copies.waiting(&change) += 1;
         let project = project.to_owned();
         self.call(call, move |main, answer| {
-            let sent = &mut main.project_setup.copies;
-            sent.pinning -= usize::from(pins);
-            sent.naming -= usize::from(!pins);
+            *main.project_setup.copies.waiting(&change) -= 1;
             let Err(refusal) = answer else { return };
             if let Change::Title(title) = &change {
                 main.rename_refused(&project, title);
