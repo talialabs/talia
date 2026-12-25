@@ -127,7 +127,8 @@ fn a_machine_that_is_away_or_came_later_is_named_and_gets_nothing() {
         tower(&mut runtime, |main| set(main, KEY, json!("auto")));
         connection(&mut runtime, true);
         assert!(shows(&runtime, left_out()), "own page: {own_page}");
-        assert!(shows(&runtime, "Different on Tower (Auto)"));
+        let differs = "Different on Tower (Auto, as all projects)";
+        assert!(shows(&runtime, differs), "own page: {own_page}");
         assert!(runtime.find("everywhere-defaultRuntimeMode").is_none());
         let but = "Also changed on Tower. Permissions go only where their row says.";
         assert_eq!(shows(&runtime, but), own_page);
