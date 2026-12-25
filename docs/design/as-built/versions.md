@@ -27,7 +27,9 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
   GitHub's own sum of it, packs it anew with plain files and folders only, runs in one attempt and never a second, and gives secrets to two steps only
   (`native/scripts/cut/signing key` and `notarize`). The keychain is deleted before Apple is asked. The app is started for the first time in
   another job without the key.
-- `native/scripts/cut/release-key` puts them there, run by the owner on their Mac. The signing key is made by it and never lies in a file.
+- `native/scripts/cut/release-key` puts them there, run by the owner on their Mac: `reuse` takes the identity that signs already, exported by hand
+  in Keychain Access (the owner's choice, December 25), and Apple's key for the notary; `request` and `store` make a new one. `release-key-trial` tries both
+  on GitHub's Mac (a push to `signing-try/<name>`).
 
 **The order when the questions change**: land it on `main`, move `signing`, and only then switch the versions on. Else the old questions on
 `signing` refuse, and each refusal is one of a package's three signings. The older way (`cut.yml`, `bin/cut`) has to rest by then: it does not
