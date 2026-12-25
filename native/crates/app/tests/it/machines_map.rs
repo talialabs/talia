@@ -321,6 +321,27 @@ fn a_plus_drawn_to_a_machine_only_opens_the_dialog_that_names_both() {
 }
 
 #[test]
+fn a_plus_goes_to_what_is_under_the_pointer_when_the_map_moves_too() {
+    let mut runtime = scene("machines-map");
+    let shed = "map-node:env:env-shed";
+    pull(&mut runtime, "env-tower", shed);
+    let (x, y) = middle(rect(&runtime, shed));
+    // The map grows around another place while the pointer holds still.
+    let desk = rect(&runtime, "map-node:env:env-desk");
+    runtime.magnify_event(MagnifyEvent::new(1.0).at(desk[0], desk[1]).wheel(true));
+    settle(&mut runtime);
+    let [left, top, width, height] = rect(&runtime, shed);
+    let on = (left..=left + width).contains(&x) && (top..=top + height).contains(&y);
+    assert!(!on, "the machine has to be somewhere else now");
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    let dialogs = named(&runtime, "link-dialog").into_iter();
+    let names: Vec<_> = dialogs.filter_map(|one| one.accessible_name).collect();
+    assert!(!names.iter().any(|one| one.contains("Shed")), "{names:?}");
+    nothing_sent(&mut runtime);
+}
+
+#[test]
 fn a_plus_let_go_beside_a_machine_or_given_up_does_nothing() {
     let mut runtime = scene("machines-map");
     // On the app itself, which nothing links to.

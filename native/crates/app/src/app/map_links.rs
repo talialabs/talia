@@ -2,6 +2,7 @@
 //! dialog and the question of the page "Linked machines" come up as they do there, on the server
 //! that links, and nothing is sent without their answer.
 
+use rune::Drag;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::handoff_link::urls;
 use talia_native_client::machines_map::{Edge, Graph, Kind, Place, Rect, Stack, To, moves, stacks};
@@ -34,6 +35,9 @@ pub(crate) enum Over {
 fn environment(node: &str) -> &str {
     node.strip_prefix("env:").unwrap_or(node)
 }
+
+/// How large a plus is.
+pub(crate) const PLUS: f64 = 18.0;
 
 /// Where the plus of a machine is: in the middle of the right edge of its card.
 pub(crate) fn plus(frame: &Frame, node: &str) -> Option<Place> {
@@ -107,11 +111,12 @@ impl App {
             return;
         }
         let graph = self.machines_graph(main);
-        let Some(from) = graph.node(&edge.from).map(|one| one.label.clone()) else {
+        let (Some(from), Some(to)) = (graph.node(&edge.from), graph.node(&edge.to)) else {
             return;
         };
+        let names = (from.label.clone(), to.label.clone());
         if let Some(main) = self.screen_of_mut(environment(&edge.from)) {
-            main.ask_forget_link_of(from, &edge.link.environment_id);
+            main.ask_forget_link_of(names, &edge.link.environment_id);
         }
     }
 
@@ -138,9 +143,10 @@ impl App {
         });
     }
 
-    /// The pointer went this far with the plus. A map that is another one meanwhile ends it: what
-    /// is under the pointer now is not what the person went to.
-    pub(crate) fn pull_plus(&mut self, frame: &Frame, [dx, dy]: [f32; 2]) {
+    /// The pointer has the plus. Where it is on the map is told from the plus as it is drawn now:
+    /// the page can scroll and the map can zoom under the pointer. A map that is another one
+    /// meanwhile ends it: what is under the pointer now is not what the person went to.
+    pub(crate) fn pull_plus(&mut self, frame: &Frame, drag: &Drag) {
         let map = &mut self.machines.map;
         let same = (map.pull.as_ref()).is_some_and(|one| one.shape == frame.shape());
         if !same {
@@ -148,21 +154,23 @@ impl App {
             return;
         }
         let Some(pull) = &mut map.pull else { return };
-        if pull.at.is_none() && dx.hypot(dy) < STILL {
+        if pull.at.is_none() && drag.dx.hypot(drag.dy) < STILL {
             return;
         }
         pull.at = plus(frame, &pull.source).map(|from| Place {
-            x: from.x + f64::from(dx) / frame.view.scale,
-            y: from.y + f64::from(dy) / frame.view.scale,
+            x: from.x - PLUS / 2.0 + f64::from(drag.x),
+            y: from.y - PLUS / 2.0 + f64::from(drag.y),
         });
     }
 
     /// The plus was let go. Over a machine the dialog comes up, which names both.
-    pub(crate) fn drop_plus(&mut self, frame: &Frame, cancelled: bool) {
+    pub(crate) fn drop_plus(&mut self, frame: &Frame, drag: &Drag) {
+        // The map can have moved under a pointer that has stopped.
+        self.pull_plus(frame, drag);
         let Some(pull) = self.machines.map.pull.take() else {
             return;
         };
-        if cancelled || pull.shape != frame.shape() {
+        if drag.cancelled() || pull.shape != frame.shape() {
             return;
         }
         let Some(main) = self.main() else { return };
@@ -183,6 +191,12 @@ pub(crate) fn over(graph: &Graph, stacks: &[Stack], frame: &Frame, pull: &Pull) 
     let Some(at) = pull.at else {
         return Over::Nothing;
     };
+    // What the edge of the map cuts off is not under the pointer.
+    let view = frame.view;
+    let (x, y) = (at.x * view.scale + view.x, at.y * view.scale + view.y);
+    if !(0.0..=frame.width).contains(&x) || !(0.0..=frame.height).contains(&y) {
+        return Over::Nothing;
+    }
     let inside = |rect: &Rect| {
         (rect.x..=rect.x + rect.width).contains(&at.x)
             && (rect.y..=rect.y + rect.height).contains(&at.y)

@@ -20,7 +20,7 @@ use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
 
 use crate::app::machines_map::Frame;
-use crate::app::map_links::{Over, over, plus};
+use crate::app::map_links::{Over, PLUS, over, plus};
 use crate::app::{App, Main};
 use crate::glance_view::machine_sign;
 use crate::icons;
@@ -512,7 +512,7 @@ impl Drawn<'_> {
     /// The plus on the edge of a machine that can link: drawn to another machine, or pressed, it
     /// opens the dialog. It never links by itself.
     fn plus(&self, main: &Main, node: &Node) -> Option<El> {
-        const SIZE: f64 = 18.0;
+        const SIZE: f64 = PLUS;
         let rect = self.layout.nodes.get(&node.id)?;
         if !matches!(node.kind, Kind::Saved { .. }) || rect.height < COMPACT {
             return None;
@@ -556,8 +556,8 @@ impl Drawn<'_> {
                 .on_drag(
                     move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
                         Hold::Down => app.grab_plus(&frame, &pulled),
-                        Hold::Move => app.pull_plus(&frame, [drag.dx, drag.dy]),
-                        Hold::Up => app.drop_plus(&frame, drag.cancelled()),
+                        Hold::Move => app.pull_plus(&frame, drag),
+                        Hold::Up => app.drop_plus(&frame, drag),
                     },
                 )
                 .child(icon(&icons::PLUS, 12.0).color(look.panel)),
