@@ -26,49 +26,89 @@
   // Events that scripts make themselves. The page's listeners are remembered here, because
   // Blitz's own list of them cannot be read.
 
+  // The app hands a page's keys to it only when it has a use for them. A field gets its own.
+  const hear = (at) => {
+    if (!/^(input|textarea)$/.test(tag(at))) tell("keys");
+  };
+
+  // By who hears: by type, a list of `{ listener, capture, once }`.
   const listeners = new WeakMap();
   const remembering = (owner, target) => {
     const { addEventListener, removeEventListener } = owner;
-    const call = new WeakMap();
-    owner.addEventListener = function (type, listener, options) {
-      if (!listener) return;
-      if (typeof listener !== "function") {
-        if (!call.has(listener)) call.set(listener, (event) => listener.handleEvent(event));
-        listener = call.get(listener);
-      }
+    const captures = (options) => Boolean(typeof options === "object" ? options?.capture : options);
+    // An object with `handleEvent`, or a listener that is called once, is called by way of another
+    // function, and that is the one Blitz knows.
+    const known = (at, type, listener, capture) =>
+      listeners.get(at)?.get(type)?.find((one) => one.given === listener && one.capture === capture);
+    owner.addEventListener = function (type, given, options) {
       const at = target ?? this;
+      const capture = captures(options);
+      const { once = false, signal } = Object(options);
+      if (!given || signal?.aborted || known(at, type, given, capture)) return;
+      const call = typeof given === "function" ? given : (event) => given.handleEvent(event);
+      const forget = () => owner.removeEventListener.call(this, type, given, capture);
+      const listener = once ? function (event) { forget(); return call.call(this, event); } : call;
+      if (/^key(down|up|press)$/.test(type)) hear(at);
       if (!listeners.has(at)) listeners.set(at, new Map());
       const types = listeners.get(at);
-      if (!types.has(type)) types.set(type, new Map());
-      types.get(type).set(listener, Boolean(options && options.once));
-      return addEventListener.call(this, type, listener, options);
+      if (!types.has(type)) types.set(type, []);
+      types.get(type).push({ given, listener, capture });
+      signal?.addEventListener("abort", forget);
+      addEventListener.call(this, type, listener, capture);
     };
-    owner.removeEventListener = function (type, listener, options) {
-      if (listener && typeof listener !== "function") listener = call.get(listener);
-      if (!listener) return;
-      listeners.get(target ?? this)?.get(type)?.delete(listener);
-      return removeEventListener.call(this, type, listener, options);
+    owner.removeEventListener = function (type, given, options) {
+      const at = target ?? this;
+      const found = known(at, type, given, captures(options));
+      if (!found) return;
+      const all = listeners.get(at).get(type);
+      all.splice(all.indexOf(found), 1);
+      removeEventListener.call(this, type, found.listener, found.capture);
     };
   };
   remembering(node, null);
   remembering(globalThis, globalThis);
 
-  const run = (at, event) => {
+  // What is set as `onkeydown` wants the keys, too, whenever that is.
+  for (const name of ["onkeydown", "onkeyup", "onkeypress"]) {
+    const set = new WeakMap();
+    const property = {
+      get() { return set.get(this ?? globalThis) ?? null; },
+      set(value) {
+        set.set(this ?? globalThis, value);
+        if (typeof value === "function") hear(this ?? globalThis);
+      },
+      enumerable: true, configurable: true,
+    };
+    Object.defineProperty(node, name, property);
+    Object.defineProperty(globalThis, name, property);
+  }
+
+  // A listener that fails says so and does not keep the others from hearing.
+  const call = (listener, at, ...given) => {
+    try { return listener.apply(at, given); } catch (error) { setTimeout(() => { throw error; }, 0); }
+  };
+  const run = (at, event, capture) => {
     event.currentTarget = at;
-    const types = listeners.get(at)?.get(event.type);
-    for (const [listener, once] of types ? [...types] : []) {
-      if (once) at.removeEventListener(event.type, listener);
-      listener.call(at, event);
+    event.eventPhase = at === event.target ? 2 : capture ? 1 : 3;
+    for (const one of [...(listeners.get(at)?.get(event.type) ?? [])]) {
+      if (one.capture !== capture || !listeners.get(at).get(event.type).includes(one)) continue;
+      call(one.listener, at, event);
       if (event.stopped > 1) return;
     }
+    if (capture) return;
     const own = at[`on${event.type}`];
-    if (typeof own === "function" && own.call(at, event) === false) event.preventDefault();
+    if (typeof own === "function" && call(own, at, event) === false) event.preventDefault();
   };
+  // Down from the window to the target, and back up.
   const dispatch = function (event) {
     event.target = event.srcElement = this;
-    for (let at = this; at && !event.stopped; at = event.bubbles ? at.parentNode : null) run(at, event);
-    if (event.bubbles && !event.stopped && this !== globalThis) run(globalThis, event);
+    const path = [];
+    for (let at = this; at && at !== globalThis; at = at.parentNode) path.push(at);
+    if (this === globalThis || path.at(-1) === document) path.push(globalThis);
+    for (const at of [...path].reverse()) if (!event.stopped) run(at, event, true);
+    for (const at of event.bubbles ? path : [this]) if (!event.stopped) run(at, event, false);
     event.currentTarget = null;
+    event.eventPhase = 0;
     return !event.defaultPrevented;
   };
   extend(node, { dispatchEvent: dispatch });
@@ -76,33 +116,47 @@
     dispatchEvent: (event) => dispatch.call(globalThis, event),
   });
 
+  // What a page's own classes that are heard are made of, and nodes are, too.
+  const EventTarget = function EventTarget() {
+    if (!new.target) throw new TypeError("Please use the 'new' operator");
+  };
+  Object.assign(EventTarget.prototype, {
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: dispatch,
+  });
+  remembering(EventTarget.prototype, null);
+  Object.setPrototypeOf(node, EventTarget.prototype);
+  globalThis.EventTarget = EventTarget;
+
   for (const name of [
     "Event", "CustomEvent", "UIEvent", "MouseEvent", "PointerEvent", "KeyboardEvent",
-    "InputEvent", "FocusEvent", "WheelEvent",
+    "InputEvent", "FocusEvent", "WheelEvent", "SubmitEvent",
   ]) {
     // The events Blitz makes take their methods from this prototype, so it stays.
     const prototype = globalThis[name]?.prototype ?? {};
     const constructor = function (type, init = {}) {
-      return Object.assign(Object.create(prototype), {
-        type: String(type), bubbles: false, cancelable: false, composed: false, detail: null,
+      const own = new.target?.prototype ?? prototype;
+      return Object.create(own, Object.getOwnPropertyDescriptors({
+        type: String(type), bubbles: false, cancelable: false, composed: false, detail: null, view: null,
         target: null, currentTarget: null, isTrusted: false, defaultPrevented: false, stopped: 0,
         timeStamp: performance.now(),
         preventDefault() { if (this.cancelable) this.defaultPrevented = true; },
         stopPropagation() { this.stopped ||= 1; },
         stopImmediatePropagation() { this.stopped = 2; },
-        composedPath() {
-          const path = [];
-          for (let at = this.target; at; at = at.parentNode) path.push(at);
-          return [...path, globalThis];
-        },
         initEvent(type, bubbles, cancelable) { Object.assign(this, { type, bubbles, cancelable }); },
         ...init,
-      });
+      }));
     };
     constructor.prototype = prototype;
+    Object.defineProperty(prototype, "constructor", { value: constructor, configurable: true, writable: true });
     Object.defineProperty(constructor, "name", { value: name });
     globalThis[name] = constructor;
   }
+  Event.prototype.composedPath = function () {
+    if (!this.currentTarget) return [];
+    const path = [];
+    for (let at = this.target; at && at !== globalThis; at = at.parentNode) path.push(at);
+    return this.target === globalThis || path.at(-1) === document ? [...path, globalThis] : path;
+  };
 
   // `onclick="…"` in the page's text, also in text that a script puts in later.
 
@@ -110,13 +164,22 @@
     "click", "dblclick", "input", "change", "submit", "focus", "blur", "keydown", "keyup",
     "mouseenter", "mouseleave", "mouseover", "mouseout", "mousemove", "mousedown", "mouseup",
     "pointerenter", "pointerleave", "pointerover", "pointerout", "pointermove", "pointerdown",
-    "pointerup", "wheel", "scroll", "toggle",
+    "pointerup", "wheel", "scroll", "toggle", "resize",
   ];
   const wired = wires.map((name) => `[on${name}]`).join();
+  // Read when it is first heard, as in a browser: a `const` that a later script makes is not known
+  // to a function from before.
+  const written = (code) => {
+    let made = null;
+    return function (event) {
+      made ??= new Function("event", code);
+      return made.call(this, event);
+    };
+  };
   const wire = (el) => {
     for (const name of wires) {
       const code = el.getAttribute(`on${name}`);
-      if (code !== null) el[`on${name}`] = new Function("event", code);
+      if (code !== null) el[`on${name}`] = written(code);
     }
   };
   const wireAll = (root) => {
@@ -263,8 +326,6 @@
   reflect("inert", null, is, turn);
   reflect("complete", ["img"], () => true, () => {});
   reflect("currentSrc:src", ["img"], text, () => {});
-  // Asked for, these must be right: without them the page is left to a browser.
-  reflect("naturalWidth naturalHeight", ["img"], () => { throw new Error("the size of a picture is not known"); }, () => {});
   reflect("valueAsNumber", ["input"], (el) => (el.value === "" ? NaN : Number(el.value)), (el, _, value) => { el.value = String(value); });
   reflect("form", ["input", "button", "select", "textarea", "label", "fieldset"], (el) => el.closest("form"), () => {});
   reflect("draggable spellcheck translate", null, (el, name) => el.getAttribute(name) === "true" || el.getAttribute(name) === "",
@@ -287,15 +348,24 @@
     hasAttributeNS(_, name) { return this.hasAttribute(local(name)); },
     setAttributeNS(_, name, value) { this.setAttribute(local(name), value); },
     removeAttributeNS(_, name) { this.removeAttribute(local(name)); },
+    stepUp(times = 1) {
+      const by = (Number(this.step) || 1) * times;
+      const [low, high] = ["min", "max"].map((name) => Number.parseFloat(this.getAttribute(name)));
+      let value = Number(((Number(this.value) || 0) + by).toFixed(10));
+      if (value < low) value = low;
+      if (value > high) value = high;
+      this.value = String(value);
+    },
+    stepDown(times = 1) { this.stepUp(-times); },
     get tabIndex() { return Number(this.getAttribute("tabindex") ?? -1); },
     set tabIndex(value) { this.setAttribute("tabindex", value); },
     get colSpan() { return Number(this.getAttribute("colspan") ?? 1); },
     set colSpan(value) { this.setAttribute("colspan", value); },
     get rowSpan() { return Number(this.getAttribute("rowspan") ?? 1); },
     set rowSpan(value) { this.setAttribute("rowspan", value); },
-    setPointerCapture() {},
-    releasePointerCapture() {},
-    hasPointerCapture() { return false; },
+    setPointerCapture() { __blitz_host("capture", this); },
+    releasePointerCapture() { __blitz_host("release", this); },
+    hasPointerCapture() { return __blitz_host("captures", this); },
     getAnimations() { return []; },
     animate(frames, timing) {
       const last = Array.isArray(frames) ? frames[frames.length - 1] : null;
@@ -470,28 +540,100 @@
 
   let began = 0;
   const soon = (call) => setTimeout(call, 0);
-  const sizes = new Set();
-  const measure = (observer) => {
-    const changed = [];
-    for (const [el, before] of observer.seen) {
-      const rect = el.getBoundingClientRect();
-      const now = `${rect.width}×${rect.height}`;
-      if (now === before) continue;
-      observer.seen.set(el, now);
-      const box = [{ inlineSize: rect.width, blockSize: rect.height }];
-      changed.push({
-        target: el, contentRect: new DOMRect(0, 0, rect.width, rect.height),
-        contentBoxSize: box, borderBoxSize: box, devicePixelContentBoxSize: box,
-      });
+  // Some pages want to know what comes of each layout. `Page` asks `laid` after it from then on.
+  // Once at a time, and not for what is asked while it is told: `laid` sees to that itself, and a
+  // page that observes anew each time it is told would ask more often with every round.
+  let looks = false;
+  let isAsked = false;
+  let isTelling = false;
+  const look = () => {
+    if (!looks) tell("looks");
+    looks = true;
+    if (isAsked || isTelling) return;
+    isAsked = true;
+    soon(() => { isAsked = false; page.laid(); });
+  };
+
+  // Who observes sizes: by element, which of its boxes counts, and how large that was.
+  const observers = new Set();
+  const boxes = (el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const [borderLeft, borderTop, x, y, across, down] = __blitz_host("edges", el);
+    const wide = Math.max(0, width - across), tall = Math.max(0, height - down);
+    const [startX, startY] = [left + borderLeft + x, top + borderTop + y];
+    const dots = (from, long) =>
+      Math.round((from + long) * devicePixelRatio) - Math.round(from * devicePixelRatio);
+    return {
+      contentRect: new DOMRect(wide || tall ? x : 0, wide || tall ? y : 0, wide, tall),
+      "content-box": [wide, tall],
+      "border-box": [width, height],
+      "device-pixel-content-box": [dots(startX, wide), dots(startY, tall)],
+    };
+  };
+  const depth = (el) => {
+    let deep = 0;
+    for (let at = el; at; at = at.parentNode) deep += 1;
+    return deep;
+  };
+  // From the outside in, as a browser does it before each picture. What a script makes larger
+  // further out meanwhile is only told with the next one, or it could go on for ever. Says whether
+  // there is such a thing.
+  const observe = () => {
+    let above = 0;
+    for (;;) {
+      const all = [];
+      let next = Infinity;
+      let isLate = false;
+      for (const observer of observers) {
+        const entries = [];
+        for (const [el, seen] of observer.seen) {
+          const now = boxes(el);
+          const long = now[seen.box].map((one) => Math.round(one * 64)).join();
+          if (long === seen.long) continue;
+          const deep = depth(el);
+          if (deep <= above) { isLate = true; continue; }
+          next = Math.min(next, deep);
+          seen.long = long;
+          const size = ([inlineSize, blockSize]) => [{ inlineSize, blockSize }];
+          entries.push({
+            target: el, contentRect: now.contentRect, contentBoxSize: size(now["content-box"]),
+            borderBoxSize: size(now["border-box"]),
+            devicePixelContentBoxSize: size(now["device-pixel-content-box"]),
+          });
+        }
+        if (entries.length) all.push([observer, entries]);
+      }
+      if (!all.length) return isLate;
+      above = next;
+      for (const [observer, entries] of all) call(observer.call, observer, entries, observer);
     }
-    if (changed.length) observer.call(changed, observer);
   };
   class ResizeObserver {
-    constructor(call) { this.call = call; this.seen = new Map(); sizes.add(this); }
-    observe(el) { this.seen.set(el, ""); soon(() => measure(this)); }
+    constructor(call) { this.call = call; this.seen = new Map(); }
+    observe(el, { box = "content-box" } = {}) {
+      if (el?.nodeType !== 1) throw new TypeError("ResizeObserver.observe: this is no element");
+      if (this.seen.get(el)?.box === box) return;
+      this.seen.set(el, { box, long: null });
+      observers.add(this);
+      look();
+    }
     unobserve(el) { this.seen.delete(el); }
-    disconnect() { this.seen.clear(); }
+    disconnect() { this.seen.clear(); observers.delete(this); }
   }
+
+  // Which <details> are open, as far as their listeners know.
+  const opened = new WeakSet();
+  const tellOpened = () => {
+    let isAny = false;
+    for (const el of document.querySelectorAll("details")) {
+      if (el.open === opened.has(el)) continue;
+      isAny = true;
+      opened[el.open ? "add" : "delete"](el);
+      const [oldState, newState] = el.open ? ["closed", "open"] : ["open", "closed"];
+      dispatch.call(el, new Event("toggle", { oldState, newState }));
+    }
+    return isAny;
+  };
   // All of the page is laid out and drawn, so everything counts as seen.
   class IntersectionObserver {
     constructor(call) { this.call = call; }
@@ -570,20 +712,46 @@
       began = Date.now();
       this.scheme = scheme;
       wireAll(document.documentElement);
+      if (document.querySelector("details")) look();
     },
+    started() {
+      if (!looks && document.querySelector("details")) look();
+      // `function onkeydown() {}` takes the place of the property.
+      if (globalThis.onkeydown || globalThis.onkeyup || globalThis.onkeypress) tell("keys");
+    },
+    focused(is) { dispatch.call(globalThis, new FocusEvent(is ? "focus" : "blur")); },
     resized() {
-      for (const observer of sizes) measure(observer);
+      dispatch.call(globalThis, new UIEvent("resize"));
       for (const query of queries) {
         const now = matches(query.media);
         if (now === query.matches) continue;
         query.matches = now;
-        for (const call of query.calls) call(query);
-        query.onchange?.(query);
+        for (const listener of query.calls) call(listener, query, query);
+        if (query.onchange) call(query.onchange, query, query);
       }
     },
-    checked() { for (const observer of sizes) if (observer.seen.size) measure(observer); },
+    late: 0,
+    laid() {
+      isTelling = true;
+      try {
+        // One that is opened may close the others.
+        for (let round = 0; round < 8 && tellOpened(); round += 1);
+        // A page that grows by it each time does so in a browser, too, but not here for ever.
+        this.late = observe() ? this.late + 1 : 0;
+      } finally {
+        isTelling = false;
+      }
+      if (this.late && this.late < 60) nextFrame(() => {});
+    },
   };
   Object.defineProperty(globalThis, "__page", { value: page, enumerable: false });
+
+  // Blitz tells every frame the same time; a page moves things by the difference.
+  const nextFrame = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (call) => {
+    if (typeof call !== "function") throw new TypeError("requestAnimationFrame: this is no function");
+    return nextFrame(() => call(performance.now()));
+  };
 
   add(globalThis, {
     performance: {
@@ -677,6 +845,76 @@
       writeText(text) { tell({ copy: String(text) }); return Promise.resolve(); },
       readText: () => Promise.reject(new DOMException("Read permission denied.", "NotAllowedError")),
     },
+  });
+
+  // There is no sound, but a page that makes some goes on as if there were.
+
+  const value = (value = 0) => {
+    const made = { value, defaultValue: value, minValue: -3.4e38, maxValue: 3.4e38 };
+    const to = (value) => { made.value = Number(value); return made; };
+    made.setValueAtTime = made.linearRampToValueAtTime = to;
+    made.exponentialRampToValueAtTime = made.setTargetAtTime = to;
+    made.setValueCurveAtTime = made.cancelScheduledValues = made.cancelAndHoldAtTime = () => made;
+    return made;
+  };
+  const deaf = { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } };
+  const sound = (context) => ({
+    ...deaf, context, buffer: null, type: "sine", loop: false, curve: null, onended: null,
+    numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2,
+    fftSize: 2048, frequencyBinCount: 1024, smoothingTimeConstant: 0.8,
+    frequency: value(440), detune: value(), gain: value(1), Q: value(1), pan: value(),
+    delayTime: value(), threshold: value(-24), knee: value(30), ratio: value(12),
+    attack: value(0.003), release: value(0.25), playbackRate: value(1), offset: value(1),
+    connect: (to) => to, disconnect() {}, setPeriodicWave() {}, start() {},
+    stop(at = 0) {
+      const wait = Math.max(0, at - context.currentTime) * 1000;
+      setTimeout(() => this.onended?.({ type: "ended", target: this }), wait);
+    },
+    getByteFrequencyData(into) { into.fill(0); }, getByteTimeDomainData(into) { into.fill(128); },
+    getFloatFrequencyData(into) { into.fill(-Infinity); }, getFloatTimeDomainData(into) { into.fill(0); },
+  });
+  class AudioContext {
+    #began = Date.now();
+    sampleRate = 48000;
+    state = "running";
+    baseLatency = 0.01;
+    onstatechange = null;
+    destination = sound(this);
+    listener = {};
+    get currentTime() { return (Date.now() - this.#began) / 1000; }
+    async resume() { this.state = "running"; }
+    async suspend() { this.state = "suspended"; }
+    async close() { this.state = "closed"; }
+    createBuffer(numberOfChannels, length, sampleRate) {
+      const channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+      return {
+        numberOfChannels, length, sampleRate, duration: length / sampleRate,
+        getChannelData: (at) => channels[at],
+        copyToChannel(from, at) { channels[at].set(from); }, copyFromChannel() {},
+      };
+    }
+    async decodeAudioData(_, done) {
+      const made = this.createBuffer(2, 1, this.sampleRate);
+      done?.(made);
+      return made;
+    }
+    createPeriodicWave() { return {}; }
+  }
+  Object.assign(AudioContext.prototype, deaf);
+  for (const name of [
+    "Analyser", "BiquadFilter", "BufferSource", "ChannelMerger", "ChannelSplitter",
+    "ConstantSource", "Convolver", "Delay", "DynamicsCompressor", "Gain", "Oscillator", "Panner",
+    "ScriptProcessor", "StereoPanner", "WaveShaper",
+  ]) AudioContext.prototype[`create${name}`] = function () { return sound(this); };
+  const heard = (src = "") => ({
+    ...deaf, src, currentTime: 0, duration: NaN, volume: 1, muted: false, loop: false,
+    paused: true, ended: false, playbackRate: 1, preload: "auto", readyState: 0,
+    async play() { this.paused = false; }, pause() { this.paused = true; }, load() {},
+    canPlayType: () => "", cloneNode() { return heard(this.src); },
+  });
+  add(globalThis, {
+    AudioContext, webkitAudioContext: AudioContext,
+    Audio: function Audio(src) { return heard(src); },
   });
 
   // Numbers and dates in words. Always as an English browser writes them.

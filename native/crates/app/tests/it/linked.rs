@@ -206,7 +206,11 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     );
     assert!(says(&runtime, "I opened the table."));
 
-    let command = named_beginning(&runtime, "Ran command");
+    // What the turn does right now is one line, and the step stands in it.
+    let line = named_beginning(&runtime, "Ran command", true);
+    press(&mut runtime, &line);
+    assert!(calls(&runtime, "peerLinks.threadItem").is_empty());
+    let command = named_beginning(&runtime, "Ran command", false);
     press(&mut runtime, &command);
     let asked = calls(&runtime, "peerLinks.threadItem");
     // The id the thread's own machine has, without what this window puts before it.
@@ -273,11 +277,13 @@ fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
     assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
 }
 
-fn named_beginning(runtime: &Runtime<App>, beginning: &str) -> String {
+/// The line of what a turn does right now, or the step in it, by its words.
+fn named_beginning(runtime: &Runtime<App>, beginning: &str, line: bool) -> String {
     let elements = runtime.elements();
     let found = elements.iter().find(|one| {
         let text = one.text.as_deref();
-        text.is_some_and(|text| text.starts_with(beginning) || text.contains("december"))
+        one.path.contains("group:") == line
+            && text.is_some_and(|text| text.starts_with(beginning) || text.contains("december"))
     });
     found.expect(beginning).path.clone()
 }

@@ -39,7 +39,7 @@ for line in lines:
         print(line)
     seen.add(line)
 bad = [name for name, job in needs.items() if job["result"] not in ("success", "skipped")]
-# The hourly version is signed on the word of this job for a commit of `main` (before Dec 24, 2026 of `rewrite`): green only when every part ran. The names stand here
+# What this job says for a commit of `main` is the word on the line: green only when every part ran. The names stand here
 # and not only in task.yml, where a merge can lose a job together with its name in `needs`.
 # `crates` and `chosen` are the forms that `test`, `walk` and `parity` take for a single task.
 EVERY = {"plan", "lint", "server", "archive", "test", "walk", "parity", "native-build", "native"}

@@ -120,7 +120,7 @@ fn length(told: &Told) -> usize {
     match told {
         Told::Cursor(words) | Told::Link(words) | Told::Copy(words) => words.len(),
         Told::Hint(words) => words.as_ref().map_or(0, String::len),
-        Told::Paste | Told::Typing(_) => 0,
+        Told::Paste | Told::Typing(_) | Told::Keys(_) => 0,
     }
 }
 

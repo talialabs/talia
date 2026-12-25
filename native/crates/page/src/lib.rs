@@ -5,6 +5,7 @@
 //! A page this cannot show as a browser would is refused ([`Unsupported`]), and the app shows
 //! the server's picture of it. Nothing is ever fetched for a page.
 
+mod canvas;
 mod damage;
 mod engine;
 mod fonts;
@@ -16,19 +17,23 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyrender::{ImageRenderer as _, Scene};
+use anyrender::{AntiAliasing, ImageRenderer as _, PaintScene as _, Scene};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
-use blitz_dom::{BaseDocument, Document, DocumentConfig, Node, PlainDocument, local_name};
+use blitz_dom::{
+    BaseDocument, Document, DocumentConfig, Node, PlainDocument, UserAgentStylesheet, local_name,
+};
 use blitz_html::{DocumentHtmlParser, HtmlProvider};
-use blitz_traits::events::UiEvent;
+use blitz_traits::events::{BlitzPointerId, UiEvent};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use blitz_traits::time::Timestamp;
 use blitz_vibey_script::ScriptDocument;
+use kurbo::{Affine, Rect};
+use peniko::{Color, Fill};
 use serde::{Deserialize, Serialize};
 
 pub use engine::Engine;
 pub use fonts::Fonts;
-pub use host::Told;
+pub use host::{Keys, Told};
 pub use input::{Held, Input, Mouse};
 pub use source::Look;
 
@@ -105,6 +110,12 @@ impl Kind {
 pub struct Page {
     kind: Kind,
     host: Arc<Host>,
+    /// What its scripts draw.
+    canvases: canvas::Shared,
+    /// It came from the server's tools and stands on the app's ground. Others, such as a file
+    /// somebody saved, have one of their own.
+    is_of_the_server: bool,
+    prefers_dark: bool,
     size: Size,
     height: f32,
     /// Whether the page is told its own height as the window's. Not when it then grows again,
@@ -118,6 +129,12 @@ pub struct Page {
     /// The rows that are different since [`Page::changes`] was last asked.
     changed: Option<(f64, f64)>,
     hint: Option<String>,
+    /// A script listens for keys.
+    hears: bool,
+    /// A script wants to know what comes of each layout.
+    looks: bool,
+    /// What [`Told::Keys`] said last.
+    takes_keys: Keys,
     /// When it last did something by itself.
     ticked: Duration,
 }
@@ -159,11 +176,19 @@ impl Page {
         });
         DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &source::fitted(html, look));
         let runs = runs(&base)?;
+        if let Some(schemes) = told_schemes(&base) {
+            let sheet = format!(":root{{color-scheme:{schemes}}}");
+            base.add_user_agent_stylesheet(UserAgentStylesheet::parse(&sheet));
+        }
+        // The pictures in the page are read before a script asks for their size.
+        base.handle_messages();
+        let canvases = canvas::Shared::new(fonts.context());
         let kind = if runs {
             let mut doc = engine
                 .take(base)
                 .with_virtual_time()
-                .with_fetcher(Scripts(host.clone()));
+                .with_fetcher(Scripts(host.clone()))
+                .with_host(canvases.clone());
             doc.runtime_limits_mut().set_loop_iteration_limit(LOOPS);
             Kind::Run(Box::new(doc))
         } else {
@@ -172,6 +197,9 @@ impl Page {
         let mut page = Self {
             kind,
             host,
+            canvases,
+            is_of_the_server: source::is_of_the_server(html),
+            prefers_dark: look.dark,
             size,
             height: FIRST_HEIGHT,
             follows: true,
@@ -180,6 +208,9 @@ impl Page {
             is_stale: true,
             changed: None,
             hint: None,
+            hears: false,
+            looks: false,
+            takes_keys: Keys::None,
             ticked: now,
         };
         page.start(look, now)?;
@@ -200,11 +231,19 @@ impl Page {
                     None => break,
                 }
             }
-            if let Some(error) = doc.take_js_errors().into_iter().next() {
+            if let Some(needs) = self.canvases.needs() {
+                return Err(Unsupported::Outside(needs));
+            }
+            // A browser does not have what was in a missing script either.
+            let lacks_script = lacks_script(&doc.inner());
+            let counts = |error: &String| !(lacks_script && error.contains(" is not defined"));
+            if let Some(error) = doc.take_js_errors().into_iter().find(counts) {
                 return Err(Unsupported::Script(error));
             }
             // What its scripts have put into it.
             runs(&doc.inner())?;
+            doc.eval("__page.started()");
+            self.messages();
         }
         self.settle(now);
         if let Some(address) = self.host.outside() {
@@ -220,21 +259,30 @@ impl Page {
         self.kind.document().inner_mut()
     }
 
+    /// Lays out what has changed, and tells the scripts that look at it.
+    fn lay_out(&mut self, at: Timestamp) {
+        self.kind.document().resolve_and_settle(at, None);
+        if let (Kind::Run(doc), true) = (&mut self.kind, self.looks) {
+            doc.eval("__page.laid()");
+            doc.resolve_and_settle(at, None);
+        }
+    }
+
     /// Lays out what has changed, and tells the page its new height.
     fn settle(&mut self, now: Duration) {
         let at = Timestamp::from_duration(now);
         if let Kind::Run(doc) = &mut self.kind {
             doc.advance_clock_to(at);
         }
-        self.kind.document().resolve_and_settle(at, None);
+        self.lay_out(at);
         let height = self.measure();
         if self.follows && self.told_height() != self.size.physical(height) {
             self.tell_height(height);
-            self.kind.document().resolve_and_settle(at, None);
+            self.lay_out(at);
             if (self.measure() - height).abs() > 1.0 {
                 self.follows = false;
                 self.tell_height(FIRST_HEIGHT);
-                self.kind.document().resolve_and_settle(at, None);
+                self.lay_out(at);
             }
         }
         self.height = self.measure();
@@ -288,7 +336,12 @@ impl Page {
         }
         self.size = size;
         self.follows = true;
-        let height = size.physical(self.height);
+        // A script that draws as tall as the window gets the same one as at first, or its drawing
+        // would be another part of the last one each time.
+        let height = match &self.kind {
+            Kind::Still(_) => size.physical(self.height),
+            Kind::Run(_) => size.physical(FIRST_HEIGHT),
+        };
         let mut doc = self.document();
         let mut viewport = doc.viewport_mut();
         viewport.window_size = (size.physical(size.width), height);
@@ -314,19 +367,37 @@ impl Page {
         }
         let mouse = input.mouse();
         let is_leaving = matches!(input, Input::Leave(_));
+        let focused = match input {
+            Input::Focus(is) => Some(is),
+            _ => None,
+        };
         self.host.redraws();
         let event = UiEvent::new(input.event(), at);
         self.kind.document().handle_ui_event(event);
+        // The mouse is only held by an element while a button is down.
+        if is_leaving || mouse.is_some_and(|mouse| mouse.buttons == 0) {
+            let mut doc = self.document();
+            doc.release_pointer_capture(BlitzPointerId::MOUSE, None);
+        }
+        if let (Kind::Run(doc), Some(is)) = (&mut self.kind, focused) {
+            doc.eval(&format!("__page.focused({is})"));
+        }
         // A page with scripts asks for a redraw after every event, whether or not it changed.
         let asked = self.host.redraws();
         let changed = match &mut self.kind {
             Kind::Still(_) => asked > 0,
-            Kind::Run(doc) => asked > 1 || doc.next_frame_deadline().is_some(),
+            Kind::Run(doc) => {
+                asked > 1
+                    || focused.is_some()
+                    || doc.next_frame_deadline().is_some()
+                    || self.canvases.is_changed(&doc.inner())
+            }
         };
         if changed {
             self.settle(now);
         }
         self.messages();
+        self.find_keys();
         if mouse.is_some() || is_leaving {
             self.find_hint();
         }
@@ -381,12 +452,29 @@ impl Page {
             enum Message {
                 Link(String),
                 Copy(String),
+                Keys,
+                Looks,
             }
             match serde_json::from_str(&message) {
                 Ok(Message::Link(address)) => self.host.tell(Told::Link(address)),
                 Ok(Message::Copy(text)) => self.host.tell(Told::Copy(text)),
+                Ok(Message::Keys) => self.hears = true,
+                Ok(Message::Looks) => self.looks = true,
                 Err(_) => {}
             }
+        }
+    }
+
+    fn find_keys(&mut self) {
+        let takes = if self.hears {
+            Keys::All
+        } else if self.document().is_range_focused() {
+            Keys::Steps
+        } else {
+            Keys::None
+        };
+        if std::mem::replace(&mut self.takes_keys, takes) != takes {
+            self.host.tell(Told::Keys(takes));
         }
     }
 
@@ -484,6 +572,16 @@ impl Page {
         Some(node.text_content())
     }
 
+    /// Whether what a browser has behind the page is dark.
+    fn is_dark(&mut self) -> bool {
+        let doc = self.kind.document().inner();
+        let root = doc.try_root_element();
+        let style = root.and_then(|root| root.primary_styles());
+        let schemes = style.map_or(0, |style| style.slow_clone_color_scheme().raw_bits());
+        let (has_light, has_dark) = (schemes & 1 != 0, schemes & 2 != 0);
+        has_dark && (self.prefers_dark || !has_light)
+    }
+
     /// Records the page's picture anew if it may be another one.
     fn record(&mut self) {
         if !std::mem::take(&mut self.is_stale) {
@@ -491,7 +589,22 @@ impl Page {
         }
         let size = self.pixels();
         let mut scene = Scene::new();
-        blitz_paint::paint_scene(&mut scene, &mut self.document(), 1.0, size.0, size.1, 0, 0);
+        // The app's ground shows through a page in a frame, unless the page is of the other scheme.
+        let is_dark = self.is_dark();
+        if !self.is_of_the_server || is_dark != self.prefers_dark {
+            let color = if is_dark {
+                Color::from_rgb8(18, 18, 18)
+            } else {
+                Color::WHITE
+            };
+            let all = Rect::new(0.0, 0.0, size.0.into(), size.1.into());
+            let edges = AntiAliasing::Enabled;
+            scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &all, edges);
+        }
+        let mut doc = self.kind.document().inner_mut();
+        self.canvases.show(&mut doc);
+        blitz_paint::paint_scene(&mut scene, &mut doc, 1.0, size.0, size.1, 0, 0);
+        drop(doc);
         let changed = if size == self.recorded {
             damage::rows(&self.scene, &scene)
         } else {
@@ -527,7 +640,7 @@ impl Page {
         let top = f64::from(rows.start);
         let height = rows.end.saturating_sub(rows.start).max(1);
         painter.paint(self.recorded.0, height, into, |to| {
-            self.scene.replay(to, kurbo::Affine::translate((0.0, -top)));
+            self.scene.replay(to, Affine::translate((0.0, -top)));
         });
     }
 }
@@ -580,9 +693,8 @@ fn own_hint(doc: &BaseDocument, node: &Node) -> Option<String> {
 }
 
 /// Elements Blitz has no picture for.
-const UNKNOWN: [&str; 16] = [
+const UNKNOWN: [&str; 15] = [
     "audio",
-    "canvas",
     "embed",
     "filter",
     "foreignObject",
@@ -600,9 +712,11 @@ const UNKNOWN: [&str; 16] = [
 ];
 
 /// What Blitz does not know in a style sheet, or draws otherwise than browsers.
-const UNKNOWN_STYLES: [&str; 25] = [
+const UNKNOWN_STYLES: [&str; 27] = [
     "-webkit-box",
     "-webkit-line-clamp",
+    "-webkit-slider-runnable-track",
+    "-webkit-slider-thumb",
     "@container",
     "brightness(",
     "column-count",
@@ -642,16 +756,82 @@ fn unknown_style(css: &str) -> Option<&'static str> {
 }
 
 /// Kinds of `<input>` it draws as a line to write on, which they are not.
-const UNKNOWN_INPUTS: [&str; 8] = [
+const UNKNOWN_INPUTS: [&str; 7] = [
     "color",
     "date",
     "datetime-local",
     "file",
     "month",
-    "range",
     "time",
     "week",
 ];
+
+/// How a style sheet names something of another place without saying how to get there.
+const ELSEWHERE: [&str; 5] = [
+    "url(//",
+    "url('//",
+    "url(\"//",
+    "@import '//",
+    "@import \"//",
+];
+
+/// The address of something the element shows or runs that is on another machine, written without
+/// the `https:` in front. Blitz takes that for a file beside the page, which is just missing.
+fn elsewhere(node: &Node) -> Option<String> {
+    let element = node.element_data()?;
+    let attr = |name| element.attr(name).map(str::trim);
+    let address = match &*element.name.local {
+        "script" | "img" | "input" | "source" => attr(local_name!("src")),
+        "link" => attr(local_name!("href")).filter(|_| {
+            let rel = attr(local_name!("rel")).unwrap_or_default();
+            rel.to_ascii_lowercase().contains("stylesheet")
+        }),
+        "image" => attr(local_name!("href")),
+        _ => None,
+    };
+    if let Some(address) = address.filter(|address| address.starts_with("//")) {
+        return Some(address.to_owned());
+    }
+    let find = |css: &str| {
+        let start = ELSEWHERE.iter().find_map(|way| css.find(way))?;
+        let address = &css[start + css[start..].find("//")?..];
+        let end = address.find(['"', '\'', ')']).unwrap_or(address.len());
+        Some(address[..end].to_owned())
+    };
+    let own = attr(local_name!("style")).and_then(find);
+    let is_style = element.name.local == local_name!("style");
+    own.or_else(|| is_style.then(|| find(&node.text_content())).flatten())
+}
+
+/// The colour schemes the page has, as its `<meta name="color-scheme">` says.
+fn told_schemes(doc: &BaseDocument) -> Option<String> {
+    let mut all = doc
+        .tree()
+        .iter()
+        .filter_map(|(_, node)| node.element_data());
+    let told = all.find_map(|element| {
+        let is_it = element.name.local == local_name!("meta")
+            && element
+                .attr(local_name!("name"))
+                .is_some_and(|name| name.eq_ignore_ascii_case("color-scheme"));
+        is_it.then(|| element.attr(local_name!("content")))?
+    })?;
+    let is_name = |c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace();
+    told.chars().all(is_name).then(|| told.to_owned())
+}
+
+/// Whether the page wants a script that would be beside it, had it been saved with all its files.
+fn lacks_script(doc: &BaseDocument) -> bool {
+    let mut nodes = doc
+        .tree()
+        .iter()
+        .filter_map(|(_, node)| node.element_data());
+    nodes.any(|element| {
+        let src = element.attr(local_name!("src"));
+        element.name.local == local_name!("script")
+            && src.is_some_and(|src| blitz_traits::net::Url::parse(src).is_err())
+    })
+}
 
 /// Whether the page has scripts, or what in it cannot be shown.
 fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
@@ -663,6 +843,9 @@ fn runs(doc: &BaseDocument) -> Result<bool, Unsupported> {
         let name: &str = &element.name.local;
         if UNKNOWN.contains(&name) {
             return Err(Unsupported::Element(name.to_owned()));
+        }
+        if let Some(address) = elsewhere(node) {
+            return Err(Unsupported::Outside(address));
         }
         let own = element.attr(local_name!("style")).and_then(unknown_style);
         let all = (name == "style").then(|| unknown_style(&node.text_content()));

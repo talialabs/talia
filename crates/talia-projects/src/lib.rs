@@ -20,6 +20,7 @@ mod managed;
 mod monogram;
 pub use monogram::count_graphemes as count_monogram_graphemes;
 mod names;
+mod one_scratch;
 mod paths;
 mod plan;
 mod rows;
@@ -41,9 +42,9 @@ use talia_app::{
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{
-    Cause, DeletedContent, Dispatcher, Env, EventSink, NativeHistory, OrchestrationRegistry,
-    ProjectActions, ProjectClones, ProjectFolders, Reads, ScratchFolders, ServerLaunches,
-    SettingsReader, SignInGate,
+    Cause, DeletedContent, Dispatcher, Env, EventSink, ImportedWork, NativeHistory,
+    OrchestrationRegistry, ProjectActions, ProjectClones, ProjectFolders, Reads, ScratchFolders,
+    ServerLaunches, SettingsReader, SignInGate,
 };
 use talia_model::ProjectId;
 use talia_provider::AdapterCatalog;
@@ -243,6 +244,27 @@ fn register_managed(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Managed
         let managed = Arc::clone(&first);
         async move {
             managed.scratch_root().await;
+            Ok(())
+        }
+    });
+    // After the runs are repaired, before anything works or a client reads.
+    let service = Arc::clone(&managed);
+    let imported = app.wants::<dyn ImportedWork>();
+    let (reads, sink) = (app.wants::<dyn Reads>(), app.wants::<dyn EventSink>());
+    app.on_start(Phase::RecoverDelegatedTasks, move |_stop| {
+        let managed = Arc::clone(&service);
+        let (imported, reads, sink) = (imported.clone(), reads.clone(), sink.clone());
+        async move {
+            let (Some(imported), Some(reads), Some(sink)) =
+                (imported.get(), reads.get(), sink.get())
+            else {
+                return Ok(());
+            };
+            let merged = one_scratch::merge(&managed, &**imported, &**reads, &**sink).await;
+            // Two of them are no reason not to start; the next start tries again.
+            if let Err(error) = merged {
+                tracing::warn!(%error, "could not merge the imported No project");
+            }
             Ok(())
         }
     });

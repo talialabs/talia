@@ -656,7 +656,11 @@ impl Main {
             let chosen = self.field.chosen.get(&row.id).and_then(|one| one.access);
             chosen.unwrap_or(mode(row.access)) == access && self.knows_access(&row.id)
         });
-        if let Some(thread) = self.menu_target().filter(|_| !same) {
+        let target = self.menu_target();
+        if let Some(thread) = &target {
+            self.waiting_send_has_access(thread, access);
+        }
+        if let Some(thread) = target.filter(|_| !same) {
             self.field.chosen.entry(thread).or_default().access = Some(access);
         }
         self.close_menu();

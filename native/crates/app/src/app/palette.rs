@@ -56,6 +56,8 @@ struct Over<'a> {
     servers: Vec<(&'a str, &'a Main)>,
     groups: Vec<Repository<'a>>,
     names: Names,
+    /// Where a thread without a project starts.
+    scratch: Option<&'a str>,
 }
 
 impl Over<'_> {
@@ -917,8 +919,7 @@ impl Main {
                 name.clone_into(title);
             }
         }
-        let drafting = self.thread_in_front().is_some() && self.new_draft().is_some();
-        if drafting {
+        if self.thread_in_front().is_some() && self.chooses_workspace() {
             let terms = ["branch", "worktree", "checkout", "workspace"];
             let command = Command::ChooseWorkspace;
             offers.push(action(command, "Choose workspace", &terms).keys("composer.workspace"));
@@ -941,7 +942,7 @@ impl Main {
                 .more(),
             );
         }
-        if self.can_start_without_project() {
+        if self.starts_without_project(over) {
             let terms = [
                 "new thread",
                 "no project",
@@ -1278,17 +1279,20 @@ impl Main {
         self.scratch_root().is_some() && !self.view.shell.projects.is_empty()
     }
 
+    /// The same, with more than one server, on the one where such a thread starts.
+    fn starts_without_project(&self, over: Option<&Over>) -> bool {
+        match over {
+            Some(over) => over.scratch.is_some(),
+            None => self.can_start_without_project(),
+        }
+    }
+
     /// A new thread without a project (`startScratchThread`). False where there is none.
     pub(crate) fn new_without_project(&mut self) -> bool {
         if !self.can_start_without_project() {
             return false;
         }
-        let projects = self.view.shell.projects.iter();
-        let scratch = projects
-            .into_iter()
-            .find(|project| self.is_scratch(project))
-            .map(|project| project.id.clone());
-        match scratch {
+        match self.scratch_project() {
             Some(project) => self.new_thread_in(&project),
             // The server makes the folder the first time; the draft moves there when it has.
             None => {
@@ -1688,12 +1692,11 @@ impl Main {
                 Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
                 Page::NewThreadIn | Page::Root => ("Projects", self.project_offers(over, false)),
             };
-            if palette.page == Page::NewThreadIn && self.can_start_without_project() {
+            if palette.page == Page::NewThreadIn && self.starts_without_project(over) {
                 let at = self.no_project_at(over, offers.len());
                 let terms = ["no project", "without project", "none"];
                 let mut none = action(Command::WithoutProject, "No project", &terms);
-                // It is begun on the shown server.
-                none.entry.machine = over.and_then(|over| over.machine(over.servers[0].0));
+                none.entry.machine = over.and_then(|over| over.machine(over.scratch?));
                 offers.insert(at, none.keys("chat.newWithoutProject"));
             }
             if offers.is_empty() && palette.page == Page::NewThreadIn {
@@ -1890,6 +1893,7 @@ impl App {
     /// there is one project it can be, else the projects of every server are offered.
     pub(crate) fn new_thread_asked(&mut self, tx: &mut Tx) {
         self.leave_settings_for();
+        self.keep_typed_names();
         let asks = self.main().is_some_and(|main| self.asks_project(main));
         let now = self.now;
         let Some(main) = self.main_mut() else {
@@ -1935,6 +1939,7 @@ impl App {
             servers: self.every_screen(main).collect(),
             groups: self.project_groups(main),
             names: self.project_names(main),
+            scratch: self.scratch_server(),
         });
         let row = main.thread_in_front().and_then(|id| main.listed(id));
         let row = row.filter(|_| main.palette().is_some());

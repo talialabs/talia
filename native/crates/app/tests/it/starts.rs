@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use serde_json::json;
 use talia_native::app::changes::Scope;
 use talia_native::app::{App, Main};
@@ -910,6 +910,34 @@ fn a_key_opens_a_new_thread_without_a_project() {
     let main = runtime.state.main().expect("the main screen");
     let draft = main.new_draft().expect("a new thread");
     assert_eq!(draft.row.project_id, project);
+}
+
+/// The keys leave the field of a name with no press beside it (finding H33).
+#[test]
+fn the_key_for_a_new_thread_keeps_the_name_that_is_being_typed() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"scratchWorkspaceRoot": "/home/keeper/scratch"}));
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.start_title_rename(&thread);
+        *main.title_rename_text().expect("the field") = TextEdit::new("Winter lamps".to_owned());
+    });
+    settle(&mut runtime);
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Text("n".into()),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            alt: true,
+            ..Mods::default()
+        },
+    });
+    settle(&mut runtime);
+    let (_, sent) = asked(&runtime, "orchestration.dispatchCommand").expect("the new name");
+    assert_eq!(sent.payload["title"], "Winter lamps");
 }
 
 /// Writes the `t3.json` that has the project's own command make its new worktrees, and returns

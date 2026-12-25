@@ -170,6 +170,7 @@ pub mod row_layout;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+mod scratch;
 mod search_history;
 pub mod second_machine;
 pub mod secrets;
@@ -387,6 +388,8 @@ pub struct App {
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
     renaming: Option<rename::Renaming>,
+    /// The folder of threads without a project that another server makes.
+    scratch: Vec<scratch::Asked>,
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
@@ -922,6 +925,7 @@ impl App {
             pages_here: false,
             machines: machines::State::default(),
             renaming: None,
+            scratch: Vec::new(),
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
@@ -1613,6 +1617,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.each_on_window(|app| {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
     });
+    changed |= app.scratch_tick(tx);
     changed |= app.spread_tick(tx);
     changed |= app.pull_machines_tick();
     changed |= app.tasks_tick(app.time(), tx);
@@ -2508,7 +2513,12 @@ impl Main {
     #[must_use]
     pub fn is_running(&self) -> bool {
         let listed = self.thread_row().is_some_and(|row| row.is_running());
-        let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
+        // A compaction has its own line instead of the "Working" one.
+        let working = |entry: &Entry| match &entry.row {
+            Row::Working { .. } => true,
+            Row::Item(item) => matches!(item.kind, Kind::Compaction { running: true, .. }),
+            _ => false,
+        };
         listed || self.rows.iter().rev().any(working)
     }
 }

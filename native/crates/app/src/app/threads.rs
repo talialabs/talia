@@ -77,6 +77,8 @@ pub enum Menu {
     Base,
     Repositories,
     Machine,
+    /// The projects, under the heading.
+    Project,
 }
 
 impl State {
@@ -249,6 +251,10 @@ impl State {
 
     fn find_mut(&mut self, id: &str) -> Option<&mut Draft> {
         self.drafts.iter_mut().find(|draft| draft.row.id == id)
+    }
+
+    pub(super) fn each_draft(&mut self, change: impl FnMut(&mut Draft)) {
+        self.drafts.iter_mut().for_each(change);
     }
 
     fn prepares(&self, id: &str) -> bool {
@@ -463,7 +469,7 @@ impl Main {
     /// A new thread of the project that nothing is in yet, the open one before the others: "New
     /// thread" takes it, and one that something is written in stays in the list
     /// (`useHandleNewThread`).
-    fn empty_draft(&self, project: &str, group: Option<&str>) -> Option<String> {
+    pub(super) fn empty_draft(&self, project: &str, group: Option<&str>) -> Option<String> {
         let empty = |draft: &&Draft| {
             draft.row.project_id == project
                 // A group's new thread stays that group's; an ordinary one does not become one.
@@ -662,7 +668,7 @@ impl Main {
         }
     }
 
-    fn ask_refs(&mut self, id: &str) {
+    pub(super) fn ask_refs(&mut self, id: &str) {
         self.ask_repositories(id);
         // Nothing can answer now: [`Main::follow_drafts`] asks once something can.
         if !matches!(self.view.connection, Connection::Connected { .. }) {
@@ -723,6 +729,7 @@ impl Main {
 
     pub fn open_draft_menu(&mut self, menu: Menu) {
         self.threads.menu = (self.threads.menu != Some(menu)).then_some(menu);
+        self.starts.on_card = false;
         self.close_menu();
         self.draft_menu_opened();
     }

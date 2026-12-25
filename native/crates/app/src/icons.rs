@@ -136,6 +136,7 @@ icons! {
     FOLDER_TREE r#"<path d="M3 2.5v8.75a1 1 0 0 0 1 1h3M3 6h4M9.5 4h3.5v4H9.5zM9.5 10.25h3.5v3.5H9.5z"/>"#
     CHEVRONS_OUT r#"<path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>"#
     CHEVRONS_IN r#"<path d="M5 3l3 3 3-3M5 13l3-3 3 3"/>"#
+    FOLDER_GIT r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/><circle cx="5.75" cy="9.75" r="1"/><circle cx="10.25" cy="8" r="1"/><path d="M6.75 9.75h1.75A1.75 1.75 0 0 0 10.25 9"/>"#
     FOLDER_X r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25zM6.5 7.25l3 3M9.5 7.25l-3 3"/>"#
     FOLDER r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/>"#
     AUDIO_LINES r#"<path d="M1.75 6.75v2.5M4.25 4.25v7.5M6.75 2v12M9.25 5v6M11.75 3.5v9M14.25 6.75v2.5"/>"#
@@ -228,6 +229,13 @@ icons! {
     AT r#"<circle cx="8" cy="8" r="2.5"/><path d="M10.5 5.5v3.25a1.65 1.65 0 0 0 3.25 0V8a5.75 5.75 0 1 0-2.25 4.55"/>"#
     MAIL_OPEN r#"<path d="M2 6l6-3.75L14 6v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 6.5l6 3.75L14 6.5"/>"#
 }
+
+/// Rune's spinner as it stands under reduced motion: its dots, and how strong each is there.
+pub static SPINNER_RESTS: Icon = Icon {
+    name: "talia-SPINNER_RESTS",
+    view: 16.0,
+    body: r#"<path fill="currentColor" d="M1 7h2v2h-2zM4 7h2v2h-2zM1 10h2v2h-2zM4 10h2v2h-2zM7 10h2v2h-2zM10 10h2v2h-2zM13 10h2v2h-2zM1 13h2v2h-2zM4 13h2v2h-2zM7 13h2v2h-2zM10 13h2v2h-2zM13 13h2v2h-2zM1 4h2v2h-2z" opacity="0.2"/><path fill="currentColor" d="M1 1h2v2h-2zM4 4h2v2h-2zM4 1h2v2h-2z" opacity="0.24"/><path fill="currentColor" d="M7 1h2v2h-2zM7 4h2v2h-2z" opacity="0.34"/><path fill="currentColor" d="M10 1h2v2h-2zM13 1h2v2h-2zM10 4h2v2h-2z" opacity="0.56"/><path fill="currentColor" d="M7 7h2v2h-2z" opacity="0.64"/><path fill="currentColor" d="M13 4h2v2h-2z" opacity="0.83"/><path fill="currentColor" d="M10 7h2v2h-2zM13 7h2v2h-2z"/>"#,
+};
 
 /// The web app's penguin (`LinuxIcon`), filled and not stroked, on its own square.
 pub static LINUX: Icon = Icon {
