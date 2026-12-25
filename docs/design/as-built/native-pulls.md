@@ -91,6 +91,11 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 
 ### Header
 
+It stands above the tabs, on every tab, and under the title one sentence says where the pull
+request stands, with the button of what comes next (`Standing::sentence`, `git_actions/pull.rs`
+`primary`), as in refurnish. On the Code tab it is always one line and the sentence: `DiffView`
+says its scrolling only as it draws, without the app's state, so nothing can be folded by it.
+
 | Upstream | Ours | State |
 |---|---|---|
 | Repository and "#44", a press opens each on the host | the same, `pull_head_view.rs` | same |
@@ -105,10 +110,11 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Number of threads linked to it | with a list that opens them | same |
 | Ask a question, explain | in the menu of more actions | same |
 | "Fix … in a thread" for all findings | in the menu | same |
-| Check out in a worktree, or in this repository | in the menu | same |
+| Check out in a worktree, or in this repository | "Check out", a button with a list | as refurnish |
 | Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | `pull_artifacts_view.rs` | differs: an HTML report shows its source only, no sandboxed preview |
-| Refresh, open on the host, copy link, number, command | Refresh and open on the header, open in the menu too; the copies stay in the row under the title | differs (place) |
-| A short header once the page is scrolled | | same |
+| Refresh, open on the host, copy link, number, command | Refresh on the header, open on the number and in the menu; the copies stay in the row above the description | differs (place) |
+| Could not be loaded: Retry, "Open on GitHub" | `git_actions/pull.rs` `unread` | same |
+| A short header once the page is scrolled | each tab folds it by its own scrolling (`Main::fold_pull_head`) | same |
 | "Allow edits from maintainers" (writes) | in the menu | same |
 
 ### Checks
@@ -141,15 +147,15 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Conflicts with, checking, no conflicts, N commits behind | a folded row | same |
 | Number of commits beside it | `pull_checks_view.rs` | same |
 | Update branch, update with rebase (writes) | rebase asks twice | same |
-| Resolve conflicts in a thread | only with a thread beside the page | differs: the web also gives it a worktree of its own |
+| Resolve conflicts in a thread | the thread beside the page, or from the list a new thread on the pull request's own checkout | same |
 | Merge, by the method, on a second press (writes) | | same |
 | Auto-merge instead while checks have not passed (writes) | | same |
 | Ready for review (writes) | | same |
-| Methods in a menu beside the button | the list holds the methods; merge now, auto-merge and updating stay on the page | differs |
+| Methods in a menu beside the button; "Merge now" and "Enable auto-merge" where they are not next | the list holds the methods, the menu of more actions the other two; updating stays on the page | differs (place) |
 | "… is on: the host merges this once its requirements are met" | `pull_checks_view.rs` | same |
 | Queued with place and state; remove, disable (writes) | | same |
 | Merged into, closed without merging | | same |
-| Reopen, revert, delete branch, convert to draft, close (writes) | a row under the title | differs (place) |
+| Reopen, revert, delete branch, convert to draft, close (writes) | a row above the description | differs (place) |
 | Deleting a branch is confirmed in a dialog | a second press | differs |
 | A stack's merge button | | not mine |
 

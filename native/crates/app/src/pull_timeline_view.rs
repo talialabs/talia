@@ -1,6 +1,6 @@
 //! The Timeline tab of a pull request's page: its life, with what was said in between.
 
-use rune::{El, Icon, ScrollPos, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::issues::Actor;
 use talia_native_client::pull_review::{host_label, term};
@@ -9,7 +9,7 @@ use talia_native_client::pull_talk_order;
 use talia_native_client::pull_timeline::{self as timeline, Entry, Kind, Outcome, Thread};
 use talia_native_client::time::{Millis, age, millis};
 
-use crate::app::pull_code::Code;
+use crate::app::pull_code::{Code, Tab};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -107,7 +107,7 @@ const SCROLL: &str = "pull-timeline-scroll";
 /// The rows in what scrolls them, which is where it was left when the tab comes back.
 fn kept(main: &Main, body: El) -> El {
     let pane = main.pane();
-    col()
+    let scroller = col()
         .key(SCROLL)
         .grow(1.0)
         .min_h(0.0)
@@ -123,12 +123,8 @@ fn kept(main: &Main, body: El) -> El {
                 }
             });
         })
-        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, _: &mut Tx| {
-            pane_view::act_in(app, pane, |app| {
-                act(app, |main| main.note_pull_timeline_scroll(at.offset[1]));
-            });
-        })
-        .child(body)
+        .child(body);
+    crate::pull_head_view::folds(main, Tab::Timeline, SCROLL, scroller)
 }
 
 fn failure(look: &Look, error: &str) -> El {

@@ -4,28 +4,32 @@
 
 use rune::{Align, El, Icon, ScrollPos, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
-use talia_native_client::commits::pulls::Detail;
+use talia_native_client::commits::pulls::{Detail, method_words};
 use talia_native_client::thread_pulls::url;
-use talia_native_client::{issues, pull_ask, pull_head, pull_review};
+use talia_native_client::{issues, pull_ask, pull_head, pull_review, pullwork};
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
 use crate::app::pages::Page as Pages;
 use crate::app::pull_ask::Ask;
+use crate::app::pull_code::Tab;
 use crate::app::pull_head::{Approval, Findings, Threads};
+use crate::app::pull_machines::PullMachine;
+use crate::app::pullwork::At;
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
-use crate::git_actions::pull::{button, colour, quiet, web};
+use crate::git_actions::pull::{colour, quiet, web};
 use crate::keys;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::opened;
 use crate::small_menu_view::pull_number;
 use crate::{glance_view, icons, pane_view};
 
-/// How far the page is scrolled before the header is out of sight and its short form is said.
-const PAST: f32 = 120.0;
+/// How tall the header is once the page is scrolled.
+const SHORT: f32 = 66.0;
 const THREADS: &str = "pull-threads-menu";
 const MORE: &str = "pull-more-menu";
+const CHECKOUT: &str = "pull-checkout-menu";
 /// What the person's approval does not do.
 const ADVISORY: &str = "Without write access, your approval is visible but doesn't count toward \
                         required reviews.";
@@ -41,7 +45,7 @@ fn does(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
 }
 
 /// Opens an address the host sent.
-fn open(url: String) -> impl Fn(&mut App, &mut Tx) {
+pub(crate) fn open(url: String) -> impl Fn(&mut App, &mut Tx) + 'static {
     move |app: &mut App, tx: &mut Tx| {
         if !(web(&url) && tx.open_url(&url).is_ok())
             && let Some(main) = app.main_mut()
@@ -78,83 +82,289 @@ fn link(look: &Look, key: &str, name: String, inside: Vec<El>, url: String) -> E
         .children(inside)
 }
 
-fn first(look: &Look, main: &Main, detail: &Detail) -> El {
+/// The number, which opens it on the host.
+fn number(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
+    let number = main.shown_pull()?.number;
     let state = colour(look, Some(detail.state.as_str()));
-    let repository = text(detail.repository.clone())
-        .font(TINY)
-        .color(look.muted)
-        .truncate()
-        .min_w(0.0);
-    let repository = match pull_head::repository_url(&detail.url) {
-        Some(url) => link(
-            look,
-            "pull-repository",
-            format!("Open {} repository", detail.repository),
-            vec![repository],
-            url.to_owned(),
-        ),
-        None => row().key("pull-repository").min_w(0.0).child(repository),
-    };
-    let number = main.shown_pull().map(|shown| shown.number);
-    let number = number.map(|number| {
-        let term = pull_review::term(&detail.provider);
-        let words = link(
-            look,
-            "pull-number",
-            format!("Open {term} #{number} on host"),
-            vec![
-                text(format!("#{number}")).font(TINY_MEDIUM).color(state),
-                icon(&icons::EXTERNAL, 12.0).color(state),
-            ],
-            detail.url.clone(),
-        );
-        pull_number(words, number, &detail.url, &detail.provider)
-    });
-    let private = (detail.visibility.as_deref() == Some("private")).then(|| {
-        row()
-            .key("pull-private")
-            .label("Private")
-            .h(18.0)
-            .px(6.0)
-            .gap(4.0)
-            .radius(5.0)
-            .border(1.0, look.line)
-            .items_center()
-            .child(icon(&icons::LOCK, 11.0).color(look.muted))
-            .child(text("Private").font(TINY).color(look.muted))
-    });
-    let host = format!("Open on {}", issues::provider_name(&detail.provider));
+    let term = pull_review::term(&detail.provider);
+    let words = link(
+        look,
+        "pull-number",
+        format!("Open {term} #{number} on host"),
+        vec![
+            text(format!("#{number}")).font(TINY_MEDIUM).color(state),
+            icon(&icons::EXTERNAL, 12.0).color(state),
+        ],
+        detail.url.clone(),
+    );
+    Some(pull_number(words, number, &detail.url, &detail.provider))
+}
+
+fn private(look: &Look) -> El {
     row()
+        .key("pull-private")
+        .label("Private")
+        .h(18.0)
+        .px(6.0)
+        .gap(4.0)
+        .radius(5.0)
+        .border(1.0, look.line)
+        .items_center()
+        .child(icon(&icons::LOCK, 11.0).color(look.muted))
+        .child(text("Private").font(TINY).color(look.muted))
+}
+
+/// What the first line of the header says beside the number.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Row {
+    /// The repository; the title is under it.
+    Place,
+    Title,
+    /// The title and what comes next: nothing else says it.
+    Alone,
+}
+
+/// Where it is, and at the end what can be done with it on every tab
+/// (`PullRequestDetailCrumbs`).
+fn first(app: &App, look: &Look, main: &Main, (page, detail): (&Page, &Detail), says: Row) -> El {
+    let state = colour(look, Some(detail.state.as_str()));
+    let line = row()
         .key("pull-crumbs")
+        .min_h(28.0)
         .gap(8.0)
         .items_center()
-        .flex_wrap()
-        .child(icon(&icons::PULL_REQUEST, 14.0).color(state))
-        .child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
-        .child(repository)
-        .children(number)
-        .children(private)
-        .child(el().grow(1.0))
-        .children(approval(look, main, detail))
+        .child(icon(&icons::PULL_REQUEST, 14.0).color(state));
+    let line = if says != Row::Place {
+        line.children(number(look, main, detail)).child(
+            text(detail.title.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+    } else {
+        let repository = text(detail.repository.clone())
+            .font(TINY)
+            .color(look.muted)
+            .truncate()
+            .min_w(0.0);
+        let repository = match pull_head::repository_url(&detail.url) {
+            Some(url) => link(
+                look,
+                "pull-repository",
+                format!("Open {} repository", detail.repository),
+                vec![repository],
+                url.to_owned(),
+            ),
+            None => row().key("pull-repository").min_w(0.0).child(repository),
+        };
+        line.child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
+            .child(repository)
+            .children(number(look, main, detail))
+            .children((detail.visibility.as_deref() == Some("private")).then(|| private(look)))
+            .child(el().grow(1.0))
+    };
+    let next = (says == Row::Alone).then(|| next(look, main, page, detail));
+    let acts = row()
+        .key("pull-does")
+        .gap(6.0)
+        .items_center()
+        .children(next.into_iter().flatten())
         .children(
             main.pull_threads_linked()
                 .map(|threads| linked(look, main, threads)),
         )
-        .child(button(
-            look,
-            "pull-refresh",
-            "Refresh",
-            ButtonVariant::Ghost,
-            Main::refresh_pull,
-        ))
         .child(
-            Button::new(host)
-                .variant(ButtonVariant::Ghost)
-                .on_press(open(detail.url.clone()))
-                .build(&look.kit)
-                .key("pull-browser"),
+            row()
+                .key("pull-refresh")
+                .role("button")
+                .focusable(true)
+                .label("Refresh")
+                .size(26.0, 26.0)
+                .radius(7.0)
+                .center()
+                .hover_fill(look.hover)
+                // What the Code tab shows is read again with it.
+                .on_press(does(Main::refresh_pull_code))
+                .child(icon(&icons::RESET, 14.0).color(look.muted)),
         )
-        .child(more_button(look, main, detail))
+        .children(check_out(app, look, main))
+        .child(more_button(look, main, detail));
+    line.child(acts)
+}
+
+/// What comes next, beside where it stands: a review of one's own, and the one thing its state
+/// calls for.
+fn next(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Vec<El> {
+    let primary = crate::git_actions::pull::primary(look, main, page, detail);
+    let approval = approval(look, main, detail, primary.is_empty());
+    approval.into_iter().chain(primary).collect()
+}
+
+/// Where it stands, in one sentence, and what comes next (`PullRequestDetailStateLine`).
+fn state(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+    let (sentence, failing) = main.pull_sentence()?;
+    let failing = failing.then(|| icon(&icons::FAILED, 14.0).color(look.failed));
+    let next = next(look, main, page, detail);
+    let next = (!next.is_empty()).then(|| {
+        row()
+            .key("pull-next")
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .children(next)
+    });
+    let line = row()
+        .key("pull-state-line")
+        .min_h(42.0)
+        .pl(12.0)
+        .pr(8.0)
+        .py(7.0)
+        .gap(8.0)
+        .radius(11.0)
+        .fill(look.hover)
+        .items_center()
+        .flex_wrap()
+        .child(
+            row()
+                .key("pull-sentence")
+                .label(sentence.clone())
+                .gap(8.0)
+                .items_center()
+                .grow(1.0)
+                .min_w(180.0)
+                .children(failing)
+                .child(
+                    text(sentence)
+                        .font(SMALL_MEDIUM)
+                        .color(look.title)
+                        .wrap()
+                        .min_w(0.0),
+                ),
+        )
+        .children(next);
+    // What a button of the line asks, or why there is none.
+    let auto = match crate::pull_branch_view::auto_merge(main, page, detail) {
+        Ok(auto) => auto.filter(|auto| auto.first).and_then(|auto| auto.said),
+        Err(why) => Some(why.to_owned()),
+    };
+    let said =
+        auto.map(|words| crate::pull_branch_view::said_beside(look, "pull-auto-question", words));
+    Some(col().key("pull-stands").gap(6.0).child(line).children(said))
+}
+
+/// "Check out", on the page of all pull requests: beside a thread the thread has its own folder.
+fn check_out(app: &App, look: &Look, main: &Main) -> Option<El> {
+    if main.page() != Some(Pages::Pulls) {
+        return None;
+    }
+    let page = main.pull_key()?;
+    let busy = app
+        .pull_acting(main, &page, &app.pull_machines(main))
+        .pull_preparing();
+    let words = if busy { "Checking out..." } else { "Check out" };
+    let button = row()
+        .key("pull-checkout")
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .h(26.0)
+        .px(8.0)
+        .gap(5.0)
+        .radius(7.0)
+        .border(1.0, look.line)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::BRANCH, 13.0).color(look.text))
+        .child(text(words).font(TINY_MEDIUM).color(look.text))
+        .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.muted));
+    Some(
+        Menu::new(pane_view::way_back(main, CHECKOUT))
+            .trigger(button)
+            .open(main.pull_checkout_open())
+            .on_toggle(|app: &mut App| {
+                act(app, |main| {
+                    let open = !main.pull_checkout_open();
+                    main.show_pull_checkout(open);
+                });
+            })
+            .build_trigger(&look.kit),
+    )
+}
+
+/// Where it can be checked out, and on which machine.
+fn checkouts(app: &App, main: &Main) -> Option<Menu> {
+    let page = main.pull_key()?;
+    let machines = app.pull_machines(main);
+    let acting = app.pull_acting(main, &page, &machines);
+    let busy = acting.pull_preparing();
+    // One in a worktree also starts work in a folder of its own.
+    let worktree = acting.pull_may_write() && acting.pull_may_operate();
+    let checks_out = |worktree: bool| {
+        let page = page.clone();
+        pick(move |main| main.check_out_pull_here(&page, worktree))
+    };
+    let menu = Menu::new(pane_view::way_back(main, CHECKOUT))
+        .label("Check out")
+        .open(true)
+        .on_close(|app: &mut App| act(app, |main| main.show_pull_checkout(false)))
+        .item(
+            item(
+                "pull-checkout-worktree",
+                "In a separate worktree",
+                &icons::BRANCH_PLUS,
+                "Its own folder and thread. Nothing you have open moves.",
+            )
+            .aria_disabled(busy || !worktree)
+            .on_select_tx(checks_out(true)),
+        )
+        .item(
+            item(
+                "pull-checkout-local",
+                "In this repository",
+                &icons::BRANCH,
+                "Switches the branch you are working in.",
+            )
+            .aria_disabled(busy || !acting.pull_may_write())
+            .on_select_tx(checks_out(false)),
+        );
+    Some(on_machines(menu, main, &page, machines, busy))
+}
+
+/// The machines that have the repository: what goes to a thread goes to the chosen one.
+fn on_machines(
+    mut menu: Menu,
+    main: &Main,
+    page: &str,
+    machines: Vec<PullMachine>,
+    busy: bool,
+) -> Menu {
+    if machines.is_empty() {
+        return menu;
+    }
+    let elsewhere = main
+        .pull_chosen(page)
+        .and_then(|chosen| machines.iter().find(|one| one.environment == chosen));
+    let checked = elsewhere
+        .or_else(|| machines.first())
+        .map(|one| one.environment.clone());
+    menu = menu.separator();
+    for machine in machines {
+        let on = checked.as_deref() == Some(machine.environment.as_str());
+        let page = page.to_owned();
+        let environment = machine.environment.clone();
+        menu = menu.item(
+            MenuItem::new(machine.label)
+                .key(format!("pull-machine:{}", machine.environment))
+                .icon(glance_view::machine_sign(machine.kind))
+                .radio(on)
+                .close_on_select(false)
+                .aria_disabled(busy)
+                .on_select(move |app: &mut App| app.choose_pull_machine(&page, &environment)),
+        );
+    }
+    menu
 }
 
 const FINISH: &str = "pull-finish-review";
@@ -218,13 +428,18 @@ pub(crate) fn review(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// "Approve", on a second press.
-fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
+fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El> {
     let offered = main.pull_approval()?;
     let page = main.pull_key()?;
     // The button stays while what hangs on it is open, whatever is rubbed out there.
     let open = main.pull_review_at_button();
     let offered = if open { Approval::Finish } else { offered };
     let advisory = detail.viewer_permissions.approval_advisory == Some(true);
+    let variant = if alone && !advisory {
+        ButtonVariant::Contrast
+    } else {
+        ButtonVariant::Neutral
+    };
     let helped = |button: El| {
         if advisory {
             button.help(ADVISORY)
@@ -249,7 +464,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     }
     if offered == Approval::Finish {
         let finish = Button::new("Finish review")
-            .variant(ButtonVariant::Neutral)
+            .variant(variant)
             .on_press(|app: &mut App| act(app, Main::open_pull_review))
             .build(&look.kit)
             .key(FINISH)
@@ -267,7 +482,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     // elsewhere too, and leaves that page's own question.
     let (pane, own) = (main.keyboard_pane(), page.clone());
     let button = Button::new(words)
-        .variant(ButtonVariant::Neutral)
+        .variant(variant)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
         .on_press(keys::confirms(
             Main::approval_asked,
@@ -325,6 +540,7 @@ fn pick(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 's
     move |app: &mut App, tx: &mut Tx| {
         act(app, |main| {
             main.show_pull_more(false);
+            main.show_pull_checkout(false);
             change(main);
         });
         app.hand_over(tx);
@@ -372,6 +588,49 @@ fn linking(main: &Main, address: &str) -> Option<MenuItem> {
     })))
 }
 
+/// What the menu offers of merging, where it is not what comes next.
+fn merges(main: &Main, detail: &Detail) -> Vec<MenuItem> {
+    let Some(page) = main.pull_page() else {
+        return Vec::new();
+    };
+    // A draft in conflict has "Resolve conflicts" beside where it stands.
+    let ready = (pullwork::conflicting(detail)
+        && pullwork::may_mark_ready(detail)
+        && main.pull_may_write())
+    .then(|| {
+        item(
+            "pull-menu-ready",
+            "Ready for review",
+            &icons::PULL_REQUEST,
+            "",
+        )
+        .aria_disabled(main.marking_ready(At::Page))
+        .on_select_tx(pick(|main| main.mark_ready(At::Page)))
+    });
+    let merge = crate::git_actions::pull::merge_item(main, page, detail);
+    // The way it would be merged is chosen beside the button; there is none here.
+    let chosen = main.merge_method();
+    let ways: Vec<&str> = if detail.waiting_words().is_some() && merge.is_some() {
+        detail.merge_methods()
+    } else {
+        Vec::new()
+    };
+    let ways = ways.iter().filter(|_| ways.len() > 1).map(|way| {
+        let method = (*way).to_owned();
+        MenuItem::new(method_words(way))
+            .key(format!("pull-way:{way}"))
+            .radio(chosen.as_deref() == Some(*way))
+            .close_on_select(false)
+            .on_select(does(move |main| main.choose_merge_method(&method)))
+    });
+    let auto = crate::pull_branch_view::auto_merge(main, page, detail);
+    let auto = auto.ok().flatten().filter(|auto| !auto.first);
+    let auto = auto.as_ref().map(crate::pull_branch_view::auto_item);
+    { ready.into_iter().chain(merge).chain(auto) }
+        .chain(ways)
+        .collect()
+}
+
 /// The menu of more actions (`PullRequestActionsMenu`).
 fn more(app: &App, main: &Main) -> Option<Menu> {
     let page = main.pull_key()?;
@@ -381,12 +640,6 @@ fn more(app: &App, main: &Main) -> Option<Menu> {
     // With the repository on more than one machine, what goes to a thread goes by the chosen
     // one: whether it is busy and what this session may do there.
     let machines = app.pull_machines(main);
-    let elsewhere = main
-        .pull_chosen(&page)
-        .and_then(|chosen| machines.iter().find(|one| one.environment == chosen));
-    let checked = elsewhere
-        .or_else(|| machines.first())
-        .map(|one| one.environment.clone());
     let acting = app.pull_acting(main, &page, &machines);
     let busy = acting.pull_preparing();
     let adds = if here {
@@ -458,51 +711,7 @@ fn more(app: &App, main: &Main) -> Option<Menu> {
                 .on_select_tx(pick(move |main| main.choose_pull_guide_menu(&page))),
         );
     }
-    if main.page() == Some(Pages::Pulls) {
-        let checks_out = |worktree: bool| {
-            let page = page.clone();
-            pick(move |main| main.check_out_pull_here(&page, worktree))
-        };
-        menu = menu
-            .separator()
-            .item(
-                item(
-                    "pull-checkout-worktree",
-                    "Check out in a worktree",
-                    &icons::BRANCH_PLUS,
-                    "Its own folder and thread. Nothing you have open moves.",
-                )
-                .aria_disabled(busy || !worktree)
-                .on_select_tx(checks_out(true)),
-            )
-            .item(
-                item(
-                    "pull-checkout-local",
-                    "Check out in this repository",
-                    &icons::BRANCH,
-                    "Switches the branch you are working in.",
-                )
-                .aria_disabled(busy || !acting.pull_may_write())
-                .on_select_tx(checks_out(false)),
-            );
-    }
-    if !machines.is_empty() {
-        menu = menu.separator();
-        for machine in machines {
-            let on = checked.as_deref() == Some(machine.environment.as_str());
-            let page = page.clone();
-            let environment = machine.environment.clone();
-            menu = menu.item(
-                MenuItem::new(machine.label)
-                    .key(format!("pull-machine:{}", machine.environment))
-                    .icon(glance_view::machine_sign(machine.kind))
-                    .radio(on)
-                    .close_on_select(false)
-                    .aria_disabled(busy)
-                    .on_select(move |app: &mut App| app.choose_pull_machine(&page, &environment)),
-            );
-        }
-    }
+    menu = on_machines(menu, main, &page, machines, busy);
     menu = menu.separator();
     if let Some((on, saving)) = main.pull_maintainer_edits() {
         let words = if saving {
@@ -524,6 +733,13 @@ fn more(app: &App, main: &Main) -> Option<Menu> {
                     .on_select(does(move |main| main.switch_maintainer_edits(&page, !on))),
             )
             .separator();
+    }
+    let merging = merges(main, detail);
+    if !merging.is_empty() {
+        for item in merging {
+            menu = menu.item(item);
+        }
+        menu = menu.separator();
     }
     let host = issues::provider_name(&detail.provider);
     menu = menu.item(
@@ -613,6 +829,9 @@ pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if let Some(linked) = main.pull_threads_linked().filter(|one| one.listing) {
         threads(main, linked).build_overlay(kit, layer);
     }
+    if let Some(menu) = checkouts(app, main).filter(|_| main.pull_checkout_open()) {
+        menu.build_overlay(kit, layer);
+    }
     if let Some(menu) = more(app, main).filter(|_| main.pull_more_open()) {
         menu.build_overlay(kit, layer);
     }
@@ -666,8 +885,17 @@ fn branches(look: &Look, key: &str, detail: &Detail) -> Vec<El> {
     ]
 }
 
-/// The header of the page.
-pub(crate) fn head(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+/// The header of the page, on every tab. `tab`: the one that is shown, whose scrolling makes it
+/// short.
+pub(crate) fn head(app: &App, look: &Look, main: &Main, tab: Tab) -> Option<El> {
+    let page = main.pull_page()?;
+    let detail = page.detail.as_ref()?;
+    if tab == Tab::Code {
+        return Some(dense(app, look, main, page, detail));
+    }
+    if main.pull_head_folded(tab) {
+        return Some(short(app, look, main, page, detail));
+    }
     let files = if detail.changed_files == 1 {
         "1 file".to_owned()
     } else {
@@ -685,76 +913,92 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, page: &Page, detail: &De
                 .color(look.faint)
                 .key("pull-age")
         }))
-        .children(branches(look, "pull-head-branch", detail));
-    col()
-        .gap(8.0)
-        .child(first(look, main, detail))
-        .child(crate::pull_edit_view::title(look, main, detail))
-        .child(by)
+        .children(branches(look, "pull-head-branch", detail))
         .child(quiet(
             look,
             format!("+{} −{} · {files}", detail.additions, detail.deletions),
-        ))
-        .children(crate::pull_branch_view::more(look, main, page, detail))
+        ));
+    let pane = main.pane();
+    Some(
+        col()
+            .key("pull-head")
+            .w_full()
+            .px(20.0)
+            .pt(10.0)
+            .pb(12.0)
+            .gap(8.0)
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(first(app, look, main, (page, detail), Row::Place))
+            .child(crate::pull_edit_view::title(look, main, detail))
+            .child(by)
+            .children(state(look, main, page, detail))
+            .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+                pane_view::act_in(app, pane, |app| {
+                    act(app, |main| main.note_pull_head(rect[3]));
+                });
+                tx.live_only();
+            }),
+    )
 }
 
-/// The one line of the header that stays on top once the page is scrolled.
-fn short(app: &App, look: &Look, detail: &Detail) -> El {
-    row()
+/// Over the diff, which needs the room and does not say how far it is scrolled: its title and
+/// where it stands.
+fn dense(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+    col()
+        .key("pull-dense")
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(6.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .child(first(app, look, main, (page, detail), Row::Title))
+        .children(state(look, main, page, detail))
+}
+
+/// What stays of the header once the page is scrolled.
+fn short(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+    col()
         .key("pull-short")
         .label(format!("{}, by {}", detail.title, author(detail)))
-        .h(32.0)
+        .w_full()
+        .h(SHORT)
         .px(20.0)
-        .gap(8.0)
-        .items_center()
-        .fill(look.panel)
+        .pt(6.0)
+        .gap(2.0)
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-        // It stands over the page: a press between its words ends here.
-        .surface("group")
-        .child(text(author(detail)).font(SMALL).color(look.muted))
-        .child(
-            text(detail.title.clone())
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-        .children(age(app, detail).map(|age| text(age).font(TINY).color(look.faint)))
+        .child(first(app, look, main, (page, detail), Row::Alone))
         .child(
             row()
                 .key("pull-short-branches")
                 .gap(6.0)
                 .min_w(0.0)
                 .items_center()
+                .child(text(author(detail)).font(TINY).color(look.muted))
+                .children(
+                    age(app, detail)
+                        .map(|age| text(format!("· {age} ·")).font(TINY).color(look.faint)),
+                )
                 .children(branches(look, "pull-short-branch", detail)),
         )
 }
 
-/// The page's scroller, with the short header over its top once the whole one is out of sight.
-pub(crate) fn framed(app: &App, look: &Look, main: &Main, scroller: El) -> El {
-    let page = main.pull_key().unwrap_or_default();
-    let detail = main.pull_page().and_then(|page| page.detail.as_ref());
-    let over = detail
-        .filter(|_| main.pull_head_scrolled())
-        .map(|detail| short(app, look, detail).pin(Some(0.0), Some(0.0), Some(0.0), None));
+/// What a tab scrolls, by its key: its scrolling makes the header short, and whole again at its
+/// top. What is read stays where it is meanwhile.
+pub(crate) fn folds(main: &Main, tab: Tab, key: &'static str, scroller: El) -> El {
     let pane = main.pane();
-    let scroller =
-        scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
-            let past = at.offset[1] > PAST;
-            // The walk that gives handlers their pane does not reach this one.
-            let changed = pane_view::act_in(app, pane, |app| {
-                app.main_mut()
-                    .is_some_and(|main| main.set_pull_head_scrolled(&page, past))
-            });
-            if !changed {
-                tx.live_only();
+    let page = main.pull_key().unwrap_or_default();
+    scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+        // The walk that gives handlers their pane does not reach this one.
+        pane_view::act_in(app, pane, |app| {
+            let Some(main) = app.main_mut() else { return };
+            if tab == Tab::Timeline {
+                main.note_pull_timeline_scroll(at.offset[1]);
+            }
+            match main.fold_pull_head(&page, tab, at.offset[1], SHORT) {
+                Some(moved) if moved > 0.0 => tx.scroll_to_y(key, at.offset[1] - moved),
+                Some(_) => {}
+                None => tx.live_only(),
             }
         });
-    col()
-        .key("pull-framed")
-        .grow(1.0)
-        .min_h(0.0)
-        .child(scroller)
-        .children(over)
+    })
 }

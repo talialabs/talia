@@ -1371,8 +1371,8 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 
 - "Ask a question" and "Explain this PR" write into the thread beside the page,
   else into a new thread of the project; nothing is sent.
-- "Check out" opens a new thread's checkout dialog with the address in it, which
-  asks for the folder or a worktree. The web app has the two in a menu.
+- "Check out" is a button of the page's header with a list: in a separate worktree
+  or in this repository, and on which machine.
 - "Add to chat" under a remark of the conversation, a review of the Timeline and
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").

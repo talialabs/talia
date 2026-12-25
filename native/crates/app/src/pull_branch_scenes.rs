@@ -22,8 +22,8 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
 ];
 
-/// Two servers side by side, each with a pull request behind its base in a tab of its thread.
-pub fn on_two_servers(app: &mut App) {
+/// Two servers side by side, each with this pull request in a tab of its thread.
+pub fn on_two_servers(app: &mut App, detail: &Value) {
     let tools = |app: &mut App| crate::scenes::tools(app, false);
     crate::beside_scenes::both(app, tools, |main| {
         main.open_surface(Surface::PullRequest {
@@ -32,7 +32,7 @@ pub fn on_two_servers(app: &mut App) {
             repository: "Harbour/Lighthouse".into(),
             number: 44,
         });
-        crate::scenes::answer_pull(main, &behind(), &pull_review_scenes::talk_activity());
+        crate::scenes::answer_pull(main, detail, &pull_review_scenes::talk_activity());
     });
 }
 

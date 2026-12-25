@@ -10,6 +10,7 @@ use talia_native_client::pull_review::host_label;
 
 use crate::app::notices::Notice;
 use crate::app::pull_artifacts::{Report, View};
+use crate::app::pull_code::Tab;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::icons;
@@ -36,6 +37,7 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
+    let body = crate::pull_head_view::folds(main, Tab::Artifacts, "pull-artifacts", body);
     let Some(view) = main
         .pull_artifacts()
         .filter(|view| view.listing.is_some() || view.error.is_some())

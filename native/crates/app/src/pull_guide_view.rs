@@ -140,13 +140,13 @@ fn details(look: &Look, main: &Main, page: &Page, why: &str) -> El {
 pub(crate) fn tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> El {
     let look = app.look(dark);
     let Some(page) = main.pull_guide() else {
-        return body().child(quiet(look, "Loading…".to_owned()));
+        return body(main).child(quiet(look, "Loading…".to_owned()));
     };
     let answer = page.answer.as_ref();
     match answer.and_then(|answer| answer.guide.as_ref().map(|guide| (answer, guide))) {
         Some((answer, guide)) => tour(app, (dark, wide), main, page, (answer, guide), detail),
         None if answer.is_none() && page.reading() => {
-            body().child(quiet(look, "Loading…".to_owned()))
+            body(main).child(quiet(look, "Loading…".to_owned()))
         }
         None => none(look, main, page),
     }
@@ -156,8 +156,8 @@ pub(crate) fn tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail
 const BODY: &str = "pull-guide";
 const TOP: &str = "pull-guide-top";
 
-fn body() -> El {
-    col()
+fn body(main: &Main) -> El {
+    let body = col()
         .key(BODY)
         .role("region")
         .label("Review guide")
@@ -168,7 +168,8 @@ fn body() -> El {
         .gap(12.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
-        })
+        });
+    crate::pull_head_view::folds(main, Tab::Guide, BODY, body)
 }
 
 /// No guide yet: being written, failed, or to be asked for.
@@ -195,7 +196,7 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
         "Try again"
     };
     // In the middle, as in the web app.
-    body()
+    body(main)
         .items_center()
         .justify_center()
         .child(heading(look, title).key("pull-guide-title"))
@@ -359,7 +360,7 @@ fn tour(
     let stop = guide.stops.get(at);
     let empty = (stop.is_none()).then(|| quiet(look, "This change has no files to tour.".into()));
     // By key: the banner comes and goes above what is read.
-    let column = body()
+    let column = body(main)
         .child(col().key(TOP))
         .children(banner(look, main, page, answer))
         .children(
