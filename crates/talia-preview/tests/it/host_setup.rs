@@ -7,7 +7,6 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use talia_kernel::PageToDraw;
 use talia_preview::chrome::{sandbox_blocked, setup_command};
 
 use crate::support::Server;
@@ -19,8 +18,8 @@ fn browser_that_says(folder: &Path, said: &str) -> anyhow::Result<PathBuf> {
     Ok(script)
 }
 
-/// What a viewer is told, and what a render fails with.
-async fn told(said: &str) -> anyhow::Result<(Value, Value, String, String)> {
+/// What a viewer is told.
+async fn told(said: &str) -> anyhow::Result<(Value, Value, String)> {
     let folder = tempfile::tempdir()?;
     let browser = browser_that_says(folder.path(), said)?;
     let server = Server::start(Some(&browser)).await?;
@@ -31,35 +30,20 @@ async fn told(said: &str) -> anyhow::Result<(Value, Value, String, String)> {
         .await?;
     let (code, reason) = viewer.until_closed().await?;
     assert_eq!(code, 4503);
-    let page = PageToDraw {
-        html: "<p>hi".to_owned(),
-        fragment: String::new(),
-    };
-    let refused = server.renderer.picture(page, 728, false).await;
-    let refused = refused
-        .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
     let home = server.home.path().display().to_string();
     server.stop().await?;
-    Ok((message, serde_json::from_str(&reason)?, refused, home))
+    Ok((message, serde_json::from_str(&reason)?, home))
 }
 
 #[tokio::test]
 async fn a_blocked_sandbox_names_the_command() -> anyhow::Result<()> {
-    let (message, reason, refused, home) = told("FATAL: No usable sandbox!").await?;
+    let (message, reason, home) = told("FATAL: No usable sandbox!").await?;
     let command = message["command"].as_str().unwrap_or_default();
     assert_eq!(message["need"], "sandbox");
     assert!(command.starts_with("sudo "), "{command}");
     let chosen = format!(" browser setup --base-dir {home}");
     assert!(command.ends_with(&chosen), "{command}");
     assert_eq!(reason["need"], "sandbox");
-    assert_eq!(
-        refused,
-        format!(
-            "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `{command}` on the host once to allow it, then try again."
-        )
-    );
     Ok(())
 }
 
@@ -68,16 +52,10 @@ async fn a_blocked_sandbox_names_the_command() -> anyhow::Result<()> {
 #[tokio::test]
 async fn missing_libraries_name_the_command() -> anyhow::Result<()> {
     let said = "x: error while loading shared libraries: libnss3.so: cannot open";
-    let (message, reason, refused, _) = told(said).await?;
+    let (message, reason, _) = told(said).await?;
     let command = message["command"].as_str().unwrap_or_default();
     assert_eq!(message["need"], "libraries");
     assert_eq!(reason["need"], "libraries");
-    assert_eq!(
-        refused,
-        format!(
-            "This host is missing libraries T3's browser needs (libnss3.so). Run `{command}` on the host to install them, then try again."
-        )
-    );
     Ok(())
 }
 

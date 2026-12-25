@@ -25,6 +25,7 @@
 //! another size.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -37,12 +38,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_auth::TicketUse;
+use talia_prims::ids::attachment_thread_segment;
 use talia_prims::timeout;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use super::page::{self, Page, PageError};
-use super::picture_route::{Unread, WIDTHS, Wanted, read, wanted};
 use super::{Drawing, Renderer};
 use crate::browser::viewer::{
     CHOOSE_SELECT_OPTION, GUARD_SELECT, OFFER_SELECT_MENU, SELECT_LABEL_LIMIT, SELECT_OPTION_LIMIT,
@@ -90,6 +91,75 @@ const GONE: u16 = 4404;
 const OVER: u16 = 4500;
 /// How long a stopping server waits for the pages to end.
 const ENDING: Duration = Duration::from_secs(10);
+
+/// The widths a shown page is measured at begin and end here.
+const WIDTHS: (u32, u32) = (240, 1144);
+const MOST_SCALE: u32 = 2;
+/// What `html_render` stores at most, and room for what it puts into the page.
+const MOST_PAGE: u64 = 26 * 1024 * 1024;
+
+/// What the caller asked for, with the sizes brought into the limits.
+#[derive(Debug, PartialEq, Eq)]
+struct Wanted {
+    file: String,
+    width: u32,
+    scale: u32,
+    light: bool,
+    background: Option<String>,
+}
+
+/// `None` for anything that does not name a page of that thread.
+fn wanted(query: &str) -> Option<Wanted> {
+    let query: HashMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).collect();
+    let value = |name: &str| query.get(name).map(|value| value.as_ref());
+    let page = value("page")?;
+    let segment = attachment_thread_segment(value("thread")?)?;
+    let uuid = page
+        .strip_prefix(&segment)?
+        .strip_prefix('-')?
+        .strip_suffix("-html")?;
+    // A thread whose segment begins another's does not reach into it.
+    let is_uuid = uuid.len() == 36 && uuid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    if !is_uuid {
+        return None;
+    }
+    let number = |name: &str| value(name)?.parse::<u32>().ok();
+    let background = match value("background") {
+        None => None,
+        Some(hex) if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Some(hex.to_owned())
+        }
+        Some(_) => return None,
+    };
+    Some(Wanted {
+        background,
+        file: format!("{page}.html"),
+        width: number("width")?.clamp(WIDTHS.0, WIDTHS.1),
+        scale: number("scale")?.clamp(1, MOST_SCALE),
+        light: match value("appearance")? {
+            "light" => true,
+            "dark" => false,
+            _ => return None,
+        },
+    })
+}
+
+enum Unread {
+    Gone,
+    Large,
+}
+
+/// Blocks. The page as it is stored, if it is a plain file within the limit.
+fn read(path: &Path) -> Result<String, Unread> {
+    let about = std::fs::symlink_metadata(path).map_err(|_| Unread::Gone)?;
+    if !about.is_file() {
+        return Err(Unread::Gone);
+    }
+    if about.len() > MOST_PAGE {
+        return Err(Unread::Large);
+    }
+    std::fs::read_to_string(path).map_err(|_| Unread::Gone)
+}
 
 /// The route's state.
 #[derive(Clone)]
@@ -857,6 +927,66 @@ fn from_page(payload: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const UUID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    fn query(thread: &str, page: &str, more: &str) -> Option<Wanted> {
+        wanted(&format!("thread={thread}&page={page}&{more}"))
+    }
+
+    #[test]
+    fn a_page_is_named_by_its_thread_and_id_and_nothing_else() {
+        let size = "width=728&scale=2&appearance=dark";
+        let page = format!("thread-a-{UUID}-html");
+        let found = query("thread%3Aa", &page, size).unwrap();
+        assert_eq!(found.file, format!("{page}.html"));
+        assert_eq!((found.width, found.scale, found.light), (728, 2, false));
+        // Of another thread, also one whose name begins the same.
+        assert_eq!(query("thread%3Ab", &page, size), None);
+        assert_eq!(query("thread", &page, size), None);
+        // No path, no other kind of file.
+        for page in [
+            "../../secrets/x".to_owned(),
+            format!("thread-a-../{UUID}-html"),
+            format!("thread-a-{UUID}"),
+            format!("thread-a-{UUID}-png"),
+            format!("thread-a-{}-html", "x".repeat(36)),
+        ] {
+            assert_eq!(query("thread%3Aa", &page, size), None, "{page}");
+        }
+    }
+
+    #[test]
+    fn sizes_are_brought_into_the_limits() {
+        let page = format!("t-{UUID}-html");
+        let sized = |more: &str| query("t", &page, more).map(|w| (w.width, w.scale));
+        assert_eq!(
+            sized("width=99999&scale=9&appearance=light"),
+            Some((1144, 2))
+        );
+        assert_eq!(sized("width=1&scale=0&appearance=light"), Some((240, 1)));
+        assert_eq!(sized("width=x&scale=1&appearance=light"), None);
+        assert_eq!(sized("width=500&scale=1&appearance=sepia"), None);
+        // Nothing but a colour gets into the page.
+        let coloured = "width=500&scale=1&appearance=dark&background=";
+        assert!(sized(&format!("{coloured}151515")).is_some());
+        for other in ["red", "15151", "151515%7D", "%3Cs%3E12"] {
+            assert_eq!(sized(&format!("{coloured}{other}")), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_page_over_the_limit_or_no_plain_file_is_not_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let large = folder.path().join("large.html");
+        let file = std::fs::File::create(&large).unwrap();
+        file.set_len(MOST_PAGE + 1).unwrap();
+        assert!(matches!(read(&large), Err(Unread::Large)));
+        let link = folder.path().join("link.html");
+        std::os::unix::fs::symlink(&large, &link).unwrap();
+        assert!(matches!(read(&link), Err(Unread::Gone)));
+        assert!(matches!(read(folder.path()), Err(Unread::Gone)));
+    }
 
     const UUID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
 

@@ -17,6 +17,8 @@ allow = [
     "Zlib",
     "CC0-1.0",
     "BSL-1.0",
+    # Stylo, which lays out pages (talia-pages): used as it is.
+    "MPL-2.0",
 ]
 exceptions = [{ allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" }]
 
@@ -28,3 +30,4 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+allow-git = ["https://github.com/DioxusLabs/blitz", "https://github.com/DioxusLabs/boa"]

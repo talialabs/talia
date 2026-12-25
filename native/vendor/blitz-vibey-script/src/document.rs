@@ -294,6 +294,11 @@ impl ScriptDocument {
         std::mem::take(&mut self.runtime.ctx.state.borrow_mut().uncaught_errors)
     }
 
+    /// Drain what the page wrote to its console, with its uncaught errors in between.
+    pub fn take_console(&mut self) -> crate::ConsoleMessages {
+        std::mem::take(&mut self.runtime.ctx.state.borrow_mut().console)
+    }
+
     /// Record an error for collection via [`take_js_errors`](Self::take_js_errors)
     fn record_error(&mut self, message: String) {
         #[cfg(feature = "tracing")]

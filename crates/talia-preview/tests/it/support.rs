@@ -22,7 +22,7 @@ use talia_app::{
 };
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;
-use talia_kernel::{EffectTable, Env, PageRenderer, SettingsReader};
+use talia_kernel::{EffectTable, Env, SettingsReader};
 use talia_preview::PreviewFeature;
 use talia_preview::chrome::install::{Archives, Download};
 use talia_prims::{Clock, SeededRandom, SystemClock, Uuids};
@@ -242,25 +242,9 @@ pub fn environment(home: &std::path::Path) -> Vec<(OsString, OsString)> {
     ]
 }
 
-/// Takes what the feature offers to the rest of the server.
-#[derive(Default)]
-struct Takes(OnceLock<Want<dyn PageRenderer>>);
-
-impl Feature for Takes {
-    fn name(&self) -> &'static str {
-        "takes"
-    }
-
-    fn register(&self, app: &mut Registry) {
-        let _ = self.0.set(app.wants::<dyn PageRenderer>());
-    }
-}
-
 /// A running server of the preview alone.
 pub struct Server {
     pub app: App,
-    /// What draws an agent's page.
-    pub renderer: Arc<dyn PageRenderer>,
     pub address: std::net::SocketAddr,
     pub home: tempfile::TempDir,
     /// One per socket the server took, to end it as a revoked session is.
@@ -319,11 +303,8 @@ impl Server {
             environment: environment(home.path()),
             archives: Arc::new(Offline),
         };
-        let takes = Takes::default();
-        let mut app = assemble(&[&around, &preview, &takes])
-            .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
-        let renderer = takes.0.get().and_then(Want::get);
-        let renderer = Arc::clone(renderer.ok_or_else(|| anyhow::anyhow!("no renderer"))?);
+        let mut app =
+            assemble(&[&around, &preview]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         for (_, _, hook) in &app.start {
             hook(CancellationToken::new())
                 .await
@@ -338,7 +319,6 @@ impl Server {
         });
         Ok(Self {
             app,
-            renderer,
             address,
             home,
             open,

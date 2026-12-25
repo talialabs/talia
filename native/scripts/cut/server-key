@@ -3,14 +3,14 @@
 #
 #   native/scripts/cut/server-key [commit]
 #
-# All of crates/, the lock file, the toolchain and cargo's settings, but not the Rust files in the folder of a crate's
+# All of crates/, what of native/ the server draws pages with, the lock file, the toolchain and cargo's settings, but not the Rust files in the folder of a crate's
 # tests, crates/<name>/tests: cargo builds them for tests only. What else lies there counts, because sources name it
 # (include_str!). When a source outside names a Rust file in such a folder, those of its crate count, and those of a
 # crate that is named in the path. In doubt a server is built once too often. (`server-key-test`)
 set -euo pipefail
 export LC_ALL=C
 commit=${1:-HEAD}
-parts=(Cargo.lock Cargo.toml crates rust-toolchain.toml .cargo)
+parts=(Cargo.lock Cargo.toml crates native/Cargo.toml native/crates/page native/vendor rust-toolchain.toml .cargo)
 there=$(git ls-tree --full-tree "$commit" "${parts[@]}")
 [ "$(wc -l <<<"$there")" -eq "${#parts[@]}" ] || { echo "server-key: $commit lacks one of ${parts[*]}" >&2; exit 1; }
 listed=$(git ls-tree -r --full-tree "$commit" "${parts[@]}")

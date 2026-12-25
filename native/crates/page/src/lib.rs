@@ -31,6 +31,7 @@ use kurbo::{Affine, Rect};
 use peniko::{Color, Fill};
 use serde::{Deserialize, Serialize};
 
+pub use blitz_vibey_script::ConsoleMessages;
 pub use engine::Engine;
 pub use fonts::Fonts;
 pub use host::{Keys, Told};
@@ -261,6 +262,15 @@ impl Page {
     #[must_use]
     pub fn lacks(&self) -> Option<&Unsupported> {
         self.lacks.as_ref()
+    }
+
+    /// What its scripts wrote to the console and the errors nothing caught, since the last
+    /// question: the first of them, and how many more there were.
+    pub fn said(&mut self) -> ConsoleMessages {
+        match &mut self.kind {
+            Kind::Still(_) => ConsoleMessages::default(),
+            Kind::Run(doc) => doc.take_console(),
+        }
     }
 
     fn document(&mut self) -> blitz_dom::DocGuardMut<'_> {
