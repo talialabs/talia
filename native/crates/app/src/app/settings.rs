@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
+use talia_native_client::everywhere::Change;
 use talia_native_client::limits::{self, Details, Reading};
+use talia_native_client::preferences;
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
@@ -174,6 +176,12 @@ pub struct State {
     page: Option<Page>,
     /// The page that was last seen on the window, until the settings are seen gone.
     pub(crate) step: Option<Page>,
+    /// What is searched for in the open menu of for whom the settings are, and the line of it that
+    /// the arrows stand on.
+    pub(crate) scope_query: rune::TextEdit,
+    pub(crate) scope_lit: Option<String>,
+    /// The setting whose list of the projects with a value of their own is open, by its key.
+    overriders: Option<String>,
     /// The keyboard goes to the search once the list is there.
     pub(crate) to_search: bool,
     /// The pages the way back leads to, the last one first in line. It starts at the list.
@@ -379,6 +387,7 @@ impl Main {
             self.layout_editor = super::layout_page::Editor::default();
         }
         self.settings.choosing = None;
+        self.settings.overriders = None;
         self.settings.problem = None;
         self.settings.snapshot_refusal = None;
         // A folded section is met folded.
@@ -456,6 +465,30 @@ impl Main {
 
     pub fn close_choice(&mut self) {
         self.settings.choosing = None;
+    }
+
+    /// Whether the projects that have their own value of a setting are listed under it.
+    pub(crate) fn lists_overriders(&self, key: &str) -> bool {
+        self.settings.overriders.as_deref() == Some(key)
+    }
+
+    pub(crate) fn toggle_overriders(&mut self, key: &str) {
+        let open = !self.lists_overriders(key);
+        self.settings.overriders = open.then(|| key.to_owned());
+    }
+
+    /// Every project takes over a setting again that some had for themselves.
+    pub(crate) fn clear_overriders(&mut self, key: &str) {
+        let settings = self.held_settings().into_owned();
+        self.settings.overriders = None;
+        for project in preferences::overriders(&settings, key) {
+            let change = Change::Inherit {
+                key: key.to_owned(),
+            };
+            self.share(change.clone(), project);
+            let payload = change.payload(&self.machine_settings(), Some(project));
+            self.send_project_entry(project, payload);
+        }
     }
 
     #[must_use]

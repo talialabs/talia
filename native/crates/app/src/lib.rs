@@ -309,6 +309,7 @@ mod server_themes_scenes;
 mod settings_list_view;
 pub mod settings_page;
 pub mod settings_scenes;
+mod settings_scope_view;
 mod setup_card;
 mod short_list;
 mod short_list_scenes;

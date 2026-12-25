@@ -406,6 +406,14 @@ fn all_projects_are_chosen_again_with_the_picker() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_scope(), None);
     assert!(said(&runtime, "setting-default-permissions").contains("1 project override"));
+    // Which one, what it has, and back to one for all.
+    click(&mut runtime, "overriders-defaultRuntimeMode");
+    assert!(said(&runtime, "setting-default-permissions").contains("Overridden by"));
+    click(&mut runtime, "reset-overriders-defaultRuntimeMode");
+    assert_eq!(
+        asked(&runtime).1,
+        json!({"projectSettingsOverrides": {"p1": null}})
+    );
     assert!(runtime.find("fallback-model-trigger").is_some());
 }
 

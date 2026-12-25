@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
@@ -1180,4 +1180,41 @@ fn what_a_search_found_is_changed_on_the_picked_server() {
     click(&mut runtime, "set-agent-browser-access");
     assert!(to_desk(&runtime).is_empty());
     assert_eq!(to_tower(&mut runtime).len(), 1);
+}
+
+/// A machine that is away is told from the others, and picked alone its switches are not there to be
+/// pressed.
+#[test]
+fn a_machine_that_is_away_says_so_and_offers_nothing() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    tower(&mut runtime, away);
+    again(&mut runtime);
+    click(&mut runtime, "settings-machine-trigger");
+    let label = |runtime: &Runtime<App>, id: &str| {
+        let key = format!("settings-machine-option-{id}");
+        let found =
+            { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some(&*key));
+        found.and_then(|one| one.accessible_name).expect("its name")
+    };
+    assert!(label(&runtime, TOWER).ends_with("Offline"));
+    assert!(!label(&runtime, DESK).ends_with("Offline"));
+    assert!(label(&runtime, "all").contains("Without Tower"));
+    click(&mut runtime, &format!("settings-machine-option-{TOWER}"));
+    assert!(runtime.find("settings-machine-away").is_some());
+    assert!(runtime.find("set-response-streaming-trigger").is_none());
+}
+
+/// The menu is used with the keyboard too, and gives it back.
+#[test]
+fn the_arrows_pick_a_machine() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    click(&mut runtime, "settings-machine-trigger");
+    for key in [Key::Down, Key::Down, Key::Enter] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));
+    assert!(runtime.find("settings-machine-option-all").is_none());
 }

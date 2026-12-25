@@ -1682,6 +1682,17 @@ pub fn overriding(settings: &Value, key: &str) -> usize {
     })
 }
 
+/// The projects that have their own value of `key`.
+#[must_use]
+pub fn overriders<'a>(settings: &'a Value, key: &str) -> Vec<&'a str> {
+    let entries = settings["projectSettingsOverrides"].as_object();
+    let entries = entries.into_iter().flatten();
+    entries
+        .filter(|(_, entry)| entry.get(head(key)).is_some())
+        .map(|(project, _)| project.as_str())
+        .collect()
+}
+
 /// The settings as they hold for a project; for none, as they are.
 #[must_use]
 pub fn effective(settings: &Value, project: Option<&str>) -> Value {

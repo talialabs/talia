@@ -329,6 +329,19 @@ fn same(key: &str, one: &Value, two: &Value) -> bool {
     }
 }
 
+/// What a row calls the default of its setting, where something else holds for all projects.
+#[must_use]
+pub fn default_said(settings: &Value, key: &str) -> Option<String> {
+    let nothing = json!({});
+    (!same(key, settings, &nothing)).then(|| words(key, &nothing))
+}
+
+/// What a row calls the value that holds for all projects, or for one.
+#[must_use]
+pub fn value_said(settings: &Value, project: Option<&str>, key: &str) -> String {
+    words(key, &preferences::effective(settings, project))
+}
+
 /// What a row calls the value that holds under its key (`formatValue`).
 fn words(key: &str, settings: &Value) -> String {
     match key {

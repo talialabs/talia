@@ -4,14 +4,13 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::browser_settings;
+use talia_native_client::everywhere;
 use talia_native_client::preferences::{self, Control, Held, Setting, TABLE};
 use talia_native_client::shell::groups::Mode;
 use talia_native_parts::switch::Switch;
 
 use crate::alerts_view;
-use crate::app::preferences::SCOPED_PAGES;
-use crate::app::settings::{Choice, Page};
-use crate::app::settings_scope::{Of, Offered};
+use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::browser_settings_view;
 use crate::icons;
@@ -112,93 +111,125 @@ fn titled(look: &Look, name: &str, rows: Vec<El>) -> El {
         .child(card(look, rows))
 }
 
-/// The picker of a project in the head of the pages that have one. For all servers it has the
-/// projects of all of them; it is the sheet's own, for the page may go to another server with it.
-pub(crate) fn scope_picker(
-    look: &Look,
-    app: &App,
-    main: &Main,
-    page: Page,
-    layer: &mut Vec<El>,
-) -> Option<El> {
-    if !SCOPED_PAGES.contains(&page) {
-        return None;
-    }
-    let projects = app.settings_projects();
-    let named = |title: &str| projects.iter().filter(|one| one.title == title).count();
-    // By its own id, which only another server's copy could have too.
-    let same = |id: &str| projects.iter().filter(|one| one.of.project == id).count();
-    let id = |one: &Offered| {
-        if same(&one.of.project) > 1 {
-            format!("{}/{}", one.of.server, one.of.project)
-        } else {
-            one.of.project.clone()
-        }
-    };
-    let all = std::iter::once(SelectOption::new("", "All projects"));
-    let each = projects.iter().map(|one| {
-        let option = SelectOption::new(id(one), one.title.clone());
-        if named(&one.title) > 1 {
-            option.detail(one.detail.clone())
-        } else {
-            option
-        }
-    });
-    let options: Vec<_> = all.chain(each).collect();
-    let current = projects.iter().find(|one| one.current).map(id);
-    let subject = { main.settings_about() }.and_then(|machine| app.server_screen(machine));
-    let gone = current.is_none() && subject.unwrap_or(main).settings_scope().is_some();
-    let chosen: Vec<(String, Of)> = projects
-        .iter()
-        .map(|one| (id(one), one.of.clone()))
-        .collect();
-    let mut select = Select::options("settings-scope", options)
-        .label("Settings for")
-        .current(Some(current.as_deref().unwrap_or_default()))
-        .open(main.choosing() == Some(Choice::Scope))
-        .on_toggle(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_choice(Choice::Scope);
-            }
-        })
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_choice();
-            }
-        })
-        .on_choose(move |app: &mut App, id, _| {
-            if let Some(main) = app.main_mut() {
-                main.close_choice();
-            }
-            let of = chosen.iter().find(|(one, _)| one == id);
-            app.choose_settings_project(of.map(|(_, of)| of.clone()));
-        });
-    if gone {
-        select = select.current_label(Some("Unavailable selection".to_owned()));
-    }
-    Some(select.build(&look.kit, layer))
-}
-
 /// What a row says of where its value comes from, when that is worth saying.
 pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
     let settings = main.held_settings();
     let words = match main.settings_scope() {
         Some(project) if preferences::scoped(key) => {
             if preferences::overridden(&settings, project, key) {
-                "Set for this project".to_owned()
+                let all = everywhere::value_said(&settings, None, key);
+                format!("Set for this project. All projects: {}", shortened(&all))
             } else {
                 "Same as all projects".to_owned()
             }
         }
         Some(_) => return None,
         None => match preferences::overriding(&settings, key) {
-            0 => return differs(look, main, key),
-            1 => "1 project override".to_owned(),
-            count => format!("{count} project overrides"),
+            0 => match everywhere::default_said(&settings, key) {
+                Some(usual) => format!("Default: {}", shortened(&usual)),
+                None => return differs(look, main, key),
+            },
+            count => {
+                let from = overriders(look, main, key, count);
+                return Some(noted(Some(from), said_differs(look, main, key)));
+            }
         },
     };
     let words = text(words).font(TINY).color(look.faint);
     Some(noted(Some(words), said_differs(look, main, key)))
+}
+
+/// How many projects have a value of their own, and once pressed which and what, with the way to
+/// each and back to one for all ("Overridden by" in `SettingInheritance.tsx`).
+fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
+    let settings = main.held_settings();
+    let open = main.lists_overriders(key);
+    let words = match count {
+        1 => "1 project override".to_owned(),
+        _ => format!("{count} project overrides"),
+    };
+    let toggled = key.to_owned();
+    let head = row()
+        .key(format!("overriders-{key}"))
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .expanded(open)
+        .label(words.clone())
+        .gap(4.0)
+        .items_center()
+        .child(text(words).font(TINY).color(look.faint))
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON
+                },
+                10.0,
+            )
+            .color(look.faint),
+        )
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_overriders(&toggled);
+            }
+        });
+    if !open {
+        return col().items_start().child(head);
+    }
+    let projects = &main.view.shell.projects;
+    let lines = preferences::overriders(&settings, key)
+        .into_iter()
+        .map(|id| {
+            let known = projects.iter().find(|one| one.id == id);
+            let value = everywhere::value_said(&settings, Some(id), key);
+            let value = text(shortened(&value)).font(TINY).color(look.muted);
+            let Some(project) = known else {
+                let gone = text("A project that is gone").font(TINY).color(look.muted);
+                return row()
+                    .key(format!("overrider-{id}"))
+                    .gap(8.0)
+                    .child(gone)
+                    .child(value);
+            };
+            let chosen = id.to_owned();
+            let name = el()
+                .key("open")
+                .role("button")
+                .focusable(true)
+                .press_on_return()
+                .label(format!("Show the settings of {}", project.title))
+                .radius(4.0)
+                .hover_fill(look.hover)
+                .child(text(project.title.clone()).font(TINY).color(look.text))
+                .on_press(move |app: &mut App| app.show_settings_of_project(&chosen));
+            row()
+                .key(format!("overrider-{id}"))
+                .gap(8.0)
+                .items_center()
+                .child(name)
+                .child(value)
+        });
+    let lines: Vec<El> = lines.collect();
+    let cleared = key.to_owned();
+    let reset = Button::new(if count == 1 { "Reset it" } else { "Reset all" })
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.clear_overriders(&cleared);
+            }
+        })
+        .build(&look.kit)
+        .key(format!("reset-overriders-{key}"));
+    col()
+        .gap(3.0)
+        .items_start()
+        .child(head)
+        .child(text("Overridden by").font(TINY).color(look.muted))
+        .children(lines)
+        .child(reset)
 }
 
 /// Where a setting is not on every server what it is here, and the button that makes it so. None

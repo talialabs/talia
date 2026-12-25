@@ -29,6 +29,7 @@ use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
 use crate::settings_list_view;
+use crate::settings_scope_view;
 use crate::shortcuts_view;
 use crate::sidebar;
 use crate::sign_in_view;
@@ -40,7 +41,6 @@ use crate::tools_view;
 use crate::trackers_view;
 use crate::updates_view;
 use crate::upkeep_view;
-use crate::upkeep_view::picker::machine_picker;
 use crate::usage_sources_view;
 
 /// The web app's `max-md`: in a window narrower than this the settings take all of it.
@@ -366,7 +366,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
     } else if shown == Page::Home {
         settings_list_view::pages(look, app, main, None, dark)
     } else {
-        stand(shown, &mut layer)
+        let away = settings_scope_view::away(look, app, main, shown);
+        away.unwrap_or_else(|| stand(shown, &mut layer))
     };
     let dialogs: Vec<El> = app.of_machine(about, || {
         let main = subject;
@@ -435,35 +436,14 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             let sign = column < CONTENT;
             restore_view::button(look, app, main, sign)
         });
-        let pickers = { machine_picker(look, app, main, shown, &mut layer) }
-            .into_iter()
-            .chain(preferences_view::scope_picker(
-                look, app, main, shown, &mut layer,
-            ));
         row()
             .gap(8.0)
             .children(name)
             .child(el().grow(1.0))
-            .children(pickers)
             .children(restores)
     };
-    // What is changed among the results is changed for whom the pages were about.
-    let for_whom = (page == Page::Home && !wide && searching).then(|| {
-        let pickers = { machine_picker(look, app, main, page, &mut layer) }
-            .into_iter()
-            .chain(preferences_view::scope_picker(
-                look, app, main, page, &mut layer,
-            ));
-        let pickers: Vec<El> = pickers.collect();
-        row()
-            .key("settings-for")
-            .w_full()
-            .max_w(most + 2.0 * SIDE)
-            .px(SIDE)
-            .pt(if pickers.is_empty() { 0.0 } else { 8.0 })
-            .gap(8.0)
-            .children(pickers)
-    });
+    // Over a page, and over the results, which are changed for whom the pages were about.
+    let for_whom = settings_scope_view::sentence(look, app, main, shown, searching, &mut layer);
     let step = shown.key();
     let content = col()
         .key("settings-content")
@@ -483,7 +463,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                 .px(SIDE)
                 .pt(8.0)
                 .pb(48.0)
-                .gap(12.0)
+                .gap(16.0)
+                .children(for_whom)
                 .child(col().key("page-body").child(body)),
         );
     let list = wide.then(|| {
@@ -552,7 +533,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                         .h_full()
                         .items_center()
                         .child(slot(at_top))
-                        .children(for_whom)
                         .children(problem)
                         .child(content),
                 ),

@@ -3090,7 +3090,15 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
 - The search draws the found rows themselves: the page is drawn whole and its row `setting-<id>` taken out (`taken`), for
   the pages in `ROWS`; what waits for something that only its page asks for is a line that leads there (`stands_alone`).
   Every shortcut of the Keybindings page is found as `keybinding-<command>` and leads to its line.
-- Ours alone: the pages Layout, Reports and Linked machines, and the picker of a project over what was found.
+- For whom a page is stands over it as a sentence (`settings_scope_view.rs`, `SettingsScopeSentence.tsx`): "Applying
+  settings for [project] on [machine] in [checkout]", each part a menu, with a search from seven lines on. The copies of
+  one repository are one line, named with their machines where two are called the same. "in" is there when the machine has
+  several folders of the project; unlike the web app it has no "All checkouts", since a change here is made in one.
+- A machine that is away says "Offline" in the menu, "All environments" names those it leaves out, and a page about one
+  that is away says "Reconnect ... to change its settings." in place of its rows (`away`).
+- Under a value that is not the default stands "Default: ...". "2 project overrides" opens to the projects, what each
+  has, the way to its settings, and "Reset all" (`preferences_view::overriders`).
+- Ours alone: the pages Layout, Reports and Linked machines.
 
 ## Settings: defaults, theme, accounts
 
