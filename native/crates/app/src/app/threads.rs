@@ -9,6 +9,7 @@ pub mod drafts;
 pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
+mod unlisted;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -40,6 +41,8 @@ use super::{Main, folders};
 #[derive(Default)]
 pub struct State {
     drafts: Vec<Draft>,
+    /// Open threads that the last list left out ([`unlisted`]).
+    unlisted: Vec<Arc<ThreadRow>>,
     /// Threads that are being put away together.
     leaving: Vec<String>,
     /// The list that is open beside the message field of a new thread.
@@ -80,6 +83,7 @@ impl State {
     /// The new threads of a screen this one takes the place of.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
+        self.unlisted = old.unlisted;
         // This screen's connections are counted from the start.
         for draft in &mut self.drafts {
             draft.read_for = None;
@@ -263,7 +267,8 @@ impl State {
 
     /// The row of a thread the list does not have.
     pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
-        self.find(id).map(|draft| &draft.row)
+        let written = self.find(id).map(|draft| &draft.row);
+        written.or_else(|| Some({ self.unlisted.iter() }.find(|row| row.id == id)?))
     }
 }
 

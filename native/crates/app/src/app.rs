@@ -2268,6 +2268,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;
         if !Arc::ptr_eq(&before, shell) {
             // A list that is there and that a server goes on telling of.
@@ -2340,7 +2341,7 @@ impl Main {
         });
         self.every_pane(Self::follow_checkout);
         self.read_families();
-        self.close_gone_tabs(&before);
+        self.close_gone_tabs(&before, &gone);
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();
