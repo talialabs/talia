@@ -1,0 +1,19 @@
+{
+ "commit": "7b908164ad134b4f99f5f46c626c2f22b049fc43",
+ "base": "ebd54d5fa97659e1672c616160efe01da555ccc4",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "everywhere::",
+  "device_settings::",
+  "shortcuts::",
+  "upkeep::",
+  "preferences::",
+  "project_setup::",
+  "browser_settings::",
+  "snooze",
+  "settings::",
+  "one_list::"
+ ]
+}
