@@ -479,8 +479,8 @@ fn a_turn_is_answered_and_added_to() {
     day.rests();
 
     day.say("wonder Which colour?");
+    // One choice of one question is sent by itself, a moment after the press.
     day.answer("radio", "Blue");
-    day.answer("button", "Answer");
     day.sees("They said:");
     day.sees("Blue");
     day.rests();

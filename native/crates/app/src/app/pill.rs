@@ -33,8 +33,9 @@ const KEY: &str = "pill:";
 #[derive(Default)]
 pub struct State {
     pub surface: Surface,
-    /// Opened by hand, or closed where it opens by itself: of which thread, and what it said.
-    turned: Option<(String, About)>,
+    /// Opened by hand, or closed where it opens by itself: of which thread, where one is open,
+    /// and what it said.
+    turned: Option<(Option<String>, About)>,
     /// The turn that was seen at work here: its thread, and it.
     ran: Option<(String, String)>,
     /// When what a turn changed was last closed.
@@ -132,7 +133,7 @@ impl Main {
             let ran = Some((thread, run.clone()));
             // What was opened of the turn before is not opened of this one.
             if self.pill.ran.as_ref().is_some_and(|_| self.pill.ran != ran) {
-                let turn = |(_, about): &mut (String, About)| about.is_as(About::Work);
+                let turn = |(_, about): &mut (Option<String>, About)| about.is_as(About::Work);
                 self.pill.turned.take_if(turn);
             }
             self.pill.ran = ran;
@@ -343,9 +344,10 @@ impl Main {
 
     #[must_use]
     pub fn pill_is_open(&self, about: About) -> bool {
-        let turned = self.pill.turned.as_ref().is_some_and(|(thread, of)| {
-            Some(thread.as_str()) == self.thread_id() && of.is_as(about)
-        });
+        let turned =
+            self.pill.turned.as_ref().is_some_and(|(thread, of)| {
+                thread.as_deref() == self.thread_id() && of.is_as(about)
+            });
         turned != self.pill_opens(about)
     }
 
@@ -411,7 +413,7 @@ impl Main {
         if about == About::Changed && !turned {
             self.pill.looked = Some(self.time_noted());
         }
-        self.pill.turned = thread.filter(|_| turned).map(|thread| (thread, about));
+        self.pill.turned = turned.then_some((thread, about));
         if about == About::Asked && !self.pill_is_open(about) {
             self.finish_answer_dictation();
         }
@@ -451,7 +453,7 @@ impl Main {
 
     /// What was opened by hand closes with a press beside it. True where that changed something.
     fn close_pill(&mut self) -> bool {
-        let by_hand = |(_, about): &mut (String, About)| !about.opens_itself();
+        let by_hand = |(_, about): &mut (Option<String>, About)| !about.opens_itself();
         let closed = self.pill.turned.take_if(by_hand).is_some();
         if closed {
             self.pill.looked = Some(self.time_noted());

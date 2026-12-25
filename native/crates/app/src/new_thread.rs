@@ -11,8 +11,8 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, TINY_MEDIUM};
-use crate::pill_view;
 use crate::{choose, composer, draft_heading_view, icons, pane_view, starts_view, tabs_view};
+use crate::{navigate_view, pill_view};
 
 /// `room`: how wide the pane is.
 pub(crate) fn view(
@@ -58,6 +58,8 @@ pub(crate) fn view(
                         .grow(1.0)
                         .min_h(0.0)
                         .justify_end()
+                        // The opened pill keeps within it.
+                        .on_layout(navigate_view::laid_out)
                         .child(above),
                 )
                 // The pill has its own room here: the projects are not behind it.
