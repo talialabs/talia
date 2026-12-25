@@ -191,8 +191,8 @@ pub async fn open(
     Ok(())
 }
 
-/// Opens a browser at `address`.
-pub fn browse(address: &str) {
+/// Opens a browser at `address`; false when there is none.
+pub fn browse(address: &str) -> bool {
     let program = if cfg!(target_os = "macos") {
         "open"
     } else {
@@ -207,6 +207,7 @@ pub fn browse(address: &str) {
     if opened.is_err() {
         tracing::info!("No browser could be opened.");
     }
+    opened.is_ok()
 }
 
 #[cfg(test)]

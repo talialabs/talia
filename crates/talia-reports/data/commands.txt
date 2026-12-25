@@ -1,11 +1,13 @@
 add
 agents
 app
+approve
 auth
 browser
 cancel
 clear
 configure
+connect-device
 cost
 create
 delete

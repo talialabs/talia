@@ -122,8 +122,6 @@ process lives. It then writes itself a session into that database with the serve
 - Every command looks for a server in `<base>/userdata`, so one run with `--dev-url` and no
   `--base-dir` (data in `<base>/dev`) is not found. `pair` gives a found one's development
   address, and does not publish it with `--tailscale`.
-- `auth connect-device` (list, approve and revoke the devices of Talia Connect) comes with the
-  commands of Talia Connect. Until then this is done in the app.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.

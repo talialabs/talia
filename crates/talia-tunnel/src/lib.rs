@@ -14,13 +14,15 @@ pub mod command;
 mod connector;
 mod feature;
 mod files;
+mod lent;
 pub mod made;
 mod relay_client;
 mod setting;
 
 pub use connector::{Connector, Failure, State};
-pub use feature::TunnelFeature;
+pub use feature::{TunnelFeature, end_leftover};
 pub use files::{FOLDER, FileError, Files};
+pub use lent::{Held, Lent, Loan};
 pub use relay_client::{
     Asset, Found, InstallError, OVERRIDE, RelayClient, Stage, Status, Variables,
 };

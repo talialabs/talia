@@ -12,15 +12,17 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::calls;
-use crate::connector::{Connector, NO_CONNECTION, State};
+use crate::connector::{Connector, State};
 use crate::files::{Chosen, Files, Told, Word};
+use crate::lent::{Held, Lent, Loan};
 use crate::relay_client::{RelayClient, Variables};
 use crate::setting::Setting;
 
 /// How often the setting is looked at.
 const LOOK: Duration = Duration::from_secs(2);
 
-/// Runs the tunnel that is set up, and provides [`PublicHost`].
+/// Runs the tunnel that is set up, or else the one that is lent, and provides
+/// [`PublicHost`] and [`Lent`].
 pub struct TunnelFeature {
     allowed: bool,
     variables: Variables,
@@ -93,17 +95,28 @@ fn is_local(host: Option<&str>) -> bool {
     )
 }
 
+/// Whose tunnel is held open.
+#[derive(Clone, PartialEq, Eq)]
+enum Whose {
+    /// The one of `talia tunnel`.
+    Own(Chosen),
+    /// Of [`Lent`], by its id.
+    Lent(String),
+}
+
 struct Keeper {
     files: Files,
     options: Arc<ServerOptions>,
     env: Env,
     variables: Variables,
     public: Arc<Public>,
+    lent: Arc<Lent>,
+    wanted: watch::Receiver<Option<Loan>>,
 }
 
 impl Keeper {
-    /// The tunnel that is set up now. One that cannot be read is none.
-    fn setting(&self, last: &mut String) -> Option<(Chosen, Setting)> {
+    /// The user's own tunnel. A setting that cannot be read is none.
+    fn own(&self, last: &mut String) -> Option<(Chosen, Setting)> {
         match self.files.setting() {
             Ok(setting) => {
                 last.clear();
@@ -120,29 +133,45 @@ impl Keeper {
         }
     }
 
-    fn tell(&self, chosen: &Chosen, state: &State) {
-        let (word, why) = match state {
-            State::Starting => (Word::Starting, None),
-            State::NoConnection => (Word::Starting, Some(NO_CONNECTION.to_owned())),
-            State::Unrouted => (Word::Unrouted, None),
-            State::Connected => (Word::Connected, None),
-            State::Failed(failure) => (Word::Failed, Some(failure.to_string())),
-        };
+    /// The tunnel to hold open now, where `own` is the user's.
+    fn wanted(&self, own: Option<(Chosen, Setting)>) -> Option<(Whose, Setting)> {
+        if let Some((chosen, setting)) = own {
+            return Some((Whose::Own(chosen), setting));
+        }
+        let loan = self.wanted.borrow().clone()?;
+        Some((Whose::Lent(loan.id), loan.setting))
+    }
+
+    fn tell(&self, whose: &Whose, host: &str, state: &State) {
         self.public.set(Now {
-            host: Some(chosen.host.clone()),
-            connected: word == Word::Connected,
+            host: Some(host.to_owned()),
+            connected: *state == State::Connected,
         });
+        let chosen = match whose {
+            Whose::Own(chosen) => chosen.clone(),
+            Whose::Lent(id) => {
+                let (id, state) = (id.clone(), state.clone());
+                self.lent.tell(Some(Held { id, state }));
+                return;
+            }
+        };
+        let word = match state {
+            State::Starting | State::NoConnection => Word::Starting,
+            State::Unrouted => Word::Unrouted,
+            State::Connected => Word::Connected,
+            State::Failed(_) => Word::Failed,
+        };
         self.files.tell(Some(&Told {
             pid: std::process::id(),
-            chosen: chosen.clone(),
+            chosen,
             state: word,
-            why,
+            why: state.why(),
             since: self.env.now().to_string(),
         }));
     }
 
-    /// Until `stop`: one tunnel at a time, the one that is set up.
-    async fn keep(self, stop: CancellationToken) {
+    /// Until `stop`: one tunnel at a time, the one that is wanted.
+    async fn keep(mut self, stop: CancellationToken) {
         let clock = Arc::clone(&self.env.clock);
         let client = Arc::new(RelayClient::new(
             &self.options.base_dir,
@@ -152,29 +181,36 @@ impl Keeper {
         let mut last = String::new();
         self.files.tell(None);
         while !stop.is_cancelled() {
-            if let Some((chosen, setting)) = self.setting(&mut last) {
-                self.hold(&client, &chosen, setting, &stop).await;
+            self.wanted.mark_unchanged();
+            let own = self.own(&mut last);
+            if let Some((whose, setting)) = self.wanted(own) {
+                self.hold(&client, &whose, setting, &stop).await;
                 self.public.set(Now::default());
-                self.files.tell(None);
+                match whose {
+                    Whose::Own(_) => self.files.tell(None),
+                    Whose::Lent(_) => self.lent.tell(None),
+                }
                 continue;
             }
             tokio::select! {
                 () = clock.sleep(LOOK) => {}
+                Ok(()) = self.wanted.changed() => {}
                 () = stop.cancelled() => {}
             }
         }
     }
 
-    /// Returns when `stop` says so or another tunnel, or none, is set up; the
+    /// Returns when `stop` says so or another tunnel, or none, is wanted; the
     /// program is gone then.
     async fn hold(
         &self,
         client: &Arc<RelayClient>,
-        chosen: &Chosen,
+        whose: &Whose,
         setting: Setting,
         stop: &CancellationToken,
     ) {
-        let connector = Connector::new(
+        let host = setting.host.to_string();
+        let mut connector = Connector::new(
             setting,
             self.options.port,
             &self.options.state_dir,
@@ -182,7 +218,11 @@ impl Keeper {
             Arc::clone(&self.variables),
             Arc::clone(&self.env.clock),
         );
+        if matches!(whose, Whose::Lent(_)) {
+            connector = connector.lent();
+        }
         let mut state: watch::Receiver<State> = connector.state();
+        let mut lent = self.wanted.clone();
         let end = stop.child_token();
         let run = async {
             if is_local(self.options.host.as_deref()) {
@@ -193,7 +233,7 @@ impl Keeper {
             }
         };
         let watch = async {
-            self.tell(chosen, &state.borrow_and_update().clone());
+            self.tell(whose, &host, &state.borrow_and_update().clone());
             loop {
                 tokio::select! {
                     changed = state.changed() => {
@@ -201,15 +241,17 @@ impl Keeper {
                             return;
                         }
                         let now = state.borrow_and_update().clone();
-                        self.tell(chosen, &now);
+                        self.tell(whose, &host, &now);
+                        continue;
                     }
-                    () = self.env.clock.sleep(LOOK) => {
-                        if self.files.chosen().ok().flatten().as_ref() != Some(chosen) {
-                            tracing::info!("The tunnel is ended: it is no longer set up");
-                            end.cancel();
-                            return;
-                        }
-                    }
+                    () = self.env.clock.sleep(LOOK) => {}
+                    Ok(()) = lent.changed() => {}
+                }
+                let own = self.files.setting().ok().flatten();
+                if self.wanted(own).is_none_or(|(now, _)| now != *whose) {
+                    tracing::info!("The tunnel is ended: it is no longer set up");
+                    end.cancel();
+                    return;
                 }
             }
         };
@@ -235,6 +277,8 @@ impl Feature for TunnelFeature {
         let env = app.needs::<Env>();
         let public = Arc::new(Public::default());
         app.provides::<dyn PublicHost>(public.clone());
+        let lent = Arc::new(Lent::default());
+        app.provides(Arc::clone(&lent));
         calls::register(app, Arc::clone(&self.variables));
         if !self.allowed {
             app.on_start(Phase::Welcome, move |_| {
@@ -266,6 +310,8 @@ impl Feature for TunnelFeature {
                 env: (**env.get()).clone(),
                 variables: Arc::clone(&variables),
                 public: Arc::clone(&public),
+                lent: Arc::clone(&lent),
+                wanted: lent.wanted(),
             };
             let (task, token) = (Arc::clone(&task), token.clone());
             async move {
@@ -292,7 +338,8 @@ impl Feature for TunnelFeature {
     }
 }
 
-/// Ends a program that a killed server left in `state_dir`, when none runs.
-pub(crate) async fn end_leftover(state_dir: &Path, clock: Arc<dyn talia_prims::Clock>) {
+/// Ends the program that a killed server left for `state_dir`, a lent tunnel's
+/// too. For when no server runs: what takes its port then would be public.
+pub async fn end_leftover(state_dir: &Path, clock: Arc<dyn talia_prims::Clock>) {
     crate::connector::ledger(state_dir, clock).reap().await;
 }

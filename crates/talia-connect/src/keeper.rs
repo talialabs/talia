@@ -1,0 +1,725 @@
+//! What the server does by itself about the link: it follows the wish that
+//! `talia connect` writes, also while it runs, makes and drops the link, lends
+//! its tunnel to `talia-tunnel`, and has a broken one repaired. Upstream:
+//! `cloud/managedTunnelStartup.ts` and `cloud/ManagedEndpointRuntime.ts`.
+//!
+//! One task does all of it, one thing at a time, from what lies in the files.
+//! So there is no order of events to get wrong: whatever broke off is found
+//! again at the next look.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use talia_kernel::Env;
+use talia_prims::{Random, timeout};
+use talia_tunnel::{Failure, Lent, Loan, Setting, State};
+use tokio_util::sync::CancellationToken;
+
+use crate::files::{FileError, Files, Link, Told, Wish, Word};
+use crate::link::{LinkError, Linker};
+use crate::service::{Kind, Registered};
+use crate::sign_in::{SignIn, SignInError};
+
+/// How often the files are looked at.
+const LOOK: Duration = Duration::from_secs(2);
+/// The pauses after the service did not answer.
+const PAUSE_FIRST: Duration = Duration::from_secs(1);
+const PAUSE_MOST: Duration = Duration::from_mins(5);
+/// A service that comes back is not asked by every machine at once.
+const SPREAD: Duration = Duration::from_secs(30);
+/// How long after a new tunnel the service is told that it is in use. Before
+/// that it does not clean it up when the machine is gone for good.
+const SOON: Duration = Duration::from_mins(1);
+/// How often it is asked whether the link still holds, and up to a quarter
+/// more: somebody may have taken this machine out of the account while its
+/// tunnel was open, which Cloudflare then does not end.
+const HOLDS: Duration = Duration::from_hours(1);
+/// How soon a link is tried again that the service said no to: somebody may look
+/// into the matter there.
+const REFUSED: Duration = Duration::from_mins(30);
+/// The pauses between two repairs of the tunnel, and after a link that could
+/// not be kept: each makes a tunnel at Cloudflare.
+const REPAIR_FIRST: Duration = Duration::from_mins(2);
+const REPAIR_MOST: Duration = Duration::from_mins(30);
+/// The first pause when a machine could not be taken out of the account again.
+const TAKE_OUT: Duration = Duration::from_secs(5);
+/// A tunnel that has been open for so long was repaired.
+const SETTLED: Duration = Duration::from_mins(10);
+/// Cloudflare's settings of a tunnel come with its first connection.
+const UNROUTED: Duration = Duration::from_mins(1);
+/// How long the end of the program is waited for.
+const CLOSES: Duration = Duration::from_secs(20);
+
+const REVOKED: &str = "This machine was taken out of the account. Run `talia connect` to link it \
+    again, or `talia connect unlink`.";
+const OWN_TUNNEL: &str = "The tunnel of `talia tunnel` goes first. Let it go with `talia tunnel \
+    remove`, or run `talia connect unlink`.";
+const REPAIRS: &str = "Its tunnel does not lead here any more. talia has asked for another one \
+    and goes on trying.";
+const SIGNED_OUT: &str = "This machine is not signed in. Run `talia connect`.";
+
+/// When something may be tried again.
+#[derive(Clone, Copy, Default)]
+struct Pause {
+    /// On the clock that never goes back.
+    until: Duration,
+    last: Duration,
+}
+
+impl Pause {
+    fn is_over(&self, now: Duration) -> bool {
+        now >= self.until
+    }
+
+    fn wait(&mut self, now: Duration, long: Duration) {
+        self.until = now + long;
+    }
+
+    /// Twice as long as the last one.
+    fn grow(&mut self, now: Duration, first: Duration, most: Duration) {
+        self.last = (self.last * 2).clamp(first, most);
+        self.until = now + self.last;
+    }
+}
+
+/// What the server knows only for as long as it runs.
+#[derive(Default)]
+struct Course {
+    /// The wish all of this is about.
+    wish: Option<String>,
+    /// Why it was given up, if it was.
+    gave_up: Option<String>,
+    /// The last thing the service said that was not a yes.
+    trouble: Option<String>,
+    /// It was that this machine's clock is wrong.
+    clock: bool,
+    asking: Pause,
+    /// The service said that the tunnel needs a repair.
+    broken: bool,
+    /// Whether the service still knows the link, once it has said so. Counts
+    /// more than the file, which may be one that cannot be written.
+    revoked: Option<bool>,
+    repair: Pause,
+    /// Since when the tunnel is open, or connected and leads nowhere.
+    open_since: Option<Duration>,
+    unrouted_since: Option<Duration>,
+    /// As the status file has it.
+    told: Option<Told>,
+    /// That of the link there was before this wish. It holds until there is
+    /// another, and is looked after like any other until then.
+    former: Option<Box<Course>>,
+    /// This is a former one, about which nobody is told.
+    quiet: bool,
+}
+
+/// Why something was not done, and whether it is worth another try.
+struct Trouble {
+    kind: Kind,
+    why: String,
+    after: Option<Duration>,
+    /// The service may have begun with it.
+    heard: bool,
+    clock: bool,
+}
+
+impl From<LinkError> for Trouble {
+    fn from(error: LinkError) -> Self {
+        let said = match &error {
+            LinkError::Service(error) => Some(error),
+            _ => None,
+        };
+        Self {
+            kind: error.kind(),
+            why: error.to_string(),
+            after: said.and_then(|said| said.after),
+            heard: said.is_some_and(|said| said.heard),
+            clock: said.is_some_and(|said| said.clock.is_some()),
+        }
+    }
+}
+
+impl From<SignInError> for Trouble {
+    fn from(error: SignInError) -> Self {
+        Self {
+            kind: match error {
+                SignInError::Ended(_) => Kind::Unknown,
+                _ => Kind::Later,
+            },
+            why: error.to_string(),
+            after: None,
+            heard: false,
+            clock: false,
+        }
+    }
+}
+
+pub(crate) struct Keeper {
+    pub files: Files,
+    /// The user's own tunnel.
+    pub own: talia_tunnel::Files,
+    pub sign_in: SignIn,
+    pub linker: Linker,
+    pub lent: Arc<Lent>,
+    pub env: Env,
+    pub random: Arc<dyn Random>,
+}
+
+impl Keeper {
+    fn now(&self) -> Duration {
+        self.env.clock.monotonic()
+    }
+
+    /// Until `stop`.
+    pub(crate) async fn keep(self, stop: CancellationToken) {
+        let mut course = Course::default();
+        if let Err(error) = self.files.tell(None) {
+            tracing::warn!("{error}");
+        }
+        // A link that is there opens its tunnel at once; what is asked of the
+        // service about it can wait a little.
+        let spread = SPREAD.mul_f64(self.random.next_f64());
+        course.asking.wait(self.now(), spread);
+        let mut held = self.lent.held();
+        while !stop.is_cancelled() {
+            // What it is doing may be dropped at any point: the next start
+            // finds it undone and does it again.
+            tokio::select! {
+                () = self.look(&mut course) => {}
+                () = stop.cancelled() => {}
+            }
+            tokio::select! {
+                () = self.env.clock.sleep(LOOK) => {}
+                Ok(()) = held.changed() => {}
+                () = stop.cancelled() => {}
+            }
+        }
+        // Nobody is told of a server that is gone.
+        let _ = self.files.tell(None);
+    }
+
+    fn tell(&self, course: &mut Course, state: Word, host: Option<&str>, why: Option<String>) {
+        if course.quiet {
+            return;
+        }
+        let told = Told {
+            pid: std::process::id(),
+            wish: course.wish.clone(),
+            state,
+            host: host.map(str::to_owned),
+            why,
+            since: self.env.now().to_string(),
+        };
+        let same = |was: &Told| {
+            (&was.wish, was.state, &was.host, &was.why)
+                == (&told.wish, told.state, &told.host, &told.why)
+        };
+        if course.told.as_ref().is_some_and(same) {
+            return;
+        }
+        if let Some(why) = &told.why {
+            tracing::warn!("Talia Connect: {why}");
+        } else {
+            tracing::info!(?state, host, "Talia Connect");
+        }
+        match self.files.tell(Some(&told)) {
+            Ok(()) => course.told = Some(told),
+            Err(error) => tracing::warn!("{error}"),
+        }
+    }
+
+    async fn look(&self, course: &mut Course) {
+        if let Err(error) = self.follow(course).await {
+            // One of the files. The tunnel stays as it is.
+            self.tell(course, Word::Failed, None, Some(error.to_string()));
+        }
+    }
+
+    async fn follow(&self, course: &mut Course) -> Result<(), FileError> {
+        let (wish, link) = (self.files.wish()?, self.files.link());
+        let Some(wish) = wish else {
+            return self.end(course, !matches!(link, Ok(None))).await;
+        };
+        let link = match link {
+            // It helps nobody any more, and another takes its place.
+            Err(error) if error.damaged => {
+                if course.wish.as_ref() != Some(&wish.since) {
+                    tracing::warn!("Talia Connect makes another link: {error}");
+                }
+                None
+            }
+            link => link?,
+        };
+        if course.wish.as_ref() != Some(&wish.since) {
+            // Said again: whatever was given up is tried anew, and at once,
+            // but for the first look after a start.
+            let mut was = std::mem::take(course);
+            let first = was.wish.is_none() && link.is_some();
+            course.wish = Some(wish.since.clone());
+            course.told = was.told.take();
+            if first {
+                course.asking = was.asking;
+            }
+            // What is known of the link stays with it.
+            let former = was.former.take();
+            let of_link = link
+                .as_ref()
+                .is_some_and(|link| was.wish.as_ref() == Some(&link.wish));
+            course.former = if first || of_link {
+                Some(Box::new(was))
+            } else {
+                former
+            };
+        }
+        match link {
+            Some(link) if link.wish == wish.since => self.hold(course, link).await,
+            // Said again: another link, perhaps with another account.
+            link => self.make(course, &wish, link).await,
+        }
+    }
+
+    /// Nobody wants a link: what is left of one goes.
+    async fn end(&self, course: &mut Course, linked: bool) -> Result<(), FileError> {
+        self.close(linked).await?;
+        // `unlink` waits for this, also when it is a former link that ends here.
+        self.files.tell(None)?;
+        *course = Course::default();
+        Ok(())
+    }
+
+    /// The way in first, then the link.
+    async fn close(&self, linked: bool) -> Result<(), FileError> {
+        self.lent.end();
+        let mut held = self.lent.held();
+        let clock = self.env.clock.as_ref();
+        // While its program runs, the token is still in use.
+        let _ = timeout(clock, CLOSES, held.wait_for(Option::is_none)).await;
+        if linked {
+            self.files.forget_link()?;
+            tracing::info!("The link with Talia Connect is ended");
+        }
+        Ok(())
+    }
+
+    /// Whether the way in has to close: nobody wants a link any more, or one with
+    /// another account since `wish`.
+    fn is_unwanted(&self, wish: Option<&str>) -> bool {
+        match self.files.wish() {
+            Ok(None) => true,
+            Ok(Some(now)) if wish != Some(now.since.as_str()) => {
+                let link = self.files.link().ok().flatten();
+                link.is_some_and(|link| self.is_anothers(&link, &now))
+            }
+            _ => false,
+        }
+    }
+
+    /// What comes of `asked`, and whether the link was still wanted then. When
+    /// it is not, the way in is closed at once and not only after the answer,
+    /// which can take minutes; the answer is waited for all the same, as the
+    /// service goes on with what it has begun.
+    async fn while_wanted<T>(
+        &self,
+        course: &mut Course,
+        linked: bool,
+        asked: impl Future<Output = T>,
+    ) -> (T, bool) {
+        let wish = course.wish.clone();
+        let wish = wish.as_deref();
+        let unwanted = async {
+            while !self.is_unwanted(wish) {
+                self.env.clock.sleep(LOOK).await;
+            }
+        };
+        tokio::pin!(asked);
+        let brought = tokio::select! {
+            brought = &mut asked => Some(brought),
+            () = unwanted => None,
+        };
+        let brought = match brought {
+            Some(brought) if !self.is_unwanted(wish) => return (brought, true),
+            brought => brought,
+        };
+        if let Err(error) = self.end(course, linked).await {
+            // The next look tries it again.
+            self.tell(course, Word::Failed, None, Some(error.to_string()));
+        }
+        match brought {
+            Some(brought) => (brought, false),
+            None => (asked.await, false),
+        }
+    }
+
+    fn lend(&self, link: &Link) -> Result<(), FileError> {
+        let host = link.host.parse();
+        let setting = Setting {
+            host: host.map_err(|error| self.files.unreadable(&error))?,
+            token_file: self.files.tunnel_token(),
+        };
+        self.lent.lend(Loan {
+            setting,
+            id: link.tunnel.since.clone(),
+        });
+        Ok(())
+    }
+
+    /// Whether the tunnel leads here. One that leads to another port of this
+    /// machine leads to somebody else.
+    fn fits(&self, link: &Link) -> bool {
+        !link.revoked && link.tunnel.port == self.linker.port
+    }
+
+    /// Whether `link` is with an account that this machine is not signed in to
+    /// any more.
+    fn is_anothers(&self, link: &Link, wish: &Wish) -> bool {
+        let signed_in = self.files.sign_in().ok().flatten();
+        let signed_in = signed_in.filter(|signed_in| signed_in.place == wish.place);
+        link.service != wish.place.service
+            || signed_in.is_some_and(|signed_in| link.is_anothers(&signed_in))
+    }
+
+    /// Links the server. What it had stays until there is another, unless it was
+    /// with another account: that one has no way in from now on, however long
+    /// the new one takes.
+    async fn make(
+        &self,
+        course: &mut Course,
+        wish: &Wish,
+        before: Option<Link>,
+    ) -> Result<(), FileError> {
+        let before = match before {
+            // Without a new wish, signing in alone changes nothing: after a no
+            // nobody would make another link.
+            Some(link) if course.gave_up.is_none() && self.is_anothers(&link, wish) => {
+                self.close(true).await?;
+                None
+            }
+            before => before,
+        };
+        if course.gave_up.is_some() || !course.asking.is_over(self.now()) {
+            return self.meanwhile(course, before).await;
+        }
+        let gone = course.former.as_ref().and_then(|former| former.revoked);
+        match &before {
+            Some(link) if self.fits(link) && gone != Some(true) => self.lend(link)?,
+            _ => self.lent.end(),
+        }
+        if course.trouble.is_none() {
+            self.tell(course, Word::Linking, None, None);
+        }
+        let bearer = match self.bearer(wish).await {
+            Ok(bearer) => bearer,
+            Err(trouble) => {
+                self.not_linked(course, trouble);
+                return Ok(());
+            }
+        };
+        let asked = self.linker.link(wish, &bearer);
+        // Also one that leads nowhere, or that nobody can read, has to go.
+        let linked = !matches!(self.files.link(), Ok(None));
+        let (linked, wanted) = self.while_wanted(course, linked, asked).await;
+        if !wanted {
+            self.take_out(wish, &bearer).await;
+            return Ok(());
+        }
+        match linked {
+            Ok((link, token)) => {
+                // One that cannot be kept is not made again at once.
+                course.asking.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
+                self.files.set_link_and_token(&link, &token)?;
+                self.is_new(course);
+                self.lend(&link)?;
+                self.tell(course, Word::Opening, Some(&link.host), None);
+            }
+            Err(error) => self.not_linked(course, error.into()),
+        }
+        Ok(())
+    }
+
+    fn not_linked(&self, course: &mut Course, trouble: Trouble) {
+        if trouble.kind == Kind::Later {
+            self.later(course, trouble);
+        } else {
+            course.gave_up = Some(trouble.why);
+        }
+        self.tell_not_linked(course);
+    }
+
+    /// Why there is no such link as was wanted, and whether the one before it
+    /// leads here.
+    fn tell_not_linked(&self, course: &mut Course) {
+        let (state, why) = match (&course.gave_up, &course.trouble) {
+            (Some(why), _) => (Word::Failed, why),
+            (None, Some(why)) => (Word::Retrying, why),
+            (None, None) => return,
+        };
+        let mut why = why.clone();
+        let link = self.files.link().ok().flatten();
+        let link = link.filter(|link| self.state(link) == Some(State::Connected));
+        let host = link.map(|link| link.host);
+        if let Some(host) = &host {
+            why += &format!(" Until there is another link, https://{host} leads here.");
+        }
+        self.tell(course, state, host.as_deref(), Some(why));
+    }
+
+    /// Looks after the link there was `before`, while there is no other yet.
+    async fn meanwhile(&self, course: &mut Course, before: Option<Link>) -> Result<(), FileError> {
+        if course.told.is_none() {
+            self.tell(course, Word::Linking, None, None);
+        }
+        if let Some(before) = before {
+            let mut former = course.former.take().unwrap_or_default();
+            former.quiet = true;
+            let held = self.hold(&mut former, before).await;
+            course.former = Some(former);
+            held?;
+        } else {
+            self.lent.end();
+        }
+        if !matches!(self.files.wish(), Ok(None)) {
+            self.tell_not_linked(course);
+        }
+        Ok(())
+    }
+
+    /// Takes the machine out of the account again: `talia connect unlink` had
+    /// asked for that when the account did not have it yet.
+    async fn take_out(&self, wish: &Wish, bearer: &str) {
+        let mut pause = Pause::default();
+        while let Err(error) = self.linker.unlink(wish, bearer).await {
+            tracing::warn!("The account may still list this machine. {error}");
+            if error.kind() != Kind::Later || pause.last == PAUSE_MOST {
+                return;
+            }
+            pause.grow(self.now(), TAKE_OUT, PAUSE_MOST);
+            while !pause.is_over(self.now()) {
+                // Another link is wanted, which takes its place there.
+                if !matches!(self.files.wish(), Ok(None)) {
+                    return;
+                }
+                self.env.clock.sleep(LOOK).await;
+            }
+        }
+    }
+
+    async fn bearer(&self, wish: &Wish) -> Result<String, Trouble> {
+        let signed_in = self.sign_in.current(&wish.place).await?;
+        let signed_in = signed_in.ok_or_else(|| Trouble {
+            kind: Kind::Unknown,
+            why: SIGNED_OUT.to_owned(),
+            after: None,
+            heard: false,
+            clock: false,
+        })?;
+        Ok(signed_in.access_token)
+    }
+
+    /// There is a tunnel that the service has just made.
+    fn is_new(&self, course: &mut Course) {
+        course.trouble = None;
+        course.clock = false;
+        course.broken = false;
+        course.revoked = None;
+        course.former = None;
+        course.asking = Pause::default();
+        course.asking.wait(self.now(), SOON);
+    }
+
+    /// The service may do it later.
+    fn later(&self, course: &mut Course, trouble: Trouble) {
+        let now = self.now();
+        course.asking.grow(now, PAUSE_FIRST, PAUSE_MOST);
+        // Up to a quarter more, and never sooner than the service said.
+        let long = course
+            .asking
+            .last
+            .mul_f64(1.0 + self.random.next_f64() / 4.0);
+        let long = long.max(trouble.after.unwrap_or_default());
+        course.asking.wait(now, long);
+        course.clock = trouble.clock;
+        course.trouble = Some(trouble.why);
+    }
+
+    async fn hold(&self, course: &mut Course, mut link: Link) -> Result<(), FileError> {
+        let revoked = course.revoked.unwrap_or(link.revoked);
+        if revoked != link.revoked {
+            link.revoked = revoked;
+            let _ = self.files.set_link(&link);
+        }
+        if link.revoked {
+            return self.revoked(course, link).await;
+        }
+        let fits = self.fits(&link);
+        if fits {
+            self.lend(&link)?;
+        } else {
+            self.lent.end();
+        }
+        let state = self.state(&link);
+        let now = self.now();
+        let ill = !fits || self.is_ill(course, state.as_ref(), now) || course.broken;
+        if ill && course.repair.is_over(now) {
+            return self.repair(course, link).await;
+        }
+        if !ill && course.asking.is_over(now) {
+            self.register(course, &mut link).await?;
+            if link.revoked {
+                return self.revoked(course, link).await;
+            }
+        }
+        self.show(course, &link, state.as_ref(), ill);
+        Ok(())
+    }
+
+    /// How the tunnel of `link` is, if it is held open.
+    fn state(&self, link: &Link) -> Option<State> {
+        let held = self.lent.held();
+        let held = held.borrow();
+        let ours = held.as_ref().filter(|held| held.id == link.tunnel.since)?;
+        Some(ours.state.clone())
+    }
+
+    /// Whether only another tunnel helps. One without a connection comes back
+    /// by itself.
+    fn is_ill(&self, course: &mut Course, state: Option<&State>, now: Duration) -> bool {
+        let since = |was: Option<Duration>, holds: bool| holds.then(|| was.unwrap_or(now));
+        course.open_since = since(course.open_since, state == Some(&State::Connected));
+        course.unrouted_since = since(course.unrouted_since, state == Some(&State::Unrouted));
+        let for_long = |since: Option<Duration>, long| since.is_some_and(|then| now - then >= long);
+        if for_long(course.open_since, SETTLED) && !course.broken {
+            course.repair = Pause::default();
+        }
+        for_long(course.unrouted_since, UNROUTED)
+            || matches!(
+                state,
+                Some(State::Failed(Failure::Token(_) | Failure::Elsewhere(_)))
+            )
+    }
+
+    fn show(&self, course: &mut Course, link: &Link, state: Option<&State>, ill: bool) {
+        let host = Some(link.host.as_str());
+        if self.own.chosen().ok().flatten().is_some() {
+            return self.tell(course, Word::Failed, host, Some(OWN_TUNNEL.to_owned()));
+        }
+        match state {
+            _ if ill || course.clock => {
+                let why = course.trouble.clone();
+                let why = why.unwrap_or_else(|| REPAIRS.to_owned());
+                self.tell(course, Word::Retrying, host, Some(why));
+            }
+            Some(State::Connected) => self.tell(course, Word::Open, host, None),
+            Some(State::Failed(_)) => {
+                let why = state.and_then(State::why);
+                self.tell(course, Word::Failed, host, why);
+            }
+            _ => self.tell(course, Word::Opening, host, state.and_then(State::why)),
+        }
+    }
+
+    /// The service no longer knows the link. The way in is closed, and the
+    /// service asked once in a while whether that was a mistake.
+    async fn revoked(&self, course: &mut Course, mut link: Link) -> Result<(), FileError> {
+        self.lent.end();
+        if course.asking.is_over(self.now()) {
+            self.register(course, &mut link).await?;
+            if !link.revoked {
+                return Ok(());
+            }
+        }
+        let why = Some(REVOKED.to_owned());
+        self.tell(course, Word::Failed, Some(&link.host), why);
+        Ok(())
+    }
+
+    async fn register(&self, course: &mut Course, link: &mut Link) -> Result<(), FileError> {
+        match self.linker.register(link).await {
+            Ok((registered, clock)) => {
+                course.clock = clock.is_some();
+                // `status` says it until somebody has put it right.
+                let holds = if course.clock { PAUSE_MOST } else { HOLDS };
+                let holds = holds.mul_f64(1.0 + self.random.next_f64() / 4.0);
+                course.trouble = clock;
+                course.asking = Pause::default();
+                course.asking.wait(self.now(), holds);
+                course.broken = registered == Registered::RecoveryRequired;
+                self.is_known(course, link, true)?;
+            }
+            Err(error) => self.refused(course, link, error.into())?,
+        }
+        Ok(())
+    }
+
+    /// The service said whether it still knows `link`.
+    fn is_known(&self, course: &mut Course, link: &mut Link, known: bool) -> Result<(), FileError> {
+        course.revoked = Some(!known);
+        if link.revoked == known {
+            link.revoked = !known;
+            self.files.set_link(link)?;
+        }
+        Ok(())
+    }
+
+    /// The service did not say yes to a link that is there.
+    fn refused(
+        &self,
+        course: &mut Course,
+        link: &mut Link,
+        trouble: Trouble,
+    ) -> Result<(), FileError> {
+        tracing::warn!("Talia Connect: {}", trouble.why);
+        match trouble.kind {
+            Kind::Later => self.later(course, trouble),
+            Kind::Refused => {
+                course.trouble = Some(trouble.why);
+                course.clock = false;
+                course.asking.wait(self.now(), REFUSED);
+            }
+            Kind::Unknown => {
+                course.trouble = None;
+                course.clock = false;
+                course.asking.wait(self.now(), REFUSED);
+                self.lent.end();
+                self.is_known(course, link, false)?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn repair(&self, course: &mut Course, mut link: Link) -> Result<(), FileError> {
+        let state = self.state(&link);
+        self.show(course, &link, state.as_ref(), true);
+        course.repair.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
+        let asked = self.linker.recover(&link);
+        let (recovered, wanted) = self.while_wanted(course, true, asked).await;
+        if !wanted {
+            return Ok(());
+        }
+        match recovered {
+            Ok((link, token)) => {
+                self.files.set_link_and_token(&link, &token)?;
+                self.is_new(course);
+                self.lend(&link)?;
+                self.tell(course, Word::Opening, Some(&link.host), None);
+            }
+            Err(error) => {
+                let trouble = Trouble::from(error);
+                let (later, heard) = (trouble.kind == Kind::Later, trouble.heard);
+                self.refused(course, &mut link, trouble)?;
+                if link.revoked {
+                    return self.revoked(course, link).await;
+                }
+                if later {
+                    // This was no repair, so the next pause is no longer. But a
+                    // service that heard it may have been at it with Cloudflare.
+                    let soon = if heard { REPAIR_FIRST } else { Duration::ZERO };
+                    course.repair = Pause {
+                        until: course.asking.until.max(self.now() + soon),
+                        last: course.repair.last / 2,
+                    };
+                }
+                self.show(course, &link, state.as_ref(), true);
+            }
+        }
+        Ok(())
+    }
+}

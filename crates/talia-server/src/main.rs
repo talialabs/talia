@@ -177,6 +177,7 @@ fn main() -> ExitCode {
             return talia_server::service::run(command, program);
         }
         Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
+        Ok(Command::Connect(command, state_dir)) => return run_connect(command, state_dir),
         Ok(Command::Methods(show)) => {
             let (lines, summary) = talia_server::listing::listing(show);
             print!("{lines}");
@@ -281,6 +282,52 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
         progress: |what| eprintln!("{what}"),
     };
     match runtime.block_on(talia_tunnel::command::run(command, &around)) {
+        Ok(said) => {
+            print!("{said}");
+            ExitCode::SUCCESS
+        }
+        Err(refused) => {
+            eprintln!("{refused}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run_connect(command: talia_connect::command::Command, state_dir: PathBuf) -> ExitCode {
+    let runtime = match stack::runtime(Builder::new_multi_thread()) {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let variable = |name: &str| std::env::var(name).ok();
+    let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    let (typed, mut lines) = tokio::sync::mpsc::unbounded_channel();
+    if terminal {
+        // A thread of its own: nothing waits for a line that never comes.
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                if typed.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+    }
+    let mut around = talia_connect::command::Around {
+        state_dir,
+        env: talia_server::system_env(),
+        random: Arc::new(talia_prims::SystemRandom),
+        variable: &variable,
+        browser: talia_connect::command::Browser::at_hand(variable, terminal),
+        callback_port: talia_connect::CALLBACK_PORT,
+        screen: talia_connect::Screen {
+            say: &|what| eprintln!("{what}"),
+            browse: &talia_server::browse,
+            lines: &mut lines,
+        },
+    };
+    match runtime.block_on(talia_connect::command::run(command, &mut around)) {
         Ok(said) => {
             print!("{said}");
             ExitCode::SUCCESS

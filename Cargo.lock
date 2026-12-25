@@ -5229,6 +5229,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-connect"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-net",
+ "talia-opencode",
+ "talia-prims",
+ "talia-store",
+ "talia-tls",
+ "talia-tunnel",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-contracts"
 version = "0.0.0"
 dependencies = [
@@ -6789,6 +6822,7 @@ dependencies = [
  "talia-cmd-thread",
  "talia-codex",
  "talia-config",
+ "talia-connect",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-devices",

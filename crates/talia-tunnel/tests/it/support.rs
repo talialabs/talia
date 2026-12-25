@@ -104,6 +104,7 @@ pub struct Bench {
     pub folder: TempDir,
     pub clock: ManualClock,
     pub metrics: Site,
+    pub variables: Variables,
     pub state: watch::Receiver<State>,
     stop: CancellationToken,
     run: Option<JoinHandle<()>>,
@@ -137,7 +138,7 @@ impl Bench {
             PORT,
             folder.path(),
             Arc::new(client),
-            variables,
+            Arc::clone(&variables),
             shared,
         );
         let metrics = Site::open().await;
@@ -149,6 +150,7 @@ impl Bench {
             folder,
             clock,
             metrics,
+            variables,
             stop: CancellationToken::new(),
             run: None,
         };

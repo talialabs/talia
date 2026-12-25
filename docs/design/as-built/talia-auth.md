@@ -141,12 +141,12 @@ it is less than upstream allows; no client of upstream's comes near these limits
   with their count and the address of the last. Upstream logs each bad
   credential. `CF-Connecting-IP` is in the line when the peer is this machine, as
   behind a Cloudflare tunnel; nothing is decided by it.
-
-The same as upstream's, though one may expect otherwise:
-
 - Whoever approves a device is checked again in the write that trusts it. Upstream
   checks only when the request comes, so a client revoked before its body arrives
   can still approve.
+
+The same as upstream's, though one may expect otherwise:
+
 - A socket ticket is good for its five minutes, not for one use: upstream
   (`SessionStore.verifyWebSocketToken`) checks its signature, its end and its
   session, and keeps no list of used ones.

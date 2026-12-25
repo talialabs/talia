@@ -156,7 +156,7 @@ fn read(line: &str) -> Line {
     }
 }
 
-pub(crate) const NO_CONNECTION: &str = "cloudflared has no connection to Cloudflare, and talia goes \
+const NO_CONNECTION: &str = "cloudflared has no connection to Cloudflare, and talia goes \
     on trying. Is this machine online, and may it reach port 7844 (UDP or TCP) there? talia's log \
     has what cloudflared says.";
 const REFUSED_TOKEN: &str = "Cloudflare does not accept the run token: the tunnel was deleted \
@@ -195,6 +195,18 @@ pub enum State {
     Unrouted,
     Connected,
     Failed(Failure),
+}
+
+impl State {
+    /// Why there is no tunnel, or not yet, when that is known.
+    #[must_use]
+    pub fn why(&self) -> Option<String> {
+        match self {
+            Self::Starting | Self::Unrouted | Self::Connected => None,
+            Self::NoConnection => Some(NO_CONNECTION.to_owned()),
+            Self::Failed(failure) => Some(failure.to_string()),
+        }
+    }
 }
 
 /// `/config` of the program: what it hands requests to.
@@ -346,6 +358,7 @@ pub struct Connector {
     clock: Arc<dyn Clock>,
     metrics: Option<Http>,
     state: watch::Sender<State>,
+    lent: bool,
 }
 
 /// The programs that ran for this state directory, and no others.
@@ -377,7 +390,16 @@ impl Connector {
             clock,
             metrics: Http::new(true),
             state: watch::channel(State::Starting).0,
+            lent: false,
         }
+    }
+
+    /// For a tunnel that the user did not make: whoever lent it repairs it, so
+    /// the log does not say how the user would.
+    #[must_use]
+    pub(crate) fn lent(mut self) -> Self {
+        self.lent = true;
+        self
     }
 
     #[must_use]
@@ -401,7 +423,15 @@ impl Connector {
     fn failed(&self, failure: Failure) {
         // Once for each reason, not at each try.
         if *self.state.borrow() != State::Failed(failure.clone()) {
-            tracing::error!("There is no tunnel. {failure}");
+            match &failure {
+                Failure::Token(_) if self.lent => {
+                    tracing::warn!("Cloudflare does not accept the run token of the lent tunnel");
+                }
+                Failure::Elsewhere(where_to) if self.lent => {
+                    tracing::warn!("The settings of the lent tunnel lead {where_to}; it is ended");
+                }
+                failure => tracing::error!("There is no tunnel. {failure}"),
+            }
         }
         self.set(State::Failed(failure));
     }

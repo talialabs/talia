@@ -2,6 +2,7 @@
 //! they revoke no longer does.
 
 use serde_json::{Value, json};
+use talia_store::rusqlite::Connection;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
@@ -201,6 +202,82 @@ async fn pairing_codes_and_sessions_are_listed_and_revoked() {
     let (server, _) = start(&home, "0").await;
     assert!(!signed_in(&server, &token).await, "it was revoked");
     server.stop().await;
+}
+
+#[tokio::test]
+async fn devices_of_talia_connect_are_let_in_and_revoked_by_their_code() {
+    let home = Home::new();
+    let (server, _) = start(&home, "0").await;
+    let database = Connection::open(home.state_dir().join("statev2.sqlite")).expect("the database");
+    // The last two show the same code: it is made of the first eight letters.
+    for key in ["aaaaaaaa1", "bbbbbbbb1", "bbbbbbbb2"] {
+        let waits = "INSERT INTO auth_pairing_links (id, credential, method, scopes, subject, \
+             proof_key_thumbprint, requires_connect_approval, created_at, expires_at) VALUES \
+             (?1, ?1, 'one-time-token', '[]', 'cloud', ?1, 1, '2026-01-01T00:00:00.000Z', \
+             '2999-01-01T00:00:00.000Z')";
+        database.execute(waits, [key]).expect("a waiting device");
+    }
+    let list = ["auth", "connect-device", "list", "--json"];
+    let device = |what: &'static str, code: String| {
+        let home = &home;
+        async move {
+            let ran = talia(home, &["auth", "connect-device", what, &code]).await;
+            assert_eq!(ran.code, 0, "{}", ran.stderr);
+            ran.stdout
+        }
+    };
+    let listed = json_of(&home, &list).await;
+    let codes: Vec<&str> = listed["waiting"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|device| device["verificationCode"].as_str().unwrap())
+        .collect();
+    let same = codes[0];
+    let one = codes.iter().find(|code| **code != same);
+    let (one, two) = match codes.iter().filter(|code| **code == same).count() {
+        1 => (same, *one.unwrap()),
+        _ => (*one.unwrap(), same),
+    };
+
+    let said = device("approve", two.to_owned()).await;
+    assert_eq!(
+        said,
+        format!("No device waiting for approval shows {two}.\n\n")
+    );
+    // As a person may type it.
+    let typed = one.replace('-', " ").to_lowercase();
+    let said = device("approve", typed.clone()).await;
+    let next = "The device connects on its next try.";
+    assert_eq!(said, format!("Approved {typed}. {next}\n\n"));
+    let said = device("approve", one.to_owned()).await;
+    assert_eq!(
+        said,
+        format!("No device waiting for approval shows {one}.\n\n")
+    );
+    let listed = json_of(&home, &list).await;
+    assert_eq!(listed["trusted"][0]["verificationCode"], one);
+    assert_eq!(listed["waiting"].as_array().map(Vec::len), Some(2));
+
+    let said = device("revoke", two.to_owned()).await;
+    assert_eq!(said, format!("No trusted device shows {two}.\n\n"));
+    let said = device("revoke", one.to_owned()).await;
+    assert!(said.starts_with(&format!("Revoked {one}. ")), "{said}");
+    let listed = json_of(&home, &list).await;
+    assert_eq!(listed["trusted"], json!([]));
+    server.stop().await;
+
+    // Two trusted ones with one code are left alone. Also without a server.
+    for key in ["cccccccc1", "cccccccc2"] {
+        let trusts = "INSERT INTO auth_connect_devices (proof_key_thumbprint, approved_at) \
+             VALUES (?1, '2026-01-01T00:00:00.000Z')";
+        database.execute(trusts, [key]).expect("a trusted device");
+    }
+    let listed = json_of(&home, &list).await;
+    let code = listed["trusted"][0]["verificationCode"].as_str().unwrap();
+    let said = device("revoke", code.to_owned()).await;
+    assert!(said.starts_with("More than one trusted device"), "{said}");
+    assert_eq!(count(&home, "SELECT count(*) FROM auth_connect_devices"), 2);
 }
 
 /// Seconds between the two times of the row that `which` picks.

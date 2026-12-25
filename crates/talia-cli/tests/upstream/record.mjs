@@ -124,6 +124,25 @@ const sessionLists = [
   ],
 ];
 
+const deviceLists = [
+  { waiting: [], trusted: [] },
+  {
+    waiting: [
+      { verificationCode: "K7QM-2XFD" },
+      { verificationCode: "HJ3P-K7QM", client: full },
+    ],
+    trusted: [
+      { code: "2XFD-HJ3P", client: full, day: 2 },
+      { code: "QM2X-FDHJ", day: 1 },
+    ].map(({ code, client, day }) => ({
+      proofKeyThumbprint: `the-key-of-${code}`,
+      verificationCode: code,
+      ...(client && { client }),
+      approvedAt: at(iso(day)),
+    })),
+  },
+];
+
 const printed = {};
 for (const json of [false, true]) {
   const as = json ? "json" : "text";
@@ -136,6 +155,9 @@ for (const json of [false, true]) {
   printed[`session issue, ${as}`] = format.formatIssuedSession(issued, { json });
   sessionLists.forEach((list, index) => {
     printed[`session list ${index}, ${as}`] = format.formatSessionList(list, { json });
+  });
+  deviceLists.forEach((list, index) => {
+    printed[`connect-device list ${index}, ${as}`] = format.formatConnectDeviceList(list, { json });
   });
 }
 printed["session issue, token only"] = format.formatIssuedSession(issued, { tokenOnly: true });
