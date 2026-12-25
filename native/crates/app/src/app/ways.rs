@@ -14,11 +14,11 @@ use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::{Message, Unsent};
 use talia_native_client::ways::{self, Files, MOST_STASHED};
+use talia_native_client::wire::ModelSelection;
 use talia_native_client::writing;
 
 use super::notices::Notice;
 use super::*;
-use crate::field::Goes;
 
 /// Where a person goes when the message has left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,9 +71,9 @@ struct Held {
     /// The field offered a compaction when Send was pressed: what goes after the thread was left
     /// goes behind it all the same.
     compacts: bool,
-    /// The model and the access that the field showed last. What may take the place of an account
-    /// that is gone is known only while the thread is open.
-    goes: Option<Goes>,
+    /// The model that the field showed last. What may take the place of an account that is gone is
+    /// known only while the thread is open.
+    model: Option<ModelSelection>,
 }
 
 #[derive(PartialEq)]
@@ -113,15 +113,15 @@ impl Main {
             checkout: self.checkout_runs(thread),
             pictures: self.pictures_begun(),
             compacts: self.compaction_offer().is_some_and(|offer| !offer.keep),
-            goes: self.shown_for(thread),
+            model: self.shown_for(thread),
         };
         self.cancel_held(thread);
         self.ways.held.push(held);
     }
 
-    fn shown_for(&self, thread: &str) -> Option<Goes> {
+    fn shown_for(&self, thread: &str) -> Option<ModelSelection> {
         let row = self.view.shell.thread(thread)?;
-        Some(self.goes_with(row))
+        Some(self.sent_selection(row))
     }
 
     /// A picture that was being made ready is part of the message that waits for it.
@@ -231,7 +231,7 @@ impl Main {
     fn look_at_held(&mut self, mut held: Held, open: bool, tx: &mut Tx) -> bool {
         let thread = held.thread.clone();
         if open {
-            held.goes = self.shown_for(&thread);
+            held.model = self.shown_for(&thread);
         }
         let busy = open && (self.asking.is_some() || self.editing_queued().is_some());
         if busy || self.is_rewinding(&thread) || self.written_for(&thread) != held.message {
@@ -302,7 +302,7 @@ impl Main {
             return;
         };
         let text = self.drafts.remove(thread).unwrap_or_default();
-        let (model, access) = self.take_these(Some(&row), held.goes);
+        let (model, access) = self.take_changes_left(&row, held.model);
         let text = writing::as_sent(&text).trim().to_owned();
         let typed = text.clone();
         let message = Outgoing {

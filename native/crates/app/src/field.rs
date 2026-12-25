@@ -34,9 +34,6 @@ pub(crate) struct Chosen {
     pub(crate) save: Save,
 }
 
-/// The model and the access that a message goes with.
-pub(crate) type Goes = (ModelSelection, &'static str);
-
 /// How far the model just chosen is on its way to the thread. The thread has another model of its
 /// account at once, for every window (`useApplyThreadModelPick`); another account is only gone
 /// over to with a message.
@@ -479,7 +476,14 @@ impl Main {
         if let Some(several) = self.several_of(&row.id) {
             return many::access(self.server_config().value(), several, wanted).1;
         }
-        let instance = &self.selection_of(row).instance_id;
+        self.access_on(row, &self.selection_of(row).instance_id)
+    }
+
+    /// What was picked, else what the thread has now, as this account takes it.
+    fn access_on(&self, row: &ThreadRow, instance: &str) -> &'static str {
+        let chosen = self.field.chosen.get(&row.id);
+        let wanted = chosen.and_then(|one| one.access);
+        let wanted = wanted.unwrap_or(mode(row.access));
         match self.catalog().provider(instance) {
             Some(provider) if !provider.modes.contains(&wanted) => {
                 provider.modes.first().copied().unwrap_or(wanted)
@@ -495,23 +499,29 @@ impl Main {
         &mut self,
         row: Option<&ThreadRow>,
     ) -> (Option<serde_json::Value>, Option<&'static str>) {
-        let goes = row.map(|row| self.goes_with(row));
-        self.take_these(row, goes)
+        let access = row.map(|row| (self.access_of(row), mode(row.access)));
+        let model = row.map(|row| self.sent_selection(row));
+        self.take_these(row, model, access)
     }
 
-    /// The model and the access that a message would take along now.
-    pub(crate) fn goes_with(&self, row: &ThreadRow) -> Goes {
-        (self.sent_selection(row), self.access_of(row))
+    /// The same for a message of a thread that was left, whose field showed `model` last. The
+    /// access is that of now: the thread may have been given less of it since.
+    pub(crate) fn take_changes_left(
+        &mut self,
+        row: &ThreadRow,
+        model: Option<ModelSelection>,
+    ) -> (Option<serde_json::Value>, Option<&'static str>) {
+        let model = model.unwrap_or_else(|| self.sent_selection(row));
+        let access = self.access_on(row, &model.instance_id);
+        self.take_these(Some(row), Some(model), Some((access, mode(row.access))))
     }
 
-    /// The same for a message that was written with `goes`.
-    pub(crate) fn take_these(
+    fn take_these(
         &mut self,
         row: Option<&ThreadRow>,
-        goes: Option<Goes>,
+        model: Option<ModelSelection>,
+        access: Option<(&'static str, &'static str)>,
     ) -> (Option<serde_json::Value>, Option<&'static str>) {
-        let (model, access) = goes.unzip();
-        let access = access.zip(row.map(|row| mode(row.access)));
         let model = model.filter(|model| !model.model.trim().is_empty());
         // What was chosen is kept as it is sent: that is what the thread then has.
         if let (Some(row), Some(sent)) = (row, &model)

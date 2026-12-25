@@ -10,6 +10,7 @@ use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
 use talia_native::{SIZE, host_with};
 use talia_native_client::forks::Origins;
+use talia_native_client::shell::Access;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
@@ -435,6 +436,10 @@ fn a_waiting_message_of_a_thread_that_was_left_keeps_its_account() {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
         view.thread = None;
+        // Another window gives the thread less access meanwhile, which is not taken back.
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == thread);
+        std::sync::Arc::make_mut(row.expect("its row")).access = Access::Supervised;
         main.show_at_once(view);
     });
     ways::reply(&mut runtime, upload, Ok(Value::Null));
@@ -442,6 +447,7 @@ fn a_waiting_message_of_a_thread_that_was_left_keeps_its_account() {
     assert_eq!(to, thread);
     let codex = json!({"instanceId": "codex", "model": "gpt-6"});
     assert_eq!(message.model, Some(codex));
+    assert_eq!(message.access, None);
 }
 
 /// Where no other program can go on with it.
