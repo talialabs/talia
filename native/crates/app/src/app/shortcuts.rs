@@ -202,9 +202,10 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     (
+        // Done in [`press`]: it starts on the server that is this computer's.
         "chat.newWithoutProject",
         Reach::List,
-        commands::new_without_project,
+        |_, _| false,
     ),
     ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
@@ -799,6 +800,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return true;
     }
+    if command == "chat.newWithoutProject" && main.reaches(&command, Reach::List) {
+        if !tx.key_repeat() {
+            app.new_without_project(tx);
+        }
+        return true;
+    }
     if command == "view.reopenClosed" && main.reaches(&command, Reach::List) {
         return tx.key_repeat() || tabs_view::reopen(app, tx);
     }
@@ -817,7 +824,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return !asked;
     }
-    if name == "thread.pin" && app.pin_highlighted_machine(tx) {
+    if name == "thread.pin" && (app.pin_highlighted_machine(tx) || app.pin_lit_project(tx)) {
         return true;
     }
     let Some(main) = app.main_mut() else {

@@ -535,6 +535,8 @@ impl Main {
             return;
         }
         let thread = self.thread_id().map(str::to_owned);
+        // The server has not got a new thread yet, and is told of none.
+        let known = thread.clone().filter(|_| self.new_draft().is_none());
         let run = Run {
             action_id: self.new_id("action"),
             cwd: cwd.clone(),
@@ -543,7 +545,7 @@ impl Main {
             files: start.files,
             feature_branch: start.feature_branch,
             expected_branch: start.expected_branch,
-            thread: thread.clone(),
+            thread: known,
             project: None,
         };
         self.commits.success = None;

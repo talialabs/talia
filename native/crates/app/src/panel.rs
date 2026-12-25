@@ -5,17 +5,19 @@
 use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
 use talia_native_client::details_card::change_total;
 use talia_native_client::media_reference;
+use talia_native_client::threads::Mode;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 
 use crate::app::small_menu::Act;
+use crate::app::threads::{self, Draft};
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
 use crate::field::Menu;
 use crate::floats::Floats as _;
 use crate::left::Left as _;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{actions, choose, git_actions, icons, limits};
+use crate::{actions, choose, git_actions, icons, limits, pane_view, spread_view, starts_view};
 
 /// The window has to be this wide for the conversation and the card side by side.
 pub const FITS: f32 = 1280.0;
@@ -115,6 +117,7 @@ impl Kind {
 fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     // A worktree goes by its folder's name (`resolveLockedWorkspaceLabel`).
     let thread = main.thread_row();
+    let draft = main.new_draft();
     let checkout = match thread.filter(|thread| thread.worktree) {
         Some(thread) => (thread.cwd.rsplit(['/', '\\']))
             .find(|part| !part.is_empty())
@@ -129,8 +132,17 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
     // The branch's row and that of the changes stand from the first drawing, so that nothing moves
     // under the pointer when the folder's state comes.
     let waits = repository && folder.is_some() && !main.has_no_repository();
-    let branch = main.branch().filter(|_| repository);
-    let git = main.card_shows("gitActions") && (repository || main.offers_git_init());
+    // A new thread says what it starts from, as the line under its field does.
+    let starts = draft
+        .filter(|draft| draft.is_repo())
+        .map(Draft::branch_words);
+    let branch = match draft {
+        Some(_) => starts.as_deref(),
+        None => main.branch(),
+    };
+    let branch = branch.filter(|_| repository);
+    let quiet = draft.is_some() && git_actions::nothing_to_do(main);
+    let git = main.card_shows("gitActions") && !quiet && (repository || main.offers_git_init());
     let changes = main
         .own_changes()
         .filter(|changes| repository && folder.is_some_and(|thread| thread.cwd == changes.cwd));
@@ -174,7 +186,17 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
         let block: &'static str = block;
         let content = match block {
             "environment" => {
-                if open_beside {
+                if let Some(machine) = draft.and_then(|draft| draft_machine(app, look, main, draft))
+                {
+                    if open_beside {
+                        let line = git_actions::machine(look, main, machine);
+                        let mut all = vec![line];
+                        all.extend(git_actions::editors(look, main, true));
+                        all
+                    } else {
+                        vec![machine]
+                    }
+                } else if open_beside {
                     let line = line(look, &icons::CLOUD, &main.environment);
                     let mut all = vec![git_actions::environment(look, main, line)];
                     all.extend(git_actions::editors(look, main, true));
@@ -183,7 +205,10 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis) -> Vec<El> {
                     vec![still(look, &icons::CLOUD, &main.environment)]
                 }
             }
-            "workspace" => vec![workspace(look, main, checkout)],
+            "workspace" => vec![match draft {
+                Some(draft) => draft_workspace(look, main, draft),
+                None => workspace(look, main, checkout),
+            }],
             "openIn" if !open_beside => {
                 let mut all = vec![git_actions::open_in(look, main)];
                 all.extend(git_actions::editors(look, main, false));
@@ -286,7 +311,10 @@ fn of_branch(
     now: Millis,
 ) -> Vec<El> {
     let mut all = Vec::new();
-    let named = branch.map(|branch| switch(look, main, branch));
+    let named = branch.map(|branch| match main.new_draft() {
+        Some(draft) => draft_branch(look, main, draft, branch),
+        None => switch(look, main, branch),
+    });
     // Its name is empty until it is known.
     let named = named.or_else(|| {
         let unknown = line(look, &icons::BRANCH, "").key("branch-unknown");
@@ -411,6 +439,80 @@ fn switch(look: &Look, main: &Main, branch: &str) -> El {
                 choose::focus_list(main, tx, false);
             }
         })
+}
+
+/// A row of a new thread's card, which opens the list that the same button under its field opens.
+fn picks(
+    main: &Main,
+    look: &Look,
+    menu: threads::Menu,
+    line: El,
+    (key, said): (&str, String),
+) -> El {
+    let button = line
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .label(said)
+        .expanded(main.threads.menu == Some(menu) && main.draft_menu_on_card())
+        .radius(8.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if menu == threads::Menu::Machine {
+                spread_view::open(app, tx, true);
+            } else if let Some(main) = app.main_mut() {
+                main.open_draft_menu(menu);
+                main.starts.on_card = true;
+                choose::focus_list(main, tx, false);
+            }
+        });
+    pane_view::opens(main, starts_view::card_mark_of(menu), button)
+}
+
+/// The machine of a new thread, where there is another one to choose.
+fn draft_machine(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option<El> {
+    let facts = app.spread_facts()?;
+    if facts.machines.len() < 2 || draft.stage != threads::Stage::Writing {
+        return None;
+    }
+    let label = facts.label();
+    let line = line(look, &icons::CLOUD, &label).grow(1.0).min_w(0.0);
+    let named = ("card-machine", format!("Run on: {label}"));
+    Some(picks(main, look, threads::Menu::Machine, line, named))
+}
+
+fn draft_workspace(look: &Look, main: &Main, draft: &Draft) -> El {
+    let (words, sign) = match draft.mode() {
+        Mode::Checkout => starts_view::here(draft),
+        Mode::Worktree => (Mode::Worktree.words(), &icons::FOLDER_GIT),
+    };
+    if !main.chooses_workspace() {
+        return still(look, sign, words).key("workspace-row");
+    }
+    let named = ("card-workspace", format!("Work in: {words}"));
+    picks(
+        main,
+        look,
+        threads::Menu::Mode,
+        line(look, sign, words),
+        named,
+    )
+}
+
+fn draft_branch(look: &Look, main: &Main, draft: &Draft, words: &str) -> El {
+    let line = line(look, &icons::BRANCH, words);
+    if draft.stage != threads::Stage::Writing {
+        return line.key("card-branch");
+    }
+    let named = format!("{}: {words}", starts_view::branch_name(draft));
+    picks(
+        main,
+        look,
+        threads::Menu::Base,
+        line,
+        ("card-branch", named),
+    )
 }
 
 /// Where the thread works. A right press on it offers the folder's path, not the card's menu.

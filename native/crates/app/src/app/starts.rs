@@ -20,7 +20,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
-use super::threads::{Draft, Menu};
+use super::threads::{Draft, Menu, Stage};
 
 /// Why a ref that would move a thread cannot be taken while its turn runs.
 pub(crate) const BLOCKED: &str = "Stop the current turn to switch worktrees.";
@@ -33,6 +33,10 @@ pub struct State {
     pub lit: Option<String>,
     /// The open list of refs.
     pub list: Option<List>,
+    /// The order the rows of the open list of projects keep, by their keys.
+    pub(crate) projects: Vec<String>,
+    /// The open list was opened on the details card.
+    pub(crate) on_card: bool,
     /// A ref is being checked out or made.
     pub busy: bool,
     /// The last ref that was picked: what an earlier pick still hears is let go.
@@ -62,10 +66,18 @@ pub struct List {
 }
 
 struct Wanted {
-    /// The new thread to move there and the project it was in when that was asked for, or none
-    /// to open one there.
-    moved: Option<(String, String)>,
+    whose: Whose,
     project: String,
+}
+
+/// Who asked for the folder of threads without a project.
+enum Whose {
+    /// A new thread that begins there.
+    New,
+    /// The new thread that moves there, and the project it was in when that was asked for.
+    Draft(String, String),
+    /// The window, which comes here from another server for it (`scratch`).
+    Window,
 }
 
 impl Main {
@@ -103,7 +115,7 @@ impl Main {
             return;
         }
         let moved = (draft.row.id.clone(), draft.row.project_id.clone());
-        self.ensure_scratch(Some(moved));
+        self.ensure_scratch(Whose::Draft(moved.0, moved.1));
     }
 
     /// A new thread without a project (`chat.newWithoutProject`).
@@ -119,11 +131,47 @@ impl Main {
             return;
         }
         if !self.starts.asking {
-            self.ensure_scratch(None);
+            self.ensure_scratch(Whose::New);
         }
     }
 
-    fn ensure_scratch(&mut self, moved: Option<(String, String)>) {
+    /// Makes that folder for the window, which looks for it with [`Main::scratch_made`].
+    pub(super) fn make_scratch(&mut self) {
+        self.starts.wanted = None;
+        // It may be here already: the server need not be asked.
+        match self.scratch_project() {
+            Some(project) => {
+                let whose = Whose::Window;
+                self.starts.wanted = Some(Wanted { whose, project });
+            }
+            None => self.ensure_scratch(Whose::Window),
+        }
+    }
+
+    /// The project the window asked for, once the list has it.
+    pub(super) fn scratch_made(&mut self) -> Option<String> {
+        let wanted = self.starts.wanted.as_ref()?;
+        let there =
+            matches!(wanted.whose, Whose::Window) && self.project(&wanted.project).is_some();
+        if !there {
+            return None;
+        }
+        self.starts.wanted.take().map(|wanted| wanted.project)
+    }
+
+    /// The server or its list has yet to say something of the folder.
+    pub(super) fn makes_scratch(&self) -> bool {
+        self.starts.asking || self.starts.wanted.is_some()
+    }
+
+    /// The project of threads without a project, where the list has it.
+    pub(super) fn scratch_project(&self) -> Option<String> {
+        let mut projects = self.view.shell.projects.iter();
+        let scratch = projects.find(|project| self.is_scratch(project))?;
+        Some(scratch.id.clone())
+    }
+
+    fn ensure_scratch(&mut self, whose: Whose) {
         self.starts.asking = true;
         let call = Call::change("projects.ensureScratch", starts::ensure_scratch());
         self.call(call, move |main, answer| {
@@ -134,7 +182,7 @@ impl Main {
                         return;
                     };
                     let project = project.to_owned();
-                    main.starts.wanted = Some(Wanted { moved, project });
+                    main.starts.wanted = Some(Wanted { whose, project });
                     main.open_scratch();
                 }
                 Err(refusal) => main.refused("Could not start without a project", &refusal),
@@ -148,13 +196,13 @@ impl Main {
             return;
         };
         let mut projects = self.view.shell.projects.iter();
-        if !projects.any(|one| one.id == wanted.project) {
+        if matches!(wanted.whose, Whose::Window) || !projects.any(|one| one.id == wanted.project) {
             return;
         }
         let Some(wanted) = self.starts.wanted.take() else {
             return;
         };
-        let Some((moved, from)) = wanted.moved else {
+        let Whose::Draft(moved, from) = wanted.whose else {
             self.new_thread_in(&wanted.project);
             return;
         };
@@ -213,6 +261,20 @@ impl Main {
         self.threads.draft_mut(&id)
     }
 
+    /// The open list stands at its row of the details card, which is there.
+    pub(crate) fn draft_menu_on_card(&self) -> bool {
+        self.starts.on_card && !self.card_hidden()
+    }
+
+    /// Whether a new thread is open that can choose where it works (`composer.workspace`). Of
+    /// several models each gets a worktree of its own.
+    pub(crate) fn chooses_workspace(&self) -> bool {
+        self.several_models().is_none()
+            && self
+                .new_draft()
+                .is_some_and(|draft| draft.stage == Stage::Writing && draft.offers_worktree())
+    }
+
     /// What has to be asked when a list of the strip opens.
     pub(super) fn draft_menu_opened(&mut self) {
         self.clear_ref_search();
@@ -238,7 +300,7 @@ impl Main {
                     self.ask_folder(previous.path);
                 }
             }
-            Some(Menu::Machine) | None => {}
+            Some(Menu::Machine | Menu::Project) | None => {}
         }
     }
 

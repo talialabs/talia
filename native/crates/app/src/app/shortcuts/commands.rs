@@ -33,13 +33,6 @@ pub(super) fn send_alternate(main: &mut Main, tx: &mut Tx) -> bool {
     true
 }
 
-/// `chat.newWithoutProject`.
-pub(super) fn new_without_project(main: &mut Main, tx: &mut Tx) -> bool {
-    main.new_thread_without_project();
-    composer::focus(main, tx);
-    true
-}
-
 /// `thread.stop`.
 pub(super) fn stop(main: &mut Main) -> bool {
     let running = main.is_running() && main.new_draft().is_none();
@@ -128,9 +121,7 @@ pub(super) fn branch_menu(main: &mut Main) -> bool {
 
 /// `composer.workspace`: local folder or new worktree, for a new thread.
 pub(super) fn workspace_menu(main: &mut Main) -> bool {
-    let there = main
-        .new_draft()
-        .is_some_and(|draft| draft.stage == threads::Stage::Writing);
+    let there = main.chooses_workspace();
     if there {
         main.open_draft_menu(threads::Menu::Mode);
     }

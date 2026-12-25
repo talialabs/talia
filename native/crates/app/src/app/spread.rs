@@ -108,10 +108,22 @@ pub(super) struct Wanted {
 #[derive(Clone, Debug)]
 pub struct Choice {
     pub environment: String,
+    /// Empty where a thread without a project can run and none has yet.
     pub project: String,
     pub label: String,
     pub connected: bool,
     pub current: bool,
+}
+
+/// Why a new thread goes to another machine.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Goes {
+    /// That one is chosen by load.
+    ByLoad,
+    /// It was chosen by hand, for the same project.
+    ByHand,
+    /// For another project.
+    Elsewhere,
 }
 
 /// What is shown and decided about the machine of the open new thread.
@@ -228,13 +240,8 @@ impl App {
         })
     }
 
-    /// The machines that have this project of the shown server, by name; only itself where there
-    /// is no other, and none for a thread without a project.
-    fn machines_with(&self, project: &str) -> Vec<Choice> {
-        self.machines_with_that_of(self.shown_server(), project)
-    }
-
-    /// The same for a project of any server.
+    /// The machines that have this project of this server, by name; only itself where there is no
+    /// other, and none for the folder of threads without a project.
     pub(super) fn machines_with_that_of(&self, shown: &str, project: &str) -> Vec<Choice> {
         let screen = self.server_screen(shown);
         if screen.and_then(|main| main.project(project).map(|one| main.is_scratch(&one)))
@@ -347,9 +354,14 @@ impl App {
     pub fn spread_facts(&self) -> Option<Facts> {
         let main = self.main()?;
         let draft = main.new_draft()?;
-        let machines = self.machines_with(&draft.row.project_id);
+        let scratch = main.draft_is_scratch();
+        let machines = if scratch {
+            self.machines_without_project()
+        } else {
+            self.machines_with_that_of(self.shown_server(), &draft.row.project_id)
+        };
         let chosen = self.balancing();
-        let offered = chosen.enabled && machines.len() > 1;
+        let offered = chosen.enabled && machines.len() > 1 && !scratch;
         let route = &draft.route;
         let held = main.holds_the_draft_here();
         let own_base = { draft.base.as_ref() }
@@ -584,7 +596,7 @@ impl App {
                 changed = true;
             }
             if !target.current {
-                self.move_draft(&id, &target, true, tx);
+                self.move_draft(&id, &target, Goes::ByLoad, tx);
                 // What it does next waits for the branches of the other machine.
                 return true;
             }
@@ -689,13 +701,59 @@ impl App {
             ..Route::default()
         };
         self.change_balancing(|chosen| chosen.hold(&id));
-        if !target.current {
-            self.move_draft(&id, &target, false, tx);
+        if target.project.is_empty() {
+            self.go_without_project_on(target.environment, tx);
+        } else if !target.current {
+            self.move_draft(&id, &target, Goes::ByHand, tx);
         }
     }
 
-    /// Takes the open new thread to the same project of another machine, `by_load` or by hand.
-    fn move_draft(&mut self, id: &str, target: &Choice, by_load: bool, tx: &mut Tx) {
+    /// Another project for the open new thread, of whichever server (`selectProject`). What is
+    /// written goes along; without that the project's own empty new thread is opened.
+    pub(crate) fn choose_project_on(&mut self, server: &str, project: &str, tx: &mut Tx) {
+        let here = server == self.shown_server();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.threads.menu = None;
+        if here {
+            main.choose_project(project);
+            composer::focus(main, tx);
+            return;
+        }
+        self.take_draft_to(server, project, Goes::Elsewhere, tx);
+    }
+
+    /// The open new thread goes on in a project of another server.
+    pub(super) fn take_draft_to(&mut self, server: &str, project: &str, goes: Goes, tx: &mut Tx) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
+            return;
+        };
+        let (id, holds) = (draft.row.id.clone(), main.holds_content(draft));
+        let taken = || {
+            let there = self.server_screen(server);
+            there.is_some_and(|there| there.empty_draft(project, None).is_some())
+        };
+        if !holds && taken() {
+            self.open_there(server, tx, |main| main.new_thread_in(project));
+            composer::focus_shown(self, tx);
+            return;
+        }
+        let target = Choice {
+            environment: server.to_owned(),
+            project: project.to_owned(),
+            label: String::new(),
+            connected: true,
+            current: false,
+        };
+        self.move_draft(&id, &target, goes, tx);
+    }
+
+    /// Takes the open new thread to a project of another machine.
+    fn move_draft(&mut self, id: &str, target: &Choice, goes: Goes, tx: &mut Tx) {
         // Without the project there it stays here, with its words.
         let there = self.machines.parked(&target.environment);
         if there.is_none_or(|there| there.project(&target.project).is_none()) {
@@ -704,9 +762,15 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        let Some(carried) = main.lift_draft(id, by_load) else {
+        let Some(mut carried) = main.lift_draft(id, goes == Goes::ByLoad) else {
             return;
         };
+        if goes == Goes::Elsewhere {
+            // Where it was to work was said of the project it leaves.
+            let placed = &mut carried.placed;
+            (placed.mode, placed.base, placed.from_origin) = (None, None, None);
+            placed.route.balanced = None;
+        }
         self.there(&target.environment, |main| {
             main.land_draft(&target.project, carried);
         });

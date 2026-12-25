@@ -77,6 +77,8 @@ pub enum Menu {
     Base,
     Repositories,
     Machine,
+    /// The projects, under the heading.
+    Project,
 }
 
 impl State {
@@ -463,7 +465,7 @@ impl Main {
     /// A new thread of the project that nothing is in yet, the open one before the others: "New
     /// thread" takes it, and one that something is written in stays in the list
     /// (`useHandleNewThread`).
-    fn empty_draft(&self, project: &str, group: Option<&str>) -> Option<String> {
+    pub(super) fn empty_draft(&self, project: &str, group: Option<&str>) -> Option<String> {
         let empty = |draft: &&Draft| {
             draft.row.project_id == project
                 // A group's new thread stays that group's; an ordinary one does not become one.
@@ -723,6 +725,7 @@ impl Main {
 
     pub fn open_draft_menu(&mut self, menu: Menu) {
         self.threads.menu = (self.threads.menu != Some(menu)).then_some(menu);
+        self.starts.on_card = false;
         self.close_menu();
         self.draft_menu_opened();
     }
