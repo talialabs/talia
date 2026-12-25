@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::groups::{Rules, groups};
-use talia_native_client::shell::{self, ShellView, ThreadRow};
+use talia_native_client::shell::{self, Section, ShellView, ThreadRow};
 use talia_native_client::thread_groups;
 use talia_native_client::wire::Project;
 
@@ -325,11 +325,13 @@ impl Kept {
         let mixed = now.mixed();
         let mut others: HashMap<(&str, &str), (&Server, &Arc<ThreadRow>)> = HashMap::new();
         for (server, was) in servers {
-            let (now, was) = (&server.shell.threads, &was.shell.threads);
-            if now.len() != was.len() {
-                return None;
+            // Those that no list has come, go and change places all the time: subagents.
+            fn in_lists(shell: &ShellView) -> impl Iterator<Item = &Arc<ThreadRow>> {
+                { shell.threads.iter() }.filter(|row| row.section != Section::Unlisted)
             }
-            for (row, was) in now.iter().zip(was) {
+            let mut before = in_lists(&was.shell);
+            for row in in_lists(&server.shell) {
+                let was = before.next()?;
                 if Arc::ptr_eq(row, was) {
                     continue;
                 }
@@ -338,10 +340,14 @@ impl Kept {
                 }
                 others.insert((&server.id, &row.id), (server, row));
             }
+            if before.next().is_some() {
+                return None;
+            }
         }
         if others.is_empty() {
             return Some(list);
         }
+        self.tidy(list.len());
         for it in Arc::make_mut(&mut list) {
             if let Some((server, row)) = others.get(&(&*it.server, it.row.id.as_str())) {
                 it.row = self.named(names, &server.id, placed(server, mixed, row));
@@ -459,6 +465,69 @@ mod tests {
         // Without another name it is the row itself.
         let own = kept.named(&Names::default(), "one", Arc::clone(&first));
         assert!(Arc::ptr_eq(&own, &first));
+    }
+
+    fn source(rows: Vec<Arc<ThreadRow>>) -> Source {
+        let shell = ShellView {
+            threads: rows,
+            ..ShellView::default()
+        };
+        Source {
+            servers: vec![Server {
+                id: Arc::from("one"),
+                shell: Arc::new(shell),
+                hidden: false,
+                groups: false,
+                scope: Vec::new(),
+            }],
+            several: true,
+            shelf: true,
+            rules: Rules::default(),
+            drop: None,
+        }
+    }
+
+    /// `row` with another title, `there` its section.
+    fn said(row: &Arc<ThreadRow>, title: &str, there: Section) -> Arc<ThreadRow> {
+        let mut row = ThreadRow::clone(row);
+        title.clone_into(&mut row.title);
+        row.section = there;
+        Arc::new(row)
+    }
+
+    #[test]
+    fn a_row_that_changes_for_long_leaves_nothing_behind() {
+        let (kept, names) = (Kept::default(), names("Shared"));
+        let mut was = source(vec![row("first"), row("second")]);
+        let mut list: Arc<[Listed]> =
+            { kept.listed(&names, "one", was.rows(&drag::State::default())) }.into();
+        for step in 0..500 {
+            let first = said(&row("first"), &step.to_string(), row("first").section);
+            let now = source(vec![first, Arc::clone(&was.servers[0].shell.threads[1])]);
+            list = kept.follow(&now, &was, list, &names).unwrap();
+            was = now;
+        }
+        assert_eq!(
+            (&*list[0].row.title, &*list[0].row.project),
+            ("499", "Shared")
+        );
+        assert!(kept.named.borrow().len() < 100);
+    }
+
+    #[test]
+    fn a_subagent_that_comes_or_goes_leaves_the_list_as_it_is() {
+        let (kept, names) = (Kept::default(), Names::default());
+        let first = row("first");
+        let agent = |id: &str| said(&row(id), "looks around", Section::Unlisted);
+        let was = source(vec![Arc::clone(&first), agent("a"), agent("b")]);
+        let list: Arc<[Listed]> =
+            { kept.listed(&names, "one", was.rows(&drag::State::default())) }.into();
+        let now = source(vec![Arc::clone(&first), agent("b"), agent("c"), agent("a")]);
+        let same = kept.follow(&now, &was, Arc::clone(&list), &names).unwrap();
+        assert!(Arc::ptr_eq(&list, &same));
+        // One that is listed from now on is another list.
+        let now = source(vec![first, row("a")]);
+        assert!(kept.follow(&now, &was, list, &names).is_none());
     }
 
     #[test]

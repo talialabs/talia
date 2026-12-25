@@ -121,7 +121,7 @@ impl ThreadRow {
             created: _,
             written: _,
         } = self;
-        // One that no list has stands nowhere, and is most of what servers tell of: subagents.
+        // One that no list has stands nowhere.
         *id == was.id
             && *section == was.section
             && (*section == Section::Unlisted
