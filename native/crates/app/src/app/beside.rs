@@ -502,7 +502,9 @@ impl App {
             let server = server.to_owned();
             self.front_server(&server, Some(tx));
         }
-        if let Some(main) = self.main_mut().filter(|main| !main.has_keyboard(pane)) {
+        // The tab with the keyboard may be of a server that is not there.
+        let away = |main: &&mut Main| !main.has_keyboard(pane) || !main.has_focus();
+        if let Some(main) = self.main_mut().filter(away) {
             main.focus_pane(pane);
         }
     }

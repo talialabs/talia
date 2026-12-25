@@ -1155,7 +1155,9 @@ impl App {
         let known: Vec<String> = { self.machines.known.iter() }
             .map(|one| one.environment_id.clone())
             .collect();
-        let known = (!self.store.machines_damaged()).then_some(&*known);
+        // The file may have been written anew since it was found damaged.
+        let damaged = self.machines.damaged.is_some() || self.store.machines_damaged();
+        let known = (!damaged).then_some(&*known);
         self.window.row.read(&self.store, &environment_id, known);
         main.load_tabs(
             self.store.clone(),
