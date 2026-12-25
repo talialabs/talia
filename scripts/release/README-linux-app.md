@@ -3,7 +3,7 @@
 The native app, `talia-desktop`, with a talia server beside it, `talia`. Early pre-release, built from
 @COMMIT@; the web app in a browser does more. It needs glibc 2.35 or newer, an X11 or Wayland desktop,
 Vulkan, fontconfig, `git`, and an agent that is signed in, such as `claude` or `codex`. On Debian and Ubuntu, what may
-be missing: `sudo apt install git libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0`
+be missing: `sudo apt install git libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0 procps`
 
 - **Start:** `./talia-desktop`. It starts the server by itself when none runs here. One on another machine is paired too:
   run `talia serve` there, `ssh -L 4773:127.0.0.1:4773 <machine>`, and paste the link after `Pairing URL:`.
