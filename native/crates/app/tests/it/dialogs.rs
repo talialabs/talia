@@ -132,10 +132,17 @@ fn save(runtime: &mut Runtime<App>) {
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(runtime);
-    runtime
-        .resolve_popup(Some("save-image"))
-        .expect("the entry");
+    // The menu is the app's own: it stands over the viewer and takes the press.
+    let elements = runtime.elements();
+    let found = { elements.iter() }.find(|one| one.text.as_deref() == Some("Save image"));
+    let [x, y, wide, high] = found.expect("the entry").rect;
+    let (x, y) = (x + wide / 2.0, y + high / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
     settle(runtime);
+    let main = main_of(runtime);
+    assert!(main.small_menu().is_none() && main.viewer().is_some());
 }
 
 #[test]

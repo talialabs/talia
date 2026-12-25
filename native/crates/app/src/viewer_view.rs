@@ -4,10 +4,9 @@
 
 use rune::{
     ClipboardContent, ClipboardImage, Color, CopyImageError, Cursor, Drag, El, FileDialogOptions,
-    Icon, Key, KeyEvent, MagnifyEvent, Phase, PointerPress, PopupItem, PopupMenu, ScrollPos,
-    ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
+    Icon, Key, KeyEvent, MagnifyEvent, Phase, PointerPress, ScrollPos, ScrollSpec, SurfaceFit, Tx,
+    col, el, icon, row, text,
 };
-use talia_native_client::media_reference::{self, Reference};
 use talia_native_client::pictures::{self, Named};
 
 use crate::app::drawing::Drawing;
@@ -333,6 +332,8 @@ fn arrows(open: &Open, (wide, high): (f32, f32)) -> Vec<El> {
                     main.step_picture(by);
                 }
             })
+            // The keyboard's way to the menu, too, when an arrow has it.
+            .on_secondary_press(menu)
             .child(icon(sign, 20.0).color(Color::WHITE.alpha(0.9)))
     };
     let right = wide - side - SIZE;
@@ -349,70 +350,10 @@ fn arrows(open: &Open, (wide, high): (f32, f32)) -> Vec<El> {
 }
 
 /// What a right press on the picture offers (`MediaActions`).
-fn menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
-    let Some(main) = app.main() else { return };
-    let Some(open) = main.viewer().filter(|open| open.drawing.is_none()) else {
-        return;
-    };
-    let source = source_of(main, open);
-    let mut entries = PopupMenu::new();
-    match &source {
-        Some(Reference::File { relative, .. }) => {
-            entries = entries.item(PopupItem::new("path", "Copy full path"));
-            if relative.is_some() {
-                entries = entries
-                    .item(PopupItem::new("relative", "Copy relative path"))
-                    .item(PopupItem::new("open-file", "Open in file viewer"));
-            }
-        }
-        Some(Reference::Url(_)) => {
-            entries = entries
-                .item(PopupItem::new("url", "Copy URL"))
-                .item(PopupItem::new("open-original", "Open original"));
-        }
-        None => {}
+fn menu(app: &mut App, at: PointerPress, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_viewed_menu(ask_where, copy, at);
     }
-    let tile = open.tile();
-    let entries = entries
-        .item(PopupItem::new("save-image", "Save image").enabled(tile.file.is_some()))
-        .item(PopupItem::new("copy-image", "Copy image").enabled(tile.full.is_some()));
-    tx.popup_menu(entries, at, move |app: &mut App, picked, tx| {
-        match (picked, &source) {
-            (Some("save-image"), _) => ask_where(app, tx),
-            (Some("copy-image"), _) => copy(app, tx),
-            (Some("path"), Some(Reference::File { path, .. })) => {
-                tx.copy(media_reference::for_clipboard(path, path));
-            }
-            (
-                Some("relative"),
-                Some(Reference::File {
-                    path,
-                    relative: Some(relative),
-                }),
-            ) => tx.copy(media_reference::for_clipboard(relative, path)),
-            (
-                Some("open-file"),
-                Some(Reference::File {
-                    relative: Some(relative),
-                    ..
-                }),
-            ) => {
-                if let Some(main) = app.main_mut() {
-                    main.close_viewer();
-                    main.open_link(&relative.replace('%', "%25").replace('#', "%23"));
-                }
-            }
-            (Some("url"), Some(Reference::Url(address))) => tx.copy(address.clone()),
-            (Some("open-original"), Some(Reference::Url(address))) => {
-                if tx.open_url(address).is_err()
-                    && let Some(main) = app.main_mut()
-                {
-                    main.notify(Notice::error("Could not open link"));
-                }
-            }
-            _ => {}
-        }
-    });
 }
 
 /// Takes what is shown to the clipboard.
@@ -525,20 +466,6 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
             main.save_picture_to(&path, bytes);
         }
     });
-}
-
-/// Where the picture is from: a file of the host, or an address.
-fn source_of(main: &Main, open: &Open) -> Option<Reference> {
-    let cwd = main.thread_row().map(|row| row.cwd.as_str());
-    match &open.entry().origin {
-        Origin::Named { source, .. } => media_reference::of(source, cwd),
-        Origin::Viewed { path, .. } => media_reference::of(path, cwd),
-        Origin::Hosted {
-            address: Some(address),
-            ..
-        } => Some(Reference::Url(address.clone())),
-        _ => None,
-    }
 }
 
 /// What stands where a picture is not there.

@@ -94,6 +94,11 @@ pub struct Open {
 }
 
 impl Open {
+    /// The side chat or subagent whose pictures these are.
+    pub(super) fn of(&self) -> Option<&str> {
+        self.of.as_deref()
+    }
+
     #[must_use]
     pub fn entry(&self) -> &Entry {
         &self.entries[self.at]

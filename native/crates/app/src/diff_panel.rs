@@ -3,14 +3,13 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use rune::{
-    El, Icon, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text,
-};
+use rune::{El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
+use crate::app::small_menu::Act;
 use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_base;
@@ -736,23 +735,17 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
 
 /// The menu of a press with the other button on selected lines. Selected words have the menu that
 /// text has everywhere.
-fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
+fn selection_menu(app: &mut App, at: PointerPress, _: &mut Tx) {
     let Some(main) = app.main() else {
         return;
     };
     let pane = main.pane();
     let thread = main.thread_id().map(str::to_owned);
-    let Some(thread) = thread.filter(|id| state(app, pane, id).selection().is_some()) else {
-        return;
-    };
-    let menu = PopupMenu::new().item(PopupItem::new("copy", "Copy"));
-    tx.popup_menu(menu, at, move |app: &mut App, picked, tx| {
-        if picked == Some("copy")
-            && let Some(lines) = state(app, pane, &thread).selected_text()
-        {
-            tx.copy(lines);
-        }
-    });
+    let lines = { thread.as_deref() }.and_then(|id| state(app, pane, id).selected_text());
+    if let (Some(lines), Some(main)) = (lines, app.main_mut()) {
+        let copy = ("Copy".to_owned(), Act::Copy(lines));
+        main.open_small_menu("the selected lines".to_owned(), vec![copy], at);
+    }
 }
 
 /// A file's header on the ground of the diff. It stays at the top while the file's lines scroll

@@ -761,7 +761,7 @@ fn selected_lines_are_copied_with_the_keys_and_the_menu() {
     runtime.secondary_down(code_x, code_y);
     runtime.secondary_up(code_x, code_y);
     settle(&mut runtime);
-    assert!(runtime.popup_menu().is_none());
+    assert!(main_of(&runtime).small_menu().is_none());
 
     runtime.pointer_down(from_x, from_y);
     runtime.pointer_move(from_x, to_y);
@@ -778,8 +778,8 @@ fn selected_lines_are_copied_with_the_keys_and_the_menu() {
     runtime.secondary_down(from_x, from_y);
     runtime.secondary_up(from_x, from_y);
     settle(&mut runtime);
-    assert!(runtime.popup_menu().is_some());
-    runtime.resolve_popup(Some("copy")).expect("the menu");
+    assert_eq!(main_of(&runtime).small_menu_entries(), ["Copy"]);
+    runtime.click_by_role("menuitem", "Copy");
     settle(&mut runtime);
     assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
 }

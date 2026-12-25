@@ -4698,6 +4698,7 @@ of a thread's pull requests and the card over the one in the details.
 
 - One small menu (`app/small_menu.rs`, `small_menu_view.rs`): a list of words and acts at the pointer, one of which may have a list beside it. The web app's words and order.
 - A picture or video of a message: its full and relative path or address, "Open in file viewer", "Save image" or "Save video", "Copy image". A sent video is only saved.
+- The picture in the viewer: the same, "Open original" for an address, and "Save image" asks where. Selected lines of a diff: "Copy". Both are this menu and not Rune's `popup_menu`, which shows nothing on Linux (native menus are there on a Mac and on Windows only); a headless test does not notice that.
 - A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
 - A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
 - A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
