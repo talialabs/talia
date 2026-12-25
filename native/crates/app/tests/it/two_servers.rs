@@ -499,7 +499,7 @@ fn both_are_there_after_a_restart_and_a_server_that_is_away_leaves_its_pane() {
     });
 
     // The cross of its tab takes it off the window, also for the next start.
-    two.click(A, "tab/close");
+    two.click(A, "close");
     two.until("only the other", |two| two.alone());
     assert_eq!(two.front(), B);
     assert!(two.runtime.state.machines.parked(&ids[A]).is_some());

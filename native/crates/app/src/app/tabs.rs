@@ -525,12 +525,16 @@ impl Main {
         self.close_page();
         self.leading(|main| {
             main.arrange_with(change);
+            // A tab of another server is in front now: what follows here is not to take that back.
+            let left = !main.is_quiet() && !main.has_focus();
+            let behind = std::mem::replace(&mut main.beside.behind, left || main.beside.behind);
             if main.is_front() || main.keeps_keyboard().is_some() {
                 main.follow_tab();
             } else {
                 // The keyboard has left the pane in which this was done.
                 main.follow_front();
             }
+            main.beside.behind = behind;
         });
         self.follow_turned();
         // The keyboard may have gone to a pane that is drawn alone.
@@ -934,11 +938,13 @@ impl Main {
     fn resume_what_is_there(&mut self, kept: bool) -> bool {
         if self.view.shell.copied {
             self.tabs.unsure = true;
-            if kept {
+            // Its panes may be there already ([`Main::begin_tabs`]), with nothing in them yet.
+            let empty = self.selected.is_none() && self.tab_thread().is_some();
+            if kept || empty {
                 self.sync_panes();
                 self.follow_tab();
             }
-            return kept && self.selected.is_some();
+            return (kept || empty) && self.selected.is_some();
         }
         if !(std::mem::take(&mut self.tabs.unsure) || kept) {
             return false;

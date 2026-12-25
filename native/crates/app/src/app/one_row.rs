@@ -416,7 +416,11 @@ impl App {
         };
         let found = main.tabs.row.closed().into_iter().find_map(|one| {
             let own = one.content.environment().unwrap_or(self.fronted());
-            let screen = self.screen_of(own)?;
+            let screen = if own == self.fronted() {
+                main
+            } else {
+                self.screen_of(own)?
+            };
             screen.can_reopen(&one.content).then(|| own.to_owned())
         });
         found.is_some_and(|server| self.there(&server, Main::reopen_tab) == Some(true))
@@ -499,9 +503,9 @@ impl App {
         };
         let row = main.tabs.row.clone();
         self.window.row = row.clone();
+        main.is_called(&current);
         let alone = |main: &Main| !main.tabs.row.is(&row);
         if self.machines.parked_screens().any(alone) {
-            main.is_called(&current);
             for (id, main) in self.machines.parked_mut() {
                 if !main.tabs.row.is(&row) {
                     main.is_called(id);
@@ -579,6 +583,8 @@ impl Main {
         let environment = self.tabs.environment.clone();
         self.with_ids(|_, ids| all.take_in(&environment, own, joins, ids));
         self.tabs.row.put(all);
+        // They were counted on the other row.
+        (self.tabs.seen, self.tabs.synced) = (0, 0);
     }
 
     /// What was open there is open here too, for a test in which this one takes its place.

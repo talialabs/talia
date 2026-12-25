@@ -318,11 +318,11 @@ mod tests {
         let mut here = layout("here", &["a", "b"]);
         let (beside, away) = (layout("beside", &["a"]), layout("away", &["c", "d"]));
         let page = Content::Page {
-            kind: PageKind::Usage,
+            kind: PageKind::Issues,
             href: None,
         };
         here.open_kept(page, &mut ids);
-        let usage = here.tab().unwrap().id.clone();
+        let issues = here.tab().unwrap().id.clone();
         std::fs::create_dir_all(store.folder()).unwrap();
         let file = serde_json::json!({
             "away": old(&away, "c"), "beside": old(&beside, "a"), "here": old(&here, "a"),
@@ -340,14 +340,14 @@ mod tests {
                 vec![
                     "chat:here:a",
                     "chat:here:b",
-                    "usage",
+                    "issues",
                     "chat:away:c",
                     "chat:away:d"
                 ],
             ]
         );
-        assert_eq!(all.tab().unwrap().id, usage);
-        assert_eq!(opened.owners, BTreeMap::from([(usage, "here".to_owned())]));
+        assert_eq!(all.tab().unwrap().id, issues);
+        assert_eq!(opened.owners, BTreeMap::from([(issues, "here".to_owned())]));
         let hidden: Vec<_> = opened.beside.hidden.keys().collect();
         assert_eq!(hidden, ["away:c", "beside:a", "here:a"]);
         // From then on they are the window's, and what each server had stays in the file.
