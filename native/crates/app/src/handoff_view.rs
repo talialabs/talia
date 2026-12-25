@@ -153,7 +153,11 @@ fn projects(
         .on_toggle(move |app: &mut App| act(app, |main| main.list_projects_there(!listing)))
         .on_close(|app: &mut App| act(app, |main| main.list_projects_there(false)))
         .on_choose(|app: &mut App, id, _: &mut Tx| act(app, |main| main.pick_project_there(id)));
-    Some(row().child(list.build(&look.kit, layer)))
+    Some(
+        row()
+            .key("handoff-projects")
+            .child(list.build(&look.kit, layer)),
+    )
 }
 
 /// The project the server found there, by its name, where this app knows that machine.
