@@ -28,8 +28,9 @@ pub(super) fn tick(app: &App, changed: bool, tx: &mut Tx) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
-    // What was found stands in the place of the list, and is not the list.
-    let listed = !main.sidebar_hidden && main.thread_query().is_empty();
+    // What was found stands in the place of the list, and the welcome in that of the window.
+    let welcomed = main.first_run.welcome.is_some() && main.settings_page().is_none();
+    let listed = !main.sidebar_hidden && !welcomed && main.thread_query().is_empty();
     if !listed || !may_move(app) || !(changed || main.list_has_news()) {
         return false;
     }

@@ -405,7 +405,8 @@ fn in_the_cards(app: &App, main: &Main, closed: bool) -> Vec<Pick> {
                         Some(heading(&key))
                     }
                     Line::Folder(folder) => Some(heading(&folder.key)),
-                    Line::More(_) => None,
+                    // It has a room of its own: what comes after it moves with it.
+                    Line::More(folder) => Some(heading(&format!("more {}", folder.key))),
                 })
                 .collect(),
             _ => rows.iter().map(row).collect(),
