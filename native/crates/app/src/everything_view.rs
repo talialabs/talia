@@ -15,17 +15,26 @@ const WIDTH: f32 = 520.0;
 const MACHINE: f32 = 132.0;
 const WHAT: f32 = 92.0;
 
+/// The colour of the arrow. Agents' programs alone are as quiet as the settings' sign beside it.
+fn ink(sign: Sign, look: &Look) -> Color {
+    match sign {
+        Sign::Available | Sign::Downloaded | Sign::Everything => look.waiting,
+        Sign::Failed => look.failed,
+        Sign::Checking | Sign::Updating | Sign::Downloading(_) | Sign::Programs => look.muted,
+    }
+}
+
 /// The arrow, while there is something to do.
 pub fn arrow(app: &App, look: &Look) -> Option<El> {
     let (sign, words) = app.update_sign()?;
-    let drawn = |drawn, color| icon(drawn, 16.0).color(color);
-    let spins = || look.spinner(16.0, look.muted);
+    let color = ink(sign, look);
+    let drawn = |drawn| icon(drawn, 16.0).color(color);
     let mark = match sign {
-        Sign::Checking | Sign::Updating => spins(),
-        Sign::Available => drawn(&icons::DOWNLOAD, look.waiting),
-        Sign::Downloading(_) => drawn(&icons::DOWNLOAD, look.muted),
-        Sign::Downloaded | Sign::Everything => drawn(&icons::UPDATE, look.waiting),
-        Sign::Failed => drawn(&icons::UPDATE, look.failed),
+        Sign::Checking | Sign::Updating => look.spinner(16.0, color),
+        Sign::Available | Sign::Downloading(_) => drawn(&icons::DOWNLOAD),
+        Sign::Downloaded | Sign::Everything | Sign::Programs | Sign::Failed => {
+            drawn(&icons::UPDATE)
+        }
     };
     let done = |percent: f64| {
         #[expect(clippy::cast_possible_truncation, reason = "points on the screen")]
@@ -447,4 +456,20 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
             .hit()
             .child(card),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_update_of_talia_is_orange() {
+        for look in [Look::new(false), Look::new(true)] {
+            assert_ne!(look.muted, look.waiting);
+            assert_eq!(ink(Sign::Programs, &look), look.muted);
+            for talia in [Sign::Everything, Sign::Available, Sign::Downloaded] {
+                assert_eq!(ink(talia, &look), look.waiting, "{talia:?}");
+            }
+        }
+    }
 }

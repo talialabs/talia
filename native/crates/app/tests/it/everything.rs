@@ -5,9 +5,10 @@ use std::cell::Cell;
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::app::everything::What;
+use talia_native::app::everything::{Sign, What};
 use talia_native::scenes;
 use talia_native::updates_scenes::config;
+use talia_native_client::releases::Newer;
 use talia_native_client::updates::{UPDATE_PROVIDER, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Event, News, Refusal};
 
@@ -220,4 +221,45 @@ fn a_server_that_cannot_update_itself_is_skipped_and_says_why() {
     assert!(!says(&runtime, "needs a manual update"));
     press(&mut runtime, "updates-skipped");
     assert!(says(&runtime, "needs a manual update"));
+}
+
+fn sign(runtime: &Runtime<App>) -> Option<Sign> {
+    runtime.state.update_sign().map(|(sign, _)| sign)
+}
+
+/// The sign is quiet while only agents' programs are behind, and not when talia is too.
+#[test]
+fn the_arrow_tells_an_update_of_talia_from_one_of_the_programs() {
+    // The server and Claude.
+    let mut runtime = scene("update-server");
+    assert_eq!(sign(&runtime), Some(Sign::Everything));
+
+    // Claude alone: nothing of talia can be updated from here.
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&config("")));
+    settle(&mut runtime);
+    assert_eq!(sign(&runtime), Some(Sign::Programs));
+    press(&mut runtime, "release");
+    press(&mut runtime, "updates-go");
+    program_ends(
+        &mut runtime,
+        &json!({"status": "succeeded", "message": null}),
+    );
+    assert_eq!(
+        label(&runtime, "release").as_deref(),
+        Some("Everything is updated")
+    );
+    assert_eq!(sign(&runtime), Some(Sign::Programs));
+    press(&mut runtime, "updates-close");
+
+    // A newer version of this app that is fetched by hand.
+    runtime.update(|app, _| {
+        app.releases.found(Newer {
+            version: "0.2.0".to_owned(),
+            page: String::new(),
+            notes: String::new(),
+            folder: None,
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(sign(&runtime), Some(Sign::Everything));
 }
