@@ -65,6 +65,14 @@ impl Main {
         }
     }
 
+    /// This pane's thread is left: its window does not come back with it.
+    pub(super) fn leave_background_work(&mut self) {
+        let open = self.background.open.as_ref();
+        if open.is_some_and(|(thread, _)| Some(&**thread) == self.thread_id()) {
+            self.close_background_work();
+        }
+    }
+
     /// Whether the subagent with the thread `thread` waits for an answer, and to what.
     #[must_use]
     pub fn subagent_asks(&self, thread: &str) -> Option<&'static str> {

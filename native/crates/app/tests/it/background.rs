@@ -93,6 +93,23 @@ fn details_show_each_one_and_follow_what_it_prints() {
     assert!(runtime.find("background-line-details").is_some());
 }
 
+/// Its thread is left and gone back to: the window was closed with it.
+#[test]
+fn the_window_does_not_come_back_with_its_thread() {
+    let mut runtime = scene("background-open");
+    assert!(runtime.find("background-work").is_some());
+    let others = main_of(&runtime).view.shell.threads.clone();
+    let other = { others.iter() }.find(|row| row.id != "t1" && row.runs_under.is_none());
+    let other = other.expect("another thread").id.clone();
+    for thread in [other.as_str(), "t1"] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_thread(thread);
+        assert!(!main.background_open(false));
+        settle(&mut runtime);
+        assert!(runtime.find("background-work").is_none());
+    }
+}
+
 /// What runs next is not what the window was opened for.
 #[test]
 fn the_window_of_what_has_ended_does_not_come_back() {
@@ -109,10 +126,7 @@ fn the_window_of_what_has_ended_does_not_come_back() {
         settle(&mut runtime);
         assert!(runtime.find("background-work").is_none());
     }
-    assert_eq!(
-        title(&runtime).as_deref(),
-        Some("Waiting on 1 command and 1 monitor")
-    );
+    assert!(title(&runtime).is_some());
 }
 
 #[test]

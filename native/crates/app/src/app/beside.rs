@@ -690,6 +690,7 @@ impl Main {
         self.close_palette();
         // It is drawn for the server with the keyboard alone.
         self.close_floating_card();
+        self.close_background_work();
         self.close_row_menu();
         self.close_tab_menu();
         self.put_away_what_hangs();

@@ -757,16 +757,7 @@ fn between_two_steps_the_pill_alone_says_that_it_works() {
 /// whatever stands in front in it.
 #[test]
 fn under_an_opened_notice_the_files_of_the_last_turn_stay() {
-    let mut runtime = scene("pill-changed");
-    let main = runtime.state.main_mut().expect("the main screen");
-    let shell = Arc::make_mut(&mut main.view.shell);
-    let row = shell.threads.iter_mut().find(|row| row.id == "t1");
-    let row = Arc::make_mut(row.expect("the thread's row"));
-    row.branch = Some("fix/fog-horn".into());
-    row.worktree = false;
-    main.draft.replace_text("And the door?");
-    settle(&mut runtime);
-
+    let mut runtime = ended_under_a_notice();
     let main = runtime.state.main_mut().expect("the main screen");
     let about = About::Notice(Over::Branch);
     let is_front = |main: &Main| main.pill_face(scenes::NOW).map(|face| face.about) == Some(about);
@@ -783,6 +774,68 @@ fn under_an_opened_notice_the_files_of_the_last_turn_stay() {
     main.turn_pill(about);
     assert_eq!(says(main, 11_500), Some(About::Changed));
     assert_eq!(says(main, 13_000), None);
+}
+
+thread_local! {
+    static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// A turn that has just ended, under a notice about its branch.
+fn ended_under_a_notice() -> Runtime<App> {
+    LATER.set(0);
+    let mut runtime = crate::scene_in("pill-changed", SIZE, || scenes::NOW + LATER.get());
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+    let row = Arc::make_mut(row.expect("the thread's row"));
+    row.branch = Some("fix/fog-horn".into());
+    row.worktree = false;
+    main.draft.replace_text("And the door?");
+    pass(&mut runtime, 0);
+    runtime
+}
+
+fn pass(runtime: &mut Runtime<App>, millis: i64) {
+    LATER.set(LATER.get() + millis);
+    runtime.update(|_, _| ());
+    runtime.frame(FRAME);
+    settle(runtime);
+}
+
+fn tells_files(runtime: &Runtime<App>) -> bool {
+    let face = main_of(runtime).work_face(scenes::NOW + LATER.get());
+    face.is_some_and(|face| face.about == About::Changed)
+}
+
+/// What a turn of long ago changed does not come back with a notice that is opened later.
+#[test]
+fn files_that_are_old_do_not_come_back_under_a_notice() {
+    let mut runtime = ended_under_a_notice();
+    assert!(tells_files(&runtime));
+    pass(&mut runtime, 13_000);
+    assert!(!tells_files(&runtime));
+    for _ in 0..2 {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.turn_pill(About::Notice(Over::Branch));
+        pass(&mut runtime, 100);
+        assert!(!tells_files(&runtime));
+    }
+}
+
+/// Where the opened notice goes by itself, what stood under it stays a little longer.
+#[test]
+fn files_under_a_notice_that_goes_stay_a_little_longer() {
+    let mut runtime = ended_under_a_notice();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.turn_pill(About::Notice(Over::Branch));
+    pass(&mut runtime, 60_000);
+    assert!(tells_files(&runtime));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dismiss_branch();
+    pass(&mut runtime, 0);
+    assert!(tells_files(&runtime));
+    pass(&mut runtime, 13_000);
+    assert!(!tells_files(&runtime));
 }
 
 /// Every notice is read out when it comes, also one that stands behind another in the closed pill,
