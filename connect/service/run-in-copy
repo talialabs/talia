@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# run-in-copy <file of src/> [arguments]: runs one of our own programs inside the patched copy, where
+# its imports of T3's source lead somewhere. Used by `local`, `round` and `deploy`.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$here/../../scripts/upstream-pin.sh"
+[ ! -x "$TALIA_NODE_DIR/bin/node" ] || export PATH="$TALIA_NODE_DIR/bin:$PATH"
+relay="$("$here/copy")/infra/relay"
+
+# Each state of src/ gets its own folder, so that two worktrees with different sources do not meet.
+state=$(cat "$here"/src/*.ts | git hash-object --stdin)
+ours="talia-${state:0:12}"
+if [ ! -d "$relay/$ours" ]; then
+  cp -R "$here/src" "$relay/.$ours.$$"
+  node -e 'fs.renameSync(...process.argv.slice(1))' "$relay/.$ours.$$" "$relay/$ours" 2>/dev/null || rm -rf "${relay:?}/.$ours.$$"
+fi
+cd "$relay"
+program=$1
+shift
+exec node "$ours/$program" "$@"

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Makes a private copy of T3's source at the pinned commit with our patches on it, and prints its
+# path. The account service is its folder infra/relay; everything else here works in such a copy.
+#
+#   connect/service/copy               make the copy, or say where it is
+#   connect/service/copy --check       only try whether every patch still fits the pinned commit
+#   connect/service/copy --remove      remove it (about 2 GB, most of it shared with pnpm's store)
+#
+# A copy belongs to one state of the pin and the patches: change either, and the next call makes a new
+# one. A patch that does not fit exactly ends everything here, with its name.
+#
+# The copy is a git worktree of $TALIA_UPSTREAM beside it; without that checkout (a deployment on
+# GitHub) the pinned commit is fetched. TALIA_CONNECT_COPIES names another folder for the copies.
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/../.." && pwd)
+. "$root/scripts/upstream-pin.sh"
+[ ! -x "$TALIA_NODE_DIR/bin/node" ] || export PATH="$TALIA_NODE_DIR/bin:$PATH"
+if [ "$(node --version 2>/dev/null)" != "v$UPSTREAM_NODE_VERSION" ] || [ "$(pnpm --version 2>/dev/null)" != "$UPSTREAM_PNPM_VERSION" ]; then
+  echo "copy: this needs Node $UPSTREAM_NODE_VERSION and pnpm $UPSTREAM_PNPM_VERSION; scripts/setup-upstream.sh installs them" >&2
+  exit 1
+fi
+
+patches=("$here"/patches/*.patch)
+[ -e "${patches[0]}" ] || patches=()
+state=$({ echo "$UPSTREAM_COMMIT"; for patch in "${patches[@]}"; do cat "$patch"; done; } | git hash-object --stdin)
+copies=${TALIA_CONNECT_COPIES:-$(dirname "$TALIA_UPSTREAM")/t3code-wt}
+copy="$copies/connect-service-${state:0:12}"
+ready="$copy/infra/relay/node_modules/.talia-ready"
+
+remove() {
+  if [ -f "$1/.git" ] && [ -d "$TALIA_UPSTREAM" ]; then
+    git -C "$TALIA_UPSTREAM" worktree remove --force --force "$1" >&2 || rm -rf "$1"
+    git -C "$TALIA_UPSTREAM" worktree prune
+  else
+    rm -rf "$1"
+  fi
+}
+source_tree() {
+  mkdir -p "$(dirname "$1")"
+  if [ -e "$TALIA_UPSTREAM/.git" ]; then
+    git -C "$TALIA_UPSTREAM" worktree add --quiet --force --detach "$1" "$UPSTREAM_COMMIT" >&2
+  else
+    git init -q "$1"
+    git -C "$1" fetch -q --depth 1 "$UPSTREAM_REPO" "$UPSTREAM_COMMIT"
+    git -C "$1" checkout -q --detach FETCH_HEAD
+  fi
+  local patch
+  for patch in "${patches[@]}"; do
+    # No fuzz and no three-way merge: what does not fit has to be read by a person.
+    if ! git -C "$1" apply --whitespace=nowarn "$patch"; then
+      echo "copy: $(basename "$patch") does not fit T3's source at ${UPSTREAM_COMMIT:0:7}. See connect/service/README.md, \"When the pin moves\"." >&2
+      return 1
+    fi
+  done
+}
+
+case "${1:-}" in
+  "") ;;
+  --check)
+    try="$copies/connect-service-check-$$"
+    trap 'remove "$try"' EXIT
+    source_tree "$try"
+    echo "copy: ${#patches[@]} patches fit ${UPSTREAM_COMMIT:0:7}" >&2
+    exit 0
+    ;;
+  --remove)
+    [ ! -e "$copy" ] || remove "$copy"
+    exit 0
+    ;;
+  *) sed -n '2,/^set /{/^set /d;p}' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+esac
+
+if [ ! -e "$ready" ]; then
+  mkdir -p "$copies"
+  # One at a time; a second caller finds the finished copy. A Mac has no flock and seldom two callers.
+  if command -v flock >/dev/null; then exec 8>"$copy.lock"; flock 8; fi
+  if [ ! -e "$ready" ]; then
+    [ ! -e "$copy" ] || remove "$copy"
+    trap 'remove "$copy"' EXIT
+    source_tree "$copy"
+    # Not --offline: the store of a machine that only runs the server lacks some of the service's packages.
+    (cd "$copy" && CI=1 ELECTRON_SKIP_BINARY_DOWNLOAD=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+      "$root/scripts/heavy" pnpm install --frozen-lockfile --prefer-offline --filter 't3code-relay...') >&2 8>&-
+    trap - EXIT
+    : >"$ready"
+  fi
+  rm -f "$copy.lock"
+fi
+echo "$copy"

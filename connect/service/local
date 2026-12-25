@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# The account service on this machine, for tests: T3's real service with our patches, a real database
+# in memory, and stand-ins for Clerk and Cloudflare. It listens on 127.0.0.1 only, reaches nothing
+# outside this machine and needs no account and no key.
+#
+#   connect/service/local [options]
+#
+# When it is ready it prints one line of JSON (README.md says what is in it); its log goes to standard
+# error. SIGTERM ends it. The first start makes the private copy, which takes about half a minute.
+#
+#   --port N                  the service's own port (default: any free one)
+#   --tls                     https for the service, Clerk and the edge, as T3's own programs demand it;
+#                             the line then names the certificate file ("caFile")
+#   --needs-connector         a machine's name answers only while its connector says that it runs
+#   --closed                  start with Connect switched off for everybody
+#   --max-tunnels N           how many tunnels there may be in all (default 900)
+#   --redirect URL            one more address that Clerk may send a signed-in person to (repeatable)
+#   --access-token-seconds N  how long an access token lasts (default 86400)
+#   --device-interval N       seconds between two questions of the device sign-in (default 1)
+#   --until-stdin-closes      end when standard input ends, so that it does not outlive a test
+case "${1:-}" in -h | --help) sed -n '2,/^case /{/^case /d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;; esac
+exec "$(dirname "${BASH_SOURCE[0]}")/run-in-copy" main.ts "$@"

@@ -1,0 +1,552 @@
+// One whole round against the local service, as a machine and a person's page would play it: sign in,
+// link, list, connect, use, unlink. The machine is the one of T3's own test kit (its keys and its
+// signatures), the messages are the ones that T3's server and web app send.
+//
+// Started by ../round, with the ready line of the local service as its only argument.
+import * as Assert from "node:assert/strict";
+import * as Crypto from "node:crypto";
+import * as Http from "node:http";
+
+import * as RelayJwt from "@t3tools/shared/relayJwt";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import * as RelayRuntime from "../src/runtime.ts";
+import * as TestKit from "../testkit/story/Crypto.ts";
+import { json, serve } from "./http.ts";
+
+interface Ready {
+  readonly relayUrl: string;
+  readonly edgeUrl: string;
+  readonly controlUrl: string;
+  readonly domain: string;
+  readonly clerk: {
+    readonly frontendUrl: string;
+    readonly publishableKey: string;
+    readonly clientId: string;
+    readonly redirectUris: ReadonlyArray<string>;
+    readonly user: { readonly id: string; readonly email: string };
+  };
+}
+const service = JSON.parse(process.argv[2] ?? "null") as Ready;
+const seconds = () => Math.floor(Date.now() / 1_000);
+const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+let count = 0;
+const step = async <A>(name: string, run: () => Promise<A>): Promise<A> => {
+  const value = await run();
+  console.log(`ok ${++count} - ${name}`);
+  return value;
+};
+
+interface Answer {
+  readonly status: number;
+  // Test code: the shape is what the assertions say.
+  // eslint-disable-next-line
+  readonly body: any;
+}
+const send = async (
+  method: string,
+  url: string,
+  input: { headers?: Record<string, string>; body?: unknown } = {},
+): Promise<Answer> => {
+  const form = input.body instanceof URLSearchParams;
+  const response = await fetch(url, {
+    method,
+    redirect: "manual",
+    headers: {
+      ...(input.body === undefined
+        ? {}
+        : { "content-type": form ? "application/x-www-form-urlencoded" : "application/json" }),
+      ...input.headers,
+    },
+    ...(input.body === undefined
+      ? {}
+      : { body: form ? String(input.body) : JSON.stringify(input.body) }),
+  });
+  const text = await response.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not JSON: the text itself is what a step looks at.
+  }
+  return { status: response.status, body };
+};
+const expect = (answer: Answer, status: number) => {
+  Assert.equal(
+    answer.status,
+    status,
+    `expected ${status}, got ${answer.status}: ${JSON.stringify(answer.body)}`,
+  );
+  return answer.body;
+};
+const relay = (method: string, path: string, input?: Parameters<typeof send>[2]) =>
+  send(method, `${service.relayUrl}${path}`, input);
+const control = async (path: string, body?: unknown) =>
+  expect(
+    await send(body === undefined ? "GET" : "POST", `${service.controlUrl}${path}`, { body }),
+    200,
+  );
+
+// ---- the machine -------------------------------------------------------------------------------
+
+const RelayRequest = Schema.Struct({
+  nonce: Schema.String,
+  environmentId: Schema.String,
+  sub: Schema.String,
+});
+const MintRequest = Schema.Struct({
+  ...RelayRequest.fields,
+  clientProofKeyThumbprint: Schema.String,
+});
+
+const makeMachine = async (label: string) => {
+  const host = TestKit.makeTestHost();
+  const issuer = `t3-env:${host.environmentId}`;
+  const descriptor = {
+    environmentId: host.environmentId,
+    label,
+    platform: { os: "linux", arch: "x64" },
+    serverVersion: "0.0.0-round",
+    capabilities: { repositoryIdentity: true },
+  };
+  const sign = (typ: string, lifetime: number, claims: Record<string, unknown>) =>
+    Effect.runPromise(
+      host.signJwt(
+        {
+          iss: issuer,
+          sub: host.environmentId,
+          aud: service.relayUrl,
+          jti: Crypto.randomUUID(),
+          iat: seconds(),
+          exp: seconds() + lifetime,
+          environmentId: host.environmentId,
+          ...claims,
+        },
+        { typ },
+      ),
+    );
+  let mintPublicKey = "";
+  const verify = <A extends { readonly nonce: string }>(
+    schema: Schema.Codec<A, unknown>,
+    typ: string,
+    token: string,
+  ) =>
+    Effect.runPromise(
+      RelayJwt.verifyRelayJwt(schema, {
+        token,
+        publicKey: mintPublicKey,
+        typ,
+        issuer: service.relayUrl,
+        audience: issuer,
+      }).pipe(Effect.provide(RelayRuntime.layerWebcrypto)),
+    );
+
+  const asked: Array<{
+    readonly path: string;
+    readonly host: string | null;
+    readonly scheme: string | null;
+  }> = [];
+  const listener = await serve(async (request) => {
+    const { pathname } = new URL(request.url);
+    asked.push({
+      path: pathname,
+      host: request.headers.get("host"),
+      scheme: request.headers.get("x-forwarded-proto"),
+    });
+    if (pathname === "/api/t3-connect/health") {
+      const { proof } = (await request.json()) as { readonly proof: string };
+      const claims = await verify(RelayRequest, RelayJwt.RELAY_HEALTH_REQUEST_TYP, proof);
+      const answer = {
+        environmentId: host.environmentId,
+        status: "online",
+        descriptor,
+        checkedAt: new Date().toISOString(),
+      };
+      return json({
+        ...answer,
+        proof: await sign(RelayJwt.RELAY_HEALTH_RESPONSE_TYP, 60, {
+          ...answer,
+          requestNonce: claims.nonce,
+        }),
+      });
+    }
+    if (pathname === "/api/t3-connect/mint-credential") {
+      const { proof } = (await request.json()) as { readonly proof: string };
+      const claims = await verify(MintRequest, RelayJwt.RELAY_MINT_REQUEST_TYP, proof);
+      const credential = `boot-${Crypto.randomUUID()}`;
+      const { clientProofKeyThumbprint, nonce: requestNonce } = claims;
+      return json({
+        credential,
+        expiresAt: new Date((seconds() + 300) * 1_000).toISOString(),
+        proof: await sign(RelayJwt.RELAY_MINT_RESPONSE_TYP, 300, {
+          clientProofKeyThumbprint,
+          requestNonce,
+          credential,
+        }),
+      });
+    }
+    return new Response(`machine ${label} says ${pathname}`);
+  });
+
+  const link = async (bearer: string): Promise<Answer> => {
+    const headers = { authorization: `Bearer ${bearer}` };
+    const wants = {
+      notificationsEnabled: false,
+      liveActivitiesEnabled: false,
+      managedTunnelsEnabled: true,
+    };
+    const { challenge } = expect(
+      await relay("POST", "/v1/client/environment-link-challenges", { headers, body: wants }),
+      200,
+    );
+    const hostname = `${host.environmentId}.example.test`;
+    const proof = await sign(RelayJwt.RELAY_LINK_PROOF_TYP, 300, {
+      challenge,
+      descriptor,
+      environmentPublicKey: host.publicKeyPem,
+      endpoint: {
+        httpBaseUrl: `https://${hostname}`,
+        wsBaseUrl: `wss://${hostname}`,
+        providerKind: "cloudflare_tunnel",
+      },
+      origin: { localHttpHost: "127.0.0.1", localHttpPort: listener.port },
+      scopes: ["managed_tunnels"],
+    });
+    const linked = await relay("POST", "/v1/client/environment-links", {
+      headers,
+      body: { proof, ...wants },
+    });
+    if (linked.status === 200) mintPublicKey = linked.body.cloudMintPublicKey;
+    return linked;
+  };
+  return { id: host.environmentId as string, label, asked, link, close: listener.close };
+};
+
+// ---- the person's page -------------------------------------------------------------------------
+
+const makePage = () => {
+  const key = TestKit.makeTestDpopKey();
+  const proof = (method: string, path: string, accessToken?: string) =>
+    key.signProof({
+      method,
+      url: `${service.relayUrl}${path}`,
+      iat: seconds(),
+      ...(accessToken ? { accessToken } : {}),
+    });
+  const exchange = async (subject: string) => {
+    const path = "/v1/client/dpop-token";
+    const body = new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+      subject_token: subject,
+      subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+      requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+      resource: service.relayUrl,
+      scope: "environment:connect environment:status",
+      client_id: "t3-web",
+    });
+    return await relay("POST", path, { headers: { dpop: proof("POST", path) }, body });
+  };
+  const call = (accessToken: string, path: string, body?: unknown) =>
+    relay("POST", path, {
+      headers: { authorization: `DPoP ${accessToken}`, dpop: proof("POST", path, accessToken) },
+      body,
+    });
+  return { thumbprint: key.thumbprint, exchange, call };
+};
+
+/** A request by a machine's public name, as a browser would send it. */
+const throughEdge = (hostname: string, path: string) =>
+  new Promise<{ readonly status: number; readonly text: string }>((resolve, reject) => {
+    const edge = new URL(service.edgeUrl);
+    Http.get(
+      { host: edge.hostname, port: edge.port, path, headers: { host: hostname } },
+      (answer) => {
+        let text = "";
+        answer.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
+        answer.on("end", () => resolve({ status: answer.statusCode ?? 0, text }));
+      },
+    ).on("error", reject);
+  });
+
+// ---- the round ---------------------------------------------------------------------------------
+
+const { clerk } = service;
+const token = (form: Record<string, string>) =>
+  send("POST", `${clerk.frontendUrl}/oauth/token`, {
+    body: new URLSearchParams({ client_id: clerk.clientId, ...form }),
+  });
+const scope = "openid profile email offline_access";
+const machines: Array<Awaited<ReturnType<typeof makeMachine>>> = [];
+
+const main = async () => {
+  await step("the service is healthy and says who it is", async () => {
+    expect(await relay("GET", "/health"), 200);
+    Assert.equal(
+      expect(await relay("GET", "/.well-known/oauth-authorization-server"), 200).issuer,
+      service.relayUrl,
+    );
+    Assert.equal(
+      Buffer.from(clerk.publishableKey.replace("pk_test_", ""), "base64").toString(),
+      `${new URL(clerk.frontendUrl).host}$`,
+    );
+  });
+
+  const signedIn = await step("a machine signs in in the browser (code with PKCE)", async () => {
+    const verifier = Crypto.randomBytes(32).toString("base64url");
+    const state = Crypto.randomUUID();
+    const authorize = new URL("/oauth/authorize", clerk.frontendUrl);
+    authorize.search = new URLSearchParams({
+      client_id: clerk.clientId,
+      response_type: "code",
+      redirect_uri: clerk.redirectUris[0]!,
+      scope,
+      state,
+      code_challenge: Crypto.createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+    }).toString();
+    const answer = await fetch(authorize, { redirect: "manual" });
+    Assert.equal(answer.status, 302);
+    const back = new URL(answer.headers.get("location")!);
+    Assert.equal(`${back.origin}${back.pathname}`, clerk.redirectUris[0]);
+    Assert.equal(back.searchParams.get("state"), state);
+    const exchange = {
+      grant_type: "authorization_code",
+      code: back.searchParams.get("code")!,
+      redirect_uri: clerk.redirectUris[0]!,
+    };
+    expect(await token({ ...exchange, code_verifier: "wrong" }), 400);
+    // A wrong try uses the code up, so a new one is needed.
+    const again = new URL(
+      (await fetch(authorize, { redirect: "manual" })).headers.get("location")!,
+    );
+    return expect(
+      await token({ ...exchange, code: again.searchParams.get("code")!, code_verifier: verifier }),
+      200,
+    );
+  });
+  const bearer = await step(
+    "the sign-in is renewed, and the old refresh token is used up",
+    async () => {
+      const renewed = expect(
+        await token({ grant_type: "refresh_token", refresh_token: signedIn.refresh_token }),
+        200,
+      );
+      Assert.equal(
+        expect(
+          await token({ grant_type: "refresh_token", refresh_token: signedIn.refresh_token }),
+          400,
+        ).error,
+        "invalid_grant",
+      );
+      const who = await send("GET", `${clerk.frontendUrl}/oauth/userinfo`, {
+        headers: { authorization: `Bearer ${renewed.access_token}` },
+      });
+      Assert.deepEqual([expect(who, 200).sub, who.body.email], [clerk.user.id, clerk.user.email]);
+      return renewed.access_token as string;
+    },
+  );
+  await step(
+    "a machine without a browser signs in with a code (device authorization)",
+    async () => {
+      const asked = expect(
+        await send("POST", `${clerk.frontendUrl}/oauth/device_authorization`, {
+          body: new URLSearchParams({ client_id: clerk.clientId, scope }),
+        }),
+        200,
+      );
+      const poll = () =>
+        token({
+          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+          device_code: asked.device_code,
+        });
+      Assert.equal(expect(await poll(), 400).error, "authorization_pending");
+      await control("/device", { userCode: asked.user_code, approve: true });
+      await wait(asked.interval * 1_000);
+      const granted = expect(await poll(), 200);
+      expect(
+        await relay("GET", "/v1/environments", {
+          headers: { authorization: `Bearer ${granted.access_token}` },
+        }),
+        200,
+      );
+    },
+  );
+
+  await step("nobody gets in without a sign-in", async () => {
+    expect(await relay("GET", "/v1/environments"), 401);
+    expect(
+      await relay("GET", "/v1/environments", { headers: { authorization: "Bearer oat_wrong" } }),
+      401,
+    );
+    const other = await control("/session-token", { audience: "somebody-else" });
+    expect(
+      await relay("GET", "/v1/environments", {
+        headers: { authorization: `Bearer ${other.token}` },
+      }),
+      401,
+    );
+  });
+
+  const machine = await makeMachine("Round machine");
+  machines.push(machine);
+  const linked = await step(
+    "the machine is linked and gets its name and its tunnel token",
+    async () => {
+      const answer = expect(await machine.link(bearer), 200);
+      Assert.equal(answer.environmentId, machine.id);
+      Assert.match(
+        answer.endpoint.httpBaseUrl,
+        new RegExp(
+          `^https://local-[0-9a-f]{16}\\.${service.domain.replaceAll(".", "\\.")}/?$`,
+          "u",
+        ),
+      );
+      Assert.ok(answer.endpointRuntime.connectorToken);
+      const { tunnels, dnsRecords } = await control("/state");
+      Assert.equal(tunnels.length, 1);
+      Assert.equal(dnsRecords[0].content, `${tunnels[0].id}.cfargotunnel.com`);
+      return answer;
+    },
+  );
+  const hostname = new URL(linked.endpoint.httpBaseUrl).hostname;
+
+  const page = makePage();
+  const session = (await control("/session-token", {})).token as string;
+  await step("the page lists the machine", async () => {
+    const answer = expect(
+      await relay("GET", "/v1/environments", { headers: { authorization: `Bearer ${session}` } }),
+      200,
+    );
+    const list = Array.isArray(answer) ? answer : answer.environments;
+    Assert.deepEqual(
+      list.map((entry: { readonly environmentId: string }) => entry.environmentId),
+      [machine.id],
+    );
+  });
+  const access = await step(
+    "the page's sign-in becomes a token that is bound to the page's key",
+    async () => {
+      const answer = expect(await page.exchange(session), 200);
+      Assert.equal(answer.token_type, "DPoP");
+      // Somebody else's key cannot use it.
+      expect(
+        await makePage().call(answer.access_token, `/v1/environments/${machine.id}/status`),
+        401,
+      );
+      return answer.access_token as string;
+    },
+  );
+  await step("the service asks the machine how it is, over the machine's public name", async () => {
+    Assert.equal(
+      expect(await page.call(access, `/v1/environments/${machine.id}/status`), 200).status,
+      "online",
+    );
+    Assert.deepEqual(machine.asked.at(-1), {
+      path: "/api/t3-connect/health",
+      host: hostname,
+      scheme: "https",
+    });
+  });
+  await step("the page connects: the machine makes a one-time credential for it", async () => {
+    const body = { clientProofKeyThumbprint: page.thumbprint };
+    const answer = expect(
+      await page.call(access, `/v1/environments/${machine.id}/connect`, body),
+      200,
+    );
+    Assert.match(answer.credential, /^boot-/u);
+    Assert.equal(new URL(answer.endpoint.httpBaseUrl).hostname, hostname);
+    Assert.equal(machine.asked.at(-1)!.path, "/api/t3-connect/mint-credential");
+  });
+  await step("the machine answers under its public name", async () => {
+    Assert.deepEqual(await throughEdge(hostname, "/hello"), {
+      status: 200,
+      text: "machine Round machine says /hello",
+    });
+  });
+  await step("another person sees nothing of it", async () => {
+    const other = await control("/users", {});
+    const { token: theirs } = await control("/session-token", { user: other.id });
+    const answer = expect(
+      await relay("GET", "/v1/environments", { headers: { authorization: `Bearer ${theirs}` } }),
+      200,
+    );
+    Assert.equal((Array.isArray(answer) ? answer : answer.environments).length, 0);
+    const stranger = makePage();
+    const strange = expect(await stranger.exchange(theirs), 200).access_token;
+    const refused = await stranger.call(strange, `/v1/environments/${machine.id}/connect`, {
+      clientProofKeyThumbprint: stranger.thumbprint,
+    });
+    Assert.ok(refused.status === 403 || refused.status === 404, `got ${refused.status}`);
+  });
+  await step("a machine that does not answer is reported as such", async () => {
+    const [{ id }] = (await control("/state")).tunnels;
+    await control("/connector", { token: linked.endpointRuntime.connectorToken, connected: true });
+    await control("/connector", { token: linked.endpointRuntime.connectorToken, connected: false });
+    Assert.equal((await throughEdge(hostname, "/hello")).status, 530);
+    const answer = await page.call(access, `/v1/environments/${machine.id}/status`);
+    Assert.notEqual(answer.body.status, "online");
+    await control("/connector", { token: linked.endpointRuntime.connectorToken, connected: true });
+    Assert.equal(
+      (await control("/state")).tunnels.find((tunnel: { readonly id: string }) => tunnel.id === id)
+        .status,
+      "healthy",
+    );
+    Assert.equal(
+      expect(await page.call(access, `/v1/environments/${machine.id}/status`), 200).status,
+      "online",
+    );
+  });
+
+  await step("one account links three machines and not a fourth", async () => {
+    for (const label of ["Second", "Third"]) {
+      const next = await makeMachine(label);
+      machines.push(next);
+      expect(await next.link(bearer), 200);
+    }
+    const fourth = await makeMachine("Fourth");
+    machines.push(fourth);
+    Assert.equal(expect(await fourth.link(bearer), 403).maxTunnels, 3);
+  });
+
+  await step("the machine is unlinked: tunnel, name and access are gone", async () => {
+    // As T3's server does it: the connector stops first. While one runs, Cloudflare keeps the tunnel, the
+    // service answers "upstream_unavailable", and its clean-up takes the tunnel away later.
+    await control("/connector", { token: linked.endpointRuntime.connectorToken, connected: false });
+    expect(
+      await relay("DELETE", `/v1/client/environment-links/${machine.id}`, {
+        headers: { authorization: `Bearer ${bearer}` },
+      }),
+      200,
+    );
+    const state = await control("/state");
+    Assert.equal(
+      state.tunnels.filter(
+        (tunnel: { readonly deletedAt: string | null }) => tunnel.deletedAt === null,
+      ).length,
+      2,
+    );
+    Assert.ok(
+      !state.dnsRecords.some((record: { readonly name: string }) => record.name === hostname),
+    );
+    Assert.equal((await throughEdge(hostname, "/hello")).status, 530);
+    const answer = await page.call(access, `/v1/environments/${machine.id}/connect`, {
+      clientProofKeyThumbprint: page.thumbprint,
+    });
+    Assert.notEqual(answer.status, 200);
+  });
+  await step("a deleted account loses its machines", async () => {
+    Assert.ok((await control("/delete-user", {})).status < 300);
+    await control("/timers", {});
+    const { tunnels } = await control("/state");
+    Assert.equal(
+      tunnels.filter((tunnel: { readonly deletedAt: string | null }) => tunnel.deletedAt === null)
+        .length,
+      0,
+    );
+  });
+  console.log(`1..${count}`);
+};
+
+await main().finally(() => Promise.all(machines.map((machine) => machine.close())));
