@@ -430,9 +430,9 @@ fn approve_pressed_twice_answers_once_and_sends_no_draft() {
         assert_eq!(held(&runtime), None, "{button}");
         press(&mut runtime, code, 1.0);
         assert_eq!(done(&runtime).len(), 1, "{:?}", done(&runtime));
-        // The message field has the keyboard once the answer is there, as in the web app.
+        // The message field has the keyboard once the answer is there, as in the web app. The next
+        // press comes at once, while the pill still goes.
         is_answered(&mut runtime, id);
-        settle(&mut runtime);
         let caret = held(&runtime);
         assert!(caret.is_some(), "the field has the keyboard");
         if code == PhysicalKeyCode::Enter {

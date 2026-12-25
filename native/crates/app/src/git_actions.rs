@@ -26,6 +26,8 @@ pub const MESSAGE: &str = "commit-message";
 fn toggle_editors(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.commits.editors_open = !main.commits.editors_open;
+        // One list at a time, so that Escape closes the one that was opened last.
+        main.close_git_menus();
     }
 }
 

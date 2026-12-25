@@ -392,7 +392,13 @@ fn half_an_answer_is_there_again_after_a_quit() {
     open_question(&mut runtime);
     let first = main_of(&runtime).answer().expect("an answer");
     assert_eq!(first.selected, ["500 m"]);
-    press(&mut runtime, "answer");
+    // A row of this conversation has the key of the button.
+    let all = runtime.elements();
+    let next = all
+        .iter()
+        .find(|one| one.path.ends_with("own-answer/answer"));
+    let next = next.expect("the button to the next question").path.clone();
+    press(&mut runtime, &next);
     assert_eq!(answer(&runtime), "the one in the west");
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "Also\n\nthe one in the west");

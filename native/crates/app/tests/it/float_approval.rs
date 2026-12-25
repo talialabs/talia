@@ -164,7 +164,7 @@ fn above_next(runtime: &Runtime<App>, card: &str, under: &str) -> Option<f32> {
 /// Where the card and the buttons are, for a test that did not get one over the other.
 fn places(runtime: &Runtime<App>, card: &str, under: &str) -> String {
     let at: Vec<String> = (runtime.elements().into_iter())
-        .filter(|one| [Some(card), Some(under)].contains(&one.key.as_deref()))
+        .filter(|one| [card, under, "rows"].contains(&one.key.as_deref().unwrap_or("")))
         .map(|one| format!("{:?} {:?}", one.key, one.rect))
         .collect();
     at.join(", ")
@@ -378,13 +378,8 @@ fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, clock);
     rest(&mut runtime);
     runtime.update(|app, _| {
-        // Its hit would take the thread back to it.
-        if let Some(main) = app.main_mut() {
-            main.close_find();
-        }
         scenes::float_connecting(app, device);
     });
-    crate::asks_on_cards(&mut runtime);
     rest(&mut runtime);
     let chat = found(&runtime, "float-chat").expect("the chat").rect;
     let under = found(&runtime, "float-under")
@@ -396,6 +391,8 @@ fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
             main.float_under(under[3]);
         }
     });
+    rest(&mut runtime);
+    crate::asks_on_cards(&mut runtime);
     rest(&mut runtime);
     runtime
 }
