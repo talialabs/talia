@@ -3234,6 +3234,8 @@ The panel beside the list of Issues and of Pull requests has a row of tabs (`app
 
 A session without the source-control write scope is offered no change to an issue (the composer says why), and one that may not operate is offered no link to a thread.
 
+As in refurnish the state of an issue is a button in its head, with the ways to change it in a list, and the comment field stands at the foot, under what scrolls.
+
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
 Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
