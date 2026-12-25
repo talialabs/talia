@@ -441,6 +441,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .collect()
     });
     let linking = app.of_machine(about, || crate::linking_view::dialog(app, subject, dark));
+    // The map links any of the machines to another: the dialog is of the one that links.
+    let on_map = app.asks_on_map(main).and_then(|(server, there)| {
+        let dialog = app.drawn_in(server, || crate::linking_view::on_map(app, there, dark))?;
+        Some(own_machine(server, dialog))
+    });
     // The page lists the tasks of every machine, and stays as it is while one of theirs is open.
     let there = app
         .task_dialog_there()
@@ -614,7 +619,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         .children(unsaved(main, left))
         .children(layer)
         .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
-        .children(linking.map(|dialog| owned_by(about, dialog)));
+        .children(linking.map(|dialog| owned_by(about, dialog)))
+        .children(on_map);
     Some([pane, over])
 }
 

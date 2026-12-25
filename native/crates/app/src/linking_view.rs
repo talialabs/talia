@@ -167,8 +167,7 @@ fn form(look: &Look, form: &Form) -> El {
         .on_change(|app: &mut App, _: &mut Tx| act(app, Main::link_address_changed))
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_link))
         .build(&look.kit)
-        .key(ADDRESS)
-        .autofocus();
+        .key(ADDRESS);
     let code = TextInput::new(&form.code)
         .secure()
         .disabled(form.busy)
@@ -183,6 +182,12 @@ fn form(look: &Look, form: &Form) -> El {
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_link))
         .build(&look.kit)
         .key(CODE);
+    // What is still to be typed has the keyboard.
+    let (address, code) = if form.opened_with_address() {
+        (address, code.autofocus())
+    } else {
+        (address.autofocus(), code)
+    };
     let choices = linking::ACCESS.iter().map(|(value, name, _)| {
         let on = *value == form.access;
         let value: &'static str = value;
@@ -202,6 +207,38 @@ fn form(look: &Look, form: &Form) -> El {
         .iter()
         .find(|(value, ..)| *value == form.access)
         .map_or("", |one| one.2);
+    let from = form.from.as_deref();
+    // On the map nothing else on the window says who links and to whom.
+    let title = match (from, form.to()) {
+        (Some(from), Some((_, to))) => format!("Link {from} to {to}"),
+        (Some(from), None) => format!("Link {from} to another machine"),
+        (None, _) => "Link another machine".to_owned(),
+    };
+    let whose = from.map_or_else(
+        || "agents here".to_owned(),
+        |from| format!("agents on {from}"),
+    );
+    let there = match form.to() {
+        Some((_, to)) => format!("on {to}"),
+        None => "there".to_owned(),
+    };
+    let renews = form.renews().then(|| {
+        said(
+            "Already linked. Linking again renews it with the access you pick.",
+            look.muted,
+        )
+        .key("link-renews")
+    });
+    let lacking = form.to().filter(|_| form.lacks_address()).map(|(_, to)| {
+        said(
+            format!(
+                "This app has no address for {to} that another machine can reach. Enter its \
+                 https or Tailscale address."
+            ),
+            look.muted,
+        )
+        .key("link-lacks-address")
+    });
     let destination = linking::destination(&form.address.text);
     let warning = (!destination.is_empty()).then(|| {
         col()
@@ -227,14 +264,20 @@ fn form(look: &Look, form: &Form) -> El {
         .on_press(|app: &mut App| act(app, Main::close_link))
         .build(&look.kit)
         .key("link-cancel");
-    let card = card(look, "link-dialog", "dialog", "Link another machine")
+    let card = card(look, "link-dialog", "dialog", &title)
         .modal(true, |app: &mut App| act(app, Main::close_link))
         .child(said(
-            "Agents here can then launch, message and wait on threads there. It appears under \
-             Authorized clients in that environment's Sharing & access, where it can be revoked.",
+            format!(
+                "A{} can then launch, message and wait on threads there. It appears under \
+                 Authorized clients in that environment's Sharing & access, where it can be \
+                 revoked.",
+                &whose[1..]
+            ),
             look.muted,
         ))
+        .children(renews)
         .child(labelled(look, "link-address-row", "Address", address))
+        .children(lacking)
         .children(warning)
         .child(labelled(look, "link-code-row", "Pairing code", code).key("link-code-row"))
         .child(
@@ -242,9 +285,10 @@ fn form(look: &Look, form: &Form) -> El {
                 .key("link-access")
                 .gap(4.0)
                 .child(
-                    text("What agents here may do there")
+                    text(format!("What {whose} may do {there}"))
                         .font(TINY)
-                        .color(look.muted),
+                        .color(look.muted)
+                        .wrap(),
                 )
                 .child(row().gap(6.0).flex_wrap().children(choices))
                 .child(said(meaning, look.muted))
@@ -290,34 +334,36 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
         .build(&look.kit)
         .key(format!("link-forget-yes:{}", question.environment_id))
         .press_on_return();
-    let card = card(
-        look,
-        "link-question",
-        "alertdialog",
-        &format!("Forget {label}?"),
-    )
-    .on_mount(|app: &mut App, tx: &mut Tx| {
-        let clock = tx.clock();
-        act(app, |main| main.forget_shown(clock));
-    })
-    .modal(false, |app: &mut App| act(app, Main::keep_link))
-    .child(said(
-        format!(
-            "Agents here stop working there, and their session on {label} ends too if it \
-                 answers."
+    let title = match &question.from {
+        Some(from) => format!("Forget the link from {from} to {label}?"),
+        None => format!("Forget {label}?"),
+    };
+    let ends = match &question.from {
+        Some(from) => format!(
+            "Agents on {from} stop working on {label}, and their session there ends too if it \
+             answers."
         ),
-        look.muted,
-    ))
-    .children(under_way)
-    .child(
-        row()
-            .key("link-question-buttons")
-            .gap(8.0)
-            .pt(6.0)
-            .child(el().grow(1.0))
-            .child(cancel)
-            .child(yes),
-    );
+        None => format!(
+            "Agents here stop working there, and their session on {label} ends too if it answers."
+        ),
+    };
+    let card = card(look, "link-question", "alertdialog", &title)
+        .on_mount(|app: &mut App, tx: &mut Tx| {
+            let clock = tx.clock();
+            act(app, |main| main.forget_shown(clock));
+        })
+        .modal(false, |app: &mut App| act(app, Main::keep_link))
+        .child(said(ends, look.muted))
+        .children(under_way)
+        .child(
+            row()
+                .key("link-question-buttons")
+                .gap(8.0)
+                .pt(6.0)
+                .child(el().grow(1.0))
+                .child(cancel)
+                .child(yes),
+        );
     over("link-question-over", card)
 }
 
@@ -326,7 +372,15 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
     if main.settings_page() != Some(Page::Links) {
         return None;
     }
-    let look = app.look(dark);
+    open(&app.look(dark), main)
+}
+
+/// The same dialogs, opened from the map of machines for the server `main`.
+pub fn on_map(app: &App, main: &Main, dark: bool) -> Option<El> {
+    open(&app.look(dark), main)
+}
+
+fn open(look: &Look, main: &Main) -> Option<El> {
     let state = &main.handoff.link;
     if let Some(asked) = &state.question {
         return Some(question(look, main, asked));

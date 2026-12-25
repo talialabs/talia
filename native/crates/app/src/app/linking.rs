@@ -26,6 +26,8 @@ pub struct State {
     pub question: Option<Question>,
     /// Machines being forgotten.
     pub forgetting: HashSet<String>,
+    /// The map of machines has opened the dialog or the question, and shows these links.
+    on_map: bool,
     /// Links sent and not answered: where to.
     sent: Vec<(u64, String)>,
     number: u64,
@@ -37,12 +39,51 @@ pub struct Form {
     pub code: TextEdit,
     pub access: &'static str,
     pub busy: bool,
+    /// The machine that links, where the page does not say it.
+    pub from: Option<String>,
+    aim: Aim,
     /// The address the code was typed for.
     typed_for: String,
     number: u64,
 }
 
+/// What the dialog is opened with from the map.
+#[derive(Clone, Debug, Default)]
+pub struct Aim {
+    /// The machine that must answer: its id and its name.
+    pub to: Option<(String, String)>,
+    /// Empty where this app knows none.
+    pub address: String,
+    pub renews: bool,
+}
+
 impl Form {
+    /// The machine the link is for, by id and name. The link is made only if it answers; one whose
+    /// address was replaced by another is no longer the one that was named.
+    #[must_use]
+    pub fn to(&self) -> Option<(&str, &str)> {
+        let kept = self.aim.address.is_empty() || self.address.text.trim() == self.aim.address;
+        let (id, label) = self.aim.to.as_ref().filter(|_| kept)?;
+        Some((id, label))
+    }
+
+    /// It is linked already.
+    #[must_use]
+    pub fn renews(&self) -> bool {
+        self.aim.renews && self.to().is_some()
+    }
+
+    #[must_use]
+    pub fn opened_with_address(&self) -> bool {
+        !self.aim.address.is_empty()
+    }
+
+    /// The machine was named, and this app knows no address of it.
+    #[must_use]
+    pub fn lacks_address(&self) -> bool {
+        self.aim.to.is_some() && self.aim.address.is_empty()
+    }
+
     #[must_use]
     pub fn ready(&self) -> bool {
         !self.busy && !self.address.text.trim().is_empty() && !self.code.text.trim().is_empty()
@@ -57,6 +98,8 @@ fn secret() -> TextEdit {
 pub struct Question {
     pub environment_id: String,
     pub label: String,
+    /// The machine that links there, where the page does not say it.
+    pub from: Option<String>,
     /// When its card came up, by the window's clock.
     shown: Option<f64>,
 }
@@ -69,13 +112,39 @@ fn forget_unanswered(label: &str, alive: &str) -> Notice {
 
 impl Main {
     pub fn ask_link(&mut self) {
+        self.open_link_form(None, Aim::default());
+    }
+
+    /// The same dialog from the map, which says who links and to whom.
+    pub(super) fn ask_link_from(&mut self, from: String, aim: Aim) {
+        self.handoff.link.on_map = true;
+        self.open_link_form(Some(from), aim);
+    }
+
+    /// Whether the map has a dialog or a question of this server open.
+    pub(super) fn asks_link_on_map(&self) -> bool {
+        let state = &self.handoff.link;
+        state.on_map && (state.form.is_some() || state.question.is_some())
+    }
+
+    /// The map was left: what was typed there goes.
+    pub(super) fn leave_map_links(&mut self) {
+        if std::mem::take(&mut self.handoff.link.on_map) {
+            self.drop_link_forms();
+        }
+    }
+
+    fn open_link_form(&mut self, from: Option<String>, aim: Aim) {
         self.handoff.link.number += 1;
+        let address = aim.address.trim().to_owned();
         self.handoff.link.form = Some(Form {
-            address: TextEdit::default(),
+            address: TextEdit::new(&address),
             code: secret(),
             access: linking::DEFAULT_ACCESS,
             busy: false,
-            typed_for: String::new(),
+            typed_for: address.clone(),
+            from,
+            aim: Aim { address, ..aim },
             number: self.handoff.link.number,
         });
     }
@@ -126,10 +195,11 @@ impl Main {
         }
         // The code stays in its field until the server has taken it: a refused one is not pasted
         // a second time.
-        let call = linking::link(&form.address.text, &form.code.text, form.access);
+        let call = linking::link(&form.address.text, &form.code.text, form.access, form.to());
         form.busy = true;
         let number = form.number;
         let to = linking::destination(&form.address.text);
+        let from = form.from.clone();
         self.handoff.link.sent.push((number, to.clone()));
         self.call(call, move |main, answer| {
             main.handoff.link.sent.retain(|one| one.0 != number);
@@ -140,7 +210,10 @@ impl Main {
                         main.handoff.link.form = None;
                     }
                     let label = link["label"].as_str().unwrap_or("the machine");
-                    main.notify(Notice::success(format!("Linked {label}")));
+                    main.notify(Notice::success(match from {
+                        Some(from) => format!("Linked {from} to {label}"),
+                        None => format!("Linked {label}"),
+                    }));
                 }
                 Err(refusal) => {
                     if let Some(form) = open {
@@ -156,11 +229,21 @@ impl Main {
                     }
                 }
             }
-            main.links_opened();
+            main.links_changed();
         });
     }
 
     pub fn ask_forget_machine(&mut self, environment_id: &str) {
+        self.ask_forget(None, environment_id);
+    }
+
+    /// The same question from the map, which says whose link it is.
+    pub(super) fn ask_forget_link_of(&mut self, from: String, environment_id: &str) {
+        self.handoff.link.on_map = true;
+        self.ask_forget(Some(from), environment_id);
+    }
+
+    fn ask_forget(&mut self, from: Option<String>, environment_id: &str) {
         let Some(Ok(listed)) = &self.handoff.links else {
             return;
         };
@@ -173,6 +256,7 @@ impl Main {
         self.handoff.link.question = Some(Question {
             environment_id: link.environment_id.clone(),
             label: link.label.clone(),
+            from,
             shown: None,
         });
     }
@@ -227,7 +311,7 @@ impl Main {
                     );
                 }
             }
-            main.links_opened();
+            main.links_changed();
         });
     }
 
@@ -299,9 +383,22 @@ impl Main {
         .next()
     }
 
+    /// The page "Linked machines" is open, or the map asked something of these links.
+    fn shows_links(&self) -> bool {
+        self.handoff.link.on_map || self.own_settings_page() == Some(Page::Links)
+    }
+
+    /// A link was made or forgotten, or may have been: what is shown is asked for again.
+    fn links_changed(&mut self) {
+        self.links_left();
+        if self.shows_links() {
+            self.ask_links();
+        }
+    }
+
     /// The settings page was left: what was typed there goes.
     pub(super) fn links_left(&mut self) {
-        if self.own_settings_page() != Some(Page::Links) {
+        if !self.shows_links() {
             self.drop_link_forms();
         }
     }

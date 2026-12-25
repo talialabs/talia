@@ -1,8 +1,11 @@
 //! Settings, "Environments": the map of the machines and their links.
 
 use rune::{ElementInfo, Key, KeyEvent, MagnifyEvent, Mods, Runtime};
-use talia_native::app::App;
+use serde_json::{Value, json};
+use talia_native::app::{App, Server};
 use talia_native::scenes;
+use talia_native_client::Action;
+use talia_native_client::client::Event;
 
 use crate::{scene, scene_in, settle};
 
@@ -220,4 +223,230 @@ fn a_machine_is_found_by_its_name() {
     let runtime = scene("machines-map-found");
     assert!(says(&runtime, "1 of 30"));
     assert_eq!(named(&runtime, "map-member:").len(), 1);
+}
+
+/// What the server of a machine was asked, with the numbers of the requests.
+fn asked(runtime: &mut Runtime<App>, environment: &str, method: &str) -> Vec<(u64, Value)> {
+    let main = runtime.state.screen_of_mut(environment).expect("a server");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let calls = actions.iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+fn nothing_sent(runtime: &mut Runtime<App>) {
+    for environment in ["env-desk", "env-tower"] {
+        for method in ["peerLinks.link", "peerLinks.unlink"] {
+            assert_eq!(asked(runtime, environment, method), [], "{environment}");
+        }
+    }
+}
+
+fn answer(runtime: &mut Runtime<App>, environment: &str, number: u64, answer: Value) {
+    let environment = environment.to_owned();
+    runtime.update(move |app, _| {
+        let main = app.screen_of_mut(&environment).expect("a server");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    });
+    settle(runtime);
+}
+
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    runtime.click(key);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn middle([x, y, width, height]: [f32; 4]) -> (f32, f32) {
+    (x + width / 2.0, y + height / 2.0)
+}
+
+/// Draws the plus of `from` to the middle of `to`, and lets go of it there.
+fn pull(runtime: &mut Runtime<App>, from: &str, to: &str) {
+    let (x, y) = middle(rect(runtime, &format!("map-plus:env:{from}")));
+    let (to_x, to_y) = middle(rect(runtime, to));
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x + 8.0, y);
+    runtime.pointer_move(to_x, to_y);
+    settle(runtime);
+    assert!(named(runtime, "map-pull-hint").len() == 1);
+    assert_eq!(named(runtime, "link-dialog").len(), 0);
+}
+
+fn let_go(runtime: &mut Runtime<App>, over: &str) {
+    let (x, y) = middle(rect(runtime, over));
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn title(runtime: &Runtime<App>, key: &str) -> String {
+    let dialog = named(runtime, key).into_iter().next().expect(key);
+    dialog.accessible_name.expect("a name")
+}
+
+#[test]
+fn a_plus_drawn_to_a_machine_only_opens_the_dialog_that_names_both() {
+    let mut runtime = scene("machines-map");
+    pull(&mut runtime, "env-tower", "map-node:env:env-shed");
+    assert!(says(&runtime, "Link Tower to Shed…"));
+    let_go(&mut runtime, "map-node:env:env-shed");
+    assert_eq!(title(&runtime, "link-dialog"), "Link Tower to Shed");
+    assert!(says(&runtime, "What agents on Tower may do on Shed"));
+    assert!(says(&runtime, "https://env-shed.example.ts.net"));
+    nothing_sent(&mut runtime);
+    press(&mut runtime, "link-cancel");
+    assert_eq!(named(&runtime, "link-dialog").len(), 0);
+    nothing_sent(&mut runtime);
+}
+
+#[test]
+fn a_plus_let_go_beside_a_machine_or_given_up_does_nothing() {
+    let mut runtime = scene("machines-map");
+    // On the app itself, which nothing links to.
+    pull(&mut runtime, "env-tower", "map-node:client");
+    assert!(says(&runtime, "Drop on a machine to link"));
+    let_go(&mut runtime, "map-node:client");
+    assert_eq!(named(&runtime, "link-dialog").len(), 0);
+    pull(&mut runtime, "env-tower", "map-node:env:env-shed");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(named(&runtime, "map-pull").len(), 0);
+    let_go(&mut runtime, "map-node:env:env-shed");
+    assert_eq!(named(&runtime, "link-dialog").len(), 0);
+    nothing_sent(&mut runtime);
+}
+
+#[test]
+fn a_link_from_the_map_takes_a_code_and_goes_out_from_the_machine_that_links() {
+    let mut runtime = scene("machines-map-linking");
+    // Without a code nothing goes.
+    press(&mut runtime, "link-send");
+    nothing_sent(&mut runtime);
+    typed(&mut runtime, "link-code", "MADE-UP");
+    press(&mut runtime, "link-send");
+    assert_eq!(asked(&mut runtime, "env-desk", "peerLinks.link"), []);
+    let sent = asked(&mut runtime, "env-tower", "peerLinks.link");
+    let [(number, payload)] = sent.as_slice() else {
+        panic!("{} requests", sent.len());
+    };
+    assert_eq!(
+        *payload,
+        json!({
+            "url": "https://env-shed.example.ts.net",
+            "pairingCode": "MADE-UP",
+            "access": "approval-required",
+            "expectedEnvironmentId": "env-shed",
+            "expectedLabel": "Shed",
+        })
+    );
+    let lists = asked(&mut runtime, "env-tower", "peerLinks.list").len();
+    answer(&mut runtime, "env-tower", *number, json!({"label": "Shed"}));
+    assert_eq!(named(&runtime, "link-dialog").len(), 0);
+    // The map asks for the links again.
+    let again = asked(&mut runtime, "env-tower", "peerLinks.list").len();
+    assert_eq!(again, lists + 1);
+}
+
+#[test]
+fn another_address_is_no_longer_the_machine_that_was_named() {
+    let mut runtime = scene("machines-map-linking");
+    typed(&mut runtime, "link-code", "FIRST");
+    typed(&mut runtime, "link-address", "x");
+    assert_eq!(
+        title(&runtime, "link-dialog"),
+        "Link Tower to another machine"
+    );
+    // The code was for the other address, and is gone.
+    press(&mut runtime, "link-send");
+    nothing_sent(&mut runtime);
+    typed(&mut runtime, "link-code", "SECOND");
+    press(&mut runtime, "link-send");
+    let sent = asked(&mut runtime, "env-tower", "peerLinks.link");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1["pairingCode"], "SECOND");
+    assert!(sent[0].1.get("expectedEnvironmentId").is_none());
+}
+
+#[test]
+fn a_machine_linked_one_way_can_be_linked_back() {
+    let mut runtime = scene("machines-map-link");
+    assert_eq!(named(&runtime, "map-link-back:").len(), 0);
+    // Tower links to none any more.
+    let lists = asked(&mut runtime, "env-tower", "peerLinks.list");
+    let number = lists.last().expect("a request").0;
+    answer(&mut runtime, "env-tower", number, json!({"links": []}));
+    runtime.update(|app, _| {
+        let main = app.screen_of_mut("env-tower").expect("Tower");
+        main.handoff.links = Some(Ok(Vec::new()));
+    });
+    settle(&mut runtime);
+    let back = named(&runtime, "map-link-back:");
+    let key = back.first().expect("the button").key.clone();
+    press(&mut runtime, &key.expect("a key"));
+    assert_eq!(title(&runtime, "link-dialog"), "Link Tower to Desk");
+    // Desk is known here only at an address of this device, which leads Tower to itself.
+    assert!(says(&runtime, "This app has no address for Desk"));
+    nothing_sent(&mut runtime);
+}
+
+#[test]
+fn a_link_is_forgotten_from_the_map_only_after_the_question() {
+    let mut runtime = scene("machines-map-forget");
+    assert_eq!(
+        title(&runtime, "link-question"),
+        "Forget the link from Tower to Desk?"
+    );
+    assert!(says(&runtime, "Agents on Tower stop working on Desk"));
+    press(&mut runtime, "link-keep");
+    assert_eq!(named(&runtime, "link-question").len(), 0);
+    nothing_sent(&mut runtime);
+
+    let mut runtime = scene("machines-map-forget");
+    runtime.update(|app, _| {
+        let main = app.screen_of_mut("env-tower").expect("Tower");
+        main.forget("env-desk", 1e12, 0.0);
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&mut runtime, "env-desk", "peerLinks.unlink"), []);
+    let sent = asked(&mut runtime, "env-tower", "peerLinks.unlink");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1, json!({"environmentId": "env-desk"}));
+}
+
+#[test]
+fn links_on_the_map_are_changed_only_by_a_session_known_to_be_allowed() {
+    let mut runtime = scene("machines-map-link");
+    assert_eq!(named(&runtime, "map-link-forget:").len(), 2);
+    assert_eq!(named(&runtime, "map-plus:").len(), 2);
+    runtime.update(|app, _| {
+        let main = app.screen_of_mut("env-tower").expect("Tower");
+        main.handoff.may_link = None;
+    });
+    settle(&mut runtime);
+    assert_eq!(named(&runtime, "map-link-forget:").len(), 1);
+    let plus = named(&runtime, "map-plus:");
+    let left: Vec<&str> = plus.iter().filter_map(|one| one.key.as_deref()).collect();
+    assert_eq!(left, ["map-plus:env:env-desk"]);
+}
+
+#[test]
+fn leaving_the_map_drops_the_dialog_and_its_code() {
+    let mut runtime = scene("machines-map-linking");
+    typed(&mut runtime, "link-code", "MADE-UP");
+    runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
+    settle(&mut runtime);
+    let main = runtime.state.screen_of_mut("env-tower").expect("Tower");
+    assert!(main.handoff.link.form.is_none());
 }
