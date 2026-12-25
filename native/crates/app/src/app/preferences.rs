@@ -632,6 +632,15 @@ impl Main {
                 self.open_project_page(&project);
             }
         }
+        self.mark_setting(page, id, tx);
+    }
+
+    pub(super) fn take_marked(&mut self) -> Option<&'static str> {
+        self.preferences.marked.take()
+    }
+
+    /// Marks the row of a setting on the open page, and goes to it.
+    pub(super) fn mark_setting(&mut self, page: Page, id: &'static str, tx: &mut Tx) {
         // Its row is in a dialog of the one that stands on the page, or not there now.
         let row = match id {
             "git-fetch-interval" => "background-activity",

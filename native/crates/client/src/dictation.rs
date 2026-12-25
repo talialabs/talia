@@ -287,11 +287,15 @@ impl Destination {
 }
 
 impl Store {
-    /// Where this device's sound goes; none as long as nothing was chosen for all servers.
+    /// Where this device's sound goes; none as long as nothing was chosen for all servers. A choice
+    /// that cannot be read sends it nowhere: what was chosen before it does not come back.
     #[must_use]
     pub fn voice_destination(&self) -> Option<Destination> {
-        let kept = std::fs::read_to_string(self.folder().join(FILE)).ok()?;
-        let kept: Option<Kept> = serde_json::from_str(&kept).ok()?;
+        let kept = match std::fs::read_to_string(self.folder().join(FILE)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+            Err(_) => return Some(Destination::Off),
+            Ok(text) => serde_json::from_str::<Option<Kept>>(&text).ok().flatten(),
+        };
         Some(kept.map_or(Destination::Off, |kept| Destination::Server {
             environment: kept.environment,
             way: kept.way,

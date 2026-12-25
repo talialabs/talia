@@ -836,6 +836,10 @@ fn one_choice_of_where_sound_goes_holds_for_all_servers_and_the_earlier_ones_unt
     let kept = store.keep_voice_destination(&Destination::Off);
     kept.expect("written");
     assert_eq!(store.voice_chosen("one"), (Chosen::Off, None));
+    // Of a later version, or broken: nothing goes anywhere, also not where it went before.
+    let later = r#"{"environment":"two","way":"cloud","provider":"new"}"#;
+    std::fs::write(folder.join("voice-destination.json"), later).expect("written");
+    assert_eq!(store.voice_chosen("one"), (Chosen::Off, None));
     std::fs::remove_dir_all(folder).expect("removed");
 }
 

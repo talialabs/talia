@@ -537,9 +537,7 @@ fn host_in(
             PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
             PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
             PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
-                if let Some(main) = app.main_mut() {
-                    main.close_microphones();
-                }
+                app.close_microphones();
             }
             _ => {}
         }

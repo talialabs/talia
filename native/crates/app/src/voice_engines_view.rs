@@ -250,6 +250,7 @@ pub fn test_button(look: &Look, main: &Main, model: &Model) -> Option<El> {
             .disabled(running)
             .build(&look.kit)
             .on_press(move |app: &mut App| {
+                app.only_this_records();
                 if let Some(main) = app.main_mut() {
                     main.test_speech_model(&id);
                 }

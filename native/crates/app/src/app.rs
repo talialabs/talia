@@ -238,7 +238,6 @@ use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::dictation::Chosen;
 use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
@@ -320,6 +319,8 @@ pub struct App {
     pub(super) page_machine: Option<(String, settings::Page)>,
     /// The server whose provider was picked on the page Voice, while that is asked about.
     pub(super) voice_asks: Option<String>,
+    /// What was asked for there before that server had said what it takes.
+    voice_wish: Option<dictation::Wish>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -868,6 +869,7 @@ impl App {
             had_keyboard: None,
             page_machine: None,
             voice_asks: None,
+            voice_wish: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -1553,7 +1555,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.tend_everywhere();
     changed |= app.tend_server_themes();
-    changed |= app.tend_voice() | app.relay_voice();
+    changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
+    changed |= app.pass_mark_on(tx);
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
@@ -1636,13 +1639,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tick_page_machine(now, tx);
     // What was heard by the microphones just now.
     changed |= app.relay_voice();
-    changed |= app.each_on_window(|app| {
-        let way = app.main_mut().and_then(Main::take_voice_enable);
-        if let Some(way) = way {
-            app.choose_voice(Chosen::Way(way));
-        }
-        way.is_some()
-    });
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
     crate::pane_view::note_front(app, tx);

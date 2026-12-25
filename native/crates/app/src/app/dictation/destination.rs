@@ -80,6 +80,21 @@ impl State {
             ..Self::default()
         }
     }
+
+    /// Sound goes to another server, which is not connected.
+    pub(super) fn is_cut_off(&self) -> bool {
+        self.place.as_ref().is_some_and(|place| !place.connected)
+    }
+}
+
+/// A provider that is to be used, or whose key is to be changed.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::app) struct Wish {
+    provider: Provider,
+    /// The dialog of its key, also where it has one.
+    manage: bool,
+    /// A first key also sends dictation there.
+    dictates: bool,
 }
 
 fn numbered(ask: Ask, number: u64, pcm16: bool) -> Ask {
@@ -408,6 +423,14 @@ impl Main {
         true
     }
 
+    /// Its page is not looked at: nothing typed there stays, and no test. True when something went.
+    fn leave_voice_page(&mut self) -> bool {
+        if self.voice_looked_at() {
+            return false;
+        }
+        self.dictation.test.take().is_some() | self.forget_typed_key()
+    }
+
     /// A question of the settings page is open: the consent to a provider, or its key.
     fn voice_asks(&self) -> bool {
         self.dictation.confirming.is_some() || self.dictation.key_form.is_some()
@@ -444,10 +467,18 @@ impl App {
             }
             main.goes_to(&id, destination.clone());
         }
-        if let Err(error) = self.store.keep_voice_destination(&destination)
-            && let Some(main) = self.main_mut()
-        {
-            main.notify(Notice::error(format!("Voice choice not saved: {error}")));
+        self.voice_wish = None;
+        if let Err(error) = self.store.keep_voice_destination(&destination) {
+            // It holds until the app is closed: what the store still says is no news later.
+            let kept = self.store.voice_destination();
+            for id in self.all_servers() {
+                if let Some(main) = self.server_mut(&id) {
+                    main.dictation.to.kept.clone_from(&kept);
+                }
+            }
+            if let Some(main) = self.main_mut() {
+                main.notify(Notice::error(format!("Voice choice not saved: {error}")));
+            }
         }
         self.tend_voice();
     }
@@ -455,16 +486,12 @@ impl App {
     /// A provider was picked on the settings page: nothing goes there before the person has read
     /// what does, and it has a key.
     pub fn ask_for_voice(&mut self, environment: &str, provider: Provider) {
-        self.voice_asks = Some(environment.to_owned());
-        if let Some(main) = self.server_mut(environment) {
-            main.look_at_voice(true);
-            let offer = main.voice_offer();
-            if offer.is_some_and(|offer| offer.keys.contains(&provider)) {
-                main.confirm_voice(Some(Way::Cloud(provider)));
-                return;
-            }
-        }
-        self.manage_voice_key(environment, provider, true);
+        let wish = Wish {
+            provider,
+            manage: false,
+            dictates: true,
+        };
+        self.wish_for_voice(environment, wish);
     }
 
     /// The server of an open question about a provider.
@@ -481,23 +508,61 @@ impl App {
     /// Opens the dialog of a provider's key at that server, or says why it cannot be changed.
     /// `dictates`: a first key also sends dictation there.
     pub fn manage_voice_key(&mut self, environment: &str, provider: Provider, dictates: bool) {
-        self.voice_asks = Some(environment.to_owned());
-        let Some(main) = self.server_mut(environment) else {
-            return;
+        let wish = Wish {
+            provider,
+            manage: true,
+            dictates,
         };
-        main.look_at_voice(true);
-        let keyed = main.voice_offer().map(|_| ());
+        self.wish_for_voice(environment, wish);
+    }
+
+    fn wish_for_voice(&mut self, environment: &str, wish: Wish) {
+        self.voice_asks = Some(environment.to_owned());
+        self.voice_wish = Some(wish);
+        if let Some(main) = self.server_mut(environment) {
+            main.look_at_voice(true);
+            main.check_session();
+        }
+        self.meet_voice_wish();
+    }
+
+    /// Opens what was wished for as soon as the server has said which keys it has and whether they
+    /// may be changed from here, or says why not. True when something was opened or said.
+    fn meet_voice_wish(&mut self) -> bool {
+        let wish = self.voice_wish.take();
+        let Some((wish, at)) = wish.zip(self.voice_asks.clone()) else {
+            return false;
+        };
+        let Wish { provider, .. } = wish;
+        let Some(main) = self.server_mut(&at) else {
+            return true;
+        };
+        let connected = matches!(main.view.connection, Connection::Connected { .. });
+        let keyed = { main.voice_offer() }.map(|offer| offer.keys.contains(&provider));
+        if keyed == Some(true) && !wish.manage {
+            main.confirm_voice(Some(Way::Cloud(provider)));
+            return true;
+        }
+        let asked = main.settings_write_answer().is_none() && main.checks_session();
         let why = match (keyed, main.voice_problem()) {
+            _ if !connected => Some(format!("{} is not connected.", main.environment)),
             (None, Some(problem)) => Some(problem.to_owned()),
-            (None, None) => Some("The server has not said yet which keys it has.".to_owned()),
+            (None, None) => {
+                self.voice_wish = Some(wish);
+                return false;
+            }
+            _ if asked => {
+                self.voice_wish = Some(wish);
+                return false;
+            }
             _ => main.voice_keys_off(provider),
         };
         let Some(why) = why else {
             main.open_key_form(provider, false);
             if let Some(form) = &mut main.dictation.key_form {
-                form.enable &= dictates;
+                form.enable &= wish.dictates;
             }
-            return;
+            return true;
         };
         let title = format!(
             "Could not use {} via {}",
@@ -507,6 +572,46 @@ impl App {
         // Said where the page is.
         if let Some(main) = self.main_mut() {
             main.notify(Notice::error(title).text(why));
+        }
+        true
+    }
+
+    /// A provider that was just given its first key takes the dictation from now on, on whichever
+    /// server that was: not while something is recorded for any of them.
+    pub(crate) fn use_saved_key(&mut self) -> bool {
+        let servers = self.all_servers();
+        let mut saved = None;
+        let mut busy = false;
+        for id in servers {
+            if let Some(main) = self.server_mut(&id) {
+                busy |= main.dictation.run.is_some();
+                saved = main.take_voice_enable().map(|way| (id, way)).or(saved);
+            }
+        }
+        let Some((id, way)) = saved.filter(|_| !busy) else {
+            return false;
+        };
+        self.send_voice_to(&id, way);
+        true
+    }
+
+    /// The screen is locked, the machine goes to sleep, or another person has the screen.
+    pub(crate) fn close_microphones(&mut self) {
+        for id in self.all_servers() {
+            if let Some(main) = self.server_mut(&id) {
+                main.close_microphones();
+            }
+        }
+    }
+
+    /// The server that is shown is about to record a test: nothing of another one records beside
+    /// it.
+    pub(crate) fn only_this_records(&mut self) {
+        let here = self.shown_server().to_owned();
+        for id in self.all_servers().iter().filter(|id| **id != here) {
+            if let Some(main) = self.server_mut(id) {
+                main.close_microphones();
+            }
         }
     }
 
@@ -523,7 +628,9 @@ impl App {
     /// The servers whose parts the open page shows beside that of the server it is about.
     fn voice_parts(&mut self) -> BTreeSet<String> {
         let asks = self.voice_asks.as_ref();
-        if !asks.is_some_and(|id| self.server_screen(id).is_some_and(Main::voice_asks)) {
+        if self.voice_wish.is_none()
+            && !asks.is_some_and(|id| self.server_screen(id).is_some_and(Main::voice_asks))
+        {
             self.voice_asks = None;
         }
         let page = self
@@ -531,6 +638,7 @@ impl App {
             .filter(|main| main.settings_page() == Some(Page::Voice));
         let Some(main) = page else {
             self.voice_asks = None;
+            self.voice_wish = None;
             return BTreeSet::new();
         };
         let here = self.shown_server();
@@ -567,11 +675,15 @@ impl App {
             }
         }
         changed |= self.keep_pressed(&servers);
+        changed |= self.meet_voice_wish();
         let parts = self.voice_parts();
         for id in &servers {
             let looked = parts.contains(id);
+            let ticks = self.on_window(id);
             if let Some(main) = self.server_mut(id) {
                 changed |= main.look_at_voice(looked);
+                // One off the window that is not looked at hears of nothing any more.
+                changed |= !ticks && main.leave_voice_page();
             }
         }
         changed

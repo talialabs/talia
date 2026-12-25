@@ -4,7 +4,6 @@
 //! the window moves.
 
 use rune::{TextEdit, Tx, WakeKey};
-use talia_native_client::dictation::Chosen;
 use talia_native_client::time::Millis;
 
 use super::pane::Lent;
@@ -115,6 +114,21 @@ impl App {
         changed
     }
 
+    /// The row a search led to is drawn from the server that the page is about: the mark is that
+    /// one's.
+    pub(crate) fn pass_mark_on(&mut self, tx: &mut Tx) -> bool {
+        let Some((machine, page)) = self.page_machine.clone() else {
+            return false;
+        };
+        let Some(id) = self.main_mut().and_then(Main::take_marked) else {
+            return false;
+        };
+        if let Some(server) = self.machines.parked_main(&machine) {
+            server.mark_setting(page, id, tx);
+        }
+        true
+    }
+
     /// A server that had the keyboard while a page about another was open keeps none of it: it
     /// would be there again when the server is.
     fn close_pages_left_behind(&mut self) -> bool {
@@ -163,17 +177,12 @@ impl App {
         let Some(lent) = self.lend_to(machine) else {
             return false;
         };
-        let (mut changed, mut way) = (false, None);
+        let mut changed = false;
         if let Some(main) = self.main_mut() {
             changed = main.tick_dictation(now, tx) | main.tick_read_aloud(now, tx);
-            way = main.take_voice_enable();
             if let Some(due) = main.dictation_changes_at() {
                 tx.wake_at_unix_key(WAKE, due);
             }
-        }
-        if let Some(way) = way {
-            self.choose_voice(Chosen::Way(way));
-            changed = true;
         }
         self.give_back(lent);
         changed

@@ -388,6 +388,7 @@ fn test(look: &Look, main: &Main) -> El {
                 ("Record", &icons::MIC)
             };
             worded(look, "microphone-test", words, drawing, true).on_press(|app: &mut App| {
+                app.only_this_records();
                 if let Some(main) = app.main_mut() {
                     main.record_mic_test();
                 }

@@ -1,13 +1,16 @@
 //! Where dictation goes, with two servers: one choice for both, the sound carried to the other one
 //! and its words back, and the page Voice of the one with the model of the other.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
 use talia_native::dictation_scenes::{self, asked, listed, offered, told};
-use talia_native::{SIZE, host_with, scenes};
-use talia_native_client::Store;
-use talia_native_client::dictation::{Ask, Chosen, Destination, Heard, ModelChange, Provider, Way};
+use talia_native::{SIZE, host_with, scenes, usage_scenes};
+use talia_native_client::connection::State;
+use talia_native_client::dictation::{
+    Ask, Chosen, Destination, Failure, Heard, ModelChange, Provider, Way,
+};
+use talia_native_client::{Event, Store};
 
 use crate::dictation::{Mic, button, click, draft, label, pick, unfold, woken};
 use crate::settle;
@@ -218,4 +221,112 @@ fn a_provider_of_the_other_server_is_agreed_to_before_sound_goes_there() {
     assert_eq!(main_of(&runtime).voice_choice(), openai);
     assert_eq!(main_of(&runtime).voice_at(), Some(FAR));
     assert!(runtime.find("voice-use").is_none());
+}
+
+/// Its first key is asked for as soon as the other server has said that this device may save one,
+/// and saving it turns dictation on there.
+#[test]
+fn a_first_key_saved_on_the_other_server_is_used_there_at_once() {
+    let (_folder, mut runtime, _mic) = two_servers(false);
+    far(&mut runtime).may_write(None);
+    let main = runtime.state.main_mut().expect("Near");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    pick(&mut runtime, "voice-destination", "xai:env-far");
+    assert!(runtime.find("voice-key-field").is_none());
+    usage_scenes::session_with(far(&mut runtime), &["settings:write"]);
+    woken(&mut runtime);
+    assert!(runtime.find("voice-key-field").is_some());
+    click(&mut runtime, "voice-key-field");
+    for letter in "made-up-key".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "voice-key-save");
+    assert_eq!(main_of(&runtime).voice_choice(), Chosen::Nothing);
+    let there = far(&mut runtime);
+    let number = asked(there).into_iter().rev().find_map(|ask| match ask {
+        Ask::Key { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = number.expect("a key for Far");
+    there.heard(Event::Voice {
+        number,
+        heard: Heard::Keyed(Ok(())),
+    });
+    woken(&mut runtime);
+    let xai = Chosen::Way(Way::Cloud(Provider::Xai));
+    assert_eq!(main_of(&runtime).voice_choice(), xai);
+    assert_eq!(main_of(&runtime).voice_at(), Some(FAR));
+}
+
+/// The sound that the other server keeps to be tried again is let go where nobody can ask for it.
+#[test]
+fn a_recording_kept_there_goes_when_its_own_server_is_paired_again() {
+    for tried in [false, true] {
+        let (_folder, mut runtime, _mic) = two_servers(false);
+        runtime.update(|app, _| app.send_voice_to(FAR, Way::Server));
+        woken(&mut runtime);
+        click(&mut runtime, "dictate");
+        click(&mut runtime, "dictate");
+        let failed = || {
+            Heard::Failed(Failure {
+                message: "Busy.".to_owned(),
+                again: true,
+            })
+        };
+        told(far(&mut runtime), failed());
+        woken(&mut runtime);
+        if tried {
+            // Once more, and it fails after the new pairing.
+            click(&mut runtime, "dictate");
+            let there = asked(far(&mut runtime));
+            assert!(there.iter().any(|ask| matches!(ask, Ask::Again { .. })));
+        }
+        runtime.update(|app, _| app.replace_scripted());
+        woken(&mut runtime);
+        if tried {
+            told(far(&mut runtime), failed());
+            woken(&mut runtime);
+        }
+        let there = asked(far(&mut runtime));
+        let gone = there.iter().any(|ask| matches!(ask, Ask::Cancel { .. }));
+        assert!(gone, "tried: {tried}");
+    }
+}
+
+#[test]
+fn a_model_tried_on_the_other_server_ends_what_is_recorded_here() {
+    let (_folder, mut runtime, mic) = two_servers(false);
+    runtime.update(|app, _| app.send_voice_to(FAR, Way::Server));
+    woken(&mut runtime);
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("Near");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    listed(far(&mut runtime), &[("Small", "installed", 0, true)]);
+    settle(&mut runtime);
+    assert_eq!(mic.open_now(), 1, "it goes on behind the settings");
+    unfold(&mut runtime);
+    click(&mut runtime, "model-test");
+    assert_eq!(mic.open_now(), 1);
+    assert!(runtime.find("model-test-stop").is_some());
+    let there = asked(far(&mut runtime));
+    assert!(there.iter().any(|ask| matches!(ask, Ask::Finish { .. })));
+}
+
+#[test]
+fn a_chosen_server_that_is_not_connected_is_said_before_anything_is_recorded() {
+    let (_folder, mut runtime, mic) = two_servers(false);
+    runtime.update(|app, _| app.send_voice_to(FAR, Way::Server));
+    let there = far(&mut runtime);
+    let mut view = there.view.clone();
+    view.connection = State::Connecting { failures: 1 };
+    there.show_at_once(view);
+    woken(&mut runtime);
+    let why = "Far is not connected. Check Settings > Voice.";
+    assert_eq!(button(&runtime).as_deref(), Some(why));
+    click(&mut runtime, "dictate");
+    assert_eq!(mic.open_now(), 0);
 }

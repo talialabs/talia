@@ -30,6 +30,7 @@ use crate::speaker::Speaker;
 
 mod comment;
 mod destination;
+pub(super) use destination::Wish;
 mod engines;
 mod field;
 mod key_form;
@@ -556,6 +557,10 @@ impl Main {
     pub fn voice_way(&self) -> Option<Way> {
         let state = &self.dictation;
         state.source.as_ref()?;
+        // Of another server, what it once offered may still be known.
+        if state.to.is_cut_off() {
+            return None;
+        }
         let offer = self.dictation_offer()?;
         match state.chosen {
             Chosen::Way(way) => offer.ways().contains(&way).then_some(way),
@@ -1408,9 +1413,16 @@ impl Main {
                 self.dictation.behind.push(Behind { run, client });
                 None
             }
-            Phase::Failed { again: true, .. } => Some(
-                "The recording that was not written down was dropped: the server was paired again.",
-            ),
+            Phase::Failed { again: true, .. } => {
+                // Another server keeps it to be tried again.
+                if let Some(at) = run.at.take() {
+                    self.ask_voice_at(Some(at), Ask::Cancel { number: run.number });
+                }
+                Some(
+                    "The recording that was not written down was dropped: the server was paired \
+                     again.",
+                )
+            }
             _ => None,
         }
     }
@@ -1450,6 +1462,12 @@ impl Main {
             return true;
         }
         let Behind { mut run, client } = self.dictation.behind.remove(at);
+        // It cannot be tried again from here, so the other server need not keep it.
+        if let (Heard::Failed(failure), Some(at)) = (heard, run.at.take())
+            && failure.again
+        {
+            self.ask_voice_at(Some(at), Ask::Cancel { number });
+        }
         // One that was being cleaned when its connection was replaced.
         if let (Heard::Cleaned(Err(detail)), true) = (heard, run.raw.is_some()) {
             self.notify(Notice::error(cleanup_failed(detail)));
