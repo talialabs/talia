@@ -175,6 +175,8 @@ impl Pane {
             handoff_cards: handoff_request::Handoffs::default(),
             link_cards: link::Links::default(),
             asking: None,
+            answer_field: TextEdit::default(),
+            asking_child: None,
             advance_at: None,
             sync_line: sync_line::SyncLine::default(),
             checkout: None,

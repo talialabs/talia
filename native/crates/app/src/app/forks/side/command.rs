@@ -91,17 +91,13 @@ impl Main {
             || self.missing_folder().is_some()
             || self.open_clone().is_some();
         self.renew_files();
-        if held || !answering && !self.files_ready() {
+        if held || !self.files_ready() {
             return true;
         }
-        let attached = !answering && (!self.pictures().is_empty() || !self.files().is_empty());
+        let attached = !self.pictures().is_empty() || !self.files().is_empty();
         let first = (!prompt.is_empty() || attached).then(|| {
             let context = self.with_thread_context(self.message_context(&parent, &prompt), &prompt);
-            let (pictures, files) = if answering {
-                (Vec::new(), Vec::new())
-            } else {
-                (self.field.take(&parent), self.take_files(&parent))
-            };
+            let (pictures, files) = (self.field.take(&parent), self.take_files(&parent));
             let typed = Outgoing {
                 text: words.clone(),
                 pictures: pictures.clone(),

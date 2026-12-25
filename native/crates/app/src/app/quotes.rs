@@ -458,13 +458,6 @@ impl Main {
         let Some(quote) = self.citable().filter(|quote| !quote.too_long()).cloned() else {
             return;
         };
-        if !self.takes_quote() {
-            let notice = Notice::warning("The composer is not ready");
-            self.notify(notice.text(
-                "Try citing the selection after the connection or pending input is resolved.",
-            ));
-            return;
-        }
         self.quotes.cited = None;
         self.close_comment();
         let (caret, _) = self.draft.range();
@@ -505,16 +498,6 @@ impl Main {
             draft.insert(" ");
         });
         self.say_kept_aside();
-    }
-
-    /// Whether the field takes words now.
-    pub(crate) fn takes_quote(&self) -> bool {
-        let asked = self.question().zip(self.ask());
-        let Some((asked, ask)) = asked else {
-            return true;
-        };
-        let question = asked.questions.get(ask.index);
-        !ask.responding && question.is_none_or(|one| one.allow_custom_answer != Some(false))
     }
 
     /// A press on a quote's chip opens its comment. False for a chip of something else.
