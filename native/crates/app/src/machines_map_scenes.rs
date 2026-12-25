@@ -32,7 +32,7 @@ const OVER: &str = "2026-12-20T12:00:00.000Z";
 
 fn linked(id: &str, name: &str, access: &str, status: &str, expires: &str) -> Value {
     json!({"environmentId": id, "label": name, "access": access, "status": status,
-        "urls": [format!("https://{id}.example.ts.net")], "scopes": [],
+        "urls": [format!("https://{id}.example.ts.net")],
         "linkedAt": "2026-01-05T09:00:00.000Z", "expiresAt": expires,
         "lastReachedAt": null, "lastError": null})
 }
