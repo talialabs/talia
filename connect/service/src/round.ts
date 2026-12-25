@@ -510,6 +510,47 @@ const main = async () => {
     Assert.equal(expect(await fourth.link(bearer), 403).maxTunnels, 3);
   });
 
+  await step("a full service takes no new machine, and keeps the ones it has", async () => {
+    await control("/switches", { maximumTunnels: 3 });
+    const other = await control("/users", {});
+    const { token: theirs } = await control("/session-token", { user: other.id });
+    const late = await makeMachine("Too late");
+    machines.push(late);
+    const refused = expect(await late.link(theirs), 503);
+    Assert.equal(refused.code, "environment_link_unavailable");
+    Assert.match(refused.provisioningStage, /is full, all 3 places are taken/u);
+    expect(await machine.link(bearer), 200);
+    await control("/switches", { maximumTunnels: 4 });
+    expect(await late.link(theirs), 200);
+    await control("/switches", { maximumTunnels: 900 });
+  });
+
+  await step("a closed service refuses sign-ins, links and connections, and says why", async () => {
+    await control("/switches", { closed: true });
+    const refusals = [
+      await page.exchange(session),
+      await machine.link(bearer),
+      await page.call(access, `/v1/environments/${machine.id}/status`),
+      await page.call(access, `/v1/environments/${machine.id}/connect`, {
+        clientProofKeyThumbprint: page.thumbprint,
+      }),
+      await relay("POST", "/v1/host-requests", { body: "{}" }),
+      await relay("POST", "/v1/something-new", { body: "{}" }),
+      await relay("GET", "/v1/hooks/0123456789abcdef/hook/token"),
+    ];
+    for (const refusal of refusals) {
+      Assert.match(expect(refusal, 503).message, /^Talia Connect is closed\./u);
+    }
+    // What T3's page prints, word for word, when a link is refused.
+    Assert.match(refusals[1]!.body.provisioningStage, /^Talia Connect is closed\./u);
+    expect(
+      await relay("GET", "/v1/environments", { headers: { authorization: `Bearer ${session}` } }),
+      200,
+    );
+    expect(await relay("GET", "/health"), 200);
+  });
+
+  // Still closed: people must always get out.
   await step("the machine is unlinked: tunnel, name and access are gone", async () => {
     // As T3's server does it: the connector stops first. While one runs, Cloudflare keeps the tunnel, the
     // service answers "upstream_unavailable", and its clean-up takes the tunnel away later.
@@ -525,16 +566,17 @@ const main = async () => {
       state.tunnels.filter(
         (tunnel: { readonly deletedAt: string | null }) => tunnel.deletedAt === null,
       ).length,
-      2,
+      3,
     );
     Assert.ok(
       !state.dnsRecords.some((record: { readonly name: string }) => record.name === hostname),
     );
     Assert.equal((await throughEdge(hostname, "/hello")).status, 530);
+    await control("/switches", { closed: false });
     const answer = await page.call(access, `/v1/environments/${machine.id}/connect`, {
       clientProofKeyThumbprint: page.thumbprint,
     });
-    Assert.notEqual(answer.status, 200);
+    Assert.equal(answer.status, 403);
   });
   await step("a deleted account loses its machines", async () => {
     Assert.ok((await control("/delete-user", {})).status < 300);
@@ -543,7 +585,7 @@ const main = async () => {
     Assert.equal(
       tunnels.filter((tunnel: { readonly deletedAt: string | null }) => tunnel.deletedAt === null)
         .length,
-      0,
+      1, // somebody else's
     );
   });
   console.log(`1..${count}`);

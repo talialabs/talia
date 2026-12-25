@@ -1,0 +1,168 @@
+Names: nothing that a person sees is called T3
+
+The deployment's name, from which alchemy makes the names of the Worker, the queues and the rest; the
+names of the tunnels; the page with the API's description (its title is T3's, and nobody needs it);
+the text at the front address. T3's server takes only what follows the last "-" of a tunnel's name,
+so the beginning is free. The words on the wire stay, see README.md.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/alchemy.run.ts b/infra/relay/alchemy.run.ts
+index 6e67449c57..752b8879c7 100644
+--- a/infra/relay/alchemy.run.ts
++++ b/infra/relay/alchemy.run.ts
+@@ -14,7 +14,7 @@ import { ManagedEndpointZone, RelayApiZone, RelayDeploymentConfig } from "./src/
+ import * as RelayWorker from "./src/worker.ts";
+ 
+ export default Alchemy.Stack(
+-  "T3CodeRelay",
++  "TaliaConnect",
+   {
+     providers: Layer.mergeAll(
+       Cloudflare.providers(),
+diff --git a/infra/relay/scripts/tunnel-census.ts b/infra/relay/scripts/tunnel-census.ts
+index c358914786..8edd686a27 100644
+--- a/infra/relay/scripts/tunnel-census.ts
++++ b/infra/relay/scripts/tunnel-census.ts
+@@ -10,7 +10,7 @@ import * as HttpClient from "effect/http/HttpClient";
+ import * as HttpClientRequest from "effect/http/HttpClientRequest";
+ import * as HttpClientResponse from "effect/http/HttpClientResponse";
+ 
+-const PREFIX = "t3coderelay-managedendpoint-";
++const PREFIX = "talia-connect-";
+ const PAGE_SIZE = 1_000;
+ const DAY_MS = 86_400_000;
+ 
+diff --git a/infra/relay/src/deploymentConfig.ts b/infra/relay/src/deploymentConfig.ts
+index 9c39ce2e0b..68d5a7fb90 100644
+--- a/infra/relay/src/deploymentConfig.ts
++++ b/infra/relay/src/deploymentConfig.ts
+@@ -3,7 +3,8 @@ import * as Schema from "effect/Schema";
+ 
+ const DNS_LABEL_MAX_LENGTH = 63;
+ const MANAGED_ENDPOINT_HASH_LENGTH = 16;
+-const MANAGED_ENDPOINT_TUNNEL_PREFIX = "t3coderelay-managedendpoint";
++// T3's server reads only what follows the last "-" of a tunnel's name.
++const MANAGED_ENDPOINT_TUNNEL_PREFIX = "talia-connect";
+ export const MANAGED_ENDPOINT_ZONE_OWNER_STAGE = "prod";
+ 
+ // The Worker's own warnings and crashes, all of them: nothing else is recorded, and there are few.
+diff --git a/infra/relay/src/environments/CloudflareApiPause.test.ts b/infra/relay/src/environments/CloudflareApiPause.test.ts
+index 4c671d2b2c..ff87159bbd 100644
+--- a/infra/relay/src/environments/CloudflareApiPause.test.ts
++++ b/infra/relay/src/environments/CloudflareApiPause.test.ts
+@@ -45,7 +45,7 @@ describe("CloudflareApiPause and layerCloudflareClients gate", () => {
+               }
+               return Effect.succeed({
+                 id: tunnelId,
+-                name: "t3coderelay-managedendpoint-dev-1234",
++                name: "talia-connect-dev-1234",
+                 status: "healthy",
+                 createdAt: "2026-08-01T00:00:00.000Z",
+                 connsInactiveAt: null,
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index b8d562d7cf..6c7e48476b 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -168,10 +168,10 @@ export const layerNotFoundRoute = HttpRouter.add(
+   HttpServerResponse.empty({ status: 404 }),
+ );
+ 
+-export const layerDocsRedirectRoute = HttpRouter.add(
++export const layerFrontRoute = HttpRouter.add(
+   "GET",
+   "/",
+-  HttpServerResponse.redirect("/docs"),
++  HttpServerResponse.text("Talia Connect: the account service of talia.\n"),
+ );
+ 
+ // Finish before the mobile client's 10 s timeout so request cancellation cannot discard unexported spans.
+diff --git a/infra/relay/src/previewStages.test.ts b/infra/relay/src/previewStages.test.ts
+index 35e2f43a0d..0b0a8f7ece 100644
+--- a/infra/relay/src/previewStages.test.ts
++++ b/infra/relay/src/previewStages.test.ts
+@@ -15,8 +15,8 @@ describe("preview stages", () => {
+ 
+   it("targets only this stage's tunnels and the records that point at them", () => {
+     const zone = "tunnels.example.com";
+-    const mine = `t3coderelay-managedendpoint-pr-42-${KEY}`;
+-    const otherStage = `t3coderelay-managedendpoint-pr-7-${KEY}`;
++    const mine = `talia-connect-pr-42-${KEY}`;
++    const otherStage = `talia-connect-pr-7-${KEY}`;
+     const otherKey = "fedcba9876543210";
+     const targets = previewSweepTargets({
+       stage: "pr-42",
+diff --git a/infra/relay/src/previewTunnelSweep.test.ts b/infra/relay/src/previewTunnelSweep.test.ts
+index cde7b6d145..2e2794d858 100644
+--- a/infra/relay/src/previewTunnelSweep.test.ts
++++ b/infra/relay/src/previewTunnelSweep.test.ts
+@@ -11,7 +11,7 @@ import { describe, expect } from "vite-plus/test";
+ import * as PreviewTunnelSweep from "./previewTunnelSweep.ts";
+ 
+ const KEY = "0123456789abcdef";
+-const TUNNEL_NAME = `t3coderelay-managedendpoint-pr-42-${KEY}`;
++const TUNNEL_NAME = `talia-connect-pr-42-${KEY}`;
+ 
+ const makeFakeCloudflare = (options: {
+   readonly tunnels: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+@@ -132,7 +132,7 @@ describe("PreviewTunnelSweep Alchemy provider", () => {
+   );
+ 
+   const prodGuard = makeFakeCloudflare({
+-    tunnels: [{ id: "tunnel-prod", name: `t3coderelay-managedendpoint-prod-${KEY}` }],
++    tunnels: [{ id: "tunnel-prod", name: `talia-connect-prod-${KEY}` }],
+     zoneExists: true,
+   });
+   const { test: testProdGuard } = Test.make({
+diff --git a/infra/relay/src/runtime.ts b/infra/relay/src/runtime.ts
+index 781559207b..2a1fdc3356 100644
+--- a/infra/relay/src/runtime.ts
++++ b/infra/relay/src/runtime.ts
+@@ -10,7 +10,6 @@ import * as Etag from "effect/http/Etag";
+ import * as HttpPlatform from "effect/http/HttpPlatform";
+ import * as HttpRouter from "effect/http/HttpRouter";
+ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+-import * as HttpApiScalar from "effect/http-api/HttpApiScalar";
+ 
+ import { RelayApi } from "@t3tools/contracts/relay";
+ 
+@@ -156,11 +155,8 @@ type RelayHttpAppProvides = Layer.Success<typeof layerRelayHttpApp>;
+ export const makeRelayRoutes = <E, R>(layerApp: Layer.Layer<RelayHttpAppProvides, E, R>) =>
+   Layer.merge(
+     Layer.mergeAll(
+-      HttpApiBuilder.layer(RelayApi, { openapiPath: "/openapi.json" }).pipe(
+-        Layer.provide(layerApp),
+-      ),
+-      HttpApiScalar.layer(RelayApi, { path: "/docs" }),
+-      RelayHttpApi.layerDocsRedirectRoute,
++      HttpApiBuilder.layer(RelayApi).pipe(Layer.provide(layerApp)),
++      RelayHttpApi.layerFrontRoute,
+     ).pipe(Layer.provide([Etag.layerWeak, layerHttpPlatformNotSupported, RelayHttpApi.layerCors])),
+     RelayHttpApi.layerNotFoundRoute,
+   );
+diff --git a/infra/relay/stories/TunnelsAndConnect.story.ts b/infra/relay/stories/TunnelsAndConnect.story.ts
+index e63b8f9517..99f80c27b2 100644
+--- a/infra/relay/stories/TunnelsAndConnect.story.ts
++++ b/infra/relay/stories/TunnelsAndConnect.story.ts
+@@ -439,7 +439,7 @@ describe("Spec: Managed Tunnels, Connect, Limits, T3 Chat, and Reaper", () => {
+           status: "down",
+           timestamp: "2026-08-25T10:00:00.000Z",
+           recoveryEnabled: true,
+-          nameOverride: "t3coderelay-managedendpoint-other-0000000000000004",
++          nameOverride: "talia-connect-other-0000000000000004",
+         }),
+         Story.Cloudflare.seedManagedTunnel({
+           id: "tun-legacy-skipped",
+diff --git a/infra/relay/testkit/story/Actors.ts b/infra/relay/testkit/story/Actors.ts
+index 20b3fa712d..c79fc996ca 100644
+--- a/infra/relay/testkit/story/Actors.ts
++++ b/infra/relay/testkit/story/Actors.ts
+@@ -1284,7 +1284,7 @@ export const Cloudflare = {
+   ): Runner.StoryStep =>
+     step("cloudflare", label ?? `seed ${specs.length} managed tunnels`, (state) =>
+       Effect.gen(function* () {
+-        const prefix = `t3coderelay-managedendpoint-${Crypto.TEST_NAMESPACE}-`;
++        const prefix = `talia-connect-${Crypto.TEST_NAMESPACE}-`;
+         const nowIso = DateTime.formatIso(yield* DateTime.now);
+         const linkRows: Array<typeof RelaySchema.relayEnvironmentLinks.$inferInsert> = [];
+         const allocationRows: Array<

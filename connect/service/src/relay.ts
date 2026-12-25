@@ -12,7 +12,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -33,6 +32,7 @@ import * as HookForwarder from "../src/hooks/HookForwarder.ts";
 import * as HookInbox from "../src/hooks/HookInbox.ts";
 import * as HookInboxStore from "../src/hooks/HookInboxStore.ts";
 import * as Upstream from "../src/hooks/upstream.ts";
+import { ConnectClosed } from "../src/http/ConnectClosed.ts";
 import * as MobileTelemetry from "../src/mobileTelemetry/MobileTelemetry.ts";
 import * as RelayRuntime from "../src/runtime.ts";
 import * as PGliteRelayDb from "../testkit/PGliteRelayDb.ts";
@@ -111,8 +111,7 @@ const makeInboxes = Effect.gen(function* () {
           within(endpointKey, HookInboxStore.hold(hook, baseUrl)),
           (dueAt) => dueAt !== null,
         ),
-      wake: ({ endpointKey, baseUrl }) =>
-        within(endpointKey, HookInboxStore.wake(baseUrl)),
+      wake: ({ endpointKey, baseUrl }) => within(endpointKey, HookInboxStore.wake(baseUrl)),
       clear: ({ endpointKey }) => Effect.asVoid(within(endpointKey, HookInboxStore.clear)),
     }),
     deliverDue: Effect.suspend(() =>
@@ -146,10 +145,7 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
     managedEndpointBaseDomain: settings.domain,
     managedEndpointNamespace: settings.namespace,
     managedEndpointCleanupMode: "enabled",
-    legacyManagedEndpointCleanupMode: "off",
-    get connectClosed() {
-      return settings.switches.closed;
-    },
+    legacyManagedEndpointCleanupMode: "enabled",
     get maximumTunnels() {
       return settings.switches.maximumTunnels;
     },
@@ -164,7 +160,6 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
   );
   const inboxes = yield* makeInboxes.pipe(Effect.provide(layerHttp));
 
-  const emails: Array<AccountEmails.AccountEmailMessage> = [];
   const releases: Array<unknown> = [];
   const layerQueues = Layer.mergeAll(
     Layer.succeed(
@@ -189,10 +184,7 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
       Layer.provideMerge(
         Layer.mergeAll(
           Layer.succeed(HookInbox.HookInbox, inboxes.service),
-          AccountEmails.layer({
-            from: `noreply@mail.${settings.domain}`,
-            send: (message) => Effect.sync(() => void emails.push(message)),
-          }),
+          AccountEmails.layerOff,
           layerQueues,
         ),
       ),
@@ -215,9 +207,7 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
           allowHook: rateLimiter(HookForwarder.RELAY_HOOK_RATE_LIMIT),
           allowEndpoint: rateLimiter(HookForwarder.RELAY_HOOK_ENDPOINT_RATE_LIMIT),
         }),
-        Layer.succeed(MobileTelemetry.MobileTelemetry, {
-          handle: () => Effect.succeed(HttpServerResponse.empty({ status: 404 })),
-        }),
+        MobileTelemetry.layerOff,
       ),
     ),
     Layer.provide(Layer.succeedContext(runtime)),
@@ -232,7 +222,12 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
   );
   const web = HttpEffect.toWebHandlerWith<never, HttpServerRequest.HttpServerRequest | Scope.Scope>(
     outer,
-  )(Effect.provide(httpEffect, runtime));
+  )(
+    httpEffect.pipe(
+      Effect.provideService(ConnectClosed, () => settings.switches.closed),
+      Effect.provide(runtime),
+    ),
+  );
   const handler: Handler = (request) => {
     // Cloudflare names the caller's address, and the service counts new machines by it.
     const headers = new Headers(request.headers);
@@ -263,5 +258,5 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
     yield* inboxes.deliverDue;
   }).pipe(Effect.provide(runtime));
 
-  return { handler, emails, timers };
+  return { handler, timers };
 });

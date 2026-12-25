@@ -25,7 +25,7 @@ starts the real service with a database in memory, and stand-ins for Clerk and C
 | `caFile` | with `--tls`: the certificate to trust (`NODE_EXTRA_CA_CERTS`) |
 
 The control address takes and gives JSON: `GET /state` (tunnels, DNS records, every call to
-Cloudflare, users, emails), `POST /users {id?, email?, name?}`,
+Cloudflare, users), `POST /users {id?, email?, name?}`,
 `POST /session-token {user?, audience?, seconds?}` (what a signed-in page has),
 `POST /device {userCode, approve}`, `POST /sign-out {user?}`, `POST /delete-user {user?}`,
 `POST /connector {token, connected}` (a connector with this tunnel token came or went; the answer has

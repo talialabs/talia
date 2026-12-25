@@ -1,0 +1,254 @@
+A limit for all accounts together
+
+T3 limits only each account (3 machines), and Cloudflare gives 1,000 tunnels. RELAY_MAX_TUNNELS says
+how many there may be in all, and there is no default and nothing above 900. Counted is every tunnel
+that exists or is just being made, under a lock, so that two links at once cannot both take the last
+place. A machine that has its tunnel may link again. The refusal is an error that T3's page knows and
+prints with our text; the one for an account's own limit would say something untrue.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/Config.ts b/infra/relay/src/Config.ts
+index 1e211a89f6..ba6854a7a0 100644
+--- a/infra/relay/src/Config.ts
++++ b/infra/relay/src/Config.ts
+@@ -40,6 +40,21 @@ export const legacyTunnelGraceMinutesConfig = Config.option(
+   ),
+ );
+ 
++/** Cloudflare gives an account 1,000 tunnels; more would have to be asked for, and paid. */
++const MAXIMUM_TUNNELS_CEILING = 900;
++
++/** How many tunnels all accounts together may hold. There is no default: it has to be decided. */
++export const maximumTunnelsConfig = Config.schema(
++  Schema.NumberFromString.pipe(
++    Schema.check(
++      Schema.isInt(),
++      Schema.isGreaterThan(0),
++      Schema.isLessThanOrEqualTo(MAXIMUM_TUNNELS_CEILING),
++    ),
++  ),
++  "RELAY_MAX_TUNNELS",
++);
++
+ export interface ApnsCredentials {
+   readonly teamId: string;
+   readonly keyId: string;
+@@ -74,6 +89,8 @@ export class RelayConfiguration extends Context.Service<
+     readonly legacyManagedEndpointCleanupMode?: ManagedEndpointCleanupMode;
+     readonly legacyTunnelGraceMinutes?: number;
+     readonly t3Chat?: T3ChatSettings;
++    /** How many tunnels all accounts together may hold; unset means no such limit. */
++    readonly maximumTunnels?: number | undefined;
+   }
+ >()("t3code-relay/Config/RelayConfiguration") {}
+ 
+diff --git a/infra/relay/src/environments/ManagedTunnelLimits.ts b/infra/relay/src/environments/ManagedTunnelLimits.ts
+index 3af90f86c4..00eecda82f 100644
+--- a/infra/relay/src/environments/ManagedTunnelLimits.ts
++++ b/infra/relay/src/environments/ManagedTunnelLimits.ts
+@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
+ import * as SqlError from "effect/sql/SqlError";
+ import { DEFAULT_MANAGED_TUNNEL_LIMIT, T3CHAT_PLAN_TUNNEL_LIMITS } from "@t3tools/contracts/relay";
+ 
++import * as RelayConfiguration from "../Config.ts";
+ import * as RelayDb from "../db.ts";
+ import {
+   relayEnvironmentLinks,
+@@ -22,7 +23,13 @@ const MANAGED_TUNNEL_PENDING_WINDOW_MINUTES = 15;
+ export class ManagedTunnelLimitPersistenceError extends Schema.TaggedError<ManagedTunnelLimitPersistenceError>()(
+   "ManagedTunnelLimitPersistenceError",
+   {
+-    operation: Schema.Literals(["transaction", "lock-user", "load-limit", "count-tunnels"]),
++    operation: Schema.Literals([
++      "transaction",
++      "lock-user",
++      "load-limit",
++      "count-tunnels",
++      "count-all-tunnels",
++    ]),
+     userId: Schema.String,
+     cause: Schema.Defect(),
+   },
+@@ -39,9 +46,14 @@ export class ManagedTunnelLimitExceeded extends Schema.TaggedError<ManagedTunnel
+     environmentId: Schema.String,
+     maxTunnels: Schema.Number,
+     activeTunnels: Schema.Number,
++    /** The limit is the one of all accounts together, not the one of this account. */
++    ofAllAccounts: Schema.optionalKey(Schema.Boolean),
+   },
+ ) {
+   override get message(): string {
++    if (this.ofAllAccounts) {
++      return `Managed tunnel limit of all accounts reached: ${this.activeTunnels} of ${this.maxTunnels} tunnels in use`;
++    }
+     return `Managed tunnel limit reached for user '${this.userId}': ${this.activeTunnels} of ${this.maxTunnels} tunnels in use`;
+   }
+ }
+@@ -98,6 +110,20 @@ export const countedAllocations = (input: {
+     ),
+   );
+ 
++// Every tunnel that exists at Cloudflare or is just being made, whoever's it is. One whose link was
++// withdrawn counts until it is deleted, because Cloudflare counts it as well.
++export const allAllocations = (pendingCutoff: string) =>
++  or(
++    and(isNotNull(allocation.tunnelId), isNull(allocation.tunnelReleasedAt)),
++    and(
++      gt(allocation.updatedAt, pendingCutoff),
++      or(
++        isNull(allocation.tunnelReleasedAt),
++        gt(allocation.updatedAt, allocation.tunnelReleasedAt),
++      ),
++    ),
++  );
++
+ export class ManagedTunnelLimits extends Context.Service<
+   ManagedTunnelLimits,
+   {
+@@ -114,6 +140,7 @@ export class ManagedTunnelLimits extends Context.Service<
+ >()("t3code-relay/environments/ManagedTunnelLimits") {}
+ 
+ const make = Effect.gen(function* () {
++  const config = yield* RelayConfiguration.RelayConfiguration;
+   const db = yield* RelayDb.RelayDb;
+   const t3Chat = yield* T3ChatAccounts.T3ChatAccounts;
+ 
+@@ -144,6 +171,57 @@ const make = Effect.gen(function* () {
+         ),
+       );
+ 
++  // Runs inside the transaction, always after the lock of the user, so two of them cannot wait for
++  // each other.
++  const checkAllAccounts = Effect.fn("relay.managed_tunnel_limits.check_all_accounts")(function* (
++    input: { readonly userId: string; readonly environmentId: string },
++    pendingCutoff: string,
++  ) {
++    const maxTunnels = config.maximumTunnels;
++    if (maxTunnels === undefined) return;
++    const counted = allAllocations(pendingCutoff);
++    const countWhere = (where: typeof counted) =>
++      db
++        .select({ slots: count() })
++        .from(allocation)
++        .where(where)
++        .pipe(Effect.map((rows) => rows[0]?.slots ?? 0));
++    const { own, all } = yield* db
++      .execute(
++        sql`select pg_advisory_xact_lock(hashtextextended('managed-tunnel-limit-of-all', 0))`,
++      )
++      .pipe(
++        Effect.andThen(
++          Effect.all({
++            own: countWhere(
++              and(
++                counted,
++                eq(allocation.userId, input.userId),
++                eq(allocation.environmentId, input.environmentId),
++              ),
++            ),
++            all: countWhere(counted),
++          }),
++        ),
++        Effect.mapError(
++          (cause) =>
++            new ManagedTunnelLimitPersistenceError({
++              operation: "count-all-tunnels",
++              userId: input.userId,
++              cause,
++            }),
++        ),
++      );
++    // A machine that has its tunnel links again without making another one.
++    if (own > 0 || all < maxTunnels) return;
++    return yield* new ManagedTunnelLimitExceeded({
++      ...input,
++      maxTunnels,
++      activeTunnels: all,
++      ofAllAccounts: true,
++    });
++  });
++
+   return ManagedTunnelLimits.of({
+     getOverride: Effect.fn("relay.managed_tunnel_limits.get_override")(function* (input) {
+       return yield* loadOverride(input.userId);
+@@ -177,6 +255,7 @@ const make = Effect.gen(function* () {
+             minutes: MANAGED_TUNNEL_PENDING_WINDOW_MINUTES,
+           }),
+         );
++        const reserveWithinAll = Effect.andThen(checkAllAccounts(input, pendingCutoff), reserve);
+         const countSlots = (environment: typeof eq) =>
+           db
+             .select({ slots: count() })
+@@ -194,11 +273,11 @@ const make = Effect.gen(function* () {
+               ),
+             );
+         const activeTunnels = yield* countSlots(ne);
+-        if (activeTunnels < baseMaxTunnels) return yield* reserve;
++        if (activeTunnels < baseMaxTunnels) return yield* reserveWithinAll;
+ 
+         // An environment that already holds a counted slot relinks without asking T3 Chat,
+         // so a downgrade or a T3 Chat outage only blocks new environments.
+-        if ((yield* countSlots(eq)) > 0) return yield* reserve;
++        if ((yield* countSlots(eq)) > 0) return yield* reserveWithinAll;
+ 
+         // A manual override is the exact cap; a T3 Chat plan raises only the default.
+         // Runs under the user lock, bounded by the T3 Chat request timeout.
+@@ -214,7 +293,7 @@ const make = Effect.gen(function* () {
+             activeTunnels,
+           });
+         }
+-        return yield* reserve;
++        return yield* reserveWithinAll;
+       });
+ 
+       // Statements inside map their own SqlErrors, so any left here come from opening or committing the transaction.
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index 6c7e48476b..6243e3ce1d 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -885,11 +885,19 @@ const environmentLinkErrorCases = {
+     limitError: ManagedTunnelLimits.ManagedTunnelLimitExceeded,
+     traceId: string,
+   ) =>
+-    new RelayEnvironmentLinkLimitExceededError({
+-      code: "environment_link_limit_exceeded",
+-      maxTunnels: limitError.maxTunnels,
+-      traceId,
+-    }),
++    limitError.ofAllAccounts
++      ? new RelayEnvironmentLinkUnavailableError({
++          code: "environment_link_unavailable",
++          reason: "managed_endpoint_provisioning_failed",
++          // T3's page prints this text, and has no error of its own for a service that is full.
++          provisioningStage: `Talia Connect is full, all ${limitError.maxTunnels} places are taken. Please try again later`,
++          traceId,
++        })
++      : new RelayEnvironmentLinkLimitExceededError({
++          code: "environment_link_limit_exceeded",
++          maxTunnels: limitError.maxTunnels,
++          traceId,
++        }),
+   EnvironmentLinkUpsertPersistenceError: (
+     _error: EnvironmentLinks.EnvironmentLinkUpsertPersistenceError,
+     traceId: string,
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index 9da7786b58..9f82868648 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -158,6 +158,7 @@ export const layer = Api.make(
+     const legacyTunnelGraceMinutes = Option.getOrUndefined(
+       yield* RelayConfiguration.legacyTunnelGraceMinutesConfig,
+     );
++    const maximumTunnels = yield* RelayConfiguration.maximumTunnelsConfig;
+     // Endpoint keys and their hashes differ by stage, including in shared accounts.
+     const hookRateLimit = yield* Cloudflare.RateLimit("HOOK_RATE_LIMIT", {
+       namespaceId: 1001,
+@@ -214,6 +215,7 @@ export const layer = Api.make(
+         managedEndpointCleanupMode,
+         legacyManagedEndpointCleanupMode,
+         ...(legacyTunnelGraceMinutes === undefined ? {} : { legacyTunnelGraceMinutes }),
++        maximumTunnels,
+         ...(t3ChatLinkSecret
+           ? { t3Chat: { baseUrl: t3ChatBaseUrl, linkSecret: t3ChatLinkSecret } }
+           : {}),

@@ -181,7 +181,6 @@ const start = async () => {
         dnsRecords: [...cloudflare.records.values()],
         cloudflareCalls: cloudflare.calls,
         users: [...clerk.users.values()],
-        emails: relay.emails,
       });
     }
     if (request.method !== "POST") return json({ error: "not found" }, 404);
