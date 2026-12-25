@@ -28,20 +28,23 @@ const say = (...all) => {
 const names = new Map([[window, "window"], [document, "document"], [document.documentElement, "html"], [document.body, "body"]]);
 const name = (one) => names.get(one) ?? one.id;
 
+window.addEventListener("mouseup", () => say("once"), { once: true });
+window.addEventListener("click", (e) => say("prevented", e.defaultPrevented));
+
 // Down through the page to what was meant and up again, an element's own `on...` after the others.
 const places = [window, document, document.documentElement, document.body, outer, inner];
 for (const place of places) {
   for (const kind of ["mousedown", "mouseup", "click", "pointerdown", "pointerup", "keydown"]) {
-    place.addEventListener(kind, (e) => say(kind, name(place), "down", name(e.target), e.eventPhase), true);
-    place.addEventListener(kind, (e) => say(kind, name(place), "up", name(e.currentTarget)));
+    place.addEventListener(kind, (e) => say(kind, name(place), "down", name(e.target), `phase${e.eventPhase}`), true);
+    place.addEventListener(kind, (e) => say(kind, name(place), "up", name(e.currentTarget), `phase${e.eventPhase}`));
     place["on" + kind] = () => say(kind, name(place), "own");
   }
 }
 
 // What the mouse did, and an element that keeps it while a button is down.
 const about = (e) => [e.movementX, e.movementY, e.offsetX, e.offsetY, e.buttons];
-document.addEventListener("mousemove", (e) => say(name(e.target), "mousemove", ...about(e)));
-document.addEventListener("pointermove", (e) => say(name(e.target), "pointermove", ...about(e), e.pointerId > 0, e.pointerType, e.isPrimary));
+document.addEventListener("mousemove", (e) => say(name(e.target), "mousemove", 0, ...about(e)));
+document.addEventListener("pointermove", (e) => say(name(e.target), "pointermove", 0, ...about(e), e.pointerId > 0, e.pointerType, e.isPrimary));
 holder.onpointerdown = (e) => {
   holder.setPointerCapture(e.pointerId);
   say("captures", holder.hasPointerCapture(e.pointerId), e.movementX);
@@ -49,15 +52,13 @@ holder.onpointerdown = (e) => {
 holder.ongotpointercapture = () => say("got it");
 holder.onlostpointercapture = (e) => say("lost it", holder.hasPointerCapture(e.pointerId));
 
-// One is stopped, one is taken back, one is heard once, and one says no with what it returns.
+// One is stopped, one is taken back, and one says no with what it returns.
 holder.addEventListener("click", (e) => { e.stopPropagation(); say("stopped"); }, true);
 holder.addEventListener("click", () => say("heard at the same place"));
 const gone = new AbortController();
 document.addEventListener("mouseup", () => say("wrong: it was taken back"), { signal: gone.signal });
 gone.abort();
-window.addEventListener("mouseup", () => say("once"), { once: true });
 link.onclick = () => false;
-window.addEventListener("click", (e) => say("prevented", e.defaultPrevented));
 </script>
 </body>
 </html>

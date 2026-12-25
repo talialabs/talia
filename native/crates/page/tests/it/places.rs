@@ -2,7 +2,6 @@
 //! page's own script finds out is what it finds there.
 
 use std::collections::BTreeMap;
-
 use std::time::Duration;
 
 use serde::Deserialize;

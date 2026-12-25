@@ -85,6 +85,7 @@
 
   const run = (at, event, capture) => {
     event.currentTarget = at;
+    event.eventPhase = at === event.target ? 2 : capture ? 1 : 3;
     for (const one of [...(listeners.get(at)?.get(event.type) ?? [])]) {
       if (one.capture !== capture || !listeners.get(at).get(event.type).includes(one)) continue;
       one.listener.call(at, event);
@@ -103,6 +104,7 @@
     for (const at of [...path].reverse()) if (!event.stopped) run(at, event, true);
     for (const at of event.bubbles ? path : [this]) if (!event.stopped) run(at, event, false);
     event.currentTarget = null;
+    event.eventPhase = 0;
     return !event.defaultPrevented;
   };
   extend(node, { dispatchEvent: dispatch });

@@ -12,7 +12,9 @@ cannot show as a browser does.
   fonts into the text, parses, lays out and runs it; `input` is what a person does; `told` is what the
   page wants of the app (cursor, link, copy, paste, words of a `title`); `changes` and `paint` give
   the rows that look different and their pixels. Nothing is ever fetched. Time is the caller's.
-  `prelude.js` has the browser functions Blitz's scripts lack.
+  `prelude.js` has the browser functions Blitz's scripts lack; those for sound are there and silent.
+  What a person does is heard as in a browser: from the window down to the element meant and up again
+  (`vendor/blitz-vibey-script/src/runtime/events.rs`).
 - `canvas.js` and `canvas/`: `<canvas>` with `getContext("2d")`, `OffscreenCanvas` and `ImageBitmap`.
   The objects scripts see are JavaScript and remember what was set; each drawing goes through
   `__blitz_host` (`vendor/blitz-vibey-script`) into a recorded scene, which is painted when the page
@@ -51,9 +53,10 @@ A page may open a link, write to the clipboard or read it only right after a pre
 Against Chromium 159, 185 pages of real conversations at 728 pixels, on the devbox: all are drawn
 here. Their pictures were compared, and the places of all elements for 180 of them.
 
-`tests/pages` has seven made-up pages with the places Chromium gives their elements at two widths
+`tests/pages` has eight made-up pages with the places Chromium gives their elements at two widths
 (`record.mjs` makes them anew); `tests/it` holds the crate to them. `canvas.html` draws all that can
 be drawn on a canvas and writes down the colours of it, which are held against Chromium's.
+`events.html` says in a comment what is done to it, there and here, and writes down who heard it.
 
 From the page's text to its pixels at two per point: 12 ms in the median of 180, 92 ms at the 95th
 percentile, 229 ms at most. A replay on two canvases takes 10 ms for each picture. On 56 pages: 16 ms here, 219 ms in a Chromium that is kept open, 720 ms
@@ -73,8 +76,17 @@ engine ready before the next page comes (`engine.rs`), and starts when a page's 
 - What a script puts into the page is looked at once, when the page is opened: a `<select>` that a
   press or a timer brings later is drawn as well as it goes.
 - A page has no scroll of its own: it is as tall as it is, also when enlarged.
-- A canvas: `toBlob` gives none, small capitals are plain letters, and colours in other spaces are
-  read back as sRGB.
+- A canvas: `toBlob` gives none, small capitals are plain letters, colours in other spaces are read
+  back as sRGB, and a line of more than 100,000 dashes is drawn whole.
+- The app gives a page the wheel only over a part that scrolls: a script that zooms with it over a
+  drawing hears nothing.
+- The system's colours (`Canvas`, `ButtonFace`) have other shades. A slider does not stop at the marks
+  of its `<datalist>`.
+- No sound: `AudioContext` and `Audio` do nothing, so that a game with sounds runs without them.
+
+A page of the server stands on the app's ground (its own style says `background: var(--background)`),
+so dark words without a ground cannot be read in the dark, here and in the web app alike. Only one
+with `color-scheme: light` and no background is on white there, and so it is here (`Page::record`).
 
 ## Surprises
 

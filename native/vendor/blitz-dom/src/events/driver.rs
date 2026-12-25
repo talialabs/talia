@@ -266,7 +266,8 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 hover_node_id = self.handle_pointer_move(event, timestamp);
                 let mut doc = self.doc.inner_mut();
                 doc.unactive_node();
-                capture_end_event = Some(event.clone());
+                let is_held = doc.pointer_capture_target(event.id).is_some();
+                capture_end_event = Some((event.clone(), is_held));
 
                 if event.is_primary && event.is_finger() {
                     hover_end_event = Some(event.clone());
@@ -276,7 +277,8 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 hover_node_id = self.handle_pointer_move(event, timestamp);
                 let mut doc = self.doc.inner_mut();
                 doc.unactive_node();
-                capture_end_event = Some(event.clone());
+                let is_held = doc.pointer_capture_target(event.id).is_some();
+                capture_end_event = Some((event.clone(), is_held));
 
                 if event.is_primary && event.is_finger() {
                     hover_end_event = Some(event.clone());
@@ -443,11 +445,12 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         };
 
         // The pointer goes back to hovering whatever is under it
-        if let Some(event) = capture_end_event
-            && self
+        if let Some((event, is_held)) = capture_end_event
+            && (self
                 .doc
                 .inner_mut()
                 .release_pointer_capture_at(event.id, None, timestamp)
+                || is_held)
         {
             self.handle_pointer_move(&event, timestamp);
             self.flush_pending_events();
@@ -511,6 +514,11 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 _ => return self.dispatch_event(ptr_event),
             };
         let target = ptr_event.target;
+        let is_end = matches!(
+            ptr_event.data,
+            DomEventData::PointerUp(_) | DomEventData::PointerCancel(_)
+        );
+        let ended = is_end.then_some(data.id);
 
         let mut event_state = EventState::default();
         event_state = self.run_handler_event(&mut ptr_event, event_state);
@@ -545,6 +553,12 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             }
         }
 
+        // An element loses the pointer before it is told of the click.
+        if let Some(id) = ended {
+            let timestamp = ptr_event.timestamp;
+            let mut doc = self.doc.inner_mut();
+            doc.release_pointer_capture_at(id, None, timestamp);
+        }
         self.run_default_action(&mut ptr_event, default_prevented);
     }
 

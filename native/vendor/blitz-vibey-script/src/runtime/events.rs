@@ -226,6 +226,7 @@ impl ScriptRuntime {
             return false;
         }
 
+        let meant = Some(target);
         let target: JsValue = node_wrapper(&ctx, target, context).into();
         let event_obj = make_event(&ctx, &target, context);
 
@@ -264,6 +265,12 @@ impl ScriptRuntime {
                 None => window.clone().into(),
             };
             crate::dom::define_value(&event_obj, "currentTarget", current.clone(), context);
+            let phase = match (place == meant, captures) {
+                (true, _) => 2,
+                (false, true) => 1,
+                (false, false) => 3,
+            };
+            crate::dom::define_value(&event_obj, "eventPhase", JsValue::from(phase), context);
             for listener in listeners {
                 // One before it may have taken it back.
                 let is_there = {
@@ -307,6 +314,7 @@ impl ScriptRuntime {
         }
 
         crate::dom::define_value(&event_obj, "currentTarget", JsValue::null(), context);
+        crate::dom::define_value(&event_obj, "eventPhase", JsValue::from(0), context);
         crate::dom::define_value(&window, "event", previous_event, context);
 
         // Feed `preventDefault` / `stopPropagation` back into Blitz
