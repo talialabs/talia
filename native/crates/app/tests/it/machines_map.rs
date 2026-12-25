@@ -1,6 +1,6 @@
 //! Settings, "Environments": the map of the machines and their links.
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, MagnifyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::scenes;
 
@@ -105,4 +105,119 @@ fn a_narrow_page_has_the_list_and_a_wide_one_both() {
     assert_eq!(named(&narrow, "machines-map").len(), 0);
     assert_eq!(named(&narrow, "environments-as-map").len(), 0);
     assert_eq!(named(&narrow, "saved-environments").len(), 1);
+}
+
+fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    named(runtime, key).first().expect(key).rect
+}
+
+/// How far it is from where it was.
+fn moved(runtime: &Runtime<App>, key: &str, from: [f32; 4]) -> [f32; 2] {
+    let to = rect(runtime, key);
+    [to[0] - from[0], to[1] - from[1]]
+}
+
+#[test]
+fn the_map_follows_a_drag_and_goes_back_to_the_whole() {
+    const DESK: &str = "map-node:env:env-desk";
+    let mut runtime = scene("machines-map-machine");
+    let before = rect(&runtime, DESK);
+    let canvas = rect(&runtime, "map-canvas");
+    // Empty ground, between the card of the app and the lower edge.
+    let (x, y) = (canvas[0] + 40.0, canvas[1] + canvas[3] - 20.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x + 30.0, y - 12.0);
+    runtime.pointer_up(x + 30.0, y - 12.0);
+    settle(&mut runtime);
+    let [dx, dy] = moved(&runtime, DESK, before);
+    assert!(
+        (dx - 30.0).abs() < 1.0 && (dy + 12.0).abs() < 1.0,
+        "{dx} {dy}"
+    );
+    // What is chosen stays: this was no press on the ground.
+    assert!(says(&runtime, "Links to 3 machines"));
+
+    press(&mut runtime, "map-larger");
+    assert!(rect(&runtime, DESK)[2] > before[2] * 1.2);
+    press(&mut runtime, "map-fit");
+    let [dx, dy] = moved(&runtime, DESK, before);
+    assert!(dx.abs() < 1.0 && dy.abs() < 1.0, "{dx} {dy}");
+    assert!((rect(&runtime, DESK)[2] - before[2]).abs() < 1.0);
+}
+
+#[test]
+fn a_stack_that_opens_stays_where_it_is() {
+    let mut runtime = scene("machines-map-stack");
+    press(&mut runtime, "map-stack-show");
+    let closed = rect(&runtime, "map-stack:");
+    press(&mut runtime, "map-stack-show");
+    let [dx, dy] = moved(&runtime, "map-stack:", closed);
+    assert!(dx.abs() < 1.0 && dy.abs() < 1.0, "{dx} {dy}");
+}
+
+#[test]
+fn every_step_of_the_wheel_counts_and_none_glides() {
+    const DESK: &str = "map-node:env:env-desk";
+    let mut runtime = scene("machines-map");
+    let before = rect(&runtime, DESK);
+    // Both before the next picture, about the corner of a card.
+    for _ in 0..2 {
+        runtime.magnify_event(
+            MagnifyEvent::new(0.2)
+                .at(before[0] + 1.0, before[1] + 1.0)
+                .wheel(true),
+        );
+    }
+    runtime.frame(1.0 / 60.0);
+    let at_once = rect(&runtime, DESK);
+    assert!((at_once[2] / before[2] - 1.44).abs() < 0.02, "{at_once:?}");
+    let [dx, dy] = moved(&runtime, DESK, before);
+    assert!(dx.abs() < 2.0 && dy.abs() < 2.0, "{dx} {dy}");
+    settle(&mut runtime);
+    let [dx, dy] = moved(&runtime, DESK, at_once);
+    assert!(dx.abs() < 0.5 && dy.abs() < 0.5, "{dx} {dy}");
+}
+
+#[test]
+fn escape_clears_the_filter_of_a_stack_and_leaving_the_map_the_search() {
+    let mut runtime = scene("machines-map-found");
+    runtime.click("map-members-find");
+    settle(&mut runtime);
+    runtime.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    settle(&mut runtime);
+    // The page is still there, with every machine of the stack.
+    assert_eq!(named(&runtime, "map-member:").len(), 30);
+    assert!(says(&runtime, "1 match"));
+    press(&mut runtime, "environments-as-list");
+    press(&mut runtime, "environments-as-map");
+    assert!(!says(&runtime, "1 match"));
+}
+
+#[test]
+fn a_machine_is_found_by_its_name() {
+    let mut runtime = scene("machines-map");
+    runtime.click("map-find");
+    settle(&mut runtime);
+    for letter in "SHED".chars() {
+        runtime.key(KeyEvent {
+            key: Key::Text(letter.to_string()),
+            mods: Mods::default(),
+        });
+    }
+    settle(&mut runtime);
+    assert!(says(&runtime, "1 match"));
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Known only through a link"));
+
+    let runtime = scene("machines-map-found");
+    assert!(says(&runtime, "1 of 30"));
+    assert_eq!(named(&runtime, "map-member:").len(), 1);
 }

@@ -1349,11 +1349,11 @@ pub fn layout_width(width: f64) -> f64 {
 }
 
 /// The margin around the map.
-fn padding(width: f64) -> f64 {
+pub(super) fn padding(width: f64) -> f64 {
     if width < 720.0 { 16.0 } else { 28.0 }
 }
 
-fn scale(room: f64, extent: f64, padding: f64) -> f64 {
+pub(super) fn scale(room: f64, extent: f64, padding: f64) -> f64 {
     ((room - padding * 2.0) / extent.max(1.0)).max(0.01)
 }
 

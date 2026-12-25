@@ -146,7 +146,7 @@ const entries = (map) => Object.fromEntries([...map].sort(([a], [b]) => (a < b ?
 await withPackages(async (dir) => {
   const source = read("apps/web/src/components/settings/environmentsMap.logic.ts").replace(
     'import { normalizeSearchText } from "~/lib/utils";',
-    "const normalizeSearchText = (value: string): string => value;",
+    () => /export (function normalizeSearchText[\s\S]*?\n})/.exec(read("apps/web/src/lib/utils.ts"))[1],
   );
   if (source.includes("~/")) throw new Error("an import that is not known");
   writeFileSync(join(dir, "logic.ts"), source);
@@ -182,8 +182,8 @@ await withPackages(async (dir) => {
   const require = createRequire(join(dir, "packages/contracts/package.json"));
   const DateTime = await import(pathToFileURL(require.resolve("effect/DateTime")).href);
 
-  const told = cases.map(([name, machines]) => {
-    const graph = map.buildFleetGraph({
+  const graphOf = (machines) =>
+    map.buildFleetGraph({
       clientLabel: "This device",
       now: DateTime.makeUnsafe(NOW),
       environments: machines.map((one) => ({
@@ -212,6 +212,8 @@ await withPackages(async (dir) => {
                 },
       })),
     });
+  const told = cases.map(([name, machines]) => {
+    const graph = graphOf(machines);
     const closed = map.fleetStacks(graph, new Set());
     const open = map.fleetStacks(graph, new Set(closed.map((stack) => stack.id)));
     const small = name.startsWith("made");
@@ -261,6 +263,60 @@ await withPackages(async (dir) => {
       layouts,
     };
   });
+  // The map moved by hand: stacks opened and closed, with and without a view held before, and
+  // what a search finds.
+  const bounds = { min: 180, max: 840 };
+  const moves = cases.map(([name, machines], at) => {
+    const graph = graphOf(machines);
+    const closed = map.fleetStacks(graph, new Set());
+    const seen = [464, 990].flatMap((width) =>
+      closed.map((stack) => {
+        const open = map.fleetStacks(graph, new Set([stack.id]));
+        const small = map.layoutFleetGraph(graph, closed, width);
+        const large = map.layoutFleetGraph(graph, open, width);
+        const height = map.fleetCanvasHeight(small, width, bounds);
+        const fit = map.fitFleetLayout(small, { width, height });
+        const zoomed = map.zoomFleetView(fit, [0.1, 0.8, 1.25, 9][at % 4], { x: 120, y: 60 }, fit.scale);
+        const runs = [null, { key: "closed", view: zoomed, height, glide: false, undo: null }].map((held) => {
+          const size = { width, height };
+          const opened = map.anchorFleetView({
+            key: "open",
+            from: { key: "closed", held, view: held?.view ?? fit, size, face: small.stacks.get(stack.id).face },
+            stack: large.stacks.get(stack.id),
+            layout: large,
+            bounds,
+          });
+          const back = (from) =>
+            map.anchorFleetView({
+              key: "closed",
+              from: {
+                key: "open",
+                held: from,
+                view: from.view,
+                size: { width, height: from.height },
+                face: large.stacks.get(stack.id).face,
+              },
+              stack: small.stacks.get(stack.id),
+              layout: small,
+              bounds,
+            });
+          const told = (one) => (one.key === "" ? null : { view: one.view, height: one.height });
+          return {
+            opened: told(opened),
+            closed: told(back(opened)),
+            moved: told(back({ ...opened, undo: null })),
+          };
+        });
+        return { width, stack: stack.id, zoomed, runs };
+      }),
+    );
+    const queries = [" ", "\u0301", graph.nodes[1]?.label.slice(0, 3).toUpperCase() ?? "x", "1", "é", "no such"];
+    return { name, seen, found: queries.map((query) => [query, map.fleetSearch(graph, query)]) };
+  });
+  writeFileSync(
+    new URL("expected/machines_map_moves.json", import.meta.url),
+    `[\n${moves.map((one) => JSON.stringify(one)).join(",\n")}\n]\n`,
+  );
   const lines = told.map((one) => JSON.stringify(one)).join(",\n");
   writeFileSync(new URL("expected/machines_map.json", import.meta.url), `[\n${lines}\n]\n`);
   console.log(`${told.length} maps`);
