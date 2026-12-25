@@ -216,20 +216,31 @@ fn difference(before: &str, after: &str) -> String {
     }
 }
 
+/// What is shown once nothing changes it any more. Rows above a scrolled conversation are built one
+/// drawing after they come near, and the first keys after a scene has come up can still take away a
+/// row that is out of sight: so a key that no command has is pressed, unless a list takes every key.
+fn at_rest(runtime: &mut Runtime<App>, takes_all: bool) -> String {
+    let mut before = shown(runtime);
+    for _ in 0..20 {
+        if takes_all {
+            settle(runtime);
+        } else {
+            press(runtime, with(Key::Function(20), false, false, true));
+        }
+        let now = shown(runtime);
+        if std::mem::replace(&mut before, now) == before {
+            return before;
+        }
+    }
+    panic!("the screen changes each time, without a command");
+}
+
 fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
     let open = dialogs(runtime);
     let only_lists = open.iter().all(|key| is_list(key));
     let own = open.contains("file-picker") || open.contains("content-search");
     let takes_all = open.contains(TAKES_ALL);
-    let mut before = shown(runtime);
-    // Rows above a scrolled conversation are built one drawing after they come near.
-    for _ in 0..4 {
-        settle(runtime);
-        let now = shown(runtime);
-        if std::mem::replace(&mut before, now) == before {
-            break;
-        }
-    }
+    let mut before = at_rest(runtime, takes_all);
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
         if takes_all && (!event.mods.ctrl || command.starts_with("thread.recent.")) {
@@ -267,6 +278,8 @@ const ROOMY: (f32, f32) = (1600.0, 1100.0);
 struct Found {
     wrong: BTreeSet<String>,
     dialogs: BTreeSet<String>,
+    /// The screens without threads: nothing was tried on them.
+    passed_over: BTreeSet<String>,
 }
 
 /// Whether the app knows of a dialog wherever the screen has one, and of none where it has none.
@@ -309,6 +322,7 @@ fn sweep(
     };
     let mut first = open();
     if first.state.main().is_none_or(Main::welcome_shown) {
+        found.passed_over.insert(screen.to_owned());
         return found;
     }
     agrees(&first, screen, &mut found);
@@ -347,50 +361,108 @@ fn sweep(
     found
 }
 
-/// Every scene and every control in it, so that a new dialog or a new command cannot be forgotten.
-#[test]
-fn whatever_dialog_is_open_no_command_acts_behind_it() {
+/// Every scene, so that a new one cannot be forgotten. A dark one has the dialogs of its light one,
+/// and the longest thread only takes long.
+fn screens() -> Vec<&'static str> {
+    let all: BTreeSet<_> = scenes::ALL.iter().map(|(screen, _)| *screen).collect();
+    let light = |screen: &str| match screen {
+        "dark" => all.contains("light"),
+        _ => { screen.strip_suffix("-dark") }.is_some_and(|light| all.contains(light)),
+    };
+    { scenes::ALL.iter() }
+        .map(|(screen, _)| *screen)
+        .filter(|screen| !light(screen) && *screen != "very-long")
+        .collect()
+}
+
+/// The screens without threads and their list: what connects, signs in or sets up the app.
+const NO_THREADS: &[&str] = &[
+    "live",
+    "pairing",
+    "ssh-add",
+    "ssh-host-key-dark",
+    "ssh-password",
+    "welcome",
+    "welcome-projects",
+];
+
+/// Each part finds at least so many dialogs; it was about a hundred when this was written. Fewer:
+/// the controls are no longer found or pressed.
+const DIALOGS: usize = 80;
+
+/// One test for each name. Together they go over every screen, whatever their number: each takes
+/// the screens whose place in the list, divided by the number of names, leaves its own place.
+macro_rules! in_parts {
+    ($($name:ident)*) => {
+        const PARTS: &[&str] = &[$(stringify!($name)),*];
+        $(#[test]
+        fn $name() {
+            no_command_acts_behind_a_dialog_of(stringify!($name));
+        })*
+    };
+}
+
+// They run on different machines.
+in_parts! {
+    whatever_dialog_is_open_no_command_acts_behind_it_part_1
+    whatever_dialog_is_open_no_command_acts_behind_it_part_2
+    whatever_dialog_is_open_no_command_acts_behind_it_part_3
+    whatever_dialog_is_open_no_command_acts_behind_it_part_4
+}
+
+/// Every scene of this part, every control in it, and every command behind each dialog.
+fn no_command_acts_behind_a_dialog_of(part: &str) {
+    let part = { PARTS.iter() }.position(|name| *name == part);
     let commands = &every_command();
     let [pressed, tried] = &[(); 2].map(|()| Mutex::new(BTreeSet::new()));
     let next = &AtomicUsize::new(0);
-    let screens: Vec<_> = { scenes::ALL.iter() }
-        .map(|(screen, _)| *screen)
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+    let screens: Vec<_> = { screens().into_iter() }
+        .skip(part.expect("one of the parts"))
+        .step_by(PARTS.len())
         .collect();
     let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
     let found: Vec<Found> = std::thread::scope(|scope| {
         let threads: Vec<_> = (0..workers)
             .map(|_| {
                 let work = || {
-                    let mut all = Found::default();
+                    let mut all = Vec::new();
                     while let Some(screen) = screens.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let one = sweep(screen, commands, [pressed, tried]);
-                        all.wrong.extend(one.wrong);
-                        all.dialogs.extend(one.dialogs);
+                        // Named after its screen, which a panic then says.
+                        let thread = std::thread::Builder::new().name((*screen).to_owned());
+                        let sweep = move || sweep(screen, commands, [pressed, tried]);
+                        let thread = thread.stack_size(STACK).spawn_scoped(scope, sweep);
+                        all.push(thread.expect("a thread").join().expect("a sweep"));
                     }
                     all
                 };
-                let thread = std::thread::Builder::new().stack_size(STACK);
-                thread.spawn_scoped(scope, work).expect("a thread")
+                scope.spawn(work)
             })
             .collect();
         { threads.into_iter() }
-            .map(|thread| thread.join().expect("a sweep"))
+            .flat_map(|thread| thread.join().expect("a sweep"))
             .collect()
     });
+    // Each screen was looked at, or is known to have nothing to look at.
+    assert_eq!(found.len(), screens.len());
     let mut all = Found::default();
     for one in found {
         all.wrong.extend(one.wrong);
         all.dialogs.extend(one.dialogs);
+        all.passed_over.extend(one.passed_over);
     }
     println!(
-        "{} commands, {} dialogs: {:#?}",
+        "{} screens, {} commands, {} dialogs: {:#?}",
+        screens.len(),
         commands.len(),
         all.dialogs.len(),
         all.dialogs
     );
+    println!("passed over: {:?}", all.passed_over);
     assert!(all.wrong.is_empty(), "{:#?}", all.wrong);
-    assert!(all.dialogs.len() >= 30, "{}", all.dialogs.len());
+    assert!(all.dialogs.len() >= DIALOGS, "{}", all.dialogs.len());
+    let known = { screens.iter() }.filter(|screen| NO_THREADS.contains(screen));
+    let known: BTreeSet<_> = known.map(|screen| (*screen).to_owned()).collect();
+    assert_eq!(all.passed_over, known, "nothing was tried on these screens");
 }
 
 /// The web app keeps these keys from the thread while a list is open, and lets the waiting message
