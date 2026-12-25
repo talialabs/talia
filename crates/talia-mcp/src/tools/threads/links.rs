@@ -10,7 +10,14 @@ use crate::caller::Caller;
 
 const V1_PREFIX: &str = "t3-thread://v1/";
 const V2_PREFIX: &str = "t3-thread://v2/";
+/// Upstream's hosted app, whose addresses are also written for ids that fit no
+/// other link: every client reads those.
 const HOSTED_APP: &str = "https://app.t3.codes";
+/// Where a hosted app shows threads: upstream's, and the page of Talia Connect.
+const HOSTED_THREADS: [&str; 2] = [
+    "https://app.t3.codes/threads/",
+    "https://app.talialabs.dev/threads/",
+];
 const DELEGATED_TASK_PREFIX: &str = "thread:delegated-task:";
 /// The context id of an attached thread is its thread id behind this.
 const ATTACHED_THREAD_PREFIX: &str = "thread_";
@@ -29,8 +36,9 @@ static HOSTED_PATH: LazyLock<Regex> = LazyLock::new(|| {
     pattern(r"^([A-Za-z0-9_%-]+(?:\.+[A-Za-z0-9_%-]+)*)/([A-Za-z0-9_%-]+(?:\.+[A-Za-z0-9_%-]+)*)$")
 });
 /// A link inside other text.
-static WRITTEN: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?:t3-thread://v|https://app\.t3\.codes/threads/)[^\s<>)]+"));
+static WRITTEN: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?:t3-thread://v|https://app\.(?:t3\.codes|talialabs\.dev)/threads/)[^\s<>)]+")
+});
 
 /// `hostedSegment`.
 fn hosted_segment(id: &str) -> String {
@@ -115,7 +123,7 @@ pub(crate) fn thread_link(environment_id: &str, thread_id: &str, title: &str) ->
 
 /// `hasThreadLinks`.
 pub(crate) fn has_thread_links(text: &str) -> bool {
-    text.contains("t3-thread://v") || text.contains(&format!("{HOSTED_APP}/threads/"))
+    text.contains("t3-thread://v") || HOSTED_THREADS.iter().any(|it| text.contains(it))
 }
 
 fn id(text: &str) -> Option<String> {
@@ -126,8 +134,7 @@ fn id(text: &str) -> Option<String> {
 /// The threads of this environment a link names: its id as written, then
 /// decoded.
 fn linked(href: &str, environment_id: &str) -> Vec<String> {
-    let hosted = format!("{HOSTED_APP}/threads/");
-    if let Some(path) = href.strip_prefix(&hosted) {
+    if let Some(path) = HOSTED_THREADS.iter().find_map(|it| href.strip_prefix(it)) {
         let Some(found) = HOSTED_PATH.captures(path) else {
             return Vec::new();
         };
@@ -219,6 +226,19 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+
+    #[test]
+    fn a_link_of_talia_connects_page_names_its_thread() {
+        let link = "https://app.talialabs.dev/threads/here/thread%3A1";
+        for text in [link.to_owned(), format!("See [it]({link}) and tell me.")] {
+            assert!(has_thread_links(&text), "{text}");
+            assert_eq!(candidates(&text, "here"), ["thread:1"], "{text}");
+            assert!(candidates(&text, "elsewhere").is_empty(), "{text}");
+        }
+        assert!(!has_thread_links(
+            "https://app.talialabs.dev.example/threads/here/thread%3A1"
+        ));
+    }
 
     #[test]
     fn a_web_link_is_upstreams_at_the_origin_of_the_request() {

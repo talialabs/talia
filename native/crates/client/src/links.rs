@@ -14,8 +14,11 @@ use crate::issues::Reference;
 use crate::thread_pulls::identity::Identity;
 use crate::thread_pulls::url::{self, canonical_path};
 
-/// A thread route of the hosted web app.
-const HOSTED: &str = "https://app.t3.codes/threads/";
+/// The thread routes of the hosted web apps: upstream's, and the page of Talia Connect.
+const HOSTED: [&str; 2] = [
+    "https://app.t3.codes/threads/",
+    "https://app.talialabs.dev/threads/",
+];
 
 /// A link that names a thread. A v1 link names no environment: the message's own stands in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,7 +58,7 @@ pub fn workflow_run(href: &str) -> Option<(String, String)> {
 /// `parseThreadLinkHref`. `origins` serve the app, so their thread routes are thread links too.
 #[must_use]
 pub fn thread_link(href: &str, origins: &[&str]) -> Option<ThreadLink> {
-    if let Some(path) = href.strip_prefix(HOSTED) {
+    if let Some(path) = HOSTED.iter().find_map(|threads| href.strip_prefix(threads)) {
         return hosted(path);
     }
     let lower = href.get(..8).unwrap_or(href).to_ascii_lowercase();

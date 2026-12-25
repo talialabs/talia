@@ -5,6 +5,9 @@ use url::Url;
 use super::callback::Page;
 
 const TEMPLATE: &str = include_str!("callback.html");
+/// Where the app is served for all servers: upstream's (`DEFAULT_HOSTED_APP_URL`),
+/// and the page of Talia Connect.
+const HOSTED: [&str; 2] = ["https://app.t3.codes", "https://app.talialabs.dev"];
 
 /// `providerAuthReturnUrl`: `value` if it is a page of the app from which a
 /// person can have started, without what does not belong there.
@@ -14,7 +17,7 @@ pub fn return_url(value: &str) -> Option<String> {
     let is_desktop = matches!(url.scheme(), "t3code" | "t3code-dev") && host == "app";
     let is_web = matches!(url.scheme(), "http" | "https")
         && (matches!(host, "localhost" | "127.0.0.1" | "0.0.0.0" | "[::1]")
-            || url.origin().ascii_serialization() == "https://app.t3.codes");
+            || HOSTED.contains(&url.origin().ascii_serialization().as_str()));
     let path = url.path();
     let is_welcome = path == "/welcome";
     let is_settings = path == "/settings" || path.starts_with("/settings/");
