@@ -19,8 +19,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::Shown;
 use crate::{icons, keys, pane_view};
 
-const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
-const LOST_CHILD: &str =
+pub(crate) const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
+pub(crate) const LOST_CHILD: &str =
     "Provider process is gone. Interrupt or restart the child thread to respond.";
 /// The characters of a title, a label or a line that stands for more.
 const LINE: usize = 300;

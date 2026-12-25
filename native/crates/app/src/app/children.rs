@@ -242,7 +242,10 @@ impl Main {
                 .and_then(|id| main.view.shell.questioning.get(id))
                 .filter(|_| main.has_pill());
             let approvals = main.asking_below().iter();
-            approvals.chain(questions.into_iter().flatten()).cloned().collect::<Vec<_>>()
+            approvals
+                .chain(questions.into_iter().flatten())
+                .cloned()
+                .collect::<Vec<_>>()
         };
         let wanted: BTreeSet<String> = self.of_panes(under).into_iter().flatten().collect();
         let mut gone = Vec::new();

@@ -1737,6 +1737,7 @@ impl Main {
                 main.advance();
                 changed = true;
             }
+            changed |= main.release_pill(now);
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {

@@ -141,7 +141,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .plain()
         .width(None)
         .auto_grow(1, 10)
-        .disabled(!is_there || !takes_text(main))
+        .disabled(!is_there)
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
@@ -226,7 +226,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .or_else(|| main.thread_id().map(str::to_owned))
                 .and_then(|key| attachments::view(look, main, &key)),
         )
-        .children(ask::panel(look, main, app.in_field))
         .children(notice)
         .children(crate::outside_view::linked(look, main))
         .children(dictation_view::preview(look, main))
@@ -263,11 +262,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .children(crate::ways_view::suggestion(look, main))
                         .children(compaction(look, main))
                         .child(attach(look, main, is_there))
-                        .children(dictation_view::button(
-                            look,
-                            main,
-                            is_there && takes_text(main),
-                        ))
+                        .children(dictation_view::button(look, main, is_there))
                         .child(action(look, main, app.now)),
                 ),
         )
@@ -345,9 +340,11 @@ pub(crate) fn follow_lists(app: &mut App, side: Option<&str>) {
 
 /// The field's text or caret changed.
 fn typed(app: &mut App, _: &mut Tx) {
+    let now = app.time();
     if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
+        main.pill_typed(now);
         main.recall_typed();
         main.chips_for_links();
         if let Some(thread) = main.thread_id().map(str::to_owned) {
@@ -378,8 +375,7 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     // Beside a diff or a page it is the message of the same thread.
     let pane = main.talk_pane();
     let written = main.with_pane(pane, |main| {
-        let answered = main.ask().is_some_and(|ask| ask.responding);
-        let takes = main.is_drawn() && takes_text(main) && !answered;
+        let takes = main.is_drawn();
         main.thread_id().filter(|_| takes).map(str::to_owned)
     });
     let Some(thread) = written.flatten() else {
@@ -400,7 +396,7 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     // second of two presses of Space was meant for that.
     if ask::takes_digit(main, &letter)
         || surfaces::opens_with(main, event)
-        || letter == " " && main.question().is_some()
+        || letter == " " && main.asks().is_some()
         || main.shortcut(event, tx).as_deref() == Some("chat.citeSelection")
     {
         return false;
@@ -619,14 +615,6 @@ pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
 
 /// What the empty field says.
 fn placeholder(main: &Main) -> &'static str {
-    let asked = main.question().zip(main.ask());
-    if let Some(question) = asked.and_then(|(asked, ask)| asked.questions.get(ask.index)) {
-        return match question {
-            question if question.allow_custom_answer == Some(false) => "Choose an option above",
-            question if question.options.is_empty() => "Type your answer",
-            _ => "Type your own answer, or leave this blank to use the selected option",
-        };
-    }
     let waiting = main
         .approvals()
         .find(|one| one.waiting.reply != Reply::Lost);
@@ -637,14 +625,7 @@ fn placeholder(main: &Main) -> &'static str {
     }
 }
 
-fn takes_text(main: &Main) -> bool {
-    let asked = main.question().zip(main.ask());
-    let question = asked.and_then(|(asked, ask)| asked.questions.get(ask.index));
-    question.is_none_or(|question| question.allow_custom_answer != Some(false))
-}
-
 fn action(look: &Look, main: &Main, now: Millis) -> El {
-    // While a question is asked, its own buttons answer; the round one still stops the turn.
     let editing = main.editing_queued().is_some();
     let coming = main.thread_id().is_some_and(|id| main.is_awaited(id));
     let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty() || coming);

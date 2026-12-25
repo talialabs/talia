@@ -7,6 +7,7 @@ use rune::ElementInfo;
 use talia_native_client::background::{Kind as Work, Line as Background};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::doing::{self, Changed, Doing, STEP_NAMED_AFTER};
+use talia_native_client::requests::Asked;
 use talia_native_client::thread::agent::State as AgentState;
 use talia_native_client::thread::panel::Line as Helper;
 use talia_native_client::thread::{Kind, RunStatus, ThreadView};
@@ -14,10 +15,15 @@ use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 use talia_native_parts::surface::Surface;
 
-use super::{App, Main, Screen};
+use talia_native_client::wire::Question;
+
+use super::{App, Ask, Main, Screen};
 
 /// What a turn changed is said for this long after it.
 const CHANGED_FOR: Millis = 12_000;
+
+/// How long a message has to rest after its last letter before what asks opens over it.
+const TYPED_FOR: Millis = 1_500;
 
 /// The key of a pane's pill, before that of the pane.
 const KEY: &str = "pill:";
@@ -30,11 +36,21 @@ pub struct State {
     turned: Option<(String, About)>,
     /// The turn that was seen at work here: its thread, and it.
     ran: Option<(String, String)>,
+    /// The answer's field has the keyboard.
+    pub(crate) answering: bool,
+    /// Return went on from the answer's field: the caret goes along to the next question.
+    pub(crate) typed_on: bool,
+    /// When a letter of the message was last typed.
+    typed: Option<Millis>,
+    /// What asks came while the message was being typed, and waits closed until that rests.
+    held: bool,
 }
 
 /// What the pill is about. Another one is another pill: it does not stay open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum About {
+    /// A question waits for its answer, here or in a thread under this one.
+    Asked,
     /// Something runs that only the user can finish.
     ForUser,
     /// A turn runs, or something it left running.
@@ -45,7 +61,7 @@ pub enum About {
 
 impl About {
     fn opens_itself(self) -> bool {
-        self == Self::ForUser
+        matches!(self, Self::Asked | Self::ForUser)
     }
 }
 
@@ -83,7 +99,7 @@ impl Main {
             self.pill.ran = Some((thread, run.clone()));
         }
         // What the user closed is not what may need them next.
-        if { self.pill.turned.as_ref() }.is_some_and(|(_, about)| about.opens_itself())
+        if { self.pill.turned.as_ref() }.is_some_and(|(_, about)| *about == About::ForUser)
             && self.background_lines().0.is_none()
         {
             self.pill.turned = None;
@@ -112,7 +128,21 @@ impl Main {
     /// The one thing the pill says now; none where there is nothing.
     #[must_use]
     pub fn pill_face(&self, now: Millis) -> Option<Face> {
-        // Without a connection nobody knows what still runs.
+        // What waits for an answer waits without a connection too.
+        if let Some((_, asked)) = self.asked_in_pill() {
+            let words = match self.asks_for_child() {
+                Some((child, ..)) => format!("Question from {}", child.title),
+                None if asked.questions.len() > 1 => "Questions waiting".to_owned(),
+                None => "Question waiting".to_owned(),
+            };
+            return Some(Face {
+                about: About::Asked,
+                words,
+                since: None,
+                rests: true,
+            });
+        }
+        // Without one nobody knows what still runs.
         if !self.has_pill() || !self.is_connected() {
             return None;
         }
@@ -252,12 +282,58 @@ impl Main {
             self.pill.turned.as_ref().is_some_and(|(thread, of)| {
                 Some(thread.as_str()) == self.thread_id() && *of == about
             });
-        turned != about.opens_itself()
+        turned != self.pill_opens(about)
+    }
+
+    fn pill_opens(&self, about: About) -> bool {
+        about.opens_itself() && !(about == About::Asked && self.pill.held)
+    }
+
+    /// The question in the pill while it is there to be read.
+    #[must_use]
+    pub fn asks_in_sight(&self) -> Option<(&Asked, &Ask, &Question)> {
+        self.asks().filter(|_| self.pill_is_open(About::Asked))
+    }
+
+    /// Another question has come into the pill. While a message is being typed it waits closed: a
+    /// letter of it, or the press on Send, would answer.
+    pub(super) fn pill_is_asked(&mut self) {
+        self.pill
+            .turned
+            .take_if(|(_, about)| *about == About::Asked);
+        let now = self.time_noted();
+        let types = { self.pill.typed }.is_some_and(|at| (at..at + TYPED_FOR).contains(&now));
+        self.pill.held = types && !self.draft.text.is_empty();
+    }
+
+    /// A letter of the message was typed.
+    pub(crate) fn pill_typed(&mut self, now: Millis) {
+        self.pill.typed = Some(now);
+    }
+
+    /// Opens what came while a message was typed, once that rests or has gone. True when it did.
+    pub(super) fn release_pill(&mut self, now: Millis) -> bool {
+        let rests = self.pill.typed.is_none_or(|at| at + TYPED_FOR <= now);
+        if !self.pill.held || !(rests || self.draft.text.is_empty()) {
+            return false;
+        }
+        self.pill.held = false;
+        self.pill
+            .turned
+            .take_if(|(_, about)| *about == About::Asked);
+        true
+    }
+
+    /// Opens the question.
+    pub(crate) fn show_question(&mut self) {
+        if !self.pill_is_open(About::Asked) {
+            self.turn_pill(About::Asked);
+        }
     }
 
     pub fn turn_pill(&mut self, about: About) {
         let thread = self.thread_id().map(str::to_owned);
-        let turned = self.pill_is_open(about) == about.opens_itself();
+        let turned = self.pill_is_open(about) == self.pill_opens(about);
         self.pill.turned = thread.filter(|_| turned).map(|thread| (thread, about));
     }
 
@@ -266,10 +342,14 @@ impl Main {
         let named = { self.doing().into_iter() }
             .filter_map(|doing| Some(doing.step?.since? + STEP_NAMED_AFTER))
             .find(|at| *at > now);
+        let held = { self.pill.typed.filter(|_| self.pill.held) }.map(|at| at + TYPED_FOR);
         let old = self.just_ended(now).map(|(_, until)| until);
         let counts = self.pill_face(now).is_some_and(|face| face.since.is_some());
         let second = counts.then(|| now - now % 1_000 + 1_000);
-        named.into_iter().chain(old).chain(second).min()
+        { named.into_iter().chain(old) }
+            .chain(second)
+            .chain(held)
+            .min()
     }
 
     /// The pill has the way to the end: one has scrolled away from it, and no button of its own

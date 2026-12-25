@@ -5,7 +5,8 @@
 use std::cell::RefCell;
 
 use rune::{
-    Beat, Cx, Easing, El, Icon, ScrollSpec, Sequence, Shadow, TextStyle, col, el, icon, row, text,
+    Beat, Cx, Easing, El, Icon, ScrollSpec, Sequence, Shadow, TextStyle, Tx, col, el, icon, row,
+    text,
 };
 use talia_native_client::background::{Kind as Work, Line as Background, elapsed_seconds};
 use talia_native_client::doing::{Changed, Step};
@@ -19,7 +20,7 @@ use crate::app::pill::{About, Face};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM, mixed};
-use crate::{background_view, icons, navigate_view, task_line_view};
+use crate::{ask, background_view, icons, navigate_view, task_line_view};
 
 /// What draws the window, for the parts of a pane that ask where they lie.
 pub(crate) type Frame<'a> = RefCell<&'a mut Cx<App>>;
@@ -75,7 +76,7 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             .items_center()
             .children(more)
             .child(closed(look, main, face, open, app.now));
-        (name(face.about), content)
+        (name(main, face.about), content)
     });
     let ground = mixed(look.panel, look.text, 0.046);
     let shadow = |y, blur, dense| Shadow {
@@ -94,6 +95,8 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             false => shadow(2.0, 8.0, 0.07),
         });
     let corner = if open { 18.0 } else { HIGH / 2.0 };
+    let (name, content) = content.unzip();
+    let content = name.as_deref().zip(content);
     let pill = main
         .pill
         .surface
@@ -106,11 +109,36 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
     )
 }
 
-fn name(about: About) -> &'static str {
+fn name(main: &Main, about: About) -> String {
     match about {
-        About::ForUser => "for-user",
-        About::Work => "work",
-        About::Changed => "changed",
+        // Another question is another content, which stands still before it takes an answer.
+        About::Asked => main.asks().map_or_else(
+            || "asked".to_owned(),
+            |(asked, ask, _)| format!("asked:{}", ask::named(asked, ask.index)),
+        ),
+        About::ForUser => "for-user".to_owned(),
+        About::Work => "work".to_owned(),
+        About::Changed => "changed".to_owned(),
+    }
+}
+
+/// How long the pill has to stand still before a press of the pointer answers in it, in seconds:
+/// what came under a hand on its way was not meant.
+const STILL_FOR: f64 = 0.5;
+
+/// What answers in the pill, once it has stood still for a moment.
+pub(crate) fn once_still(
+    act: impl Fn(&mut App, &mut Tx) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        let clock = tx.clock();
+        let still = { app.main() }
+            .and_then(|main| main.pill.surface.still_since(clock))
+            .is_some_and(|since| clock - since >= STILL_FOR);
+        // A key, or what reads the screen aloud, presses at no place; a key has its own time.
+        if still || tx.press_point().is_none() {
+            act(app, tx);
+        }
     }
 }
 
@@ -126,6 +154,7 @@ fn room(look: &Look, main: &Main) -> f32 {
 fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El {
     let about = face.about;
     let sign = match about {
+        About::Asked => Some(icon(&icons::QUESTION, 14.0).color(look.working)),
         About::ForUser => Some(icon(&icons::WARNING, 14.0).color(look.waiting)),
         _ if face.rests => None,
         _ => Some(look.spinner(15.0, look.muted)),
@@ -185,7 +214,7 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         .fill(look.text.alpha(0.08))
         .hover_fill(look.text.alpha(0.14))
         .child(icon(&icons::ARROW_DOWN, 14.0).color(look.text))
-        .on_press(|app: &mut App, tx: &mut rune::Tx| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             navigate_view::then_show(app, tx, Main::go_to_end);
         });
     row().items_center().min_w(0.0).child(line).child(to_end)
@@ -218,11 +247,19 @@ fn lines(look: &Look, changed: &Changed) -> Option<El> {
 /// What stands above the line while the pill is open.
 fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
     let now = app.now;
+    if face.about == About::Asked {
+        let compact = main
+            .asks()
+            .is_some_and(|(.., question)| ask::is_compact(question));
+        let wide = if compact { NARROW } else { WIDEST };
+        let question = ask::in_pill(look, main, app.in_field);
+        return opened(look, main, wide.min(room), question.into_iter());
+    }
     let doing = main.doing().unwrap_or_default();
     let helpers = main.helpers();
     let (user, own) = main.background_lines();
     let wide = match face.about {
-        About::ForUser => WIDEST,
+        About::Asked | About::ForUser => WIDEST,
         _ if !doing.commands.is_empty() || own.is_some() || user.is_some() => WIDE,
         _ => NARROW,
     };
@@ -279,14 +316,17 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
         task_line_view::view(look, main).map(|tasks| tasks.pb(4.0)),
         (!rows.is_empty()).then(|| col().px(10.0).py(6.0).children(rows)),
     ];
+    opened(look, main, wide.min(room), sections.into_iter().flatten())
+}
+
+/// What is above the line, each part with a line under it.
+fn opened(look: &Look, main: &Main, wide: f32, sections: impl Iterator<Item = El>) -> El {
     let line = look.text.alpha(0.09);
-    let sections = sections
-        .into_iter()
-        .flatten()
-        .map(|section| col().child(section).child(el().h(1.0).mx(10.0).fill(line)));
+    let sections =
+        sections.map(|section| col().child(section).child(el().h(1.0).mx(10.0).fill(line)));
     col()
         .key("pill-more")
-        .w(wide.min(room))
+        .w(wide)
         // In a low pane its first lines would lie over the pane's edge.
         .max_h(match main.navigate.size.1 {
             high if high > 0.0 => (high - ROOM - 24.0).max(LEAST),
@@ -397,7 +437,7 @@ fn helper(look: &Look, line: &Helper, now: Millis) -> El {
             let title = line.title.clone();
             presses(row)
                 .hover_fill(look.hover)
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut Tx| {
                     crate::subagent::open_on(app, tx, &remote, &title);
                 })
         }

@@ -8,7 +8,6 @@ use talia_native_client::terminal::{Match, context};
 
 use super::Id;
 use crate::app::Main;
-use crate::app::notices::Notice;
 
 /// The longest query (`maxLength` of the web app's field).
 const LONGEST_QUERY: usize = 200;

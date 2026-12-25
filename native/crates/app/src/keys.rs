@@ -176,7 +176,8 @@ pub(crate) fn in_use(shown: &[ElementInfo]) -> bool {
     { shown.iter().filter(|one| !one.exiting) }.any(|one| {
         let field = matches!(one.role, "textbox" | "searchbox" | "combobox");
         // The keyboard is in a part of the message's field.
-        let message = one.path.split('/').any(|part| part == composer::FIELD);
+        let kept = [composer::FIELD, ask::ANSWER];
+        let message = one.path.split('/').any(|part| kept.contains(&part));
         LAYERS.contains(&one.role) || (one.focused && field && !message)
     })
 }

@@ -437,6 +437,26 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::McpSignIn(asked) => {
             mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
         }
+        // It is answered in the pill, which this opens.
+        Kind::Question(asked) if asked.waiting.pending => {
+            let first = asked.questions.first();
+            let words = first.map_or("", |one| one.question.trim().lines().next().unwrap_or(""));
+            let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
+            let line = work_line(&icons::QUESTION, look.working)
+                .key("question-waits")
+                .role("button")
+                .focusable(true)
+                .label(format!("Question waiting: {words}"))
+                .hover_fill(look.hover)
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.show_question();
+                    }
+                })
+                .child(said("Question waiting", look.text))
+                .child(said(words, look.muted).min_w(0.0).truncate());
+            apart(line, false)
+        }
         Kind::Question(asked) => {
             let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
             let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");

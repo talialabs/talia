@@ -323,7 +323,8 @@ impl Main {
     }
 
     pub(super) fn ask_mut(&mut self) -> Option<&mut Ask> {
-        self.asks.get_mut(self.asking.as_ref()?)
+        let request = self.asking.clone()?;
+        self.asks.get_mut(&request)
     }
 
     /// The field shows what was typed for the current question.

@@ -694,8 +694,9 @@ impl Main {
 
     /// The microphone beside the answer.
     pub fn press_answer_dictation(&mut self) {
-        self.pill.answering = true;
+        let had = std::mem::replace(&mut self.pill.answering, true);
         self.press_dictation();
+        self.pill.answering = had;
     }
 
     /// Words are on their way into what the field holds now, so there is something to send
@@ -1928,8 +1929,7 @@ impl Main {
             if self.thread_id() != Some(send.thread.as_str()) {
                 self.notify(Notice::error(LEFT));
             // A message declines what waits, and the person has not seen what came since.
-            } else if !now.approvals.iter().all(answered)
-            {
+            } else if !now.approvals.iter().all(answered) {
                 self.notify(Notice::error(ASKED));
             } else if self.holds_linked() {
                 // Nor are a link's words sent, which may have come while the person spoke.

@@ -1464,7 +1464,7 @@ fn shell(first: ThreadState) -> ShellView {
         copied: false,
         removals: 0,
         approving: Default::default(),
-            questioning: Default::default(),
+        questioning: Default::default(),
         sequence: Some(40),
     }
 }

@@ -116,7 +116,7 @@ impl Main {
         if !self.comment_is_held() {
             return false;
         }
-        let aim = self.aim();
+        let aim = self.aim(false);
         if let Some(run) = &mut self.dictation.run
             && let Some(note) = &mut run.note
         {

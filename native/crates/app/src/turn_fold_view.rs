@@ -7,7 +7,7 @@ use talia_native_client::timeline::turn_fold::{Ending, History, Trouble, TurnEnd
 use crate::app::App;
 use crate::look::{BODY, Look, TINY, TINY_MEDIUM};
 use crate::rows::{Shown, chevron, toggle};
-use crate::{composer, diff_stat, failed, icons, navigate_view, readable_error_view};
+use crate::{ask, diff_stat, failed, icons, navigate_view, pane_view, readable_error_view};
 
 pub(crate) fn view(
     shown: &Shown,
@@ -194,10 +194,10 @@ pub(crate) fn status(look: &Look, history: &History) -> Option<El> {
             let chip = chip.on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.show_question();
-                    composer::focus(main, tx);
+                    pane_view::focus(main, tx, ask::ANSWER);
                 }
             });
-            (chip, "Answer in the message field")
+            (chip, "Answer over the message field")
         }
         _ => return Some(chip),
     };

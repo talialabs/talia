@@ -14,9 +14,8 @@ impl Main {
     pub fn takes_drawing(&self) -> bool {
         self.thread_id().is_some()
             && self.new_draft().is_none()
-            && self.with_pane(self.talk_pane(), |main| {
-                main.editing_queued().is_none()
-            }) == Some(true)
+            && self.with_pane(self.talk_pane(), |main| main.editing_queued().is_none())
+                == Some(true)
     }
 
     /// The chip into the thread's field, the marked picture with the others, where there is one.
