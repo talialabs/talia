@@ -1,7 +1,7 @@
 //! What went wrong in a thread has a way on: a sign-in, the reason of a failure, a subagent that
 //! has ended or is gone.
 
-use rune::{Runtime, clipboard};
+use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
@@ -71,20 +71,11 @@ fn a_servers_warning_signs_in_and_is_turned_off() {
 }
 
 #[test]
-fn a_providers_raw_error_is_a_sentence_and_all_of_it_on_request() {
-    let mut runtime = scene("ways-on");
-    let board = clipboard::memory();
-    runtime.use_clipboard(&board);
+fn a_providers_raw_error_is_a_sentence() {
+    let runtime = scene("ways-on");
     assert!(on_screen(&runtime, "The lamp room is overloaded."));
     assert!(!on_screen(&runtime, "req_made_up"));
-    press(&mut runtime, "Show details");
-    assert!(on_screen(&runtime, "req_made_up"));
-    press(&mut runtime, "Hide details");
-    assert!(!on_screen(&runtime, "req_made_up"));
-    press(&mut runtime, "Copy error");
-    let copied = board.text().expect("something copied");
-    assert!(copied.starts_with("API Error: 529 {"), "{:?}", *copied);
-    assert!(on_screen(&runtime, "Copied"));
+    assert!(!on_screen(&runtime, "Show details"));
 }
 
 #[test]
