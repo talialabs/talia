@@ -2319,6 +2319,9 @@ impl Main {
         self.reveal_thread();
         self.take_in_terminals();
         self.every_pane(|main| {
+            if !was {
+                main.file_page_reconnected();
+            }
             main.load_shown_file();
             main.start_drawn_terminals();
             main.follow_diff();
