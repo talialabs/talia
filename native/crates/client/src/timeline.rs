@@ -622,7 +622,7 @@ pub fn rows_folded(
             first + usize::from(began)
         });
         let window = (folds == Folds::TurnsAndRunning && calls != Calls::Zen)
-            .then(|| turn_fold::window(&mut rows, thread, &run.id, open, asking));
+            .then(|| turn_fold::window(&mut rows, thread, &run.id, (open, asking), &elsewhere));
         let at = window.as_ref().map(|window| window.at).or(at);
         let paused = paused_since(thread, asks);
         let compacting = compacting(thread, &run.id);
@@ -1096,7 +1096,6 @@ fn segment_rows(
                 | Kind::App(_)
                 | Kind::Secret(_)
                 | Kind::McpSignIn(_)
-                | Kind::Notice { sign_in: true, .. }
                 | Kind::Handoff(_)
                 | Kind::Link(_)
                 | Kind::Notice { sign_in: true, .. }
@@ -1656,6 +1655,9 @@ mod tests {
         let mut handoff = Item::clone(&item("handoff", "b", Kind::ContextHandoff(Box::new(line))));
         // Made long before the message was.
         (handoff.started, handoff.completed) = (Some(-300_000), Some(-300_000));
+        let stopped = Kind::Stopped("Stopped by user".into());
+        let mut stop = Item::clone(&item("stop", "b", stopped));
+        stop.started = stop.completed;
         let items = vec![
             user("ask", "a"),
             tool("tool", "a"),
@@ -1663,7 +1665,7 @@ mod tests {
             Arc::new(handoff),
             user("again", "b"),
             tool("more", "b"),
-            item("stop", "b", Kind::Stopped("Stopped by user".into())),
+            Arc::new(stop),
             user("on", "c"),
             answer("done", "c"),
         ];
@@ -1684,8 +1686,7 @@ mod tests {
             "done",
         ];
         assert_eq!(by_turn(&thread, &[]), expected);
-        // With a line for each message what said that it was stopped stays under it.
-        assert_eq!(shown(&thread, &[])[..6], expected[..6]);
+        assert_eq!(shown(&thread, &[]), expected);
     }
 
     #[test]
@@ -1698,7 +1699,10 @@ mod tests {
             answer("done", "b"),
         ];
         let runs = [("a", RunStatus::Completed), ("b", RunStatus::Completed)];
-        let thread = thread(items, &runs);
+        let mut thread = thread(items, &runs);
+        // The server says that the second message was not sent into a turn.
+        let at = times::stamp(&thread.stamps, &thread.items[3]);
+        thread.stamps = Arc::new(HashMap::from([("again".into(), at)]));
         let expected = ["ask", "Worked for 2s", "answer", "again", "done"];
         assert_eq!(by_turn(&thread, &[]), expected);
         assert_eq!(shown(&thread, &[]), expected);

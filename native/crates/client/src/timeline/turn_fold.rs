@@ -215,8 +215,8 @@ pub(super) fn window(
     rows: &mut Vec<Row>,
     thread: &ThreadView,
     run: &str,
-    open: &HashSet<String>,
-    asking: &HashSet<String>,
+    (open, asking): (&HashSet<String>, &HashSet<String>),
+    elsewhere: &HashMap<&str, Option<&str>>,
 ) -> Window {
     // The turn under way begins at the last word, or wake, that did not arrive during a turn.
     let mut seen: HashSet<&str> = HashSet::new();
@@ -230,7 +230,8 @@ pub(super) fn window(
         {
             continue;
         }
-        let again = item.run.as_deref().is_some_and(|run| !seen.insert(run));
+        let run = run_of(item, elsewhere);
+        let again = run.is_some_and(|run| !seen.insert(run));
         let within = match item.kind {
             Kind::User { .. } => steers(&thread.stamps, item, again),
             _ => again,
@@ -435,7 +436,8 @@ fn member(item: &Item) -> bool {
 /// turn. The report of a subagent that goes on later keeps its place and folds with the turn it
 /// stands in (`groupTimelineEntriesByTurn`). The line of a context handoff comes right before the
 /// message whose turn makes it and is of no turn.
-pub(super) fn elsewhere(thread: &ThreadView) -> HashMap<&str, Option<&str>> {
+#[must_use]
+pub fn elsewhere(thread: &ThreadView) -> HashMap<&str, Option<&str>> {
     let mut begins: HashMap<&str, usize> = HashMap::new();
     let mut boundaries: HashSet<usize> = HashSet::new();
     let mut seen: HashSet<&str> = HashSet::new();
@@ -475,6 +477,14 @@ pub(super) fn elsewhere(thread: &ThreadView) -> HashMap<&str, Option<&str>> {
         }
     }
     found
+}
+
+/// The run of the turn that `item` stands in ([`elsewhere`]).
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "there is one map")]
+pub fn run_of<'a>(item: &'a Item, elsewhere: &HashMap<&str, Option<&'a str>>) -> Option<&'a str> {
+    let moved = elsewhere.get(item.id.as_str()).copied();
+    moved.unwrap_or(item.run.as_deref())
 }
 
 /// Which run launched each subagent, by its id and by its thread
