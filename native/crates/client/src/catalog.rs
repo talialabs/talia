@@ -239,6 +239,24 @@ impl Catalog {
         }
     }
 
+    /// Whether a new thread can start here on the model this selection names, and on no other in
+    /// its place: the account is offered, and lists the model.
+    #[must_use]
+    pub fn has(&self, selection: &ModelSelection) -> bool {
+        let slug = selection.model.trim();
+        let Some(provider) = self.provider(&selection.instance_id) else {
+            return false;
+        };
+        match resolve(provider, slug) {
+            Some(model) => self.taken(selection, false).model == model.slug,
+            // These follow the session's own model and are in no list.
+            None => matches!(
+                (provider.driver.as_str(), slug),
+                ("antigravity", "antigravity-default") | ("acpRegistry", "default")
+            ),
+        }
+    }
+
     /// The model button's words (`ProviderModelPicker`), also for a provider that is not offered
     /// and for a model in no list. What stands in the place of a model that is gone is
     /// [`Self::taken`]'s to say, before this.
