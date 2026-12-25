@@ -235,7 +235,7 @@ impl Main {
             self.open_surface(Surface::Side(thread.to_owned()));
         } else {
             // Also a side chat, which `open_thread` puts beside its thread.
-            self.chose_thread();
+            self.chose_thread(thread);
             self.open_alone(thread);
         }
     }

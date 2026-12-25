@@ -1,6 +1,6 @@
 //! An HTML file as the page it is, which this computer draws.
 
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, ScrollSpec, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::html::Page;
 
@@ -49,6 +49,13 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
                 .min_h(0.0)
                 .child(room)
                 .children(lacks.map(|lacks| lacks.px(12.0).pb(8.0)))
+        }
+        Some(At::Web) => {
+            let place = el().key("file-page-web").w_full().grow(1.0).min_h(0.0);
+            match main.file_web() {
+                Some(web) => web.draw(place),
+                None => place,
+            }
         }
         Some(At::Failed(why)) => said(
             look,

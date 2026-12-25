@@ -25,7 +25,7 @@ use talia_native_client::tabs::{
 };
 
 use super::carry::Places;
-use super::{App, Main, Screen, linked};
+use super::{App, Main, Screen};
 
 /// What is open on the window, shared by all servers.
 #[derive(Clone, Default)]
@@ -44,7 +44,19 @@ struct Inner {
     /// follow it.
     pressed: Cell<bool>,
     follows: Cell<bool>,
+    came: RefCell<Came>,
     drawn: Drawn,
+}
+
+/// Why a thread is in front, until that was looked at (`App::follow_moved`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) enum Came {
+    #[default]
+    ByItself,
+    /// The person went to this one.
+    Chosen(ThreadRef),
+    /// A tab was closed: what is in front now is what was left.
+    Closed,
 }
 
 /// Where they are drawn, by id. Some may be gone.
@@ -150,6 +162,43 @@ impl Row {
 impl Main {
     pub(super) fn drawn_at(&self) -> &Drawn {
         &self.tabs.row.0.drawn
+    }
+
+    /// The person goes to this thread. Not what a server opens while another one has the keyboard.
+    pub(super) fn thread_chosen(&self, thread: &str) {
+        if !self.is_quiet() {
+            let chosen = Came::Chosen(self.thread_ref(thread));
+            self.tabs.row.0.came.replace(chosen);
+        }
+    }
+
+    /// The person went to the tab with the keyboard, whichever server it is of.
+    pub(super) fn front_chosen(&self) {
+        let front = self.tabs.layout.as_ref().and_then(Layout::tab);
+        if let Some(Content::Chat(Target::Thread(thread))) = front.map(|tab| &tab.content)
+            && !self.is_quiet()
+        {
+            let chosen = Came::Chosen(thread.clone());
+            self.tabs.row.0.came.replace(chosen);
+        }
+    }
+
+    /// Before a tab is closed: nobody chooses what comes to the front for it.
+    pub(super) fn tab_closes(&self) {
+        self.tabs.row.0.came.replace(Came::Closed);
+    }
+
+    /// Why the thread in front is there. Told once.
+    pub(super) fn take_came(&self) -> Came {
+        self.tabs.row.0.came.take()
+    }
+
+    /// What `run` opens is nobody's choice: it only follows what is in front.
+    pub(super) fn choosing_nothing<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
+        let came = self.tabs.row.0.came.borrow().clone();
+        let result = run(self);
+        self.tabs.row.0.came.replace(came);
+        result
     }
 
     /// What fills the window while it has the keyboard, by `Content::key`. Not kept: a restart
@@ -396,7 +445,7 @@ impl Main {
         let tab = tab.map(|tab| tab.id.clone());
         if let Some(tab) = tab {
             // Nobody chose its thread anew: one that moved to another machine is not followed again.
-            linked::State::keeping_gone_to(self, |main| main.walk_behind(&tab));
+            self.choosing_nothing(|main| main.walk_behind(&tab));
             return;
         }
         if !self.view.shell.loaded {
@@ -405,7 +454,7 @@ impl Main {
         }
         match self.first_to_open() {
             // Nobody chose this one either.
-            Some(first) => linked::State::keeping_gone_to(self, |main| main.open_thread(&first)),
+            Some(first) => self.choosing_nothing(|main| main.open_thread(&first)),
             None => self.new_tab(),
         }
     }

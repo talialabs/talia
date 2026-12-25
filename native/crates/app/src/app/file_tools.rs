@@ -47,6 +47,10 @@ type Key = (String, String);
 pub struct State {
     /// Counts the pages that were read.
     page_number: u64,
+    /// Runs an HTML file as a web page. Without it the app draws the file itself.
+    engine: Option<Rc<dyn crate::web_engine::Engine>>,
+    /// Tells the window that a page asks for something.
+    waker: Option<Waker>,
     views: Views,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,

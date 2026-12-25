@@ -1,0 +1,3 @@
+body { margin: 32px; font: 16px/1.5 system-ui; color: #123; background: #eef6fb; }
+li.yes::marker { content: "✓  "; color: #087; }
+li.no::marker { content: "✗  "; color: #c22; }

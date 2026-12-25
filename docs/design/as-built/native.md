@@ -647,8 +647,11 @@ task).
   machine where this app is connected to it, and on a machine it is not paired
   with into the view above, where the pairing is tried once. Switching back
   to that machine shows the copy that was left, with "Open on …"; choosing the
-  thread again follows again. A paired machine that does not answer is not
-  followed (the web app shows it over the link).
+  thread again follows again. Closing the tab it went on in shows that copy
+  too: a thread that is in front only because another tab closed is not
+  followed (`one_row::Came`), or that tab would come back each time. A paired
+  machine that does not answer is not followed (the web app shows it over the
+  link).
 - Not built: the web app's full-window form of the linked view (`/linked/…`,
   "Open subagents and side chats in: Main view", "Open in main view").
 - A dot in a row says that the subagent has a tab beside this thread.
@@ -2999,7 +3002,8 @@ thread and the width of the list stay.
 - An open file is read again when its tab is shown, not while it stays open.
 - Not built yet: PDF (the decoder's name, licence and size go to the lead
   before it is added).
-- An HTML file has Preview and Source (kept on the device, Preview first). The app draws it itself,
+- An HTML file has Preview and Source (kept on the device, Preview first). On a Mac the system's web
+  engine runs it (`web_engine.rs`, below); elsewhere the app draws it itself,
   as it does the pages agents show (`native-html.md`; `app/file_tools/page.rs`,
   `file_tools_view/page.rs`); until December 25, 2026 a hidden tab of the server's browser did. The
   text and what lies beside it (style sheets, scripts, pictures, fonts) come over the asset URL the
@@ -3009,14 +3013,40 @@ thread and the width of the list stay.
   another text; when, after a change in the workspace, the server gives the page another
   `fileRevision` (the page and the files it loaded, as in the web app); and on the refresh key. It
   is closed as soon as it is not on the screen. A link to a file beside it opens that file.
-- Not there in such a page: anything from the internet (a script or a font of a CDN; the page says
+- Not there in a page the app draws itself: anything from the internet (a script or a font of a CDN; the page says
   what it lacks), a file that a script asks for only after the page is
   there, zoom, and links to a place within the page (`#parts`), which do nothing.
 - Not carried over from the web viewer: "Open in preview browser", keeping the
   scroll position when the page is drawn again, and following the app's light or
   dark.
 
+### An HTML file in the system's web engine
+
+- `web_engine.rs` has the engine as a trait: a `WKWebView` through the crate `wry`, in a `NativeView` of
+  Rune's, which puts it at its place, clips it, hides it behind a dialog and cuts out what lies over
+  it. Only the running app has one (`notify`), so tests and pictures draw the file themselves.
+- The view is made at the first look after the slot is in a window: `wry` ends the program without one.
+- The page comes from this machine: `media_relay.rs` gives it an address with 128 random bits, and what
+  is asked below that address is asked of the server in the page's folder (`file_tools::beside`).
+  Nothing else of the server can be named, and no session goes with it. The server's `sandbox` policy
+  is left out there: it takes the origin away, and with it modules, `fetch` of the page's own data
+  and storage. It protects the web app the page is a frame of; here there is none.
+- The internet is there as in a browser, over https (decided by the user on December 25, 2026), so a page can send
+  out what it reads in its folder. It gets no camera, microphone or place, downloads nothing, opens no
+  window, and what it stores is gone with it.
+- A link out of the folder goes to the person's browser: a script before the page's own gives it
+  `target=_blank`, and the engine then asks for a window, which it does only after a press: `vendor/wry`
+  says so to it, since on a Mac pages may otherwise open windows as they like. A script
+  that sets `location` stays in the preview.
+- After a change the page is loaded anew where it was scrolled to. The server signs a new path every
+  time, so the app names the address the engine has (`Source::Shown`), and the relay puts the new path
+  behind it. A page that is open for longer than the signature holds gets a new one that way too.
+- `mac-run` shows `native/looks/media/page` on GitHub's Mac; the page lists what works.
+
 ### What a page of the project can reach
+
+This is of a page the app draws itself.
+
 
 It runs scripts on this computer, in the process that draws pages, which has no network, no files
 and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the real server.
@@ -4510,6 +4540,13 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## A section's heading that has just moved
+
+The headings Working, Snoozed and Settled take no press of the pointer for 0.7 s after they moved by
+themselves (`shift_guard::Guard::heads`). The web app guards them with its rows, but takes what follows
+a sent message for the person's own move. Here that counts too: with a server further away the thread
+goes to Working about a second after Return, just when the next thread is being pressed.
+
 ## The short list ("Thread list: Short")
 
 A second list of threads, by what they need, as the `refurnish` fork has it: `client/src/short_list.rs`
@@ -5151,7 +5188,7 @@ secret typed in "Add provider" is named by the question before a quit. A quit th
 - `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
 
 `rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
-use too): one that runs, is held, or is the latest and was stopped or had something in it stopped. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+use too): one that runs, is held, or is the latest and a stop was asked for in it (refurnish's `interruptedRunIds`). What is before goes through `turn_fold::rows`, what is after through the segments, so such a
 turn has the same rows with the setting and without (a test compares the running ones over the web
 app's recorded threads). So after Stop every step stays in sight, also the one that was
 cut off, until a newer turn begins; a turn that failed or came to a limit folds at once. A turn that was cancelled before it started counts as held only while
@@ -5160,11 +5197,15 @@ no later one has started.
 What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
 every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
 that failed; the line of a turn that failed or came to a limit is the grey "Worked for" of any other, for
-its error says the rest; the line says "You stopped after" where the user stopped the turn, and its own
-row goes (refurnish), while "Run interrupted" for any other reason stands after the last words; a turn that a
+its error says the rest; the line says "You stopped after" only where an item of the turn says "Stopped by
+user" (refurnish's `userStoppedRuns`), whose own row shows only when the turn is opened, while "Run interrupted"
+for any other reason stands after the last words; what the server says of itself (`Kind::Notice`, as after a
+restart of it, which leaves the run cancelled without a stop) is of no turn: it keeps its row and adds no
+time; a turn that a
 subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
-is only an answer has no line; a turn in which something was stopped says "You stopped after" even if it
-went on to its end; more than three subagents are cut to three with the rest behind a press.
+is only an answer has no line; more than three subagents are cut to three with the rest behind a press.
+
+`turn_ends.mjs` compares these ends with refurnish's.
 
 `timeline::meta_last` then puts the buttons and the time of an answer (`Row::Meta`) under what followed
 its words in the turn: "Stopped by user", an error, steps, the threads it made. A step that failed or
@@ -5179,8 +5220,9 @@ of the calls of such a page no attempt is known, so a thought ends the line of t
 call alone between two thoughts has its own words. Codex gives its thoughts nodes too: there they stay in
 the line of the calls. Upstream does the same, so a long turn looks different from a short one in both.
 
-Who stopped a turn its items say (`turn_fold::stopped_by_user`); without a word it was the user. One whose
-server went away has "Worked for" and its own row "Run interrupted Server restarted" (refurnish); with
+Who stopped a turn its items say (`turn_fold::stopped_by_user`); without a word it was not the user, and
+the line says "Worked for". One whose server went away has that too, and in sight below it the server's notice
+or the row "Run interrupted Server restarted" (refurnish), with "One line per finished turn" and without; with
 "Fold each turn's work" the reason stands under the line in place of "Stopped by you.", which upstream says
 of every one.
 

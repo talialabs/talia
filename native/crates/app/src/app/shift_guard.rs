@@ -4,14 +4,29 @@
 //! The web app reads each row's place off the page; here it is the row's place in the order of the
 //! list. It counts as the list's own move only where it follows news from a server and no press,
 //! menu entry or sent message of the person.
+//!
+//! The headings of the shelves are guarded too, and after a sent message as well: the thread then
+//! leaves for Working, the headings come up by a row, and a press on its way to the next thread
+//! would open a shelf.
 
 use std::sync::Arc;
 
 use talia_native_client::tidy::Pick;
 use talia_native_client::time::Millis;
 
+use crate::steady::SHOWN_FOR;
+
 /// `MOVED_ROW_PRESS_DELAY_MS`, and `OWN_INPUT_WINDOW_MS`.
 const DELAY: Millis = 500;
+
+/// Where the headings of Working, Snoozed and Settled are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Headings {
+    /// Which of the shelves the person has open.
+    pub(crate) open: [bool; 3],
+    /// How many lines the list has above each heading.
+    pub(crate) above: [usize; 3],
+}
 
 #[derive(Debug, Default)]
 pub struct Guard {
@@ -25,6 +40,9 @@ pub struct Guard {
     whole: bool,
     /// The shelves that were open when it was drawn.
     shelves: [bool; 3],
+    headings: Headings,
+    /// When each heading was last moved by anything but a shelf that was opened or closed.
+    slid: [Option<Millis>; 3],
 }
 
 impl Guard {
@@ -81,6 +99,26 @@ impl Guard {
         may
     }
 
+    /// The headings are drawn there. Goes before [`Guard::seen`], which takes the list as drawn.
+    pub(crate) fn heads(&mut self, headings: Headings, now: Millis) {
+        let was = std::mem::replace(&mut self.headings, headings);
+        // Neither a list that fills nor a shelf the person turns takes a press away.
+        if self.order.is_empty() || was.open != headings.open {
+            return;
+        }
+        for (at, slid) in self.slid.iter_mut().enumerate() {
+            if was.above[at] != headings.above[at] {
+                *slid = Some(now);
+            }
+        }
+    }
+
+    /// Whether a press of the pointer on the heading of this shelf counts.
+    pub(crate) fn takes_heading(&self, shelf: usize, now: Millis) -> bool {
+        let slid = self.slid.get(shelf).copied().flatten();
+        slid.is_none_or(|at| now - at >= SHOWN_FOR)
+    }
+
     /// Whether a press of the pointer on this row counts. One that does is the person's own.
     pub(crate) fn press(&mut self, server: &Arc<str>, thread: &str, now: Millis) -> bool {
         let moved = self
@@ -128,6 +166,31 @@ mod tests {
         guard.news(true);
         guard.seen(drawn(&["new", "a"]), SHUT, 3_000);
         assert!(takes(&mut guard, "a", 3_001));
+    }
+
+    #[test]
+    fn a_heading_that_slid_takes_no_press_also_after_a_sent_message() {
+        let at = |above| Headings { open: SHUT, above };
+        let mut guard = Guard::default();
+        guard.heads(at([2, 3, 4]), 0);
+        guard.seen(drawn(&["a", "b"]), SHUT, 0);
+        assert!(guard.takes_heading(0, 1), "a list that fills");
+        guard.own();
+        guard.heads(at([1, 3, 4]), 1_000);
+        guard.seen(drawn(&["b"]), SHUT, 1_000);
+        assert!(!guard.takes_heading(0, 1_000 + SHOWN_FOR - 1));
+        assert!(guard.takes_heading(0, 1_000 + SHOWN_FOR));
+        assert!(guard.takes_heading(1, 1_001), "it stayed where it was");
+        // The person opens Working: Snoozed, further down now, takes the next press.
+        let open = [true, false, false];
+        guard.heads(
+            Headings {
+                open,
+                above: [1, 9, 10],
+            },
+            5_000,
+        );
+        assert!(guard.takes_heading(1, 5_001));
     }
 
     #[test]

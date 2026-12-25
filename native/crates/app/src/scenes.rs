@@ -1488,6 +1488,10 @@ fn shell(first: ThreadState) -> ShellView {
 }
 
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
+    let stopped: std::collections::HashSet<String> = { items.iter() }
+        .filter(|item| matches!(item.kind, Kind::Stopped(_)))
+        .filter_map(|item| item.run.clone())
+        .collect();
     ThreadView {
         workflows: Arc::default(),
         subagents: Arc::default(),
@@ -1505,7 +1509,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 status: *status,
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
-                stop_asked: false,
+                stop_asked: stopped.contains(*id),
                 limited: false,
                 retry_preparation: false,
                 ended: false,

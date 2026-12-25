@@ -417,7 +417,7 @@ impl Main {
                 self.open_surface(Surface::Side(thread));
             }
             Act::Alone(thread) => {
-                self.chose_thread();
+                self.chose_thread(&thread);
                 self.open_alone(&thread);
             }
             Act::FinishVoice => self.finish_dictation(),

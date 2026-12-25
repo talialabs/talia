@@ -1,6 +1,7 @@
 //! A thread of a linked machine read through the shown server, with made-up answers for each
 //! state.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Runtime, TextEdit};
@@ -843,4 +844,50 @@ fn a_thread_that_moved_to_a_linked_machine_is_followed_and_paired_with_by_itself
     });
     // Nobody pressed, so the form does not open over the person.
     assert!(runtime.find("link").is_none());
+}
+
+/// The other machine is not paired with: closing the tab in front of the copy opens nothing, and
+/// choosing the copy still goes after the thread.
+#[test]
+fn a_moved_thread_in_front_for_a_closed_tab_is_followed_once_it_is_chosen() {
+    let (away, moved) = {
+        let runtime = scene("handoff-moved");
+        let main = runtime.state.main().expect("the main screen");
+        let row = main.thread_id().and_then(|id| main.view.shell.thread(id));
+        let row = Arc::clone(row.expect("the thread that moved"));
+        (row.id.clone(), row)
+    };
+    let mut runtime = scene("tools");
+    let turn = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    };
+    // Its move is not heard of before another thread is in front.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread(&away);
+        main.open_to_side("t4");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for one in &mut shell.threads {
+            if one.id == away {
+                *one = Arc::clone(&moved);
+            }
+        }
+    });
+    turn(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_shown_tab();
+    });
+    turn(&mut runtime);
+    let open = runtime.state.main().and_then(|main| main.thread_id());
+    assert_eq!(open, Some(&*away));
+    assert_eq!(follows(&runtime).len(), 0);
+
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread(&away);
+    });
+    turn(&mut runtime);
+    assert_eq!(follows(&runtime).len(), 1);
 }

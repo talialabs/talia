@@ -2,13 +2,9 @@
 // what order the rows stand, as the `refurnish` fork of the web app shows made-up threads
 // (`deriveMessagesTimelineRows`, with `selectRetainedTurnFoldAssistantIds` of `turnFoldReplies.ts`).
 // `node fold_replies.mjs`; what it needs is said in refurnish.mjs.
-import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BUILT, unpack, withPackages } from "./refurnish.mjs";
-
-const esbuildAt = readdirSync(join(BUILT, "node_modules/.pnpm")).find((name) => name.startsWith("esbuild@"));
-const esbuild = createRequire(import.meta.url)(join(BUILT, "node_modules/.pnpm", esbuildAt, "node_modules/esbuild"));
+import { withTimeline } from "./refurnish_timeline.mjs";
 
 const at = (seconds) => new Date(Date.UTC(2026, 11, 21, 9, 0, 0) + seconds * 1000).toISOString();
 
@@ -123,52 +119,7 @@ const thread = (parts) =>
 
 // --- the fork's rows -----------------------------------------------------------------------------
 
-await withPackages(async (dir) => {
-  unpack(dir, "apps/web/src");
-  const installed = join(BUILT, "apps/web/node_modules");
-  const modules = join(dir, "apps/web/node_modules");
-  mkdirSync(modules, { recursive: true });
-  for (const name of readdirSync(installed)) {
-    if (name !== "@t3tools") symlinkSync(join(installed, name), join(modules, name));
-  }
-  if (!existsSync(join(modules, "@t3tools"))) symlinkSync(join(dir, "node_modules/@t3tools"), join(modules, "@t3tools"));
-  const entry = join(dir, "apps/web/entry.ts");
-  writeFileSync(
-    entry,
-    `export { deriveTimelineEntriesFromVisibleTurnItems } from "./src/session-logic";
-export { deriveMessagesTimelineRows } from "./src/components/chat/MessagesTimeline.logic";
-export * as DateTime from "effect/DateTime";
-export { initializeGT } from "gt-react";
-`,
-  );
-  const out = join(dir, "apps/web/bundle.mjs");
-  // Drawing code the logic files pull in without using it here.
-  const stubbed = {
-    name: "stubs",
-    setup(build) {
-      build.onResolve({ filter: /^@pierre\// }, (args) => ({ path: args.path, namespace: "stub" }));
-      build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
-        contents: "module.exports = new Proxy({}, { get: () => () => ({}) });",
-      }));
-    },
-  };
-  await esbuild.build({
-    plugins: [stubbed],
-    entryPoints: [entry],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    outfile: out,
-    alias: { "~": join(dir, "apps/web/src") },
-    jsx: "automatic",
-    loader: { ".css": "empty", ".svg": "text", ".png": "empty", ".wasm": "empty" },
-    define: { "import.meta.env": "{}" },
-    banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
-    logLevel: "error",
-  });
-  const { deriveTimelineEntriesFromVisibleTurnItems, deriveMessagesTimelineRows, DateTime, initializeGT } = await import(out);
-  initializeGT({ defaultLocale: "en", locales: ["en"] });
-
+await withTimeline(({ deriveTimelineEntriesFromVisibleTurnItems, deriveMessagesTimelineRows, DateTime }) => {
   const time = (value) => DateTime.makeUnsafe(value);
   const cases = Object.entries(CASES).map(([name, parts]) => {
     const items = thread(parts);

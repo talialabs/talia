@@ -445,6 +445,9 @@ impl Main {
         self.rearrange_with(|companions, layout, ids| {
             layout.let_go(carried.load.dragged(), &over, companions.below_share(), ids);
         });
+        if carried.load.is_row() {
+            self.front_chosen();
+        }
         true
     }
 
