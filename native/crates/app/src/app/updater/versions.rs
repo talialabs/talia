@@ -263,7 +263,7 @@ impl App {
         changed |= self.written_down(now);
         let mut again = None;
         if let Some(since) = self.updater.versions.waits {
-            let there = self.presence.is_there();
+            let there = self.presence.is_there() && !self.is_window_closed();
             // Whoever left did not mean the agents that began since.
             self.updater.versions.interrupts &= there;
             let quiet = self.updater.versions.interrupts || self.is_quiet();

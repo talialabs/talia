@@ -89,7 +89,7 @@ fn full_screen(app: &mut App, tx: &mut Tx) {
 
 /// These three bring a closed window back. The others change what is in it, and do nothing then.
 fn reopen(app: &mut App, tx: &mut Tx) {
-    if app.is_window_closed() {
+    if app.is_window_going() {
         app.come_forward(tx);
     }
 }

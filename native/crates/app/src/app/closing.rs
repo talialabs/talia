@@ -37,7 +37,7 @@ impl App {
     }
 
     /// The window is closed, or will be once it has left full screen.
-    pub(super) fn is_window_going(&self) -> bool {
+    pub(crate) fn is_window_going(&self) -> bool {
         self.closing.closed || self.closing.due.is_some()
     }
 
