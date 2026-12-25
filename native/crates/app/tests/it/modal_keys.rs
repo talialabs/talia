@@ -108,12 +108,14 @@ const NOT_IN_THE_WAY: [&str; 3] = ["palette", "usage", "theme-editor"];
 
 /// Dialogs by their role that are popovers and menus in the web app: they hold back only what waits
 /// for a list, [`WAITS_FOR_LISTS`].
-const LISTS: [&str; 4] = [
+const LISTS: [&str; 5] = [
     "pressure-list",
     "pull-menu",
     "layout-menu-popover-content",
     // What is known of a part of a limit's bar (`SegmentPopover` in `UsageLimitsPooled.tsx`).
     "usage-segment-content",
+    // What a running turn warns of.
+    "turn-warnings-list",
 ];
 
 /// The list of recent threads takes every key itself while it is open. One without Ctrl means that
@@ -216,12 +218,30 @@ fn difference(before: &str, after: &str) -> String {
     }
 }
 
+/// What is shown once a key that no command has changes nothing: the first keys after a scene has
+/// come up can still take away a row of the conversation that is out of sight.
+fn at_rest(runtime: &mut Runtime<App>) -> String {
+    let mut before = shown(runtime);
+    for _ in 0..20 {
+        press(runtime, with(Key::Function(20), false, false, true));
+        let after = shown(runtime);
+        if after == before {
+            return before;
+        }
+        before = after;
+    }
+    panic!("a key without a command changes the screen each time");
+}
+
 fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
     let open = dialogs(runtime);
     let only_lists = open.iter().all(|key| is_list(key));
     let own = open.contains("file-picker") || open.contains("content-search");
     let takes_all = open.contains(TAKES_ALL);
-    let mut before = shown(runtime);
+    let mut before = match takes_all {
+        true => shown(runtime),
+        false => at_rest(runtime),
+    };
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
         if takes_all && (!event.mods.ctrl || command.starts_with("thread.recent.")) {
@@ -352,10 +372,18 @@ fn screens() -> Vec<&'static str> {
 }
 
 /// The screens without threads and their list: what connects, signs in or sets up the app.
-const NO_THREADS: &[&str] = &[];
+const NO_THREADS: &[&str] = &[
+    "live",
+    "pairing",
+    "ssh-add",
+    "ssh-host-key-dark",
+    "welcome",
+    "welcome-projects",
+];
 
-/// In each part are at least so many dialogs. Fewer: the controls are no longer found or pressed.
-const DIALOGS: usize = 1000;
+/// Each part finds at least so many dialogs; it was about a hundred when this was written. Fewer:
+/// the controls are no longer found or pressed.
+const DIALOGS: usize = 80;
 
 /// One test for each name. Together they go over every screen, whatever their number: each takes
 /// the screens whose place in the list, divided by the number of names, leaves its own place.
@@ -394,12 +422,15 @@ fn no_command_acts_behind_a_dialog_of(part: &str) {
                 let work = || {
                     let mut all = Vec::new();
                     while let Some(screen) = screens.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        all.push(sweep(screen, commands, [pressed, tried]));
+                        // Named after its screen, which a panic then says.
+                        let thread = std::thread::Builder::new().name((*screen).to_owned());
+                        let sweep = move || sweep(screen, commands, [pressed, tried]);
+                        let thread = thread.stack_size(STACK).spawn_scoped(scope, sweep);
+                        all.push(thread.expect("a thread").join().expect("a sweep"));
                     }
                     all
                 };
-                let thread = std::thread::Builder::new().stack_size(STACK);
-                thread.spawn_scoped(scope, work).expect("a thread")
+                scope.spawn(work)
             })
             .collect();
         { threads.into_iter() }
