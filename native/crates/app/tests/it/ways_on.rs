@@ -83,6 +83,13 @@ fn a_fetch_that_failed_opens_to_the_reason() {
     let mut runtime = scene("ways-on");
     let reason = "Request failed with status code 503";
     assert!(!on_screen(&runtime, reason));
+    // The turn has failed, so its steps are under its line.
+    let line = { runtime.elements().into_iter() }
+        .find(|one| one.path.contains("turn-fold:r1") && one.role == "button")
+        .expect("the line of the turn");
+    runtime.click(&line.path);
+    settle(&mut runtime);
+    assert!(!on_screen(&runtime, reason));
     let row = { runtime.elements().into_iter() }
         .find(|one| one.path.contains("page") && one.role == "button")
         .expect("the row of the fetch");
