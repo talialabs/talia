@@ -39,9 +39,9 @@ use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, FileOperation, ForkSource, HistoryPage, ProviderThread,
-    ProviderTurn, Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem,
-    VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, FileOperation, ForkSource, HistoryPage, Node,
+    ProviderThread, ProviderTurn, Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot,
+    TurnItem, VisibleItem,
 };
 use crate::workflows::tool::Workflow;
 use crate::{handoff_request, link_request};
@@ -1094,6 +1094,7 @@ pub struct ThreadFold {
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
+    nodes: HashMap<String, Node>,
     agents: Vec<ProviderThread>,
     active_agent: Option<String>,
     sessions: Vec<forks::Session>,
@@ -1132,6 +1133,7 @@ impl ThreadFold {
             said: HashMap::new(),
             tails: HashMap::new(),
             attempts: Vec::new(),
+            nodes: HashMap::new(),
             agents: Vec::new(),
             active_agent: None,
             sessions: Vec::new(),
@@ -1296,6 +1298,8 @@ impl ThreadFold {
             self.hear(message);
         }
         self.attempts = projection.attempts;
+        let nodes = projection.nodes.into_iter();
+        self.nodes = nodes.map(|node| (node.id.clone(), node)).collect();
         self.agents = projection.provider_threads;
         self.active_agent = projection.thread.active_provider_thread_id.clone();
         self.sessions = projection.provider_sessions;
@@ -1593,6 +1597,14 @@ impl ThreadFold {
                     None => self.attempts.push(attempt),
                 }
                 Ok(true)
+            }
+            "node.updated" => {
+                let node = read::<Node>(payload)?;
+                let known = self.nodes.get(&node.id) == Some(&node);
+                if !known {
+                    self.nodes.insert(node.id.clone(), node);
+                }
+                Ok(!known)
             }
             _ => {
                 // An event of the thread itself can move it to another agent.
@@ -2098,6 +2110,29 @@ impl ThreadFold {
         Arc::clone(item)
     }
 
+    /// The attempt an item was made in, as far as the nodes above it are known (`resolveAttempt`).
+    fn attempt_of<'a>(
+        &self,
+        wire: &Wire,
+        roots: &HashMap<&str, &'a Attempt>,
+    ) -> Option<&'a Attempt> {
+        let run = wire.run.as_deref()?;
+        let of = |node: &str| { roots.get(node).copied() }.filter(|attempt| attempt.run_id == run);
+        let mut node = wire.node.as_deref()?;
+        // A chain that leads back to itself ends too.
+        for _ in 0..=self.nodes.len() {
+            if let Some(attempt) = of(node) {
+                return Some(attempt);
+            }
+            let above = self.nodes.get(node)?;
+            if let Some(attempt) = of(&above.root_node_id) {
+                return Some(attempt);
+            }
+            node = above.parent_node_id.as_deref()?;
+        }
+        None
+    }
+
     /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
     /// provider's turn it came in.
     fn stamps(&self) -> crate::timeline::Stamps {
@@ -2114,14 +2149,19 @@ impl ThreadFold {
                 (attempt, Arc::new(of))
             })
             .collect();
+        let roots: HashMap<_, _> = (self.attempts.iter())
+            .map(|attempt| (attempt.root_node_id.as_str(), attempt))
+            .collect();
         (self.entries.iter())
             .map(|entry| {
                 let (id, mut stamp) = entry.stamp.clone();
                 let wire = &entry.wire;
+                let made_in = self.attempt_of(wire, &roots);
+                stamp.made_in = made_in.map(|attempt| attempt.attempt_ordinal);
                 stamp.attempt = { superseded.iter() }
                     .find(|(attempt, _)| {
                         wire.run.as_ref() == Some(&attempt.run_id)
-                            && (wire.node.as_ref() == Some(&attempt.root_node_id)
+                            && (made_in.is_some_and(|made_in| made_in.id == attempt.id)
                                 || wire.turn.is_some() && wire.turn == attempt.provider_turn_id)
                     })
                     .map(|(_, of)| Arc::clone(of));

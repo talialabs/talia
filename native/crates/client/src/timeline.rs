@@ -752,15 +752,15 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
                     && answered == item.run
                     && (item.status == Status::Running || work::failed(&item));
                 if alone || steps.first().is_some_and(|first| first.run != item.run) {
-                    push_steps(&mut gathered, &mut steps, false, open);
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 }
                 steps.push(item);
                 if alone {
-                    push_steps(&mut gathered, &mut steps, false, open);
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 }
             }
             row => {
-                push_steps(&mut gathered, &mut steps, false, open);
+                push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 if let Row::Answer(item) = &row {
                     answered.clone_from(&item.run);
                 }
@@ -772,11 +772,30 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     let live = steps
         .last()
         .is_some_and(|last| at_work(last.run.as_deref()) && !work::failed(last));
-    push_steps(&mut gathered, &mut steps, live, open);
+    push_steps(&mut gathered, &thread.stamps, &mut steps, live, open);
     gathered
 }
 
-fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
+/// Ends a run of steps. A line holds what is of one attempt (`nextEntry.attempt?.id`), and of a
+/// call that came with a page of older rows none is known, while most providers' thoughts always
+/// tell theirs: there each stands apart, in the order they came.
+fn push_steps(
+    rows: &mut Vec<Row>,
+    stamps: &Stamps,
+    steps: &mut Vec<Arc<Item>>,
+    live: bool,
+    open: &HashSet<String>,
+) {
+    let made_in = |item: &Item| stamps.get(item.id.as_str()).and_then(|stamp| stamp.made_in);
+    while let Some(first) = steps.first() {
+        let first = made_in(first);
+        let next = steps.iter().position(|item| made_in(item) != first);
+        let mut alike: Vec<_> = steps.drain(..next.unwrap_or(steps.len())).collect();
+        push_line(rows, &mut alike, live && steps.is_empty(), open);
+    }
+}
+
+fn push_line(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
     let (Some(first), Some(last)) = (steps.first(), steps.last()) else {
         return;
     };
@@ -1304,7 +1323,7 @@ mod tests {
         ];
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["group:one", "viewed:one"]);
         assert!(matches!(&lines[1], Row::Viewed { pictures: seen, .. } if *seen == pictures));
@@ -1312,12 +1331,12 @@ mod tests {
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
         let open = HashSet::from(["group:one".to_owned()]);
-        push_steps(&mut lines, &mut steps, false, &open);
+        push_line(&mut lines, &mut steps, false, &open);
         assert_eq!(lines.len(), 6);
         assert_eq!(lines.last().map(Row::key), Some("viewed:one"));
         let mut steps = vec![looked("two", "a.png", Status::Done)];
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["two", "viewed:two"]);
     }
@@ -1987,6 +2006,55 @@ mod tests {
             "first", "so far", "tool", "also", "second", "better", "third", "answer",
         ];
         assert_eq!(rows[2..], steps);
+    }
+
+    /// Calls of which no attempt is known stand apart from the thoughts between them; where all
+    /// tell the same, they are one line.
+    #[test]
+    fn a_thought_of_the_attempt_ends_the_line_of_the_calls() {
+        let thought = |id: &str| {
+            let kind = Kind::Reasoning {
+                text: format!("about {id}"),
+                streaming: false,
+            };
+            item(id, "a", kind)
+        };
+        let items = vec![
+            user("ask", "a"),
+            tool("one", "a"),
+            tool("two", "a"),
+            thought("first"),
+            tool("alone", "a"),
+            thought("second"),
+            thought("third"),
+            tool("last", "a"),
+            answer("answer", "a"),
+        ];
+        let open = ["turn-fold:a"];
+        let mut thread = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(by_turn(&thread, &open)[2..], ["group:one", "answer"]);
+        let stamps = ["first", "second", "third"].map(|id| {
+            let stamp = times::Stamp {
+                created: Some(1_000),
+                updated: Some(3_000),
+                end: Some(3_000),
+                made_in: Some(1),
+                ..Default::default()
+            };
+            (Arc::from(id), stamp)
+        });
+        thread.stamps = Arc::new(times::Stamps::from(stamps));
+        assert_eq!(
+            by_turn(&thread, &open)[2..],
+            [
+                "group:one",
+                "first",
+                "alone",
+                "group:second",
+                "last",
+                "answer"
+            ]
+        );
     }
 
     #[test]
