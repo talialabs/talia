@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ci-plan   what .github/workflows/ci.yml has to run: one `name=value` a line, for $GITHUB_OUTPUT.
 
-For a pull request, which GitHub checks out as its merge into `main`: the crates it changes and those that depend on them, and the
-tests of the native app that belong to the changed files. For everything else, and for a change of the checks themselves: all of it."""
+For a pull request, which GitHub checks out as its merge into `main`: the crates it changes and those that depend on them, and of the
+native app the quick tests and those that belong to the changed files. For everything else, and for a change of the checks themselves: all of it."""
 import json, os, re, subprocess, sys
 
 TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 8
@@ -36,6 +36,9 @@ else:
         name = m and re.sub(r"_(view|scenes)$", "", m[1])
         if name in modules and f"{name}::" not in words:
             words.append(f"{name}::")
+    # Most files of the app have no tests of their name, and a page breaks another one's: so all that are not slow.
+    if any(p.startswith("native/crates/app/src/") for p in changed):
+        words.insert(0, "quick")
 crates = len(scope.split()) // 2
 wide = scope == "--workspace" or crates > FEW
 parity = []
@@ -60,7 +63,7 @@ out["native"] = native
 if everything:
     words = ["all"]
 # All in eight parts; for a pull request the tests of what it changed on as many machines as their time asks for.
-if words == ["all"]:
+if words[:1] in (["all"], ["quick"]):
     parts = NATIVE_PARTS
 else:
     slow = [line.split() for line in open("scripts/ci-slow-tests") if line[0].isdigit()]

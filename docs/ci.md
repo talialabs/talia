@@ -12,7 +12,8 @@ first. When two changes that are each good break `main` together, that is repair
 
 Why `Tests` is not required by GitHub: a test that is red on `main` would then stop every pull request, also the one that has nothing to do with it.
 
-`scripts/ci-plan` decides what a pull request needs. It runs everything when the checks themselves change. All of it by hand, on any branch:
+`scripts/ci-plan` decides what a pull request needs: the crates it changes and those that depend on them; for the app all tests but the slow
+ones (`scripts/ci-slow-tests`), and of those the ones named after a changed file. It runs everything when the checks themselves change. All of it by hand, on any branch:
 `gh workflow run ci.yml --ref <branch>`.
 
 The rules of `main` at GitHub: only by pull request, squashed, `Check` green, no reviewer needed; no deleting, no rewriting.
