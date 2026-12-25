@@ -106,6 +106,8 @@ pub(crate) struct State {
     downloads: Option<PathBuf>,
     /// The server is on this computer: its `localhost` is this one's.
     with_server: bool,
+    /// A question's field that takes the keyboard from its page, by the pane and its key.
+    focus: Option<(String, String)>,
     /// The system's colours are dark.
     pub(crate) dark: Cell<bool>,
 }
@@ -691,6 +693,9 @@ impl Main {
                 let dialog = json!({"type": question.kind, "message": question.message,
                     "defaultValue": question.default, "dialogId": self.counted()});
                 self.asks_here(key, &dialog);
+                if question.kind == "prompt" {
+                    self.asks_for_keys(key, "browser-dialog-answer");
+                }
             }
             News::SignIn { host, realm, again } => {
                 let mut message = format!("{host} asks you to sign in.");
@@ -705,6 +710,7 @@ impl Main {
                 let dialog = json!({"type": "auth", "message": message, "defaultValue": "",
                     "dialogId": id, "authChallengeId": id});
                 self.asks_here(key, &dialog);
+                self.asks_for_keys(key, &format!("browser-username:{id}"));
             }
             News::Asked | News::SignedIn => self.asks_here(key, &Value::Null),
             News::Files(multiple, accept) => {
@@ -775,6 +781,22 @@ impl Main {
             page.control = message.clone();
         }
         self.says_here(key, message);
+    }
+
+    /// A question that is typed in takes the keyboard where its page has it, and only there.
+    fn asks_for_keys(&mut self, key: &Key, field: &str) {
+        let watcher = { self.browser.here.pages.get(key) }.and_then(|page| page.watcher);
+        self.every_pane(|main| {
+            let live = main.page.live.as_ref();
+            if live.is_some_and(|live| live.has_keys && Some(live.number) == watcher) {
+                main.browser.here.focus = Some((main.pane_key(), field.to_owned()));
+            }
+        });
+    }
+
+    /// The field that takes the keyboard now.
+    pub(in crate::app) fn focus_here(&mut self) -> Option<(String, String)> {
+        self.browser.here.focus.take()
     }
 
     /// Says it as the page's socket would, where the page is on the screen.

@@ -549,6 +549,9 @@ static void told(char *line) {
   Tab *tab = g_hash_table_lookup(all, GUINT_TO_POINTER(number));
   gboolean is = !strcmp(with, "1");
 #define IS(name) (!strcmp(what, name))
+  /* A page that asks waits, and goes nowhere before it is answered. */
+  if (tab && (IS("go") || IS("back") || IS("forward") || IS("reload") || IS("hard")))
+    end_question(tab);
   if (IS("scheme")) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
                  !strcmp(with, "dark"), NULL);

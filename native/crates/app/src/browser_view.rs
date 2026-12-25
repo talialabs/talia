@@ -961,7 +961,7 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
     };
     let pane = main.pane();
     let prompt = (dialog.kind == "prompt" && control.yours()).then(|| {
-        let field = TextInput::new(&live.answer)
+        TextInput::new(&live.answer)
             .label("Dialog response")
             .width(None)
             .height(28.0)
@@ -971,13 +971,7 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
             })
             .on_submit(move |app: &mut App, tx: &mut Tx| answers(app, true, tx))
             .build(&look.kit)
-            .key("browser-dialog-answer");
-        // The page had the keyboard, and gets it back with the answer. Nothing else loses it.
-        if live.has_keys {
-            field.autofocus()
-        } else {
-            field
-        }
+            .key("browser-dialog-answer")
     });
     let buttons = if control.yours() {
         let dismiss =

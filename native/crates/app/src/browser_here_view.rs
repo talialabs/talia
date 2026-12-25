@@ -20,6 +20,10 @@ pub(crate) const ROOM: &str = "browser-room";
 
 /// The page, in the middle of the room when it has a size of its own.
 pub(crate) fn page(main: &Main, tab: &Tab) -> Option<El> {
+    // Behind the words that a page failed the engine still has the one before: nothing goes to that.
+    if tab.failure.is_some() {
+        return None;
+    }
     let (web, frame) = main.drawn_here(tab)?;
     let place = el()
         .key(PAGE)

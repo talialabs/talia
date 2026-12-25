@@ -94,6 +94,8 @@ wait 700
 wait 700
 > answer 1 0 
 wait 500
+> go 1 BASE/ask
+wait 700
 > go 1 BASE/secret
 wait 700
 > sign 1 me wrong

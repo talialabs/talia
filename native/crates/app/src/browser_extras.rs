@@ -111,7 +111,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
             challenge.clone(),
             main.pane(),
         );
-        let mut username = field(
+        let username = field(
             look,
             &asked.username,
             "Username",
@@ -120,10 +120,6 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
             challenge,
             main.pane(),
         );
-        // Where the page on this computer had the keyboard, the question for it has it.
-        if main.page.live.as_ref().is_some_and(|live| live.has_keys) {
-            username = username.autofocus();
-        }
         dialog = dialog.child(username).child(password).child(
             row()
                 .gap(8.0)

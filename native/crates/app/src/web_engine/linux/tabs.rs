@@ -9,6 +9,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -195,8 +196,8 @@ impl Browser {
     fn start(opened: &Opened) -> io::Result<Self> {
         private(&opened.downloads)?;
         // Its numbers begin anew with every program.
-        static PROGRAMS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let number = PROGRAMS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        static PROGRAMS: AtomicU32 = AtomicU32::new(0);
+        let number = PROGRAMS.fetch_add(1, Ordering::Relaxed);
         let downloads = opened.downloads.join(number.to_string());
         private(&downloads)?;
         let folder = match &opened.profile {
@@ -248,9 +249,11 @@ impl Browser {
     }
 
     fn tab(self: &Rc<Self>, number: u32) -> Rc<dyn Tab> {
+        static PAGES: AtomicU32 = AtomicU32::new(0);
         Rc::new(Page(Rc::new(Inner {
             browser: Rc::clone(self),
             number,
+            key: format!("page-{}", PAGES.fetch_add(1, Ordering::Relaxed)),
             size: Cell::new(None),
             seen: Cell::new(false),
         })))
@@ -441,6 +444,9 @@ impl Told {
 struct Inner {
     browser: Rc<Browser>,
     number: u32,
+    /// Its own among all pages. The room of the page before, taken over at the same size, would not
+    /// be laid out again, and this page would never hear how large it is.
+    key: String,
     size: Cell<Option<Size>>,
     seen: Cell<bool>,
 }
@@ -557,17 +563,16 @@ impl Web for Page {
                 .unwrap_or_default()
         };
         let page = Rc::clone(&self.0);
-        let place = place
-            .clip_rounded(0.0)
-            .on_layout_tx(move |_: &mut App, rect: [f32; 4], tx: &mut Tx| {
-                page.laid_out(rect, tx.scale());
-            })
-            .child(
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .pixels_fit(&picture, SurfaceFit::Fit),
-            );
+        let place = place.clip_rounded(0.0).child(
+            el().key(self.0.key.clone())
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_fit(&picture, SurfaceFit::Fit)
+                .on_layout_tx(move |_: &mut App, rect: [f32; 4], tx: &mut Tx| {
+                    page.laid_out(rect, tx.scale());
+                }),
+        );
         let page = Rc::clone(&self.0);
         takes_input(
             place,

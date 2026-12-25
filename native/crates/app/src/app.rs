@@ -1910,6 +1910,9 @@ impl Main {
         let (turned, due) = self.tick_here(now);
         changed |= turned;
         wakes.at(crate::web_engine::WAKE, due);
+        if let Some((pane, field)) = self.focus_here() {
+            tx.focus_in(pane, field, false);
+        }
         self.trial_of_media();
         self.trial_of_page();
         self.trial_of_app();

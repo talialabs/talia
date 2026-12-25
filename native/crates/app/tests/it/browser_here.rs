@@ -199,6 +199,17 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
     assert_eq!(trial.did(0), [Does::Answer(false, String::new())]);
     trial.says(0, vec![News::Asked]);
     assert!(!trial.named("Light the lamp?"));
+    // Where the page has the keyboard its question gets it, and gives it back.
+    trial.runtime.click(PAGE);
+    settle(&mut trial.runtime);
+    trial.says(0, vec![question("prompt", "Which lamp?")]);
+    enter(&mut trial.runtime, "red");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::Answer(true, "red".to_owned())]);
+    trial.says(0, vec![News::Asked]);
+    let all = trial.runtime.elements();
+    let focused = all.iter().find(|one| one.focused).expect("one");
+    assert!(focused.path.ends_with(PAGE), "{}", focused.path);
 
     let host = "a.example:443".to_owned();
     let (realm, again) = ("Lamp room".to_owned(), false);
@@ -288,6 +299,7 @@ fn a_page_that_fails_or_ends_says_so_and_can_be_tried_again() {
     );
     assert!(trial.named("DNS address could not be found"));
     assert!(!trial.named("The old lamp"));
+    assert!(trial.runtime.find(PAGE).is_none(), "it takes no press");
     trial.runtime.click("browser-again");
     settle(&mut trial.runtime);
     assert_eq!(trial.did(0), [Does::Go("https://gone.example/".to_owned())]);
