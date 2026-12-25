@@ -117,3 +117,23 @@ async fn an_agent_whose_turn_ended_and_work_from_a_link_file_none() {
     }
     assert!(folder.list().unwrap().reports.is_empty());
 }
+
+/// It turns what a person sent into the draft of a public issue. The issue is
+/// filed by a person's press: no tool of its agent makes one, or anything else.
+#[tokio::test]
+async fn an_agent_that_writes_a_report_is_offered_nothing() {
+    let stage = staged().await;
+    let thread = format!("{}one", talia_reports::REPORT_THREAD);
+    let (session, _lease) = stage.world.sign_in(&thread).await;
+    let agent = session.authorization.reveal();
+    assert_eq!(names(&stage, agent).await, Vec::<String>::new());
+    for tool in [TOOL, "create_issue", "comment_on_issue", "tool_call"] {
+        let params = json!({ "name": tool, "arguments": {} });
+        let asked = stage.world.ask_as(agent, "tools/call", params);
+        let refused = stage.passing_time(asked).await;
+        assert_eq!(
+            refused["error"]["message"],
+            format!("Tool '{tool}' not found")
+        );
+    }
+}

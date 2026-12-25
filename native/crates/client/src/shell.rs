@@ -802,7 +802,9 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     // A workflow's step has no thread above that would say it asks, so it has a row while it does.
     let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
     let step = thread.lineage.workflow_step == Some(true);
-    let listed = thread.lineage.is_listed() || (waits && step);
+    // The report box shows what becomes of a report.
+    let is_listed = thread.lineage.is_listed() && !crate::report_box::is_report(&thread.id);
+    let listed = is_listed || (waits && step);
     let facts = Facts::of(thread);
     let glance = Glance::of(thread, &facts);
     let awake = if !listed {
@@ -920,7 +922,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         worktree: thread.worktree_path.is_some(),
         turn_over: waits && !has_turn(thread),
-        listed: thread.lineage.is_listed(),
+        listed: is_listed,
         delegated: !thread.delegated_from.is_null(),
         runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
             && thread.creation_source.as_deref() == Some("provider"))

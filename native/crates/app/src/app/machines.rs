@@ -1117,6 +1117,7 @@ impl Main {
         self.many.take_over(old.many);
         self.credit.take_over(old.credit);
         self.unsent.take_over(old.unsent);
+        self.take_over_reports(old.report_box);
         self.on_its_way = old.on_its_way;
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);

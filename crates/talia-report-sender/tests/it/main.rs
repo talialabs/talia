@@ -2,6 +2,7 @@
 //! Every name is made up.
 #![allow(clippy::unwrap_used)]
 
+mod boxed;
 mod route;
 mod sending;
 mod support;

@@ -6,6 +6,10 @@
 //!
 //! The text is made anew at the press, with every name this server knows then,
 //! and only the very text that was shown is sent.
+//!
+//! The report box of the app files here too. Its text is a person's, who reads
+//! and changes it: what may be private in it is named, and with what surely is
+//! nothing is sent.
 
 mod route;
 mod sender;
@@ -42,6 +46,7 @@ impl Feature for ReportSenderFeature {
             store: app.needs(),
         };
         let sends = reports.clone();
+        let (looks, checks, files) = (reports.clone(), reports.clone(), reports.clone());
         app.http(
             Method::POST,
             "/api/talia/reports",
@@ -56,6 +61,30 @@ impl Feature for ReportSenderFeature {
             post(move |request: Request| {
                 let reports = sends.clone();
                 async move { reports.send(request).await }
+            }),
+        );
+        app.http(
+            Method::POST,
+            "/api/talia/report-box/look",
+            post(move |request: Request| {
+                let reports = looks.clone();
+                async move { reports.look(request).await }
+            }),
+        );
+        app.http(
+            Method::POST,
+            "/api/talia/report-box/check",
+            post(move |request: Request| {
+                let reports = checks.clone();
+                async move { reports.check(request).await }
+            }),
+        );
+        app.http(
+            Method::POST,
+            "/api/talia/report-box/send",
+            post(move |request: Request| {
+                let reports = files.clone();
+                async move { reports.send_box(request).await }
             }),
         );
     }

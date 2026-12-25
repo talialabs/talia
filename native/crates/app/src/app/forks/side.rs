@@ -858,7 +858,7 @@ impl Main {
 }
 
 /// False when the stream has a gap that a new one mends.
-fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
+pub(crate) fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
     for value in values {
         let applied = serde_json::from_value::<ThreadItem>(value)
             .map_err(|error| error.to_string())
@@ -867,7 +867,7 @@ fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
             if fold.sequence().is_some() {
                 return false;
             }
-            fold.set_problem(format!("This side chat cannot be read: {reason}"));
+            fold.set_problem(format!("This thread cannot be read: {reason}"));
         }
     }
     true

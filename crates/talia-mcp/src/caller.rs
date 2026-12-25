@@ -182,10 +182,20 @@ impl Caller {
         }
     }
 
+    fn writes_a_report(&self) -> bool {
+        let thread = self.thread_id();
+        thread.is_some_and(|id| id.as_ref().starts_with(talia_reports::REPORT_THREAD))
+    }
+
     /// The `EnabledWhen` predicate of a tool. One the caller does not see
     /// cannot be called either.
     pub(crate) fn sees(&self, listed_to: ListedTo) -> bool {
         let agent = matches!(self.who, Who::Agent(_));
+        // It writes the draft of a public issue out of what a person sent, and
+        // only a person files that: it is offered nothing that acts.
+        if self.writes_a_report() {
+            return false;
+        }
         match listed_to {
             ListedTo::Everyone
             // Only an organisation's policy turns links off, and no policy is read.

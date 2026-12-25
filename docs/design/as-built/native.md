@@ -5642,3 +5642,23 @@ points on, else the list. The choice of the list is not kept over a start.
   code itself where its session on the other machine may, and gets one through a third machine:
   here the person brings it, as on that page. Of several addresses the first is taken, as only that
   one is shown.
+
+## The report box
+
+`app/report_box.rs`, `report_box_view.rs`, `client/report_box.rs`. The rules for what may be public are in `talia-reports.md`.
+
+- **Where the button is:** a conversation's message field ends at least 32 points before its pane, and the button (24 points, 8 from
+  both edges) is in that gutter. Everything else that can lie in the corner reaches the edge, so it ends `BELOW` points
+  higher: a page, a terminal, a browser, the details card. The settings have no such room: the button is not shown there,
+  and the command palette opens the box. Over a page the button is in the page's pane, before the page: so a press on
+  it while a list of the page is open closes the list, as anywhere beside it.
+- **What is filed is what was read.** Once the text is there, no later answer of the agent changes it. "File issue" works
+  only while the server's last look was at exactly this text (`looked_at`); it looks when the typing rests for 0.6 s.
+- **The agent is a thread** (`report-box:<id>`) that this app started as it starts any other: in the project of a talia
+  checkout if the server has one, else in the folder for threads without a project. The sidebar does not list it; the box has
+  "Open thread", and tells nothing over the window (`Facts::listed`). It is a Claude, or there is no report (see
+  `talia-reports.md`). Other clients of the server list it as "Report to talia". It is archived when the report is done with.
+- **What was written** is kept as the words of a message field are, under the key `report-box`; the text that the agent
+  wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
+- The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
+  server that is too old for reports do not count.

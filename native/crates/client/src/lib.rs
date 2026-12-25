@@ -178,6 +178,7 @@ pub mod recent_threads;
 pub(crate) mod refusals;
 pub mod releases;
 pub mod remote_open;
+pub mod report_box;
 pub mod requests;
 pub mod restore;
 pub mod restoring;

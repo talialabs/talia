@@ -167,6 +167,7 @@ pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
+pub mod report_box;
 mod rest;
 pub mod restore;
 pub mod restoring;
@@ -719,6 +720,7 @@ pub struct Main {
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub fault_reports: fault_reports::State,
+    report_box: report_box::State,
     pub device_settings: device_settings::State,
     pub upkeep: upkeep::State,
     pub resume: resume::State,
@@ -1638,6 +1640,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
+    if let Some(due) = app.report_tick(heard) {
+        tx.wake_at_unix_key(report_box::WAKE, due);
+    }
     changed |= app.hints_due(heard);
     changed |= app.each_on_window(|app| {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
@@ -2074,6 +2079,7 @@ impl Main {
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             fault_reports: fault_reports::State::default(),
+            report_box: report_box::State::default(),
             device_settings: device_settings::State::default(),
             upkeep: upkeep::State::default(),
             resume: resume::State::default(),
@@ -2362,6 +2368,7 @@ impl Main {
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.sync_reports();
         self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
