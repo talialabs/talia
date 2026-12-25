@@ -336,6 +336,7 @@ impl Main {
         }
         self.navigate.hover = None;
         let start = self.find_position();
+        let opens = self.navigate.find.is_none();
         let find = self.navigate.find.get_or_insert_with(Find::new);
         let length = find.query.text.len();
         find.query.set_selection(0, length);
@@ -345,11 +346,17 @@ impl Main {
             find.number += 1;
             find.due = Some(now);
         }
+        // What the pill says instead can be found in the conversation meanwhile.
+        if opens {
+            self.refold();
+        }
         true
     }
 
     pub fn close_find(&mut self) {
-        self.navigate.find = None;
+        if self.navigate.find.take().is_some() {
+            self.refold();
+        }
     }
 
     /// The first message, plan or card in sight: where a new search starts.

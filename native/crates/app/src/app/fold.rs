@@ -37,8 +37,9 @@ impl Main {
                 .unwrap_or_default(),
         );
         let folds = Folds::of(self.device());
+        let asking = thread.map(|thread| self.asking_subagents(thread));
+        let asking = asking.unwrap_or_default();
         let mut rows = thread.map_or_else(Vec::new, |thread| {
-            let asking = self.asking_subagents(thread);
             let mut rows = rows_folded(thread, &self.open, asks, &asking, calls, folds);
             meta_last(&mut rows, thread);
             rows
@@ -57,6 +58,7 @@ impl Main {
         if self.setup_goes_first() {
             rows.retain(|row| !matches!(row, Row::Thinking { .. }));
         }
+        self.leave_to_pill(&mut rows, &asking);
         self.add_child_cards(&mut rows);
         if let Some(open) = self.thread_id().filter(|_| self.held.is_none()) {
             rows.extend(self.sent_rows(open));

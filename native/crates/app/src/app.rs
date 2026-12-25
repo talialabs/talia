@@ -112,6 +112,7 @@ pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pill;
 pub mod pins;
 pub mod places;
 pub(crate) mod pointer;
@@ -1282,6 +1283,7 @@ impl App {
                 .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.put_away_ages_at(self.now))
+                .chain(main.pill_due(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
                 .min();

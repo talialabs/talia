@@ -16,7 +16,7 @@ use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::rows::{self, Shown};
 use crate::{
     agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
-    setup_card, subagent, tabs_view,
+    pill_view, setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -24,7 +24,14 @@ use talia_native_client::appearance;
 pub const SCROLL: &str = "timeline";
 
 /// `details`: the details card is beside it.
-pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
+pub(crate) fn view(
+    app: &App,
+    cx: &pill_view::Frame,
+    main: &Main,
+    dark: bool,
+    details: bool,
+    narrow: bool,
+) -> El {
     let look = app.look(dark);
     col()
         .grow(1.0)
@@ -61,7 +68,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
                 .child(browser_float_view::under(under(
-                    app, main, dark, details, narrow,
+                    app, cx, main, dark, details, narrow,
                 )))
                 .child(browser_float_view::chat(look.column))
                 .children(browser_float_view::view(
@@ -75,7 +82,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
 /// the line that says so.
-fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
+fn under(
+    app: &App,
+    cx: &pill_view::Frame,
+    main: &Main,
+    dark: bool,
+    details: bool,
+    narrow: bool,
+) -> El {
     // There is nobody to write to in a thread the server no longer has.
     if main.thread_row().is_none() && main.thread().is_some_and(ThreadView::is_gone) {
         return el();
@@ -84,7 +98,9 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
         .thread_row()
         .and_then(|row| Some((row, row.runs_under.as_deref()?)));
     let Some((row, parent)) = alone else {
-        return composer::view(app, main, dark, details, narrow);
+        return col()
+            .child(pill_view::view(app, cx, main, dark))
+            .child(composer::view(app, main, dark, details, narrow));
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
@@ -134,6 +150,11 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         |entry| matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. })),
     );
     let pane = main.pane();
+    // The pill stands over the end of the conversation.
+    let room = match main.pill_face(app.now) {
+        Some(_) => pill_view::ROOM,
+        None => 0.0,
+    };
     let rows = col()
         .key("rows")
         .role("log")
@@ -141,7 +162,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .w_full()
         .max_w(look.column + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
-        .pb(16.0)
+        .pb(16.0 + room)
         // One selection across messages, as on a page.
         .selection_group(true)
         .on_selection_change(crate::quotes_view::selected)
