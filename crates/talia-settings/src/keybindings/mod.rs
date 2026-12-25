@@ -17,6 +17,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::atomic::write_atomically;
 use crate::schema;
+use crate::take_in::Sorted;
 use rules::Entry;
 pub(crate) use rules::Rule;
 use syntax::Resolved;
@@ -351,17 +352,17 @@ impl Keybindings {
         &self,
         theirs: &str,
         came_before: impl Fn(&Rule) -> bool,
-    ) -> Result<(Vec<Rule>, Vec<Rule>), ConfigError> {
+    ) -> Result<Sorted<Rule>, ConfigError> {
         let theirs = loaded(theirs);
         let _writing = lock(&self.writes);
         let file = self.writable()?;
-        let (entries, came, stayed) = rules::take_in(file, &theirs.rules, came_before);
-        if !came.is_empty() {
+        let (entries, sorted) = rules::take_in(file, &theirs.rules, came_before);
+        if !sorted.taken.is_empty() {
             self.write_entries(entries)?;
             let state = self.reload()?;
             self.tell(&state);
         }
-        Ok((came, stayed))
+        Ok(sorted)
     }
 
     fn change(&self, edit: &Edit) -> Result<Arc<State>, ConfigError> {

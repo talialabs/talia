@@ -182,6 +182,8 @@ const INSERT: &str = "INSERT";
 const BESIDES: &str = "INSERT OR IGNORE";
 
 pub(super) fn attach(conn: &Connection, database: &Path) -> Result<(), Error> {
+    // One that ended in a panic left its own.
+    detach(conn)?;
     conn.execute("ATTACH DATABASE ?1 AS stage", [database.to_string_lossy()])?;
     Ok(())
 }
@@ -328,33 +330,59 @@ pub(super) struct Thread {
     pub parent: Option<String>,
     /// How it is here: `None` where it is not, else whether it was deleted.
     pub here: Option<bool>,
-    /// The threads whose history it shows as its beginning, or waits to show:
-    /// those that are there, and those that were deleted there, whose rows the
-    /// other app keeps for this.
+    /// The threads whose history it shows as its beginning, or waits to show.
+    /// Those that were deleted there and are not here come with it: the other
+    /// app keeps their rows for this.
     pub begins_in: Vec<String>,
     pub begins_in_deleted: Vec<String>,
+    /// One of them is here, without the turn that this one goes on from.
+    pub begins_short: bool,
 }
 
-/// The threads there whose history another shows, by the one that shows it.
-/// These are the ones that the purge of deleted threads leaves (`talia-log`).
-fn sources(conn: &Connection) -> Result<HashMap<String, Vec<String>>, Error> {
-    let mut statement = conn.prepare(
-        "SELECT thread_id, payload_json ->> '$.forkedFrom.threadId'
-         FROM stage.orchestration_v2_projection_threads
-         WHERE CASE WHEN json_valid(payload_json)
-           THEN payload_json ->> '$.forkedFrom.type' END = 'run'
-         UNION
-         SELECT target_thread_id, source_thread_id
-         FROM stage.orchestration_v2_projection_context_transfers
-         WHERE type = 'merge_back' AND status = 'pending'",
-    )?;
+/// The thread there whose history another shows, up to one of its turns.
+struct Source {
+    id: String,
+    /// It is here already, also when it was deleted here.
+    is_here: bool,
+    /// But without that turn: it went on there since, or was emptied here.
+    is_short: bool,
+}
+
+/// The sources there, by the thread that shows them. These are the ones that the
+/// purge of deleted threads leaves (`talia-log`).
+fn sources(conn: &Connection) -> Result<HashMap<String, Vec<Source>>, Error> {
+    let mut statement = conn.prepare(&format!(
+        "WITH source(thread_id, source_id, run_id) AS (
+           SELECT thread_id, payload_json ->> '$.forkedFrom.threadId',
+                  payload_json ->> '$.forkedFrom.runId'
+           FROM stage.{THREADS}
+           WHERE CASE WHEN json_valid(payload_json)
+             THEN payload_json ->> '$.forkedFrom.type' END = 'run'
+           UNION
+           SELECT target_thread_id, source_thread_id,
+                  CASE WHEN json_valid(payload_json)
+                    THEN payload_json ->> '$.sourcePoint.runId' END
+           FROM stage.orchestration_v2_projection_context_transfers
+           WHERE type = 'merge_back' AND status = 'pending')
+         SELECT thread_id, source_id,
+                EXISTS (SELECT 1 FROM main.{THREADS} AS mine WHERE mine.thread_id = source_id),
+                run_id IS NOT NULL AND NOT EXISTS (
+                  SELECT 1 FROM main.orchestration_v2_projection_runs AS mine
+                  WHERE mine.run_id = source.run_id AND mine.thread_id = source_id)
+         FROM source WHERE source_id IS NOT NULL"
+    ))?;
     let rows = statement.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        let source = Source {
+            id: row.get(1)?,
+            is_here: row.get(2)?,
+            is_short: row.get(3)?,
+        };
+        Ok((row.get(0)?, source))
     })?;
-    let mut found: HashMap<String, Vec<String>> = HashMap::new();
+    let mut found: HashMap<String, Vec<Source>> = HashMap::new();
     for row in rows {
         let (thread, source) = row?;
-        found.entry(thread).or_default().extend(source);
+        found.entry(thread).or_default().push(source);
     }
     Ok(found)
 }
@@ -362,17 +390,17 @@ fn sources(conn: &Connection) -> Result<HashMap<String, Vec<String>>, Error> {
 /// The threads that the other app shows, those that others came from first.
 pub(super) fn threads(conn: &Connection) -> Result<Vec<Thread>, Error> {
     let sources = sources(conn)?;
-    let mut statement = conn.prepare(
+    let mut statement = conn.prepare(&format!(
         "SELECT theirs.thread_id, theirs.title, theirs.project_id,
                 CASE WHEN json_valid(theirs.payload_json)
                   AND theirs.payload_json ->> '$.lineage.relationshipToParent' = 'subagent'
                   THEN theirs.payload_json ->> '$.lineage.parentThreadId' END,
                 CASE WHEN mine.thread_id IS NOT NULL THEN mine.deleted_at IS NOT NULL END,
                 theirs.deleted_at IS NOT NULL
-         FROM stage.orchestration_v2_projection_threads AS theirs
-         LEFT JOIN main.orchestration_v2_projection_threads AS mine USING (thread_id)
-         ORDER BY theirs.created_at, theirs.thread_id",
-    )?;
+         FROM stage.{THREADS} AS theirs
+         LEFT JOIN main.{THREADS} AS mine USING (thread_id)
+         ORDER BY theirs.created_at, theirs.thread_id"
+    ))?;
     let rows = statement.query_map([], |row| {
         let thread = Thread {
             id: row.get(0)?,
@@ -382,6 +410,7 @@ pub(super) fn threads(conn: &Connection) -> Result<Vec<Thread>, Error> {
             here: row.get(4)?,
             begins_in: Vec::new(),
             begins_in_deleted: Vec::new(),
+            begins_short: false,
         };
         Ok((thread, row.get(5)?))
     })?;
@@ -399,14 +428,15 @@ pub(super) fn threads(conn: &Connection) -> Result<Vec<Thread>, Error> {
         let mut seen = BTreeSet::new();
         while let Some(id) = next.pop() {
             for source in sources.get(id).into_iter().flatten() {
-                if !seen.insert(source) {
+                if !seen.insert(&source.id) {
                     continue;
                 }
-                if deleted.contains(source) {
-                    thread.begins_in_deleted.push(source.clone());
-                    next.push(source);
+                thread.begins_short |= source.is_here && source.is_short;
+                if !source.is_here && deleted.contains(&source.id) {
+                    thread.begins_in_deleted.push(source.id.clone());
+                    next.push(&source.id);
                 } else {
-                    thread.begins_in.push(source.clone());
+                    thread.begins_in.push(source.id.clone());
                 }
             }
         }
@@ -576,7 +606,9 @@ const REMOVABLE: &[&str] = &[
     "issue_tracker_accounts",
     "pull_request_files_viewed",
     "pull_request_review_guides",
+    "workflow_store",
 ];
+const RUNS: &str = "workflow_runs";
 
 fn keys_json(keys: &Keys, table: &str) -> String {
     let none = BTreeSet::new();
@@ -587,7 +619,7 @@ fn keys_json(keys: &Keys, table: &str) -> String {
 /// them came.
 pub(crate) fn removable(conn: &Connection) -> Result<Keys, Error> {
     let mut found = Keys::new();
-    for table in REMOVABLE {
+    for table in REMOVABLE.iter().chain([&RUNS]) {
         let key = key_of(conn, "main", table)?;
         let mut statement = conn.prepare(&format!("SELECT {key} FROM \"{table}\""))?;
         let keys = statement.query_map([], |row| row.get(0))?;
@@ -677,11 +709,36 @@ pub(super) fn rest(
          AND task_id IN (SELECT task_id FROM main.scheduled_tasks)",
         [new_tasks],
     )?;
+    // A run whole or not at all: with a workflow moved over, both apps may have
+    // one that began for the same reason.
+    let runs = texts(
+        tx,
+        "SELECT run_id FROM stage.workflow_runs AS theirs
+         WHERE json_array(run_id) NOT IN (SELECT value FROM json_each(?1))
+           AND run_id NOT IN (SELECT run_id FROM main.workflow_runs)
+           AND NOT EXISTS (SELECT 1 FROM main.workflow_runs AS mine
+                           WHERE mine.workflow = theirs.workflow
+                             AND mine.idempotency_key = theirs.idempotency_key)",
+        &keys_json(before, RUNS),
+    )?;
+    let runs = Value::from(runs).to_string();
     for (table, goes) in TABLES {
-        if *goes == Besides && !REMOVABLE.contains(table) {
-            bring(tx, BESIDES, table, &[], "TRUE", [])?;
+        if *goes != Besides || REMOVABLE.contains(table) {
+            continue;
         }
+        let of_run = columns(tx, table)?.iter().any(|name| name == "run_id");
+        let which = match of_run {
+            true => "run_id IN (SELECT value FROM json_each(?1))",
+            false => "?1 <> ''",
+        };
+        bring(tx, BESIDES, table, &[], which, [&runs])?;
     }
+    let all = texts(
+        tx,
+        "SELECT json_array(run_id) FROM stage.workflow_runs WHERE ?1 = ''",
+        "",
+    )?;
+    { tasks.keys.entry(RUNS.to_owned()).or_default() }.extend(all);
     Ok(tasks)
 }
 

@@ -41,9 +41,9 @@ pub(crate) async fn take_in(
     database.close().await;
     let mut theirs = loaded.map_err(cause)?.map_err(cause)?;
     rename_projects(&mut theirs, projects);
-    let (mut taken, mut kept) = service.merge(theirs, before.clone()).await.map_err(cause)?;
-    taken.sort();
-    kept.sort();
+    let mut sorted = service.merge(theirs, before.clone()).await.map_err(cause)?;
+    sorted.taken.sort();
+    sorted.kept.sort();
 
     let path = state.join("keybindings.json");
     let (keybindings, before) = (keybindings.clone(), before.clone());
@@ -53,16 +53,24 @@ pub(crate) async fn take_in(
             let came_before = |rule: &Rule| before.contains(&named(rule));
             keybindings.take_in(&theirs, came_before).map_err(cause)
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Sorted::default()),
         Err(error) => Err(cause(error)),
     });
-    let (came, stayed) = rules.await.map_err(cause)??;
-    let told = |rules: Vec<Rule>| rules.iter().map(named).collect();
+    // The settings are here already, whatever becomes of these.
+    let (rules, keybindings_failed) = match rules.await.map_err(cause).and_then(|rules| rules) {
+        Ok(rules) => (rules, None),
+        Err(error) => (Sorted::default(), Some(error.to_string())),
+    };
+    let told = |rules: &[Rule]| -> Vec<String> { rules.iter().map(named).collect() };
+    let mut on_both = sorted.same;
+    on_both.extend(told(&rules.same));
     Ok(SettingsTaken {
-        taken,
-        kept,
-        keybindings_taken: told(came),
-        keybindings_kept: told(stayed),
+        taken: sorted.taken,
+        kept: sorted.kept,
+        keybindings_taken: told(&rules.taken),
+        keybindings_kept: told(&rules.kept),
+        keybindings_failed,
+        on_both,
     })
 }
 
@@ -76,8 +84,29 @@ fn rename_projects(settings: &mut Value, projects: &BTreeMap<String, String>) {
         .collect();
 }
 
-/// `mine` with what `theirs` has besides, and what came and what stayed.
-/// `before` are the paths that came earlier.
+/// What becomes of the settings, or the keybindings, of another server.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Sorted<T> {
+    /// It is here now.
+    pub taken: Vec<T>,
+    /// It is another here, or somebody took it back.
+    pub kept: Vec<T>,
+    /// It was the same here.
+    pub same: Vec<T>,
+}
+
+impl<T> Default for Sorted<T> {
+    fn default() -> Self {
+        Self {
+            taken: Vec::new(),
+            kept: Vec::new(),
+            same: Vec::new(),
+        }
+    }
+}
+
+/// `mine` with what `theirs` has besides, and what became of each setting there
+/// that is no default. `before` are the paths that came earlier.
 ///
 /// # Errors
 ///
@@ -86,39 +115,29 @@ pub(crate) fn merged(
     mine: &Value,
     theirs: &Value,
     before: &BTreeSet<String>,
-) -> Result<(Value, Vec<String>, Vec<String>), schema::Failed> {
+) -> Result<(Value, Sorted<String>), schema::Failed> {
     let defaults = schema::default_settings()?;
     let whole = whole_keys(&defaults);
     let mut merge = Merge {
         whole: &whole,
         before,
-        taken: Vec::new(),
-        kept: Vec::new(),
+        sorted: Sorted::default(),
     };
     let mut next = mine.clone();
     if let (Some(mine), Some(theirs)) = (next.as_object_mut(), theirs.as_object()) {
         merge.fields(mine, theirs, defaults.as_object(), "");
     }
-    Ok((next, merge.taken, merge.kept))
+    Ok((next, merge.sorted))
 }
 
 struct Merge<'a> {
     /// Settings that are one value though they are objects.
     whole: &'a [&'a str],
     before: &'a BTreeSet<String>,
-    taken: Vec<String>,
-    kept: Vec<String>,
+    sorted: Sorted<String>,
 }
 
 impl Merge<'_> {
-    /// Whether the setting, or one that it is in, came earlier.
-    fn came_before(&self, at: &str) -> bool {
-        self.before.iter().any(|path| {
-            at.strip_prefix(path.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-        })
-    }
-
     fn fields(
         &mut self,
         mine: &mut Object,
@@ -132,24 +151,35 @@ impl Merge<'_> {
                 place => format!("{place}.{key}"),
             };
             let default = defaults.and_then(|defaults| defaults.get(key));
-            let own = mine.get(key);
-            if default == Some(their) || own == Some(their) {
+            if default == Some(their) {
                 continue;
             }
-            let is_free = (own == default || own.is_none()) && !self.came_before(&at);
-            // Of a project that is on both sides, each setting for itself.
-            let is_project = place == PROJECTS;
+            // Each setting of a project for itself, also where the project has
+            // none here: the next import has to know them one by one.
             let of_defaults = default.and_then(Value::as_object);
-            let within = is_project || (of_defaults.is_some() && !self.whole.contains(&&**key));
-            match (mine.get_mut(key), their) {
-                (Some(Value::Object(mine)), Value::Object(theirs)) if within => {
-                    self.fields(mine, theirs, of_defaults, &at);
+            let within =
+                place == PROJECTS || (of_defaults.is_some() && !self.whole.contains(&key.as_str()));
+            if let (true, Value::Object(theirs)) = (within, their) {
+                let is_new = !mine.contains_key(key);
+                let entry = mine
+                    .entry(key.clone())
+                    .or_insert_with(|| Value::Object(Object::new()));
+                if let Value::Object(entry) = entry {
+                    self.fields(entry, theirs, of_defaults, &at);
+                    if is_new && entry.is_empty() {
+                        mine.remove(key);
+                    }
+                    continue;
                 }
-                _ if is_free => {
-                    mine.insert(key.clone(), their.clone());
-                    self.taken.push(at);
-                }
-                _ => self.kept.push(at),
+            }
+            let own = mine.get(key);
+            if own == Some(their) {
+                self.sorted.same.push(at);
+            } else if (own == default || own.is_none()) && !self.before.contains(&at) {
+                mine.insert(key.clone(), their.clone());
+                self.sorted.taken.push(at);
+            } else {
+                self.sorted.kept.push(at);
             }
         }
     }
@@ -165,15 +195,15 @@ impl SettingsService {
         self: &Arc<Self>,
         theirs: Value,
         before: BTreeSet<String>,
-    ) -> Result<(Vec<String>, Vec<String>), ServerSettingsError> {
+    ) -> Result<Sorted<String>, ServerSettingsError> {
         let path = self.path().to_owned();
         let (told, hears) = std::sync::mpsc::channel();
         self.change(move |current| {
-            let (next, taken, kept) = merged(current, &theirs, &before).map_err(|error| {
+            let (next, sorted) = merged(current, &theirs, &before).map_err(|error| {
                 ServerSettingsError::new("normalize", &path).because("Error", error)
             })?;
             // The one who asked waits for it.
-            let _ = told.send((taken, kept));
+            let _ = told.send(sorted);
             Ok(next)
         })
         .await?;
@@ -252,7 +282,8 @@ mod tests {
             },
         }));
         let nothing = BTreeSet::new();
-        let (next, taken, kept) = merged(&mine, &theirs, &nothing).unwrap();
+        let (next, Sorted { taken, kept, same }) = merged(&mine, &theirs, &nothing).unwrap();
+        assert_eq!(same, [""; 0]);
         assert_eq!(
             next,
             with(json!({
@@ -274,7 +305,7 @@ mod tests {
             sorted(taken.clone()),
             [
                 "projectSettingsOverrides.p.defaultThreadEnvMode",
-                "projectSettingsOverrides.q",
+                "projectSettingsOverrides.q.branchNamePrefix",
                 "providerInstances.work",
                 "threadGroupsEnabled",
             ]
@@ -290,13 +321,18 @@ mod tests {
         );
         // A second time nothing is left to come, and what somebody took back
         // since does not come again.
+        let again = merged(&next, &theirs, &nothing).unwrap().1;
         assert_eq!(
-            merged(&next, &theirs, &nothing).unwrap().1,
-            Vec::<String>::new()
+            (sorted(again.same), again.taken.len()),
+            (sorted(taken.clone()), 0)
         );
-        let before: BTreeSet<String> = sorted(taken).into_iter().collect();
-        let (again, taken, kept) = merged(&mine, &theirs, &before).unwrap();
-        assert_eq!((again, taken), (mine, Vec::new()));
+        let mut before: BTreeSet<String> = taken.into_iter().collect();
+        let (again, Sorted { taken, kept, .. }) = merged(&mine, &theirs, &before).unwrap();
+        assert_eq!((again, taken), (mine.clone(), Vec::new()));
         assert_eq!(kept.len(), 8);
+        // One that is new there comes, also of a project that came before.
+        before.remove("projectSettingsOverrides.q.branchNamePrefix");
+        let taken = merged(&mine, &theirs, &before).unwrap().1.taken;
+        assert_eq!(taken, ["projectSettingsOverrides.q.branchNamePrefix"]);
     }
 }

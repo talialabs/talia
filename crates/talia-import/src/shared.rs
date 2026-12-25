@@ -14,7 +14,7 @@ use talia_model::{ThreadId, Timestamp};
 use talia_store::Store;
 
 use crate::error::{Error, Result, file};
-use crate::merge::{Keys, removable, replace};
+use crate::merge::{Keys, Names, removable, replace};
 use crate::source::Source;
 
 const FILE: &str = "imported.json";
@@ -78,6 +78,8 @@ pub(crate) struct Came {
     pub settings: BTreeSet<String>,
     #[serde(default)]
     pub rows: Keys,
+    #[serde(default)]
+    pub files: Names,
 }
 
 impl Came {
@@ -88,7 +90,7 @@ impl Came {
     }
 
     fn is_empty(&self) -> bool {
-        self.settings.is_empty() && self.rows.is_empty()
+        self.settings.is_empty() && self.rows.is_empty() && self.files.is_empty()
     }
 }
 
@@ -163,6 +165,7 @@ impl Shared {
             came: Came {
                 settings: BTreeSet::new(),
                 rows: rows.await?,
+                files: Names::new(),
             },
             source,
             imported_at,
