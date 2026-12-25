@@ -601,7 +601,10 @@ impl Main {
     /// Shows a surface of a thread, without giving it the keyboard.
     pub(super) fn reveal_tab_of(&mut self, thread: &str, surface: &Surface) {
         let thread = self.thread_ref(thread);
-        self.arrange_companions(|companions, layout, ids| {
+        self.take_row();
+        let worked = self.layout().and_then(Layout::pane).and_then(Pane::thread);
+        let elsewhere = worked != Some(&thread);
+        let reveal = |companions: &mut State, layout: &mut Layout, ids: Ids| {
             companions.note(surface);
             if layout.side_of(&thread).is_none() {
                 companions.add(layout, &thread, &surface.id(), ids);
@@ -609,12 +612,15 @@ impl Main {
             }
             // The panel is of the thread that is worked in: another one's waits in its own.
             let id = surface.id();
-            let elsewhere = layout.pane().and_then(Pane::thread) != Some(&thread)
-                && layout.panel_of(&thread).is_none();
-            if elsewhere
-                && companions.usual(&id) == Where::Panel
-                && find(layout, &thread, &id).is_none()
-            {
+            let waits = elsewhere && layout.panel_of(&thread).is_none();
+            if waits && companions.usual(&id) == Where::Panel {
+                let there = find(layout, &thread, &id);
+                if there.as_ref().is_some_and(|tab| is_shown(layout, tab)) {
+                    return;
+                }
+                if let Some(behind) = there {
+                    layout.close(&behind, ids);
+                }
                 companions.0.reveal(&thread, content(&thread, &id));
                 return;
             }
@@ -623,7 +629,8 @@ impl Main {
             if let Some(focused) = focused {
                 layout.focus_tab(&focused, ids);
             }
-        });
+        };
+        self.behind(|main| main.arrange_companions(reveal));
     }
 
     /// Opens a surface in the place of the first of `instead` that has a tab. The keyboard goes
@@ -690,7 +697,8 @@ impl Main {
         }
         self.arrange_companions(|companions, layout, ids| {
             let to = companions.usual("terminal:");
-            if to == Where::Panel && companions.0.folded.contains(&thread.key()) {
+            let folded = to == Where::Panel && companions.0.folded.contains(&thread.key());
+            if folded {
                 companions.unfold(layout, &thread, ids);
             }
             let all = drawer(layout, &thread, to);
@@ -705,7 +713,15 @@ impl Main {
                 return;
             };
             let talk = layout.tab_at(chat).id.clone();
-            if shown.as_ref().is_none_or(|(_, stands)| *stands != to) {
+            let is_there = shown.as_ref().is_some_and(|(_, stands)| *stands == to);
+            // The panel that came back can have one in front already: that was asked for.
+            if folded && is_there {
+                if let Some((tab, _)) = shown {
+                    layout.focus_tab(&tab, ids);
+                }
+                return;
+            }
+            if !is_there {
                 let last = there.last().cloned();
                 let last = last.or_else(|| shown.map(|(tab, _)| tab));
                 let last = last.or_else(|| all.last().map(|(tab, _)| tab.clone()));

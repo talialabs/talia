@@ -640,6 +640,48 @@ fn a_side_chats_tab_opens_it_in_the_main_view() {
     });
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+
+    // With a window of its own, which is there after the next list too, and gone back to.
+    let again = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().unwrap();
+            let mut view = main.view.clone();
+            view.shell = (*view.shell).clone().into();
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    let has = |runtime: &Runtime<App>, key: &str| {
+        let layout = main_of(runtime).layout().unwrap();
+        let there = layout.tabs().find(|tab| tab.content.key().contains(key));
+        there.map(|tab| tab.id.clone())
+    };
+    runtime.update(|app, _| app.main_mut().unwrap().new_terminal());
+    settle(&mut runtime);
+    again(&mut runtime);
+    assert!(has(&runtime, "terminal:").is_some());
+    let chat = |runtime: &Runtime<App>| {
+        let layout = main_of(runtime).layout().unwrap();
+        let mut tabs = layout.tabs();
+        let chat = tabs.find(|tab| {
+            matches!(tab.content, talia_native_client::tabs::Content::Chat(_))
+                && tab.content.thread().is_some_and(|one| one.thread == "t4")
+        });
+        chat.map(|tab| tab.id.clone())
+    };
+    let own = chat(&runtime).expect("its conversation");
+    runtime.update({
+        let own = own.clone();
+        move |app, _| app.main_mut().unwrap().show_tab(&own)
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    // The person works on the other side.
+    runtime.update(|app, _| app.main_mut().unwrap().open_to_side("t2"));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
+    again(&mut runtime);
+    assert_eq!(chat(&runtime), Some(own));
 }
 
 #[test]

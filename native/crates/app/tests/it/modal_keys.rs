@@ -222,6 +222,14 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
     let own = open.contains("file-picker") || open.contains("content-search");
     let takes_all = open.contains(TAKES_ALL);
     let mut before = shown(runtime);
+    // Rows above a scrolled conversation are built one drawing after they come near.
+    for _ in 0..4 {
+        settle(runtime);
+        let now = shown(runtime);
+        if std::mem::replace(&mut before, now) == before {
+            break;
+        }
+    }
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
         if takes_all && (!event.mods.ctrl || command.starts_with("thread.recent.")) {

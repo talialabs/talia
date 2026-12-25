@@ -580,6 +580,12 @@ impl Main {
             // keyboard now: opening the same thread again would take it back.
             Some(Content::Chat(target))
                 if !self.is_front() && self.selected.as_deref() == Some(id_of(&target)) => {}
+            // A side chat that has a tab of its own stays in it.
+            Some(Content::Chat(target)) if self.side_parent(id_of(&target)).is_some() => {
+                self.chose_thread();
+                self.clear_picks();
+                self.open_alone(id_of(&target));
+            }
             Some(Content::Chat(target)) => self.open_thread(id_of(&target)),
             // What a new tab is opened from stays behind it, as long as it has a tab itself.
             Some(Content::Launcher { context, .. }) => {
@@ -1031,18 +1037,20 @@ impl Main {
         let left: Vec<String> = { layout.tabs() }
             .filter(|tab| self.is_mine(tab))
             .filter(|tab| match &tab.content {
-                Content::Surface { thread, .. } => !self.is_there(&Target::Thread(thread.clone())),
+                Content::Surface { thread, .. } => {
+                    let target = Target::Thread(thread.clone());
+                    // Those of a side chat with a side of its own stay with it.
+                    let stays = layout.side_of(thread).is_some() && self.has_row(&target);
+                    !stays && !self.is_there(&target)
+                }
                 _ => false,
             })
             .map(|tab| tab.id.clone())
             .collect();
         let mine = layout.tabs().filter(|tab| self.is_mine(tab));
         let gone = mine.filter_map(|tab| match &tab.content {
-            // The one shown can be a side chat, by "Open in main view".
-            Content::Chat(target)
-                if !self.is_there(target)
-                    && !(self.has_row(target) && self.thread_id() == Some(id_of(target))) =>
-            {
+            // It can be a side chat, by "Open in main view".
+            Content::Chat(target) if !self.has_row(target) => {
                 Some((tab.id.clone(), had(id_of(target))?))
             }
             _ => None,

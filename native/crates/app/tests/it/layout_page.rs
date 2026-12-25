@@ -413,3 +413,16 @@ fn escape_gives_up_a_drag_of_the_picture() {
         "the page stays"
     );
 }
+
+#[test]
+fn the_terminals_of_a_hidden_side_panel_come_up_at_once() {
+    let home = Home::new();
+    let mut runtime = kept(&home.path().join("home"));
+    choose(&mut runtime, "layout-terminal-placement", 2);
+    command(&mut runtime, 'j', false);
+    assert_eq!(terminals(&runtime), [false, true]);
+    click(&mut runtime, "panel-toggle");
+    assert_eq!(terminals(&runtime), [false]);
+    command(&mut runtime, 'j', false);
+    assert_eq!(terminals(&runtime), [false, true]);
+}
