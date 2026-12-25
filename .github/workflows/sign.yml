@@ -31,6 +31,10 @@ defaults:
   run:
     shell: bash
 
+env:
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
 jobs:
   check:
     if: github.ref == 'refs/heads/signing'

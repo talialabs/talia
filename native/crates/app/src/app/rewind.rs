@@ -143,6 +143,7 @@ impl Main {
     pub(super) fn message_sent_off(&mut self, thread: &str) {
         let way = self.rewind.on_way.entry(thread.to_owned()).or_default();
         way.unanswered += 1;
+        self.drop_limits_panel(thread);
         self.refold_thread(thread);
     }
 

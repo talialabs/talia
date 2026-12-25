@@ -43,6 +43,8 @@ pub struct State {
     deleting_there: Option<(String, String)>,
     /// The page of another machine's screen is shown, and lists this server's tasks.
     watched: bool,
+    /// A task of another machine is being written over this one's page.
+    pub(super) written_there: bool,
     /// Why the last change was not made.
     problem: Option<String>,
     /// The dialog of a new or edited task, while it is open.
@@ -67,12 +69,12 @@ impl Main {
             self.ask_what_is_allowed();
         }
         if !page {
-            self.scheduled.editor = None;
-            self.scheduled.deliveries = None;
             self.scheduled.deleting_there = None;
             self.scheduled.linked = None;
         }
         if !listed {
+            self.scheduled.editor = None;
+            self.scheduled.deliveries = None;
             self.scheduled.menu = None;
             self.scheduled.deleting = None;
         }
@@ -119,6 +121,11 @@ impl Main {
         }
         // The card may have automations now, and their buttons ask what is allowed.
         self.sync_details_card();
+    }
+
+    /// The dialog of a task or of its deliveries is open.
+    fn has_task_dialog(&self) -> bool {
+        self.scheduled.editor.is_some() || self.scheduled.deliveries.is_some()
     }
 
     fn shows_a_task(&self) -> bool {
@@ -351,19 +358,11 @@ impl App {
         }
     }
 
-    /// Shows the machine a task lives on, for what opens a dialog: it is then about that machine.
-    pub(crate) fn show_task_machine(
-        &mut self,
-        elsewhere: Option<&str>,
-        tx: &mut Tx,
-    ) -> Option<&mut Main> {
-        if let Some(there) = elsewhere {
-            self.settings_of_machine(there, Page::Scheduled, tx);
-            if self.fronted() != there {
-                return None;
-            }
-        }
-        self.main_mut()
+    /// The other machine whose task's dialog is open over the page.
+    pub(crate) fn task_dialog_there(&self) -> Option<&str> {
+        let mut parked = self.machines.every_parked_by_id();
+        let found = parked.find(|(_, main)| main.scheduled.watched && main.has_task_dialog());
+        found.map(|(environment, _)| environment)
     }
 
     /// One menu of a task is open at a time, whichever machine's.
@@ -421,7 +420,9 @@ impl App {
         }
         let mut due = None;
         for main in self.machines.every_parked() {
-            let watch = shown && matches!(main.view.connection, Connection::Connected { .. });
+            // What is written in a dialog stays while its machine is away.
+            let connected = matches!(main.view.connection, Connection::Connected { .. });
+            let watch = shown && (connected || main.scheduled.watched && main.has_task_dialog());
             if main.scheduled.watched != watch {
                 main.scheduled.watched = watch;
                 main.sync_scheduled();
@@ -430,6 +431,11 @@ impl App {
             if watch {
                 due = due.into_iter().chain(main.scheduled_changes_at(now)).min();
             }
+        }
+        let written = { self.machines.parked_screens() }
+            .any(|main| main.scheduled.watched && main.task_editor().is_some());
+        if let Some(main) = self.main_mut() {
+            main.scheduled.written_there = written;
         }
         changed |= self.tasks_due.is_some_and(|then| now >= then);
         self.tasks_due = due;

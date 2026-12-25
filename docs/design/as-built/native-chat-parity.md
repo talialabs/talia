@@ -15,7 +15,7 @@ counts as "same" where the same can be done.
 | File named by a link or by inline code opens it | `links_view.rs:138` | same |
 | File link drawn as a chip with the file's icon (`MarkdownFileLink`) | a plain link | differs |
 | Code block: head, wrap, copy, run | `code_blocks_view.rs:467` | same |
-| Mermaid diagram, large view | `code_blocks_view.rs:555` | same |
+| Mermaid diagram, large view | `code_blocks_view.rs` (`open_diagram`), in the picture viewer | same |
 | Table and its copy menu | `code_blocks_view.rs:44` | same |
 | Math | `rows.rs:433` (Rune's `math`) | same |
 | Footnotes | `rows.rs:433` | same |
@@ -56,8 +56,8 @@ counts as "same" where the same can be done.
 | --- | --- | --- |
 | Over the window, Escape and empty press close | `viewer_view.rs:29` | same |
 | Count, arrows, tiles | `viewer_view.rs:95`, `:351` | same |
-| Zoom in/out/reset, pinch | `file_tools_view.rs:563` | same |
-| Arrows look around a zoomed picture | not checked | differs |
+| Zoom in/out/reset, pinch, a press doubles, a drag moves | `app/viewer/closer.rs`, `viewer_view.rs` (`zoomable`) | same |
+| Arrows look around a zoomed picture | `app/viewer/closer.rs` | same |
 | Copy, save, add to chat, draw on a draft | `viewer_view.rs:135` | same |
 | Open original / in the file viewer | `viewer_view.rs:281` | same |
 | "Could not be loaded" states | `viewer_view.rs:327` | same |

@@ -333,8 +333,8 @@ fn zones(look: &Look, main: &Main, drawn: &mut Vec<El>) -> Option<()> {
     let [x, y] = carried.at;
     let all = main.panes_frame();
     // A thread that is still in the list is only shown to come along.
-    let in_list = matches!(carried.load, Load::Thread(_))
-        && all.is_some_and(|all| carried.over.is_none() && x < all.left);
+    let in_list =
+        carried.load.is_row() && all.is_some_and(|all| carried.over.is_none() && x < all.left);
     if let Some(all) = all.filter(|_| !in_list) {
         let over = carried.over.as_ref();
         for (edge, middle) in [
@@ -386,7 +386,7 @@ fn zones(look: &Look, main: &Main, drawn: &mut Vec<El>) -> Option<()> {
         drawn.push(pill(look, above, &icons::AT, words, "mention-pill"));
     }
     // The row of a thread hangs on the pointer itself.
-    if !matches!(carried.load, Load::Thread(_)) {
+    if !carried.load.is_row() {
         drawn.extend(ghost(look, main, [x, y]));
     }
     Some(())

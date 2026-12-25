@@ -80,6 +80,7 @@ mod keeping;
 pub mod keyboard;
 mod label_times;
 pub mod layout_page;
+pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
 pub mod linked;
@@ -150,6 +151,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
@@ -215,6 +217,7 @@ pub mod usage;
 pub mod usage_credit;
 pub mod usage_many;
 pub mod usage_rest;
+pub mod usage_segment;
 pub mod usage_sources;
 pub mod viewer;
 mod waking;
@@ -398,6 +401,7 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    pub(crate) kept_list: one_list::Kept,
     /// The window is covered or put away.
     pub(crate) unseen: bool,
     /// Pictures that move stand still.
@@ -605,6 +609,7 @@ pub struct Main {
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
+    limits_panel: limits_panel::State,
     pub links: links::State,
     pub(crate) small_menu: Option<small_menu::Open>,
     pub thread_pulls: thread_pulls::State,
@@ -638,6 +643,7 @@ pub struct Main {
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
     pub ways: ways::State,
+    recall: recall::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
@@ -896,6 +902,7 @@ impl App {
             tidy: tidy::Shared::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            kept_list: one_list::Kept::default(),
             unseen: false,
             pictures_held: false,
             tabbed: false,
@@ -1257,15 +1264,23 @@ impl App {
             let second = (counts || main.rows.iter().any(Entry::counts_seconds))
                 .then(|| self.now - self.now % 1_000 + 1_000);
             let background = main.background_due(self.now);
-            { second.into_iter().chain(main.advance_at) }
+            let next = self.now - self.now % 1_000 + 1_000;
+            let due = { second.into_iter().chain(main.advance_at) }
                 .chain(main.turn_stop_due(self.now))
                 .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.put_away_ages_at(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
-                .chain(main.lineage_changes_at(self.now))
-                .min()
+                .min();
+            // Asked last: it is much to put together, and never due before the next second.
+            match due {
+                Some(at) if at <= next => due,
+                _ => due
+                    .into_iter()
+                    .chain(main.lineage_changes_at(self.now))
+                    .min(),
+            }
         });
         let pages = main.of_all_panes(|main| main.browser_due());
         let recordings = main.recordings_due();
@@ -1702,6 +1717,7 @@ impl Main {
             }
             changed = true;
         }
+        self.settle_limits(now);
         self.offline_tick(now);
         changed |= self.side_advance_due(now);
         changed |= self.linked_retry_due(now);
@@ -1745,6 +1761,9 @@ impl Main {
         wakes.at(REWIND, self.rewind_clock(now));
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
+        let (turned, due) = self.segment_tick(now);
+        changed |= turned;
+        wakes.at(usage_segment::WAKE, due);
         let (turned, due) = self.thread_card_tick(now);
         changed |= turned | quotes;
         wakes.at(glance::card::WAKE, due);
@@ -1900,6 +1919,7 @@ impl Main {
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
+            limits_panel: limits_panel::State::default(),
             links: links::State::default(),
             small_menu: None,
             thread_pulls: thread_pulls::State::default(),
@@ -1931,6 +1951,7 @@ impl Main {
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
+            recall: recall::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),

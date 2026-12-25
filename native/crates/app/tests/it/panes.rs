@@ -114,6 +114,38 @@ fn an_answer_for_a_closed_pane_changes_no_other() {
     assert_eq!(toasted(&runtime), said);
 }
 
+/// An archived thread is in no list, so the server is asked first; the answer belongs to the pane
+/// that asked, and the prompt to the linked thread.
+#[test]
+fn a_prompt_for_an_archived_thread_goes_into_the_pane_that_has_it() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    runtime.state.machines.current = Some("here".to_owned());
+    main_mut(&mut runtime).set_config(&json!({"settings": {}}));
+    let shell = Arc::make_mut(&mut main_mut(&mut runtime).view.shell);
+    shell.threads.retain(|one| one.id != "t3");
+    runtime.update(|app, tx| {
+        let link = "talia://threads/here/t3?prompt=Trim%20it".to_owned();
+        app.open_link(link, tx).expect("taken");
+    });
+    settle(&mut runtime);
+    let number = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Call { number, call } if call.method == "orchestration.getThreadLinkMetadata" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    main_mut(&mut runtime).heard(Event::Answered {
+        number: number.expect("the server is asked"),
+        answer: Ok(json!({"t3": {"title": "Old wicks"}})),
+    });
+    settle(&mut runtime);
+    let words = |pane| main_of(&runtime).with_pane(pane, Main::draft_words);
+    assert_eq!(words(right).as_deref(), Some("Trim it"));
+    assert_eq!(words(left).as_deref(), Some(""));
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+}
+
 #[test]
 fn a_message_that_did_not_go_comes_back_to_its_thread() {
     let mut runtime = scene("beside-streaming");
