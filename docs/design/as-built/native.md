@@ -3916,7 +3916,7 @@ Missing or not tried:
 - **The actions of a project** (`app/action_copies.rs`; `useProjectScriptSettings.ts`) are commands, so where a change
   goes stands over the first field of the form (Return saves there, with the button out of sight), and only those
   machines get it, after the page's own has taken it. They are settled as the form or the list of imports opens: one that
-  comes later is named and gets nothing, as nobody may have read words that changed. From the project's
+  comes later, or was away in between, is named and gets nothing: nobody may have read words that changed. From the project's
   page a new or imported action goes to every machine that is there, a change or a deletion only to those with the same
   list, each made in the machine's own list; upstream hides lists that differ and says nothing of where it saves. The
   form at a thread changes one machine, as upstream, and says which. The way back to the actions of all projects stays
@@ -3924,6 +3924,15 @@ Missing or not tried:
   by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
   other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
   machine that had it already gets it twice.
+- **The default permissions** (`app/access_copies.rs`) are what agents may do without asking, so unlike the other
+  settings, and unlike upstream, their row says which machines get what is picked, and names one that is away. The
+  machines are settled as the page opens (`Opened`, also while another server stands in): one that comes later, or was
+  away in between, is named and gets nothing until it is opened again. The machine that draws the page
+  always takes what is changed, so where that one was left out before (another stood in for it), the row is closed:
+  no control, and the words say that the page has to be opened again (`Main::access_closed`).
+  A reset of a project goes only to machines where the same holds for all projects; elsewhere the project keeps its own
+  and the machine is named, since what holds there was not shown and may be more. "Use this everywhere" gives a project
+  the shown value, never the way back. "Agent browser access" and the device switches go everywhere as other settings.
 - **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
   and the project are remembered on the shown server's screen until the settings close, also past
   pages without a picker. A page about all is drawn from one server that stands for them: the shown
@@ -3960,7 +3969,7 @@ Missing or not tried:
   change one server.
 - A server that refuses a change, silently drops the key or has not the chosen model or account is
   named in a message; the others keep the change. One that is **not connected** is skipped without a
-  word, as upstream, and nothing is sent later: the difference then stands at the row.
+  word (but for the default permissions and on a project's page), as upstream, and nothing is sent later: the difference then stands at the row.
 - A row whose value is not the same everywhere says where and what it is there, with "Use this
   everywhere" (upstream says "Mixed" and has no button). Of a project it compares what the project has of its own. While a
   change is under way nothing is compared, or every save would flash the line. A row that draws

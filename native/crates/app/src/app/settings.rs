@@ -8,6 +8,7 @@ use talia_native_client::appearance as look_settings;
 use talia_native_client::limits::{self, Details, Reading};
 use talia_native_client::model_list::ModelList;
 use talia_native_client::preferences;
+use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::thread_groups;
 use talia_native_client::time::Millis;
@@ -489,6 +490,9 @@ impl Main {
     /// Every project listed takes over a setting again that it had for itself. Only on this server,
     /// whose projects were listed.
     pub(crate) fn clear_overriders(&mut self, key: &str) {
+        if key == ACCESS && self.access_closed() {
+            return;
+        }
         let settings = self.held_settings().into_owned();
         self.settings.overriders = None;
         for project in preferences::overriders(&settings, key) {

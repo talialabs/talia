@@ -6,6 +6,7 @@ use serde_json::Value;
 use talia_native_client::browser_settings;
 use talia_native_client::everywhere;
 use talia_native_client::preferences::{self, Control, Held, Setting, TABLE};
+use talia_native_client::project_setup::ACCESS;
 use talia_native_client::shell::groups::Mode;
 use talia_native_parts::switch::Switch;
 
@@ -212,6 +213,12 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
                 .child(value)
         });
     let lines: Vec<El> = lines.collect();
+    // The other machines keep theirs, unlike what the row says of the default itself.
+    let by = if key == ACCESS && main.access_goes().is_some() {
+        format!("Overridden on {} by", main.machine_name())
+    } else {
+        "Overridden by".to_owned()
+    };
     let cleared = key.to_owned();
     let reset = Button::new(if count == 1 { "Reset it" } else { "Reset all" })
         .variant(ButtonVariant::Ghost)
@@ -227,7 +234,7 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
         .gap(3.0)
         .items_start()
         .child(head)
-        .child(text("Overridden by").font(TINY).color(look.muted))
+        .child(text(by).font(TINY).color(look.muted))
         .children(lines)
         .child(reset)
 }
@@ -237,6 +244,24 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
 pub(crate) fn differs(look: &Look, main: &Main, key: &str) -> Option<El> {
     let said = said_differs(look, main, key)?;
     Some(noted(None, Some(said)))
+}
+
+/// The note of the row of the default permissions, and under it the machines that get what is picked
+/// there: said before, as it is what agents may do on them.
+pub(crate) fn with_machines(look: &Look, main: &Main, note: Option<El>) -> Option<El> {
+    // The note has buttons that change it.
+    let note = note.filter(|_| !main.access_closed());
+    let goes = main.access_goes().map(|words| {
+        let words = text(words).font(TINY).color(look.text).wrap();
+        col().key("access-goes").child(words)
+    });
+    (note.is_some() || goes.is_some()).then(|| {
+        col()
+            .key("access-note")
+            .gap(3.0)
+            .children(note)
+            .children(goes)
+    })
 }
 
 /// The two lines a row can have under its words. The box is there with either, so that the button
@@ -251,7 +276,11 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
     // Pressed: the line says so until the servers have answered, and the button is not there to
     // be pressed again.
     if main.handed_out(key) {
-        let names: Vec<String> = varied.on.iter().map(|one| one.name.clone()).collect();
+        let names = if key == ACCESS {
+            main.access_aligns_on(varied)
+        } else {
+            varied.on.iter().map(|one| one.name.clone()).collect()
+        };
         let saving = format!("Saving on {}…", listed(&names));
         let saving = text(saving).font(TINY).color(look.muted);
         return Some(row().key("differs").gap(6.0).items_center().child(saving));
@@ -260,6 +289,7 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
         .map(|one| format!("{} ({})", one.name, shortened(&one.value)))
         .collect();
     let said = format!("Different on {}", listed(&there));
+    let aligns = varied.aligns && (key != ACCESS || !main.access_aligns_on(varied).is_empty());
     let key = key.to_owned();
     let button = Button::new("Use this everywhere")
         .variant(ButtonVariant::Ghost)
@@ -270,7 +300,7 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
             main.use_everywhere(&key);
         }
     });
-    let button = varied.aligns.then(|| button.build(&look.kit).key(id));
+    let button = aligns.then(|| button.build(&look.kit).key(id));
     Some(
         row()
             .key("differs")

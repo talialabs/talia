@@ -4,6 +4,7 @@
 
 pub mod about;
 pub mod access;
+pub(crate) mod access_copies;
 mod access_extras;
 pub mod acp_registry;
 pub(crate) mod action_copies;
@@ -337,6 +338,8 @@ pub struct App {
     /// The machine that was opened for a settings page about it, and the page
     /// (`app/settings_machine.rs`).
     pub(super) page_machine: Option<(String, settings::Page)>,
+    /// The open settings page, for the machines that get its default permissions.
+    access_opened: Option<access_copies::Opened>,
     /// The server whose provider was picked on the page Voice, while that is asked about.
     pub(super) voice_asks: Option<String>,
     /// What was asked for there before that server had said what it takes.
@@ -717,6 +720,7 @@ pub struct Main {
     pub generators: text_generators::State,
     pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
+    pub(crate) access_copies: access_copies::State,
     pub(crate) action_copies: action_copies::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -921,6 +925,7 @@ impl App {
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             page_machine: None,
+            access_opened: None,
             voice_asks: None,
             voice_wish: None,
             split: crate::pane_view::Split::default(),
@@ -2079,6 +2084,7 @@ impl Main {
             generators: text_generators::State::default(),
             usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
+            access_copies: access_copies::State::default(),
             action_copies: action_copies::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
