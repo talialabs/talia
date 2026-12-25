@@ -103,6 +103,7 @@ pub mod linking;
 pub mod links;
 pub mod local_env;
 pub mod machines;
+pub mod machines_map;
 pub mod many;
 pub mod mcp_apps;
 pub mod mcp_frame;
