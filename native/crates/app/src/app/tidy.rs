@@ -206,13 +206,8 @@ pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
 /// the list.
 #[must_use]
 pub(crate) fn shelf(main: &Main, section: Section, rows: Vec<Listed>) -> (bool, Vec<Listed>) {
-    // While the open thread is being settled or snoozed away no resting shelf lists it or opens
-    // for it (`parkedRouteThreadKey`).
-    let chosen = |it: &Listed| {
-        let departs = section != Section::Working && main.departs(&it.row.id);
-        !it.there && main.thread_id() == Some(it.row.id.as_str()) && !departs
-    };
-    let open = main.shelf_open(section, rows.iter().any(chosen));
+    let chosen = |it: &Listed| !it.there && main.stays_on_shelf(section, &it.row.id);
+    let open = main.shelf_open(section);
     let rows = if !open {
         rows.into_iter().filter(chosen).collect()
     } else if section == Section::Settled {
@@ -1040,7 +1035,9 @@ impl Main {
                     Section::Active => true,
                     Section::Working if in_place || !working_shelf(self) => true,
                     Section::Unlisted => false,
-                    section => self.shelf_open_here(section),
+                    section => {
+                        self.shelf_open_here(section) || self.stays_on_shelf(section, &row.id)
+                    }
                 }
             }
     }

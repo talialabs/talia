@@ -20,15 +20,9 @@ impl Main {
     pub fn listed_order(&self) -> Vec<String> {
         let threads = &self.view.shell.threads;
         let chosen = |row: &ThreadRow| self.thread_id() == Some(row.id.as_str());
-        let open = |section| {
-            let holds = threads
-                .iter()
-                .any(|row| row.section == section && chosen(row));
-            self.shelf_open(section, holds)
-        };
-        let working = open(Section::Working);
-        let snoozed = open(Section::Snoozed);
-        let settled = open(Section::Settled);
+        let working = self.shelf_open(Section::Working);
+        let snoozed = self.shelf_open(Section::Snoozed);
+        let settled = self.shelf_open(Section::Settled);
         // The drafts stand above them, and are not listed while a search is.
         let drafts = self.thread_query().is_empty().then(|| self.listed_drafts());
         let drafts = drafts.into_iter().flatten().map(|draft| draft.id);

@@ -97,10 +97,9 @@ fn open_shelves_take_nothing_from_a_long_list_and_scroll_with_it() {
     let before = cards(&runtime);
     let [_, _, _, room] = list_rect(&runtime);
     assert!(before >= 5, "{before} cards in {room}");
-    // It opened with the open thread.
+    // The open thread did not open it.
     scroll(&mut runtime, -9000.0);
-    assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(true));
-    press(&mut runtime, "Settled");
+    assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(false));
     // They are at the end, and each is seen whole as far as it fits once it is opened.
     scroll(&mut runtime, -9000.0);
     for (shelf, last) in [
@@ -137,9 +136,9 @@ fn the_list_scrolls_to_an_open_thread_in_its_last_section() {
     go(&mut runtime, "t30");
     in_sight(&runtime, "Tide table 30");
     assert!(!sees(&runtime, "Settled"));
-    // Opened: its section opens, and the list goes there.
+    // Opened: its section shows it alone, and the list goes there.
     go(&mut runtime, "t1");
-    assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(true));
+    assert_eq!(heading(&runtime, "Settled").map(|it| it.1), Some(false));
     in_sight(&runtime, "Tide table 1");
     // Moved there while it is open.
     go(&mut runtime, "t30");
@@ -151,8 +150,10 @@ fn the_list_scrolls_to_an_open_thread_in_its_last_section() {
     // What the user scrolls away stays away.
     scroll(&mut runtime, 9000.0);
     assert!(!sees(&runtime, "Settled"));
-    // Closed over it, its row is still there.
+    // Opened and closed again over it, its row is still there.
     scroll(&mut runtime, -9000.0);
+    press(&mut runtime, "Settled");
+    in_sight(&runtime, "Tide table 30");
     press(&mut runtime, "Settled");
     in_sight(&runtime, "Tide table 30");
 }
