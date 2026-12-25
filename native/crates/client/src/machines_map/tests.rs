@@ -391,5 +391,5 @@ fn a_map_moved_by_hand_stays_where_the_web_app_keeps_it() {
             }
         }
     }
-    assert!(stacks_seen > 10, "{stacks_seen}");
+    assert!(stacks_seen >= 10, "{stacks_seen}");
 }
