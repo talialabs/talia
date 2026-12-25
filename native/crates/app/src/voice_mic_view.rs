@@ -388,6 +388,7 @@ fn test(look: &Look, main: &Main) -> El {
                 ("Record", &icons::MIC)
             };
             worded(look, "microphone-test", words, drawing, true).on_press(|app: &mut App| {
+                app.only_this_records();
                 if let Some(main) = app.main_mut() {
                     main.record_mic_test();
                 }
@@ -397,12 +398,15 @@ fn test(look: &Look, main: &Main) -> El {
     let about = "Record ten seconds and play it back. The audio stays on this device.";
     col()
         .key("voice-mic-test")
+        .px(16.0)
+        .py(14.0)
         .gap(8.0)
         .child(head("Test microphone", about, button)(look))
         .children(phase.map(|phase| panel(look, phase)))
 }
 
-pub fn section(look: &Look, main: &Main) -> El {
+/// The rows of the microphones and of their test.
+pub fn rows(look: &Look, main: &Main) -> Vec<El> {
     let can = main.can_look_for_microphones();
     let refresh = worded(
         look,
@@ -426,15 +430,12 @@ pub fn section(look: &Look, main: &Main) -> El {
         None => (!can).then(|| NO_LIST.to_owned()),
     };
     let about = "Voice input uses the first connected microphone in this list.";
-    col()
+    let order = col()
         .key("voice-microphones")
+        .px(16.0)
+        .py(14.0)
         .gap(12.0)
-        .child(around(
-            look,
-            main,
-            "voice-microphone",
-            head("Microphone", about, refresh)(look),
-        ))
+        .child(head("Microphone", about, refresh)(look))
         .children(said.map(|said| {
             col()
                 .key("microphone-looked")
@@ -442,6 +443,9 @@ pub fn section(look: &Look, main: &Main) -> El {
                 .label(said.clone())
                 .child(text(said).font(TINY).color(look.muted).wrap())
         }))
-        .child(order_list(look, main))
-        .child(around(look, main, "microphone-test", test(look, main)))
+        .child(order_list(look, main));
+    vec![
+        around(look, main, "voice-microphone", order),
+        around(look, main, "microphone-test", test(look, main)),
+    ]
 }

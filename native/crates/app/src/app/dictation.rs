@@ -10,7 +10,6 @@ use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
-use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::cleanup::cleanup_body;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
@@ -25,12 +24,13 @@ use talia_native_client::{Action, Event, Session, sign_in};
 
 use super::notices::Notice;
 use super::quotes::written_before;
-use super::settings::Page;
 use super::{App, Main, Server};
 use crate::microphone::{Hear, Opened, REFUSED, Recording};
 use crate::speaker::Speaker;
 
 mod comment;
+mod destination;
+pub(super) use destination::Wish;
 mod engines;
 mod field;
 mod key_form;
@@ -102,6 +102,8 @@ pub struct State {
     looked: Option<(Millis, String)>,
     device: VoiceDevice,
     picking: Option<Pick>,
+    /// "Advanced" of the settings page is open.
+    advanced: bool,
     /// The microphone being dragged in the settings' order and the place it would be dropped at.
     dragged: Option<(String, usize)>,
     /// The correction cue and the person's own cleanup instructions, as typed.
@@ -121,7 +123,7 @@ pub struct State {
     test: Option<MicTest>,
     key_form: Option<KeyForm>,
     /// A key was saved for the first time: its provider is to be chosen.
-    enable: Option<(Way, Chosen)>,
+    enable: Option<(Way, (Chosen, Option<String>))>,
     /// What came of a key, to be said on the screen that is shown.
     told: Vec<Notice>,
     waker: Option<Waker>,
@@ -129,6 +131,8 @@ pub struct State {
     /// The server runs on this machine.
     local: bool,
     chosen: Chosen,
+    /// Which server the sound goes to, where it is not this one.
+    to: destination::State,
     offer: Option<Offer>,
     /// The number of the last question for the offer, and what the server's settings were then.
     asked: Option<(u64, Capabilities, Value)>,
@@ -194,6 +198,8 @@ struct Clean {
 /// One recording, from the press to its words in the field.
 struct Run {
     number: u64,
+    /// The other server that writes it down; none for this one.
+    at: Option<String>,
     thread: String,
     /// The thread's name as its field last had it: what the pill says once no list has the thread.
     name: Option<String>,
@@ -312,18 +318,19 @@ impl State {
         session: &Session,
         source: Option<Microphone>,
         waker: Option<Waker>,
-        chosen: Chosen,
+        store: &Store,
         list: Option<Microphones>,
-        device: VoiceDevice,
     ) -> Self {
+        let (chosen, at) = store.voice_chosen(&session.environment_id);
         Self {
             source,
             list,
-            device,
+            device: store.voice_device(),
             waker,
             environment: session.environment_id.clone(),
             local: sign_in::is_local(&session.origin),
             chosen,
+            to: destination::State::of(store, at),
             ..Self::default()
         }
     }
@@ -355,25 +362,6 @@ impl State {
         self.source = source;
         self.local = local;
         self.chosen = chosen;
-    }
-}
-
-impl App {
-    /// Where sound may go from now on, kept for the next start.
-    pub fn choose_voice(&mut self, chosen: Chosen) {
-        let Some(main) = self.main_mut() else {
-            return;
-        };
-        let environment = main.dictation.environment.clone();
-        // A recording was for the old destination.
-        main.cancel_dictation();
-        main.dictation.chosen = chosen;
-        main.dictation.confirming = None;
-        if let Err(error) = self.store.keep_voice_choice(&environment, chosen)
-            && let Some(main) = self.main_mut()
-        {
-            main.notify(Notice::error(format!("Voice choice not saved: {error}")));
-        }
     }
 }
 
@@ -453,6 +441,7 @@ impl Main {
     /// Another window or app has chosen.
     pub(super) fn take_up_voice_device(&mut self, store: &Store) {
         self.dictation.device = store.voice_device();
+        self.take_up_destination(store);
         self.show_cleanup();
     }
 
@@ -552,11 +541,6 @@ impl Main {
     }
 
     #[must_use]
-    pub fn voice_is_local(&self) -> bool {
-        self.dictation.local
-    }
-
-    #[must_use]
     pub fn voice_confirming(&self) -> Option<Way> {
         self.dictation.confirming
     }
@@ -567,16 +551,22 @@ impl Main {
     }
 
     /// Where a press of the microphone sends the sound; none when it is not to be shown. As in the
-    /// web app: the chosen destination if the server still offers it, and without a choice the
-    /// server's own engine on this machine.
+    /// web app: the chosen destination if its server still offers it, and without a choice the
+    /// engine of a server on this machine.
     #[must_use]
     pub fn voice_way(&self) -> Option<Way> {
         let state = &self.dictation;
         state.source.as_ref()?;
-        let offer = state.offer.as_ref()?;
+        // Of another server, what it once offered may still be known.
+        if state.to.is_cut_off() {
+            return None;
+        }
+        let offer = self.dictation_offer()?;
         match state.chosen {
             Chosen::Way(way) => offer.ways().contains(&way).then_some(way),
-            Chosen::Nothing => (state.local && offer.engine.is_some()).then_some(Way::Server),
+            Chosen::Nothing => {
+                (self.voice_default_is_here() && offer.engine.is_some()).then_some(Way::Server)
+            }
             Chosen::Off => None,
         }
     }
@@ -589,21 +579,20 @@ impl Main {
         if state.source.is_none() || self.voice_way().is_some() || self.voice_needs_model() {
             return None;
         }
-        let environment = &self.environment;
+        let (environment, connected, _, problem) = self.voice_server();
         let off = "Voice input is off. Turn it on in Settings > Voice.";
         let way = match state.chosen {
             Chosen::Off => return Some(off.to_owned()),
             Chosen::Way(way) => Some(way),
             Chosen::Nothing => None,
         };
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
+        if !connected {
             return Some(format!(
                 "{environment} is not connected. Check Settings > Voice."
             ));
         }
-        let Some(offer) = &state.offer else {
-            let checking = || "Checking voice input.".to_owned();
-            return Some(state.problem.clone().unwrap_or_else(checking));
+        let Some(offer) = self.dictation_offer() else {
+            return Some(problem.unwrap_or("Checking voice input.").to_owned());
         };
         Some(match way {
             None => off.to_owned(),
@@ -728,8 +717,8 @@ impl Main {
             Phase::Transcribing if run.raw.is_some() => self.skip_cleanup(),
             Phase::Failed { again: true, .. } => {
                 run.phase = Phase::Transcribing;
-                let number = run.number;
-                self.act(Action::Voice(Ask::Again { number }));
+                let (number, at) = (run.number, run.at.clone());
+                self.ask_voice_at(at, Ask::Again { number });
             }
             Phase::Failed { .. } => self.cancel_dictation(),
             Phase::Transcribing | Phase::Silent { .. } => {}
@@ -785,7 +774,7 @@ impl Main {
         self.dictation.deleting = None;
         self.dictation.asked = None;
         self.dictation.picking = None;
-        if self.own_settings_page() == Some(Page::Voice) {
+        if self.voice_looked_at() {
             // Whether it may change a key on this server.
             self.check_session();
             self.look_for_microphones();
@@ -805,7 +794,7 @@ impl Main {
 
     /// Asks for the server's speech models, while their settings are looked at.
     fn ask_models(&mut self) {
-        let shown = self.own_settings_page() == Some(Page::Voice);
+        let shown = self.voice_looked_at();
         let config = self.settings.config().value();
         if !shown || !Capabilities::read(config).engine {
             return;
@@ -825,10 +814,10 @@ impl Main {
     pub fn voice_needs_model(&self) -> bool {
         let state = &self.dictation;
         state.source.is_some()
-            && state.offer.as_ref().is_some_and(|offer| offer.no_model)
+            && self.dictation_offer().is_some_and(|offer| offer.no_model)
             && match state.chosen {
                 Chosen::Way(way) => way == Way::Server,
-                Chosen::Nothing => state.local,
+                Chosen::Nothing => self.voice_default_is_here(),
                 Chosen::Off => false,
             }
     }
@@ -862,8 +851,8 @@ impl Main {
             Some(run) if run.phase == Phase::Transcribing => {}
             Some(run) if matches!(run.phase, Phase::Failed { again: true, .. }) => {
                 run.phase = Phase::Transcribing;
-                let number = run.number;
-                self.act(Action::Voice(Ask::Again { number }));
+                let (number, at) = (run.number, run.at.clone());
+                self.ask_voice_at(at, Ask::Again { number });
             }
             _ => self.start_dictation(),
         }
@@ -1004,8 +993,16 @@ impl Main {
         let edit = edited.then(|| self.editing_queued()).flatten();
         let edit = edit.map(str::to_owned);
         let name = self.name_of_thread(&thread);
+        // A file stays here.
+        let at = if audio.is_none() {
+            self.voice_pressed();
+            self.voice_place().map(str::to_owned)
+        } else {
+            None
+        };
         self.dictation.run = Some(Run {
             number,
+            at,
             thread,
             name,
             way,
@@ -1081,7 +1078,7 @@ impl Main {
         if run.audio.is_some() {
             return;
         }
-        let (number, way) = (run.number, run.way);
+        let (number, way, at) = (run.number, run.way, run.at.clone());
         let cleans = self.dictation.device.cleanup;
         let config = self.settings.config().value();
         let row = self.thread_row();
@@ -1106,7 +1103,7 @@ impl Main {
             .iter()
             .filter_map(|word| serde_json::to_value(word).ok())
             .collect();
-        let pcm16 = Capabilities::read(config).pcm16;
+        let pcm16 = self.voice_server().2.pcm16;
         let language = device.language.clone();
         if cleans && let Some(run) = &mut self.dictation.run {
             run.clean = Some(Clean {
@@ -1119,7 +1116,7 @@ impl Main {
         }
         let (translate, remove_fillers) = (device.translate, device.remove_fillers);
         let (silence_filtering, after_only) = (device.silence_filtering, !device.streaming);
-        self.act(Action::Voice(Ask::Start {
+        let start = Ask::Start {
             number,
             way,
             options: Options {
@@ -1133,7 +1130,8 @@ impl Main {
                 after_only,
             },
             pcm16,
-        }));
+        };
+        self.ask_voice_at(at, start);
     }
 
     /// The person has said whether the app may record.
@@ -1176,7 +1174,7 @@ impl Main {
         let heard = open.capture.push(&samples, 1);
         run.line.extend(&heard.levels);
         run.line.drain(..run.line.len().saturating_sub(LINE));
-        let number = run.number;
+        let (number, at) = (run.number, run.at.clone());
         let audio = run.audio.is_some();
         if broke_off {
             run.open = None;
@@ -1189,7 +1187,7 @@ impl Main {
                 again: false,
             };
             if !audio {
-                self.act(Action::Voice(Ask::Cancel { number }));
+                self.ask_voice_at(at, Ask::Cancel { number });
             }
             return true;
         }
@@ -1200,7 +1198,7 @@ impl Main {
         }
         for chunk in heard.chunks {
             let samples = chunk.into();
-            self.act(Action::Voice(Ask::Audio { number, samples }));
+            self.ask_voice_at(at.clone(), Ask::Audio { number, samples });
         }
         changed
     }
@@ -1225,12 +1223,12 @@ impl Main {
             self.attach_recording();
             return;
         }
-        let number = run.number;
+        let (number, at) = (run.number, run.at.clone());
         for chunk in open.capture.finish() {
             let samples = chunk.into();
-            self.act(Action::Voice(Ask::Audio { number, samples }));
+            self.ask_voice_at(at.clone(), Ask::Audio { number, samples });
         }
-        self.act(Action::Voice(Ask::Finish { number }));
+        self.ask_voice_at(at, Ask::Finish { number });
     }
 
     /// Before the app restarts by itself: ends the recording and answers what became of its words.
@@ -1256,7 +1254,9 @@ impl Main {
             && run.audio.is_none()
         {
             let number = run.number;
-            self.act(Action::Voice(Ask::Cancel { number }));
+            // Its words are cleaned here, wherever they were written down.
+            let at = run.at.filter(|_| run.raw.is_none());
+            self.ask_voice_at(at, Ask::Cancel { number });
         }
     }
 
@@ -1387,6 +1387,7 @@ impl Main {
         }
         self.dictation.told.append(&mut old.dictation.told);
         self.dictation.enable = old.dictation.enable.take();
+        self.take_over_destination(old);
         let mut run = old.dictation.run.take()?;
         // What offered to try it again would press on nothing.
         if let Some(offer) = run.aimed.as_mut().and_then(field::Aimed::take_offer) {
@@ -1399,10 +1400,12 @@ impl Main {
         }
         match run.phase {
             Phase::Transcribing => {
-                let client = match std::mem::replace(&mut old.server, Server::Scripted(Vec::new()))
-                {
-                    Server::Live(client) => Some(client),
-                    server @ Server::Scripted(_) => {
+                // Another server writes it down: that connection is not the one that ends.
+                let elsewhere = run.at.is_some() && run.raw.is_none();
+                let old_server = std::mem::replace(&mut old.server, Server::Scripted(Vec::new()));
+                let client = match old_server {
+                    Server::Live(client) if !elsewhere => Some(client),
+                    server => {
                         old.server = server;
                         None
                     }
@@ -1410,9 +1413,16 @@ impl Main {
                 self.dictation.behind.push(Behind { run, client });
                 None
             }
-            Phase::Failed { again: true, .. } => Some(
-                "The recording that was not written down was dropped: the server was paired again.",
-            ),
+            Phase::Failed { again: true, .. } => {
+                // Another server keeps it to be tried again.
+                if let Some(at) = run.at.take() {
+                    self.ask_voice_at(Some(at), Ask::Cancel { number: run.number });
+                }
+                Some(
+                    "The recording that was not written down was dropped: the server was paired \
+                     again.",
+                )
+            }
             _ => None,
         }
     }
@@ -1452,6 +1462,12 @@ impl Main {
             return true;
         }
         let Behind { mut run, client } = self.dictation.behind.remove(at);
+        // It cannot be tried again from here, so the other server need not keep it.
+        if let (Heard::Failed(failure), Some(at)) = (heard, run.at.take())
+            && failure.again
+        {
+            self.ask_voice_at(Some(at), Ask::Cancel { number });
+        }
         // One that was being cleaned when its connection was replaced.
         if let (Heard::Cleaned(Err(detail)), true) = (heard, run.raw.is_some()) {
             self.notify(Notice::error(cleanup_failed(detail)));
@@ -1517,6 +1533,9 @@ impl Main {
     }
 
     pub(super) fn voice_heard(&mut self, number: u64, heard: Heard) {
+        let Some(heard) = self.heard_for_guest(number, heard) else {
+            return;
+        };
         if self.heard_behind(number, &heard) {
             return;
         }
@@ -1919,6 +1938,7 @@ mod tests {
         old.dictation.next = 4;
         old.dictation.run = Some(Run {
             number: 4,
+            at: None,
             thread: "t".to_owned(),
             name: None,
             way: Way::Server,
