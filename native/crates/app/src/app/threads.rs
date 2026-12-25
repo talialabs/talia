@@ -695,6 +695,10 @@ impl Main {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
                 Err(refusal) => main.say(None, refusal_words(&refusal)),
             }
+            // "Work in" was offered until now; its list does not stay without its button.
+            if main.threads.menu == Some(Menu::Mode) && !main.chooses_workspace() {
+                main.threads.menu = None;
+            }
             // It may be in no repository.
             main.every_pane(Self::follow_diff);
         });

@@ -44,7 +44,8 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// and that of a part of a bar of the limits, which lies over the bar below: both keep a press.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 16] = [
+/// So do the lists of a new thread ("Work in", "Branch", its projects), which float over its field.
+const OVER_THE_PAGE: [&str; 17] = [
     "link-card-card",
     "issue-card-card",
     "pull-size-card-card",
@@ -61,6 +62,7 @@ const OVER_THE_PAGE: [&str; 16] = [
     "suggestions",
     "device-tools",
     "menu",
+    "draft-menu",
 ];
 
 /// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
@@ -528,29 +530,33 @@ fn a_screenshot_is_saved_when_the_tools_over_its_button_are_closed() {
     assert_eq!(press(&mut runtime, &here), Some(true));
 }
 
-/// The list of the models stands over the field and its buttons, and a press on it that none of its
-/// rows takes ends there. The button under it works once it is closed.
+/// The list of the models and that of a new thread's branches stand over the field and its buttons,
+/// and a press on them that none of their rows takes ends there. The button under them works once
+/// they are closed.
 #[test]
 fn files_are_attached_when_the_list_over_the_button_is_closed() {
-    let mut runtime = Screens {
-        screen: "model-favourites",
+    for (screen, list) in [("model-favourites", "menu"), ("start-pulls", "draft-menu")] {
+        let mut runtime = Screens { screen }.open();
+        let attach = "button \"Attach files\"";
+        let drawn = |runtime: &Runtime<App>, what: &dyn Fn(&ElementInfo) -> bool| {
+            let all = runtime.elements().into_iter();
+            all.filter(|one| !one.exiting).find(|one| what(one))
+        };
+        let button = drawn(&runtime, &|one| name(one) == attach).expect("it is drawn");
+        let list = drawn(&runtime, &|one| one.key.as_deref() == Some(list)).expect("a list");
+        println!("the button {:?}, the list {:?}", button.rect, list.rect);
+        let in_reach = |runtime: &Runtime<App>| {
+            { controls(runtime).into_iter() }.find(|one| name(one) == attach)
+        };
+        assert!(
+            in_reach(&runtime).is_none(),
+            "{screen}: the list lies over it"
+        );
+        runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+        settle(&mut runtime);
+        let here = in_reach(&runtime).expect("nothing lies over it");
+        assert_eq!(press(&mut runtime, &here), Some(true), "{screen}");
     }
-    .open();
-    let attach = "button \"Attach files\"";
-    let drawn = |runtime: &Runtime<App>, what: &dyn Fn(&ElementInfo) -> bool| {
-        let all = runtime.elements().into_iter();
-        all.filter(|one| !one.exiting).find(|one| what(one))
-    };
-    let button = drawn(&runtime, &|one| name(one) == attach).expect("it is drawn");
-    let list = drawn(&runtime, &|one| one.key.as_deref() == Some("menu")).expect("a list");
-    println!("the button {:?}, the list {:?}", button.rect, list.rect);
-    let in_reach =
-        |runtime: &Runtime<App>| { controls(runtime).into_iter() }.find(|one| name(one) == attach);
-    assert!(in_reach(&runtime).is_none(), "the list lies over it");
-    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
-    settle(&mut runtime);
-    let here = in_reach(&runtime).expect("nothing lies over it");
-    assert_eq!(press(&mut runtime, &here), Some(true));
 }
 
 /// As much as the main thread of the app has on macOS and Linux. The 2 MB of a thread are too few

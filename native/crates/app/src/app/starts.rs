@@ -763,10 +763,12 @@ impl Main {
 
 impl Draft {
     /// A new worktree can be chosen for it: its folder is a repository, or the project tracks
-    /// one in a folder. Never without a project.
+    /// one in a folder. A folder nobody has answered for yet counts as a repository, as it does
+    /// when the thread is sent (`knownIsGitRepo ?? true`). Never without a project.
     #[must_use]
     pub fn offers_worktree(&self) -> bool {
-        !self.no_project && (self.is_repo() || self.tracks)
+        let repository = self.refs.as_ref().is_none_or(|refs| refs.is_repo);
+        !self.no_project && (repository || self.tracks)
     }
 
     /// The worktree of an earlier thread that this one takes.

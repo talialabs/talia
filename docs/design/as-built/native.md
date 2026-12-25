@@ -1028,6 +1028,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   push nothing (`starts_view::float`), and so they do at the rows of the details
   card, which stands beside a new thread too: machine (where there are several),
   checkout, branch, changes, actions and limits (`panel.rs`).
+  "Work in" is there before the server has said what the folder is, which counts as a
+  repository until then (`knownIsGitRepo ?? true`); it goes, with its open list, where
+  the folder is none.
 - The machine stands in the strip as soon as a second one is known: a button where
   the project is on several, else only its name, also without a project
   (`spread_view::chip`). The web app leaves the name out for the machine it is
