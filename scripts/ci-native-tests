@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The tests of the native app's own, from programs that another machine built (task.yml):
+# The tests of the native app's own, from programs that another machine built (ci.yml):
 #   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n> [words...]
-# Part i of the tests of `it` whose names contain one of the words (`all`: every test), the slow ones (scripts/ci-slow-tests)
+# Part i of the tests of `it` whose names contain one of the words (`all`: every test; `quick`: all but the slow ones), the slow ones (scripts/ci-slow-tests)
 # dealt out by their time. Part 1 also runs all the other tests and a trial of the program itself.
 set -uo pipefail
 programs=$(cd "$1" && pwd); part=$2; shift 2
@@ -30,11 +30,10 @@ sed -n 's/: test$//p' "$programs/said" > "$programs/every"
 if [ "$*" = all ]; then cp "$programs/every" "$programs/all"
 else
   # `keys::` is that module and not also `bare_keys::`, whose longest test takes 13 minutes.
-  # One with a "!" was asked for by somebody: no test with such a name is an error then, and not a module that has none.
   for word in "$@"; do
-    case $word in '!'*) awk -v w="${word#!}" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w) { found = 1; exit } END { exit !found }' "$programs/every" || { echo "error: no test of the app has a name with ${word#!}"; failed=1; } ;; esac
-  done
-  for word in "${@#!}"; do awk -v w="$word" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w)' "$programs/every"; done | sort -u > "$programs/all"
+    [ "$word" != quick ] || { grep -vxFf <(awk '/^[0-9]/ { print $2 }' "$root/scripts/ci-slow-tests") "$programs/every"; continue; }
+    awk -v w="$word" 'w ~ /::$/ ? index($0, w) == 1 : index($0, w)' "$programs/every"
+  done | sort -u > "$programs/all"
   [ -s "$programs/all" ] || { echo "warning: no test of the app has a name with: $*"; exit $failed; }
 fi
 # The slow ones go one by one to the machine that has the least so far, the others in turn.
