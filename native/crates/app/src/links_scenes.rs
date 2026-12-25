@@ -166,7 +166,8 @@ pub(crate) fn paths(app: &mut App, dark: bool) {
     main.show_at_once(view);
 }
 
-/// A side chat beside its thread, whose agent worked in another folder and names a file there.
+/// A side chat beside its thread, with a folder of its own, whose agent went to another one and
+/// names a file there.
 pub(crate) fn aside(app: &mut App, dark: bool) {
     answered(app, dark);
     let Some(main) = app.main_mut() else { return };
@@ -184,6 +185,7 @@ pub(crate) fn aside(app: &mut App, dark: bool) {
     if let Some(row) = shell.threads.iter().find(|row| row.id == "t1") {
         let mut listed = (**row).clone();
         listed.id = "aside".to_owned();
+        listed.cwd = "/work/annex".to_owned();
         shell.threads.push(Arc::new(listed));
     }
     view.shell = Arc::new(shell);

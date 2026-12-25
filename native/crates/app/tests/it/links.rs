@@ -835,16 +835,22 @@ fn a_link_of_a_side_chat_is_looked_for_where_its_agent_worked() {
         .expect("a search");
     assert_eq!(search["cwd"], "/work/lighthouse");
     answer(&mut runtime, own, found(&[]));
-    answer_last(&mut runtime, "filesystem.getMetadata", nothing);
+    answer_last(&mut runtime, "filesystem.getMetadata", nothing.clone());
     // The server's other projects.
     for (number, _) in asked(&runtime, "projects.searchEntries") {
         if number != own {
             answer(&mut runtime, number, found(&[]));
         }
     }
-    let (_, there) = asked(&runtime, "filesystem.getMetadata")
-        .pop()
-        .expect("whether the agent's folder has it");
+    let last = |runtime: &Runtime<App>, method: &str| asked(runtime, method).pop().expect(method).1;
+    // The chat's own folder, then the one its agent went to.
+    let there = last(&runtime, "filesystem.getMetadata");
+    assert_eq!(there, json!({"paths": ["/work/annex/Makefile"]}));
+    answer_last(&mut runtime, "filesystem.getMetadata", nothing);
+    let search = last(&runtime, "projects.searchEntries");
+    assert_eq!(search["cwd"], "/work/annex");
+    answer_last(&mut runtime, "projects.searchEntries", found(&[]));
+    let there = last(&runtime, "filesystem.getMetadata");
     assert_eq!(there, json!({"paths": ["/work/harbour/Makefile"]}));
     answer_last(
         &mut runtime,
