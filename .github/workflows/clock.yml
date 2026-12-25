@@ -1,4 +1,4 @@
-# The clock of the versions: starts version.yml when the last one began two hours ago.
+# The clock of the versions: starts version.yml when the last one began two hours ago and has ended.
 #
 # GitHub's own clock (`schedule`) is not enough: of the first eight times of version.yml on December 24 and 25 it kept one, 51 minutes late.
 # So every push to `main` looks at the clock as well, and there is nothing new without one. The many times below are for what was merged
@@ -39,7 +39,10 @@ jobs:
           IFS=$'\t' read -r began status ended url <<<"$last"
           minutes=$(( ($(date +%s) - $(date -d "$began" +%s)) / 60 ))
           echo "the last one began $minutes minutes ago: $status $ended $url"
-          [ "$minutes" -ge 118 ] || exit 0
+          # While one goes on none is started: it would only wait, and nobody would hear how this one ended.
+          [ "$minutes" -ge 118 ] && [ "$status" = completed ] || exit 0
+          # The push may be some moments old, and version.yml asks GitHub's list of them.
+          sleep 30
           gh workflow run version.yml --ref main
           # Until GitHub lists it, a second clock would start another.
           sleep 15

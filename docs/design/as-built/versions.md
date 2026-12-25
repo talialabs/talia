@@ -10,7 +10,7 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No
   repaired beside them. So a version can hold a known fault. What a version has to pass: it compiles, the package opens on a Mac, connects and
   shows a thread, and the app takes the next update. Until then a red complete run stopped them, and a dangerous test that was red
   first and green later did too (`refs/looked`, no longer read).
-- **The clock** is `clock.yml`: every push to `main` and four times an hour it starts `version.yml` when the last one began two hours ago. GitHub's
+- **The clock** is `clock.yml`: every push to `main` and four times an hour it starts `version.yml` when the last one began two hours ago and has ended. GitHub's
   own clock alone kept one time of eight on December 24 and 25. What was merged last before a quiet hour waits until GitHub's clock comes by.
 - **Something went wrong**: a red run, and the clock that starts the next one is red too, for which GitHub writes to whoever pushed or changed
   the clock last (nobody gets a mail about a run that a run started). No version because of something that a person

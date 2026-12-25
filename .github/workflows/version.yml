@@ -8,7 +8,7 @@
 #   app    builds the app and tries the package for a moment. The server inside is the last one's while its sources are the same
 #   trial  "the app takes the next update", when that is due
 #   sign   asks once more and starts sign.yml on the locked branch `signing`, which alone has the key, and waits for it.
-#          Then it starts linux.yml, which adds the Linux app an hour later
+#          Then it starts linux.yml, which adds the Linux app an hour later, and site-pictures.yml
 #   long   every scene, both looks and the measuring. Red is told and takes nothing back
 #
 # clock.yml starts it. Something that went wrong is a red run, and the next look of the clock is red as well. A push to version-try/<name> tries the
@@ -166,7 +166,7 @@ jobs:
     timeout-minutes: 300
     permissions:
       contents: read
-      actions: write # starts sign.yml and linux.yml
+      actions: write # starts sign.yml, linux.yml and site-pictures.yml
       checks: read
     env:
       GH_TOKEN: ${{ github.token }}
@@ -200,6 +200,12 @@ jobs:
         if: steps.again.outputs.fit == 'true'
         run: |
           gh workflow run linux.yml --ref main || echo "::warning::linux.yml did not start: this version has no Linux app"
+
+      # Not by its own `workflow_run`: GitHub starts none after a run that a run started.
+      - name: The site's pictures are drawn of it
+        if: steps.again.outputs.fit == 'true'
+        run: |
+          gh workflow run site-pictures.yml --ref main || echo "::warning::site-pictures.yml did not start: the page keeps its pictures"
 
   # Every scene, both looks and the measuring: red here is told and takes nothing back.
   long:

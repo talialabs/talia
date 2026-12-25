@@ -1,5 +1,5 @@
 # The picture of the app on talialabs.dev, drawn anew by each published version: the page shows the app as it is.
-# version.yml has ended: is there a newer public version than the one that was drawn last? Then the very app that people
+# version.yml starts it when a version is out, or a run of it that a person started has ended: is there a newer public version than the one that was drawn last? Then the very app that people
 # download draws its scenes `light` and `dark` (invented data, no window, no server), and the six pictures go to the
 # branch `site-pictures`, from where the page's worker takes them (site/worker.js). When this fails the page keeps the
 # pictures it has. By hand, also for a version that was drawn already: gh workflow run site-pictures.yml -R talialabs/talia
