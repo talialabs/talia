@@ -12,6 +12,7 @@ use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::glance;
+use talia_native_client::shell::inbox::Kind;
 use talia_native_client::shell::{self, Section, ThreadRow, order};
 use talia_native_client::thread_groups::Group;
 use talia_native_client::threads::actions::RowAction;
@@ -24,7 +25,7 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
-use crate::app::shift_guard::{self, Headings};
+use crate::app::shift_guard::{self, Headings, Shape};
 use crate::app::short_list;
 use crate::app::thread_groups::{Asks, Entry as Line, Grouping};
 use crate::app::{App, Main};
@@ -281,16 +282,23 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
 
 /// The lines of the list by which a row counts as moved: in the short one its headings too.
 pub(crate) fn placed(app: &App) -> Vec<Pick> {
-    match app.main() {
-        Some(main) if short_list::on(main) && main.thread_query().is_empty() => {
-            app.short_list(main).places()
-        }
-        _ => drawn(app),
+    let Some(main) = app.main().filter(|main| main.thread_query().is_empty()) else {
+        return Vec::new();
+    };
+    if short_list::on(main) {
+        return app.short_list(main).places();
     }
+    // What is written and not sent stands above the cards.
+    let drafts = app.every_draft(main).into_iter();
+    let drafts = drafts.map(|(server, draft)| Pick {
+        server,
+        thread: draft.id,
+    });
+    drafts.chain(drawn(app)).collect()
 }
 
-/// Where the headings of the shelves are in a list that draws these rows, below so many drafts.
-pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick], drafts: usize) -> Headings {
+/// Where the headings of the shelves are in a list that draws these rows.
+pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick]) -> Headings {
     let shelves = shelves(main, all);
     let mut above = [0; 3];
     // From the last row up. Of a shelf's rows a closed group hides some: those are not drawn.
@@ -307,7 +315,7 @@ pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick], drafts: usiz
         above[at] = rows.len();
     }
     // A shelf with nothing on it has no heading either.
-    let mut heads = drafts;
+    let mut heads = 0;
     for (at, (section, ..)) in shelves.iter().enumerate() {
         above[at] += heads;
         heads += usize::from(all.iter().any(|it| it.row.section == *section));
@@ -318,12 +326,25 @@ pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick], drafts: usiz
     }
 }
 
-/// Which shelves are open and have something in them; the short list has none, and lands at once.
-pub(crate) fn open_shelves(main: &Main, all: &[Listed]) -> [bool; 3] {
-    if short_list::on(main) {
-        return [false; 3];
+/// Which list it is, and which of its shelves or sections are open (`shelfLayoutKey`): where that
+/// changes the list lands at once.
+pub(crate) fn shape(app: &App, main: &Main, all: &[Listed]) -> Shape {
+    let short = short_list::on(main);
+    let mut bits = vec![short, folders::on(main)];
+    if short {
+        let kept = app.short_kept();
+        let closed = [Kind::Pinned, Kind::NeedsYou, Kind::Idle, Kind::Drafts].into_iter();
+        bits.extend(
+            closed
+                .chain([Kind::Working])
+                .map(|kind| kept.is_closed(kind)),
+        );
+        bits.extend([Section::Snoozed, Section::Settled].map(|low| main.low_open_in_short(low)));
+    } else {
+        let shelves = shelves(main, all);
+        bits.extend(shelves.map(|(_, open, rows)| open && !rows.is_empty()));
     }
-    shelves(main, all).map(|(_, open, rows)| open && !rows.is_empty())
+    { bits.into_iter() }.fold(0, |all, bit| all << 1 | Shape::from(bit))
 }
 
 /// The rows of the list from the top, as they are drawn; search results are not the list.
@@ -842,14 +863,19 @@ impl Main {
         locked(&self.tidy.window).guard.news(told);
     }
 
-    /// Servers said what changed in the list since it was drawn, and none sent it whole.
-    pub(crate) fn list_is_told(&self) -> bool {
-        locked(&self.tidy.window).guard.is_told()
+    /// The list lands at once with the next change.
+    pub(crate) fn list_lands(&self) {
+        locked(&self.tidy.window).guard.lands();
     }
 
-    /// Whether those news move the list to `order`.
-    pub(crate) fn list_would_move(&self, order: &[Pick], shelves: [bool; 3]) -> bool {
-        locked(&self.tidy.window).guard.moves(order, shelves)
+    /// A server said something of its list since it was drawn.
+    pub(crate) fn list_has_news(&self) -> bool {
+        locked(&self.tidy.window).guard.has_news()
+    }
+
+    /// Whether the list that is drawn moves to `order`.
+    pub(crate) fn list_would_move(&self, order: &[Pick], shape: Shape) -> bool {
+        locked(&self.tidy.window).guard.moves(order, shape)
     }
 
     pub(crate) fn own_input(&self) {
@@ -857,8 +883,8 @@ impl Main {
     }
 
     /// Whether a change from the list before may be seen moving.
-    pub(crate) fn list_seen(&self, order: Vec<Pick>, shelves: [bool; 3], now: Millis) -> bool {
-        locked(&self.tidy.window).guard.seen(order, shelves, now)
+    pub(crate) fn list_seen(&self, order: Vec<Pick>, shape: Shape, now: Millis) -> bool {
+        locked(&self.tidy.window).guard.seen(order, shape, now)
     }
 
     /// The list is drawn with the headings of its shelves there.

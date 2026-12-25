@@ -22,6 +22,7 @@ use rune::{
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::thread_groups::Part;
 use talia_native_client::tidy as tidy_rules;
+use talia_native_parts::list::{self, Rows};
 
 use crate::app::one_list::RowHints;
 use crate::app::short_drag::Place;
@@ -41,13 +42,25 @@ pub(crate) const SLIM: f32 = values::SLIM;
 pub(crate) const SLOT: f32 = values::SLOT;
 
 /// The scroller with the whole list, for the room between the search field and the foot.
-pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
+///
+/// `may`: a change from the list that was drawn before may be seen moving.
+pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, may: bool, dark: bool) -> El {
     let short = Arc::new(app.short_drawn(main));
     let low = short.low;
     let end = short.lines.len();
-    col()
-        .key("thread-list")
-        .grow(1.0)
+    let line = |at| {
+        let line = list::Line::new(line_key(&short, at), room(&short, at));
+        line.block(u8::from(at >= low))
+    };
+    let moves = app.rows.place((0..end).map(line), may);
+    let list = app.rows.viewport(col().key("thread-list"));
+    let list = if moves {
+        list.animated_changes()
+    } else {
+        list.instant_changes()
+    };
+    let rows = [app.rows.clone(), app.rows.from(low)];
+    list.grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -60,11 +73,18 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
                 .min_h_frac(1.0)
                 .padding(LIST_INSET)
                 .child(el().key(crate::sidebar::LIST_TOP).h(0.0))
-                .child(lines("short-threads", &short, 0..low, hints, dark))
+                .child(lines(
+                    "short-threads",
+                    &short,
+                    0..low,
+                    &rows[0],
+                    hints,
+                    dark,
+                ))
                 // Only spare room pushes what rests down.
-                .child(el().grow(1.0))
+                .child(app.rows.room())
                 .child(takes_rows(
-                    lines("short-shelves", &short, low..end, hints, dark),
+                    lines("short-shelves", &short, low..end, &rows[1], hints, dark),
                     Place::Shelves,
                 )),
         )
@@ -90,11 +110,13 @@ fn lines(
     key: &'static str,
     short: &Arc<Short>,
     range: std::ops::Range<usize>,
+    placed: &Rows,
     hints: &RowHints,
     dark: bool,
 ) -> El {
     let start = range.start;
-    let (keyed, measured, drawn) = (Arc::clone(short), Arc::clone(short), Arc::clone(short));
+    let (measured, drawn) = (Arc::clone(short), Arc::clone(short));
+    let (keyed, rows) = (placed.clone(), placed.clone());
     let hints = hints.clone();
     let list = col()
         .key(key)
@@ -104,7 +126,7 @@ fn lines(
         .virtual_rows(
             range.len(),
             ROW + BETWEEN,
-            move |_: &App, at| line_key(&keyed, start + at).into(),
+            move |_: &App, at| keyed.key(at).into(),
             broadcast_view::rows(move |app: &App, at| {
                 let Some(line) = drawn.lines.get(start + at) else {
                     return el();
@@ -115,12 +137,13 @@ fn lines(
                 let look = app.look(dark);
                 let body = sight::row(app, key, at, || one(app, look, main, &drawn, line, &hints));
                 let room = col().h(room(&drawn, start + at));
-                room.child(match &drawn.lifted {
+                let line = room.child(match &drawn.lifted {
                     Some(lifted) if lifted.lines.contains(&(start + at)) => {
                         body.opacity(if lifted.away { 0.5 } else { 0.0 })
                     }
                     _ => body,
-                })
+                });
+                rows.row(at, line)
             }),
         )
         .virtual_row_estimates(move |_: &App, at| {

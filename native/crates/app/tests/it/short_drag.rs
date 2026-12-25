@@ -36,7 +36,7 @@ pub(crate) fn short_in(
 fn listed(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
     let elements = runtime.elements().into_iter();
     let mut found: Vec<(String, [f32; 4])> = elements
-        .filter(|one| one.path.contains("short-list"))
+        .filter(|one| one.path.contains("short-list") && !one.exiting)
         .filter_map(|one| {
             let mut parts = one.path.rsplit('/');
             let last = parts.next()?;
@@ -47,6 +47,8 @@ fn listed(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
             } else {
                 return None;
             };
+            // One that went across the others goes by another name each time (`t3~1`).
+            let name = name.split('~').next().unwrap_or_default().to_owned();
             Some((name, one.rect))
         })
         .collect();

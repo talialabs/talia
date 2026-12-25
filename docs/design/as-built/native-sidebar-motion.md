@@ -1,0 +1,79 @@
+# The sidebar's motion and interactions
+
+What moves in the web app's sidebar, with its values, and what the app does. The reference is the web app
+at `6deba9acf3` (the pin with the redesign on top, see `native/scripts/part-values`); the short list is
+that of `refurnish`, which has the pin's older list motion. Both lists of the app move by the redesign's
+rules. Files without a folder are in `apps/web/src/components`.
+
+`=` the same, `~` differs, `-` missing. "Ours" is a decision of this app and stays.
+
+## Rows that come, go and change place (`Sidebar.motion.ts`)
+
+| | Web app | App |
+| --- | --- | --- |
+| Length, curve | 150 ms `ease-out` | = |
+| A row leaves | fades until 40 % of the time, in its place | = |
+| A row comes | is seen from 60 % on, comes with the row above it, or drops in by 40 at most | = |
+| It would cross others, go further than 1.5 of its height, or to or from Working | fades out and in | = ; in the short list to and from Snoozed and Settled, to Working where it crosses |
+| More than 40 rows would fade | lands at once | = |
+| A second change on the way | goes on from what is left of the way | = |
+| A list scrolled down | the first row in sight stays | = |
+| News of a server | moves | = |
+| A group or project folder folds, "Show more" | moves | = |
+| A snooze ends, results no longer count as unread | moves | = |
+| A draft comes or goes | moves | = ; where the layout wraps titles, a draft of two lines counts as one |
+| A shelf or section opens or closes | lands at once | = |
+| Loading, a list that comes whole | lands at once | = |
+| The list changes between cards and short | not in the web app | lands at once |
+| Reduced motion | lands at once | = , and also in a window without the keyboard |
+
+## Dragging (`Sidebar.drag.ts`, `Sidebar.pointer.ts`)
+
+| | Web app | App |
+| --- | --- | --- |
+| Threshold | more than 6 | = |
+| Escape, window blurred | cancels; the row goes back | ~ the row on the pointer is gone at once |
+| The row | itself follows the pointer, raised | ~ a copy on the pointer; the row stays, faint |
+| Neighbours | give way in 200 ms `ease` | ~ cards: a line marks the place; short list: they give way at once |
+| Empty sections | boxes of 36 with a dashed border, stronger under the row | ~ "Drop to pin", "Drop here", without the border |
+| What letting go does | a badge in the row | = short list; ~ cards: on the line |
+| Out of the list | a small copy with title and count, the row goes back in 150 ms | ~ the copy, turned by 2° |
+| Edge scrolling | 5 % of the height, 600 a second at most | = short list; ~ cards: Rune's own zone and speed |
+| Let go | every row slides from where it was seen, 150 ms `ease-out` | ~ lands at once |
+| A folder of another program | cover over the list | = |
+
+## Pointer and keyboard
+
+| | Web app | App |
+| --- | --- | --- |
+| Row under the pointer | its ground changes at once | = |
+| Buttons of a row, and what they replace | fade in 150 ms; in the card's corner at once | = ; the card's corner fades too |
+| Receding rows (working) | 70 %, whole under the pointer, 150 ms | ~ see the last gap |
+| Project icon | 55 % and grey (dark 40 %), whole under the pointer | - |
+| Pin of a pinned row | becomes a crossed one under the pointer | = short list; ~ cards |
+| Load a thread before it is opened | after 150 ms on its row, or as the button goes down; let go 1 s after | - |
+| Press Settle, Un-settle or Wake and pull over other rows | marks them; letting go does it to all, Escape and leaving the list nothing | - |
+| A press on a row that has just moved | is not taken for 500 ms | = |
+| Shift and Ctrl selection | | = |
+| Row card | 600 ms, at once within 400 ms of the last | = |
+| Tooltips | 600 ms, 400 ms | = |
+| The open thread is brought in sight | once per opening, not under the pointer, without gliding | = |
+| Swipe of a row | none (two fingers go back and forth in the history) | none |
+
+## Signs, foot and width
+
+| | Web app | App |
+| --- | --- | --- |
+| Title that is being written anew | a light runs over it, 2.2 s in 30 steps | ~ only fainter |
+| Offer to undo | fades in 200 ms `ease-out` | = |
+| Chevron | turns in 150 ms | = |
+| Hide the list | the length of "Panel animations", 150 ms `ease-out` | = |
+| Width | follows the pointer; a double click resets it | = |
+
+## The gaps, in the order they are taken
+
+1. Rows of the short list, folds, drafts and timers move (done, first pull request).
+2. Dragging: neighbours that give way, the way back and into place, edge scrolling of the cards.
+3. A thread loads before it is opened.
+4. Settle, un-settle and wake by pulling over rows.
+5. The light over a title that is written anew; the project icon and other small things under the pointer.
