@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Runs the web engine's program as a browser on the app's display and does with its tabs what a
+# person does:
+#
+#   try-tabs <program>
+#
+# Needs what the program needs (libwebkit2gtk-4.1-0), python3 and cargo. No screen.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+program=$(realpath "$1")
+work=$(mktemp -d)
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$work} TALIA_WEB_ENGINE=$program
+mkdir "$work"/{files,profile,downloads}
+printf A >"$work/files/a.txt"
+printf B >"$work/files/b.txt"
+python3 "$here/tabs-serve.py" >"$work/server" 2>&1 & server=$!
+trap 'kill $server 2>/dev/null; rm -rf "$work"' EXIT
+cd "$here/.."
+cargo build --locked -q -p talia-native-display --example tabs
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$work/server")
+run() { # <profile> <steps>
+  sed "s#FILES#$work/files#g" "$2" | cargo run --locked -q -p talia-native-display --example tabs -- \
+    "$1" "$work/downloads" "http://127.0.0.1:$port" >"$work/heard" 2>"$work/errors" || true
+}
+fail() { cat "$work/heard" "$work/errors"; echo "try-tabs: $1" >&2; exit 1; }
+heard() { grep -qE -- "^$1\$" "$work/heard" || fail "not heard: $1"; }
+never() { ! grep -qE -- "$1" "$work/heard" || fail "heard: $1"; }
+
+run "$work/profile" "$here/tabs-steps"
+heard 'at\|1\|1\|BASE/\|Home\|0\|0\|0'
+heard 'at\|1\|2\|BASE/two\|Two\|0\|1\|0'
+heard 'at\|1\|3\|BASE/\|Home\|0\|0\|1'
+# Tabs of the page's: by a link, by its script after a press, and by its menu. Never unasked.
+for new in 1073741824 1073741825; do heard "popup\|1\|$new"; done
+never 'popup\|1\|1073741826|unasked'
+heard 'at\|1073741824\|1\|BASE/two\|Two\|0\|0\|0'
+heard 'at\|1\|3\|BASE/\|from the child\|0\|0\|1'
+heard 'closed\|1073741825'
+[ "$(grep -cx 'opens|1|BASE/two' "$work/heard")" = 2 ] || fail 'a link is not opened by the middle button and the menu'
+heard 'ask\|1\|prompt\|Name\?\|lamp'
+heard 'at\|1\|3\|BASE/\|zwei wörter\|0\|0\|1'
+heard 'at\|1\|.*\|confirmed false\|0\|1\|0'
+heard 'downloaded\|1\|1\|a b.txt\|17'
+heard 'downloaded\|1\|3\|zip.zip\|2'
+[ "$(cat "$work/downloads/1")" = "words of the file" ] || fail "the download is not what was sent"
+heard 'at\|1\|4\|BASE/\|a.txt:A,b.txt:B\|0\|0\|1'
+heard 'at\|1\|4\|BASE/\|typed aZ ж\|0\|0\|1'
+heard 'found\|1\|2'
+heard 'at\|1\|.*\|640x480 visible\|0\|1\|0'
+heard 'at\|1\|.*\|640x480 hidden\|0\|1\|0'
+heard 'at\|1\|.*\|dark true\|0\|1\|0'
+heard 'auth\|1\|127.0.0.1:[0-9]*\|The door\|1'
+heard 'at\|1\|.*\|let in\|0\|1\|0'
+heard 'failed\|1\|[0-9]*\|http://127.0.0.1:59999/\|g-io-error-quark\|39\|.*'
+heard 'failed\|1\|[0-9]*\|http://no.such.host.invalid/\|g-resolver-error-quark\|.*'
+heard 'at\|1\|.*\|had none\|0\|1\|0'
+heard 'at\|2\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
+never 'passwd'
+# It is told where a page is at its own pace, not the page's: 20 times a second at most.
+[ "$(grep -c 'flood' "$work/heard")" -lt 60 ] || fail "the page said too much"
+heard 'ended Ok\(Some\(0\)\)'
+
+cat >"$work/steps" <<'END'
+size 1 300 200 1
+> open 1 BASE/cookie
+> seen 1 1
+wait 2000
+END
+run "$work/profile" "$work/steps"
+heard 'at\|1\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
+run "" "$work/steps"
+heard 'at\|1\|1\|BASE/cookie\|had none\|0\|0\|0'
+echo PASS

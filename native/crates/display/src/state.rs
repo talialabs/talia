@@ -211,7 +211,9 @@ impl State {
             Tell::Focus(focused) => self.focus(window, focused),
             Tell::Clipboard(text) => self.clipboard(text),
             Tell::Closed => {
+                let before = self.screen();
                 let gone = self.windows.remove(&window);
+                self.screen_changed(before);
                 if let Some(id) = gone.and_then(|window| window.surface) {
                     self.close(&id);
                     self.surface_gone(&id);
@@ -242,13 +244,17 @@ impl State {
             };
             self.windows.insert(number, window);
         }
+        self.screen_changed(before);
+        self.configure_window(number);
+    }
+
+    fn screen_changed(&self, before: Size) {
         let now = self.screen();
         if before != now {
             for output in &self.outputs {
                 self.describe(output, before.scale != now.scale);
             }
         }
-        self.configure_window(number);
     }
 
     /// The one screen all windows are on: as large as the largest, and as fine as the finest.

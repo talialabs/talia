@@ -1,0 +1,645 @@
+/* The tabs of a browser, all of one profile: they share cookies, storage and the cache, so one
+ * program has them.
+ *
+ *   talia-web tabs <folder of the profile, or nothing for one that is kept nowhere> <folder for downloads>
+ *
+ * Every line, in and out, is a word, the number of a tab and more fields, with a space between two
+ * and each field percent-encoded. Numbers of the app's are its choice; a tab that a page opens has
+ * one from FIRST_OF_PAGES on, and is the app's from "take" on. Its window has its number in the
+ * title, for the display (crates/display).
+ *
+ * In:  open <n> <address>, take <n>, seen <n> <0|1>, close <n>, go <n> <address>, back <n>,
+ *      forward <n>, stop <n>, reload <n>, hard <n>, zoom <n> <factor>, answer <n> <0|1> <text>,
+ *      sign <n> [<name> <password>], give <n> [<file>...], find <n> <words>, next <n>,
+ *      previous <n>, unfind <n>, scheme 0 <light|dark>, clear 0 <cookies|cache>
+ * Out: at <n> <loads begun> <address> <title> <loading> <back> <forward>,
+ *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>, popup <n> <new n>,
+ *      opens <n> <address>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
+ *      auth <n> <host> <realm> <again>, authed <n>, files <n> <several> <kinds>, filed <n>,
+ *      downloaded <n> <id> <name> <bytes>, broken <n> <name>, found <n> <count>, cursor <n> <name>
+ *
+ * A page may say and do anything. So nothing here grows with what it does: its state is told at
+ * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
+ * most, and its downloads have an end. It has no way to say a word to the app itself. */
+
+#include <glib/gstdio.h>
+#include <libsoup/soup.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "web.h"
+
+/* Milliseconds from one word on where a tab is to the next. */
+#define PACE 50
+#define FIRST_OF_PAGES (1u << 30)
+/* Tabs that pages opened and the app does not know yet. */
+#define MOST_NEW 8
+#define MOST_DOWNLOADS 20
+#define LARGEST_DOWNLOAD (1024ull * 1024 * 1024)
+/* Signs of a title, an address or a question that are passed on. */
+#define LONGEST_TITLE 512
+#define LONGEST_ADDRESS 16384
+#define LONGEST_QUESTION 4096
+
+typedef struct {
+  guint number;
+  WebKitWebView *view;
+  GtkWidget *window;
+  gboolean is_new;
+  guint begun, waits;
+  WebKitScriptDialog *question;
+  WebKitAuthenticationRequest *sign_in;
+  WebKitFileChooserRequest *chooser;
+  const char *cursor;
+} Tab;
+
+typedef struct {
+  guint of, id;
+  guint64 bytes;
+  char *name, *file;
+} Download;
+
+static GHashTable *all;
+static WebKitWebContext *context;
+static WebKitSettings *settings;
+static const char *downloads;
+static guint next_new = FIRST_OF_PAGES, next_download = 1, under_way;
+
+static WebKitWebView *made(Tab *tab, WebKitWebView *opener);
+
+static char *cut(const char *words, glong most) {
+  char *whole = g_utf8_make_valid(words ? words : "", -1);
+  if (g_utf8_strlen(whole, -1) > most) *g_utf8_offset_to_pointer(whole, most) = 0;
+  return whole;
+}
+
+/* `fields` end with NULL. */
+static void tell(const char *what, guint of, ...) {
+  GString *line = g_string_new(NULL);
+  g_string_append_printf(line, "%u", of);
+  va_list fields;
+  va_start(fields, of);
+  for (const char *one; (one = va_arg(fields, const char *));) {
+    char *safe = g_uri_escape_string(one, NULL, FALSE);
+    g_string_append_c(line, ' ');
+    g_string_append(line, safe);
+    g_free(safe);
+  }
+  va_end(fields);
+  say(what, line->str);
+  g_string_free(line, TRUE);
+}
+
+static const char *yes(gboolean is) { return is ? "1" : "0"; }
+
+static Tab *tab_of(gpointer view) { return g_object_get_data(G_OBJECT(view), "tab"); }
+
+/* Where it is. */
+
+static gboolean tell_place(gpointer data) {
+  Tab *tab = data;
+  tab->waits = 0;
+  char *address = cut(webkit_web_view_get_uri(tab->view), LONGEST_ADDRESS);
+  char *title = cut(webkit_web_view_get_title(tab->view), LONGEST_TITLE);
+  char *begun = g_strdup_printf("%u", tab->begun);
+  tell("at", tab->number, begun, address, title, yes(webkit_web_view_is_loading(tab->view)),
+       yes(webkit_web_view_can_go_back(tab->view)), yes(webkit_web_view_can_go_forward(tab->view)),
+       NULL);
+  g_free(begun);
+  g_free(title);
+  g_free(address);
+  return G_SOURCE_REMOVE;
+}
+
+static void moved(Tab *tab) {
+  if (!tab->waits) tab->waits = g_timeout_add(PACE, tell_place, tab);
+}
+
+static void changed(GObject *view, GParamSpec *what, gpointer data) { moved(data); }
+
+/* What it asked is not asked any more. */
+static void end_question(Tab *tab) {
+  if (!tab->question) return;
+  WebKitScriptDialog *question = tab->question;
+  tab->question = NULL;
+  webkit_script_dialog_close(question);
+  webkit_script_dialog_unref(question);
+  tell("asked", tab->number, NULL);
+}
+
+static void end_chooser(Tab *tab, const char *const *files) {
+  if (!tab->chooser) return;
+  WebKitFileChooserRequest *chooser = tab->chooser;
+  tab->chooser = NULL;
+  if (files && files[0])
+    webkit_file_chooser_request_select_files(chooser, files);
+  else
+    webkit_file_chooser_request_cancel(chooser);
+  g_object_unref(chooser);
+  tell("filed", tab->number, NULL);
+}
+
+static void end_sign_in(Tab *tab, WebKitCredential *with) {
+  if (!tab->sign_in) return;
+  WebKitAuthenticationRequest *sign_in = tab->sign_in;
+  tab->sign_in = NULL;
+  g_signal_handlers_disconnect_by_data(sign_in, tab);
+  if (with)
+    webkit_authentication_request_authenticate(sign_in, with);
+  else
+    webkit_authentication_request_cancel(sign_in);
+  g_object_unref(sign_in);
+  tell("authed", tab->number, NULL);
+}
+
+static void loads(WebKitWebView *of, WebKitLoadEvent event, gpointer data) {
+  Tab *tab = data;
+  if (event == WEBKIT_LOAD_STARTED) tab->begun++;
+  if (event == WEBKIT_LOAD_COMMITTED) end_chooser(tab, NULL);
+  moved(tab);
+}
+
+static void failed(Tab *tab, const char *address, const char *kind, int code, const char *words) {
+  char *begun = g_strdup_printf("%u", tab->begun);
+  char *number = g_strdup_printf("%d", code);
+  char *at = cut(address, LONGEST_ADDRESS);
+  tell("failed", tab->number, begun, at, kind, number, words, NULL);
+  g_free(at);
+  g_free(number);
+  g_free(begun);
+}
+
+static gboolean load_failed(WebKitWebView *of, WebKitLoadEvent event, const char *address,
+                            GError *error, gpointer data) {
+  /* A load that another one or a download took the place of is no failure. */
+  if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
+      g_error_matches(error, WEBKIT_POLICY_ERROR,
+                      WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
+    return TRUE;
+  failed(data, address, g_quark_to_string(error->domain), error->code, error->message);
+  return TRUE;
+}
+
+static gboolean load_unsafe(WebKitWebView *of, const char *address, GTlsCertificate *with,
+                            GTlsCertificateFlags errors, gpointer data) {
+  failed(data, address, "certificate", errors, "");
+  return TRUE;
+}
+
+static void crashed(WebKitWebView *of, WebKitWebProcessTerminationReason why, gpointer data) {
+  Tab *tab = data;
+  end_question(tab);
+  end_chooser(tab, NULL);
+  tell("crashed", tab->number, NULL);
+}
+
+/* Where it may go. */
+
+static gboolean is_attachment(WebKitURIResponse *response) {
+  SoupMessageHeaders *headers = webkit_uri_response_get_http_headers(response);
+  char *kind = NULL;
+  GHashTable *more = NULL;
+  if (!headers || !soup_message_headers_get_content_disposition(headers, &kind, &more)) return FALSE;
+  gboolean is = !g_ascii_strcasecmp(kind, "attachment");
+  g_free(kind);
+  g_hash_table_unref(more);
+  return is;
+}
+
+static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
+                       WebKitPolicyDecisionType type, gpointer data) {
+  Tab *tab = data;
+  if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
+    WebKitResponsePolicyDecision *answer = WEBKIT_RESPONSE_POLICY_DECISION(decision);
+    if (webkit_response_policy_decision_is_mime_type_supported(answer) &&
+        !is_attachment(webkit_response_policy_decision_get_response(answer)))
+      return FALSE;
+    webkit_policy_decision_download(decision);
+    return TRUE;
+  }
+  WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(
+      WEBKIT_NAVIGATION_POLICY_DECISION(decision));
+  const char *address = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
+  /* Never to another program's addresses, nor to a file. */
+  if (!address || !(is_web(address) || g_str_has_prefix(address, "about:") ||
+                    g_str_has_prefix(address, "blob:") || g_str_has_prefix(address, "data:"))) {
+    webkit_policy_decision_ignore(decision);
+    return TRUE;
+  }
+  /* What is a new window comes as one ("create"). A link with Ctrl or the wheel's button is a tab too. */
+  if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
+      webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED &&
+      webkit_navigation_action_is_user_gesture(action) && is_web(address) &&
+      (webkit_navigation_action_get_mouse_button(action) == 2 ||
+       webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK)) {
+    char *whole = cut(address, LONGEST_ADDRESS);
+    tell("opens", tab->number, whole, NULL);
+    g_free(whole);
+    webkit_policy_decision_ignore(decision);
+    return TRUE;
+  }
+  return FALSE;
+}
+
+static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpointer data) {
+  Tab *tab = data;
+  guint unknown = 0;
+  GHashTableIter each;
+  gpointer one;
+  g_hash_table_iter_init(&each, all);
+  while (g_hash_table_iter_next(&each, NULL, &one)) unknown += ((Tab *)one)->is_new;
+  if (!webkit_navigation_action_is_user_gesture(action) || unknown >= MOST_NEW) return NULL;
+  Tab *new = g_new0(Tab, 1);
+  new->number = next_new++;
+  new->is_new = TRUE;
+  WebKitWebView *view = made(new, of);
+  char *number = g_strdup_printf("%u", new->number);
+  tell("popup", tab->number, number, NULL);
+  g_free(number);
+  return GTK_WIDGET(view);
+}
+
+static void closes(WebKitWebView *of, gpointer data) { tell("closed", ((Tab *)data)->number, NULL); }
+
+/* What it asks the person. */
+
+static gboolean asks(WebKitWebView *of, WebKitScriptDialog *dialog, gpointer data) {
+  Tab *tab = data;
+  end_question(tab);
+  static const char *kinds[] = {"alert", "confirm", "prompt", "beforeunload"};
+  WebKitScriptDialogType type = webkit_script_dialog_get_dialog_type(dialog);
+  if (type >= G_N_ELEMENTS(kinds)) return FALSE;
+  tab->question = webkit_script_dialog_ref(dialog);
+  char *words = cut(webkit_script_dialog_get_message(dialog), LONGEST_QUESTION);
+  char *given = cut(type == WEBKIT_SCRIPT_DIALOG_PROMPT
+                        ? webkit_script_dialog_prompt_get_default_text(dialog)
+                        : "",
+                    LONGEST_QUESTION);
+  tell("ask", tab->number, kinds[type], words, given, NULL);
+  g_free(given);
+  g_free(words);
+  return TRUE;
+}
+
+static void answered(Tab *tab, gboolean accepts, const char *words) {
+  if (!tab->question) return;
+  WebKitScriptDialogType type = webkit_script_dialog_get_dialog_type(tab->question);
+  if (type == WEBKIT_SCRIPT_DIALOG_CONFIRM || type == WEBKIT_SCRIPT_DIALOG_BEFORE_UNLOAD_CONFIRM)
+    webkit_script_dialog_confirm_set_confirmed(tab->question, accepts);
+  if (type == WEBKIT_SCRIPT_DIALOG_PROMPT && accepts)
+    webkit_script_dialog_prompt_set_text(tab->question, words);
+  end_question(tab);
+}
+
+static void sign_in_gone(WebKitAuthenticationRequest *of, gpointer data) {
+  Tab *tab = data;
+  if (tab->sign_in != of) return;
+  tab->sign_in = NULL;
+  tell("authed", tab->number, NULL);
+  g_object_unref(of);
+}
+
+static gboolean signs_in(WebKitWebView *of, WebKitAuthenticationRequest *request, gpointer data) {
+  Tab *tab = data;
+  switch (webkit_authentication_request_get_scheme(request)) {
+    case WEBKIT_AUTHENTICATION_SCHEME_DEFAULT:
+    case WEBKIT_AUTHENTICATION_SCHEME_HTTP_BASIC:
+    case WEBKIT_AUTHENTICATION_SCHEME_HTTP_DIGEST:
+    case WEBKIT_AUTHENTICATION_SCHEME_NTLM:
+      break;
+    default:
+      webkit_authentication_request_cancel(request);
+      return TRUE;
+  }
+  if (tab->sign_in) {
+    webkit_authentication_request_cancel(request);
+    return TRUE;
+  }
+  webkit_authentication_request_set_can_save_credentials(request, FALSE);
+  tab->sign_in = g_object_ref(request);
+  g_signal_connect(request, "cancelled", G_CALLBACK(sign_in_gone), tab);
+  const char *host = webkit_authentication_request_get_host(request);
+  char *place = g_strdup_printf("%s:%u", host ? host : "",
+                                webkit_authentication_request_get_port(request));
+  char *realm = cut(webkit_authentication_request_get_realm(request), LONGEST_TITLE);
+  tell("auth", tab->number, place, realm, yes(webkit_authentication_request_is_retry(request)),
+       NULL);
+  g_free(realm);
+  g_free(place);
+  return TRUE;
+}
+
+static gboolean chooses(WebKitWebView *of, WebKitFileChooserRequest *request, gpointer data) {
+  Tab *tab = data;
+  end_chooser(tab, NULL);
+  tab->chooser = g_object_ref(request);
+  const char *const *kinds = webkit_file_chooser_request_get_mime_types(request);
+  char *joined = kinds ? g_strjoinv(",", (char **)kinds) : g_strdup("");
+  char *short_ = cut(joined, LONGEST_QUESTION);
+  tell("files", tab->number, yes(webkit_file_chooser_request_get_select_multiple(request)), short_,
+       NULL);
+  g_free(short_);
+  g_free(joined);
+  return TRUE;
+}
+
+static void opens_link(GSimpleAction *action, GVariant *none, gpointer data) {
+  guint number = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(action), "of"));
+  tell("opens", number, (const char *)data, NULL);
+}
+
+/* The engine's own way to a new window from here is one without a press, which is refused. */
+static gboolean shows_menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event,
+                           WebKitHitTestResult *on, gpointer data) {
+  gboolean has_none = only_known(menu, TRUE);
+  const char *link = webkit_hit_test_result_context_is_link(on)
+                         ? webkit_hit_test_result_get_link_uri(on)
+                         : NULL;
+  if (!link || !is_web(link)) return has_none;
+  GSimpleAction *action = g_simple_action_new("open-link", NULL);
+  g_object_set_data(G_OBJECT(action), "of", GUINT_TO_POINTER(((Tab *)data)->number));
+  g_signal_connect_data(action, "activate", G_CALLBACK(opens_link), cut(link, LONGEST_ADDRESS),
+                        (GClosureNotify)(void (*)(void))g_free, 0);
+  webkit_context_menu_prepend(menu, webkit_context_menu_item_new_from_gaction(
+                                        G_ACTION(action), "Open Link in New Tab", NULL));
+  g_object_unref(action);
+  return FALSE;
+}
+
+static void counted(WebKitFindController *of, guint count, gpointer data) {
+  char *number = g_strdup_printf("%u", count);
+  tell("found", ((Tab *)data)->number, number, NULL);
+  g_free(number);
+}
+
+static void not_found(WebKitFindController *of, gpointer data) { counted(of, 0, data); }
+
+/* Downloads. */
+
+static void forget_download(gpointer data, GObject *gone) {
+  Download *download = data;
+  under_way--;
+  g_free(download->name);
+  g_free(download->file);
+  g_free(download);
+}
+
+static gboolean destined(WebKitDownload *of, const char *name, gpointer data) {
+  Download *download = data;
+  g_free(download->name);
+  download->name = cut(name, LONGEST_TITLE);
+  /* Under a name of ours: the page's is only words until the person saves it. */
+  char *id = g_strdup_printf("%u", download->id);
+  g_free(download->file);
+  download->file = g_build_filename(downloads, id, NULL);
+  char *address = g_filename_to_uri(download->file, NULL, NULL);
+  if (address) webkit_download_set_destination(of, address);
+  g_free(address);
+  g_free(id);
+  return TRUE;
+}
+
+static void received(WebKitDownload *of, guint64 bytes, gpointer data) {
+  Download *download = data;
+  download->bytes += bytes;
+  if (download->bytes > LARGEST_DOWNLOAD) webkit_download_cancel(of);
+}
+
+static void broke(WebKitDownload *of, GError *error, gpointer data) {
+  Download *download = data;
+  if (download->file) g_unlink(download->file);
+  tell("broken", download->of, download->name ? download->name : "", NULL);
+  /* "finished" comes after this too. */
+  g_clear_pointer(&download->file, g_free);
+}
+
+static void finished(WebKitDownload *of, gpointer data) {
+  Download *download = data;
+  if (!download->file) return;
+  char *id = g_strdup_printf("%u", download->id);
+  char *bytes = g_strdup_printf("%" G_GUINT64_FORMAT, download->bytes);
+  tell("downloaded", download->of, id, download->name, bytes, NULL);
+  g_free(bytes);
+  g_free(id);
+}
+
+static void downloads_it(WebKitWebContext *of, WebKitDownload *download, gpointer data) {
+  WebKitWebView *view = webkit_download_get_web_view(download);
+  Tab *tab = view ? tab_of(view) : NULL;
+  if (!tab || under_way >= MOST_DOWNLOADS) {
+    webkit_download_cancel(download);
+    return;
+  }
+  Download *kept = g_new0(Download, 1);
+  kept->of = tab->number;
+  kept->id = next_download++;
+  under_way++;
+  g_object_weak_ref(G_OBJECT(download), forget_download, kept);
+  g_signal_connect(download, "decide-destination", G_CALLBACK(destined), kept);
+  g_signal_connect(download, "received-data", G_CALLBACK(received), kept);
+  g_signal_connect(download, "failed", G_CALLBACK(broke), kept);
+  g_signal_connect(download, "finished", G_CALLBACK(finished), kept);
+}
+
+/* The tabs. */
+
+static void cursor_changed(GObject *window, GParamSpec *of, gpointer data) {
+  Tab *tab = data;
+  const char *name = cursor_name(GDK_WINDOW(window));
+  if (tab->cursor != name) tell("cursor", tab->number, name, NULL);
+  tab->cursor = name;
+}
+
+static void realized(GtkWidget *widget, gpointer data) {
+  g_signal_connect(gtk_widget_get_window(widget), "notify::cursor", G_CALLBACK(cursor_changed), data);
+}
+
+/* The app closes tabs, the display only asks: nobody else ends one. */
+static gboolean stays(GtkWidget *window, GdkEvent *event, gpointer data) { return TRUE; }
+
+static WebKitWebView *made(Tab *tab, WebKitWebView *opener) {
+  WebKitWebView *view =
+      opener ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "settings", settings, NULL)
+             : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "settings", settings, NULL);
+  tab->view = view;
+  g_object_set_data(G_OBJECT(view), "tab", tab);
+  g_signal_connect(view, "notify::uri", G_CALLBACK(changed), tab);
+  g_signal_connect(view, "notify::title", G_CALLBACK(changed), tab);
+  g_signal_connect(view, "notify::is-loading", G_CALLBACK(changed), tab);
+  g_signal_connect(view, "load-changed", G_CALLBACK(loads), tab);
+  g_signal_connect(view, "load-failed", G_CALLBACK(load_failed), tab);
+  g_signal_connect(view, "load-failed-with-tls-errors", G_CALLBACK(load_unsafe), tab);
+  g_signal_connect(view, "web-process-terminated", G_CALLBACK(crashed), tab);
+  g_signal_connect(view, "decide-policy", G_CALLBACK(decide), tab);
+  g_signal_connect(view, "create", G_CALLBACK(opens), tab);
+  g_signal_connect(view, "close", G_CALLBACK(closes), tab);
+  g_signal_connect(view, "script-dialog", G_CALLBACK(asks), tab);
+  g_signal_connect(view, "authenticate", G_CALLBACK(signs_in), tab);
+  g_signal_connect(view, "run-file-chooser", G_CALLBACK(chooses), tab);
+  g_signal_connect(view, "run-color-chooser", G_CALLBACK(leave_out), NULL);
+  g_signal_connect(view, "print", G_CALLBACK(leave_out), NULL);
+  g_signal_connect(view, "permission-request", G_CALLBACK(refuse), NULL);
+  g_signal_connect(view, "context-menu", G_CALLBACK(shows_menu), tab);
+  g_signal_connect(view, "realize", G_CALLBACK(realized), tab);
+  WebKitFindController *find = webkit_web_view_get_find_controller(view);
+  g_signal_connect(find, "found-text", G_CALLBACK(counted), tab);
+  g_signal_connect(find, "failed-to-find-text", G_CALLBACK(not_found), tab);
+
+  tab->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+  char *title = g_strdup_printf("talia %u", tab->number);
+  gtk_window_set_title(GTK_WINDOW(tab->window), title);
+  g_free(title);
+  gtk_window_set_decorated(GTK_WINDOW(tab->window), FALSE);
+  g_signal_connect(tab->window, "delete-event", G_CALLBACK(stays), NULL);
+  gtk_container_add(GTK_CONTAINER(tab->window), GTK_WIDGET(view));
+  gtk_widget_show(GTK_WIDGET(view));
+  g_hash_table_insert(all, GUINT_TO_POINTER(tab->number), tab);
+  return view;
+}
+
+static void ended(gpointer data) {
+  Tab *tab = data;
+  end_question(tab);
+  end_chooser(tab, NULL);
+  end_sign_in(tab, NULL);
+  if (tab->waits) g_source_remove(tab->waits);
+  g_object_set_data(G_OBJECT(tab->view), "tab", NULL);
+  g_signal_handlers_disconnect_by_data(webkit_web_view_get_find_controller(tab->view), tab);
+  g_signal_handlers_disconnect_by_data(tab->view, tab);
+  GdkWindow *window = gtk_widget_get_window(GTK_WIDGET(tab->view));
+  if (window) g_signal_handlers_disconnect_by_data(window, tab);
+  gtk_widget_destroy(tab->window);
+  g_free(tab);
+}
+
+static void see(Tab *tab, gboolean is_seen) {
+  if (!is_seen) {
+    gtk_widget_hide(tab->window);
+    return;
+  }
+  gtk_widget_show(tab->window);
+  gtk_widget_grab_focus(GTK_WIDGET(tab->view));
+}
+
+/* What the app says. */
+
+static void told(char *line) {
+  char **words = g_strsplit(line, " ", -1);
+  guint count = g_strv_length(words);
+  for (guint at = 0; at < count; at++) {
+    /* A field that is none, such as one with a zero in it, is empty. */
+    char *plain = g_uri_unescape_string(words[at], NULL);
+    g_free(words[at]);
+    words[at] = plain ? plain : g_strdup("");
+  }
+  if (count < 2) {
+    g_strfreev(words);
+    return;
+  }
+  const char *what = words[0], *with = count > 2 ? words[2] : "", *more = count > 3 ? words[3] : "";
+  guint number = strtoul(words[1], NULL, 10);
+  Tab *tab = g_hash_table_lookup(all, GUINT_TO_POINTER(number));
+  gboolean is = !strcmp(with, "1");
+#define IS(name) (!strcmp(what, name))
+  if (IS("scheme")) {
+    g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
+                 !strcmp(with, "dark"), NULL);
+  } else if (IS("clear")) {
+    WebKitWebsiteDataTypes types =
+        !strcmp(with, "cookies")
+            ? WEBKIT_WEBSITE_DATA_COOKIES
+            : WEBKIT_WEBSITE_DATA_MEMORY_CACHE | WEBKIT_WEBSITE_DATA_DISK_CACHE;
+    webkit_website_data_manager_clear(webkit_web_context_get_website_data_manager(context), types, 0,
+                                      NULL, NULL, NULL);
+  } else if (IS("open") && !tab && number < FIRST_OF_PAGES) {
+    tab = g_new0(Tab, 1);
+    tab->number = number;
+    webkit_web_view_load_uri(made(tab, NULL), with);
+  } else if (!tab) {
+    /* It has just been closed. */
+  } else if (IS("take")) {
+    tab->is_new = FALSE;
+    moved(tab);
+  } else if (IS("seen")) {
+    see(tab, is);
+  } else if (IS("close")) {
+    g_hash_table_remove(all, GUINT_TO_POINTER(number));
+  } else if (IS("go")) {
+    webkit_web_view_load_uri(tab->view, with);
+  } else if (IS("back")) {
+    webkit_web_view_go_back(tab->view);
+  } else if (IS("forward")) {
+    webkit_web_view_go_forward(tab->view);
+  } else if (IS("stop")) {
+    webkit_web_view_stop_loading(tab->view);
+  } else if (IS("reload")) {
+    webkit_web_view_reload(tab->view);
+  } else if (IS("hard")) {
+    webkit_web_view_reload_bypass_cache(tab->view);
+  } else if (IS("zoom")) {
+    webkit_web_view_set_zoom_level(tab->view, CLAMP(g_ascii_strtod(with, NULL), 0.05, 10));
+  } else if (IS("answer")) {
+    answered(tab, is, more);
+  } else if (IS("sign")) {
+    WebKitCredential *credential =
+        count > 3 ? webkit_credential_new(with, more, WEBKIT_CREDENTIAL_PERSISTENCE_FOR_SESSION)
+                  : NULL;
+    end_sign_in(tab, credential);
+    if (credential) webkit_credential_free(credential);
+  } else if (IS("give")) {
+    end_chooser(tab, (const char *const *)words + 2);
+  } else if (IS("find")) {
+    WebKitFindController *find = webkit_web_view_get_find_controller(tab->view);
+    webkit_find_controller_search(
+        find, with, WEBKIT_FIND_OPTIONS_CASE_INSENSITIVE | WEBKIT_FIND_OPTIONS_WRAP_AROUND, 1000);
+  } else if (IS("next")) {
+    webkit_find_controller_search_next(webkit_web_view_get_find_controller(tab->view));
+  } else if (IS("previous")) {
+    webkit_find_controller_search_previous(webkit_web_view_get_find_controller(tab->view));
+  } else if (IS("unfind")) {
+    webkit_find_controller_search_finish(webkit_web_view_get_find_controller(tab->view));
+  }
+#undef IS
+  g_strfreev(words);
+}
+
+int tabs(int count, char **words, gboolean boxed) {
+  if (count < 4) return 2;
+  const char *folder = words[2];
+  downloads = words[3];
+  all = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, ended);
+
+  WebKitWebsiteDataManager *manager;
+  if (*folder) {
+    char *data = g_build_filename(folder, "data", NULL);
+    char *cache = g_build_filename(folder, "cache", NULL);
+    manager = webkit_website_data_manager_new("base-data-directory", data, "base-cache-directory",
+                                              cache, NULL);
+    char *cookies = g_build_filename(folder, "cookies.sqlite", NULL);
+    webkit_cookie_manager_set_persistent_storage(
+        webkit_website_data_manager_get_cookie_manager(manager), cookies,
+        WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+    g_free(cookies);
+    g_free(cache);
+    g_free(data);
+  } else {
+    manager = webkit_website_data_manager_new_ephemeral();
+  }
+  webkit_website_data_manager_set_itp_enabled(manager, TRUE);
+  context = webkit_web_context_new_with_website_data_manager(manager);
+  webkit_web_context_set_sandbox_enabled(context, boxed);
+  g_signal_connect(context, "download-started", G_CALLBACK(downloads_it), NULL);
+
+  settings = webkit_settings_new_with_settings(
+      "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
+      "media-playback-requires-user-gesture", TRUE, "enable-back-forward-navigation-gestures", FALSE,
+      "enable-smooth-scrolling", FALSE, "enable-fullscreen", FALSE, NULL);
+
+  listen(told);
+  gtk_main();
+  /* So that what is written down is whole. */
+  g_hash_table_destroy(all);
+  g_object_unref(context);
+  g_object_unref(manager);
+  return 0;
+}

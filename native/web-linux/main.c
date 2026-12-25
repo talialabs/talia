@@ -12,24 +12,25 @@
  * script gives to the message handler "ipc", "left" says that another document is in the page, and
  * it opens nothing.
  *
- * What a page may do is what crates/app/src/web_engine.rs says. */
+ * What a page may do is what crates/app/src/web_engine.rs says.
+ *
+ * With "tabs" as its first argument it is a browser's tabs instead: see tabs.c. */
 
 #include <errno.h>
-#include <gtk/gtk.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <webkit2/webkit2.h>
+
+#include "web.h"
 
 static WebKitWebView *view;
-static GIOChannel *app;
 static int out;
 static gboolean is_app;
 /* As long as an MCP app's longest message, with what stands before it (LONGEST of mcp.rs). */
 #define LONGEST (1024 * 1024 + 64)
 
-static void say(const char *what, const char *with) {
+void say(const char *what, const char *with) {
   /* A line is a message: an address has no line breaks, and nothing else is passed on. */
   if (strpbrk(with, "\r\n")) return;
   char *line = g_strdup_printf("%s %s\n", what, with);
@@ -46,37 +47,50 @@ static void say(const char *what, const char *with) {
   g_free(line);
 }
 
-static gboolean is_web(const char *address) {
+gboolean is_web(const char *address) {
   return g_str_has_prefix(address, "http://") || g_str_has_prefix(address, "https://");
 }
 
-static gboolean told(GIOChannel *from, GIOCondition condition, gpointer data) {
+static void told(char *line) {
+  if (g_str_has_prefix(line, "show ")) webkit_web_view_load_uri(view, line + 5);
+  GdkRGBA ground;
+  if (g_str_has_prefix(line, "ground ") && gdk_rgba_parse(&ground, line + 7))
+    webkit_web_view_set_background_color(view, &ground);
+  if (is_app && g_str_has_prefix(line, "run "))
+    webkit_web_view_evaluate_javascript(view, line + 4, -1, NULL, NULL, NULL, NULL, NULL);
+  char *address = g_str_has_prefix(line, "reload ") ? strchr(line + 7, ' ') : NULL;
+  if (address) {
+    *address++ = 0;
+    const char *now = webkit_web_view_get_uri(view);
+    if (now && g_str_has_prefix(now, line + 7))
+      webkit_web_view_reload(view);
+    else
+      webkit_web_view_load_uri(view, address);
+  }
+}
+
+static gboolean hears(GIOChannel *from, GIOCondition condition, gpointer to) {
   char *line = NULL;
   gsize end = 0;
   GIOStatus status;
   while ((status = g_io_channel_read_line(from, &line, NULL, &end, NULL)) == G_IO_STATUS_NORMAL) {
     line[end] = 0;
-    if (g_str_has_prefix(line, "show ")) webkit_web_view_load_uri(view, line + 5);
-    GdkRGBA ground;
-    if (g_str_has_prefix(line, "ground ") && gdk_rgba_parse(&ground, line + 7))
-      webkit_web_view_set_background_color(view, &ground);
-    if (is_app && g_str_has_prefix(line, "run "))
-      webkit_web_view_evaluate_javascript(view, line + 4, -1, NULL, NULL, NULL, NULL, NULL);
-    char *address = g_str_has_prefix(line, "reload ") ? strchr(line + 7, ' ') : NULL;
-    if (address) {
-      *address++ = 0;
-      const char *now = webkit_web_view_get_uri(view);
-      if (now && g_str_has_prefix(now, line + 7))
-        webkit_web_view_reload(view);
-      else
-        webkit_web_view_load_uri(view, address);
-    }
+    ((void (*)(char *))to)(line);
     g_free(line);
   }
   if (status == G_IO_STATUS_AGAIN) return G_SOURCE_CONTINUE;
   /* The app is gone, or does not want the page any more. */
   gtk_main_quit();
   return G_SOURCE_REMOVE;
+}
+
+void listen(void (*told)(char *line)) {
+  GIOChannel *app = g_io_channel_unix_new(out);
+  g_io_channel_set_flags(app, G_IO_FLAG_NONBLOCK, NULL);
+  g_io_channel_set_encoding(app, "UTF-8", NULL);
+  /* Else every sign that ends a paragraph would end a line. */
+  g_io_channel_set_line_term(app, "\n", 1);
+  g_io_add_watch(app, G_IO_IN | G_IO_HUP | G_IO_ERR, hears, (gpointer)told);
 }
 
 /* A new window is a tab of the person's browser, and only a press opens one. The view itself goes
@@ -125,13 +139,13 @@ static GtkWidget *no_window(WebKitWebView *of, WebKitNavigationAction *action, g
   return NULL;
 }
 
-static gboolean refuse(WebKitWebView *of, WebKitPermissionRequest *request, gpointer data) {
+gboolean refuse(WebKitWebView *of, WebKitPermissionRequest *request, gpointer data) {
   webkit_permission_request_deny(request);
   return TRUE;
 }
 
 /* What would open a window of its own: printing, and choosing a file or a colour. */
-static gboolean leave_out(WebKitWebView *of, gpointer request, gpointer data) {
+gboolean leave_out(WebKitWebView *of, gpointer request, gpointer data) {
   if (WEBKIT_IS_FILE_CHOOSER_REQUEST(request)) webkit_file_chooser_request_cancel(request);
   return TRUE;
 }
@@ -140,8 +154,7 @@ static void no_download(WebKitWebContext *of, WebKitDownload *download, gpointer
   webkit_download_cancel(download);
 }
 
-static gboolean menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event,
-                     WebKitHitTestResult *on, gpointer data) {
+gboolean only_known(WebKitContextMenu *menu, gboolean is_tab) {
   GList *items = g_list_copy(webkit_context_menu_get_items(menu));
   for (GList *one = items; one; one = one->next) {
     switch (webkit_context_menu_item_get_stock_action(one->data)) {
@@ -156,6 +169,11 @@ static gboolean menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event
       case WEBKIT_CONTEXT_MENU_ACTION_SELECT_ALL:
       case WEBKIT_CONTEXT_MENU_ACTION_COPY_LINK_TO_CLIPBOARD:
         break;
+      case WEBKIT_CONTEXT_MENU_ACTION_DOWNLOAD_LINK_TO_DISK:
+      case WEBKIT_CONTEXT_MENU_ACTION_DOWNLOAD_IMAGE_TO_DISK:
+      case WEBKIT_CONTEXT_MENU_ACTION_COPY_IMAGE_URL_TO_CLIPBOARD:
+        if (is_tab) break;
+        /* fall through */
       default:
         webkit_context_menu_remove(menu, one->data);
     }
@@ -164,8 +182,13 @@ static gboolean menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event
   return webkit_context_menu_get_n_items(menu) == 0;
 }
 
+static gboolean menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event,
+                     WebKitHitTestResult *on, gpointer data) {
+  return only_known(menu, FALSE);
+}
+
 /* GDK gives the same object for the same name, which it does not tell. */
-static void cursor_changed(GObject *window, GParamSpec *of, gpointer data) {
+const char *cursor_name(GdkWindow *window) {
   static const char *names[] = {
       "pointer",   "text",        "grab",      "grabbing",  "crosshair", "move",      "all-scroll",
       "wait",      "progress",    "help",      "copy",      "alias",     "no-drop",   "not-allowed",
@@ -173,18 +196,19 @@ static void cursor_changed(GObject *window, GParamSpec *of, gpointer data) {
       "s-resize",  "nesw-resize", "nwse-resize", "ne-resize", "nw-resize", "se-resize", "sw-resize",
       "zoom-in",   "zoom-out",    "cell",      "none",
   };
-  static const char *last = "default";
-  GdkCursor *now = gdk_window_get_cursor(GDK_WINDOW(window));
-  const char *name = "default";
+  GdkCursor *now = gdk_window_get_cursor(window);
   for (gsize at = 0; now && at < G_N_ELEMENTS(names); at++) {
-    GdkCursor *one = gdk_cursor_new_from_name(gdk_window_get_display(GDK_WINDOW(window)), names[at]);
+    GdkCursor *one = gdk_cursor_new_from_name(gdk_window_get_display(window), names[at]);
     gboolean is_it = one == now;
     g_clear_object(&one);
-    if (is_it) {
-      name = names[at];
-      break;
-    }
+    if (is_it) return names[at];
   }
+  return "default";
+}
+
+static void cursor_changed(GObject *window, GParamSpec *of, gpointer data) {
+  static const char *last = "default";
+  const char *name = cursor_name(GDK_WINDOW(window));
   if (strcmp(last, name)) say("cursor", name);
   last = name;
 }
@@ -218,12 +242,8 @@ int main(int count, char **words) {
   gboolean boxed = has_box();
   gtk_init(NULL, NULL);
   if (count < 2 || out < 0) return 2;
+  if (!strcmp(words[1], "tabs")) return tabs(count, words, boxed);
   is_app = count > 2 && !strcmp(words[2], "app");
-  app = g_io_channel_unix_new(out);
-  g_io_channel_set_flags(app, G_IO_FLAG_NONBLOCK, NULL);
-  g_io_channel_set_encoding(app, "UTF-8", NULL);
-  /* Else every sign that ends a paragraph would end a line. */
-  g_io_channel_set_line_term(app, "\n", 1);
 
   WebKitWebContext *context = webkit_web_context_new_ephemeral();
   webkit_web_context_set_sandbox_enabled(context, boxed);
@@ -264,7 +284,7 @@ int main(int count, char **words) {
   g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
   gtk_widget_grab_focus(GTK_WIDGET(view));
-  g_io_add_watch(app, G_IO_IN | G_IO_HUP | G_IO_ERR, told, NULL);
+  listen(told);
   gtk_widget_show_all(window);
   gtk_main();
   return 0;

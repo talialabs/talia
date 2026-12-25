@@ -19,6 +19,7 @@ use rune::{
     Cursor, Drag, El, Key, KeyEvent, Mods, Phase, Pixels, PointerButton, PointerEvent, SurfaceFit,
     Tx, Waker, WheelEvent, el,
 };
+use talia_native_display::program::Does;
 use talia_native_display::{Button, Heard, Held, Press, Screen, Size, Tell, program};
 
 use super::mcp::{Heard as Words, Opened, Said, script};
@@ -174,8 +175,11 @@ impl Inner {
             lock(&self.told).words = Words::new(secret);
             script
         });
-        let script = app.as_deref().unwrap_or(LEAVES);
-        let (child, line) = program::start(theirs, script, app.is_some())?;
+        let does = match &app {
+            Some(script) => Does::App(script),
+            None => Does::Page(LEAVES),
+        };
+        let (child, line) = program::start(theirs, does)?;
         let (lines, told) = channel::<String>();
         let mut writes = line.try_clone()?;
         let runs = Runs {

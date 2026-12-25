@@ -54,6 +54,7 @@ jobs:
           web-linux/build "$RUNNER_TEMP/talia-web"
           strip "$RUNNER_TEMP/talia-web"
           web-linux/try "$RUNNER_TEMP/talia-web"
+          web-linux/try-tabs "$RUNNER_TEMP/talia-web"
         working-directory: src/native
       - run: cargo build --release --locked -p talia-native
         working-directory: src/native

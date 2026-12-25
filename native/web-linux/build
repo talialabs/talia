@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds the web engine's program (main.c) into the file named. Needs libwebkit2gtk-4.1-dev.
+# Builds the web engine's program (main.c, tabs.c) into the file named. Needs libwebkit2gtk-4.1-dev.
 set -eu
 here=$(dirname "$0")
 flags=$(pkg-config --cflags --libs webkit2gtk-4.1)
 # shellcheck disable=SC2086 # Flags are words.
 exec "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Wno-unused-parameter -Werror -D_FORTIFY_SOURCE=2 \
-  -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now -o "$1" "$here/main.c" $flags
+  -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now -o "$1" "$here/main.c" "$here/tabs.c" $flags

@@ -20,7 +20,7 @@ mod linux {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use talia_native_display::program::start;
+    use talia_native_display::program::{Does, start};
     use talia_native_display::{Button, Heard, Held, Picture, Press, Screen, Size, Tell};
 
     fn keep(picture: &Picture, file: &str) {
@@ -53,8 +53,11 @@ mod linux {
             Heard::Gone => println!("gone"),
         })
         .expect("a display");
-        let (mut child, ours) =
-            start(theirs, &script, std::env::args().nth(3).is_some()).expect("the program");
+        let does = match std::env::args().nth(3) {
+            Some(_) => Does::App(&script),
+            None => Does::Page(&script),
+        };
+        let (mut child, ours) = start(theirs, does).expect("the program");
         let hears = BufReader::new(ours.try_clone().expect("the same"));
         std::thread::spawn(move || {
             for line in hears.lines().map_while(Result::ok) {
