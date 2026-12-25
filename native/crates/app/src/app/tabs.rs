@@ -564,11 +564,11 @@ impl Main {
         self.follow_conversation();
     }
 
-    /// The conversation is drawn anew when its tab comes back.
-    fn follow_conversation(&mut self) {
+    /// The conversation is drawn anew when its tab comes back, or its pane from behind another.
+    pub(super) fn follow_conversation(&mut self) {
         let shown = self.shown_tab().map(|tab| &tab.content);
         let shows = matches!(shown, None | Some(Content::Chat(_)));
-        self.conversation_shows(shows);
+        self.conversation_shows(shows && self.is_drawn());
     }
 
     /// The pane shows a surface: its conversation is left, and the thread is the surface's.
