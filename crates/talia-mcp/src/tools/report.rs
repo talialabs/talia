@@ -1,6 +1,6 @@
 //! `talia_report`: a fault in talia itself, which an agent met or its user
-//! saw. Upstream has no such tool, so agents are told of it only once a person
-//! ran `talia report agents --set on`. The report stays in a folder here
+//! saw. Upstream has no such tool, but every agent here has it until a person
+//! runs `talia report agents --set off`. The report stays in a folder here
 //! (`talia-reports`): nothing is sent.
 
 use std::sync::Arc;

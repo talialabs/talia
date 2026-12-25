@@ -276,12 +276,27 @@ fn a_thread_without_a_project_is_offered_only_where_the_server_has_a_folder_for_
     assert_eq!(place(&runtime, "New thread without a project"), None);
     let mut runtime = opened();
     pick(&mut runtime, "New thread without a project");
-    assert!(main_of(&runtime).new_draft().is_some());
-    let asked = crate::window::actions(&runtime).iter().any(|action| {
-        matches!(action, talia_native_client::Action::Call { call, .. }
-            if call.method == "projects.ensureScratch")
+    // The thread opens once the server has made the folder, as in the web app
+    // (`startScratchThread`).
+    let calls = asked(&runtime, "projects.ensureScratch");
+    let [(number, _)] = calls[..] else {
+        panic!("asked once: {calls:?}");
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        let mut project = (*shell.projects[0]).clone();
+        project.id = "scratch".to_owned();
+        project.workspace_root = "/home/keeper/scratch".to_owned();
+        shell.projects.push(std::sync::Arc::new(project));
+        main.view.shell = std::sync::Arc::new(shell);
+        let answer = Ok(json!({"projectId": "scratch"}));
+        main.heard(talia_native_client::Event::Answered { number, answer });
     });
-    assert!(asked);
+    settle(&mut runtime);
+    let draft = main_of(&runtime).new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, "scratch");
+    assert!(main_of(&runtime).draft_is_scratch());
 }
 
 fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
@@ -554,9 +569,26 @@ fn the_workspace_of_a_new_thread_is_chosen_from_it() {
         main.new_thread_in(&project);
     });
     pick(&mut runtime, "Choose workspace");
-    // The list under "Work in" is open.
-    let elements = runtime.elements();
-    assert!(elements.iter().any(|one| one.path.contains("mode:")));
+    // The list under "Work in" is open, at its button. The server has not said yet what the folder
+    // is.
+    let shown = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| !one.exiting && one.key.as_deref() == Some(key))
+    };
+    assert!(shown(&runtime, "mode:New worktree"));
+    assert!(shown(&runtime, "env-mode"));
+    // It is none: there is nothing to choose, and the list goes with its button.
+    let (number, _) = asked(&runtime, "vcs.listRefs").pop().expect("asked");
+    runtime.update(|app, _| {
+        let answer = Ok(json!({"isRepo": false, "refs": []}));
+        let main = app.main_mut().expect("the main screen");
+        main.heard(talia_native_client::Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    assert!(!shown(&runtime, "mode:New worktree"));
+    assert!(!shown(&runtime, "env-mode"));
+    chord(&mut runtime, 'k', false);
+    assert_eq!(place(&runtime, "Choose workspace"), None);
 }
 
 /// Opens the palette over a scene and copies with its row of this name.

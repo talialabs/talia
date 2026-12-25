@@ -91,8 +91,8 @@ fn read(file: &str) -> Vec<Definition> {
     entries.into_iter().map(Definition::from).collect()
 }
 
-/// The tools upstream does not have. Each stays unavailable, and so unlisted,
-/// until a person switches it on: until then the lists are upstream's.
+/// talia's own tools, listed after upstream's. `talia_report` is there until a
+/// person switches it off; then the lists are upstream's.
 pub static OWN: LazyLock<Vec<Definition>> =
     LazyLock::new(|| read(include_str!("../data/talia-tools.json")));
 

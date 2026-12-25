@@ -397,12 +397,12 @@ impl Main {
 
     /// The comments that leave with a thread's draft, and that its way back puts in place again:
     /// those that `words` link to. The thread keeps those of a message that is on its way, and
-    /// of the field where it holds a queued message or an answer.
+    /// of the field where it holds a queued message.
     pub(super) fn take_line_comments(&mut self, thread: &str, words: &str) -> Vec<Record> {
         let taken = self.linked_line_comments(thread, &[words]);
         let field = self.pane_of(thread).and_then(|pane| {
             self.with_pane(pane, |main| {
-                let other = main.own_words_while_editing().is_some() || main.asking.is_some();
+                let other = main.own_words_while_editing().is_some();
                 other.then(|| main.draft_words())
             })
         });

@@ -148,6 +148,7 @@ fn commands(runtime: &Runtime<App>) -> usize {
 #[test]
 fn a_second_key_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     let before = commands(&runtime);
     asks_and_says_no(
         &mut runtime,
@@ -161,6 +162,7 @@ fn a_second_key_does_not_switch_the_branch() {
 #[test]
 fn a_double_click_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     let switched = |runtime: &Runtime<App>| {
         actions(runtime)
             .iter()
@@ -186,6 +188,7 @@ fn a_double_click_does_not_switch_the_branch() {
 #[test]
 fn a_fresh_return_switches_the_branch_at_once() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     tab_to(&mut runtime, "restore-branch");
     stroke(&mut runtime, SPACE, false);
     tab_to(&mut runtime, "confirm-switch");
@@ -299,7 +302,7 @@ fn a_held_return_does_not_answer_a_workflows_question() {
 /// key; a held key answers nothing at all.
 #[test]
 fn a_held_or_second_key_does_not_answer_the_next_approval() {
-    let mut runtime = scene("approval");
+    let mut runtime = crate::scene_timed("approval", crate::goes_on);
     runtime.state.bare_keys_approve = true;
     runtime.update(|_, tx| tx.blur());
     stroke(&mut runtime, ENTER, false);
@@ -338,6 +341,15 @@ fn a_held_or_second_key_does_not_answer_the_next_approval() {
     thread.items = items.into();
     view.thread = Some(Arc::new(thread));
     main.show_at_once(view);
+    settle(&mut runtime);
+    // "Approved" is said for a moment, and no key answers in it.
+    runtime.frame(1.0);
+    runtime.update(|_, tx| tx.blur());
+    stroke(&mut runtime, ENTER, false);
+    assert_eq!(decided(&runtime), 1, "the next one is not there yet");
+    crate::later(1.3);
+    runtime.update(|_, _| ());
+    runtime.frame(0.01);
     runtime.update(|_, tx| tx.blur());
     stroke(&mut runtime, ENTER, false);
     assert_eq!(decided(&runtime), 1, "it is only now next");

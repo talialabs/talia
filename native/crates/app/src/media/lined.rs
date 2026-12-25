@@ -3,6 +3,8 @@
 //! here it stands in the place of its words, which stay what is copied and searched. One that is
 //! not here, or cannot be had, shows its words.
 
+use std::hash::Hash;
+
 use rune::{InlineAlign, InlineBox};
 use rune_kit::{InlineBoxItem, InlineDecorations};
 use talia_native_client::pictures::held::{self, Held, Place};
@@ -30,7 +32,7 @@ pub(crate) fn lined(
     seen: &viewer::Seen,
     beside: Option<&str>,
 ) -> Option<Lined> {
-    let shown = held::held(words).into_iter().filter_map(|one| {
+    of(words, |one| {
         if one.place == Place::Alone || played_as(&one.source).is_some() {
             return None;
         }
@@ -42,11 +44,22 @@ pub(crate) fn lined(
             return None;
         }
         #[expect(clippy::cast_precision_loss, reason = "a count of columns")]
-        let most = one.columns.map_or(INLINE, |columns| {
-            (look.column / columns.max(1) as f32 - CELL_PADDING).clamp(CELL.0, CELL.1)
+        let most = one.table.map_or(INLINE, |table| {
+            (look.column / table.columns.max(1) as f32 - CELL_PADDING).clamp(CELL.0, CELL.1)
         });
         let wide = width.min(most).min(INLINE * width / height);
-        Some((one, image, (wide, wide * height / width)))
+        Some((image, (wide, wide * height / width)))
+    })
+}
+
+/// Those of the pictures of `words` that `place` gives a size, in points.
+pub(crate) fn of(
+    words: &str,
+    place: impl Fn(&Held) -> Option<(Image, (f32, f32))>,
+) -> Option<Lined> {
+    let shown = held::held(words).into_iter().filter_map(|one| {
+        let (image, size) = place(&one)?;
+        Some((one, image, size))
     });
     let shown: Vec<_> = shown.collect();
     if shown.is_empty() {
@@ -62,14 +75,27 @@ pub(crate) fn lined(
 impl Lined {
     /// Draws them in `markdown`, which is made of [`Self::words`].
     pub(crate) fn written(self, markdown: Markdown, item: &str, beside: Option<&str>) -> Markdown {
+        let (item, beside) = (item.to_owned(), beside.map(str::to_owned));
+        let of = (item.clone(), beside.clone());
+        self.drawn(markdown, of, move |one, image, size| {
+            picture(one, image, size, &item, beside.as_deref())
+        })
+    }
+
+    /// The same, each drawn by `draw`, which gives another picture only where `of` is another.
+    pub(crate) fn drawn(
+        self,
+        markdown: Markdown,
+        of: impl Hash,
+        draw: impl Fn(&Held, &Image, (f32, f32)) -> El + 'static,
+    ) -> Markdown {
         let key: Vec<_> = { self.shown.iter() }
             .map(|(one, _, (wide, high))| {
                 let size = (wide.to_bits(), high.to_bits());
                 (one.source.clone(), one.link.clone(), size)
             })
             .collect();
-        let key = (key, item.to_owned(), beside.map(str::to_owned));
-        let (item, beside) = (item.to_owned(), beside.map(str::to_owned));
+        let key = (key, of);
         let shown = self.shown;
         let markdown = markdown.on_inline_text(move |_, text| {
             let mut out = InlineDecorations::new();
@@ -87,7 +113,7 @@ impl Lined {
                     InlineAlign::TextCenter
                 };
                 let slot = InlineBox::new(size.0, size.1).align(align);
-                let picture = picture(one, image, *size, &item, beside.as_deref());
+                let picture = draw(one, image, *size);
                 let words = mark.before.end..mark.after.start;
                 if words.is_empty() {
                     // It has no words: it takes the place of its mark.
@@ -111,12 +137,15 @@ impl Lined {
     }
 }
 
-fn picture(one: &Held, image: &Image, size: (f32, f32), item: &str, beside: Option<&str>) -> El {
-    let drawn = el()
-        .size(size.0, size.1)
+/// A picture at this size.
+pub(crate) fn sized(image: &Image, size: (f32, f32)) -> El {
+    el().size(size.0, size.1)
         .radius(4.0)
-        .pixels_fit(image.pixels(), SurfaceFit::Fit);
-    let shown = opening(drawn, &one.source, &one.alt, item, beside);
+        .pixels_fit(image.pixels(), SurfaceFit::Fit)
+}
+
+fn picture(one: &Held, image: &Image, size: (f32, f32), item: &str, beside: Option<&str>) -> El {
+    let shown = opening(sized(image, size), &one.source, &one.alt, item, beside);
     match one.link.clone() {
         // It is what the link shows.
         Some(link) => shown

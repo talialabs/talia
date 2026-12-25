@@ -1,0 +1,42 @@
+name: Something is wrong or missing
+description: A fault, or a small thing that would make talia better. An agent reads it, and often repairs it within the hour.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One thing for each report, please. It is public: no keys, no private conversations, no whole logs.
+        We do not take pull requests from outside, but what you find out is welcome here.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Something is wrong, Something small is missing]
+    validations: {required: true}
+  - type: dropdown
+    id: place
+    attributes:
+      label: Where
+      options: [Mac app, Linux app, Server, Web app, Command line, Something else]
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: 0.1.0-rehearsal.24
+    validations: {required: true}
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happens
+      description: And what you expected instead.
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: Step by step. If it only happens sometimes, say when.
+    validations: {required: true}
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else

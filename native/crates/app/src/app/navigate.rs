@@ -201,7 +201,12 @@ impl Main {
                         if approval.waiting.pending && approval.waiting.reply != Reply::Lost)
                 })
                 .count();
-            (own, self.approvals_below(thread))
+            let below = self.approvals_below(thread);
+            // The pill says so of all that it shows.
+            match self.has_pill() {
+                true => (0, below * usize::from(self.child_approvals().is_empty())),
+                false => (own, below),
+            }
         });
         self.navigate.turns = turns.into();
         self.navigate.approvals = approvals;

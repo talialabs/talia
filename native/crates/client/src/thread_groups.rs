@@ -514,17 +514,6 @@ pub fn outline(
     open: impl Fn(usize) -> bool,
     toggled: &[String],
 ) -> Vec<Line> {
-    outline_with(groups, open, |group, _| closed(part, group, toggled))
-}
-
-/// [`outline`] where `closed` says whether a group is, by its id and whether it holds the open
-/// thread.
-#[must_use]
-pub fn outline_with(
-    groups: &[Option<&str>],
-    open: impl Fn(usize) -> bool,
-    closed: impl Fn(&str, bool) -> bool,
-) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut members: HashMap<&str, Vec<usize>> = HashMap::new();
     for (at, group) in groups.iter().enumerate() {
@@ -540,7 +529,7 @@ pub fn outline_with(
         };
         if let Some(rows) = members.remove(group) {
             let open_here = rows.iter().any(|row| open(*row));
-            let closed = closed(group, open_here);
+            let closed = closed(part, group, toggled);
             if closed {
                 shut.insert(group);
             }

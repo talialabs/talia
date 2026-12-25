@@ -158,27 +158,20 @@ fn the_command_is_there_for_an_account_that_is_not_signed_in() {
 
 #[test]
 fn the_command_is_no_answer_to_a_question() {
-    // By Return and by the question's own button.
-    for button in [false, true] {
-        let mut runtime = scene("question");
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("the main screen");
-            main.set_config(&talia_native::settings_scenes::config(46));
-        });
-        runtime.click("message");
-        crate::enter_text(&mut runtime, "/usage-limits ");
-        let before = actions(&runtime).len();
-        if button {
-            runtime.click("answer");
-        } else {
-            runtime.key(KeyEvent::from(Key::Enter));
-        }
-        settle(&mut runtime);
-        assert!(of_pane(&runtime, "limits-panel").is_some(), "{button}");
-        let mut since = actions(&runtime)[before..].iter();
-        assert!(!since.any(|one| matches!(one, Action::Answer { .. } | Action::Send { .. })));
-        assert!(main_of(&runtime).question().is_some());
-    }
+    let mut runtime = scene("question");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&talia_native::settings_scenes::config(46));
+    });
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "/usage-limits ");
+    let before = actions(&runtime).len();
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(of_pane(&runtime, "limits-panel").is_some());
+    let mut since = actions(&runtime)[before..].iter();
+    assert!(!since.any(|one| matches!(one, Action::Answer { .. } | Action::Send { .. })));
+    assert!(main_of(&runtime).question().is_some());
 }
 
 #[test]
@@ -189,11 +182,23 @@ fn the_command_is_in_the_list_and_a_button_puts_the_limits_away() {
     runtime.click("suggestion:command:usage-limits");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).draft_words(), "");
-    let (dismiss, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
+    let (_, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
     assert_eq!(label, "Dismiss usage limits");
+    crate::stands(&mut runtime);
+    // Folded away and dismissed: asked for again, it is open again.
+    runtime.click("pill-line");
+    settle(&mut runtime);
+    assert!(runtime.find("pill-more").is_none());
+    crate::stands(&mut runtime);
+    let (dismiss, _) = of_pane(&runtime, "limits-panel-dismiss").expect("its line");
     runtime.click(&dismiss);
     settle(&mut runtime);
     assert!(of_pane(&runtime, "limits-panel").is_none());
+    runtime.update(|app, _| {
+        assert!(app.main_mut().expect("the main screen").open_limits_panel());
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("pill-more").is_some());
 }
 
 fn page_of(runtime: &Runtime<App>) -> Option<Page> {

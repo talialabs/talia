@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | a pull request | `ci.yml`: format, lint, the source rules, and the tests of what it changes and of what depends on that | `Check` must be green to merge. `Tests` is read by whoever merges |
 | after a merge | `warm.yml`: `main` is compiled | nothing; red gets repaired |
-| every four hours | `ci.yml`: everything | nothing; red gets repaired |
+| every four hours, if something is new (`clock.yml`, as GitHub's own clock leaves out most of its times) | `ci.yml`: everything | nothing; an agent looks every hour and repairs what is red, nobody gets a mail |
 | every two hours | `version.yml`: a version of the app from the newest `main` (docs/design/as-built/versions.md) | does not wait for the tests |
 
 The idea is that of T3 Code and Hex: a change is checked by itself and merged at once. There is no queue, and nobody has to bring in `main`
@@ -16,7 +16,7 @@ Why `Tests` is not required by GitHub: a test that is red on `main` would then s
 ones (`scripts/ci-slow-tests`), and of those the ones named after a changed file. It runs everything when the checks themselves change. All of it by hand, on any branch:
 `gh workflow run ci.yml --ref <branch>`. Some slow tests of the app: `gh workflow run native.yml --ref <branch> -f mac=false -f named="keys:: threads::"`.
 
-The rules of `main` at GitHub: only by pull request, squashed, `Check` green, no reviewer needed; no deleting, no rewriting.
+The rules of `main` at GitHub: only by pull request, squashed, `Check` and `Agent policy` green, no reviewer needed; no deleting, no rewriting.
 
 ## What is not compiled again
 
@@ -29,6 +29,9 @@ The rules of `main` at GitHub: only by pull request, squashed, `Check` green, no
 
 The last job, `Tests`, has the failures of all test jobs in one log. A test that passes only the second time is named there as `FLAKY`. Pictures and logs of a walk or of parity are artifacts for
 three days: `gh run download <id> -n walk-1`. `parity/known.tsv` lists the steps let through because talia does not serve that yet.
+
+An agent repairs issues by itself: `autofix/README.md`. `agent-policy.yml` holds its branches, `agent/…`, to `autofix/gate.py` of `main`; every other
+pull request passes it at once.
 
 By hand only: `native.yml` (the app on a Mac), `macos.yml` (the server on a Mac), `scenarios.yml` (upstream's end-to-end scenarios).
 Not on GitHub: the walk of the redesigned web app (not public), whatever needs a login, and `scripts/acceptance`.

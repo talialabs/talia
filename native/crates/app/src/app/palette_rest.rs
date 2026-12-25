@@ -205,6 +205,7 @@ impl Main {
         };
         let payload = json!({
             "instanceId": row.selection.instance_id, "cwd": row.cwd, "fresh": true,
+            "workspaceSnapshotsOnDemand": true,
         });
         self.notify(
             Notice::success("Agent session will restart")

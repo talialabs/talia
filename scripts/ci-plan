@@ -6,6 +6,8 @@ native app the quick tests and those that belong to the changed files. For every
 import json, os, re, subprocess, sys
 
 TEST_PARTS, WALKS, PARITY_PARTS, NATIVE_PARTS = 4, 4, 3, 8
+# Of a pull request: without the slow tests more machines still help.
+QUICK_PARTS = 12
 # More crates than this are built once and tested on several machines.
 FEW = 6
 
@@ -69,13 +71,17 @@ out["native"] = native
 if everything:
     words = ["all"]
 # All in eight parts; for a pull request the tests of what it changed on as many machines as their time asks for.
-if words[:1] in (["all"], ["quick"]):
+if words[:1] == ["all"]:
     parts = NATIVE_PARTS
+elif words[:1] == ["quick"]:
+    parts = QUICK_PARTS
+elif not words:
+    parts = 0
 else:
     slow = [line.split() for line in open("scripts/ci-slow-tests") if line[0].isdigit()]
     seconds = 30 * len(words) + sum(int(s) for s, name in slow if any(name.startswith(w) if w.endswith("::") else w in name for w in words))
     parts = min(NATIVE_PARTS, 1 + seconds // 400)
-out["native_parts"] = [f"{i}/{parts}" for i in range(1, parts + 1)]
+out["native_parts"] = ["rest"] + [f"{i}/{parts}" for i in range(1, parts + 1)]
 out["native_tests"] = " ".join(words)
 out["server"] = bool(out["native"] or out["walks"] or parity)
 with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:

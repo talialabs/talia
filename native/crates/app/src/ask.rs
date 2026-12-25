@@ -1,154 +1,538 @@
-//! The question the agent asks, above the message field, and its line in the thread (the web app's
-//! `ComposerPendingUserInputPanel.tsx`). While it is there, the field is the answer of one's own.
+//! The question the agent asks, in the pill over the message field with a field of its own, and its
+//! line in the thread (refurnish's `ComposerPendingUserInputPanel.tsx`). A side chat, which has no
+//! pill, asks over its message field, and that is the answer of one's own there.
 
-use rune::{El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use rune::{ClipboardContent, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
+use rune_kit::TextArea;
 use talia_native_client::attached;
 use talia_native_client::requests::{self, Asked, Reply};
-use talia_native_client::wire::Question;
+use talia_native_client::wire::{Choice, Question};
 
+use crate::app::pill::About;
+use crate::app::pill_asks::Shown as Asks;
 use crate::app::{App, Ask, Main};
-use crate::composer::FIELD;
-use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::pane_view;
-use crate::tables;
-use crate::{icons, keys};
+use crate::broadcast_view::Mask;
+use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
+use crate::prose::Prose as _;
+use crate::{dictation_view, icons, keys, pane_view, pasted_view, pill_view, tables};
 
-/// Nothing while no question waits.
-/// `in_field`: a message field has the keyboard.
-pub fn panel(look: &Look, main: &Main, in_field: bool) -> Option<El> {
-    let (asked, ask, answer) = (main.question()?, main.ask()?, main.answer()?);
-    let question = asked.questions.get(ask.index)?;
+/// The key of the answer's own field.
+pub(crate) const ANSWER: &str = "pill-answer";
+
+/// More letters than this do not stand beside two or three other choices.
+const SHORT_OF_TWO: usize = 30;
+const SHORT_OF_THREE: usize = 15;
+
+fn described(choice: &Choice) -> Option<&str> {
+    (!choice.description.is_empty() && choice.description != choice.label)
+        .then_some(choice.description.as_str())
+}
+
+/// Whether the choices stand side by side: a few short ones of which one is chosen.
+#[must_use]
+pub(crate) fn is_compact(question: &Question) -> bool {
+    let count = question.options.len();
+    let short = if count == 2 {
+        SHORT_OF_TWO
+    } else {
+        SHORT_OF_THREE
+    };
+    question.multi_select != Some(true) && count <= 3 && { question.options.iter() }
+        .all(|one| one.label.chars().count() <= short && described(one).is_none())
+}
+
+/// The question in the pill, with its choices and the field for an answer of one's own.
+/// `in_field`: a message field has the keyboard, and the digits are typed there.
+pub(crate) fn in_pill(look: &Look, main: &Main, in_field: bool) -> Option<El> {
+    let ((asked, ask, question), answer) = (main.asks()?, main.answer()?);
     let total = asked.questions.len();
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;
-    let off = ask.responding || asked.waiting.reply == Reply::Lost;
+    let lost = asked.waiting.reply == Reply::Lost;
+    let off = ask.responding || lost || main.dictating_answer();
     let name = named(asked, ask.index);
+    let shown = main.pill_ask()?;
 
-    let sub = if ask.collapsed {
-        question.question.as_str()
-    } else {
-        "The agent needs an answer"
-    };
-    let head = reached(row().key("question-head").role("button"))
-        .help(if ask.collapsed {
-            "Show the question and its options"
-        } else {
-            "Hide the question and its options"
-        })
-        .px(14.0)
-        .py(10.0)
-        .gap(8.0)
-        .items_center()
-        .expanded(!ask.collapsed)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.collapse();
-            }
-        })
-        .child(icon(&icons::QUESTION, 16.0).color(look.working))
-        .child(text("Question").font(SMALL_MEDIUM).color(look.text))
-        .child(text(sub).font(SMALL).color(look.muted).truncate().grow(1.0))
-        .children((total > 1).then(|| {
-            text(format!("{}/{total}", ask.index + 1))
-                .font(TINY)
-                .color(look.muted)
-        }))
-        .child(
-            icon(
-                if ask.collapsed {
-                    &icons::CHEVRON
-                } else {
-                    &icons::CHEVRON_DOWN
-                },
-                14.0,
-            )
-            .color(look.muted),
-        );
+    let count = (total > 1).then(|| {
+        text(format!("{}/{total}", ask.index + 1))
+            .font(TINY)
+            .color(look.muted)
+    });
     let close = dismissible.then(|| {
         let button = reached(row().key("dismiss").role("button"));
-        keys::comes(button, format!("{name}:dismiss"))
+        let button = keys::comes(button, format!("{name}:dismiss"))
             .label("Dismiss question without answering")
             .help("Dismiss question without answering")
+            .aria_disabled(ask.responding)
             .size(24.0, 24.0)
             .center()
             .radius(6.0)
-            .on_press(keys::answers_question(None, |app, _| {
-                if let Some(main) = app.main_mut() {
-                    main.dismiss();
-                }
-            }))
-            .child(icon(&icons::CLOSE, 13.0).color(look.muted))
+            .child(icon(&icons::CLOSE, 13.0).color(look.muted));
+        if ask.responding {
+            return button;
+        }
+        button
+            .hover_fill(look.hover)
+            .on_press(pill_view::once_still(keys::answers_question(
+                None,
+                |app, _| {
+                    if let Some(main) = app.main_mut() {
+                        main.dismiss();
+                    }
+                },
+            )))
     });
+    let words = look
+        .typeset(
+            tables::markdown(&question.question, false),
+            &question.question,
+        )
+        .key("question-text")
+        .style(look.markdown.clone())
+        .selectable(true)
+        .build(&look.kit);
     let head = row()
-        .items_center()
-        .pr(8.0)
-        .child(col().grow(1.0).min_w(0.0).child(head))
+        .items_start()
+        .gap(8.0)
+        .py(4.0)
+        .child(col().grow(1.0).min_w(0.0).child(words))
+        .children(count)
         .children(close);
-
-    let body = (!ask.collapsed).then(|| {
-        col()
-            .key("question-body")
-            .px(14.0)
-            .pb(10.0)
-            .gap(8.0)
-            .child(
-                col()
-                    .max_h(280.0)
-                    .scroll(ScrollSpec {
-                        stick_bottom: false,
-                    })
-                    .gap(8.0)
-                    .child(
-                        look.typeset(
-                            tables::markdown(&question.question, false),
-                            &question.question,
-                        )
-                        .key("question-text")
-                        .style(look.markdown.clone())
-                        .selectable(true)
-                        .build(&look.kit),
-                    )
-                    // With the keyboard in a side chat, the digits are its question's.
-                    .child(choices(
-                        look,
-                        &name,
-                        question,
-                        &answer,
-                        main.side_has_keyboard()
-                            .is_none()
-                            .then_some(in_field && !off),
-                        off,
-                    )),
-            )
-            .child(footer(
-                look,
-                main,
-                asked,
-                ask,
-                question,
-                &answer,
-                dismissible,
-            ))
-    });
     let error = ask.error.as_ref().map(|error| {
         col()
             .role("alert")
-            .px(14.0)
-            .pb(8.0)
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
+    let lost = lost.then(|| {
+        let words = match &shown.waits.child {
+            Some(_) => crate::approval::LOST_CHILD,
+            None => crate::approval::LOST,
+        };
+        text(words).font(TINY).color(look.waiting).wrap()
+    });
+    // With the keyboard in a side chat the digits are its question's, in the message field they
+    // are letters of the message.
+    let badges =
+        (!off && !in_field && main.side_has_keyboard().is_none()).then_some(main.pill.answering);
     let card = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
         .on_unmount(|app: &mut App, tx: &mut Tx| left(app, None, tx));
     Some(
         card.key("question")
-            .child(seen(None, asked, ask.index, question, &answer))
             .role("group")
             .label("Question")
-            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .px(10.0)
+            .pt(8.0)
+            .pb(8.0)
+            .gap(4.0)
+            .child(seen(None, asked, ask.index, question, &answer))
+            .children(whose(look, main, &shown))
             .child(head)
-            .children(body)
+            .children(
+                (!question.options.is_empty()).then(|| match is_compact(question) {
+                    true => side_by_side(look, &name, question, &answer, off),
+                    false => listed(look, &name, question, &answer, badges, off),
+                }),
+            )
+            .children(own_answer(
+                look, main, asked, ask, question, &answer, &name, off,
+            ))
+            .children(lost)
             .children(error),
     )
+}
+
+/// Whose the request in the pill is, the way to the others that wait, and the way to the thread;
+/// none for the only one of the open thread.
+pub(crate) fn whose(look: &Look, main: &Main, shown: &Asks) -> Option<El> {
+    let child = main.pill_ask_of(shown);
+    let what = match shown.waits.about {
+        About::Approval => "approval",
+        _ => "question",
+    };
+    if child.is_none() && shown.count < 2 {
+        return None;
+    }
+    let step = |key: &'static str, label: &'static str, sign, back: bool| {
+        reached(row().key(key).role("button"))
+            .label(label)
+            .help(label)
+            .size(22.0, 22.0)
+            .center()
+            .radius(6.0)
+            .hover_fill(look.hover)
+            .child(icon(sign, 12.0).color(look.muted))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.turn_ask(back);
+                }
+            })
+    };
+    let steps = (shown.count > 1).then(|| {
+        row()
+            .items_center()
+            .gap(2.0)
+            .child(step(
+                "ask-before",
+                "Previous request",
+                &icons::CHEVRON_LEFT,
+                true,
+            ))
+            .child(
+                text(format!("{} of {}", shown.at + 1, shown.count))
+                    .font(TINY)
+                    .color(look.muted),
+            )
+            .child(step("ask-after", "Next request", &icons::CHEVRON, false))
+    });
+    let open = child.as_ref().map(|child| {
+        let thread = child.thread.clone();
+        reached(row().key("open-child").role("button"))
+            .label(format!("Open {}", child.title))
+            .h(22.0)
+            .px(8.0)
+            .items_center()
+            .radius(6.0)
+            .hover_fill(look.hover)
+            .child(text("Open").font(TINY_MEDIUM).color(look.text))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_subagent(&thread);
+                }
+            })
+    });
+    let words = match &child {
+        Some(child) => child.title.clone(),
+        None => format!("This thread's {what}"),
+    };
+    Some(
+        row()
+            .key("asks-for")
+            .items_center()
+            .gap(6.0)
+            .children(child.map(|_| icon(&icons::AGENT, 13.0).color(look.muted)))
+            .child(
+                text(words)
+                    .font(TINY)
+                    .color(look.muted)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .children(steps)
+            .children(open),
+    )
+}
+
+/// One of a few answers that stand side by side, equally wide; its words are its caller's.
+pub(crate) fn equal(look: &Look, label: &str, off: bool, dense: f32) -> El {
+    row()
+        .label(label)
+        .aria_disabled(off)
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .min_h(27.0)
+        .px(8.0)
+        .py(4.0)
+        .center()
+        .radius(10.0)
+        .fill(look.text.alpha(dense))
+        .opacity(if off { 0.5 } else { 1.0 })
+}
+
+fn picks(button: El, name: &str, index: usize, value: String) -> El {
+    keys::comes(reached(button), format!("{name}:{index}")).on_press(pill_view::once_still(
+        keys::answers_question(None, move |app, by_key| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.pick(&value, now);
+                if by_key {
+                    main.follow_pick();
+                }
+            }
+        }),
+    ))
+}
+
+/// A few short choices, equally wide.
+fn side_by_side(
+    look: &Look,
+    name: &str,
+    question: &Question,
+    answer: &requests::Answer,
+    off: bool,
+) -> El {
+    let buttons = question.options.iter().enumerate().map(|(index, choice)| {
+        let value = requests::value_of(choice).to_owned();
+        let selected = requests::is_selected(question, answer, &value);
+        let dense = if selected { 0.19 } else { 0.07 };
+        let button = equal(look, &choice.label, off, dense)
+            .key(format!("choice:{index}"))
+            .role("radio")
+            .checked(selected)
+            .child(
+                text(choice.label.as_str())
+                    .font(TINY_MEDIUM)
+                    .color(look.text)
+                    .wrap(),
+            );
+        match off {
+            true => button,
+            false => picks(button.hover_fill(look.text.alpha(0.19)), name, index, value),
+        }
+    });
+    row()
+        .key("choices")
+        .role("group")
+        .label("Choices")
+        .gap(6.0)
+        .children(buttons)
+}
+
+/// Round marks where one is chosen, square ones where several can be.
+fn mark(look: &Look, many: bool, selected: bool) -> El {
+    let ring = el().size(16.0, 16.0).shrink_by(0.0).center();
+    match (many, selected) {
+        (true, true) => ring
+            .radius(5.0)
+            .fill(look.text)
+            .child(icon(&icons::CHECK, 11.0).color(look.panel)),
+        (true, false) => ring.radius(5.0).border(1.0, look.text.alpha(0.35)),
+        (false, true) => ring
+            .radius(8.0)
+            .border(1.0, look.text)
+            .child(el().size(8.0, 8.0).radius(4.0).fill(look.text)),
+        (false, false) => ring.radius(8.0).border(1.0, look.text.alpha(0.35)),
+    }
+}
+
+/// `badges`: whether the digits are typed in the answer's field, if the choices say theirs.
+fn listed(
+    look: &Look,
+    name: &str,
+    question: &Question,
+    answer: &requests::Answer,
+    badges: Option<bool>,
+    off: bool,
+) -> El {
+    let many = question.multi_select == Some(true);
+    let rows = question.options.iter().enumerate().map(|(index, choice)| {
+        let value = requests::value_of(choice).to_owned();
+        let selected = requests::is_selected(question, answer, &value);
+        let words = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(2.0)
+            .child(
+                text(choice.label.as_str())
+                    .font(SMALL)
+                    .color(look.text)
+                    .wrap(),
+            )
+            .children(
+                described(choice)
+                    .map(|words| text(words).font(TINY).color(look.muted).wrap().max_lines(3)),
+            );
+        let badge = badges.and_then(|in_field| badge(index, in_field));
+        let line = row()
+            .key(format!("choice:{index}"))
+            .role(if many { "checkbox" } else { "radio" })
+            .label(choice.label.as_str())
+            .checked(selected)
+            .aria_disabled(off)
+            .px(8.0)
+            .py(6.0)
+            .gap(10.0)
+            .items_start()
+            .radius(8.0)
+            .opacity(if off { 0.5 } else { 1.0 });
+        let line = if selected {
+            line.fill(look.text.alpha(0.065))
+        } else {
+            line
+        };
+        let line = line
+            .child(mark(look, many, selected))
+            .child(words)
+            .children(badge.map(|keys| keycap(look, keys)));
+        match off {
+            true => line,
+            false => picks(line.hover_fill(look.text.alpha(0.04)), name, index, value),
+        }
+    });
+    col()
+        .key("choices")
+        .role("group")
+        .label("Choices")
+        .gap(2.0)
+        .children(rows)
+}
+
+/// The way back, the field and the button that goes on; nothing where a press on a choice is all
+/// there is to do.
+#[expect(clippy::too_many_arguments, reason = "the parts of one question")]
+fn own_answer(
+    look: &Look,
+    main: &Main,
+    asked: &Asked,
+    ask: &Ask,
+    question: &Question,
+    answer: &requests::Answer,
+    name: &str,
+    off: bool,
+) -> Option<El> {
+    let takes_words = question.allow_custom_answer != Some(false);
+    let many = question.multi_select == Some(true);
+    if !takes_words && !many && ask.index == 0 {
+        return None;
+    }
+    let last = ask.index + 1 >= asked.questions.len();
+    let previous = (ask.index > 0).then(|| {
+        let still = ask.responding || main.dictating_answer();
+        let button = reached(row().key("previous").role("button"))
+            .label("Previous question")
+            .help("Previous question")
+            .aria_disabled(still)
+            .size(28.0, 32.0)
+            .center()
+            .radius(14.0)
+            .child(icon(&icons::CHEVRON_LEFT, 16.0).color(look.muted));
+        match still {
+            true => button,
+            false => button.hover_fill(look.hover).on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.previous();
+                }
+            }),
+        }
+    });
+    let pane = main.pane();
+    let field = takes_words.then(|| {
+        let field = TextArea::new(&main.answer_field)
+            .label("Your answer")
+            .placeholder(if question.options.is_empty() {
+                "Type an answer…"
+            } else {
+                "Or type an answer…"
+            })
+            .plain()
+            .width(None)
+            .auto_grow(1, 4)
+            .disabled(off)
+            .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.answer_field)))
+            .on_key_preview(|_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                // It leaves the field, and stops no turn.
+                let leaves = event.key == Key::Escape && event.mods == Mods::default();
+                if leaves {
+                    tx.blur();
+                }
+                leaves
+            })
+            .on_change(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.write_own();
+                }
+            })
+            // A key is kept out of this field too.
+            .on_input_paste(|app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+                app.main_mut()
+                    .is_some_and(|main| main.paste_answer_keys(content.text()))
+            })
+            .on_submit(|app: &mut App, tx: &mut Tx| returned(app, tx))
+            .build(&look.field)
+            .prose()
+            .data(Mask::Written)
+            .key(ANSWER);
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .min_h(32.0)
+            .justify_center()
+            .radius(12.0)
+            .fill(
+                look.text
+                    .alpha(if main.pill.answering { 0.08 } else { 0.05 }),
+            )
+            .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.pill.answering = within;
+                    if within {
+                        main.write_own();
+                    }
+                }
+            })
+            .child(field)
+    });
+    let speaks = takes_words
+        .then(|| dictation_view::answer_button(look, main, !ask.responding))
+        .flatten();
+    let place = main.answer_place();
+    let held = { place.as_ref() }.is_some_and(|place| main.keys_block_at(place).is_some());
+    let ready = requests::answer_of(question, answer).is_some() && !off && !held;
+    let secrets = { place.as_ref() }.and_then(|place| pasted_view::view(look, main, place));
+    let send = (takes_words || many).then(|| {
+        let label = if last {
+            "Submit answer"
+        } else {
+            "Next question"
+        };
+        let button = reached(row().key("answer").role("button"))
+            .label(label)
+            .help(label)
+            .aria_disabled(!ready)
+            .h(32.0)
+            .min_w(32.0)
+            .shrink_by(0.0)
+            .center()
+            .radius(16.0)
+            .fill(look.text)
+            .opacity(if ready { 1.0 } else { 0.4 });
+        let button = if ask.responding {
+            button.child(look.spinner(14.0, look.panel))
+        } else if last {
+            button.child(icon(&icons::SEND, 16.0).color(look.panel))
+        } else {
+            button
+                .px(12.0)
+                .child(text("Next").font(TINY_MEDIUM).color(look.panel))
+        };
+        let button = keys::comes(button, format!("{name}:answer"));
+        match ready {
+            false => button,
+            true => button.on_press(pill_view::once_still(keys::answers_question(
+                None,
+                |app, _| {
+                    if let Some(main) = app.main_mut() {
+                        main.advance();
+                    }
+                },
+            ))),
+        }
+    });
+    let line = row()
+        .key("own-answer")
+        .items_end()
+        .gap(4.0)
+        .pt(4.0)
+        .children(previous)
+        .child(field.unwrap_or_else(|| el().grow(1.0)))
+        .children(speaks)
+        .children(send);
+    let heard = dictation_view::answer_preview(look, main);
+    Some(col().gap(4.0).children(heard).children(secrets).child(line))
+}
+
+/// Return in the answer's field: on to the next question, or the answers are sent. Not a key that
+/// repeats, nor one that was meant for what was there before.
+fn returned(app: &mut App, tx: &mut Tx) {
+    let (clock, wait) = (tx.clock(), tx.double_click_interval());
+    if tx.key_repeat() {
+        return;
+    }
+    if let Some(main) = app.main_mut()
+        && main.question_settled(None, clock, wait)
+    {
+        main.advance();
+    }
 }
 
 /// Notes when a question comes on the screen, and takes the keyboard along to it from the choice a
@@ -171,6 +555,7 @@ pub(crate) fn seen(
         None => format!("choice:{chosen}"),
     };
     let (side, none) = (side.map(str::to_owned), question.options.is_empty());
+    let takes_words = question.allow_custom_answer != Some(false);
     let mark = el()
         .key(format!("asked:{}:{index}", asked.request))
         .absolute(0.0, 0.0)
@@ -180,17 +565,26 @@ pub(crate) fn seen(
         let Some(main) = app.main_mut() else {
             return;
         };
-        let follows = main.question_seen(side.as_deref(), clock) && !none;
-        let free = tx.focused().is_none_or(|key| key.contains("choice:"));
-        if follows && free {
+        let picked = main.question_seen(side.as_deref(), clock);
+        let typed = side.is_none() && std::mem::take(&mut main.pill.typed_on);
+        let free = { tx.focused() }.is_none_or(|key| key.contains("choice:") || key == ANSWER);
+        if !free || !(picked || typed) {
+            return;
+        }
+        if side.is_none() && takes_words && (typed || none) {
+            pane_view::focus_now(main, tx, ANSWER, true);
+        } else if !none {
             pane_view::focus_now(main, tx, &choice, true);
         }
     })
 }
 
-/// The field is the message's again.
+/// The question is gone, and in a side chat the field is the message's again. In the pill another
+/// one may have taken its place.
 pub(crate) fn left(app: &mut App, side: Option<&str>, tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = app.main_mut()
+        && (side.is_some() || main.asks().is_none())
+    {
         main.question_left(side, tx.clock());
     }
 }
@@ -198,72 +592,6 @@ pub(crate) fn left(app: &mut App, side: Option<&str>, tx: &mut Tx) {
 /// The question `index` of a request, as [`keys::comes`] tells its buttons from the next one's.
 pub(crate) fn named(asked: &Asked, index: usize) -> String {
     format!("{}:{index}", asked.request)
-}
-
-/// `badges`: whether the digits are typed in a field, if the choices say theirs.
-fn choices(
-    look: &Look,
-    name: &str,
-    question: &Question,
-    answer: &requests::Answer,
-    badges: Option<bool>,
-    off: bool,
-) -> El {
-    let many = question.multi_select == Some(true);
-    let rows = question.options.iter().enumerate().map(|(index, choice)| {
-        let value = requests::value_of(choice).to_owned();
-        let selected = requests::is_selected(question, answer, &value);
-        let description = (!choice.description.is_empty() && choice.description != choice.label)
-            .then(|| choice.description.clone());
-        let row = option(
-            look,
-            badges.and_then(|in_field| badge(index, in_field)),
-            &choice.label,
-            description,
-            many,
-            selected,
-            off,
-        );
-        let row = row.key(format!("choice:{index}"));
-        if off {
-            return row;
-        }
-        let row = keys::comes(reached(row), format!("{name}:{index}"));
-        row.on_press(keys::answers_question(None, move |app, by_key| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                main.pick(&value, now);
-                if by_key {
-                    main.follow_pick();
-                }
-            }
-        }))
-    });
-    let own = (question.allow_custom_answer != Some(false)).then(|| {
-        let typed = answer.custom.trim();
-        let row = option(
-            look,
-            badges.and_then(|in_field| badge(question.options.len(), in_field)),
-            "Let me write an answer",
-            (!typed.is_empty()).then(|| typed.to_owned()),
-            many,
-            !typed.is_empty(),
-            off,
-        )
-        .key("own");
-        reached(row).on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.write_own();
-                pane_view::focus_now(main, tx, FIELD, true);
-            }
-        })
-    });
-    col()
-        .role("group")
-        .label("Choices")
-        .gap(2.0)
-        .children(rows)
-        .children(own)
 }
 
 /// Tab comes to it, and Return presses it as Space does (a button of the web app). A click leaves
@@ -286,6 +614,18 @@ pub(crate) fn badge(index: usize, in_field: bool) -> Option<String> {
     (index < 9).then(|| format!("{held}{}", index + 1))
 }
 
+fn keycap(look: &Look, keys: String) -> El {
+    row()
+        .key("badge")
+        .h(20.0)
+        .min_w(20.0)
+        .px(4.0)
+        .center()
+        .radius(5.0)
+        .fill(look.code)
+        .child(text(keys).font(TINY).color(look.muted))
+}
+
 /// `badge`: what to press for it, where a key chooses it.
 pub(crate) fn option(
     look: &Look,
@@ -296,17 +636,7 @@ pub(crate) fn option(
     selected: bool,
     off: bool,
 ) -> El {
-    let badge = badge.map(|keys| {
-        row()
-            .key("badge")
-            .h(20.0)
-            .min_w(20.0)
-            .px(4.0)
-            .center()
-            .radius(5.0)
-            .fill(look.code)
-            .child(text(keys).font(TINY).color(look.muted))
-    });
+    let badge = badge.map(|keys| keycap(look, keys));
     let words = col()
         .grow(1.0)
         .min_w(0.0)
@@ -337,97 +667,6 @@ pub(crate) fn option(
         .opacity(if off { 0.5 } else { 1.0 });
     let row = if selected { row.fill(look.hover) } else { row };
     row.children(badge).child(words).child(mark)
-}
-
-fn footer(
-    look: &Look,
-    main: &Main,
-    asked: &Asked,
-    ask: &Ask,
-    question: &Question,
-    answer: &requests::Answer,
-    dismissible: bool,
-) -> El {
-    let last = ask.index + 1 >= asked.questions.len();
-    let ready = requests::answer_of(question, answer).is_some()
-        && !ask.responding
-        && asked.waiting.reply != Reply::Lost;
-    let primary = if ask.responding {
-        "Submitting…"
-    } else if !last {
-        "Next"
-    } else if asked.questions.len() > 1 {
-        "Submit answers"
-    } else {
-        "Answer"
-    };
-    let name = named(asked, ask.index);
-    let skip = dismissible.then(|| {
-        let button = Button::new("Skip")
-            .control_size(ControlSize::Small)
-            .disabled(ask.responding)
-            .on_press(keys::answers_question(None, |app, _| {
-                if let Some(main) = app.main_mut() {
-                    main.dismiss();
-                }
-            }))
-            .build(&look.kit)
-            .key("skip")
-            .press_on_return();
-        keys::comes(button, format!("{name}:skip"))
-    });
-    let previous = (ask.index > 0).then(|| {
-        Button::new("Previous")
-            .control_size(ControlSize::Small)
-            .disabled(ask.responding || main.is_saving_keys())
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.previous();
-                }
-            })
-            .build(&look.kit)
-            .key("previous")
-            .press_on_return()
-            // The answer goes on being typed (`preventPointerFocus` of the web app's button).
-            .preserve_focus_on_press(true)
-    });
-    // A pasted key that waits in the field holds the answer, and the button says why.
-    let blocked = main.keys_block();
-    let send = Button::new(primary)
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Small)
-        .disabled(!ready || blocked.is_some())
-        .on_press(keys::answers_question(None, |app, _| {
-            if let Some(main) = app.main_mut() {
-                main.advance();
-            }
-        }))
-        .build(&look.kit)
-        .key("answer")
-        .press_on_return()
-        // To the next question the caret comes along; after the last one there is no answer.
-        .preserve_focus_on_press(!last);
-    let send = keys::comes(send, format!("{name}:answer"));
-    let send = match blocked {
-        Some(why) => send.help(why),
-        None => send,
-    };
-    // Another one for each question: the keyboard does not stay on a button that now stands for the
-    // next, and the second of two presses does nothing there.
-    row()
-        .key(format!("question-footer:{}:{}", asked.request, ask.index))
-        .gap(8.0)
-        .items_center()
-        .child(
-            text(requests::hint(question, answer))
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-                .grow(1.0),
-        )
-        .children(skip)
-        .children(previous)
-        .child(send)
 }
 
 /// The question in the thread: that it waits, or what was answered.
@@ -528,7 +767,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if app.main().is_some_and(Main::meant_for_gone) {
         return false;
     }
-    let rune::Key::Text(typed) = &event.key else {
+    let Key::Text(typed) = &event.key else {
         return false;
     };
     let Some(digit) = digit_of(typed) else {
@@ -551,7 +790,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// The digits while the answer is typed, before the field takes the key: on a Mac Option types.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let side = app.main().and_then(Main::side_has_keyboard);
-    let answers = tx.focus_within(FIELD)
+    let answers = tx.focus_within(ANSWER)
         || side.is_some_and(|thread| tx.focus_within(&format!("side-field-{thread}")));
     let code = tx.physical_key().map(|code| format!("{code:?}"));
     let digit = answer_digit(event, code.as_deref(), cfg!(target_os = "macos"));
@@ -581,7 +820,7 @@ fn answer_digit(event: &KeyEvent, code: Option<&str>, mac: bool) -> Option<usize
         return None;
     }
     let typed = match &event.key {
-        rune::Key::Text(typed) => typed.as_str(),
+        Key::Text(typed) => typed.as_str(),
         _ => "",
     };
     let Some(code) = code else {
@@ -603,16 +842,26 @@ fn chosen(main: &Main, digit: usize) -> Option<Option<String>> {
         let (_, ask, question, _) = main.side_asked(thread)?;
         return digit_choice(question, digit).filter(|_| !ask.responding);
     }
-    let (asked, ask) = main.question().zip(main.ask())?;
-    if ask.collapsed || ask.responding {
+    let (_, ask, question) = main.asks_in_sight()?;
+    if ask.responding || main.dictating_answer() {
         return None;
     }
-    digit_choice(asked.questions.get(ask.index)?, digit)
+    // The answer of one's own has its field, and no digit.
+    digit_choice(question, digit).filter(Option::is_some)
 }
 
 /// Whether the question that waits takes `typed` as one of its digits.
 pub(crate) fn takes_digit(main: &Main, typed: &str) -> bool {
     digit_of(typed).is_some_and(|digit| chosen(main, digit).is_some())
+}
+
+/// Whether `typed` is a digit pressed again so soon that it was meant for the question before the
+/// one that has just come, which has no such choice: it is no word of the message.
+pub(crate) fn repeats_digit(main: &mut Main, typed: &str, tx: &Tx) -> bool {
+    let (clock, wait) = (tx.clock(), tx.double_click_interval());
+    digit_of(typed).is_some()
+        && main.asks_in_sight().is_some()
+        && !main.question_settled(None, clock, wait)
 }
 
 /// Whether the key repeats, and when it was pressed: the moment, and how far apart the presses of
@@ -642,18 +891,13 @@ fn choose(app: &mut App, digit: usize, (held, clock, wait): Held, tx: &mut Tx) -
             main.side_write_own(&thread);
             pane_view::focus_now(main, tx, &format!("side-field-{thread}"), true);
         }
-        (None, None) => {
-            main.write_own();
-            pane_view::focus_now(main, tx, FIELD, true);
-        }
+        (None, None) => {}
     }
     true
 }
 
 #[cfg(test)]
 mod tests {
-    use rune::{Key, Mods};
-
     use super::*;
 
     #[test]

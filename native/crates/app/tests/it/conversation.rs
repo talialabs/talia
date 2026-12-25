@@ -153,6 +153,7 @@ fn words_that_no_row_says_stay_over_the_field_and_putting_them_away_keeps_retry(
     assert_eq!(saying(&runtime, "The sandbox could not be started."), 1);
     // One Retry, on the row of the run's failure.
     assert_eq!(saying(&runtime, "Retry"), 1);
+    crate::stands(&mut runtime);
     click(&mut runtime, "dismiss");
     assert!(runtime.find("failed-run").is_none());
     let sent = actions(&runtime).len();

@@ -421,6 +421,19 @@ impl Main {
         self.open_surface(Surface::Diff);
     }
 
+    /// What the thread's latest turn changed; other diffs still open where they did.
+    pub fn open_turn_diff(&mut self) {
+        // A turn that runs has none yet: the newest there is would be that of the one before.
+        if !self.has_diff_of_now() {
+            return self.open_diff();
+        }
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.changes.sections.remove(&thread);
+            self.changes.scopes.insert(thread, Scope::Turn(None));
+        }
+        self.open_surface(Surface::Diff);
+    }
+
     pub(super) fn scope_of_the_start(&mut self, thread: String) {
         self.changes.sections.remove(&thread);
         self.changes.scopes.insert(thread, self.changes.opens_at);

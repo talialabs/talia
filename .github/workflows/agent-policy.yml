@@ -1,0 +1,40 @@
+# What an agent that repairs issues may change (autofix/). The rules, autofix/gate.py, come from `main`. This file comes from the pull request,
+# so a patch that changes it is stopped before it gets here: the machine that pushes asks the same rules first. Every other pull request passes.
+name: Agent policy
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+env:
+  TALIA_AGENT_SCOPES: ""
+
+jobs:
+  policy:
+    name: Agent policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: ${{ !startsWith(github.head_ref, 'agent/') }}
+        run: echo "Not by the agent that repairs issues."
+      - if: startsWith(github.head_ref, 'agent/')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - if: startsWith(github.head_ref, 'agent/')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          STRICT: "${{ contains(github.event.pull_request.labels.*.name, 'autofix: read strictly') }}"
+        run: |
+          git fetch -q origin "$HEAD"
+          code=0; python3 autofix/gate.py "$(git merge-base "$BASE" "$HEAD")" "$HEAD" || code=$?
+          [ "$code" != 2 ] || { echo "::error::This needs a person."; exit 1; }
+          [ "$code" != 1 ] || [ "$STRICT" = true ] || { echo "::error::This needs the strict reader."; exit 1; }
+          [ "$code" -le 1 ]

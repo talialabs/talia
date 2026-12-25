@@ -90,9 +90,18 @@ pub const SUBSCRIBE: &str = "subscribeServerConfig";
 /// The call that changes a setting. It answers with all settings.
 pub const UPDATE: &str = "server.updateSettings";
 
+/// What the app asks for with [`SUBSCRIBE`].
+///
+/// Without what each provider offers in each folder it looked into: that is megabytes, and comes
+/// again with every change of a usage limit. [`crate::places::scan`] asks for the one folder that
+/// is needed.
 #[must_use]
 pub fn subscribe() -> Value {
-    json!({ "usageLimitSources": true, "hostPressure": true })
+    json!({
+        "usageLimitSources": true,
+        "hostPressure": true,
+        "workspaceSnapshotsOnDemand": true,
+    })
 }
 
 /// The kind of machine a server runs on, which clients draw an icon for.

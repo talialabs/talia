@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs the Mac app of a run of the Release workflow or of a cut with a Developer ID, has Apple notarize it and
+# Signs the Mac app of a run of the Release workflow with a Developer ID, has Apple notarize it and
 # packs it again: talia-mac-app-arm64.zip (for the app's updates) and .dmg (for the first install).
 #
 #   native/scripts/sign-mac [--wait <minutes>] <run id> <identity> [keychain profile]
@@ -9,8 +9,8 @@
 # Run it by hand, in a terminal on the Mac that holds the key: the key stays in its keychain, and
 # nothing of it goes to GitHub or into this repository. It needs `gh`, signed in.
 #
-#   run id            of a Release run on main that passed: the app and its sum are fetched from it. Or of an hourly
-#                     cut (cut.yml): cut/good-cut says which one may be signed, and fetches it
+#   run id            of a Release run on main that passed: the app and its sum are fetched from it. The versions
+#                     of every two hours are signed by GitHub instead (docs/design/as-built/versions.md)
 #   identity          as `security find-identity -v -p codesigning` names it:
 #                     "Developer ID Application: <name> (<team>)", or its hash
 #   keychain profile  for notarytool, default `talia`. Made once with
@@ -93,34 +93,25 @@ sign() {
   # name are the fork's. So it has to be started by hand, here, and from a commit that is in main.
   about=$(gh api "repos/$repository/actions/runs/$run" \
     -q '[.path, .event, .head_repository.full_name, .head_branch, .conclusion] | join(" ")')
-  if [[ $about = ".github/workflows/cut.yml "* ]]; then
-    # A cut has its own conditions, and all of them are asked there.
-    mkdir "$work/app"
-    sha=$("$(dirname "$0")/cut/good-cut" "$run" "$work/app") || fail "the cut $run may not be signed"
-  else
-    [ "$about" = ".github/workflows/release.yml workflow_dispatch $repository main success" ] ||
-      fail "run $run is not a Release run on main, started by hand, that passed, but: $about"
-    sha=$(gh api "repos/$repository/actions/runs/$run" -q .head_sha)
-    where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
-    [ "$where" = identical ] || [ "$where" = behind ] ||
-      fail "run $run is of $sha, which is not a commit of main ($where)"
-  fi
+  [ "$about" = ".github/workflows/release.yml workflow_dispatch $repository main success" ] ||
+    fail "run $run is not a Release run on main, started by hand, that passed, but: $about"
+  sha=$(gh api "repos/$repository/actions/runs/$run" -q .head_sha)
+  where=$(gh api "repos/$repository/compare/main...$sha" -q .status)
+  [ "$where" = identical ] || [ "$where" = behind ] ||
+    fail "run $run is of $sha, which is not a commit of main ($where)"
   # The team of the identity, as its name ends with it, is the one the app takes updates of.
   team=$(security find-identity -v -p codesigning | grep -F -- "$identity" | sed -n 's/.*(\([A-Z0-9]\{10\}\))"$/\1/p' | sort -u)
   [[ $team =~ ^[A-Z0-9]{10}$ ]] || fail "the keychain has no one identity '$identity'"
   gh api "repos/$repository/contents/native/crates/client/src/store.rs?ref=$sha" \
     -H 'Accept: application/vnd.github.raw' >"$work/store.rs"
   "$tools/mac-team" "$team" "$work/store.rs" || fail "the app of run $run would not take updates of this identity"
-  zip=$work/app/$name.zip
-  if [ ! -d "$work/app" ]; then
-    gh run download "$run" -R "$repository" -n "$name" -D "$work/app"
-    gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
-    # Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.
-    zip=$(find "$work/app" -name "$name.zip")
-    said=$(awk '$2 == "talia-mac-app-arm64.zip" { print $1 }' "$(find "$work/sums" -name SHA256SUMS)")
-    is=$(shasum -a 256 "$zip" | awk '{ print $1 }')
-    [ -n "$said" ] && [ "$said" = "$is" ] || fail "the zip is not the one in the run's SHA256SUMS"
-  fi
+  gh run download "$run" -R "$repository" -n "$name" -D "$work/app"
+  gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
+  # Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.
+  zip=$(find "$work/app" -name "$name.zip")
+  said=$(awk '$2 == "talia-mac-app-arm64.zip" { print $1 }' "$(find "$work/sums" -name SHA256SUMS)")
+  is=$(shasum -a 256 "$zip" | awk '{ print $1 }')
+  [ -n "$said" ] && [ "$said" = "$is" ] || fail "the zip is not the one in the run's SHA256SUMS"
 
   ditto -x -k "$zip" "$work/unpacked"
   folder=$work/unpacked/$name

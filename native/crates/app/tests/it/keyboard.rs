@@ -5,12 +5,12 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::pill::About;
 use talia_native::app::settings::Page;
 use talia_native::composer::FIELD;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::requests::Decision;
 use talia_native_client::shell::Section;
-use talia_native_client::thread::ThreadView;
 use talia_native_client::{Action, Machine, Store};
 use talia_native_testing::{Home, Server};
 
@@ -521,10 +521,10 @@ fn a_pressed_button_keeps_the_letters_only_until_the_keyboard_goes_on() {
     assert_eq!(main_of(&runtime).draft_words(), "two");
 }
 
-/// While a question waits its digits choose, and what is no digit of it is an answer of one's
-/// own. Space does nothing: it may be the second press of a button that has gone.
+/// While a question waits its digits choose, and what is no digit of it is the message, as ever.
+/// Space does nothing: it may be the second press of a button that has gone.
 #[test]
-fn a_letter_beside_a_question_is_the_own_answer_and_its_digits_choose() {
+fn a_letter_beside_a_question_is_the_message_and_its_digits_choose() {
     let mut runtime = scene("question");
     runtime.frame(1.0);
     blurred(&mut runtime);
@@ -699,16 +699,6 @@ fn return_and_escape_answer_no_approval_as_the_app_comes() {
 }
 
 #[test]
-fn return_approves_for_the_session_where_the_switch_is_on() {
-    let mut runtime = asked_to();
-    runtime.click("session");
-    runtime.update(|_, tx| tx.blur());
-    settle(&mut runtime);
-    press(&mut runtime, Key::Enter, Mods::default());
-    assert_eq!(answers(&runtime), [Decision::AcceptForSession]);
-}
-
-#[test]
 fn a_field_and_a_button_keep_return_and_escape_from_the_approval() {
     let mut runtime = asked_to();
     runtime.click("message");
@@ -801,42 +791,24 @@ fn return_and_escape_answer_no_approval_under_a_menu() {
     assert_eq!(answers(&runtime), []);
 }
 
-/// A card scrolled out of sight takes no key; once it is back and has stood, it does.
+/// While the pill is closed nobody sees what a key would answer; open again it has to have stood.
 #[test]
 fn return_and_escape_answer_no_approval_out_of_sight() {
     let mut runtime = asked_to();
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let mut view = main.view.clone();
-        let thread = view.thread.as_deref().cloned().expect("a thread");
-        let said = Arc::clone(&thread.items[0]);
-        let more = (0..60).map(|n| {
-            let mut one = (*said).clone();
-            one.id = format!("said-{n}");
-            Arc::new(one)
+    let turn = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.turn_pill(About::Approval);
+            tx.blur();
         });
-        let items: Vec<_> = more.chain(thread.items.iter().cloned()).collect();
-        view.thread = Some(Arc::new(ThreadView {
-            items: items.into(),
-            ..thread
-        }));
-        main.show_at_once(view);
-    });
-    settle(&mut runtime);
-    let (x, y) = (SIZE.0 / 2.0, SIZE.1 / 2.0);
-    for _ in 0..3 {
-        runtime.wheel(x, y, 100_000.0);
-        settle(&mut runtime);
-    }
-    runtime.frame(1.0);
+        settle(runtime);
+        runtime.frame(1.0);
+    };
+    turn(&mut runtime);
     press(&mut runtime, Key::Enter, Mods::default());
     press(&mut runtime, Key::Escape, Mods::default());
     assert_eq!(answers(&runtime), []);
-    for _ in 0..3 {
-        runtime.wheel(x, y, -100_000.0);
-        settle(&mut runtime);
-    }
-    runtime.frame(1.0);
+    turn(&mut runtime);
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(answers(&runtime), [Decision::Accept]);
 }

@@ -1235,7 +1235,7 @@ impl Main {
         if self.thread_id() == Some(thread) && !self.on_new_tab() {
             self.keep_shown_tab();
         }
-        self.open_listed(thread);
+        self.open_thread(thread);
     }
 
     /// Opens a thread in a tab that stays.

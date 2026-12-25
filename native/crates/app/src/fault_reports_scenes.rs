@@ -17,10 +17,11 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
 /// What a server answers that keeps a report of each state.
 #[must_use]
 pub fn reports() -> Value {
-    let body = "### Kind\n\nbug\n\n### Place\n\nbrowser\n\n### Tool or command\n\n_No response_\n\n\
-        ### What should have happened\n\n```text\nA picture, or it says at once that the page \
-        crashed.\n```\n\n### What happened instead\n\n```text\nNow and then no picture comes for 20 \
-        seconds.\n```\n\n### Steps\n\n_No response_\n\n### Version\n\nunknown, linux x86_64";
+    let body = "### Kind\n\nSomething is wrong\n\n### Where\n\nSomething else\n\n### Version\n\n\
+        unknown, linux x86_64\n\n### What happens\n\n```text\nNow and then no picture comes for 20 \
+        seconds.\n\nWhat should have happened:\nA picture, or it says at once that the page \
+        crashed.\n```\n\n### How to see it\n\n```text\nNot known.\n```\n\n### Anything else\n\n\
+        ```text\nKind: bug\nPlace: browser\n```";
     let report = |id: &str, minute: u8, actual: &str| {
         json!({"id": id, "createdAt": format!("2026-12-21T11:{minute:02}:00.000Z"), "seen": 1,
             "kind": "bug", "place": "browser", "actual": actual})

@@ -7,10 +7,7 @@ name: CI
 
 on:
   pull_request:
-  schedule:
-    # Not at the full hour: GitHub is late or leaves out runs then.
-    - cron: "17 */4 * * *"
-  workflow_dispatch:
+  workflow_dispatch: # by clock.yml, every four hours
 
 concurrency:
   # A new push to a pull request replaces its run. A run of everything is finished.
@@ -87,21 +84,15 @@ jobs:
             .
       - if: matrix.area == 'server'
         run: |
-          cargo fmt --all --check
           cargo clippy ${{ needs.plan.outputs.scope }} --all-targets --locked -- -D warnings
       - if: matrix.area == 'native'
         working-directory: native
         env:
           CARGO_BUILD_JOBS: 4
         run: |
-          cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
-          # What no other job runs of native/.
-          scripts/sign-mac-test
-          scripts/put-version-test
-          cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
 
-  # Tests that only read the source: of both workspaces, the scripts and these workflows.
+  # Format, and tests that only read the source: of both workspaces, the scripts and these workflows.
   rules:
     name: Source rules
     runs-on: ubuntu-24.04
@@ -109,8 +100,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
+      - run: |
+          cargo fmt --all --check & server=$!
+          (cd native && cargo fmt --all --check) & app=$!
+          wait $server && wait $app
       - run: cargo test -q -p talia-source-rules --test it
       - run: native/scripts/part-values --check
+      - run: python3 -m unittest discover -q -s autofix
+      # What signs and what numbers a version: required for a merge.
+      - run: native/scripts/sign-mac-test && native/scripts/put-version-test
 
   # The tests of a few crates: built and run on one machine.
   crates:
@@ -393,6 +391,34 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  # The tests of the app's small crates. Not in the lint job: it would compile all dependencies for them, and everybody waits for that one.
+  native-small:
+    name: Small app tests
+    needs: plan
+    if: needs.plan.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - id: warm
+        run: if scripts/ci-warm get native-small; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.warm.outputs.there != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
+          save-if: false
+          workspaces: |
+            native
+            .
+      - working-directory: native
+        run: |
+          cargo test --locked --no-fail-fast --workspace --exclude talia-native --exclude talia-native-client
+
   native:
     name: App tests ${{ matrix.part }}
     needs: [plan, server, native-build]
@@ -435,7 +461,7 @@ jobs:
   # One place with the failures of all test jobs.
   tests:
     name: Tests
-    needs: [plan, crates, server, archive, test, walk, parity, scenarios, native-build, native]
+    needs: [plan, crates, server, archive, test, walk, parity, scenarios, native-build, native-small, native]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
