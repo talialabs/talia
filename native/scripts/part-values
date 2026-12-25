@@ -4,14 +4,15 @@ the web app's own code at the commit the app follows, and out of refurnish, whic
 
   native/scripts/part-values           reads both checkouts and writes the file
   native/scripts/part-values --check   red when the file was changed by hand, or when a comparison
-                                       with the web app (`const WEB` in native/) is at another commit;
+                                       with the web app (`const WEB` in native/) is at another commit,
+                                       or what was measured in a browser (parts/tests/web) is;
                                        and, where the checkouts are, when they say something else
   native/scripts/part-values --table   how the same names differ in the pinned web app, for people
 
 TALIA_UPSTREAM and REFURNISH say where the checkouts are. They are only read (`git show`).
 """
 
-import hashlib, math, os, re, subprocess, sys
+import hashlib, json, math, os, re, subprocess, sys
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parent.parent
@@ -56,6 +57,15 @@ VALUES = [
     ("DROP", "How far, at most, a row comes down or goes down that has none above it to go with.", "web", SIDE + "Sidebar.motion.ts", r"rowTravel = \(height: number\) => Math.min\(height, (\d+)\)", same),
     ("FAR", "A row that would slide further than this many rows fades out and in instead.", "web", SIDE + "Sidebar.motion.ts", r"MAX_SLIDE_ROWS = ([\d.]+)", same),
     ("MOST", "So many rows come and go with a movement at once.", "web", SIDE + "Sidebar.motion.ts", r"MAX_FADED_ROWS_PER_UPDATE = (\d+)", int),
+    ("# How much of the words' colour is mixed into a fill: in a light window, in a dark one."),
+    ("FILL_HOVER", "Under the pointer.", "calm", CSS, r"--fill-hover: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
+    ("FILL_ACTIVE", "Held down.", "calm", CSS, r"--fill-active: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
+    ("FILL_HOVER_DARK", "Under the pointer, in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--fill-hover: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
+    ("FILL_ACTIVE_DARK", "Held down, in a dark window.", "calm", CSS, r"@variant dark \{[^}]*--fill-active: color-mix\(in srgb, var\(--foreground\) (\d+)%", part),
+    ("# How much is seen of a filled button under the pointer, and of the red behind what destroys."),
+    ("FILLED_HOVER", "A filled button under the pointer.", "calm", UI + "button.tsx", r"bg-action/(\d+)", part),
+    ("RED_HOVER", "The red behind what destroys, under the pointer.", "calm", UI + "button.tsx", r"hover:bg-destructive/(\d+) ", part),
+    ("RED_ACTIVE", "The same, held down.", "calm", UI + "button.tsx", r":active,\[data-pressed\]\]:bg-destructive/(\d+)", part),
     ("# Corners, by what has them."),
     ("KBD", "A key, and a checkbox.", "web", CSS, r"--radius-kbd: (\d+)px", same),
     ("BADGE", "A badge.", "web", CSS, r"--radius-badge: (\d+)px", same),
@@ -106,6 +116,8 @@ VALUES = [
     ("KEY_PAD", "Beside what a keycap says.", "calm", UI + "kbd.tsx", r"rounded px-(\d+)", step),
     ("KEY_GAP", "Between two keycaps.", "calm", UI + "kbd.tsx", r"justify-center gap-(\d+)", step),
     ("KEY_GROUND", "How much of the words' colour a keycap's ground is.", "calm", UI + "kbd.tsx", r"bg-foreground/\[([\d.]+)\]", same),
+    ("# A button."),
+    ("ICON_PULL", "An icon in a button is drawn this much nearer to what is on its two sides.", "calm", UI + "button.tsx", r"\[&_svg\]:-mx-([\d.]+)", step),
     ("# How small something is before it comes, and after it went."),
     ("SMALLER", "A popover and a tooltip.", "web", UI + "popover.tsx", r"data-starting-style:scale-(\d+)", part),
 ]
@@ -120,6 +132,24 @@ CURVES = [
 ]
 # The curves CSS itself names (css-easing-1).
 NAMED = {"ease-out": "0, 0, 0.58, 1", "translate": "0.25, 0.1, 0.25, 1"}
+# The sizes of a button: the const, the name of the size, and what it is. Each is read out of the
+# classes of that size and those that every button has.
+BUTTONS = [
+    ("MICRO", "micro", "A few words in a row of text."),
+    ("XS", "xs", "A small button."),
+    ("COMPACT", "compact", "In a narrow place."),
+    ("SM", "sm", "The usual height, with the icon nearer to its words."),
+    ("DEFAULT", "default", "The usual button."),
+    ("LG", "lg", "A large one."),
+    ("XL", "xl", "The largest."),
+    ("ICON_TINY", "icon-tiny", "An icon alone, the smallest."),
+    ("ICON_MICRO", "icon-micro", "An icon alone in a row of text."),
+    ("ICON_XS", "icon-xs", "An icon alone, small."),
+    ("ICON_SM", "icon-sm", "An icon alone, as high as the usual button."),
+    ("ICON", "icon", "An icon alone, as high as a large button."),
+    ("ICON_LG", "icon-lg", "The largest icon alone."),
+]
+BUTTON = UI + "button.tsx"
 # A part of a movement: the web app sets when it is over, or when it begins, by how far the whole has
 # come and not by the clock. The name, what it is, and from where to where.
 PIECES = [
@@ -209,6 +239,8 @@ def written():
         out += ["", f"/// {what}", "///", f"/// `{place}`", "#[must_use]", f"pub fn {name}(time: f32) -> Curve {{",
                 f"    Curve::tween(time, Easing::cubic({points}))", "}"]
     out += marks()
+    out += reds()
+    out += buttons()
     out += pieces()
     text = "\n".join(out) + "\n"
     return text + f"// {digest(text)}\n"
@@ -283,6 +315,86 @@ def srgb(light, chroma, hue):
     return "#" + "".join(f"{round(255 * min(1.0, max(0.0, curve(one)))):02x}" for one in linear)
 
 
+def reds():
+    """The red that a button which destroys is filled with; another in a dark window."""
+    css, said = source("calm", CSS)
+    theme, _ = source("tailwind", "theme.css")
+    light = re.search(r"--error: var\(--color-([\w-]+)\);", css)
+    dark = re.search(r"--error: color-mix\(in srgb, var\(--color-([\w-]+)\) (\d+)%, var\(--color-white\)\);", css)
+    if not light or not dark or "--destructive: var(--error);" not in css:
+        sys.exit(f"{said} mixes the red of what destroys another way")
+    out = []
+    for name, what, found in (("RED", "a light", light), ("RED_DARK", "a dark", dark)):
+        said_so = re.search(rf"--color-{found[1]}: oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)", theme)
+        red = srgb(float(said_so[1]) / 100, float(said_so[2]), float(said_so[3]))
+        if found is dark:
+            share = int(dark[2]) / 100
+            parts = [int(red[at:at + 2], 16) * share + 255 * (1 - share) for at in (1, 3, 5)]
+            red = "#" + "".join(f"{round(one):02x}" for one in parts)
+        line = css.count("\n", 0, found.start()) + 1
+        out += ["", f"/// The ground of a button that destroys, in {what} window.", "///", f"/// `{said}:{line}` ({found[1]})",
+                f'pub const {name}: &str = "{red}";']
+    return out
+
+
+def last(pattern, classes):
+    """What the last class of that kind says. On a desktop those with `sm:` win over those without,
+    whichever comes later: that is the order of the web app's sheet."""
+    found = [re.fullmatch(r"(sm:)?" + pattern, one) for one in classes.split()]
+    wide = [one[2] for one in found if one and one[1]]
+    plain = [one[2] for one in found if one and not one[1]]
+    return (wide or plain or [None])[-1]
+
+
+def buttons():
+    """The box of each size of a button."""
+    text, said = source("calm", BUTTON)
+    css, _ = source("calm", CSS)
+    base = re.search(r'const buttonVariants = cva\(\s*"([^"]*)"', text)
+    if not base:
+        sys.exit(f"button: {said} has no classes for every button")
+    named = lambda name, unit: float(wanted("a button", "calm", CSS, rf"--{name}: ([\d.]+){unit}")[0][0][1])
+    radius = named("radius", "rem;") * 16
+    less = {name: float(one) for name, one in re.findall(r"--radius-(sm|md): calc\(var\(--radius\) - (\d+)px\)", css)}
+    out = ["", "/// The box of a button of one size, in points.", "#[derive(Clone, Copy, Debug, PartialEq)]",
+           "pub struct ButtonBox {", "    pub high: f32,", "    /// Left and right of the words.",
+           "    pub pad: f32,", "    pub gap: f32,", "    pub corner: f32,", "    pub icon: f32,",
+           "    pub words: f32,", "}", "",
+           "/// The box of an icon alone.", "#[derive(Clone, Copy, Debug, PartialEq)]", "pub struct ButtonSquare {",
+           "    pub high: f32,", "    pub corner: f32,", "    pub icon: f32,", "}"]
+    for const, name, what in BUTTONS:
+        own = re.search(rf'\n        (?:"{name}"|{name}):\s*"([^"]*)"', text)
+        if not own:
+            sys.exit(f"button: {said} has no size {name}")
+        # An icon beside a field is another size; here none is.
+        classes = f"{base[1]} {own[1]}".replace("not-in-data-[slot=input-group]:", "")
+        square = name.startswith("icon")
+        side = last(r"size-([\d.]+)" if square else r"h-([\d.]+)", classes)
+        if side is None and "h-(--control-height)" not in own[1].split():
+            sys.exit(f"button: {name} says its height another way")
+        corner = last(r"rounded-(sm|md)", classes)
+        pad = None if square else last(r"px-\[calc\(--spacing\(([\d.]+)\)-1px\)\]", classes)
+        if not square and pad is None:
+            sys.exit(f"button: {name} says the room beside its words another way")
+        box = {
+            "high": step(side) if side else named("control-height", "rem") * 16,
+            # A border of 1, which is not seen, makes up for the 1 that is taken off.
+            "pad": step(pad) if pad else 0.0,
+            "gap": step(last(r"gap-([\d.]+)", classes)),
+            "corner": radius - less[corner] if corner else named("control-radius", "rem") * 16,
+            "icon": step(last(r"\[&_svg:not\(\[class\*='size-'\]\)\]:size-([\d.]+)", classes)),
+            "words": named(f"text-{last(r'text-(body|meta|title)', classes)}", "rem;") * 16,
+        }
+        if square:
+            box = {field: box[field] for field in ("high", "corner", "icon")}
+        kind = "ButtonSquare" if square else "ButtonBox"
+        line = text.count("\n", 0, own.start(1)) + 1
+        out += ["", f"/// {what}", "///", f"/// `{said}:{line}`",
+                f"pub const BUTTON_{const}: {kind} = {kind} {{",
+                *(f"    {field}: {number(value)[1]}," for field, value in box.items()), "};"]
+    return out
+
+
 def pieces():
     file = SIDE + "Sidebar.motion.ts"
     long = float(wanted("SHIFT", "web", file, r'duration: (\d+), easing: "ease-out"')[0][0][1]) / 1000
@@ -318,6 +430,11 @@ def check():
         if at and at[1] != WEB:
             sys.exit(f"{file.relative_to(NATIVE)} compares with {at[1][:10]}, the values are of {WEB[:10]}: "
                      "move WEB in native/scripts/part-values, run it, and look at what changed")
+    for file in sorted(NATIVE.glob("crates/parts/tests/web/*.json")):
+        at = json.loads(file.read_text())["refurnish"]
+        if at != CALM:
+            sys.exit(f"{file.relative_to(NATIVE)} was measured on refurnish at {at[:10]}, the values are of {CALM[:10]}: "
+                     "run native/tools/parts-video/web-buttons.mjs with --ref, and look at what changed")
     if UPSTREAM.is_dir() and REFURNISH.is_dir():
         if written() != text:
             sys.exit("the web app's code says something else: run native/scripts/part-values")

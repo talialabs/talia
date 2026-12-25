@@ -48,8 +48,8 @@ try {
   mkdirSync(values.approved, { recursive: true });
   if (values.out) mkdirSync(values.out, { recursive: true });
   const busy = new Set();
-  for (const { picture, asked } of states) {
-    if (asked !== 0) busy.add(`${picture}: ${asked} frames asked for at rest`);
+  for (const { picture, asked, turns } of states) {
+    if (asked !== 0 && !turns) busy.add(`${picture}: ${asked} frames asked for at rest`);
     const { file, width, height } = files.get(picture);
     const rgba = readFileSync(join(drawn, file));
     const png = encode(width, height, rgba);

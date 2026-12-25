@@ -42,6 +42,8 @@ pub struct Look {
     pub edge: Color,
     /// The track of a switch that is off, and the edge of a checkbox.
     pub input: Color,
+    /// The ground of a button that destroys (`--destructive`).
+    pub(crate) red: Color,
     pub text: Color,
     /// Titles and names, a step brighter than running text.
     pub title: Color,
@@ -342,6 +344,8 @@ impl Look {
             line: self.line,
             hover: self.hover,
             input: self.input,
+            red: self.red,
+            styled: self.finishes.is_some(),
         }
     }
 
@@ -701,6 +705,7 @@ impl Look {
                 None if dark => Color::WHITE.alpha(values::INPUT_DARK),
                 None => color(values::INPUT),
             }),
+            red: of("error", values::RED, values::RED_DARK),
             text,
             title: contrast.words(title),
             muted,
