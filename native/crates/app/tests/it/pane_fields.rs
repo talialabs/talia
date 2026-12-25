@@ -123,10 +123,10 @@ fn written_in_turn(panes: &mut Panes, key: &str, text: fn(&Main) -> String) {
 
 /// A page has one tab on the window, which goes to the server it was opened on last. What is written
 /// on it stays with the server: in the second, then in the first, then in the second again.
-/// `first` is done where a server has just opened it for the first time.
+/// `then` is done where a server has just opened it, with whether that is for the first time.
 fn written_on_the_page_in_turn(
     page: Page,
-    first: fn(&mut Main),
+    then: fn(&mut Main, bool),
     key: &str,
     text: fn(&Main) -> String,
 ) {
@@ -135,9 +135,7 @@ fn written_on_the_page_in_turn(
     for (server, words, new) in [(b, "77", true), (a, "88", true), (b, "99", false)] {
         let main = runtime.state.screen_of_mut(server).expect("the server");
         main.open_page(page);
-        if new {
-            first(main);
-        }
+        then(main, new);
         settle(&mut runtime);
         let main = runtime.state.screen_of_mut(server).expect("the server");
         assert_eq!(main.page(), Some(page), "of {server}");
@@ -159,7 +157,7 @@ fn written_on_the_page_in_turn(
 fn a_search_of_the_pull_requests_is_its_own_servers() {
     written_on_the_page_in_turn(
         Page::Pulls,
-        |_| {},
+        |_, _| {},
         "pull-search",
         |main| main.pulls.search.text.clone(),
     );
@@ -169,13 +167,20 @@ fn a_search_of_the_pull_requests_is_its_own_servers() {
 fn a_search_of_the_issues_is_its_own_servers() {
     written_on_the_page_in_turn(
         Page::Issues,
-        |_| {},
+        |_, _| {},
         "issue-search",
         |main| main.issues.search.text.clone(),
     );
 }
 
-fn an_issue(main: &mut Main) {
+/// The issue with the field for a comment. A page that comes back has put that away, and pressing
+/// "Comment" brings what was written.
+fn an_issue(main: &mut Main, new: bool) {
+    if !new {
+        let id = main.issues.selected().expect("the issue").to_owned();
+        main.write_comment(&id);
+        return;
+    }
     let listed = issues_scenes::listing(vec![issues_scenes::detail()]);
     issues_scenes::answer(main, "issues.list", Ok(listed));
     let listing = main.issues.listing();
@@ -197,7 +202,11 @@ fn a_comment_on_an_issue_is_its_own_servers() {
 fn a_filter_of_the_workflows_is_its_own_servers() {
     written_on_the_page_in_turn(
         Page::Workflows,
-        workflows_scenes::listed,
+        |main, new| {
+            if new {
+                workflows_scenes::listed(main);
+            }
+        },
         "workflows-filter",
         |main| main.workflows.filter.text.clone(),
     );
