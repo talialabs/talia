@@ -1,0 +1,102 @@
+diff --git a/apps/web/src/components/HostedEmptyState.tsx b/apps/web/src/components/HostedEmptyState.tsx
+index 5d2ab1b73b..493b46e18a 100644
+--- a/apps/web/src/components/HostedEmptyState.tsx
++++ b/apps/web/src/components/HostedEmptyState.tsx
+@@ -161,6 +161,7 @@ function RunOnComputer({ command }: { readonly command: string }) {
+       <InstallT3Commands command={command} className="mt-2" />
+       <a
+         className="mt-2 inline-block text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
++        hidden
+         href={DESKTOP_DOWNLOAD_URL}
+         target="_blank"
+         rel="noreferrer noopener"
+diff --git a/apps/web/src/components/InstallT3Commands.tsx b/apps/web/src/components/InstallT3Commands.tsx
+index 0206f22c3b..7f5aeba6c6 100644
+--- a/apps/web/src/components/InstallT3Commands.tsx
++++ b/apps/web/src/components/InstallT3Commands.tsx
+@@ -1,4 +1,5 @@
+ import { T } from "gt-react";
++import { DESKTOP_DOWNLOAD_URL } from "~/branding";
+ import { cn } from "~/lib/utils";
+ 
+ import { CommandBlock } from "./CommandBlock";
+@@ -16,21 +17,20 @@ export function InstallT3Commands({
+ }) {
+   return (
+     <div className={cn("space-y-2", className)}>
+-      <p className="text-xs text-muted-foreground">macOS, Linux</p>
+-      <CommandBlock command="curl -fsSL https://t3.codes/install.sh | sh" />
+-      <p className="text-xs text-muted-foreground">Windows (PowerShell)</p>
+-      <CommandBlock command="irm https://t3.codes/install.ps1 | iex" />
++      <p className="text-xs">
++        <a
++          className="underline underline-offset-2 hover:text-foreground"
++          href={DESKTOP_DOWNLOAD_URL}
++          target="_blank"
++          rel="noreferrer noopener"
++        >
++          <T>Get T3 Code</T>
++        </a>
++      </p>
+       <p className="text-xs text-muted-foreground">
+         <T>Then</T>
+       </p>
+       <CommandBlock command={command} />
+-      <p className="text-xs text-muted-foreground">
+-        <T>
+-          Skip the install if you already have <code className="font-mono">t3</code>. If{" "}
+-          <code className="font-mono">t3</code> is not found after installing, add the folder the
+-          installer names to your PATH.
+-        </T>
+-      </p>
+     </div>
+   );
+ }
+diff --git a/apps/web/src/components/ServerUpdateAction.tsx b/apps/web/src/components/ServerUpdateAction.tsx
+index 8113b30294..060e0db414 100644
+--- a/apps/web/src/components/ServerUpdateAction.tsx
++++ b/apps/web/src/components/ServerUpdateAction.tsx
+@@ -381,6 +381,13 @@ export function ServerUpdateAction({
+     return <CrossTrackNote />;
+   }
+ 
++  if (selfUpdate === null) {
++    return (
++      <span className="inline-block text-muted-foreground text-xs first-letter:uppercase">
++        {messages(msg("update T3 Code on that machine"))}
++      </span>
++    );
++  }
+   const manualCommand =
+     selfUpdate === null ? manualServerUpdateCommand(targetVersion, installation) : null;
+   const actionLabel =
+diff --git a/apps/web/src/components/sidebar/updateEverything.logic.ts b/apps/web/src/components/sidebar/updateEverything.logic.ts
+index d091a702b7..4049062797 100644
+--- a/apps/web/src/components/sidebar/updateEverything.logic.ts
++++ b/apps/web/src/components/sidebar/updateEverything.logic.ts
+@@ -408,11 +408,7 @@ export function collectChannelSwitchTargets(
+       move.selfUpdate === "boot-service" &&
+       compareSemverVersions(release.version, serverVersion) <= 0
+     ) {
+-      skip(
+-        resolve(
+-          msg`run \`${{ command: `t3 update --channel ${release.channel === "nightly" ? "nightly" : "stable"} --allow-downgrade` }}\` there`,
+-        ),
+-      );
++      skip(resolve(UPDATE_ON_THAT_MACHINE));
+       continue;
+     }
+     targets.push(target(move.selfUpdate, release.version));
+diff --git a/packages/shared/src/promptLinks.ts b/packages/shared/src/promptLinks.ts
+index 54bd15920d..4adf3485d5 100644
+--- a/packages/shared/src/promptLinks.ts
++++ b/packages/shared/src/promptLinks.ts
+@@ -257,7 +257,7 @@ export function promptLinkAppPath(
+   return thread ? `/${thread[1]}/${thread[2]}${url.search}` : null;
+ }
+ 
+-export function promptLinkDeepLink(appPath: string, scheme = "t3code"): string {
++export function promptLinkDeepLink(appPath: string, scheme = "talia"): string {
+   const url = new URL(appPath, "https://app.invalid");
+   const host = url.pathname === "/new" ? "new" : `threads${url.pathname}`;
+   return `${scheme}://${host}${url.search}`;
