@@ -131,7 +131,7 @@ fn a_new_action_says_where_it_goes_and_goes_there_once_it_is_saved_here() {
     write(&mut runtime, "Build", "make all");
     let both = ["make test", "make all"];
     assert_eq!(desk(&mut runtime, |main| commands(main, &id)), both);
-    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    assert!(tower(&mut runtime, sent).is_empty());
     desk(&mut runtime, takes);
     settle(&mut runtime);
     let there = format!("tower-{id}");
@@ -149,7 +149,7 @@ fn an_action_that_is_refused_here_goes_nowhere() {
     write(&mut runtime, "Build", "make all");
     desk(&mut runtime, refuses);
     settle(&mut runtime);
-    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    assert!(tower(&mut runtime, sent).is_empty());
     assert!(runtime.find("action-form").is_some());
 }
 
@@ -184,13 +184,13 @@ fn a_change_stays_here_where_the_other_list_is_another() {
     write(&mut runtime, "Test", "make check");
     desk(&mut runtime, takes);
     settle(&mut runtime);
-    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    assert!(tower(&mut runtime, sent).is_empty());
 
     // The way back to the actions of all projects gives no other machine commands unseen.
     assert!(shows(&runtime, "Reset on Desk only."));
     press(&mut runtime, "inherit-defaultProjectScripts");
-    assert_eq!(desk(&mut runtime, |main| sent(main)).len(), 2);
-    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    assert_eq!(desk(&mut runtime, sent).len(), 2);
+    assert!(tower(&mut runtime, sent).is_empty());
 
     // A new one goes to both, each into its own list.
     open(&mut runtime, Main::new_page_action);
@@ -216,7 +216,7 @@ fn a_machine_that_is_away_is_named_and_gets_nothing() {
     write(&mut runtime, "Build", "make all");
     desk(&mut runtime, takes);
     settle(&mut runtime);
-    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    assert!(tower(&mut runtime, sent).is_empty());
 }
 
 /// It comes back in the moment of the press, when the form still says that it is left out.
@@ -240,7 +240,7 @@ fn a_machine_that_came_after_the_words_were_drawn_gets_no_command() {
     settle(&mut runtime);
     desk(&mut runtime, takes);
     settle(&mut runtime);
-    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    assert!(tower(&mut runtime, sent).is_empty());
     assert!(runtime.find("page-actions-differ").is_some());
 }
 
@@ -249,7 +249,7 @@ fn a_machine_that_came_after_the_words_were_drawn_gets_no_command() {
 fn a_setting_goes_to_the_same_folder_of_the_repository_alone() {
     let (mut runtime, id) = page();
     press(&mut runtime, "defaultAutoPull");
-    assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 1);
+    assert_eq!(tower(&mut runtime, sent).len(), 1);
     tower(&mut runtime, |main| {
         takes(main);
         let shell = Arc::make_mut(&mut main.view.shell);
@@ -266,6 +266,6 @@ fn a_setting_goes_to_the_same_folder_of_the_repository_alone() {
     desk(&mut runtime, takes);
     settle(&mut runtime);
     press(&mut runtime, "defaultAutoPull");
-    assert_eq!(desk(&mut runtime, |main| sent(main)).len(), 2);
-    assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 1);
+    assert_eq!(desk(&mut runtime, sent).len(), 2);
+    assert_eq!(tower(&mut runtime, sent).len(), 1);
 }
