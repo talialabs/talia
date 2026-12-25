@@ -6,7 +6,7 @@ use talia_model::*;
 use crate::effect::{EffectRequest, PendingEffect};
 use crate::env::Env;
 use crate::error::{Cause, DispatchError};
-use crate::lock::ThreadGuard;
+use crate::lock::{Place, ThreadGuard};
 use crate::ports::Overlay;
 use crate::reads::{Reads, RecordFilter};
 use crate::sink::CancelEffects;
@@ -25,11 +25,12 @@ pub trait CommandHandler: Send + Sync {
     /// Called before the engine takes the locks of a command a caller sent, for
     /// what must wait for work that needs those locks itself. Not called for
     /// nested commands or under a lock the caller holds. A refusal here is not
-    /// recorded.
+    /// recorded. What waits for more than a read leaves its `place` first.
     async fn before_locks(
         &self,
         _reads: &dyn Reads,
         _command: &Command,
+        _place: &mut Place,
     ) -> Result<(), DispatchError> {
         Ok(())
     }

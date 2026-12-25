@@ -1014,6 +1014,7 @@ impl CommandHandler for Early {
         &self,
         _reads: &dyn Reads,
         command: &Command,
+        _place: &mut Place,
     ) -> Result<(), DispatchError> {
         self.0.add(format!("before {}", command.command_id()));
         match command.command_id().as_str() {

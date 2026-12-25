@@ -1,0 +1,6 @@
+# Upstream's own hosting sets no headers. These take nothing from the page: no other site may put it
+# in a frame.
+/*
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: frame-ancestors 'self'

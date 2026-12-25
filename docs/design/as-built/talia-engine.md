@@ -20,6 +20,22 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   nothing. A dispatch from inside a decision is an error, not a deadlock.
   `dispatch_held` runs a command under a lock the caller holds, on the caller's
   task: the queue sends unread messages again with it.
+- **A person's Stop stays behind the messages sent before it.** A message is read
+  for several times before it asks for its thread's lock (the provider, the
+  worktree, the parent) and Stop for nothing, so Stop used to overtake it, and the
+  message then ran. `Engine::arrive`, called first thing in
+  `orchestration.dispatchCommand`, takes the intake lock for messages, for
+  `thread.stop` and for a `run.interrupt` that holds the queue. The
+  `CommandIntake` in between knows nothing of it: the place waits under the
+  thread and the command's id. `before_locks` leaves the place before it waits for
+  a worktree, so Stop does not wait for that. It waits two seconds at most
+  (`STOP_WAIT`): a document whose upload left no text is read for longer, or a
+  parent stays locked, and the agent goes on working meanwhile. Then it leaves the
+  line and goes first, and the message can run after it. The Stops of the server and of
+  agents do not take the intake: `cancel_task` stops grandchildren while it holds
+  the child, for which a message to a grandchild may wait with the intake held.
+  Upstream takes only the thread's lock for a Stop (`Orchestrator.ts:19787`) and
+  has the same gap whenever one of a message's reads yields.
 - A caller's mode limit is lowered to the managed ceiling (`narrowToCeiling`). The ceiling itself
   (`refuseAboveRuntimeModeCeiling`) is not checked here yet.
 - **Gate.** Clients' commands wait until `Phase::Welcome`. The ones that came
