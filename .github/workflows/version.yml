@@ -11,15 +11,12 @@
 #          Then it starts linux.yml, which adds the Linux app an hour later
 #   long   every scene, both looks and the measuring. Red is told and takes nothing back
 #
-# Something that went wrong is a red run, and GitHub writes to whoever changed the clock last. A push to version-try/<name> tries the
+# clock.yml starts it. Something that went wrong is a red run, and the next look of the clock is red as well. A push to version-try/<name> tries the
 # building: it asks but goes on whatever the answer is, and nothing of it is signed.
 name: Version
 
 on:
-  schedule:
-    # Not at the full hour: GitHub is late or leaves out runs then.
-    - cron: "23 */2 * * *"
-  workflow_dispatch:
+  workflow_dispatch: # by clock.yml, every two hours
   push:
     branches: ["version-try/**"]
 
