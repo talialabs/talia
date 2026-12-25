@@ -18,6 +18,8 @@ pub struct State {
     pressed: Option<String>,
     /// The part whose address is shown.
     revealed: Option<String>,
+    /// The part whose pop-up was closed by a key and gives the keyboard back to it.
+    closed: Option<String>,
 }
 
 /// What a part is known by.
@@ -69,6 +71,34 @@ impl Main {
         let due = state.rest.point(part, now);
         state.revealed.take_if(|shown| shown != part);
         due
+    }
+
+    /// The keyboard came onto a part, which shows its card as a resting pointer does. The pop-up
+    /// that a press opened over another part goes.
+    pub fn focus_segment(&mut self, part: &str) {
+        let state = &mut self.usage.segment;
+        let given_back = state.closed.take().is_some_and(|closed| closed == part);
+        if given_back || state.pressed.as_deref() == Some(part) {
+            return;
+        }
+        state.pressed = None;
+        state.revealed.take_if(|shown| shown != part);
+        state.rest.show(part);
+    }
+
+    /// The keyboard has left the pop-up that a press opened. Another part's card may be open by
+    /// now, which stays.
+    pub fn left_segment(&mut self) {
+        if self.usage.segment.pressed.is_some() {
+            self.close_segment();
+        }
+    }
+
+    /// A key closed the pop-up: the keyboard goes back to its part, which shows no card for that.
+    pub fn give_back_segment(&mut self) {
+        let closed = self.usage.segment.pressed.take();
+        self.close_segment();
+        self.usage.segment.closed = closed;
     }
 
     /// The pointer came into the pop-up, which stays.

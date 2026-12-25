@@ -45,10 +45,16 @@ What `native/` does with a thread. The layout of the workspace is in
 - A conversation within 40 points of its end counts as at its end when its size changes
   (`Main::lost_end`): Rune holds the end only within half a point, and lets the rows glide to it.
   A lower message field of a line or so keeps that glide.
+- A thread opens again where the reader left it (`app/reading_place.rs`, the web app's
+  `useTimelinePositionRestore.ts`), else at your last message or its end, as the settings say. Kept, while
+  the app runs: the first six rows in sight, for a row may be gone meanwhile; one that is folded away
+  leads to the line it is under. So it is behind a new tab or a surface of its own. Pages that were
+  loaded then are asked for again before it goes there; a scroll by hand, a search or a sent message ends
+  that. Rune finds a row that is not mounted only by the whole path of its list (`…/timeline/rows/<row>`).
 - "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
   "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
   web folds it under that line. While the user is waited for there is none; the web shows it
-  beside a question.
+  beside a question. Where there is a message field the pill says it instead.
 - What the server sends may hold a row newer than the app, or a `null` where
   upstream writes `undefined`. The lists of the thread list and of a
   conversation are read row by row (`client/src/wire.rs`): a row that cannot
@@ -534,7 +540,7 @@ on the right (where the thread runs, its changed lines, the filled context).
 ## What runs beside a thread
 
 `client/src/background.rs` has what the web app derives from the thread and
-says of it; `app/src/background_view.rs` draws the lines over the message field
+says of it; `app/src/background_view.rs` draws the lines in the pill over the message field
 with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 
@@ -1738,7 +1744,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
   A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
-  under a resting pointer a hover card, after a press a popover that takes the keyboard.
+  under a resting pointer, or when the keyboard comes onto it, a hover card, after a press a
+  popover that takes the keyboard and goes when the keyboard leaves it.
   One of several parts that is less than 72 points wide has no words, and its pop-up tells them
   (`SEGMENT_LABEL_MIN_WIDTH`); the ticket of its banked credits needs 120, the time of its reset 172.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
@@ -1749,7 +1756,9 @@ counted from its lines, not measured (scene `usage-pointed`).
 - `/usage-limits` is the app's own command where something is known of the provider's
   limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
   `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
-  the limits open over the message field and nothing is sent. A reset credit is used on the
+  the limits open over the message field and nothing is sent. It is there too where the thread's
+  own account reports nothing and has no models (`panel::offered_to`), and shows the others then.
+  An account that is signed in here goes by its own name there ("Claude · Work"). A reset credit is used on the
   Usage page only: its button there goes to that page, which asks once it is known whether the
   session may (`App::wish_credit`); where it may not, the login's pop-up opens and says why.
 - Which account counts is `Main::usage_account`: another provider chosen for a
@@ -1793,12 +1802,15 @@ counted from its lines, not measured (scene `usage-pointed`).
   elsewhere it starts on the machine it was written for, if that one may be
   taken: to move it would take the keyboard from whoever works beside it. One
   whose new thread is in no pane any more is let go, and says so.
-- A new thread that load moves runs with what was shown before the move: its
-  model with every option, and its access (`threads::Brought`). A machine is
+- A new thread that load moves keeps the model that was shown, with every option
+  (`Draft::brought`). Its access is that of the machine it goes to, by load and
+  by hand; only one the person picked for it goes along, as in refurnish
+  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). It
+  is not sent before that machine has told its settings. A machine is
   taken for it only if it has the account and the model; the web app looks at the
   account alone and starts with another model where that one is missing. After
-  "Run on" by hand the other machine says its own model, unless one was picked,
-  and the access stays, as in the web app (`seedDraftModelSelection`).
+  "Run on" by hand the other machine says its own model, unless one was picked
+  (`seedDraftModelSelection`).
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -3444,6 +3456,7 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 | `signature.rs` | on a Mac: team, bundle id, notarized, and the version under the signature |
 | `place.rs` | whose folder it is; one updater at a time; the swap of two names in one step |
 | `swap.rs` | the watcher, the notes on the disk, going back |
+| `pair.rs` | on Linux: the server beside the app, whether it is the app's, and which of two versions lies there |
 
 - What a look finds is fetched and checked by itself. Nothing is installed before "Restart to update" in the question,
   which says how many threads are interrupted: those of the server that ends with the app. Others go on.
@@ -3470,14 +3483,49 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   version has changed a shape. The database is the server's. On a Mac the server is in the app, so a new version starts its
   server only after it has reported that it runs: before that nothing has touched the database, afterwards nothing goes
   back by itself. Who goes back by hand after that needs the older database too ("How to go back" in docs/running.md).
-- On Linux only `talia-desktop` is swapped. The README and licences beside it follow when the README there is that of the
-  app's own download and of the version before; those of another download of talia in the same folder stay.
+- **On Linux the server is a second file**, `talia` beside `talia-desktop`, in a folder that may hold anything of the
+  person's. No system swaps two files in one step, so `trying.json` gets the digests of both servers first; then the server is
+  swapped, and the app last. Going back it is the app first and then the server. So there is one state between the two, old app and
+  new server, whichever way it was going, and whoever starts the app then starts the old one, which puts its own server
+  back before it makes a window (`swap::starting`). Which server lies there is told by its digest, never by how far somebody
+  thinks it came; a disk that kept the two steps in the other order is put right the same way.
+  | cut off or failed | what lies there | the next start |
+  | --- | --- | --- |
+  | before the note, or after it | old, old | the old one, which says the update was cut off |
+  | after the server's swap | old app, new server | the old one puts its server back |
+  | after the app's swap, until the window was shown | new, new | the new one; two starts without a window put both back |
+  | going back, after the app's swap | old app, new server | the old one puts its server back |
+  | the swap back fails too (the disk turned read-only) | old app, new server | the app runs, says why, and starts no server; each later start tries again |
+- **Once a version has shown its window it never goes back**, whatever is wrong with the files: its server may have taken up the
+  data. So the watcher looks once more after it has ended a version that showed nothing for a minute; when the window came in that
+  moment the version stays and is started again. The two marks are removed and the folder synced before the server starts (`swap::runs`).
+  Where that fails, the version starts no server and says so, with the folder's name; the watcher puts the version before back within
+  the minute, or the next start does, because the mark of a second start cannot be written there either. If only the sync failed, the
+  marks are gone, and the next start is the same version with its server. This is the Mac's way too.
+- What that cannot do: a person or a service that starts `talia` itself between the cut and the next start of the app gets the new
+  server, and that may change the data. The same holds while a new version has not shown its window yet. While that server runs
+  its file stays (`World::is_somebodys`): the app that comes back has no server beside it that is its own, starts none and says
+  so, and its first start after that server has ended puts it back. A server that an app started which is gone does not count: it runs
+  on, and the next app takes it over.
+- **Whose server it is** (`pair::server`): a program of its own beside the app. Not a link (the terminal's command), not a script (the
+  launcher of `talia install`), and not a server's own download, known by `web/` beside it, which has `talia update`. An app
+  with none of its own **gets none**: which server it uses was the person's choice, and one that appears beside it would be
+  started from then on in place of an installed one. The README and licences beside the app follow when the README
+  there is that of the app's own download and of the version before.
+- Refused before anything is touched: an archive without a server for an app that has one, a server that does not run here or that
+  could not read the data of the one before (`service last-migration`), a `talia` that does not answer as talia's server,
+  one that cannot be read, and one from which a server runs that this app did not start (`Failure::Served`, by
+  `/proc/<pid>/exe`): without its file it could not start its helpers any more. Every process of the file counts as a server but for
+  the commands and helpers in `pair::COMMANDS`, since `talia <folder>` is one too; a test reads those out of the server's code. It is asked at the press, where the app then goes on, and again by the watcher.
 - A copy that cannot be replaced keeps the notice with "Open downloads". The disk is tried for it too, with two small files
   in the update's folder.
 - `TALIA_DISABLE_AUTO_UPDATE=1` (upstream's `T3CODE_DISABLE_AUTO_UPDATE`): nothing is looked for or told.
 - **What SHA256SUMS protects against on Linux**: a broken, cut or mixed-up download, and a mirror or cache that hands out
   another file than the release has. **What not**: it comes from the same release over the same connection, so who can
   change the release, or the account it is made with, changes both. There is no signature that would tell; on a Mac there is.
+- `scripts/linux-update-trial` (`linux-update-trial.yml`, by a push to `ci-linux-update/<name>`) updates the archive as a release has
+  it, out of a folder of versions under Xvfb: forward, back, with the app's swap failing, with the watcher killed between the two (both
+  by `strace`), under somebody else's server, and the app alone.
 - `scripts/update-end-to-end` runs it with two real builds, a release server on this machine and Xvfb, while a person who
   cannot wait starts the app again and again.
 - Every later version has to keep `--release-version`, with which an update is asked before it is installed, and
@@ -3485,6 +3533,7 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 Missing or not tried:
 
+- The Linux pair on a real desktop, on Wayland, and with a real loss of power.
 - **No Mac build has updated itself yet**: `TEAM` in `client/src/store.rs` names the team since Dec 23, but no signed app was
   made so far. The Mac's way was never run with one; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
 - Upstream's managed policy for updates (`DesktopUpdatePolicy.ts`): talia's server has none.
@@ -3574,17 +3623,40 @@ Missing or not tried:
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
 - Threads, Browser, Source control and Voice have the picker of a project
-  (`app::preferences::SCOPED_PAGES`). Projects are the shown server's, one by one, not grouped by
-  repository. A value that a project's `t3.json` gives is not shown as such.
+  (`app::preferences::SCOPED_PAGES`). For all servers it has the projects of every server that is
+  there, copies of one repository on several of them once. A value that a project's `t3.json` gives
+  is not shown as such.
 - **All environments** (`client/everywhere.rs`, `app/everywhere.rs`; `scopedSettings.ts`): Threads,
-  Browser, Source control, Voice, Labs, Worktrees and Maintenance (`everywhere::SHARED`) are about
-  every connected server until one is picked in the head, which then stays picked from one of these
-  pages to the next. The page is drawn from the shown server and changed there as ever. Whatever
+  Browser, Source control, Voice, Labs, Keybindings, Devices, Worktrees and Maintenance
+  (`everywhere::SHARED`) are about every connected server until one is picked in the head. Whatever
   saves a setting also calls `Main::share` with a `Change`, and `App::tend_everywhere` makes that
   change on the others, each payload from that server's own settings (a project's entry is replaced
   whole, a cleanup policy goes over the stored rules). A project's setting goes to the servers that
   have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
   save a shared setting has to call `share`, with the project it is for.
+- **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
+  and the project are remembered on the shown server's screen until the settings close, also past
+  pages without a picker. A page about all is drawn from one server that stands for them: the shown
+  one, or while that is away (or has not the chosen project) the first that is there. It goes back
+  by itself, but never while something is typed or a dialog is open.
+- A switch that is not the same everywhere stands in the middle and counts as off, so the first
+  press turns it on everywhere (`preferences_view::switch_of`). Selects and texts show what the
+  page's server has, with the note under them. The switches of a rule that deletes show
+  the page's server's value and send its opposite to all, so that no press on one in the middle turns
+  it on elsewhere (upstream the same).
+- A project's cleanup rules have their rows only where its mode is the same on all servers, and a
+  rule is refused by a server on which the project's mode is not "Custom": it would turn it on.
+- Bindings, and the switches of Devices, are calls of their own (`SharedBinding`,
+  `share_device_switch`). A **device host over SSH** (`app/device_settings_machines.rs`) is tried
+  from every server the page is about, one that is away counting as failed; it is saved on each that
+  is there, in that server's own list and under its own id, and removed where it is. The dialog
+  closes when all have it. The page lists the hosts of all, with "only on …" where not all have one.
+  Hosts that cannot be told apart in every list (the same id or destination, otherwise different)
+  are a row for each server, changed there alone (`groupDeviceHosts`).
+  Its other rows (how a source stands, tool versions, Expo and Simlock hosts) are those of the
+  page's server, and it says so; upstream saves the last two everywhere.
+- "Restore device defaults" puts the servers' settings back on every one that is there, or the
+  picked one alone; the question names them. Only what the question listed is put back.
 - Rules saved quickly one after the other: each server keeps the rules it was sent until it answers
   (`hold_upkeep`), so the second is made from the first.
 - "Custom" for a project's cleanup starts on each server from the rules that hold for it there
@@ -3594,13 +3666,13 @@ Missing or not tried:
   state is marked `alone` on every pass, whatever page it was left on.
 - Source control says whose tools and accounts it shows: those are of one machine.
 - Of Providers only "Advanced" is for all servers, whichever machine is picked; its rows say so.
-  Upstream keeps those to one environment. Accounts, secrets, tools, name and icon, the tunnel and
-  "Restore defaults" change one server.
+  Upstream keeps those to one environment. Accounts, secrets, tools, name and icon and the tunnel
+  change one server.
 - A server that refuses a change, silently drops the key or has not the chosen model or account is
   named in a message; the others keep the change. One that is **not connected** is skipped without a
   word, as upstream, and nothing is sent later: the difference then stands at the row.
-- A row whose value is not the same everywhere says where, with "Use this everywhere" (upstream says
-  "Mixed" and has no button). Of a project it compares what the project has of its own. While a
+- A row whose value is not the same everywhere says where and what it is there, with "Use this
+  everywhere" (upstream says "Mixed" and has no button). Of a project it compares what the project has of its own. While a
   change is under way nothing is compared, or every save would flash the line. A row that draws
   itself says it with `preferences_view::source` or `differs`, and its key is in `everywhere::ROWS`.
 - A change the server refuses is said under the page's head, and a typed field shows again what
@@ -3742,8 +3814,12 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - One machine (`upkeep_view/picker.rs`, `App::open_settings_of`): with more than one, the head of
   Worktrees and Maintenance says "All environments" or the machine picked, that of Diagnostics the
   machine. Under "All environments" the rules are for all, and the line above them names every machine
-  they delete on; "Delete now", the last run and the database stay the shown machine's, by name. A question that waits to be confirmed is dropped when
-  the machine or the project changes, so it cannot delete somewhere else.
+  they delete on; the database stays the shown machine's, by name. A question that waits to be confirmed is dropped
+  when the machine or the project changes, so it cannot delete somewhere else.
+- **"Delete now" about all environments** (`app/upkeep/run.rs`) runs on every machine that can and may,
+  as upstream does, also on one without a rule of its own (old undo snapshots go there). The question
+  lists what goes on each by that machine's rules; a machine runs only if its rules are still those it
+  was asked about. Each says by name how it went, on whichever server the window shows.
 - Unlike the web app there is no level of one checkout.
 - Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
   project's save that is lost with the connection says only the error; two machines of the same name
@@ -4827,20 +4903,26 @@ Not built: "Environment identification". In the web app it chooses the artwork o
 of a server whose version is a Dev or Nightly one, and nothing else. This app draws neither, and a
 talia server is neither, so the row would do nothing.
 
-## The task line over the message field
+## The pill over the message field
 
-The web app's `ComposerTaskStatus`: "Tasks", the step under way, a bar per step (one bar past
-twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_view.rs`).
+Refurnish's `ComposerActivityPill`: one line over the field, which opens upward (`app/pill.rs` decides
+what it says, `pill_view.rs` draws it, `parts/surface.rs` is the box, `client/doing.rs` reads the turn).
+It takes no room, so the field and the conversation do not move; the conversation leaves 40 points free
+at its end while a pill stands there.
 
-- Which list and when (`client/thread/task_line.rs`): the last `todo_list` item of the thread's
-  run at work, else of its latest run. While that run is at work the line stays, "All completed"
-  included. Once it is over, it stays only with a step left and no message on its way.
-  `tests/upstream/composer_tasks.mjs` records the web app's own answers.
-- It reads the turn's item, as the web app does, not the plan the details card reads: the card
-  takes the newest list of the whole thread and shows a step of an ended run as not started.
-- Open or closed is a pane's, by plan, and another thread starts closed.
-- Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
-  enter the rule for a run that a usage limit stopped.
+- It says one thing, the first of these there is: what waits for the user in the background (opens by
+  itself), the turn at work, what an earlier turn left running, and for 12 seconds after a turn seen
+  here what that turn changed. Nothing without a connection. A step is named only once it has gone on
+  for 1.5 s; "Waiting on 2 subagents" where nothing else moves.
+- Open it has the background's lines with Details and Stop, the task list, the step, the commands, the
+  changed files and up to four subagents with their state and time. A press beside it closes it.
+- Which task list (`client/thread/task_line.rs`, answers in `tests/upstream/composer_tasks.mjs`) is the
+  web app's rule, but the list is there only while the pill is: it goes when the turn is over or stopped.
+- The conversation leaves out what the pill says (`Main::leave_to_pill`): "Thinking" and the running
+  turn's subagents, but for those that failed or need the user. While find is open they are there. The line
+  "Working for" stays, by the decision on turns, which refurnish does not have.
+- Scrolled up, the pill has a round arrow to the end. "Approval waiting" and "Provider error" keep their
+  own button, above it.
 
 ## A quit with a secret on its way (251)
 

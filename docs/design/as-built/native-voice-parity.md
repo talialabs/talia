@@ -60,7 +60,7 @@ screen lock.
 | Transcribe with: Off, every server, the providers through each; with nothing chosen the server on this machine | differs: no Apple Speech, one sign for all providers | app/src/voice_page_view.rs `destination` |
 | "X can't transcribe audio locally. Choose another destination." | same | voice_page_view.rs `destination` |
 | Consent before a provider hears anything | same | voice_page_view.rs `consent` |
-| Manage key: save, enable, remove | same; the rows "API keys" below as well | voice_page_view.rs `manage_key`, app/src/voice_keys_view.rs |
+| Manage key: save, enable, remove | same; the rows "API keys" below as well; the button spins until the server has said whether the key may be changed | voice_page_view.rs `manage_key`, app/src/voice_keys_view.rs |
 | OpenRouter's model, as a row and in the dialog | missing |  |
 | "Model" row: the model offered for the language, Download / Use / Ready | same | voice_page_view.rs `summary` |
 | Language, its list and what is said of it | same | app/src/voice_device_view.rs |
