@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The pictures of the app on the page: the real app draws them, with the invented threads of its scenes `light` and `dark`.
 #   site/app-pictures draw <talia-native> <folder>     the app's own drawings, without a window or a server
-#   site/app-pictures finish <folder> <folder>         light, dark, light-narrow and dark-narrow .webp for the page
+#   site/app-pictures finish <folder> <folder>         light and dark .webp for the page, each also -large and -narrow
 # `finish` needs ImageMagick. site-pictures.yml runs both for each published version.
 set -euo pipefail
 fail() { echo "app-pictures: $*" >&2; exit 1; }
@@ -26,9 +26,13 @@ finish)
     # One colour all over is no picture of an app.
     [ "$(convert "$2/$look.png" -resize 340x -unique-colors -format '%w' info:)" -gt 200 ] || fail "$look.png is empty"
     convert "$2/$look.png" "${buttons[@]}" -strip "$3/whole.png"
-    convert "$3/whole.png" -resize '2000x1264!' -quality 88 "$3/$look.webp"
+    # The page shows it up to 1560 points wide: `-large` is for screens with two pixels or more to a point.
+    # Sharp YUV keeps the edges of small coloured letters.
+    webp=(-quality 92 -define webp:method=6 -define webp:use-sharp-yuv=true)
+    convert "$3/whole.png" -resize '2040x1290!' "${webp[@]}" "$3/$look.webp"
+    convert "$3/whole.png" -resize '4080x2580!' "${webp[@]}" "$3/$look-large.webp"
     # On a phone only the list, as large as the app has it on a computer.
-    convert "$3/whole.png" -crop 1024x1840+0+0 +repage -quality 88 "$3/$look-narrow.webp"
+    convert "$3/whole.png" -crop 1024x1840+0+0 +repage "${webp[@]}" "$3/$look-narrow.webp"
     rm "$3/whole.png"
   done
   ;;
