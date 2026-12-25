@@ -145,8 +145,6 @@ fn the_window_goes_on_while_the_keychain_asks_and_a_no_is_not_a_sign_out() {
     crate::machines::switch_to(&mut runtime, &id_a);
     until(&mut runtime, "the refusal", unopened);
     runtime.click("forget");
-    // The question glides in.
-    crate::settle(&mut runtime);
     assert_eq!(store.machines().len(), 2);
     runtime.click("remove-confirm");
     until(&mut runtime, "the other server", |runtime| {
