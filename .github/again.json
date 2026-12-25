@@ -1,0 +1,124 @@
+{
+ "commit": "522e57cc6bf7b60d734093ca41877590155f2712",
+ "tests": [
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "focus::nothing_in_a_pane_gives_the_keyboard_to_the_first_of_a_key_in_the_window"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "handoff_link::a_move_from_another_server_is_asked_about_without_going_there"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "one_list::the_switch_of_project_grouping_splits_and_joins_the_projects"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "float_ground::no_surface_lets_a_press_through_to_what_is_under_it"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "walk::every_control_does_something_or_says_that_it_cannot_part_1"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "comment_help::the_last_line_of_a_file_has_the_next_files_row_under_its_field"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "one_list::a_project_of_another_server_is_set_up_from_the_list"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "one_list::a_checkout_has_its_own_grouping_rule"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "signs::a_programs_logo_is_drawn_in_one_file_only"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "pull_media::a_changed_picture_is_asked_of_the_server_at_the_head_and_shown"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "walk::every_control_does_something_or_says_that_it_cannot_part_3"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "conversation::scroll_to_end_names_the_error_that_is_out_of_sight"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "walk::every_control_does_something_or_says_that_it_cannot_part_2"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "real_rows_c::a_reset_credit_is_used_once_on_a_real_server"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "modal_keys::whatever_dialog_is_open_no_command_acts_behind_it"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "ways_on::a_fetch_that_failed_opens_to_the_reason"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "walk::every_control_does_something_or_says_that_it_cannot_part_4"
+  }
+ ]
+}
