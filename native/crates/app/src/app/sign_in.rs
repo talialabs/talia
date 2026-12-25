@@ -360,6 +360,13 @@ impl Main {
         }
     }
 
+    /// "Sign in" of the provider's page, where the way stands beside it: starts at once, with the
+    /// one that was chosen there.
+    pub fn sign_in_from_page(&mut self, id: &str) {
+        self.open_sign_in(id, false);
+        self.start_sign_in();
+    }
+
     pub fn close_sign_in(&mut self) {
         self.close_sign_in_menu();
         self.sign_in.to_open = None;

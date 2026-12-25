@@ -113,13 +113,16 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
             body.child(name)
                 .children(several_accounts(look, main, "codex"))
         }
-        Some(id) => body.child(sign_in_view::account(look, main, id).unwrap_or_else(|| {
-            col()
-                .key("codex-account-preparing")
-                .gap(2.0)
-                .child(text("Codex runtime").font(TITLE).color(look.text))
-                .child(words(look, "Preparing managed setup."))
-        })),
+        // An account of ChatGPT has no choice of ways, so no list to lay over the dialog.
+        Some(id) => body.child(
+            sign_in_view::account(look, main, id, &mut Vec::new()).unwrap_or_else(|| {
+                col()
+                    .key("codex-account-preparing")
+                    .gap(2.0)
+                    .child(text("Codex runtime").font(TITLE).color(look.text))
+                    .child(words(look, "Preparing managed setup."))
+            }),
+        ),
     };
     let problem = account.error.as_deref();
     body = body.children(problem.map(|problem| alert(look, problem).key("codex-account-problem")));

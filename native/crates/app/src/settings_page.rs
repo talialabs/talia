@@ -1225,8 +1225,8 @@ fn provider(look: &Look, main: &Main, one: &Provider, locked: bool, layer: &mut 
         .key("provider-body")
         .min_w(0.0)
         .gap(12.0)
-        .children(sign_in_view::account(look, main, &one.instance).filter(|_| !locked))
         .child(detail(look, main, one))
+        .children(sign_in_view::account(look, main, &one.instance, layer).filter(|_| !locked))
         .children(updates_view::provider(look, main, &one.instance))
         .children(held(
             providers_view::sections(look, main, layer, one),

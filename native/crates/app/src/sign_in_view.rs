@@ -84,7 +84,9 @@ fn framed(look: &Look) -> El {
 }
 
 /// The "Account" card of one provider, with what can be done about its sign-in.
-pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
+///
+/// Where there are several ways to sign in, one is chosen here (`ProviderAuthenticationSection`).
+pub fn account(look: &Look, main: &Main, id: &str, layer: &mut Vec<El>) -> Option<El> {
     let subject = main.sign_in_subject(id)?;
     let managed = codex_setup::is_chatgpt(main, &subject);
     if !subject.has_account() {
@@ -118,7 +120,7 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
             account.start_label(),
             ButtonVariant::Neutral,
             off || !account.can_start(),
-            move |main| main.open_sign_in(&instance, false),
+            move |main| main.sign_in_from_page(&instance),
         ));
     }
     if account.can_sign_out() {
@@ -136,7 +138,12 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
         .then(|| signed_in_as(look, main, id, "account-email", ""))
         .flatten()
         .unwrap_or_else(|| words(look, account.description(&main.environment)));
-    Some(card(look, main, "Account", line, buttons, false))
+    // The dialog over the page has the same choice, for those who did not come from here.
+    let chooses = account.offers_sign_in() && main.sign_in_dialog().is_none();
+    let ways = chooses
+        .then(|| method_picker(look, main, layer, account.auth, off))
+        .flatten();
+    Some(card(look, main, "Account", line, buttons, false).children(ways))
 }
 
 /// The card: its title and the line under it, the buttons, and what went wrong. Buttons with long

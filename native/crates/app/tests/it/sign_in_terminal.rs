@@ -166,7 +166,6 @@ fn after_start_is_pressed_the_terminal_that_comes_has_the_keyboard() {
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, state("idle"));
     click(&mut runtime, "account-sign-in");
-    click(&mut runtime, "sign-in-start");
     // The dialog is open already, and the agent takes its time.
     let mut starting = state("starting");
     starting["flowId"] = "flow-1".into();
