@@ -223,6 +223,10 @@ impl Main {
                 return;
             }
         };
+        if !self.knows_access(&id) {
+            self.notice = Some(super::threads::ACCESS_UNKNOWN.into());
+            return;
+        }
         let Some(access) = self.access() else {
             return;
         };

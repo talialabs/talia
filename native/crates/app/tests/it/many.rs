@@ -30,6 +30,7 @@ fn config() -> Value {
             {"instanceId": "codex", "driver": "codex", "enabled": true, "status": "ready",
              "models": [model("gpt-6", "GPT-6")]},
         ],
+        "settings": {},
     })
 }
 
@@ -324,6 +325,28 @@ fn a_newer_message_stays_and_the_failed_one_is_restored_when_the_field_is_empty(
     assert_eq!(main_of(&runtime).draft.text, "Trim the wick");
     assert_eq!(models(&runtime), ["claude-opus-5-5", "gpt-6"]);
     assert!(!titles(&runtime).contains(&held.to_owned()));
+}
+
+/// Until then nobody has said the access, and what the field says may be more than is allowed.
+#[test]
+fn nothing_goes_to_several_models_before_the_server_has_told_its_settings() {
+    let mut runtime = writing();
+    let mut without = config();
+    without["settings"] = Value::Null;
+    main_mut(&mut runtime).set_config(&without);
+    type_in(&mut runtime, "Trim the wick");
+    runtime.click("send");
+    settle(&mut runtime);
+    assert!(calls(&runtime, LAUNCH).is_empty());
+    assert_eq!(main_of(&runtime).draft_words(), "Trim the wick");
+    let why = main_of(&runtime).notice.clone().expect("a sentence");
+    assert!(why.contains("has not told its settings"), "{why}");
+    // They are here: the sentence goes, and so does the message.
+    main_mut(&mut runtime).set_config(&config());
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).notice, None);
+    press(&mut runtime, "send");
+    assert_eq!(calls(&runtime, LAUNCH).len(), 2);
 }
 
 /// The words of the field after a prompt was held, `meanwhile` happened, the app quit and it
