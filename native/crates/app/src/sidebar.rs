@@ -119,6 +119,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let may = !searching && {
         let order = app_tidy::placed(app);
         let shelves = app_tidy::open_shelves(main, &all);
+        if !short_on {
+            let headings = app_tidy::headings(main, &all, order.len());
+            main.headings_seen(headings, app.time());
+        }
         // What the person opens, folds or lets go lands at once, and so does what a timer brings.
         main.list_seen(order, shelves, app.time()) && app.news.places.asked(&Place::Threads)
     };
@@ -1127,6 +1131,10 @@ fn shelf_heading(
     open: bool,
 ) -> El {
     let press = move |app: &mut App, tx: &mut Tx| {
+        let takes = |main: &Main| main.heading_takes_press(section, app.time());
+        if app.shift_guard && tx.press_point().is_some() && !app.main().is_none_or(takes) {
+            return;
+        }
         if let Some(main) = app.main_mut() {
             main.turn_shelf(section, !open);
         }
