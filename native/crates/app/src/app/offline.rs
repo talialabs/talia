@@ -103,6 +103,7 @@ impl Main {
     /// The user has chosen a thread.
     pub(super) fn chose_thread(&mut self) {
         self.offline.picked = None;
+        self.close_background_work();
         self.arrived();
         self.linked_threads.chose_thread();
     }
@@ -163,7 +164,8 @@ impl Main {
         let offline = &self.offline;
         let quick = match offline.since {
             Some(since) => offline.now - since < GRACE,
-            None => offline.changed.is_some(),
+            // At the start nobody has said yet how it stands.
+            None => offline.changed.is_some() || offline.seen.is_none(),
         };
         let (blocked, pair, first) = match state {
             Connection::Connected { .. } => return None,
