@@ -62,12 +62,20 @@ async fn call_saying_yes(stage: &Stage, authorization: &str) -> Value {
             "io.modelcontextprotocol/clientInfo": { "name": "mcp-test", "version": "1" }}});
     loop {
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
-        let sent = stage.world.send(post(authorization, &headers, &body));
-        let answer = stage.passing_time(sent).await.text().await;
+        let sent = async {
+            let answer = stage.world.send(post(authorization, &headers, &body)).await;
+            answer.text().await
+        };
+        let answer = stage.passing_time(sent).await;
         let result = serde_json::from_str::<Value>(&answer).unwrap()["result"].take();
         if result["resultType"] != "input_required" {
             return result;
         }
+        assert_eq!(
+            params["requestState"],
+            json!(null),
+            "it asks again: {result}"
+        );
         params["inputResponses"] = json!({ "import-from-other-app": { "action": "accept" } });
         params["requestState"] = result["requestState"].clone();
     }
