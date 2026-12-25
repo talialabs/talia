@@ -1,0 +1,14 @@
+{
+ "commit": "e2a9277cf398c316f28153f454c2782d77c053b5",
+ "base": "cd48290d7d22c2bef5658d0910e0358b9f82b512",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "pulls::",
+  "pull_review::",
+  "pull_list",
+  "pull_need",
+  "pull_quick"
+ ]
+}
