@@ -186,22 +186,22 @@ fn only_finished_turns_change_with_the_setting() {
     };
     let on = running(&runtime);
     assert!(on.len() > 3);
-    // Those before it say how they ended.
-    for words in [
-        "Worked for",
-        "Stopped at",
-        "Stopped by you.",
-        "Failed after",
+    // Those before it have their line, in the web app's words: one that failed only worked.
+    for (words, times) in [
+        ("Worked for", 2),
+        ("You stopped after", 1),
+        ("Stopped at", 0),
+        ("Failed after", 0),
     ] {
-        assert_eq!(says(&runtime, words), 1, "{words}");
+        assert_eq!(says(&runtime, words), times, "{words}");
     }
-    // The error keeps its row, and what was stopped is told in full under the opened line.
+    // The error keeps its row. That the user stopped a turn is only on its line.
     let has = |runtime: &Runtime<App>, key: &str| rows(runtime).iter().any(|row| row == key);
     assert!(has(&runtime, "broke") && !has(&runtime, "send"));
     assert!(!has(&runtime, "stop"));
     runtime.click("turn-fold:r2/fold");
     settle(&mut runtime);
-    assert!(has(&runtime, "stop") && has(&runtime, "draw"));
+    assert!(!has(&runtime, "stop") && has(&runtime, "draw"));
     keep(&mut runtime, "oneFoldPerTurn", false);
     assert_eq!(running(&runtime), on);
     assert_eq!(says(&runtime, "Stopped at"), 0);

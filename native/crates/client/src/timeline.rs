@@ -50,6 +50,12 @@ pub enum Row {
     Item(Arc<Item>),
     /// The last thing said in a turn that is over: it has a row to copy it, and its time.
     Answer(Arc<Item>),
+    /// What stands under [`Row::Answer`] where more of its turn follows the words: under the last of
+    /// that, and always in sight ([`meta_last`]).
+    Meta {
+        key: String,
+        item: Arc<Item>,
+    },
     /// Several steps taken one after the other, told in one line.
     Group {
         key: String,
@@ -68,6 +74,8 @@ pub enum Row {
     Live {
         key: String,
         item: Arc<Item>,
+        /// The latest thought among them, which has a line of its own over the step.
+        thought: Option<Arc<Item>>,
         open: bool,
     },
     /// One step of an opened group.
@@ -173,6 +181,7 @@ impl Row {
             Self::Item(item) | Self::Answer(item) | Self::Member(item) => &item.id,
             Self::Fold { key, .. }
             | Self::Card { key, .. }
+            | Self::Meta { key, .. }
             | Self::Group { key, .. }
             | Self::Live { key, .. }
             | Self::More { key, .. }
@@ -664,13 +673,14 @@ pub fn rows_folded(
 }
 
 /// Whether a turn has ended so that its work may be folded, in every way but "Fold each turn's
-/// work". One that was stopped, in which something was stopped, or that failed stays open until
-/// there is a newer one.
+/// work". One that was stopped, or in which something was stopped, stays open until there is a newer
+/// one; one that failed or came to a limit does not, for its error stays in sight.
 fn is_over(run: &RunTimes, latest: Option<&RunTimes>) -> bool {
     let is_latest = latest.is_some_and(|latest| latest.id == run.id);
     match run.status {
         RunStatus::Completed => !(run.stop_asked && is_latest),
-        RunStatus::Interrupted | RunStatus::Failed => !is_latest,
+        RunStatus::Interrupted => !is_latest,
+        RunStatus::Failed => true,
         _ => false,
     }
 }
@@ -710,6 +720,8 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     };
     let mut gathered = Vec::with_capacity(rows.len());
     let mut steps: Vec<Arc<Item>> = Vec::new();
+    // The turn whose last words were met.
+    let mut answered: Option<String> = None;
     for row in rows {
         match row {
             // A thought of which nothing is known has no line.
@@ -717,13 +729,24 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
                 if matches!(&item.kind, Kind::Reasoning { text, streaming }
                     if text.trim().is_empty() && !streaming) => {}
             Row::Item(item) if is_step(&item) => {
-                if steps.first().is_some_and(|first| first.run != item.run) {
+                // What went wrong or goes on after the last words is seen without opening anything
+                // (`deriveStandaloneTrailingWorkEntryIds`).
+                let alone = answered.is_some()
+                    && answered == item.run
+                    && (item.status == Status::Running || work::failed(&item));
+                if alone || steps.first().is_some_and(|first| first.run != item.run) {
                     push_steps(&mut gathered, &mut steps, false, open);
                 }
                 steps.push(item);
+                if alone {
+                    push_steps(&mut gathered, &mut steps, false, open);
+                }
             }
             row => {
                 push_steps(&mut gathered, &mut steps, false, open);
+                if let Row::Answer(item) = &row {
+                    answered.clone_from(&item.run);
+                }
                 gathered.push(row);
             }
         }
@@ -749,9 +772,17 @@ fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open:
     let key = format!("group:{}", first.id);
     let is_open = open.contains(&key);
     rows.push(if live {
+        let running = |item: &&Arc<Item>| match item.kind {
+            Kind::Reasoning { streaming, .. } => streaming || item.status == Status::Running,
+            _ => item.status == Status::Running,
+        };
+        let thought = |item: &&Arc<Item>| {
+            matches!(&item.kind, Kind::Reasoning { text, .. } if !text.trim().is_empty())
+        };
         Row::Live {
             key,
-            item: Arc::clone(last),
+            item: Arc::clone(steps.iter().rfind(running).unwrap_or(last)),
+            thought: steps.iter().rfind(thought).cloned(),
             open: is_open,
         }
     } else {
@@ -941,6 +972,54 @@ fn mark_answers(rows: &mut [Row], thread: &ThreadView) {
     }
 }
 
+/// Moves the buttons and the time of an answer under what followed its words in the turn: "Run
+/// interrupted", an error, steps, the threads it made (`attachTrailingToolGroupsToAssistant`).
+pub fn meta_last(rows: &mut Vec<Row>, thread: &ThreadView) {
+    for at in (0..rows.len()).rev() {
+        let Row::Answer(answer) = &rows[at] else {
+            continue;
+        };
+        if answer.run.is_none() {
+            continue;
+        }
+        let of_run = |item: &Item| item.run == answer.run;
+        // A line of several is named by the first of them.
+        let named = |key: &str| {
+            let first = key.split_once(':').map_or(key, |(_, first)| first);
+            thread
+                .items
+                .iter()
+                .any(|item| item.id == first && of_run(item))
+        };
+        let follows = |row: &Row| match row {
+            Row::Item(item) => {
+                of_run(item)
+                    && match &item.kind {
+                        Kind::Stopped(_) | Kind::Notice { .. } => true,
+                        Kind::Error(error) => error.failed,
+                        _ => is_step(item),
+                    }
+            }
+            Row::Member(item) | Row::Card { item, .. } => of_run(item),
+            Row::Group { key, .. } | Row::Viewed { key, .. } => named(key),
+            _ => false,
+        };
+        let message = |row: &Row| {
+            matches!(row, Row::Item(item) | Row::Answer(item)
+                if matches!(item.kind, Kind::User { .. } | Kind::Assistant { .. }))
+        };
+        let after = &rows[at + 1..];
+        let end = after.iter().position(message).unwrap_or(after.len());
+        let Some(last) = after[..end].iter().rposition(follows) else {
+            continue;
+        };
+        let item = Arc::clone(answer);
+        rows[at] = Row::Item(Arc::clone(&item));
+        let key = format!("assistant-meta:{}", item.id);
+        rows.insert(at + last + 2, Row::Meta { key, item });
+    }
+}
+
 fn segment_rows(
     rows: &mut Vec<Row>,
     segment: &[Arc<Item>],
@@ -1002,6 +1081,7 @@ fn segment_rows(
                 | Kind::McpSignIn(_)
                 | Kind::Handoff(_)
                 | Kind::Link(_)
+                | Kind::Notice { sign_in: true, .. }
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
@@ -1017,7 +1097,8 @@ fn segment_rows(
     }
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
-    let label = fold_label(took, run, continued);
+    let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
+    let label = fold_label(took, stopped, continued);
     let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
     rows.extend(segment[..woke].iter().cloned().map(Row::Item));
     rows.push(Row::Fold {
@@ -1047,8 +1128,7 @@ fn card(item: &Arc<Item>) -> Row {
     }
 }
 
-fn fold_label(took: Option<Millis>, run: Option<&RunTimes>, continued: bool) -> String {
-    let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
+fn fold_label(took: Option<Millis>, stopped: bool, continued: bool) -> String {
     // What follows a word in between only continues, also in a stopped turn.
     let (verb, alone) = match (stopped, continued) {
         (_, true) => ("Continued for", "Continued"),
@@ -1064,7 +1144,7 @@ fn fold_label(took: Option<Millis>, run: Option<&RunTimes>, continued: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::Author;
+    use crate::events::{Author, Failure};
     use crate::pictures::written_mark;
     use crate::requests::{Approval, Waiting};
     use crate::store::Store;
@@ -1506,7 +1586,7 @@ mod tests {
         (newer.id, newer.status) = ("b".into(), RunStatus::Running);
         runs.push(newer);
         thread.runs = runs.into();
-        assert_eq!(by_turn(&thread, &[])[5], "Stopped at 2s");
+        assert_eq!(by_turn(&thread, &[])[5], "You stopped after 2s");
     }
 
     #[test]
@@ -1541,8 +1621,8 @@ mod tests {
 
     /// Today's rule holds in both ways: what was cut off stays in sight until a newer turn begins.
     #[test]
-    fn the_last_turn_keeps_its_steps_in_sight_when_it_was_stopped_or_failed() {
-        use RunStatus::{Completed, Failed, Interrupted};
+    fn the_last_turn_keeps_its_steps_in_sight_when_it_was_stopped() {
+        use RunStatus::{Completed, Interrupted};
         let items = vec![
             user("before", "z"),
             tool("old", "z"),
@@ -1554,7 +1634,7 @@ mod tests {
             tool("cut off", "a"),
         ];
         let steps = ["ask", "tool", "so far", "also", "cut off"];
-        for (status, stop_asked) in [(Interrupted, false), (Failed, false), (Completed, true)] {
+        for (status, stop_asked) in [(Interrupted, false), (Completed, true)] {
             let ended = |runs: &[(&str, RunStatus)]| {
                 let mut thread = thread(items.clone(), runs);
                 let runs = thread.runs.iter().cloned();
@@ -1591,6 +1671,58 @@ mod tests {
             // "Fold each turn's work" goes by its own rule, the web app's.
             assert_eq!(folded(&last, Folds::TurnsAndRunning).0, 1, "{status:?}");
         }
+    }
+
+    /// The web app folds one that failed at once, and only its error says that it failed.
+    #[test]
+    fn a_turn_that_failed_last_has_its_line_and_its_error() {
+        let failure = Failure {
+            label: "Provider error".into(),
+            detail: "The connection was lost.".into(),
+            failed: true,
+            limit: false,
+            reset_at: None,
+            verify: None,
+        };
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            item("broke", "a", Kind::Error(failure)),
+        ];
+        let thread = thread(items, &[("a", RunStatus::Failed)]);
+        let rows = by_turn(&thread, &[]);
+        assert_eq!((&*rows[0], &*rows[2]), ("ask", "broke"));
+        assert!(rows[1].starts_with("Worked for"), "{rows:?}");
+        assert_eq!(rows.len(), 3);
+    }
+
+    /// The buttons of an answer come under what followed its words.
+    #[test]
+    fn what_follows_the_last_words_stands_before_their_buttons() {
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("answer", "a"),
+            item("stop", "a", Kind::Stopped("Run interrupted".into())),
+            user("next", "b"),
+            answer("done", "b"),
+        ];
+        let runs = [("a", RunStatus::Interrupted), ("b", RunStatus::Completed)];
+        let thread = thread(items, &runs);
+        let none = HashSet::new();
+        let mut rows = rows_folded(&thread, &none, false, &none, Calls::All, Folds::Turns);
+        meta_last(&mut rows, &thread);
+        let keys: Vec<&str> = rows.iter().map(Row::key).collect();
+        let expected = [
+            "ask",
+            "turn-fold:a",
+            "answer",
+            "stop",
+            "assistant-meta:answer",
+            "next",
+            "done",
+        ];
+        assert_eq!(keys, expected);
     }
 
     /// Its message stays in the thread (`run_status` calls it held too), and no turn after it is to

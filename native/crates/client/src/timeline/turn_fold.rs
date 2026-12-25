@@ -878,6 +878,13 @@ fn label(ending: Ending, took: Option<Millis>) -> String {
     took.map_or_else(|| short.to_owned(), |took| format!("{long} {took}"))
 }
 
+/// Whether an item says that the user stopped the turn (`RUN_STOPPED_BY_USER_REASON`), and nothing
+/// else did.
+#[must_use]
+pub fn by_user(why: &str) -> bool {
+    why == "Stopped by user"
+}
+
 struct Fold {
     hidden: HashSet<usize>,
     /// Out of sight also when open: the line says them.
@@ -1003,6 +1010,14 @@ fn fold_of(
                 | Kind::Wake(_)
                 | Kind::Unshown
         );
+        // The line says that the user stopped the turn; any other end is said in its place.
+        if interrupt && !all {
+            if !again && matches!(&item.kind, Kind::Stopped(why) if by_user(why)) {
+                hidden.insert(at);
+                closing.insert(at);
+            }
+            continue;
+        }
         let trailing = interrupt || (step && item.status != Status::Running && !work::failed(item));
         let after = reply_at.is_some_and(|reply| position > reply);
         if !compaction(at) && after && !trailing {
@@ -1012,8 +1027,7 @@ fn fold_of(
             || (!all
                 && match &item.kind {
                     Kind::Error(_) | Kind::Compaction { .. } => true,
-                    Kind::Stopped(_) => again,
-                    Kind::Notice { sign_in, .. } => failed && *sign_in,
+                    Kind::Notice { sign_in, .. } => *sign_in,
                     _ => false,
                 })
             || matches!(
@@ -1036,11 +1050,12 @@ fn fold_of(
             continue;
         }
         hidden.insert(at);
-        if interrupt && !failed && all {
+        if interrupt && !failed {
             closing.insert(at);
         }
     }
-    let hides_work = hidden.iter().any(|&at| !compaction(at));
+    let hides_work =
+        { hidden.iter() }.any(|&at| !compaction(at) && (all || !closing.contains(&at)));
     // With "Fold each turn's work" a reply still has its line when there was no work to open.
     if !hides_work && (!all || turn.reply.is_none() || calls == Calls::HideAll) {
         return None;
@@ -1130,6 +1145,15 @@ fn fold_of(
             _ => String::new(),
         }
     });
+    // Another thing than the user may have ended it.
+    let mut why = shown.iter().filter_map(|item| match &item.kind {
+        Kind::Stopped(why) if run.is_some() && item.run.as_deref() == run => Some(why),
+        _ => None,
+    });
+    let stopped = match why.next() {
+        Some(first) => by_user(first) || why.any(|why| by_user(why)),
+        None => ending == Ending::Stopped,
+    };
     let key = match run {
         Some(run) => key_of(run),
         None => key_of(&shown[turn.boundary].id),
@@ -1141,12 +1165,16 @@ fn fold_of(
         hidden,
         closing,
         anchor: turn.anchor,
-        label: label(ending, took),
+        // Else what went wrong is told by its own row, and the line is like any other.
+        label: match all {
+            true => label(ending, took),
+            false => super::fold_label(took, stopped, false),
+        },
         key,
         open: is_open,
         diff,
         end: TurnEnd {
-            ending,
+            ending: if all { ending } else { Ending::Worked },
             foldable,
             said: failure.or(notice),
             reset,

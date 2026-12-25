@@ -15,7 +15,7 @@ use talia_native_client::shell::is_subagent_id;
 use talia_native_client::side;
 use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
-use talia_native_client::timeline::{Row, rows};
+use talia_native_client::timeline::{Row, meta_last, rows};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
@@ -166,7 +166,7 @@ impl Main {
         match &item.kind {
             Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
             Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
-            Kind::Tool(_) if self.open.contains(&item.id) => {
+            Kind::Tool(_) | Kind::Reasoning { .. } if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];
                 aside.whole = { self.open.iter() }
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
@@ -756,7 +756,11 @@ impl Main {
             self.settle_sent(&view);
         }
         let view = { self.forks.side.chats.get(thread) }.and_then(|chat| chat.view.as_ref());
-        let mut rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
+        let mut rows = view.map_or_else(Vec::new, |view| {
+            let mut rows = rows(view, &self.open, asks);
+            meta_last(&mut rows, view);
+            rows
+        });
         rows.extend(self.sent_rows(thread));
         let state = &mut self.forks.side;
         if let Some(chat) = state.chats.get_mut(thread) {

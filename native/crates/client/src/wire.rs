@@ -750,6 +750,8 @@ pub struct TurnItem {
     /// The output, or a subagent's result, is not sent until it is asked for.
     pub output_omitted: Option<bool>,
     pub result_omitted: Option<bool>,
+    /// Only the beginning of a thought is sent until all of it is asked for.
+    pub text_omitted: Option<bool>,
     pub exit_code: Option<i64>,
     pub file_name: Option<String>,
     pub operation: Option<String>,

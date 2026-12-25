@@ -2484,6 +2484,7 @@ fn same(old: &Row, new: &Row) -> bool {
         (Row::Item(old), Row::Item(new))
         | (Row::Answer(old), Row::Answer(new))
         | (Row::Member(old), Row::Member(new))
+        | (Row::Meta { item: old, .. }, Row::Meta { item: new, .. })
         | (Row::Card { item: old, .. }, Row::Card { item: new, .. }) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }

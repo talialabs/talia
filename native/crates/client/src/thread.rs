@@ -27,7 +27,7 @@ use crate::forks;
 use crate::forks::lineage;
 use crate::mcp_sign_in;
 use crate::other_tools;
-use crate::output::arguments;
+use crate::output::called_with;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
@@ -548,7 +548,10 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "command_execution" => tool(
             ToolKind::Command,
             "Ran command",
-            as_text(item.input.take()),
+            match item.input.take() {
+                Value::String(command) => cut(background::command_text(&command)),
+                input => as_text(input),
+            },
             as_text(item.output.take()),
             None,
             item.exit_code,
@@ -639,6 +642,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             };
             let named = name.as_deref().filter(|name| !name.is_empty());
             let named = named.or(item.title.as_deref());
+            let skill = named.and_then(|name| other_tools::skill(name, &item.input));
             let own = named.and_then(|name| {
                 let status = item.status.as_str();
                 tool_sentences::read(name, status, declined, &item.input, &item.output)
@@ -646,6 +650,14 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             let other = named
                 .filter(|_| own.is_none())
                 .and_then(|name| other_tools::read(name, item.title.as_deref(), &item.tool_source));
+            let other = match skill {
+                Some((skill, _)) => Some(Box::new(other_tools::Another {
+                    heading: Some(format!("Skill: {skill}")),
+                    source: other.and_then(|other| other.source),
+                })),
+                None => other,
+            };
+            let args = called_with(named, &item.input);
             Some(Kind::Tool(Tool {
                 own,
                 other,
@@ -661,7 +673,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 }),
                 lines: None,
                 exit_code: None,
-                args: arguments(&item.input),
+                args,
                 // A long input is sent as a summary of it.
                 omitted: omitted || item.input.get("truncated").is_some(),
                 description: String::new(),
@@ -876,6 +888,8 @@ struct Wire {
     files: Vec<File>,
     /// Of a request to stop: when it was asked, and whether it went unanswered.
     asked: Option<Millis>,
+    /// Only the beginning of the text is here.
+    text_omitted: bool,
     unresponsive: bool,
     /// Of a `/compact` that was sent by itself.
     idle: Option<resume::Reason>,
@@ -968,6 +982,7 @@ impl Entry {
             asked: asked
                 .filter(|_| interrupt)
                 .and_then(|at| crate::time::millis(at)),
+            text_omitted: item.text_omitted == Some(true),
             unresponsive: interrupt && item.unresponsive_at.is_some(),
             id: item.id.clone(),
             kind: item.kind,
@@ -1153,13 +1168,21 @@ impl ThreadFold {
     pub(crate) fn fetchable(&self, item: &str) -> Option<Fetchable> {
         let entry = self.entries.iter().rfind(|entry| entry.wire.id == item)?;
         let item = entry.item.as_ref()?;
-        let Kind::Tool(tool) = &item.kind else {
-            return None;
+        let (command, omitted) = match &item.kind {
+            Kind::Tool(tool) => (
+                tool.kind == ToolKind::Command,
+                // A change never carries its diff unless it failed, and a read file's lines are
+                // only in a whole answer.
+                tool.omitted
+                    || tool.kind == ToolKind::Edit
+                    || crate::work::action(tool) == crate::work::Action::Read,
+            ),
+            Kind::Reasoning { .. } => (false, entry.wire.text_omitted),
+            _ => return None,
         };
         Some(Fetchable {
-            command: tool.kind == ToolKind::Command,
-            // A change never carries its diff unless it failed.
-            omitted: tool.omitted || tool.kind == ToolKind::Edit,
+            command,
+            omitted,
             revision: match item.status {
                 Status::Running => "live".to_owned(),
                 _ => format!("{:?}", item.completed),

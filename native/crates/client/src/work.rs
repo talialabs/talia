@@ -71,7 +71,8 @@ fn argument<'a>(tool: &'a Tool, names: &[&str]) -> Option<&'a str> {
 }
 
 /// The path as seen from the project: `project/src/file.rs`.
-fn seen_from(path: &str, root: Option<&str>) -> String {
+#[must_use]
+pub fn seen_from(path: &str, root: Option<&str>) -> String {
     let root = root.map(|root| root.trim_end_matches('/'));
     let Some(root) = root.filter(|root| !root.is_empty()) else {
         return path.to_owned();
@@ -117,6 +118,37 @@ fn searched(tool: &Tool) -> Option<String> {
         (None, None, Some(target)) => format!("Searched in {target}"),
         (None, None, None) => return None,
     })
+}
+
+/// The line of what is being thought, over the step under way: the heading the thought begins with,
+/// or its first sentence (`liveThoughtLine`).
+#[must_use]
+pub fn thought_line(thought: &str) -> String {
+    let thought = thought.trim_start();
+    let first = thought.lines().next().unwrap_or_default().trim();
+    let heading = { first.strip_prefix("**") }
+        .and_then(|rest| rest.strip_suffix("**"))
+        .filter(|words| !words.is_empty() && !words.contains('*'));
+    let plain = |words: &str| {
+        let words = words.replace("**", "").replace('`', "");
+        words.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    if let Some(heading) = heading {
+        return plain(heading);
+    }
+    let words = plain(thought);
+    // As far as a mark that ends a sentence, with what closes behind it, before a space.
+    let mut ended = false;
+    for (at, letter) in words.char_indices() {
+        match letter {
+            '。' | '！' | '？' => return words[..at + letter.len_utf8()].to_owned(),
+            '.' | '?' | '!' => ended = true,
+            _ if letter.is_whitespace() && ended => return words[..at].to_owned(),
+            _ if letter.is_alphanumeric() || letter.is_whitespace() => ended = false,
+            _ => {}
+        }
+    }
+    words
 }
 
 /// One step's line. `root` is the directory of the project, from which paths are told.
