@@ -1839,7 +1839,9 @@ counted from its lines, not measured (scene `usage-pointed`).
 - A new thread that load moves keeps the model that was shown, with every option
   (`Draft::brought`). Its access is that of the machine it goes to, by load and
   by hand; only one the person picked for it goes along, as in refurnish
-  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). It
+  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). But a
+  send that waits for the choice of a machine runs with no more than the field
+  showed as it was pressed (`Main::keep_access_within`); a narrower access counts. It
   is not sent before that machine has told its settings. A machine is
   taken for it only if it has the account and the model; the web app looks at the
   account alone and starts with another model where that one is missing. After

@@ -315,6 +315,19 @@ impl Workspace {
     }
 }
 
+/// Whether an agent may do more with `mode` than with `ceiling` (`isRuntimeModeAbove`). One that
+/// is not known counts as the widest.
+#[must_use]
+pub fn is_access_above(mode: &str, ceiling: &str) -> bool {
+    let rank = |mode| match mode {
+        "approval-required" => 0,
+        "auto-accept-edits" => 1,
+        "auto" => 2,
+        _ => 3,
+    };
+    rank(mode) > rank(ceiling)
+}
+
 /// A new thread with its first message.
 #[derive(Clone, Debug)]
 pub struct Launch {
