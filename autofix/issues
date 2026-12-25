@@ -287,10 +287,19 @@ class Repair:
         if not wrong:
             run("gh", "pr", "merge", self.known["pull"], "-R", REPO, "--squash", "--match-head-commit", self.known["commit"])
             return self.end("merged")
+        if ci["run_attempt"] == 1 and self.only_red_tests(ci):
+            # Some tests are red only now and then. The same commit once more costs less than an agent that looks for a fault.
+            run("gh", "run", "rerun", ci["id"], "-R", REPO, "--failed")
+            say(self.number, "red tests run once more")
+            return self.save(asked=time.time())
         if self.known["reds"] >= REDS:
             raise NeedsPerson("its checks stay red")
         self.write("GitHub ran the checks:\n" + wrong, reds=self.known["reds"] + 1)
         self.push()
+
+    def only_red_tests(self, ci):
+        jobs = list(failed(ci))
+        return bool(jobs) and all(is_red_tests(job) for job in jobs)
 
     def wrong(self, ci):
         """What is red because of this repair, or nothing. What is as red in the last complete run of main is not."""
@@ -303,12 +312,16 @@ class Repair:
         said = []
         for job in failed(ci):
             red = red_tests(job["log"])
-            if job["conclusion"] == "failure" and "test" in job["name"].lower() and red and red <= known and only_tests(job["log"]):
+            if is_red_tests(job) and red <= known:
                 continue
             said.append(f"== {job['name']}: {', '.join(sorted(red - known)) or job['conclusion']}\n{job['log'][-9000:]}")
         if not said and not any(True for _ in failed(ci)):
             return f"the run ended as {ci['conclusion']} without a failed job"
         return "\n".join(said)
+
+
+def is_red_tests(job):
+    return bool(job["conclusion"] == "failure" and "test" in job["name"].lower() and red_tests(job["log"]) and only_tests(job["log"]))
 
 
 def only_tests(log):
