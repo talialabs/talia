@@ -46,5 +46,9 @@ jobs:
           gh workflow run version.yml --ref main
           # Until GitHub lists it, a second clock would start another.
           sleep 15
-          # Nobody gets a mail about a run that a run started: this one is red then, once for each.
-          [ "$ended" != failure ] || { echo "::error::the last version went wrong: $url. The next one was started"; exit 1; }
+          # Nobody gets a mail about a run that a run started: this one is red then, once for each. GitHub calls one `cancelled` that ran
+          # out of its time.
+          case $ended in
+            success | skipped) ;;
+            *) echo "::error::the last version went wrong ($ended): $url. The next one was started"; exit 1 ;;
+          esac
