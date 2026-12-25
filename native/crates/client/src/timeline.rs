@@ -1096,6 +1096,7 @@ fn segment_rows(
                 | Kind::App(_)
                 | Kind::Secret(_)
                 | Kind::McpSignIn(_)
+                | Kind::Notice { sign_in: true, .. }
                 | Kind::Handoff(_)
                 | Kind::Link(_)
                 | Kind::Notice { sign_in: true, .. }
@@ -1360,6 +1361,38 @@ mod tests {
         };
         assert_eq!(of(Status::Running), Some((Some("check".into()), None, 1)));
         assert_ne!(of(Status::Running), of(done));
+    }
+
+    #[test]
+    fn a_server_that_needs_a_sign_in_stays_when_its_turn_folds() {
+        let notice = |id: &str, sign_in: bool| {
+            let mut item = Item::clone(&tool(id, "a"));
+            item.kind = Kind::Notice {
+                words: id.to_owned(),
+                info: false,
+                count: 1,
+                title: None,
+                sign_in,
+                asks: None,
+            };
+            Arc::new(item)
+        };
+        let items = vec![
+            user("ask", "a"),
+            notice("needs a sign-in", true),
+            tool("one", "a"),
+            notice("told", false),
+            tool("two", "a"),
+            answer("answer", "a"),
+        ];
+        let view = thread(items, &[("a", RunStatus::Completed)]);
+        let none = HashSet::new();
+        for folds in [Folds::Segments, Folds::Turns, Folds::TurnsAndRunning] {
+            let rows = rows_folded(&view, &none, false, &none, Calls::All, folds);
+            let has = |key: &str| rows.iter().any(|row| row.key() == key);
+            assert!(has("needs a sign-in") && has("answer"), "{folds:?}");
+            assert!(!has("one") && !has("two"), "{folds:?}");
+        }
     }
 
     #[test]

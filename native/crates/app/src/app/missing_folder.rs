@@ -78,7 +78,7 @@ impl Main {
         if !known || reconnected {
             self.check_folder();
             // Whether the thread may be moved elsewhere.
-            self.ask_session();
+            self.ask_what_is_allowed();
         }
     }
 

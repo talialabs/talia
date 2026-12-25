@@ -1368,8 +1368,9 @@ impl Main {
             if let Some(adding) = &mut main.places.adding {
                 adding.base = base;
                 let starts = matches!(adding.step, Step::Folder | Step::Workspace { .. });
-                if starts && &*adding.input.text == "~/" {
-                    let start = projects::initial(adding.base.as_deref());
+                let start = projects::initial(adding.base.as_deref());
+                // A folder marked meanwhile stays marked where there is nowhere else to begin.
+                if starts && &*adding.input.text == "~/" && start != "~/" {
                     let step = adding.step.clone();
                     adding.to(step, &start);
                     main.list_folder();

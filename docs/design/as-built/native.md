@@ -86,10 +86,16 @@ What `native/` does with a thread. The layout of the workspace is in
   it: nobody has tried.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
-  makes. `native/vendor/rune-host` is Rune's crate with that one condition
-  repaired, put in its place by `[patch]`; its README says when to delete it.
+  makes. `native/vendor/rune-host` is Rune's crate with that condition
+  repaired (and libXau's buffer, below), put in its place by `[patch]`; its README says when to delete it.
   That a covered window rests was seen on the Mac and on X. That an uncovered
   one draws at once, in the new fonts, was seen on X only: the Mac half is open.
+- On Linux a start without `XAUTHORITY` could die after about 200 ms (`malloc_consolidate():
+  unaligned fastbin chunk detected`, 27 of 100 in one container). The accessibility bus only
+  changed the timing. libXau keeps the name `$HOME/.Xauthority` in one buffer without a lock, and
+  Rune's main thread and its GPU prewarm connect to X at the same moment. `main` now puts that name
+  into the environment before the first thread, and libXau uses no buffer
+  (`native/vendor/rune-host/src/platform/xauthority.rs`). What the app starts inherits the variable.
 
 ## Keys and the menu bar
 
@@ -4993,6 +4999,7 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
   and on the line of a folded turn.
 - The warning that an MCP server needs a sign-in has "Sign in", and for a session that may change the settings "Turn off"
   (a server of the agent's own) or "Don't ask again" (one talia gives it, if the server knows that setting).
+  It stays in sight when its turn folds, in every way of folding; other notices of the kind fold with the work.
 - A search of the web opens to what it found; a page that could not be fetched is stored as one result whose snippet is the
   reason. A failed search of files opens to its reason too.
 - The line of a subagent that has ended is drawn as a subagent's own (`thread::agent::Report`): first words, model and

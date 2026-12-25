@@ -4982,6 +4982,7 @@ dependencies = [
  "rcgen",
  "rqrr",
  "rune",
+ "rune-host",
  "rune-kit-core",
  "rune-notify",
  "rune-text-fonts",

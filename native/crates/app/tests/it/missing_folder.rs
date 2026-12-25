@@ -316,3 +316,42 @@ fn a_thread_that_cannot_be_moved_only_checks_again() {
     assert!(runtime.find("choose-folder").is_none());
     assert!(runtime.find("leave-project").is_none());
 }
+
+#[test]
+fn a_session_that_may_only_read_is_offered_no_other_folder() {
+    let mut runtime = scene("folder-missing");
+    crate::starts::permits(&mut runtime, &["orchestration:read"]);
+    assert!(runtime.find("check-folder").is_some());
+    assert!(runtime.find("choose-folder").is_none());
+    assert!(runtime.find("leave-project").is_none());
+}
+
+#[test]
+fn a_folder_marked_before_the_settings_arrive_stays_marked() {
+    let mut runtime = scene("folder-missing");
+    runtime.click("choose-folder");
+    settle(&mut runtime);
+    let told = |runtime: &mut Runtime<App>, method: &str, said: Value| {
+        let (number, _) = asked(runtime, method).pop().expect("a question");
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the screen");
+            let answer = Ok(said.clone());
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(runtime);
+    };
+    let entries = json!([{"name": "code", "fullPath": "/home/keeper/code"}]);
+    let listed = json!({"parentPath": "/home/keeper/", "entries": entries});
+    told(&mut runtime, "filesystem.browse", listed);
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    told(&mut runtime, "server.getConfig", json!({"settings": {}}));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(asked(&runtime, MOVE).is_empty(), "home is not taken");
+    let into = asked(&runtime, "filesystem.browse").pop();
+    assert_eq!(
+        into.expect("a listing").1,
+        json!({"partialPath": "~/code/"})
+    );
+}
