@@ -9,7 +9,7 @@ use talia_native::app::App;
 use talia_native::app::players::{Face, Lost};
 use talia_native::app::right::Surface;
 use talia_native::clips::{State, begin};
-use talia_native::player_scenes::{HORN, Made, QUAY, RUN, set_up};
+use talia_native::player_scenes::{HORN, HORN_ASIDE, Made, QUAY, RUN, set_up, set_up_aside};
 use talia_native::viewer_scenes::serve;
 use talia_native::{host_with, scenes};
 use talia_native_client::{Action, Event, Refusal, Store};
@@ -308,6 +308,43 @@ fn none_plays_on_where_the_changes_took_its_place() {
     woken(&mut runtime);
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
     assert_eq!(made.clip("horn.mp3").state.get(), State::Ready);
+}
+
+#[test]
+fn a_side_chat_has_players_that_play_until_something_takes_its_place() {
+    let host = host_with(Store::new(scene_folder()), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let made = set_up_aside(&mut runtime.state, false);
+    settle(&mut runtime);
+    let side = Surface::Side("aside".to_owned());
+    assert_eq!(main_of(&runtime).surface(), Some(&side));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.press_player(HORN_ASIDE);
+    woken(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Playing);
+    beside::new_tab(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.from_launcher(|main| main.open_surface(Surface::Diff));
+    woken(&mut runtime);
+    assert_eq!(made.clip("horn.mp3").state.get(), State::Ready);
+}
+
+#[test]
+fn an_answer_that_comes_while_another_thread_is_on_its_way_is_kept() {
+    let (mut runtime, _made) = ready(|| scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let open = main.thread_id().expect("a thread").to_owned();
+    main.reopen_player(RUN);
+    main.open_thread("another");
+    serve(main);
+    main.open_thread(&open);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    let face = face(&runtime, RUN);
+    assert!(face.lost.is_none() && face.length.is_some(), "{face:?}");
+    press(&mut runtime, 1, "start");
+    assert!(self::face(&runtime, RUN).playing);
 }
 
 #[test]

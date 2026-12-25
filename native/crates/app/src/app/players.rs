@@ -21,6 +21,8 @@ use talia_native_client::pictures::Media;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
+use super::right::Surface;
+use super::viewer::{is_attached, kept};
 use super::{Main, PaneId};
 use crate::clips::{self, Clip, Clips, Decoded, State};
 
@@ -349,13 +351,13 @@ impl Main {
             Place::Web(address) => self.open_player(key, &address),
             Place::Path(path) => {
                 let key = key.to_owned();
-                let thread = self.thread_id().map(str::to_owned);
+                let of = self.shelf_of();
                 self.get_file(
                     Source::Played(path),
                     |_| None,
                     move |main, file| {
                         // Another thread is open now, which may name a file of its own so.
-                        if main.thread_id() != thread.as_deref() {
+                        if main.shelf_of() != of {
                             return;
                         }
                         let played = file.ok().and_then(|file| Played::read(&file.bytes));
@@ -461,12 +463,12 @@ impl Main {
             return;
         };
         let key = key.to_owned();
-        let thread = self.thread_id().map(str::to_owned);
+        let of = self.shelf_of();
         self.get_file(
             Source::Path(path),
             |_| None,
             move |main, file| {
-                if main.thread_id() != thread.as_deref() {
+                if main.shelf_of() != of {
                     return;
                 }
                 let waker = main.players.waker.clone();
@@ -639,8 +641,19 @@ impl Main {
         if self.seen.players.held.is_empty() {
             return (false, None);
         }
-        // Also where a file or the changes stand in place of the conversation.
-        let left = self.selected.is_none() || self.own_thread().is_none();
+        let left = self.own_thread().is_none();
+        // A side chat has the players of its own words; a file or the changes in place of the
+        // conversation have none.
+        let aside = match self.surface() {
+            None => None,
+            Some(Surface::Side(side)) => Some(Some(kept(Some(side), ""))),
+            Some(_) => Some(None),
+        };
+        let gone = |key: &str| match &aside {
+            None => left,
+            Some(None) => true,
+            Some(Some(own)) => left || !(key.starts_with(own) || is_attached(key)),
+        };
         let clips = self.players.clips.clone();
         let waker = self.players.waker.clone();
         let mut failed = Vec::new();
@@ -668,7 +681,7 @@ impl Main {
                 }
             }
             // Another thread was opened, and is not here yet.
-            if held.wanted && (left || !clips::is_heard(held.turn)) {
+            if held.wanted && (gone(key) || !clips::is_heard(held.turn)) {
                 held.pause();
             }
             held.note();

@@ -224,6 +224,10 @@ pub(crate) fn attached_key(id: &str) -> String {
     format!("\0attachment:{id}")
 }
 
+pub(crate) fn is_attached(key: &str) -> bool {
+    key.starts_with("\0attachment:")
+}
+
 /// The name a source is known by: of a file, its last part.
 pub(crate) fn name_of(source: &str, alt: &str) -> String {
     if !alt.is_empty() {
@@ -1044,10 +1048,10 @@ impl Main {
         let asked = call.clone();
         self.seen.played.insert(key.clone(), None);
         let origin = self.origin.clone();
-        let thread = self.thread_id().map(str::to_owned);
+        let of = self.shelf_of();
         self.call(call, move |main, answer| {
             // Another thread is open now.
-            if main.thread_id() != thread.as_deref() {
+            if main.shelf_of() != of {
                 return;
             }
             let address = answer.ok();

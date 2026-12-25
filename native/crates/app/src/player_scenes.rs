@@ -234,6 +234,35 @@ pub fn set_up(app: &mut App, dark: bool) -> Rc<Made> {
     made
 }
 
+/// What the pane of the side chat keeps its sound under.
+pub const HORN_ASIDE: &str = "\0beside:aside\0media/horn.mp3";
+
+/// The same thread with a side chat beside it, whose answer has a sound and two videos of its own.
+pub fn set_up_aside(app: &mut App, dark: bool) -> Rc<Made> {
+    let made = set_up(app, dark);
+    if let Some(main) = app.main_mut() {
+        let items = vec![answer("told", "s1", SAID)];
+        let mut side = thread_of(items, &[("s1", RunStatus::Completed)]);
+        side.id = "aside".into();
+        // The server's list has it, with the folder its paths are told from.
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        let open = main.thread_id().unwrap_or_default();
+        if let Some(row) = shell.threads.iter().find(|row| row.id == open) {
+            let mut listed = (**row).clone();
+            listed.id = "aside".to_owned();
+            shell.threads.push(Arc::new(listed));
+        }
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+        main.open_side_chat("aside");
+        main.hold_side_view("aside", side);
+        main.want_answer_media_of(Some("aside"), "told");
+        serve(main);
+    }
+    made
+}
+
 fn shown(app: &mut App, dark: bool, now: Now) {
     let made = set_up(app, dark);
     let Some(main) = app.main_mut() else { return };
