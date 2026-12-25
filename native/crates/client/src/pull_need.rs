@@ -20,7 +20,11 @@ impl Fix {
     }
 
     fn words(self, base: &str) -> String {
-        match (self.changes_requested, self.conflicting, self.checks_failing) {
+        match (
+            self.changes_requested,
+            self.conflicting,
+            self.checks_failing,
+        ) {
             (true, true, true) => {
                 format!("Changes requested, conflicts with {base}, and failing checks")
             }

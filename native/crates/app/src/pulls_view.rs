@@ -892,14 +892,7 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
 
 /// A row `across` points wide with its menu and its quick actions, marked while its page is beside
 /// the list. `rail`: it is a layer of an unfolded stack.
-fn whole(
-    look: &Look,
-    main: &Main,
-    one: &Entry,
-    now: i64,
-    rail: Option<El>,
-    across: f32,
-) -> El {
+fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, across: f32) -> El {
     let entry = one.clone();
     let line = line(look, main, one, now, rail, across)
         .children(crate::pull_review_view::quick(look, main, one, across))

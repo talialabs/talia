@@ -11,7 +11,6 @@ use crate::keys;
 use crate::look::Look;
 use crate::pulls_view::act;
 
-
 /// The room for the button, and for its question.
 const BUTTON: f32 = 62.0;
 const ASKING: f32 = 112.0;
@@ -50,7 +49,11 @@ fn button(look: &Look, main: &Main, one: &Entry, need: Need, asking: bool) -> El
         && main.pull_review.offered(one).contains(&"merge");
     let key = format!("pull-need:{}", one.key());
     if !merges {
-        let words = if need == Need::Review { "Review" } else { "Open" };
+        let words = if need == Need::Review {
+            "Review"
+        } else {
+            "Open"
+        };
         return Button::new(words)
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Mini)
