@@ -717,8 +717,10 @@ impl Main {
         self.close_side_apps();
         let following = &mut self.forks.side.following;
         let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);
+        let comes = shown.iter().any(|(_, one)| !following.contains_key(one));
         let (gone, left): (Vec<String>, Vec<u64>) =
             following.extract_if(|thread, _| !is_shown(thread)).unzip();
+        let changed = comes || !gone.is_empty();
         for thread in gone {
             self.stop_side_printing(&thread);
         }
@@ -741,6 +743,10 @@ impl Main {
                 main.keep_cards();
             }
         });
+        // What it asks goes from the pill to the panel, or back.
+        if changed {
+            self.each_pane(Self::settle_requests);
+        }
         // A linked thread in a tab is read as long as it is shown, as these are.
         self.refold_linked();
     }

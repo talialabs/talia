@@ -71,8 +71,8 @@ impl Main {
         let own = self.question();
         all.extend(own.map(|of| one(About::Asked, &of.request, None, of.waiting.reply)));
         // What the panel beside the thread asks is answered there.
-        let beside = |thread: &str| self.side_shown() == Some(thread);
-        let below = { self.child_approvals().into_iter() }.filter(|(thread, _)| !beside(thread));
+        let below = { self.child_approvals().into_iter() }
+            .filter(|(thread, _)| !self.is_answered_beside(thread));
         all.extend(below.filter_map(|(thread, item)| match &item.kind {
             Kind::Approval(of) => Some(approval(of, Some(thread))),
             _ => None,
@@ -252,9 +252,18 @@ impl Main {
     /// messages of the one above it, which asks in its place.
     pub(crate) fn go_to_ask(&mut self, request: &str) {
         if !self.has_pill() {
-            let above = { self.thread_row() }.and_then(|row| row.runs_under.clone());
-            if let Some(above) = above {
-                self.open_thread(&above);
+            let shell = &self.view.shell;
+            let above = |id: &str| shell.thread(id).and_then(|row| row.runs_under.clone());
+            let mut top = self.thread_id().and_then(above);
+            // As many steps as there are threads: a ring ends.
+            for _ in 0..shell.threads.len() {
+                match top.as_deref().and_then(above) {
+                    Some(next) => top = Some(next),
+                    None => break,
+                }
+            }
+            if let Some(top) = top {
+                self.open_thread(&top);
             }
         }
         self.show_ask(request);
