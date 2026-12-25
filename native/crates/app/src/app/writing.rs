@@ -7,7 +7,7 @@ use talia_native_client::places::files::LARGEST_FILE;
 use talia_native_client::send::MOST_PICTURES;
 use talia_native_client::writing::{self, Block, Change};
 
-use super::quotes::{written, written_before};
+use super::quotes::{in_words, written, written_before};
 use super::*;
 
 const TOO_LARGE_FILE: &str = "Pasted text is too large to attach. \
@@ -80,10 +80,11 @@ impl Main {
         self.draft.set_caret(caret);
     }
 
-    /// What is written for the open thread, or for a side chat.
+    /// The message that is written for the open thread, or for a side chat, wherever it is while
+    /// the field holds an answer to a question.
     pub(crate) fn words_in(&self, side: Option<&str>) -> String {
         let Some(side) = side else {
-            return self.draft_words();
+            return self.message_words();
         };
         let aside = self.side_words_aside(side).map(str::to_owned);
         aside
@@ -100,9 +101,10 @@ impl Main {
             field.insert("");
             field.set_caret(caret.saturating_sub(count));
         };
-        match side {
-            Some(side) => self.in_side_words(side, cut),
-            None => cut(&mut self.draft),
+        match (side, &mut self.asking) {
+            (Some(side), _) => self.in_side_words(side, cut),
+            (None, Some(asking)) => in_words(&mut asking.kept, cut),
+            (None, None) => cut(&mut self.draft),
         }
     }
 

@@ -5,7 +5,7 @@
 use rune::{
     Align, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el, icon, row, text,
 };
-use talia_native_client::catalog::{MODES, chosen};
+use talia_native_client::catalog::{MODES, Trait, chosen};
 use talia_native_client::effort_button::{self, Typed};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
@@ -147,8 +147,14 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
         Menu::Model => pane_view::focus(main, tx, model_picker_view::SEARCH),
         Menu::Options => {
             let key = main.menu_selection().and_then(|selection| {
-                let one = main.catalog().shown(&selection).model?.traits.first()?;
-                let set = chosen(&selection, one).or_else(|| one.offered().next())?;
+                let model = main.catalog().shown(&selection).model?;
+                let typed = effort_button::typed(model, &main.words_in(main.menu_of()));
+                let ruled = |one: &Trait| typed.filter(|(ruled, _)| *ruled == one);
+                // None of the choices of a list that is locked can have the keyboard.
+                let one = { model.traits.iter() }
+                    .find(|one| !matches!(ruled(one), Some((_, Typed::Body))))?;
+                let set = chosen(&selection, one).filter(|_| ruled(one).is_none());
+                let set = set.or_else(|| one.offered().next())?;
                 Some(format!("option:{}:{}", one.id, set.label))
             });
             if let Some(key) = key {
