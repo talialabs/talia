@@ -1,0 +1,26 @@
+{
+ "area": "server",
+ "cwd": ".",
+ "args": [
+  "cargo",
+  "nextest",
+  "run",
+  "--manifest-path",
+  "native/Cargo.toml",
+  "-p",
+  "talia-native",
+  "--test",
+  "it",
+  "a_new_threads_projects_are_not_cut_off_in_a_low_window",
+  "the_workspace_of_a_new_thread_is_chosen_from_it",
+  "a_thread_without_a_project_is_offered_only_where",
+  "files_are_attached_when_the_list",
+  "every_control_does_something_or_says_that_it_cannot_part_2",
+  "--no-fail-fast"
+ ],
+ "env": {
+  "TALIA_LAUNCHER": "2824686:2147005",
+  "TALIA_LOGIN_PATH_READ": "2824686"
+ },
+ "build": false
+}
