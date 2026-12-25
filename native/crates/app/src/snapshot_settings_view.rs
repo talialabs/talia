@@ -410,7 +410,7 @@ pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
         })
         .box_shadow(look.raised_shadow)
         .modal(true, |app: &mut App| {
-            if !app.snap.linux.busy {
+            if !app.snap.linux.busy && !app.snapshot_testing() {
                 app.close_snapshot_setup(false);
             }
         });

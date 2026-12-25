@@ -1028,6 +1028,12 @@ fn a_mac_s_set_up_tries_a_capture_before_it_goes_on() {
         runtime.find("snap-shot-continue").is_none(),
         "one at a time"
     );
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(
+        runtime.find("snap-shot-setup").is_some(),
+        "not while a step is at work"
+    );
     assert_eq!(tried(&mut runtime), None, "this app is not passed over");
     let said = named_under(&runtime, "snap-shot-test-failed");
     assert!(said.contains("No window is available"), "{said}");
