@@ -157,39 +157,80 @@ fn a_machine_that_was_away_while_the_page_is_open_gets_nothing_until_it_is_opene
     assert!(shows(&runtime, "Saved on Desk and Tower."));
 }
 
-/// Another machine draws the page meanwhile, and goes on doing so: the one that draws it always gets
-/// what is picked, and the shown one was named as left out.
+/// The page, or the search of the settings, in which the row of the permissions is found.
+fn open_row(runtime: &mut Runtime<App>, searched: bool) {
+    desk(runtime, Main::close_settings);
+    desk(runtime, |main| {
+        if searched {
+            main.open_settings(Page::Home);
+            main.preferences.search.replace_text("permissions");
+        } else {
+            main.open_settings(Page::Threads);
+        }
+    });
+}
+
+fn own(runtime: &mut Runtime<App>, there: bool) {
+    desk(runtime, |main| {
+        main.view.connection = if there {
+            Connection::Connected { failures: 0 }
+        } else {
+            Connection::Connecting { failures: 3 }
+        };
+    });
+}
+
+/// Another machine draws the page meanwhile. What draws it always takes what is picked, so once the
+/// shown one is back, which was named as left out, there is nothing to pick.
 #[test]
 fn the_shown_machine_that_was_away_gets_nothing_until_the_page_is_opened_again() {
-    for away_before in [false, true] {
+    for (away_before, searched) in [(false, false), (true, false), (false, true), (true, true)] {
+        let case = format!("before: {away_before}, searched: {searched}");
         let mut runtime = scene("settings-everywhere-threads");
         settle(&mut runtime);
-        let own = |runtime: &mut Runtime<App>, state| {
-            desk(runtime, |main| main.view.connection = state);
-        };
         if away_before {
-            desk(&mut runtime, Main::close_settings);
+            own(&mut runtime, false);
         }
-        own(&mut runtime, Connection::Connecting { failures: 3 });
-        if away_before {
-            desk(&mut runtime, |main| main.open_settings(Page::Threads));
-        }
+        open_row(&mut runtime, searched);
+        own(&mut runtime, false);
         let stands_in = "Saved on Tower only. Not connected, so left out: Desk.";
-        assert!(shows(&runtime, stands_in), "before: {away_before}");
+        assert!(shows(&runtime, stands_in), "{case}");
 
-        own(&mut runtime, Connection::Connected { failures: 0 });
-        let left_out = "Saved on Tower only. Left out until this is opened again: Desk.";
-        assert!(shows(&runtime, left_out), "before: {away_before}");
-        tower(&mut runtime, |main| main.change_scoped(KEY, json!("auto")));
-        settle(&mut runtime);
-        assert_eq!(tower(&mut runtime, sent).len(), 1);
-        desk(&mut runtime, |main| assert!(sent(main).is_empty()));
+        own(&mut runtime, true);
+        nothing_to_pick(&mut runtime, "Desk", &case);
+        desk(&mut runtime, |main| {
+            main.change_scoped(KEY, json!("auto"));
+            assert!(sent(main).is_empty(), "{case}");
+        });
+        assert!(tower(&mut runtime, sent).is_empty(), "{case}");
 
-        desk(&mut runtime, Main::close_settings);
-        desk(&mut runtime, |main| main.open_settings(Page::Threads));
-        assert!(shows(&runtime, "Saved on Desk and Tower."));
-        assert_eq!(main_of(&runtime).settings_about(), None);
+        open_row(&mut runtime, searched);
+        assert!(shows(&runtime, "Saved on Desk and Tower."), "{case}");
+        assert!(runtime.find("default-access-trigger").is_some(), "{case}");
     }
+}
+
+fn nothing_to_pick(runtime: &mut Runtime<App>, machine: &str, case: &str) {
+    let words = format!("Not saved on {machine} until this is opened again.");
+    assert!(shows(runtime, &words), "{case}");
+    assert!(runtime.find("default-access-trigger").is_none(), "{case}");
+    assert!(runtime.find("reset-access").is_none(), "{case}");
+}
+
+/// The other way round: the machine that was left out is the one that then draws the page.
+#[test]
+fn a_machine_that_was_left_out_and_then_stands_in_gets_nothing() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    connection(&mut runtime, false);
+    connection(&mut runtime, true);
+    assert!(shows(&runtime, left_out()));
+    own(&mut runtime, false);
+    assert_eq!(main_of(&runtime).settings_about(), Some("env-tower"));
+    nothing_to_pick(&mut runtime, "Tower", "stands in");
+    tower(&mut runtime, |main| main.change_scoped(KEY, json!("auto")));
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
 }
 
 /// On its own page no other machine stands in: what is shown stays, and so it does elsewhere.

@@ -458,7 +458,8 @@ impl Main {
 
     /// Gives the other servers what this one has under the key of a row.
     pub(crate) fn use_everywhere(&mut self, key: &str) {
-        if self.differs_on(key).is_none() || self.handed_out(key) {
+        let closed = key == ACCESS && self.access_closed();
+        if closed || self.differs_on(key).is_none() || self.handed_out(key) {
             return;
         }
         self.everywhere.handed.insert(key.to_owned());

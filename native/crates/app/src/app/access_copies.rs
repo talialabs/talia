@@ -43,6 +43,8 @@ pub(crate) struct State {
     machine: String,
     /// It cannot be told now, so the value that the page shows stays.
     away: bool,
+    /// It was named as left out, by the machine that drew the page before it.
+    closed: bool,
     others: Vec<Machine>,
     /// Those of [`Opened::told`].
     told: Vec<String>,
@@ -79,19 +81,6 @@ fn for_all(settings: &Value) -> Value {
 }
 
 impl App {
-    /// Whether the page stays with the server that stands in though `next` is back: its row has
-    /// said that this one is left out, and the server that draws the page always gets what is
-    /// picked. For the page with that row alone.
-    pub(super) fn access_keeps_page_on(&self, page: Page, now: &str, next: &str) -> bool {
-        let there = self.server_screen(now).is_some_and(Main::takes_settings);
-        let opened = self.access_opened.as_ref().filter(|one| {
-            page == Page::Threads
-                && one.page == page
-                && one.project == self.settings_project_chosen(page)
-        });
-        there && opened.is_some_and(|one| !one.told.iter().any(|told| told == next))
-    }
-
     /// Looks which machines the page of this server is about, and names them.
     pub(super) fn look_at_access(&mut self, about: &str) -> bool {
         let Some(subject) = self.server_screen(about) else {
@@ -130,7 +119,11 @@ impl App {
                 Some(before) => before.told.clone(),
                 None => machines.iter().map(|(id, _)| id.clone()).collect(),
             };
-            told.retain(|id| there(id));
+            if before.is_none() && !told.iter().any(|id| id == about) {
+                told.push(about.to_owned());
+            }
+            // The one that draws the page is never said to be left out.
+            told.retain(|id| id == about || there(id));
             Opened {
                 page,
                 project,
@@ -139,6 +132,7 @@ impl App {
         });
         let told = opened.as_ref().map(|one| one.told.clone());
         let told = told.unwrap_or_default();
+        let closed = opened.is_some() && !told.iter().any(|id| id == about);
         let others: Vec<Machine> = { machines.into_iter() }
             .filter(|(server, _)| server != about)
             .map(|(server, name)| Machine {
@@ -155,11 +149,13 @@ impl App {
         let changed = state.of != of
             || state.machine != machine
             || state.away != away
+            || state.closed != closed
             || state.others != others
             || state.told != told;
         state.of = of;
         state.machine = machine;
         state.away = away;
+        state.closed = closed;
         state.others = others;
         state.told = told;
         changed
@@ -228,6 +224,12 @@ impl Main {
         })
     }
 
+    /// Whether the page is drawn from this machine after it was named as left out: then nothing of
+    /// the access is changed on it, here or elsewhere, until the page is opened again.
+    pub(crate) fn access_closed(&self) -> bool {
+        self.access_copies.closed && self.access_is_of_page()
+    }
+
     /// Makes a change here that was made on the page of another machine, where `all` holds for all
     /// projects.
     fn take_access(&mut self, change: &Change, project: Option<&str>, all: &Value) {
@@ -252,13 +254,19 @@ impl Main {
     /// None where no other is known.
     pub(crate) fn access_goes(&self) -> Option<String> {
         let state = &self.access_copies;
-        if !self.access_is_of_page() || state.others.is_empty() {
+        if !self.access_is_of_page() || state.others.is_empty() && !state.closed {
             return None;
         }
         let named = |told: &dyn Fn(&Machine) -> bool| -> Vec<String> {
             let named = state.others.iter().filter(|one| told(one));
             named.map(|one| one.name.clone()).collect()
         };
+        if state.closed {
+            return Some(format!(
+                "Not saved on {} until this is opened again.",
+                state.machine
+            ));
+        }
         if state.away {
             return Some(format!(
                 "Not connected, so nothing is saved: {}.",

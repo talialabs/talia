@@ -249,6 +249,8 @@ pub(crate) fn differs(look: &Look, main: &Main, key: &str) -> Option<El> {
 /// The note of the row of the default permissions, and under it the machines that get what is picked
 /// there: said before, as it is what agents may do on them.
 pub(crate) fn with_machines(look: &Look, main: &Main, note: Option<El>) -> Option<El> {
+    // The note has buttons that change it.
+    let note = note.filter(|_| !main.access_closed());
     let goes = main.access_goes().map(|words| {
         let words = text(words).font(TINY).color(look.text).wrap();
         col().key("access-goes").child(words)

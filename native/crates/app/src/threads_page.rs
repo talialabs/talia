@@ -299,6 +299,14 @@ pub(crate) fn mode_about(mode: &str) -> &'static str {
 
 fn access_row(look: &Look, main: &Main, layer: &mut Vec<El>, defaults: &Defaults) -> El {
     const KEY: &str = "defaultRuntimeMode";
+    let titles = (
+        "Permissions",
+        "Default permissions for new threads. Projects can override them.",
+    );
+    let row = ("default-permissions", KEY);
+    if main.access_closed() {
+        return row_of(look, main, row, titles, None, Vec::new());
+    }
     let access = defaults.access.clone();
     let back = way_back(
         look,
@@ -327,17 +335,7 @@ fn access_row(look: &Look, main: &Main, layer: &mut Vec<El>, defaults: &Defaults
         },
         |main, mode| main.change_scoped(KEY, json!(mode)),
     );
-    row_of(
-        look,
-        main,
-        ("default-permissions", KEY),
-        (
-            "Permissions",
-            "Default permissions for new threads. Projects can override them.",
-        ),
-        back,
-        vec![permissions],
-    )
+    row_of(look, main, row, titles, back, vec![permissions])
 }
 
 fn workspace_row(look: &Look, main: &Main, layer: &mut Vec<El>, defaults: &Defaults) -> El {
