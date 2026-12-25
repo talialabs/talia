@@ -15,7 +15,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, TINY_MEDIUM};
 use crate::settings_page::{app_select, card, heading, setting, setting_noted, switch};
 use crate::voice_keys_view;
-use crate::voice_page_view::{key_button, to_key_field};
+use crate::voice_page_view::key_button;
 
 /// Under an answer: reads it, stops it, or goes on with it. `state` is how far a reading of this
 /// answer is.
@@ -360,9 +360,8 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
     .build(&look.kit, layers);
     let key = company.map(|company| {
         let at = app.shown_server().to_owned();
-        key_button(look, "reader-manage-key", move |app, tx| {
+        key_button(look, "reader-manage-key", move |app| {
             app.manage_voice_key(&at, company, false);
-            to_key_field(app, tx);
         })
         .label("Manage read-aloud key")
     });

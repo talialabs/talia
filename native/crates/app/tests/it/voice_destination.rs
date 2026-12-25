@@ -239,7 +239,7 @@ fn a_first_key_saved_on_the_other_server_is_used_there_at_once() {
     usage_scenes::session_with(far(&mut runtime), &["settings:write"]);
     woken(&mut runtime);
     assert!(runtime.find("voice-key-field").is_some());
-    click(&mut runtime, "voice-key-field");
+    // It has the keyboard as it appears.
     for letter in "made-up-key".chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }

@@ -10,7 +10,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::opened::opened;
 
-pub(crate) const FIELD: &str = "voice-key-field";
+const FIELD: &str = "voice-key-field";
 
 /// What the person agrees to when sound goes to this provider (`cloudSpeechDisclosure`).
 pub fn disclosure(provider: Provider, environment: &str) -> String {

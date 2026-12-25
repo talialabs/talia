@@ -4,7 +4,7 @@
 //! The page is of one server, and the sound may go to another. What is about that one's engine and
 //! keys is drawn from its screen, and what is pressed there is done there (`own_machine`).
 
-use rune::{El, Tx, col, icon, row, text};
+use rune::{El, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, SelectOption};
 use talia_native_client::dictation::browser::choose_setup;
 use talia_native_client::dictation::{Chosen, Model, ModelChange, Models, Provider, Way};
@@ -251,17 +251,14 @@ fn destination(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El 
     };
     let muted = look.muted;
     let name = ("voice-destination", "Transcribe with");
-    let select = app_select(main, name, options, current.as_deref(), |app, id, tx| {
+    let select = app_select(main, name, options, current.as_deref(), |app, id, _| {
         let Some((way, at)) = id.split_once(':') else {
             app.choose_voice(Chosen::Off);
             return;
         };
         match Provider::ALL.into_iter().find(|one| one.id() == way) {
             None => app.send_voice_to(at, Way::Server),
-            Some(provider) => {
-                app.ask_for_voice(at, provider);
-                to_key_field(app, tx);
-            }
+            Some(provider) => app.ask_for_voice(at, provider),
         }
     })
     .current_label(Some(words))
@@ -279,18 +276,7 @@ fn destination(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El 
     setting(look, "Transcribe with", &about, None, vec![control])
 }
 
-/// The keyboard goes to the field of the key that is asked for.
-pub(crate) fn to_key_field(app: &App, tx: &mut Tx) {
-    if app.asks_for_voice_key() {
-        tx.focus_when_shown(voice_keys_view::FIELD, false);
-    }
-}
-
-pub(crate) fn key_button(
-    look: &Look,
-    key: &str,
-    press: impl Fn(&mut App, &mut Tx) + 'static,
-) -> El {
+pub(crate) fn key_button(look: &Look, key: &str, press: impl Fn(&mut App) + 'static) -> El {
     row()
         .key(key.to_owned())
         .size(28.0, 28.0)
@@ -306,9 +292,8 @@ pub(crate) fn key_button(
 }
 
 fn manage_key(look: &Look, provider: Provider, at: String) -> El {
-    key_button(look, "voice-manage-key", move |app, tx| {
+    key_button(look, "voice-manage-key", move |app| {
         app.manage_voice_key(&at, provider, true);
-        to_key_field(app, tx);
     })
 }
 

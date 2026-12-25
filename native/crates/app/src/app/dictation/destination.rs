@@ -499,12 +499,6 @@ impl App {
         self.voice_asks.as_deref()
     }
 
-    /// The key of the provider that was picked is asked for.
-    pub(crate) fn asks_for_voice_key(&self) -> bool {
-        let at = self.voice_asks_at().and_then(|id| self.server_screen(id));
-        at.is_some_and(|main| main.key_form().is_some())
-    }
-
     /// Opens the dialog of a provider's key at that server, or says why it cannot be changed.
     /// `dictates`: a first key also sends dictation there.
     pub fn manage_voice_key(&mut self, environment: &str, provider: Provider, dictates: bool) {
