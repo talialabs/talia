@@ -65,6 +65,8 @@ pub(crate) type ListenerMap = HashMap<String, Vec<Listener>>;
 pub(crate) struct RuntimeState {
     /// Prototypes for DOM wrapper objects. Set once during runtime initialisation.
     pub protos: Option<DomProtos>,
+    /// The prototypes of `MouseEvent` and so on, which a script may name something else.
+    pub event_interfaces: HashMap<&'static str, JsObject>,
     /// Cache of JS wrapper objects, keyed by node id.
     ///
     /// DOM wrappers must be cached so that a given DOM node is always represented

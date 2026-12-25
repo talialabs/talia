@@ -63,8 +63,9 @@ fn act(page: &mut Page, html: &str) {
         return;
     };
     let mut buttons = 0;
+    let mut now = Duration::ZERO;
     for (at, act) in (1..).zip(acts.split(", ")) {
-        let now = Duration::from_millis(at * 100);
+        now = Duration::from_millis(at * 100);
         let (kind, rest) = act.split_once(' ').expect("an act and what it is done to");
         if kind == "key" {
             for down in [true, false] {
@@ -98,6 +99,11 @@ fn act(page: &mut Page, html: &str) {
             _ => Input::Move(mouse),
         };
         page.input(input, now);
+    }
+    // What the page then does by itself.
+    let end = now + Duration::from_millis(50);
+    while let Some(due) = page.wakes_at().filter(|due| *due <= end) {
+        page.tick(due);
     }
 }
 
@@ -162,4 +168,5 @@ pages! {
     a_page_that_a_script_makes "lamp-hours";
     drawings_on_a_canvas "canvas";
     what_a_person_does_is_heard "events";
+    what_a_script_is_told_of_sizes "sizes";
 }

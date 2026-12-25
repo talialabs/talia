@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>What a script is told of sizes, and of what is opened</title>
+<!-- acts: move 25 215, down 25 215, up 25 215, move 25 245, down 25 245, up 25 245 -->
+<style>
+  body { margin: 0; height: 300px; font: 14px/1.5 Inter; position: relative }
+  body > * { position: absolute; margin: 0 }
+  #card { left: 0; top: 0; width: 50%; height: 90px; box-sizing: border-box; border: 2px solid red; padding: 10px 20px 5px 15px }
+  #inner { height: 30px; background: blue }
+  #tab { left: 0; top: 100px; width: 100px; display: none }
+  #tab canvas { display: block; width: 100%; height: 40px }
+  #grows { left: 200px; top: 100px; width: 40px; height: 40px }
+  #button { left: 10px; top: 205px; width: 60px; height: 20px; background: #ccc }
+  #first { left: 10px; top: 235px }
+  #second { left: 200px; top: 235px }
+  #said { top: 300px; font-size: 1px; line-height: 1px; height: 100px }
+</style>
+</head>
+<body>
+<div id="card"><div id="inner"></div></div>
+<div id="tab"><canvas id="chart"></canvas></div>
+<div id="grows"></div>
+<div id="button">show</div>
+<details id="first"><summary>more</summary>words</details>
+<details id="second" open><summary>less</summary>words</details>
+<pre id="said"></pre>
+<script>
+// What is told between two pictures comes in an order of its own, so each has its own list.
+const lists = {};
+const say = (list, ...all) => {
+  (lists[list] ??= []).push([list, ...all].join(" "));
+  document.getElementById("said").textContent = Object.keys(lists).sort().flatMap((key) => lists[key]).join("\n");
+};
+const both = (size) => [size[0].inlineSize, size[0].blockSize];
+const tell = (list) => (entries, observer) => {
+  for (const { target, contentRect: rect, contentBoxSize, borderBoxSize, devicePixelContentBoxSize } of entries) {
+    say(list, target.id, entries.length, observer instanceof ResizeObserver);
+    say(list, "content", 0.02, rect.x, rect.y, rect.width, rect.height, rect.right, rect.bottom, ...both(contentBoxSize));
+    say(list, "border", 0.02, ...both(borderBoxSize), ...both(devicePixelContentBoxSize));
+  }
+};
+const some = new ResizeObserver(tell("some"));
+for (const el of [inner, card]) some.observe(el);
+new ResizeObserver(tell("hidden")).observe(chart);
+new ResizeObserver(tell("border")).observe(grows, { box: "border-box" });
+new ResizeObserver(tell("content")).observe(grows);
+new ResizeObserver(tell("points")).observe(grows, { box: "device-pixel-content-box" });
+const gone = new ResizeObserver(tell("wrong"));
+gone.observe(card);
+gone.disconnect();
+// One that makes itself larger is told of it with the next picture, and what is inside of it at once.
+let left = 2;
+new ResizeObserver(([entry]) => {
+  say("circle", entry.target.id, 0, entry.contentRect.width);
+  if (entry.target === tab && left-- > 0) tab.style.width = `${tab.offsetWidth + 10}px`;
+}).observe(tab);
+
+button.onclick = () => {
+  tab.style.display = "block";
+  card.style.width = "100px";
+  grows.style.padding = "5px";
+};
+for (const el of [first, second]) {
+  el.addEventListener("toggle", (e) => say("toggle", el.id, el.open, e.oldState, e.newState, e.bubbles));
+}
+</script>
+</body>
+</html>

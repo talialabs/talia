@@ -1,6 +1,7 @@
 //! JS `Event` objects dispatched to script event listeners.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use blitz_traits::events::{
     BlitzDataTransferArc, BlitzKeyEvent, BlitzPointerEvent, BlitzWheelDelta, DomEvent, DomEventData,
@@ -137,8 +138,10 @@ pub(crate) fn create_event_at(
     timestamp: Timestamp,
     context: &mut Context,
 ) -> JsObject {
-    let proto = interface_prototype("Event", context)
-        .unwrap_or_else(|| ctx.state.borrow().protos().event.clone());
+    let proto = {
+        let state = ctx.state.borrow();
+        state.event_interfaces.get("Event").unwrap_or(&state.protos().event).clone()
+    };
     let event = JsObject::from_proto_and_data(
         Some(proto),
         EventRef {
@@ -167,21 +170,20 @@ pub(crate) fn create_event_at(
     event
 }
 
-/// Make `event` an instance of the interface `name` (a global defined by the bootstrap
-/// script). `inherit_events` has let it inherit from `Event`.
-fn set_event_interface(event: &JsObject, name: &str, context: &mut Context) {
-    if let Some(proto) = interface_prototype(name, context) {
-        event.set_prototype(Some(proto));
+/// Make `event` an instance of the interface `name`.
+fn set_event_interface(ctx: &DomCtx, event: &JsObject, name: &str) {
+    if let Some(proto) = ctx.state.borrow().event_interfaces.get(name) {
+        event.set_prototype(Some(proto.clone()));
     }
 }
 
-/// Lets the interfaces of events inherit from each other as in browsers, and `Event` from the
-/// methods here.
+/// Lets the interfaces of events (globals defined by the bootstrap script) inherit from each
+/// other as in browsers, and `Event` from the methods here.
 pub(crate) fn inherit_events(ctx: &DomCtx, context: &mut Context) {
-    if let Some(event) = interface_prototype("Event", context) {
-        event.set_prototype(Some(ctx.state.borrow().protos().event.clone()));
-    }
+    let methods = ctx.state.borrow().protos().event.clone();
+    let mut interfaces = HashMap::new();
     for (name, parent) in [
+        ("Event", ""),
         ("AnimationEvent", "Event"),
         ("ClipboardEvent", "Event"),
         ("CustomEvent", "Event"),
@@ -196,16 +198,17 @@ pub(crate) fn inherit_events(ctx: &DomCtx, context: &mut Context) {
         ("PointerEvent", "MouseEvent"),
         ("WheelEvent", "MouseEvent"),
     ] {
-        let parent = interface_prototype(parent, context);
         if let Some(proto) = interface_prototype(name, context) {
-            proto.set_prototype(parent);
+            proto.set_prototype(Some(interfaces.get(parent).unwrap_or(&methods).clone()));
+            interfaces.insert(name, proto);
         }
     }
-    if let Some(proto) = interface_prototype("UIEvent", context) {
+    if let Some(proto) = interfaces.get("UIEvent") {
         let window = context.global_object().into();
-        define_value(&proto, "view", window, context);
-        define_value(&proto, "detail", JsValue::from(0), context);
+        define_value(proto, "view", window, context);
+        define_value(proto, "detail", JsValue::from(0), context);
     }
+    ctx.state.borrow_mut().event_interfaces = interfaces;
 }
 
 fn interface_prototype(name: &str, context: &mut Context) -> Option<JsObject> {
@@ -336,7 +339,7 @@ fn add_pointer_fields(
     // The others tell of a move.
     let is_press = is_click || name == "dblclick" || name.ends_with("down") || name.ends_with("up");
     let interface = if is_of_pointer || is_click { "PointerEvent" } else { "MouseEvent" };
-    set_event_interface(event, interface, context);
+    set_event_interface(ctx, event, interface);
 
     add_place(event, &data.coords, data.element, context);
     let is_move = name.ends_with("move");
@@ -487,16 +490,16 @@ pub(crate) fn create_event_for_dom_event(
         }
 
         DomEventData::KeyPress(key) => {
-            set_event_interface(&event, "KeyboardEvent", context);
+            set_event_interface(ctx, &event, "KeyboardEvent");
             add_key_fields(&event, key, true, context);
         }
         DomEventData::KeyDown(key) | DomEventData::KeyUp(key) => {
-            set_event_interface(&event, "KeyboardEvent", context);
+            set_event_interface(ctx, &event, "KeyboardEvent");
             add_key_fields(&event, key, false, context);
         }
 
         DomEventData::Wheel(wheel) => {
-            set_event_interface(&event, "WheelEvent", context);
+            set_event_interface(ctx, &event, "WheelEvent");
             // Blitz says where the content goes, scripts hear where the view goes.
             let (delta_x, delta_y, delta_mode) = match wheel.delta {
                 BlitzWheelDelta::Lines(x, y) => (0.0 - x, 0.0 - y, 1),
@@ -521,7 +524,7 @@ pub(crate) fn create_event_for_dom_event(
             define_value(&event, "elapsedTime", elapsed, context);
             let pseudo = js_str(&animation.pseudo_element);
             define_value(&event, "pseudoElement", pseudo, context);
-            set_event_interface(&event, "AnimationEvent", context);
+            set_event_interface(ctx, &event, "AnimationEvent");
         }
 
         DomEventData::TransitionRun(transition)
@@ -534,7 +537,7 @@ pub(crate) fn create_event_for_dom_event(
             define_value(&event, "elapsedTime", elapsed, context);
             let pseudo = js_str(&transition.pseudo_element);
             define_value(&event, "pseudoElement", pseudo, context);
-            set_event_interface(&event, "TransitionEvent", context);
+            set_event_interface(ctx, &event, "TransitionEvent");
         }
 
         DomEventData::Copy(clipboard)
@@ -545,14 +548,14 @@ pub(crate) fn create_event_for_dom_event(
             }
             let data = DataTransferRef::wrap(clipboard.clipboard_data.clone(), context);
             define_value(&event, "clipboardData", data.into(), context);
-            set_event_interface(&event, "ClipboardEvent", context);
+            set_event_interface(ctx, &event, "ClipboardEvent");
         }
 
         DomEventData::CompositionStart(composition)
         | DomEventData::CompositionUpdate(composition)
         | DomEventData::CompositionEnd(composition) => {
             define_value(&event, "data", js_str(&composition.data), context);
-            set_event_interface(&event, "CompositionEvent", context);
+            set_event_interface(ctx, &event, "CompositionEvent");
         }
 
         DomEventData::BeforeInput(before_input) => {
@@ -583,19 +586,19 @@ pub(crate) fn create_event_for_dom_event(
                 },
                 context,
             );
-            set_event_interface(&event, "InputEvent", context);
+            set_event_interface(ctx, &event, "InputEvent");
         }
 
         DomEventData::Input(input) => {
             define_value(&event, "data", js_str(&input.value), context);
             define_value(&event, "inputType", js_str("insertText"), context);
-            set_event_interface(&event, "InputEvent", context);
+            set_event_interface(ctx, &event, "InputEvent");
         }
 
         DomEventData::Focus(_)
         | DomEventData::Blur(_)
         | DomEventData::FocusIn(_)
-        | DomEventData::FocusOut(_) => set_event_interface(&event, "FocusEvent", context),
+        | DomEventData::FocusOut(_) => set_event_interface(ctx, &event, "FocusEvent"),
 
         DomEventData::Submit(submit) => {
             let submitter = match submit.submitter {
@@ -603,7 +606,7 @@ pub(crate) fn create_event_for_dom_event(
                 None => JsValue::null(),
             };
             define_value(&event, "submitter", submitter, context);
-            set_event_interface(&event, "SubmitEvent", context);
+            set_event_interface(ctx, &event, "SubmitEvent");
         }
 
         _ => {}

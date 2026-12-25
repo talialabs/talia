@@ -882,6 +882,31 @@ impl Canvases {
                     _ => doc.has_pointer_capture(*node, mouse),
                 }));
             }
+            // How wide the edges of an element's box are: the border and the padding before what
+            // is in it, and how much they take away from the box in all.
+            "edges" => {
+                let node = match given.0.first() {
+                    Some(HostValue::Node(node)) => doc.get_node(*node),
+                    _ => None,
+                };
+                let edges = node.map(|node| {
+                    let layout = node.final_layout();
+                    let (border, padding) = (layout.border, layout.padding);
+                    let bar = layout.scrollbar_size;
+                    let across = border.left + border.right + padding.left + padding.right;
+                    let down = border.top + border.bottom + padding.top + padding.bottom;
+                    [
+                        border.left,
+                        border.top,
+                        padding.left,
+                        padding.top,
+                        across + bar.width,
+                        down + bar.height,
+                    ]
+                });
+                let edges = edges.unwrap_or_default().map(f64::from);
+                return Ok(HostValue::Numbers(edges.to_vec()));
+            }
             "imageSize" => {
                 let Some(HostValue::Node(node)) = given.0.first() else {
                     return Ok(HostValue::None);

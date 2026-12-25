@@ -14,7 +14,9 @@ cannot show as a browser does.
   the rows that look different and their pixels. Nothing is ever fetched. Time is the caller's.
   `prelude.js` has the browser functions Blitz's scripts lack; those for sound are there and silent.
   What a person does is heard as in a browser: from the window down to the element meant and up again
-  (`vendor/blitz-vibey-script/src/runtime/events.rs`).
+  (`vendor/blitz-vibey-script/src/runtime/events.rs`). A page that observes sizes or has `<details>`
+  is asked after each layout (`Page::lay_out`, `laid`), so that a chart in a tab is drawn when the tab
+  is opened. While a page gets another width, its window is as tall as at first.
 - `canvas.js` and `canvas/`: `<canvas>` with `getContext("2d")`, `OffscreenCanvas` and `ImageBitmap`.
   The objects scripts see are JavaScript and remember what was set; each drawing goes through
   `__blitz_host` (`vendor/blitz-vibey-script`) into a recorded scene, which is painted when the page
@@ -53,10 +55,11 @@ A page may open a link, write to the clipboard or read it only right after a pre
 Against Chromium 159, 185 pages of real conversations at 728 pixels, on the devbox: all are drawn
 here. Their pictures were compared, and the places of all elements for 180 of them.
 
-`tests/pages` has eight made-up pages with the places Chromium gives their elements at two widths
+`tests/pages` has nine made-up pages with the places Chromium gives their elements at two widths
 (`record.mjs` makes them anew); `tests/it` holds the crate to them. `canvas.html` draws all that can
 be drawn on a canvas and writes down the colours of it, which are held against Chromium's.
-`events.html` says in a comment what is done to it, there and here, and writes down who heard it.
+`events.html` says in a comment what is done to it, there and here, and writes down who heard it;
+`sizes.html` what a `ResizeObserver` is told, and `<details>`.
 
 From the page's text to its pixels at two per point: 12 ms in the median of 180, 92 ms at the 95th
 percentile, 229 ms at most. A replay on two canvases takes 10 ms for each picture, 150 round bodies
@@ -86,7 +89,10 @@ engine ready before the next page comes (`engine.rs`), and starts when a page's 
   of its `<datalist>`.
 - Events: one of the mouse without a press does not say which keys are held, `repeat` of a key is
   always false, and what an element has as `onclick` is heard after its listeners, whichever came
-  first. `<img onload="…">` in the page's text does not run.
+  first. `<img onload="…">` in the page's text does not run. An event that a script makes has the
+  fields it is given and no others (`clientX` is not 0). An element that hides itself under the mouse
+  is not told that the mouse left it, and what is under one that goes away while it is pressed is
+  clicked.
 - There is no `FormData`, `Blob`, `FileReader` or `checkValidity`.
 - No sound: `AudioContext` and `Audio` do nothing, so that a game with sounds runs without them.
 

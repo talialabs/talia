@@ -84,8 +84,8 @@
   }
 
   // A listener that fails says so and does not keep the others from hearing.
-  const call = (listener, at, event) => {
-    try { return listener.call(at, event); } catch (error) { setTimeout(() => { throw error; }, 0); }
+  const call = (listener, at, ...given) => {
+    try { return listener.apply(at, given); } catch (error) { setTimeout(() => { throw error; }, 0); }
   };
   const run = (at, event, capture) => {
     event.currentTarget = at;
@@ -129,7 +129,7 @@
 
   for (const name of [
     "Event", "CustomEvent", "UIEvent", "MouseEvent", "PointerEvent", "KeyboardEvent",
-    "InputEvent", "FocusEvent", "WheelEvent",
+    "InputEvent", "FocusEvent", "WheelEvent", "SubmitEvent",
   ]) {
     // The events Blitz makes take their methods from this prototype, so it stays.
     const prototype = globalThis[name]?.prototype ?? {};
@@ -147,6 +147,7 @@
       }));
     };
     constructor.prototype = prototype;
+    Object.defineProperty(prototype, "constructor", { value: constructor, configurable: true, writable: true });
     Object.defineProperty(constructor, "name", { value: name });
     globalThis[name] = constructor;
   }
@@ -163,7 +164,7 @@
     "click", "dblclick", "input", "change", "submit", "focus", "blur", "keydown", "keyup",
     "mouseenter", "mouseleave", "mouseover", "mouseout", "mousemove", "mousedown", "mouseup",
     "pointerenter", "pointerleave", "pointerover", "pointerout", "pointermove", "pointerdown",
-    "pointerup", "wheel", "scroll", "toggle",
+    "pointerup", "wheel", "scroll", "toggle", "resize",
   ];
   const wired = wires.map((name) => `[on${name}]`).join();
   const wire = (el) => {
@@ -530,28 +531,92 @@
 
   let began = 0;
   const soon = (call) => setTimeout(call, 0);
-  const sizes = new Set();
-  const measure = (observer) => {
-    const changed = [];
-    for (const [el, before] of observer.seen) {
-      const rect = el.getBoundingClientRect();
-      const now = `${rect.width}×${rect.height}`;
-      if (now === before) continue;
-      observer.seen.set(el, now);
-      const box = [{ inlineSize: rect.width, blockSize: rect.height }];
-      changed.push({
-        target: el, contentRect: new DOMRect(0, 0, rect.width, rect.height),
-        contentBoxSize: box, borderBoxSize: box, devicePixelContentBoxSize: box,
-      });
+  // Some pages want to know what comes of each layout. `Page` asks `laid` after it from then on.
+  let looks = false;
+  const look = () => {
+    if (!looks) tell("looks");
+    looks = true;
+    soon(() => page.laid());
+  };
+
+  // Who observes sizes: by element, which of its boxes counts, and how large that was.
+  const observers = new Set();
+  const boxes = (el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const [borderLeft, borderTop, x, y, across, down] = __blitz_host("edges", el);
+    const wide = Math.max(0, width - across), tall = Math.max(0, height - down);
+    const [startX, startY] = [left + borderLeft + x, top + borderTop + y];
+    const dots = (from, long) =>
+      Math.round((from + long) * devicePixelRatio) - Math.round(from * devicePixelRatio);
+    return {
+      contentRect: new DOMRect(wide || tall ? x : 0, wide || tall ? y : 0, wide, tall),
+      "content-box": [wide, tall],
+      "border-box": [width, height],
+      "device-pixel-content-box": [dots(startX, wide), dots(startY, tall)],
+    };
+  };
+  const depth = (el) => {
+    let deep = 0;
+    for (let at = el; at; at = at.parentNode) deep += 1;
+    return deep;
+  };
+  // From the outside in, as a browser does it before each picture. What a script makes larger
+  // further out meanwhile is only told with the next one, or it could go on for ever. Says whether
+  // there is such a thing.
+  const observe = () => {
+    let above = 0;
+    for (;;) {
+      const all = [];
+      let next = Infinity;
+      let isLate = false;
+      for (const observer of observers) {
+        const entries = [];
+        for (const [el, seen] of observer.seen) {
+          const now = boxes(el);
+          const long = now[seen.box].map((one) => Math.round(one * 64)).join();
+          if (long === seen.long) continue;
+          const deep = depth(el);
+          if (deep <= above) { isLate = true; continue; }
+          next = Math.min(next, deep);
+          seen.long = long;
+          const size = ([inlineSize, blockSize]) => [{ inlineSize, blockSize }];
+          entries.push({
+            target: el, contentRect: now.contentRect, contentBoxSize: size(now["content-box"]),
+            borderBoxSize: size(now["border-box"]),
+            devicePixelContentBoxSize: size(now["device-pixel-content-box"]),
+          });
+        }
+        if (entries.length) all.push([observer, entries]);
+      }
+      if (!all.length) return isLate;
+      above = next;
+      for (const [observer, entries] of all) call(observer.call, observer, entries, observer);
     }
-    if (changed.length) observer.call(changed, observer);
   };
   class ResizeObserver {
-    constructor(call) { this.call = call; this.seen = new Map(); sizes.add(this); }
-    observe(el) { this.seen.set(el, ""); soon(() => measure(this)); }
+    constructor(call) { this.call = call; this.seen = new Map(); }
+    observe(el, { box = "content-box" } = {}) {
+      this.seen.set(el, { box, long: null });
+      observers.add(this);
+      look();
+    }
     unobserve(el) { this.seen.delete(el); }
-    disconnect() { this.seen.clear(); }
+    disconnect() { this.seen.clear(); observers.delete(this); }
   }
+
+  // Which <details> are open, as far as their listeners know.
+  const opened = new WeakSet();
+  const tellOpened = () => {
+    let isAny = false;
+    for (const el of document.querySelectorAll("details")) {
+      if (el.open === opened.has(el)) continue;
+      isAny = true;
+      opened[el.open ? "add" : "delete"](el);
+      const [oldState, newState] = el.open ? ["closed", "open"] : ["open", "closed"];
+      dispatch.call(el, new Event("toggle", { oldState, newState }));
+    }
+    return isAny;
+  };
   // All of the page is laid out and drawn, so everything counts as seen.
   class IntersectionObserver {
     constructor(call) { this.call = call; }
@@ -630,24 +695,32 @@
       began = Date.now();
       this.scheme = scheme;
       wireAll(document.documentElement);
+      if (document.querySelector("details")) look();
     },
     started() {
+      if (!looks && document.querySelector("details")) look();
       // `function onkeydown() {}` takes the place of the property.
       if (globalThis.onkeydown || globalThis.onkeyup || globalThis.onkeypress) tell("keys");
     },
     focused(is) { dispatch.call(globalThis, new FocusEvent(is ? "focus" : "blur")); },
     resized() {
       dispatch.call(globalThis, new UIEvent("resize"));
-      for (const observer of sizes) measure(observer);
       for (const query of queries) {
         const now = matches(query.media);
         if (now === query.matches) continue;
         query.matches = now;
-        for (const call of query.calls) call(query);
-        query.onchange?.(query);
+        for (const listener of query.calls) call(listener, query, query);
+        if (query.onchange) call(query.onchange, query, query);
       }
     },
-    checked() { for (const observer of sizes) if (observer.seen.size) measure(observer); },
+    late: 0,
+    laid() {
+      // One that is opened may close the others.
+      for (let round = 0; round < 8 && tellOpened(); round += 1);
+      // A page that grows by it each time does so in a browser, too, but not here for ever.
+      this.late = observe() ? this.late + 1 : 0;
+      if (this.late && this.late < 60) nextFrame(() => {});
+    },
   };
   Object.defineProperty(globalThis, "__page", { value: page, enumerable: false });
 

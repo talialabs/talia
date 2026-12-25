@@ -313,14 +313,6 @@ pub(crate) fn handle_pointermove(
         return (extends && doc.extend_text_selection_to_point(x, y)) || changed;
     };
 
-    if changed {
-        doc.queue_ua_event(
-            hit.node_id,
-            DomEventData::MouseEnter(event.clone()),
-            timestamp,
-        );
-    }
-
     // `target` is the event's canonicalized target (never a layout-generated
     // node), while the hit may be an anonymous block (e.g. bare text wrapped
     // in an anonymous box). Compare against the hit's canonical DOM ancestor

@@ -131,6 +131,8 @@ pub struct Page {
     hint: Option<String>,
     /// A script listens for keys.
     hears: bool,
+    /// A script wants to know what comes of each layout.
+    looks: bool,
     /// What [`Told::Keys`] said last.
     takes_keys: Keys,
     /// When it last did something by itself.
@@ -207,6 +209,7 @@ impl Page {
             changed: None,
             hint: None,
             hears: false,
+            looks: false,
             takes_keys: Keys::None,
             ticked: now,
         };
@@ -256,21 +259,30 @@ impl Page {
         self.kind.document().inner_mut()
     }
 
+    /// Lays out what has changed, and tells the scripts that look at it.
+    fn lay_out(&mut self, at: Timestamp) {
+        self.kind.document().resolve_and_settle(at, None);
+        if let (Kind::Run(doc), true) = (&mut self.kind, self.looks) {
+            doc.eval("__page.laid()");
+            doc.resolve_and_settle(at, None);
+        }
+    }
+
     /// Lays out what has changed, and tells the page its new height.
     fn settle(&mut self, now: Duration) {
         let at = Timestamp::from_duration(now);
         if let Kind::Run(doc) = &mut self.kind {
             doc.advance_clock_to(at);
         }
-        self.kind.document().resolve_and_settle(at, None);
+        self.lay_out(at);
         let height = self.measure();
         if self.follows && self.told_height() != self.size.physical(height) {
             self.tell_height(height);
-            self.kind.document().resolve_and_settle(at, None);
+            self.lay_out(at);
             if (self.measure() - height).abs() > 1.0 {
                 self.follows = false;
                 self.tell_height(FIRST_HEIGHT);
-                self.kind.document().resolve_and_settle(at, None);
+                self.lay_out(at);
             }
         }
         self.height = self.measure();
@@ -324,7 +336,12 @@ impl Page {
         }
         self.size = size;
         self.follows = true;
-        let height = size.physical(self.height);
+        // A script that draws as tall as the window gets the same one as at first, or its drawing
+        // would be another part of the last one each time.
+        let height = match &self.kind {
+            Kind::Still(_) => size.physical(self.height),
+            Kind::Run(_) => size.physical(FIRST_HEIGHT),
+        };
         let mut doc = self.document();
         let mut viewport = doc.viewport_mut();
         viewport.window_size = (size.physical(size.width), height);
@@ -436,11 +453,13 @@ impl Page {
                 Link(String),
                 Copy(String),
                 Keys,
+                Looks,
             }
             match serde_json::from_str(&message) {
                 Ok(Message::Link(address)) => self.host.tell(Told::Link(address)),
                 Ok(Message::Copy(text)) => self.host.tell(Told::Copy(text)),
                 Ok(Message::Keys) => self.hears = true,
+                Ok(Message::Looks) => self.looks = true,
                 Err(_) => {}
             }
         }

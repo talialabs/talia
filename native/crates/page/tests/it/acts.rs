@@ -222,6 +222,59 @@ fn a_script_that_draws_as_wide_as_the_page_hears_that_it_has_another_width() {
     assert_eq!(colour(&mut page, "canvas"), [0, 255, 0, 255]);
 }
 
+fn resized(page: &mut Page, width: f32) {
+    let size = Size { width, scale: 2.0 };
+    page.resize(size, Duration::from_millis(5));
+}
+
+#[test]
+fn a_drawing_in_a_card_with_an_edge_stays_in_it() {
+    let mut page = page(
+        "<div id=d style='padding:20px;border:1px solid'><canvas id=c style='display:block'></canvas>\
+         </div><p id=p></p><script>\
+         new ResizeObserver(([{ contentRect: { width, height }, devicePixelContentBoxSize: [dots] }]) => {\
+         c.style.width = width + 'px'; c.style.height = height + 'px'; c.width = dots.inlineSize;\
+         p.textContent += `${width} ${height} ${c.width} ` }).observe(d)</script>",
+    );
+    let tall = page.height();
+    for width in [300.0, 200.0, 300.0] {
+        resized(&mut page, width);
+    }
+    assert_eq!(
+        words(&mut page, "p"),
+        "342 150 684 242 150 484 142 150 284 242 150 484 "
+    );
+    let card = place(&mut page, "div");
+    assert_eq!((card[2], card[3]), (284.0, 192.0));
+    assert!((page.height() - tall).abs() < 0.1);
+}
+
+#[test]
+fn a_drawing_as_tall_as_the_window_stays_so() {
+    let text = "<!doctype html><html><head></head><body onresize='draw()' style='margin:0'>\
+        <canvas id=c style='display:block'></canvas><p id=p></p><script>\
+        const draw = () => { c.height = innerHeight / 2; p.textContent += `${c.height} ` };\
+        draw()</script></body></html>";
+    let mut page = open(text, 400.0).expect("it is shown");
+    for width in [300.0, 200.0] {
+        resized(&mut page, width);
+    }
+    assert_eq!(words(&mut page, "p"), "300 300 300 ");
+}
+
+#[test]
+fn what_is_caught_with_the_mouse_is_caught_once() {
+    let mut page = page(
+        "<b style='display:block;height:50px'>b</b><p id=p></p><script>\
+         const b = document.querySelector('b');\
+         b.onmouseenter = () => { p.textContent += 'caught '; b.remove() }</script>",
+    );
+    let mouse = middle(place(&mut page, "b"));
+    hover(&mut page, mouse);
+    hover(&mut page, mouse);
+    assert_eq!(words(&mut page, "p"), "caught ");
+}
+
 #[test]
 fn a_script_hears_that_the_page_has_the_keys_and_has_them_no_more() {
     let mut page = page(
