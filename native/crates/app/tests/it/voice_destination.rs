@@ -107,6 +107,8 @@ fn sound_is_carried_to_the_chosen_server_and_its_words_come_back() {
     settle(&mut runtime);
     woken(&mut runtime);
     assert_eq!(button(&runtime).as_deref(), Some("Start voice input"));
+    let main = runtime.state.main_mut().expect("Near");
+    main.draft.replace_text("Please ");
     click(&mut runtime, "dictate");
     assert_eq!(mic.open_now(), 1);
     assert_eq!(starts(far(&mut runtime)), [Way::Server]);
@@ -125,9 +127,9 @@ fn sound_is_carried_to_the_chosen_server_and_its_words_come_back() {
     assert!(there.iter().any(|ask| matches!(ask, Ask::Audio { .. })));
     assert!(there.iter().any(|ask| matches!(ask, Ask::Finish { .. })));
     let words = "check this lamp".to_owned();
-    told(far(&mut runtime), Heard::Transcript(words.clone()));
+    told(far(&mut runtime), Heard::Transcript(words));
     woken(&mut runtime);
-    assert_eq!(draft(&runtime), words);
+    assert_eq!(draft(&runtime), "Please check this lamp");
     assert_eq!(far(&mut runtime).draft_words(), "");
 
     // Given up here: there too.

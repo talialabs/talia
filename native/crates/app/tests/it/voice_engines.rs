@@ -27,6 +27,11 @@ const RESTING: [(&str, &str, u64, bool); 2] = [
 ];
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
+    // The models are in a box that scrolls by itself.
+    if key.starts_with("model-") {
+        runtime.update(|_, tx| tx.scroll_center("speech-model-list".to_owned()));
+        settle(runtime);
+    }
     let seen = key.to_owned();
     runtime.update(move |_, tx| tx.scroll_into_view(seen));
     settle(runtime);

@@ -109,8 +109,8 @@ fn every_row_drawn_here_is_found_and_gone_to() {
                 "transcription-test",
             ],
         ),
-        // The page is closed there, and so is its "Advanced".
-        ("dictation-unavailable", &["remove-filler-words"]),
+        // Its "Advanced" is folded there.
+        ("voice-settings", &["remove-filler-words"]),
         ("read-aloud-settings", &["read-aloud"]),
     ];
     // All that is wrong at once: each case stands for itself.

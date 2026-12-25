@@ -268,7 +268,13 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
         engine: None,
         keys: vec![Provider::Openai],
         no_model: node,
-        spoken: None,
+        // What the model that is offered speaks, before it is there.
+        spoken: node.then(|| Spoken {
+            model: "Parakeet Unified English 0.6B".to_owned(),
+            languages: vec!["en".to_owned()],
+            detects: false,
+            translates: false,
+        }),
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 

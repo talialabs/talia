@@ -114,7 +114,11 @@ pub(crate) fn woken(runtime: &mut Runtime<App>) {
 }
 
 pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
-    // Page Voice is longer than the window.
+    // Page Voice is longer than the window, and its models are in a box that scrolls by itself.
+    if key.starts_with("model-") {
+        runtime.update(|_, tx| tx.scroll_center("speech-model-list".to_owned()));
+        settle(runtime);
+    }
     let seen = key.to_owned();
     runtime.update(move |_, tx| tx.scroll_into_view(seen));
     settle(runtime);
@@ -137,7 +141,11 @@ pub(crate) fn pick(runtime: &mut Runtime<App>, key: &str, id: &str) {
     let option = { runtime.elements().into_iter() }
         .filter_map(|one| one.key)
         .find(|key| key.starts_with(&wanted));
-    runtime.click(&option.expect("the option"));
+    let option = option.expect("the option");
+    let seen = option.clone();
+    runtime.update(move |_, tx| tx.scroll_into_view(seen));
+    settle(runtime);
+    runtime.click(&option);
     settle(runtime);
     woken(runtime);
 }
