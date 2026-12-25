@@ -11,7 +11,7 @@ use serde_json::Value;
 use talia_native_client::review::{self, Change, Excerpt, Hunk, Record, Section, Spot};
 
 use super::Main;
-use super::changes::{Phase, Scope};
+use super::changes::{File, Phase, Scope};
 use super::comment_help::Field;
 use super::quotes;
 use super::right::Surface;
@@ -130,28 +130,37 @@ impl Main {
         self.review.writing.get(&self.writing_key()?)
     }
 
-    /// The same where its box is on the screen: a folded file takes it away, and so does a file's
-    /// page in the place of its lines.
+    /// The same where its box is on the screen: a folded file takes it away, changes without its
+    /// line, and what stands in the place of a file's lines.
     pub(super) fn written_in_sight(&self) -> Option<Place> {
-        let path = &self.writing_line_comment()?.path;
+        let writing = self.writing_line_comment()?;
+        let path = &writing.path;
         let drawn = match self.surface()? {
             Surface::File(_) => {
                 self.editing(path).is_some()
+                    && self.browsing.as_ref() != Some(path)
                     && !self.renders_markdown(path)
                     && !self.renders_page(path)
                     && !self.renders_table(path)
             }
             Surface::Diff => {
-                let file = self
-                    .diff_files()
-                    .iter()
-                    .find(|file| file.entry.path == *path);
-                // The changes are read again now and then.
-                file.map_or(self.diff_phase() != Some(&Phase::Ready), |file| file.open)
+                let end = writing.excerpt.end;
+                !matches!(self.diff_phase(), None | Some(Phase::Failed(_))) && {
+                    self.diff_files().iter()
+                }
+                .find(|file| file.entry.path == *path && file.open)
+                .and_then(File::patch)
+                .is_some_and(|patch| review::excerpt(&hunks(patch), end, end).is_some())
             }
             _ => false,
         };
         self.writing_key().filter(|_| drawn)
+    }
+
+    /// The comment written there, as the file and the lines.
+    pub(super) fn written_at(&self, place: &Place) -> Option<String> {
+        let writing = self.review.writing.get(place)?;
+        Some(format!("{} {}", writing.path, writing.range_label()))
     }
 
     /// The last line, counted from zero, of the comment that is being written on this file.
@@ -305,15 +314,19 @@ impl Main {
 
     /// "Done", or "Quote", which also takes the lines with nothing said about them.
     pub fn add_line_comment(&mut self, quote: bool) {
-        let Some(writing) = self.writing_line_comment() else {
+        if let Some(place) = self.writing_key() {
+            self.add_comment_at(place, quote);
+        }
+    }
+
+    /// The same for the comment written there, which need not be on the screen any more.
+    pub(super) fn add_comment_at(&mut self, place: Place, quote: bool) {
+        let Some(writing) = self.review.writing.get(&place) else {
             return;
         };
         if !quote && writing.text.text.trim().is_empty() {
             return;
         }
-        let Some(place) = self.writing_key() else {
-            return;
-        };
         let Some(writing) = self.review.writing.remove(&place) else {
             return;
         };

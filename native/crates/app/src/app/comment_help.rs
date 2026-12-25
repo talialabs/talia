@@ -184,7 +184,11 @@ impl Main {
     /// The caret came into the field, or left it.
     pub fn help_focus(&mut self, field: Field, on: bool, now: Millis) {
         if !on {
-            if self.help_focused(field) {
+            // What the pane shows may have changed before the caret is said to have left.
+            let focused = self.comment_help.focused.as_ref();
+            let note = field == Field::Note
+                && focused.is_some_and(|(one, _, pane)| *one == field && *pane == self.pane());
+            if note || self.help_focused(field) {
                 self.comment_help.focused = None;
             }
             return;

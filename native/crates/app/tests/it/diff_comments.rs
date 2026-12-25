@@ -6,7 +6,7 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{dictation_scenes, diff_scenes};
 use talia_native_client::Action;
-use talia_native_client::dictation::Heard;
+use talia_native_client::dictation::{Ask, Heard};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 
@@ -204,6 +204,27 @@ fn a_comment_is_spoken_and_done_waits_for_the_words() {
     assert_eq!(written(&runtime), None);
     assert!(says(&runtime, "Why 900?"));
     assert!(draft(&runtime).contains("](t3-context://v1/review-comment/"));
+}
+
+/// The box leaves the screen: the microphone closes, and the words wait in the comment.
+#[test]
+fn a_comment_that_leaves_the_screen_keeps_what_was_said() {
+    let mut runtime = scene("diff");
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    plus(&mut runtime, LINE);
+    click(&mut runtime, "dictate:diff-comment");
+    click(&mut runtime, "diff-all");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    let asks = dictation_scenes::asked(main_of(&runtime));
+    assert!(asks.iter().any(|ask| matches!(ask, Ask::Finish { .. })));
+    told(&mut runtime, "Why 900?");
+    assert_eq!(written(&runtime).as_deref(), Some("Why 900?"));
+    assert!(says(&runtime, "Your words are in the comment"));
 }
 
 #[test]

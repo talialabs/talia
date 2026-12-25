@@ -165,7 +165,8 @@ pub(crate) fn plus(look: &Look, path: &str, line: usize) -> El {
 /// "Done", its keys, or "Quote". Pressed while words are recorded, it happens once they are there.
 fn add(app: &mut App, quote: bool) {
     if let Some(main) = app.main_mut()
-        && !main.field_send_waits(Field::Note, Press::Note { quote })
+        && let Some(place) = main.writing_key()
+        && !main.field_send_waits(Field::Note, Press::Note { place, quote })
     {
         main.add_line_comment(quote);
     }

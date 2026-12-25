@@ -1183,7 +1183,9 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
 - Nothing over the diff counts the added comments: refurnish has no `DiffReviewTray`. A comment is
   taken back with its bin or its chip.
 - The box of a comment is dictated into (`Field::Note`): "Done" and "Quote" wait for the words, and
-  Escape drops the recording first. A folded file, another tab or the file's page drops it too.
+  Escape drops the recording first. Where the box leaves the screen (another tab, a folded file,
+  changes read again without its line) the microphone closes and the words go into the comment,
+  which waits there; "Done" pressed before that still adds it.
 - Ctrl+C copies marked text before the lines chosen by their numbers, and those with the removed
   ones among them.
 - The new-thread screen has no diff, so a comment needs a thread that exists.
