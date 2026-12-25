@@ -459,7 +459,7 @@ pub fn models(app: &mut App, dark: bool) {
     main.may_write(Some(true));
     main.may_read(Some(true));
     main.set_preferred_languages(vec!["en".to_owned()]);
-    offered(main, false, vec![Provider::Openai]);
+    offered(main, true, vec![Provider::Openai]);
     listed(
         main,
         &[
