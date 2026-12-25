@@ -38,11 +38,13 @@ fn under_the_header(element: &ElementInfo) -> bool {
 /// other repositories and those of the message field, which stand over it. A control whose middle lies under such a list ("Comment on this line", "Copy
 /// file path") is not in reach while it is open: a press between its rows ends at the list. The
 /// scenes without a list press it.
+/// The list of `/`, `$`, `@` and `#` is the upper part of the message field and lies over the last
+/// answer's buttons.
 /// So do the card of a pull request's size, which lies over the button of its row and the next one's,
 /// and that of a part of a bar of the limits, which lies over the bar below: both keep a press.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 15] = [
+const OVER_THE_PAGE: [&str; 16] = [
     "link-card-card",
     "issue-card-card",
     "pull-size-card-card",
@@ -56,6 +58,7 @@ const OVER_THE_PAGE: [&str; 15] = [
     "pull-submenu",
     "views-menu",
     "repositories-picker",
+    "suggestions",
     "device-tools",
     "menu",
 ];
