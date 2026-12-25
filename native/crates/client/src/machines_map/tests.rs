@@ -305,3 +305,91 @@ fn the_width_of_a_layout_goes_in_steps() {
     assert_eq!(layout_width(655.0).total_cmp(&640.0), Ordering::Equal);
     assert_eq!(layout_width(656.0).total_cmp(&656.0), Ordering::Equal);
 }
+
+#[test]
+fn a_map_moved_by_hand_stays_where_the_web_app_keeps_it() {
+    let moves: Vec<Value> = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/machines_map_moves.json"
+    ))
+    .expect("the recording");
+    let view = |one: &View| json!({"scale": one.scale, "x": one.x, "y": one.y});
+    let told = |held: &Option<moves::Held>| match held {
+        None => Value::Null,
+        Some(one) => json!({"view": view(&one.view), "height": one.height}),
+    };
+    let mut stacks_seen = 0;
+    for (at, ((case, graph), moved)) in recorded().into_iter().zip(&moves).enumerate() {
+        assert_eq!(case["name"], moved["name"]);
+        for one in moved["found"].as_array().expect("searches") {
+            let typed = text(&one[0]);
+            let found = moves::search(&graph, &typed).unwrap_or_default();
+            assert_eq!(json!(found), one[1], "{typed:?} in {}", case["name"]);
+        }
+        for one in moved["seen"].as_array().expect("stacks") {
+            stacks_seen += 1;
+            let width = one["width"].as_f64().expect("a width");
+            let id = text(&one["stack"]);
+            let name = format!("{id} of {} at {width}", case["name"]);
+            let closed = stacks(&graph, &BTreeSet::new());
+            let open = stacks(&graph, &BTreeSet::from([id.clone()]));
+            let small = layout(&graph, &closed, Some(width));
+            let large = layout(&graph, &open, Some(width));
+            let height = canvas_height(&small, width, 180.0, 840.0);
+            let whole = fit(&small, width, height);
+            let factor = [0.1, 0.8, 1.25, 9.0][at % 4];
+            let zoomed = moves::zoom(whole, factor, Place { x: 120.0, y: 60.0 }, whole.scale);
+            assert_eq!(view(&zoomed), numbers(&one["zoomed"]), "{name}");
+            let place = |face: Rect| Place {
+                x: face.x,
+                y: face.y,
+            };
+            let by_hand = moves::Held {
+                shape: "closed".to_owned(),
+                view: zoomed,
+                height,
+                undo: None,
+            };
+            for (held, run) in [None, Some(by_hand)]
+                .into_iter()
+                .zip(one["runs"].as_array().expect("runs"))
+            {
+                let before = moves::Before {
+                    shape: "closed".to_owned(),
+                    view: held.as_ref().map_or(whole, |one| one.view),
+                    held,
+                    width,
+                    height,
+                    face: place(small.stacks[&id].face),
+                };
+                let bounds = (180.0, 840.0);
+                let after = &large.stacks[&id];
+                let opened = moves::anchor("open".to_owned(), before, after, &large, bounds);
+                assert_eq!(told(&opened), numbers(&run["opened"]), "{name}");
+                let opened = opened.expect("a view");
+                let back = |held: moves::Held| {
+                    let before = moves::Before {
+                        shape: "open".to_owned(),
+                        view: held.view,
+                        width,
+                        height: held.height,
+                        held: Some(held),
+                        face: place(large.stacks[&id].face),
+                    };
+                    let after = &small.stacks[&id];
+                    moves::anchor("closed".to_owned(), before, after, &small, bounds)
+                };
+                assert_eq!(
+                    told(&back(opened.clone())),
+                    numbers(&run["closed"]),
+                    "{name}"
+                );
+                let moved = moves::Held {
+                    undo: None,
+                    ..opened
+                };
+                assert_eq!(told(&back(moved)), numbers(&run["moved"]), "{name}");
+            }
+        }
+    }
+    assert!(stacks_seen > 10, "{stacks_seen}");
+}

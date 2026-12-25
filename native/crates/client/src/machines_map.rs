@@ -16,6 +16,7 @@ use crate::pull_code::order::primary;
 use crate::time::Millis;
 
 mod layout;
+pub mod moves;
 pub use layout::{
     Arrow, Badge, Column, Layout, LinkLine, Place, Rect, RouteLine, StackLine, StackShape, TwoWay,
     View, canvas_height, fit, layout, layout_width,

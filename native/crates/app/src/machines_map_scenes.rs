@@ -19,6 +19,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-map-link", link),
     ("machines-map-stack", |app| stack(app, false)),
     ("machines-map-stack-dark", |app| stack(app, true)),
+    ("machines-map-found", found),
     ("machines-map-list", |app| {
         map(app, false);
         app.machines.map.as_list = true;
@@ -124,7 +125,15 @@ fn stack(app: &mut App, dark: bool) {
     let graph = app.machines_graph(main);
     let stacks = talia_native_client::machines_map::stacks(&graph, &app.machines.map.open);
     if let Some(stack) = stacks.first() {
-        app.toggle_stack(&stack.id);
+        app.open_stack(&stack.id);
         app.machines.map.chosen = Some(Focus::Stack(stack.id.clone()));
     }
+}
+
+/// One of the machines of a closed stack, found by its name.
+fn found(app: &mut App) {
+    stack(app, false);
+    app.machines.map.open.clear();
+    app.machines.map.find = rune::TextEdit::new("node 7");
+    app.machines.map.members = rune::TextEdit::new("node 7");
 }
