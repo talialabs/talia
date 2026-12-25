@@ -393,7 +393,10 @@ impl App {
         self.machines.open = false;
         self.machines.turn += 1;
         let was_there = self.main().is_some() && self.on_window(server);
-        if self.main().is_none() && !self.show_parked(server, None) {
+        // Before the pairing screen, or a scene that is no server's, another one can only be shown.
+        if (self.main().is_none() || self.machines.current.is_none())
+            && !self.show_parked(server, None)
+        {
             return;
         }
         self.there(server, |main| {

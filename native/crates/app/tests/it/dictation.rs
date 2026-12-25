@@ -1535,6 +1535,27 @@ fn a_first_key_is_typed_saved_and_enables_its_provider() {
 }
 
 #[test]
+fn the_button_of_a_key_says_that_it_opens_until_the_server_has_answered() {
+    let (mut runtime, _mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    offered(main, false, vec![Provider::Openai, Provider::Xai]);
+    settle(&mut runtime);
+    let named = |runtime: &Runtime<App>| label(runtime, "voice-manage-key");
+    assert_eq!(named(&runtime).as_deref(), Some("Manage key"));
+    for _ in 0..2 {
+        click(&mut runtime, "voice-manage-key");
+        assert_eq!(named(&runtime).as_deref(), Some("Opening the key…"));
+        assert!(main_of(&runtime).key_form().is_none());
+    }
+    usage_scenes::session(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(main_of(&runtime).key_form().is_some());
+    assert_eq!(named(&runtime).as_deref(), Some("Manage key"));
+}
+
+#[test]
 fn a_key_with_no_answer_stays_to_be_tried_again_and_is_not_sent_by_itself() {
     let (mut runtime, _mic) = key_settings();
     click(&mut runtime, "key-change-xai");

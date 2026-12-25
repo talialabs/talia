@@ -51,12 +51,15 @@ fn two_servers() -> Runtime<App> {
 fn a_move_from_another_server_is_asked_about_without_going_there() {
     let mut runtime = two_servers();
     let here = main_of(&runtime).environment.clone();
-    runtime.state.name_scripted("env");
+    // The scene names no server for the window, and a press in the question of another one is
+    // lent that server's place: the window has to have its own.
+    runtime.state.name_scripted("env-near");
     let far = runtime.state.scripted_aside("env-far").expect("Far");
     let thread = far.view.shell.threads[0].id.clone();
     far.ask_move(&thread);
     settle(&mut runtime);
     assert!(runtime.find("handoff-dialog").is_some());
+    // By its key: the button is named "Cancel", and `press` goes by the name.
     runtime.click("handoff-cancel");
     settle(&mut runtime);
     assert!(runtime.find("handoff-dialog").is_none());

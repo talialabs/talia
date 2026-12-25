@@ -4,7 +4,7 @@
 //! (`talia_native_client::everywhere`). A server that is not connected does not get it. Which
 //! settings are not the same everywhere stands at their rows, with the button that makes them so.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
@@ -50,6 +50,9 @@ pub struct State {
     /// The project that was compared, none for all. While a change is not answered nothing is
     /// compared, and the page may be about another by then.
     compared: Option<String>,
+    /// The rows whose button was pressed, until the servers have answered and are compared again:
+    /// they say that they are saving, not that they differ.
+    handed: BTreeSet<String>,
 }
 
 impl App {
@@ -168,7 +171,13 @@ impl App {
             return false;
         };
         let state = &mut subject.everywhere;
-        if state.others == others && state.varied == varied && state.compared == compared {
+        // The answers are in: what is still not the same says so again.
+        let was_saving = !std::mem::take(&mut state.handed).is_empty();
+        if !was_saving
+            && state.others == others
+            && state.varied == varied
+            && state.compared == compared
+        {
             return false;
         }
         state.others = others;
@@ -286,11 +295,18 @@ impl Main {
         names.map(Vec::as_slice).unwrap_or_default()
     }
 
+    /// Whether the button of a row was pressed and the servers have not answered yet.
+    #[must_use]
+    pub(crate) fn handed_out(&self, key: &str) -> bool {
+        self.everywhere.handed.contains(key)
+    }
+
     /// Gives the other servers what this one has under the key of a row.
     pub(crate) fn use_everywhere(&mut self, key: &str) {
-        if self.differs_on(key).is_empty() {
+        if self.differs_on(key).is_empty() || self.handed_out(key) {
             return;
         }
+        self.everywhere.handed.insert(key.to_owned());
         let project = self.shared_project().filter(|_| preferences::scoped(key));
         let project = project.map(str::to_owned);
         let change = everywhere::align(&self.machine_settings(), project.as_deref(), key);

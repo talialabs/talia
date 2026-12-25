@@ -1433,7 +1433,8 @@ fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
         let main = two.of(A).expect("the first stays on the window");
         let shell = main.terminal("term-1").expect("its shell stays");
         assert!(!shell.screen.text().contains("stray"));
-        assert!(two.find(A, "screen:term-1").is_some());
+        // The keyboard may be in the pane of its thread now.
+        assert!(two.runtime.find("screen:term-1").is_some());
         two.end();
     }
 }

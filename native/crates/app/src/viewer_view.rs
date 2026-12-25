@@ -79,6 +79,9 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             .child(
                 col()
                     .key("viewer")
+                    // Not a button (a press gives a plain group that role): its press only keeps
+                    // the one beside everything from closing.
+                    .role("region")
                     .gap(8.0)
                     .items_center()
                     .on_press(|_: &mut App| {})
