@@ -4643,8 +4643,18 @@ and what a folder says are recorded from the web app's own code
 
 `client/src/mcp_frame.rs` is the web's host (`mcpApps/host.ts`) ported message by message and held
 against it under Node (`tests/upstream/mcp_frame.mjs`); `app/src/app/mcp_frame.rs` does what it asks.
-The document runs on the server (`page-live` with `app=1`), after its call's row, when it comes on
-screen; at most two pages or apps run here, and "Show app" runs one by hand.
+The document runs in the web engine of the computer the app is on (`web_engine/mcp.rs`), after its
+call's row, when it comes on screen; six run at most, and "Show app" runs one by hand. Nothing of it
+runs on the server, and there is no other way: without an engine the row says what is missing.
+
+- The server gives the document as it does to the web app's frame (`assets.createUrl` with
+  `renderIntent: "mcp-app"`), so any server that shows apps in the web does here. `media_relay.rs`
+  gives it to the engine alone, with the sandbox of that frame as its policy: its origin is its own.
+- There is no frame around it. `web_engine/app.js` runs first and stands as its parent. What it sends
+  starts with a secret that the app cannot read, so a press, Escape and an unused scroll are the
+  script's word. A frame in the app says nothing. What the app hears is one string that is parsed.
+- A second document in the page (the app went elsewhere) closes the app, as in the web.
+- 600 messages or 8 MiB between two looks end an app.
 
 A tool that does not say it only reads, a message and a file to save wait for "Allow" under the
 app, in room the app cannot draw in. While one waits the app keeps its height; a question takes no
@@ -4655,16 +4665,12 @@ and the app hears whether the server took it. A link opens only just after a pre
 chat both the message and the note are the side chat's. An app may ask for full screen just after
 a press in it; a question of any app, or anything of its thread or side chat that waits (a secret
 too), brings it back, as do Escape, the app's own wish to be closed and another side chat in the
-tab. No shortcut acts on what lies behind it. The server draws at most 1144 points wide, so a wider
-window has a margin. An app with something unanswered is not closed to make room, and one that asks for its document again is stopped.
+tab. No shortcut acts on what lies behind it. An app with something unanswered is not closed to make room, and one that asks for its document again is stopped.
 
 An app whose server declared `clipboardWrite` may put text on the viewer's clipboard, only just
-after a press in it (the server's page lets it only from a click, the window takes it only after a
-press the person made there, a mouse release, Return or Space, one write for one press). The app's
-promise waits for the window's answer. `document.execCommand("copy")` after a press is taken the
-same way from any app, as the web does without a declaration. Both take 200,000 bytes of UTF-8.
-`execCommand` cannot wait: a copy made before the release (on `mousedown`) reports success and is
-dropped.
+after a press in it (a mouse release, Return or Space, one write for one press), 200,000 bytes of
+UTF-8 at most. The app's promise waits for the window's answer. `document.execCommand("copy")` and
+the person's own keys are the engine's, as in the web.
 
 Missing, against the web: no camera, microphone or place whatever the server declared (the app runs
 on the server, so they would be the server's devices); no reading of the clipboard; an app stops

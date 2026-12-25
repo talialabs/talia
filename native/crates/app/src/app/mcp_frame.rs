@@ -1,6 +1,5 @@
-//! An app of an MCP server in the answer (the web app's `McpAppFrame`): its document runs on the
-//! server as a shown page does, what it posts comes over the page's socket, and this decides what
-//! is done with it. A call of a tool that changes something, a message and a file to save wait for
+//! An app of an MCP server in the answer (the web app's `McpAppFrame`): its document runs in
+//! this computer's web engine, and this decides what is done with what it posts. A call of a tool that changes something, a message and a file to save wait for
 //! the person, under the app.
 
 use std::collections::{HashMap, VecDeque};
@@ -9,7 +8,6 @@ use std::sync::Arc;
 
 use rune::KeyEvent;
 use serde_json::{Value, json};
-use talia_native_client::browser::stream::Watch;
 use talia_native_client::client::Call;
 use talia_native_client::mcp_frame::{self, Ask, Download, Host, Out, Refusal, Shown};
 use talia_native_client::send::Outgoing;
@@ -17,11 +15,12 @@ use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, html, secret};
 
-use super::browser::{Pressed, page_key, painter};
+use super::browser::{Pressed, page_key};
 use super::html::{Place, Size, Spot};
-use super::live_html::{Live, MOST};
+use super::live_html::{Live, MOST, NO_ENGINE};
 use super::notices::Notice;
 use super::{Main, Millis};
+use crate::web_engine::mcp::copied;
 
 const MOST_SAVED: usize = 25 * 1024 * 1024;
 /// How many files one "Allow" saves; for more the person is asked again. Together they are no
@@ -270,19 +269,13 @@ impl Main {
             }
             return;
         }
+        if self.web_engine().0.is_none() {
+            self.html.live.refuse(spot, attachment, NO_ENGINE);
+            self.html.version += 1;
+            return;
+        }
         let number = self.watch_number();
         let page = page(app, height);
-        let path = html::live_path(
-            &page,
-            (size.width, height),
-            size.scale,
-            size.dark,
-            size.background,
-        ) + if app.app.copies {
-            "&app=1&copy=1"
-        } else {
-            "&app=1"
-        };
         let run = Run {
             host: Host::new(&app.app, env!("CARGO_PKG_VERSION")),
             app: app.clone(),
@@ -295,13 +288,9 @@ impl Main {
             wanted: None,
         };
         let live = Live::new(spot, page, size, height, number, Some(Box::new(run)));
-        let watch = Watch {
-            path,
-            paint: painter(live.picture.clone()),
-        };
         self.html.live.push(live);
         self.html.version += 1;
-        self.act(Action::Watch { number, watch });
+        self.open_live(number, size.dark, app.app.copies);
         self.ask_app_call(number, app);
     }
 
@@ -371,6 +360,15 @@ impl Main {
         let Some(number) = self.html.live.get(spot, attachment).map(|live| live.number) else {
             return;
         };
+        if let Some(live) = self.html.live.number(number) {
+            live.size = Size {
+                width: live.size.width,
+                ..size
+            };
+            if let Some(web) = &live.web {
+                web.ground(size.ground());
+            }
+        }
         // Full screen, the row's width is for later.
         if !self.mcp_frame.is_full(number) {
             self.resize_app(number, size.width, None);
@@ -552,8 +550,6 @@ impl Main {
         if !self.mcp_frame.is_full(number) {
             return;
         }
-        let width = width.clamp(html::WIDTHS.0, html::WIDTHS.1);
-        let height = height.clamp(mcp_frame::HEIGHTS.0, mcp_frame::HEIGHTS.1);
         self.resize_app(number, width, Some(height));
         self.app_context(number);
     }
@@ -600,68 +596,29 @@ impl Main {
         }
         live.size.width = width;
         live.height = height;
-        let connected = live.connected;
         self.html.version += 1;
-        // Before the socket is open the size is told when it opens.
-        if connected {
-            self.tell_app(
-                number,
-                &json!({ "type": "size", "width": width, "height": height }),
-            );
-        }
-    }
-
-    pub(super) fn app_opened(&mut self, number: u64) {
-        let Some(live) = self.html.live.number(number) else {
-            return;
-        };
-        if live.app.is_some() {
-            let (width, height) = (live.size.width, live.height);
-            self.tell_app(
-                number,
-                &json!({ "type": "size", "width": width, "height": height }),
-            );
-        }
-    }
-
-    fn tell_app(&mut self, number: u64, message: &Value) {
-        self.act(Action::Tell {
-            number,
-            message: message.to_string().into(),
-        });
     }
 
     /// What the app posted.
     pub(super) fn app_said(&mut self, number: u64, data: &Value) {
-        if let Some(text) = data["talia/clipboard"].as_str() {
-            // `execCommand` needs no declaration in the web, so none here.
-            let command = data["talia/command"] == true;
-            let copied = self.app_copies(number, text, command);
-            if let Some(id) = data["talia/id"].as_u64() {
-                let answer = json!({ "talia/copied": id, "ok": copied });
-                self.tell_app(number, &json!({ "type": "app", "data": answer }));
-            }
-            return;
-        }
         self.app_host(number, |host, context| host.receive(data, &context));
     }
 
-    /// Text the app writes to the person's clipboard, just after a press in it: by the clipboard
-    /// interface only if its server declared that, by the old copy command for any app. The app
-    /// can say either itself, so only the press holds here. Whether it was taken.
-    fn app_copies(&mut self, number: u64, text: &str, command: bool) -> bool {
-        let may = command || self.app_run(number).is_some_and(|run| run.app.app.copies);
+    /// Text the app writes to the person's clipboard, if its server declared that and just after a
+    /// press in it. The app hears whether it was taken.
+    pub(super) fn app_copy(&mut self, number: u64, id: u64, text: &str) {
+        let may = self.app_run(number).is_some_and(|run| run.app.app.copies);
         let copies = may && text.len() <= MOST_COPIED && self.html.live.pressed(number);
         if copies {
             self.html.live.copy(text.to_owned());
         }
-        copies
+        self.tell_live(number, copied(id, copies));
     }
 
     fn perform(&mut self, number: u64, out: Vec<Out>) {
         for out in out {
             match out {
-                Out::Post(data) => self.tell_app(number, &json!({ "type": "app", "data": data })),
+                Out::Post(data) => self.post_live(number, &data),
                 Out::Height(height) => self.app_height(number, height),
                 Out::Close => self.close_app(number),
                 Out::Ask(token, ask) => self.app_asks(number, token, ask),
@@ -736,7 +693,7 @@ impl Main {
     /// A call to the app's server, whose answer is the app's.
     fn app_call(&mut self, number: u64, token: u32, call: Call) {
         self.call(call, move |main, answer| {
-            let answer = answer.map_err(|refusal| Refusal::Failed(words(&refusal)));
+            let answer = answer.map_err(|refusal| Refusal::Failed(refusal.text));
             main.app_answer(number, token, answer);
         });
     }
@@ -873,7 +830,7 @@ impl Main {
         let info = match answer {
             Ok(info) => info,
             Err(refusal) => {
-                self.app_answer(number, token, Err(Refusal::Failed(words(&refusal))));
+                self.app_answer(number, token, Err(Refusal::Failed(refusal.text)));
                 return;
             }
         };
@@ -1119,7 +1076,7 @@ impl Main {
                             main.app_save(number, token, folder, files, saved);
                         }
                         Err(refusal) => {
-                            let said = words(&refusal);
+                            let said = refusal.text;
                             main.notify(Notice::error("Download failed").text(said.clone()));
                             main.app_answer(number, token, Err(Refusal::Failed(said)));
                         }
@@ -1133,7 +1090,7 @@ impl Main {
                     let read = match answer {
                         Ok(read) => read,
                         Err(refusal) => {
-                            main.app_answer(number, token, Err(Refusal::Failed(words(&refusal))));
+                            main.app_answer(number, token, Err(Refusal::Failed(refusal.text)));
                             return;
                         }
                     };
@@ -1148,9 +1105,4 @@ impl Main {
             }
         }
     }
-}
-
-/// What a refusal of the server's says to an app and to the person.
-fn words(refusal: &talia_native_client::Refusal) -> String {
-    mcp_frame::server_words(&refusal.tag, &refusal.text)
 }

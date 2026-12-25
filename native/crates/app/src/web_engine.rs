@@ -1,5 +1,5 @@
 //! The web engine of this computer, for what is a web page and not an answer: an HTML file of the
-//! project in its tab. It is the system's own: on a Mac `WKWebView`, which stands in the window at the
+//! project in its tab, and an app of an MCP server ([`mcp`]). It is the system's own: on a Mac `WKWebView`, which stands in the window at the
 //! place the layout has for it ([`rune::NativeView`]), and on Linux WebKitGTK (`linux.rs`). Nothing
 //! runs on the server and no browser is started.
 //!
@@ -17,6 +17,8 @@ use rune::{El, WakeKey, Waker};
 
 #[cfg(target_os = "linux")]
 mod linux;
+pub mod mcp;
+pub mod scripted;
 
 /// The element that holds the page.
 pub(crate) const KEY: &str = "file-page-web";
@@ -48,6 +50,14 @@ pub trait Web: Debug {
     fn turned(&self) -> bool {
         false
     }
+    /// What an MCP app and its script said since.
+    fn said(&self) -> Vec<mcp::Said> {
+        Vec::new()
+    }
+    /// Has an MCP app hear something: [`mcp::tells`] or [`mcp::copied`].
+    fn hears(&self, _script: String) {}
+    /// The theme changed: what an MCP app stands on.
+    fn ground(&self, _colour: [u8; 3]) {}
     /// What the person copied in it, once, where the engine does not reach the clipboard itself.
     fn copied(&self) -> Option<String> {
         None
@@ -60,6 +70,8 @@ pub trait Web: Debug {
 
 pub trait Engine {
     fn open(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Web>;
+    /// Runs an MCP app, which goes nowhere from its document and opens nothing.
+    fn run(&self, app: mcp::Opened) -> Rc<dyn Web>;
 }
 
 /// The system's, where there is one.
@@ -94,12 +106,13 @@ fn is_web(address: &str) -> bool {
 
 #[cfg(target_os = "macos")]
 mod system {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     use rune::{El, NativeView, Waker};
     use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
 
+    use super::mcp::{Heard, Opened, Said, script};
     use super::{Engine, LEAVES, Lost, Web, folder, is_web};
 
     pub(super) struct System;
@@ -110,7 +123,17 @@ mod system {
         view: RefCell<Option<WebView>>,
         address: RefCell<String>,
         links: Rc<RefCell<Vec<String>>>,
+        /// When it is an MCP app.
+        app: Option<App>,
         waker: Option<Waker>,
+    }
+
+    struct App {
+        copies: bool,
+        ground: Cell<[u8; 3]>,
+        heard: Rc<RefCell<Heard>>,
+        /// What it is to hear once it is there.
+        early: RefCell<Vec<String>>,
     }
 
     impl std::fmt::Debug for Page {
@@ -129,7 +152,24 @@ mod system {
                 view: RefCell::new(None),
                 address: RefCell::new(address.to_owned()),
                 links: Rc::default(),
+                app: None,
                 waker,
+            })
+        }
+
+        fn run(&self, app: Opened) -> Rc<dyn Web> {
+            Rc::new(Page {
+                slot: NativeView::new(),
+                view: RefCell::new(None),
+                address: RefCell::new(app.address),
+                links: Rc::default(),
+                app: Some(App {
+                    copies: app.copies,
+                    ground: Cell::new(app.ground),
+                    heard: Rc::default(),
+                    early: RefCell::default(),
+                }),
+                waker: app.waker,
             })
         }
     }
@@ -137,6 +177,31 @@ mod system {
     impl Page {
         fn start(&self) -> Result<WebView, wry::Error> {
             let (links, waker) = (Rc::clone(&self.links), self.waker.clone());
+            if let Some(app) = &self.app {
+                let (script, secret) = script(app.copies);
+                *app.heard.borrow_mut() = Heard::new(secret);
+                let heard = Rc::clone(&app.heard);
+                let [red, green, blue] = app.ground.get();
+                return WebViewBuilder::new()
+                    .with_url(self.address.borrow().as_str())
+                    .with_incognito(true)
+                    .with_autoplay(false)
+                    .with_devtools(false)
+                    .with_focused(false)
+                    .with_accept_first_mouse(true)
+                    .with_background_color((red, green, blue, 255))
+                    .with_initialization_script_for_main_only(script, true)
+                    .with_permission_handler(|_| PermissionResponse::Deny)
+                    .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+                    .with_download_started_handler(|_, _| false)
+                    .with_ipc_handler(move |said| {
+                        heard.borrow_mut().hear(said.body());
+                        if let Some(waker) = &waker {
+                            waker();
+                        }
+                    })
+                    .build_as_child(&self.slot);
+            }
             WebViewBuilder::new()
                 .with_url(self.address.borrow().as_str())
                 .with_incognito(true)
@@ -182,6 +247,11 @@ mod system {
         }
 
         fn tend(&self) -> Result<bool, Lost> {
+            let app = self.app.as_ref();
+            if app.is_some_and(|app| app.heard.borrow().is_flooded()) {
+                self.view.take();
+                return Err(Lost::Page("The app said too much at once.".to_owned()));
+            }
             if self.view.borrow().is_some() {
                 return Ok(true);
             }
@@ -191,8 +261,35 @@ mod system {
             let view = self
                 .start()
                 .map_err(|error| Lost::Engine(error.to_string()))?;
+            for script in app.map(|app| app.early.take()).unwrap_or_default() {
+                let _ = view.evaluate_script(&script);
+            }
             *self.view.borrow_mut() = Some(view);
             Ok(true)
+        }
+
+        fn said(&self) -> Vec<Said> {
+            let app = self.app.as_ref();
+            app.map(|app| app.heard.borrow_mut().take())
+                .unwrap_or_default()
+        }
+
+        fn hears(&self, script: String) {
+            if let Some(view) = &*self.view.borrow() {
+                let _ = view.evaluate_script(&script);
+            } else if let Some(app) = &self.app {
+                app.early.borrow_mut().push(script);
+            }
+        }
+
+        fn ground(&self, colour: [u8; 3]) {
+            let Some(app) = &self.app else { return };
+            if app.ground.replace(colour) != colour
+                && let Some(view) = &*self.view.borrow()
+            {
+                let [red, green, blue] = colour;
+                let _ = view.set_background_color((red, green, blue, 255));
+            }
         }
 
         fn links(&self) -> Vec<String> {

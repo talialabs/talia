@@ -18,12 +18,13 @@ pub fn is_there() -> bool {
     !PROGRAM.is_empty()
 }
 
-/// Starts it with a display of its own, the one `way` goes to, and the script that runs before a page's. The
+/// Starts it with a display of its own, the one `way` goes to, and the script that runs before a page's. With
+/// `is_app` the page is an MCP app. The
 /// stream takes and gives lines, see `main.c`.
 ///
 /// # Errors
 /// When the system starts no program that is not on a disk.
-pub fn start(way: Way, script: &str) -> io::Result<(Child, UnixStream)> {
+pub fn start(way: Way, script: &str, is_app: bool) -> io::Result<(Child, UnixStream)> {
     let flags = rustix::fs::MemfdFlags::CLOEXEC;
     let mut file = File::from(rustix::fs::memfd_create("talia-web", flags)?);
     file.write_all(PROGRAM)?;
@@ -32,6 +33,7 @@ pub fn start(way: Way, script: &str) -> io::Result<(Child, UnixStream)> {
     command
         .arg0("talia-web")
         .arg(script)
+        .args(is_app.then_some("app"))
         .env("WAYLAND_SOCKET", "0")
         .env("GDK_BACKEND", "wayland")
         // Signs come made up, and nothing of the page is told to the desktop.

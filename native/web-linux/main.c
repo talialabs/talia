@@ -5,11 +5,17 @@
  *
  * Standard input is the socket of the display (WAYLAND_SOCKET=0). Standard output is a socket with
  * lines. "show <address>" and "reload <folder> <address>" come in: what is in the folder is loaded
- * anew, else the address. "link <address>", for the person's browser, and "cursor <name>" go out. The only argument is the script that runs before the page's own.
+ * anew, else the address. "link <address>", for the person's browser, and "cursor <name>" go out. The
+ * argument is the script that runs before the page's own.
+ *
+ * With "app" after it the page is an MCP app: "run <script>" and "ground <colour>" come in too, "said <words>" is what its
+ * script gives to the message handler "ipc", and it opens nothing.
  *
  * What a page may do is what crates/app/src/web_engine.rs says. */
 
+#include <errno.h>
 #include <gtk/gtk.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -17,13 +23,23 @@
 
 static WebKitWebView *view;
 static GIOChannel *app;
+static int out;
+static gboolean is_app;
 
 static void say(const char *what, const char *with) {
   /* A line is a message: an address has no line breaks, and nothing else is passed on. */
   if (strpbrk(with, "\r\n")) return;
   char *line = g_strdup_printf("%s %s\n", what, with);
-  g_io_channel_write_chars(app, line, -1, NULL, NULL);
-  g_io_channel_flush(app, NULL);
+  /* The app reads on a thread of its own: what does not fit yet will soon. */
+  for (gsize at = 0, all = strlen(line); at < all;) {
+    ssize_t went = write(out, line + at, all - at);
+    if (went > 0)
+      at += went;
+    else if (errno == EAGAIN)
+      poll(&(struct pollfd){.fd = out, .events = POLLOUT}, 1, -1);
+    else if (errno != EINTR)
+      break;
+  }
   g_free(line);
 }
 
@@ -38,6 +54,11 @@ static gboolean told(GIOChannel *from, GIOCondition condition, gpointer data) {
   while ((status = g_io_channel_read_line(from, &line, NULL, &end, NULL)) == G_IO_STATUS_NORMAL) {
     line[end] = 0;
     if (g_str_has_prefix(line, "show ")) webkit_web_view_load_uri(view, line + 5);
+    GdkRGBA ground;
+    if (g_str_has_prefix(line, "ground ") && gdk_rgba_parse(&ground, line + 7))
+      webkit_web_view_set_background_color(view, &ground);
+    if (is_app && g_str_has_prefix(line, "run "))
+      webkit_web_view_evaluate_javascript(view, line + 4, -1, NULL, NULL, NULL, NULL, NULL);
     char *address = g_str_has_prefix(line, "reload ") ? strchr(line + 7, ' ') : NULL;
     if (address) {
       *address++ = 0;
@@ -69,7 +90,7 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
       WEBKIT_NAVIGATION_POLICY_DECISION(decision));
   const char *address = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
   if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
-    if (address && is_web(address) && webkit_navigation_action_is_user_gesture(action))
+    if (!is_app && address && is_web(address) && webkit_navigation_action_is_user_gesture(action))
       say("link", address);
     webkit_policy_decision_ignore(decision);
     return TRUE;
@@ -79,6 +100,14 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
     return FALSE;
   webkit_policy_decision_ignore(decision);
   return TRUE;
+}
+
+static void said(WebKitUserContentManager *of, WebKitJavascriptResult *result, gpointer data) {
+  JSCValue *value = webkit_javascript_result_get_js_value(result);
+  if (!jsc_value_is_string(value)) return;
+  char *words = jsc_value_to_string(value);
+  say("said", words);
+  g_free(words);
 }
 
 static GtkWidget *no_window(WebKitWebView *of, WebKitNavigationAction *action, gpointer data) {
@@ -173,11 +202,12 @@ static gboolean has_box(void) {
 
 int main(int count, char **words) {
   /* What a library prints is no message to the app. */
-  int out = dup(1);
+  out = dup(1);
   dup2(2, 1);
   gboolean boxed = has_box();
   gtk_init(NULL, NULL);
   if (count < 2 || out < 0) return 2;
+  is_app = count > 2 && !strcmp(words[2], "app");
   app = g_io_channel_unix_new(out);
   g_io_channel_set_flags(app, G_IO_FLAG_NONBLOCK, NULL);
   g_io_channel_set_encoding(app, "UTF-8", NULL);
@@ -191,6 +221,10 @@ int main(int count, char **words) {
       webkit_user_script_new(words[1], WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                              WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
   webkit_user_content_manager_add_script(content, script);
+  if (is_app) {
+    g_signal_connect(content, "script-message-received::ipc", G_CALLBACK(said), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "ipc");
+  }
 
   WebKitSettings *settings = webkit_settings_new_with_settings(
       "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,

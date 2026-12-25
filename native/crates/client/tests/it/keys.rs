@@ -558,3 +558,60 @@ async fn the_web_engine_gets_a_page_with_its_folder_and_nothing_else_of_the_serv
         assert!(!request.contains(TOKEN), "{request}");
     }
 }
+
+#[tokio::test]
+async fn the_web_engine_gets_an_app_as_no_one_and_nothing_beside_it() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let origin = format!("http://{}", listener.local_addr().expect("a port"));
+    let address = Arc::new(Address::default());
+    let _serving = tokio::spawn(Arc::clone(&address).serve(listener));
+    let mut client = Client::start(
+        Session {
+            origin,
+            environment_id: "mine".to_owned(),
+            label: "A box".to_owned(),
+            token: TOKEN.into(),
+        },
+        || {},
+    )
+    .expect("a thread");
+    let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
+    connected.await.expect("connected");
+    client.act(Action::Fetch {
+        number: 1,
+        source: Source::App("/api/assets/page/index.html".to_owned()),
+        decode: |_| None,
+    });
+    let mut place = None;
+    for _ in 0..200 {
+        if let Some(Event::Fetched { file, .. }) = client.event() {
+            let bytes = file.expect("an address").bytes;
+            place = Some(Played::read(&bytes).expect("an address").address);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let place = place.expect("an address");
+    let (at, path) = { place.strip_prefix("http://") }
+        .and_then(|rest| rest.split_once('/'))
+        .expect("an address");
+    let (head, body) = play(at, &format!("/{path}"), "0-").await;
+    assert!(head.starts_with("http/1.1 200 "), "{head}");
+    for told in [
+        "content-security-policy: sandbox allow-scripts allow-forms\r\n",
+        "cache-control: no-store",
+        "x-content-type-options: nosniff",
+        "referrer-policy: no-referrer",
+    ] {
+        assert!(head.contains(told), "{told}: {head}");
+    }
+    assert_eq!(
+        String::from_utf8_lossy(&body),
+        "/api/assets/page/index.html"
+    );
+    let folder = path.strip_suffix("/app.html").expect("the app's name");
+    for asked in ["index.html", "b.js", "app.html/b.js", ""] {
+        let (head, _) = play(at, &format!("/{folder}/{asked}"), "0-").await;
+        assert!(head.starts_with("http/1.1 404 "), "{asked}: {head}");
+    }
+}

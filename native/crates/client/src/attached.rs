@@ -108,6 +108,9 @@ pub enum Source {
     /// what lies beside it too. Answers as [`Played`](Self::Played) does. `at` is the address the
     /// engine has the same file at: it stays, though the server's path is another every time.
     Shown { path: String, at: Option<String> },
+    /// The document of an MCP app by the path the server gave, for the system's web engine. Answers
+    /// as [`Played`](Self::Played) does.
+    App(String),
     /// It is here already.
     File(Arc<[u8]>),
 }
@@ -142,6 +145,16 @@ pub fn attached(stored: &[Value]) -> Vec<Attached> {
 #[must_use]
 pub fn ask(attachment: &str) -> Call {
     let resource = json!({"_tag": "attachment", "attachmentId": attachment});
+    Call::read("assets.createUrl", json!({ "resource": resource }))
+}
+
+/// Asks where the document of an MCP app can be got: the server puts into it what it runs on.
+#[must_use]
+pub fn ask_app(attachment: &str) -> Call {
+    let resource = json!({
+        "_tag": "attachment", "attachmentId": attachment, "mimeType": "text/html",
+        "disposition": "inline", "renderIntent": "mcp-app",
+    });
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
 

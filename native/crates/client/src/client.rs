@@ -684,6 +684,12 @@ pub fn new_id(kind: &str) -> String {
     commands::id(kind, random())
 }
 
+/// 128 random bits, for what nobody else may guess.
+#[must_use]
+pub fn random_word() -> String {
+    random().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn random() -> [u8; 16] {
     let mut bytes = [0; 16];
     // Without randomness ids would repeat, and a repeated command is not done.
@@ -1504,6 +1510,7 @@ async fn fetch(
         },
         Source::Played(path) => told_place(relay.open(keys, &path).await)?,
         Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
+        Source::App(path) => told_place(relay.app(keys, &path).await)?,
         // The path was signed for this session.
         Source::Path(path) => {
             match http::file(keys, &path).await {

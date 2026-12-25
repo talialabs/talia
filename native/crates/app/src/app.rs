@@ -1870,6 +1870,9 @@ impl Main {
             changed |= turned;
             wakes.at(crate::web_engine::WAKE, due);
         });
+        let (turned, due) = self.tick_live(now);
+        changed |= turned;
+        wakes.at(crate::web_engine::WAKE, due);
         self.trial_of_media();
         self.trial_of_page();
         self.still_sent_tiles();
@@ -2496,9 +2499,7 @@ impl Main {
             }
             Event::Seen { number, seen } => {
                 self.record_seen(number, &seen);
-                if !self.page_socket(number, &seen) {
-                    self.every_pane(|main| main.browser_seen(number, &seen));
-                }
+                self.every_pane(|main| main.browser_seen(number, &seen));
             }
             Event::NotAnswered {
                 thread,

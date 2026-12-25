@@ -4,7 +4,7 @@
 //!     TALIA_WEB_ENGINE=<program> cargo run --example web -- <script file> <address> < steps
 //!
 //! `wait <ms>`, `at <x> <y>`, `press`, `right`, `wheel <down>`, `type <text>`, `key <name>`,
-//! `ctrl <sign>`, `clipboard <text>`, `size <w> <h> <scale>`, `keep <file>` (a PPM picture).
+//! `run <script>` (an app's), `ctrl <sign>`, `clipboard <text>`, `size <w> <h> <scale>`, `keep <file>` (a PPM picture).
 
 #[cfg(target_os = "linux")]
 fn main() {
@@ -53,7 +53,8 @@ mod linux {
             Heard::Gone => println!("gone"),
         })
         .expect("a display");
-        let (mut child, ours) = start(theirs, &script).expect("the program");
+        let (mut child, ours) =
+            start(theirs, &script, std::env::args().nth(3).is_some()).expect("the program");
         let hears = BufReader::new(ours.try_clone().expect("the same"));
         std::thread::spawn(move || {
             for line in hears.lines().map_while(Result::ok) {
@@ -99,6 +100,7 @@ mod linux {
                 })),
                 "keep" => keep(&shown.lock().expect("last").1, with),
                 "pictures" => println!("pictures {}", shown.lock().expect("last").0),
+                "run" => writeln!(&ours, "run {with}").expect("told"),
                 "reload" => writeln!(&ours, "reload {address} {address}").expect("told"),
                 _ => println!("no such step: {step}"),
             }
