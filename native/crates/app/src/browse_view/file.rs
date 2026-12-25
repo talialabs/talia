@@ -5,7 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, rich_shared, row, text,
+    Color, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, rich_shared,
+    row, text,
 };
 use rune_kit::TextInput;
 use rune_kit::syntax::{Highlighter, SyntaxTheme, lang_for_path};
@@ -335,19 +336,18 @@ pub(crate) fn listing(
                     .min_w(0.0)
                     .selectable(true);
                 let code = lit.fold(code, El::text_highlight);
+                let mut place = row().w(gutter + 13.0).self_stretch().justify_end().pr(5.0);
+                if marked == Some(at) {
+                    place = place.fill(marks(look, dark).1);
+                }
                 let line = row()
                     .min_h(high)
-                    .px(8.0)
-                    .gap(10.0)
-                    .child(
-                        row()
-                            .w(gutter)
-                            .justify_end()
-                            .child(text(at.to_string()).font(look.code_font).color(look.muted)),
-                    )
+                    .pr(8.0)
+                    .gap(5.0)
+                    .child(place.child(text(at.to_string()).font(look.code_font).color(look.muted)))
                     .child(if wrapped { code.wrap_anywhere() } else { code });
                 let line = if marked == Some(at) {
-                    line.fill(look.hover)
+                    line.fill(marks(look, dark).0)
                 } else {
                     line
                 };
@@ -371,6 +371,13 @@ pub(crate) fn listing(
         .min_w(0.0)
         .scroll_x()
         .child(list.min_w(long))
+}
+
+/// What marks the line a link points to: the ground of its text and that of its number
+/// (`fileLinkReveal.css`).
+pub(crate) fn marks(look: &Look, dark: bool) -> (Color, Color) {
+    let (line, number) = if dark { (0.25, 0.4) } else { (0.18, 0.25) };
+    (look.modified.alpha(line), look.modified.alpha(number))
 }
 
 fn number(index: usize) -> u32 {

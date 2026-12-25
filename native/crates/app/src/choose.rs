@@ -5,7 +5,8 @@
 use rune::{
     Align, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el, icon, row, text,
 };
-use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::catalog::{MODES, Trait, chosen};
+use talia_native_client::effort_button::{self, Typed};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
@@ -53,7 +54,7 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 
 fn part(look: &Look, signs: Vec<El>, words: &str) -> El {
     let words = (!words.is_empty()).then(|| {
-        let words = text(words).font(TINY_MEDIUM).color(look.muted);
+        let words = text(words.to_owned()).font(TINY_MEDIUM).color(look.muted);
         // Cut off where the line has no room for them.
         words.truncate().shrink().min_w(0.0)
     });
@@ -146,8 +147,14 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
         Menu::Model => pane_view::focus(main, tx, model_picker_view::SEARCH),
         Menu::Options => {
             let key = main.menu_selection().and_then(|selection| {
-                let one = main.catalog().shown(selection).model?.traits.first()?;
-                let set = chosen(selection, one).or_else(|| one.choices.first())?;
+                let model = main.catalog().shown(&selection).model?;
+                let typed = effort_button::typed(model, &main.words_in(main.menu_of()));
+                let ruled = |one: &Trait| typed.filter(|(ruled, _)| *ruled == one);
+                // None of the choices of a list that is locked can have the keyboard.
+                let one = { model.traits.iter() }
+                    .find(|one| !matches!(ruled(one), Some((_, Typed::Body))))?;
+                let set = chosen(&selection, one).filter(|_| ruled(one).is_none());
+                let set = set.or_else(|| one.offered().next())?;
                 Some(format!("option:{}:{}", one.id, set.label))
             });
             if let Some(key) = key {
@@ -215,7 +222,7 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     };
     let selection = main.selection_of(thread);
     let access = main.access_of(thread);
-    let shown = main.catalog().shown(selection);
+    let shown = main.catalog().shown(&selection);
     let several = main.several_models().filter(|_| of.is_none());
     let names: Option<Vec<&str>> =
         several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
@@ -223,18 +230,10 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some(names) => many::label(names),
         None => shown.words.into_owned(),
     };
-    // The effort, or what comes first.
+    // The effort with the speed and Ultracode.
     let option = shown.model.and_then(|model| {
-        let effort = model
-            .traits
-            .iter()
-            .find(|one| one.id.to_lowercase().contains("effort"));
-        let one = effort.or(model.traits.first())?;
-        let choice = chosen(selection, one)?;
-        let bars = preferences::effort_bars(main.device())
-            .then(|| bars(one, &choice.value))
-            .flatten();
-        Some((choice.label.as_str(), bars))
+        let as_bars = preferences::effort_bars(main.device());
+        effort_button::said(model, &selection, &main.words_in(of), as_bars)
     });
     let agent = |instance: &str| {
         let driver = agent_sign::driver(main, instance);
@@ -287,25 +286,33 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
                 None => part,
             }
         })
-        .children(option.map(|(words, bars)| match bars {
-            // The bars say it; the name is left to the screen reader and the hint.
-            Some(bars) => {
-                let signs = vec![effort_bars(look, bars)];
-                self::opens(
-                    look,
-                    main,
-                    (of, Menu::Options),
-                    "Effort",
-                    signs,
-                    (words, ""),
-                )
-            }
-            None => opens(
-                Menu::Options,
+        .children(option.map(|said| {
+            let sign = match said.bars {
+                // The bars say it; the name is left to the screen reader and the hint.
+                Some(bars) => effort_bars(look, bars),
+                None => drawn(look, &icons::GAUGE),
+            };
+            let words = if narrow {
+                String::new()
+            } else {
+                said.words.join(" ")
+            };
+            let part = self::opens(
+                look,
+                main,
+                (of, Menu::Options),
                 "Effort",
-                vec![drawn(look, &icons::GAUGE)],
-                words,
-            ),
+                vec![sign],
+                (&said.detail, &words),
+            );
+            let workflows = said.ultracode.then(|| drawn(look, &icons::WORKFLOW));
+            let part = part.children(workflows.map(|sign| sign.key("ultracode")));
+            // The hint says what the button only draws.
+            if words.is_empty() || words == said.detail {
+                part
+            } else {
+                part.help(said.detail)
+            }
         }))
         .child(opens(
             Menu::Access,
@@ -391,6 +398,40 @@ fn says(look: &Look, words: &str) -> El {
     )
 }
 
+/// One choice of a list that cannot be taken now.
+fn off(look: &Look, key: String, words: &str) -> El {
+    row()
+        .key(key)
+        .role("menuitemradio")
+        .label(words.to_owned())
+        .checked(false)
+        .disabled(true)
+        .h(28.0)
+        .px(8.0)
+        .items_center()
+        .opacity(0.5)
+        .child(
+            text(words.to_owned())
+                .font(TINY_MEDIUM)
+                .color(look.text)
+                .grow(1.0),
+        )
+}
+
+const ULTRATHINK_IN_TEXT: &str =
+    "Your prompt contains \"ultrathink\" in the text. Remove it to change this option.";
+
+/// Why the choices under a heading cannot be taken.
+fn note(look: &Look, words: &str) -> El {
+    col().px(8.0).pb(6.0).child(
+        text(words.to_owned())
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+            .min_w(0.0),
+    )
+}
+
 fn heading(look: &Look, words: &str) -> El {
     row()
         .h(24.0)
@@ -428,15 +469,26 @@ pub fn menu(
     let (name, body) = match menu {
         Menu::Model => ("Model", Some(model_picker_view::view(look, main))),
         Menu::Options => {
-            let shown = main.catalog().shown(selection);
+            let shown = main.catalog().shown(&selection);
             let traits = shown.model.map_or(&[][..], |model| &model.traits);
+            let words = main.words_in(main.menu_of());
+            let typed = { shown.model }.and_then(|model| effort_button::typed(model, &words));
             for one in traits {
                 rows.push(heading(look, &one.label));
-                let set = chosen(selection, one);
-                for choice in &one.choices {
+                let typed = typed.filter(|(ruled, _)| *ruled == one);
+                let locked = typed.is_some_and(|(_, place)| place == Typed::Body);
+                if locked {
+                    rows.push(note(look, ULTRATHINK_IN_TEXT));
+                }
+                let set = chosen(&selection, one).filter(|_| typed.is_none());
+                for choice in one.offered() {
                     let (id, value) = (one.id.clone(), choice.value.clone());
                     let on = set.is_some_and(|set| set.value == choice.value);
                     let key = format!("option:{id}:{}", choice.label);
+                    if locked {
+                        rows.push(off(look, key, &choice.label));
+                        continue;
+                    }
                     rows.push(item(look, main, key, &choice.label, on, move |main| {
                         main.choose_option(&id, value.clone());
                     }));
@@ -493,6 +545,9 @@ pub fn menu(
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
+            // What is hidden under an edge is seen to go on there.
+            .scroll_edge_fade(FADE)
+            .scroll_margin(FADE)
             .px(8.0)
             .py(6.0)
             .children(rows)
@@ -546,6 +601,8 @@ pub fn menu(
 /// `ModelPickerContent.tsx:979`), and the two short ones (`min-w`, `ui/menu.tsx`).
 const WIDE: f32 = 360.0;
 const NARROW: f32 = 208.0;
+/// How far a list fades at an edge that hides more of it.
+const FADE: f32 = 24.0;
 
 /// Closes the open list; the keyboard goes back to the message field.
 fn dismiss(app: &mut App, tx: &mut Tx) {

@@ -52,7 +52,7 @@ fn selected(runtime: &Runtime<App>) -> String {
     open.expect("an open thread").to_owned()
 }
 
-fn open(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn open(runtime: &mut Runtime<App>, thread: &str) {
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             main.open_thread(thread);
@@ -61,7 +61,7 @@ fn open(runtime: &mut Runtime<App>, thread: &str) {
     settle(runtime);
 }
 
-fn sent(runtime: &Runtime<App>) -> Vec<(String, Outgoing)> {
+pub(crate) fn sent(runtime: &Runtime<App>) -> Vec<(String, Outgoing)> {
     let sent = actions(runtime).iter().filter_map(|action| match action {
         Action::Send { thread, message } => Some((thread.clone(), message.clone())),
         _ => None,
@@ -69,7 +69,7 @@ fn sent(runtime: &Runtime<App>) -> Vec<(String, Outgoing)> {
     sent.collect()
 }
 
-fn reply(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+pub(crate) fn reply(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             main.heard(Event::Answered { number, answer });
@@ -79,7 +79,7 @@ fn reply(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>
 }
 
 /// A file on its way, and the number its upload waits for.
-fn attaching(runtime: &mut Runtime<App>) -> u64 {
+pub(crate) fn attaching(runtime: &mut Runtime<App>) -> u64 {
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             main.attach_file("notes.txt", b"the lamp".to_vec());

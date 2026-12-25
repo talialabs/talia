@@ -58,6 +58,7 @@ fn was_sent(main: &mut Main) {
         author: Author::You,
         fresh: false,
         script: None,
+        switch: None,
     };
     let mut items = thread.items.to_vec();
     items.push(Arc::new(Item {

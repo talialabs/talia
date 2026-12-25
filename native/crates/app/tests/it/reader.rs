@@ -114,6 +114,7 @@ fn command(id: &str, command: &str) -> Arc<Item> {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        found: Vec::new(),
         own: None,
         other: None,
     };
@@ -176,6 +177,7 @@ fn runs(running: bool) -> Arc<[RunTimes]> {
         stop_asked: false,
         limited: false,
         retry_preparation: false,
+        ended: false,
     }])
 }
 
@@ -260,6 +262,7 @@ fn user() -> Kind {
         author: talia_native_client::events::Author::You,
         fresh: false,
         script: None,
+        switch: None,
     }
 }
 

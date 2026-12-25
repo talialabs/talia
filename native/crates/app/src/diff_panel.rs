@@ -1,15 +1,15 @@
 //! The Diff tab: which changes, the files they are in, and their patches.
 
+use std::ops::Range;
 use std::rc::Rc;
 
-use rune::{
-    El, Icon, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text,
-};
+use rune::{El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
+use crate::app::small_menu::Act;
 use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::diff_base;
@@ -22,9 +22,9 @@ use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
-/// Narrower than this a file is named without its folders (`@max-lg`).
-const NAMES_ONLY: f32 = 512.0;
 const ROW: f32 = 32.0;
+/// Narrower than this the header of two pickers has no counts and no layout switch (`@max-[30rem]`).
+const CRAMPED: f32 = 480.0;
 
 /// The diff of a thread that a pane shows.
 fn state<'a>(app: &'a App, pane: PaneId, thread: &str) -> &'a DiffState {
@@ -41,7 +41,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     col()
         .grow(1.0)
         .min_h(0.0)
-        .child(header(app.look(dark), main))
+        .child(header(app.look(dark), main, wide))
         .child(content(app, main, dark, wide))
 }
 
@@ -65,21 +65,175 @@ fn scope_words(main: &Main, turns: &[Turn]) -> String {
 }
 
 /// A button of the header that is only a sign.
-fn sign(look: &Look, key: &'static str, label: &str, which: &'static Icon, on: bool) -> El {
-    let button = el()
-        .key(key)
+fn sign(look: &Look, key: &'static str, label: &str, which: &'static Icon) -> El {
+    el().key(key)
         .role("button")
         .focusable(true)
-        .label(label.to_owned())
+        .label(label)
+        .help(label)
         .size(28.0, 28.0)
         .radius(8.0)
         .center()
         .hover_fill(look.hover)
-        .child(icon(which, 15.0).color(look.muted));
+        .child(icon(which, 14.0).color(look.muted))
+}
+
+/// The same for a switch.
+fn switch(look: &Look, key: &'static str, label: &str, which: &'static Icon, on: bool) -> El {
+    let button = sign(look, key, label, which).checked(on);
     if on { button.fill(look.hover) } else { button }
 }
 
-fn header(look: &Look, main: &Main) -> El {
+/// "Diff layout": the two views side by side, as one switch.
+fn layout(look: &Look, split: bool) -> El {
+    let one = |key: &'static str, label: &str, which: &'static Icon, to: bool| {
+        let on = split == to;
+        let button = el()
+            .key(key)
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .help(label)
+            .checked(on)
+            .h(24.0)
+            .px(8.0)
+            .radius(6.0)
+            .center()
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut().filter(|main| main.changes.split != to) {
+                    main.toggle_split();
+                }
+            })
+            .child(icon(which, 14.0).color(if on { look.text } else { look.muted }));
+        if on {
+            button.fill(look.raised).box_shadow(look.raised_shadow)
+        } else {
+            button.hover_fill(look.hover)
+        }
+    };
+    row()
+        .key("diff-layout")
+        .role("group")
+        .label("Diff layout")
+        .padding(2.0)
+        .gap(2.0)
+        .radius(8.0)
+        .fill(look.hover)
+        .child(one(
+            "diff-stacked",
+            "Stacked diff view",
+            &icons::ROWS,
+            false,
+        ))
+        .child(one(
+            "diff-side-by-side",
+            "Split diff view",
+            &icons::COLUMNS,
+            true,
+        ))
+}
+
+/// The lines all the files gained and lost.
+fn counts(look: &Look, added: u64, removed: u64) -> El {
+    let count = |words: String, ink| {
+        text(words)
+            .font(TINY)
+            .color(ink)
+            .font_features([(*b"tnum", 1)])
+    };
+    row()
+        .key("diff-counts")
+        .gap(4.0)
+        .mr(4.0)
+        .label(format!("{added} additions, {removed} deletions"))
+        .child(count(format!("+{}", grouped(added)), look.added))
+        .child(count(format!("\u{2212}{}", grouped(removed)), look.removed))
+}
+
+/// What can be done with the diff, at the right of the header (`DiffPanel.tsx`).
+fn tools(look: &Look, main: &Main, wide: f32) -> Vec<El> {
+    let state = &main.changes;
+    let press = |button: El, act: fn(&mut Main)| {
+        button.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                act(main);
+            }
+        })
+    };
+    let files = main.diff_files();
+    let mut tools = Vec::new();
+    if wide >= CRAMPED && !files.is_empty() {
+        let (added, removed) = files.iter().fold((0, 0), |(added, removed), file| {
+            (added + file.entry.additions, removed + file.entry.deletions)
+        });
+        tools.push(counts(look, added, removed));
+    }
+    let refresh = sign(look, "diff-refresh", "Refresh diff", &icons::SYNC);
+    tools.push(press(refresh, Main::refresh_diff));
+    if !files.is_empty() {
+        let (words, which) = if files.iter().any(|file| file.open) {
+            ("Collapse all files", &icons::CHEVRONS_IN)
+        } else {
+            ("Expand all files", &icons::CHEVRONS_OUT)
+        };
+        let all = sign(look, "diff-all", words, which);
+        tools.push(press(all, Main::toggle_all_files));
+    }
+    if wide >= CRAMPED {
+        tools.push(layout(look, state.split));
+    }
+    let wraps = !state.unwrapped;
+    let words = if wraps {
+        "Disable line wrapping"
+    } else {
+        "Enable line wrapping"
+    };
+    let wrap = switch(look, "diff-wrap", words, &icons::WRAP, wraps);
+    tools.push(press(wrap, Main::toggle_wrap));
+    let hidden = !state.spaces;
+    let words = if hidden {
+        "Show whitespace changes"
+    } else {
+        "Hide whitespace changes"
+    };
+    let spaces = switch(look, "diff-spaces", words, &icons::PILCROW, hidden);
+    tools.push(press(spaces, Main::toggle_spaces));
+    let tests = main.diff_tests();
+    if tests > 0 {
+        let hides = main.hides_test_files();
+        let words = match tests {
+            _ if !hides => "Hide test files".to_owned(),
+            1 => "Show 1 hidden test file".to_owned(),
+            tests => format!("Show {tests} hidden test files"),
+        };
+        let button = switch(
+            look,
+            "diff-hide-tests",
+            "Hide test files",
+            &icons::FLASK_OFF,
+            hides,
+        );
+        tools.push(press(button.help(words), Main::toggle_hide_tests));
+    }
+    if !files.is_empty() {
+        let words = if state.tree {
+            "Hide file tree"
+        } else {
+            "Show file tree"
+        };
+        let tree = switch(
+            look,
+            "diff-tree-toggle",
+            words,
+            &icons::FOLDER_TREE,
+            state.tree,
+        );
+        tools.push(press(tree, |main| main.changes.tree = !main.changes.tree));
+    }
+    tools
+}
+
+fn header(look: &Look, main: &Main, wide: f32) -> El {
     let words = scope_words(main, &main.diff_turns());
     let scope = row()
         .key("diff-scope")
@@ -154,45 +308,6 @@ fn header(look: &Look, main: &Main) -> El {
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
     });
-    let split = main.changes.split;
-    let split_words = if split {
-        "Stacked diff view"
-    } else {
-        "Split diff view"
-    };
-    let split = sign(look, "diff-split", split_words, &icons::COLUMNS, split)
-        .a11y_selected(split)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_split();
-            }
-        });
-    let more = sign(look, "diff-more", "More diff actions", &icons::DOTS, false)
-        .opens_list(
-            main.diff().menu == Some(Menu::More),
-            "diff-menu",
-            |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.diff_mut().menu = None;
-                }
-            },
-        )
-        .on_press(|app: &mut App, tx: &mut Tx| open_list(app, tx, Menu::More));
-    let tree = (!main.diff_files().is_empty()).then(|| {
-        let open = main.changes.tree;
-        let words = if open {
-            "Hide file tree"
-        } else {
-            "Show file tree"
-        };
-        sign(look, "diff-tree-toggle", words, &icons::FOLDER_TREE, open)
-            .a11y_selected(open)
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.changes.tree = !main.changes.tree;
-                }
-            })
-    });
     let scope = at(main, "diff-scope", scope);
     // What gives way in a narrow panel; the buttons at the right keep their place.
     let said = row()
@@ -215,6 +330,8 @@ fn header(look: &Look, main: &Main) -> El {
                 .child(text(sha).font(TINY.mono()).color(look.muted))
         }))
         .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()));
+    // Two pickers leave less room for the rest.
+    let picks = main.diff_base().is_some() || !main.diff_sections().is_empty();
     row()
         .h(40.0)
         .px(12.0)
@@ -222,9 +339,13 @@ fn header(look: &Look, main: &Main) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(said)
-        .children(tree)
-        .child(split)
-        .child(at(main, "diff-more", more))
+        .child(
+            row()
+                .key("diff-tools")
+                .gap(4.0)
+                .items_center()
+                .children(tools(look, main, if picks { wide } else { f32::MAX })),
+        )
 }
 
 /// Opens one of the tab's lists, from its button or from a row of another. One that the keyboard
@@ -504,12 +625,6 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             .py(8.0)
             .child(text(words).font(TINY).color(look.waiting).wrap())
     });
-    let beside = if main.changes.tree {
-        diff_tree::width(main, wide)
-    } else {
-        0.0
-    };
-    let narrow = wide - beside < NAMES_ONLY;
     let pane = main.pane();
     let thread: Rc<str> = main.thread_id().unwrap_or_default().into();
     let [read, change, drawn, hidden] = std::array::from_fn(|_| Rc::clone(&thread));
@@ -531,7 +646,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             let file = main.diff_files().get(index);
             let header = file.map_or_else(el, |file| {
                 let opens = main.changed_opens(&file.entry.path);
-                on_ground(look, name(look, index, file, narrow, opens))
+                on_ground(look, name(look, index, file, opens))
             });
             broadcast_view::shown(app, header)
         })
@@ -539,7 +654,14 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     // "+" beside a line, while no comment is being written.
     .comment_filter({
         let free = main.writing_line_comment().is_none();
-        move |_, _| free
+        let patches = main.lines_of_patches();
+        move |file, at| {
+            let side = usize::from(at.side == rune_kit::diff::Side::New);
+            let within = |hunk: &[Range<u32>; 2]| hunk[side].contains(&at.line);
+            free && patches
+                .get(&file)
+                .is_none_or(|hunks| hunks.iter().any(within))
+        }
     })
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| {
         pane_view::act_in(app, pane, |app| {
@@ -559,10 +681,23 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         let note = pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)));
         broadcast_view::shown(app, note)
-    })
-    .build(app, &look.kit)
-    // The keyboard stands on it as a whole.
-    .label("Changes");
+    });
+    // Of a turn and of a tool call there is only the patch.
+    let list = if main.diff_opens_lines() {
+        list.on_fetch_text(move |app: &mut App, file, _| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.read_diff_context(file);
+                }
+            });
+        })
+    } else {
+        list
+    };
+    let list = list
+        .build(app, &look.kit)
+        // The keyboard stands on it as a whole.
+        .label("Changes");
     let diff = col()
         .key("diff-files")
         .grow(1.0)
@@ -580,33 +715,22 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .min_h(0.0)
         .child(diff)
         .children(tree.into_iter().flatten());
-    col()
-        .grow(1.0)
-        .min_h(0.0)
-        .children(cut)
-        .child(body)
-        .children(diff_comments::tray(look, main))
+    col().grow(1.0).min_h(0.0).children(cut).child(body)
 }
 
 /// The menu of a press with the other button on selected lines. Selected words have the menu that
 /// text has everywhere.
-fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
+fn selection_menu(app: &mut App, at: PointerPress, _: &mut Tx) {
     let Some(main) = app.main() else {
         return;
     };
     let pane = main.pane();
     let thread = main.thread_id().map(str::to_owned);
-    let Some(thread) = thread.filter(|id| state(app, pane, id).selection().is_some()) else {
-        return;
-    };
-    let menu = PopupMenu::new().item(PopupItem::new("copy", "Copy"));
-    tx.popup_menu(menu, at, move |app: &mut App, picked, tx| {
-        if picked == Some("copy")
-            && let Some(lines) = state(app, pane, &thread).selected_text()
-        {
-            tx.copy(lines);
-        }
-    });
+    let lines = { thread.as_deref() }.and_then(|id| state(app, pane, id).selected_text());
+    if let (Some(lines), Some(main)) = (lines, app.main_mut()) {
+        let copy = ("Copy".to_owned(), Act::Copy(lines));
+        main.open_small_menu("the selected lines".to_owned(), vec![copy], at);
+    }
 }
 
 /// A file's header on the ground of the diff. It stays at the top while the file's lines scroll
@@ -620,13 +744,8 @@ pub(crate) fn on_ground(look: &Look, header: El) -> El {
 }
 
 /// The line a file is listed with, which opens and closes it.
-fn name(look: &Look, index: usize, file: &File, narrow: bool, opens: bool) -> El {
+fn name(look: &Look, index: usize, file: &File, opens: bool) -> El {
     let entry = &file.entry;
-    let shown = if narrow {
-        entry.path.rsplit('/').next().unwrap_or(&entry.path)
-    } else {
-        &entry.path
-    };
     let (which, ink) = status(look, entry);
     let open = if file.open { "Collapse" } else { "Expand" };
     let chevron = if file.open {
@@ -650,7 +769,7 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool, opens: bool) -> El
             ))
     });
     // The name opens the file: in a tab, or in the editor for a repository elsewhere.
-    let shown = text(shown.to_owned())
+    let shown = text(entry.path.clone())
         .font(SMALL)
         .color(look.text)
         .truncate_head()
@@ -959,111 +1078,22 @@ fn commit_rows(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
     rows
 }
 
-fn more(look: &Look, main: &Main) -> Vec<El> {
-    let state = &main.changes;
-    let act = |key: &str, words: &str, on, then: fn(&mut Main)| {
-        choice(key.to_owned(), words.to_owned(), on, look, then).role("menuitem")
-    };
-    let mut rows = vec![act(
-        "diff-refresh",
-        "Refresh diff",
-        false,
-        Main::refresh_diff,
-    )];
-    let files = main.diff_files();
-    if !files.is_empty() {
-        let words = if files.iter().all(|file| file.open) {
-            "Collapse all files"
-        } else {
-            "Expand all files"
-        };
-        rows.push(act("diff-all", words, false, Main::toggle_all_files));
-    }
-    rows.push(rule(look));
-    rows.push(
-        act(
-            "diff-wrap",
-            "Wrap lines",
-            !state.unwrapped,
-            Main::toggle_wrap,
-        )
-        .role("menuitemcheckbox"),
-    );
-    rows.push(
-        act(
-            "diff-spaces",
-            "Hide whitespace changes",
-            !state.spaces,
-            Main::toggle_spaces,
-        )
-        .role("menuitemcheckbox"),
-    );
-    let tests = main.diff_tests();
-    if tests > 0 {
-        rows.push(
-            act(
-                "diff-hide-tests",
-                &format!("Hide test files ({tests})"),
-                main.hides_test_files(),
-                |main| {
-                    main.diff_mut().menu = None;
-                    main.toggle_hide_tests();
-                },
-            )
-            .role("menuitemcheckbox"),
-        );
-    }
-    rows
-}
-
 /// The list that is open over the tab, and what closes it on a press beside it.
 pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let Some(menu) = main.diff().menu else {
         return Vec::new();
     };
     let look = app.look(dark);
-    let (anchor, label, align, rows) = match menu {
-        Menu::Scope => (
-            "diff-scope",
-            "Diff scope",
-            rune::Align::Start,
-            scopes(look, main),
-        ),
-        Menu::Turns => (
-            "diff-scope",
-            "Turns",
-            rune::Align::Start,
-            turns(look, main, app.now),
-        ),
-        Menu::Commits => (
-            "diff-scope",
-            "Commits",
-            rune::Align::Start,
-            commit_rows(look, main, app.now),
-        ),
-        Menu::Repository => (
-            "diff-repository",
-            "Repository",
-            rune::Align::Start,
-            repositories(look, main),
-        ),
-        Menu::Sections => (
-            "diff-section",
-            "Repository",
-            rune::Align::Start,
-            sections(look, main),
-        ),
+    let (anchor, label, rows) = match menu {
+        Menu::Scope => ("diff-scope", "Diff scope", scopes(look, main)),
+        Menu::Turns => ("diff-scope", "Turns", turns(look, main, app.now)),
+        Menu::Commits => ("diff-scope", "Commits", commit_rows(look, main, app.now)),
+        Menu::Repository => ("diff-repository", "Repository", repositories(look, main)),
+        Menu::Sections => ("diff-section", "Repository", sections(look, main)),
         Menu::Base => (
             "diff-base",
             "Comparison target",
-            rune::Align::Start,
             diff_base::rows(look, main),
-        ),
-        Menu::More => (
-            "diff-more",
-            "More diff actions",
-            rune::Align::End,
-            more(look, main),
         ),
     };
     let anchor = place(main, anchor);
@@ -1080,12 +1110,12 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .label(label)
         // Arrows, Home and End go from row to row; Return presses one.
         .focus_group()
-        .anchored(anchor, rune::Side::Bottom, align, 4.0)
+        .anchored(anchor, rune::Side::Bottom, rune::Align::Start, 4.0)
         .w(match menu {
             Menu::Commits => 384.0,
             Menu::Base => 290.0,
             Menu::Repository | Menu::Sections => 288.0,
-            Menu::Scope | Menu::Turns | Menu::More => 230.0,
+            Menu::Scope | Menu::Turns => 230.0,
         })
         .max_h(360.0)
         .scroll(ScrollSpec {

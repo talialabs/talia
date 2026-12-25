@@ -115,13 +115,13 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
     Offer {
         abilities,
         driver: "claudeAgent",
-        provider: "Claude",
         at_start,
         compact: false,
         skills_in_slash: true,
         hide_clear: true,
         secret: false,
         fork: false,
+        limits: false,
         clear: false,
         models: &[],
         side: None,
@@ -136,7 +136,7 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
 
 fn labels(rows: &[Row]) -> Vec<String> {
     rows.iter()
-        .map(|row| format!("{}:{}{}", row.group, row.prefix, row.label))
+        .map(|row| format!("{}{}", row.prefix, row.label))
         .collect()
 }
 
@@ -157,18 +157,10 @@ fn the_slash_list_keeps_what_works_where_the_caret_is() {
     // A command that is also a skill is the skill; `/clear` and `/fork` are the web app's own.
     assert_eq!(
         labels(&first),
-        [
-            "talia:/model",
-            "Claude:/init",
-            "Skills:/skill:review",
-            "Skills:/skill:ship"
-        ]
+        ["/model", "/init", "/skill:review", "/skill:ship"]
     );
     let inside = rows(&trigger, &offer(&abilities, &[], false));
-    assert_eq!(
-        labels(&inside),
-        ["talia:/model", "Skills:/skill:review", "Skills:/skill:ship"]
-    );
+    assert_eq!(labels(&inside), ["/model", "/skill:review", "/skill:ship"]);
 }
 
 #[test]
@@ -218,7 +210,7 @@ fn a_provider_is_read_with_its_folders() {
     let provided = scanned(&answer, "claudeAgent").expect("the provider");
     let (there, scanned_folder) = provided.in_folder("/repo");
     assert!(scanned_folder);
-    assert_eq!(there.skills[0].source("Claude"), "Project");
+    assert_eq!(there.skills[0].source(), "Project");
     let (elsewhere, scanned_folder) = provided.in_folder("/other");
     assert!(!scanned_folder);
     assert_eq!(elsewhere.commands[0].name, "init");
@@ -235,7 +227,7 @@ fn fork_is_offered_only_where_the_last_answer_can_be_forked_from() {
     );
     offered.fork = true;
     let found = rows(&slash("/fork"), &offered);
-    assert_eq!(labels(&found), ["talia:/fork"]);
+    assert_eq!(labels(&found), ["/fork"]);
     assert_eq!(found[0].pick, Pick::Fork);
     assert_eq!(
         apply("/fork", &slash("/fork"), &Pick::Fork),
@@ -246,6 +238,23 @@ fn fork_is_offered_only_where_the_last_answer_can_be_forked_from() {
     assert_eq!(
         labels(&rows(&slash("/fork"), &offered)),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_limits_stand_among_the_providers_commands_where_it_says_any() {
+    let abilities =
+        abilities(&json!({"slashCommands": [{"name": "usage-limits"}, {"name": "init"}]}));
+    let slash = |text: &str| trigger::detect(text, text.len()).expect("a trigger");
+    let mut offered = offer(&abilities, &[], true);
+    offered.limits = true;
+    let found = rows(&slash("/"), &offered);
+    assert_eq!(labels(&found), ["/model", "/init", "/usage-limits"]);
+    assert_eq!(found[2].pick, Pick::Limits);
+    assert_eq!(found[2].description, "Show this provider's usage limits");
+    assert_eq!(
+        apply("/usage", &slash("/usage"), &Pick::Limits),
+        (String::new(), 0)
     );
 }
 

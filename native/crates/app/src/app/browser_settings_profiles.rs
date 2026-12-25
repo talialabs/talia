@@ -87,6 +87,12 @@ pub struct State {
     pub listed: bool,
 }
 
+impl State {
+    pub(super) fn typed(&self) -> bool {
+        self.names.values().any(|(_, dirty)| *dirty)
+    }
+}
+
 /// What is asked before a profile's data is deleted.
 #[derive(Clone, Debug)]
 pub struct Asking {
@@ -152,16 +158,6 @@ impl Main {
         for id in ids {
             self.commit_profile_name(&id);
         }
-    }
-
-    /// Drops what was typed. False when nothing was.
-    pub fn revert_profile_name(&mut self, id: &str) -> bool {
-        let names = &mut self.browser_settings.profiles.names;
-        let dirty = names
-            .get_mut(id)
-            .is_some_and(|one| std::mem::take(&mut one.1));
-        self.sync_profile_names();
-        dirty
     }
 
     pub(super) fn sync_profile_names(&mut self) {

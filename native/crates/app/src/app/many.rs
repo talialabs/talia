@@ -5,6 +5,7 @@
 //! Every launch goes once. One that the server may have is remembered, and the same words go to
 //! that model again only after the user allows it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Value, json};
@@ -132,7 +133,7 @@ impl Main {
         if !self.offers_several() {
             return;
         }
-        let Some(one) = self.selection().cloned() else {
+        let Some(one) = self.selection().map(Cow::into_owned) else {
             return;
         };
         let toggled = many::toggle(self.several_models(), &one, instance, slug);
@@ -209,7 +210,7 @@ impl Main {
             self.notify(Notice::warning("Choose models and a base branch").text(said));
             return;
         };
-        let targets = many::submitted(&chosen, self.selection());
+        let targets = many::submitted(&chosen, self.selection().as_deref());
         let config = self.server_config().value();
         let targets: Result<Vec<_>, _> = targets
             .iter()
@@ -222,6 +223,10 @@ impl Main {
                 return;
             }
         };
+        if !self.knows_access(&id) {
+            self.notice = Some(super::threads::ACCESS_UNKNOWN.into());
+            return;
+        }
         let Some(access) = self.access() else {
             return;
         };

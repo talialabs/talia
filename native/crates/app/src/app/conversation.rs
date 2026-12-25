@@ -13,7 +13,9 @@ use talia_native_client::retry::{self, Failed};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::timeline::{Row, turn_fold};
-use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, commits, file_link};
+use talia_native_client::{
+    Call, NOT_REACHED, Refusal, attached, commands, commits, file_link, readable_error,
+};
 
 use super::Main;
 use super::moving;
@@ -151,6 +153,8 @@ pub struct State {
 #[derive(Debug)]
 pub struct Failure {
     pub words: String,
+    /// The error as it came.
+    pub whole: String,
     /// What a retry would send, if the failed run can be run again and no row offers that.
     pub retry: Option<Failed>,
     pub retrying: bool,
@@ -197,7 +201,8 @@ impl Main {
         }
         let retry = self.retryable().filter(|_| self.retry_place().is_none());
         Some(Failure {
-            words: retry::readable(error),
+            words: readable_error::line(error),
+            whole: error.clone(),
             retrying: retry.as_ref().is_some_and(|(_, asked)| *asked),
             retry: retry.map(|(failed, _)| failed),
         })
@@ -280,7 +285,7 @@ impl Main {
         self.error_row()?;
         let row = self.thread_row()?;
         let error = (row.id.clone(), row.error.clone()?);
-        let words = retry::readable(&error.1);
+        let words = readable_error::line(&error.1);
         self.conversation.heard.insert(error).then_some(words)
     }
 
@@ -413,6 +418,7 @@ impl Main {
         let wanted: Vec<String> = { thread.items.iter().chain(beside) }
             .filter_map(|item| match &item.kind {
                 Kind::User { attachments, .. } => Some(attached::attached(attachments)),
+                Kind::Question(asked) => Some(attached::attached(&asked.files)),
                 _ => None,
             })
             .flatten()

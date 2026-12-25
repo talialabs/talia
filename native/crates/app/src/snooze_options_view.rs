@@ -1,7 +1,7 @@
 //! "Snooze" on the Threads page: the choices of every snooze menu, one row each, and what the menu
 //! says now.
 
-use rune::{El, Icon, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Icon, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextInput};
 use talia_native_client::snooze_options::{self as options, Choice, Day, MOST, Preview, Unit};
 
@@ -353,7 +353,7 @@ fn edited(
     app.field(|main| of(main, key))
 }
 
-/// A typed field of a row: taken on Return and when it is left, put back by Escape.
+/// A typed field of a row: taken on Return and when it is left.
 fn field(
     look: &Look,
     value: &TextEdit,
@@ -374,16 +374,10 @@ fn field(
             }
         })
         .on_submit(move |app: &mut App, _: &mut Tx| commit(app, key))
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape
-                && app
-                    .main_mut()
-                    .is_some_and(|main| main.revert_snooze_row(key))
-        })
         .build(&look.kit)
         .key(format!("{id}-{key}"))
-        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-            if !focused {
+        .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+            if !within {
                 commit(app, key);
             }
         })

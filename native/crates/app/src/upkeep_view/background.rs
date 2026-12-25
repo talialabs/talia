@@ -5,12 +5,12 @@ use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
 use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
 
-use super::{Field, back_to, edited, for_all, input_events, locked, policy, section};
+use super::{Field, back_to, edited, for_all, locked, policy, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
-use crate::preferences_view::{differs, marked};
+use crate::preferences_view::{differs, marked, switch_of};
 use crate::settings_page::{Pick, pick, setting, setting_noted, switch};
 
 pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -84,7 +84,8 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             |main| main.set_keeps_awake(true),
         )
     });
-    let control = switch(look, awake)
+    let (control, awake) = switch_of(look, main, "keepAwakeWhileAgentsWork", awake);
+    let control = control
         .key("keep-awake")
         .label("Keep awake while agents work")
         .on_press(move |app: &mut App| {
@@ -203,7 +204,6 @@ pub(super) fn stepper(
         })
         .build(&look.kit)
         .key(format!("interval-{}", interval as usize));
-    let input = input_events(input, field);
     let unit = if main.upkeep_field(field).text.trim() == "1" {
         "second"
     } else {

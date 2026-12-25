@@ -14,6 +14,7 @@ use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
+use talia_native_client::model_switch;
 use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 
@@ -26,8 +27,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
 use crate::rows::{self, Shown};
 use crate::tables;
 use crate::{
-    annotation_card, code_blocks_view, context_handoff_view, diff_comments, file_icons, icons,
-    links_view, media, navigate_view, quotes_view, recording_view,
+    agent_sign, annotation_card, code_blocks_view, context_handoff_view, diff_comments, file_icons,
+    icons, links_view, media, navigate_view, quotes_view, recording_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -58,28 +59,37 @@ pub struct Told {
 }
 
 impl Main {
-    pub(crate) fn told_events(&self, item: &Item) -> Told {
+    /// `beside` is the side chat the item is in, whose provider's skills count.
+    pub(crate) fn told_events(&self, item: &Item, beside: Option<&str>) -> Told {
         let known = |thread: &str| self.view.shell.thread(thread);
         let mut told = Told::default();
         match &item.kind {
+            Kind::Question(_) => told.files = self.open.contains(&media::files_key(&item.id)),
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
                 told.told = self.open.contains(&annotation_card::fold_key(&item.id));
                 told.files = self.open.contains(&media::files_key(&item.id));
+                // Its skills are chips once the provider's are known, so its row is drawn anew then.
+                if let (false, Kind::User { text, .. }) = (told.held, &item.kind) {
+                    let names = sent::named(text);
+                    told.named = names
+                        .filter_map(|name| Some((self.called(beside, name)?, name.to_owned())))
+                        .collect();
+                }
                 if let (true, Kind::User { text, context, .. }) = (told.held, &item.kind) {
-                    let skill = |name: &str| self.called(name);
+                    let skill = |name: &str| self.called(beside, name);
                     let known = sent::Known {
                         cwd: "",
                         skill: &skill,
                     };
                     let words = sent::sent(text, context, &[], known, |_| false);
                     told.named = (words.skills.into_iter())
-                        .filter_map(|name| Some((self.called(&name)?, name)))
+                        .filter_map(|name| Some((self.called(beside, &name)?, name)))
                         .collect();
                     let held = events::held(context).into_iter();
                     let names = held.filter_map(|held| held.skill);
                     let named = told.named.iter().map(|(_, name)| name.clone());
-                    told.skills = self.skill_abouts(names.chain(named));
+                    told.skills = self.skill_abouts(beside, names.chain(named));
                 }
                 match author {
                     Author::Agent(sender) => {
@@ -101,15 +111,15 @@ impl Main {
                 }
             }
             Kind::Assistant { text, .. } | Kind::SentMessage(text) => {
-                let skill = |name: &str| self.called(name);
+                let skill = |name: &str| self.called(beside, name);
                 let (_, names) = sent::answered(text, &skill);
                 told.named = (names.into_iter())
-                    .filter_map(|name| Some((self.called(&name)?, name)))
+                    .filter_map(|name| Some((self.called(beside, &name)?, name)))
                     .collect();
                 if !told.named.is_empty() && self.open.contains(&held_key(&item.id)) {
                     told.held = true;
                     told.skills =
-                        self.skill_abouts(told.named.iter().map(|(_, name)| name.clone()));
+                        self.skill_abouts(beside, told.named.iter().map(|(_, name)| name.clone()));
                 }
             }
             Kind::Created { thread, .. } => told.opens = known(thread).is_some(),
@@ -128,10 +138,11 @@ impl Main {
     /// Of each of these skills the provider has: its name, what it is for, and its file.
     fn skill_abouts(
         &self,
+        beside: Option<&str>,
         names: impl Iterator<Item = String>,
     ) -> Vec<(String, Option<String>, Option<String>)> {
         names
-            .filter_map(|name| self.skill_named(&name))
+            .filter_map(|name| self.skill_of(self.row_or_beside(beside)?, &name))
             .map(|skill| {
                 let about = [&skill.description, &skill.short].into_iter().flatten();
                 let about = { about.map(|about| about.trim()) }.find(|about| !about.is_empty());
@@ -147,8 +158,9 @@ impl Main {
     }
 
     /// What the skill of this name is called, if the thread's provider has it.
-    fn called(&self, name: &str) -> Option<String> {
-        self.skill_named(name).map(|skill| skill.label().to_owned())
+    fn called(&self, beside: Option<&str>, name: &str) -> Option<String> {
+        let skill = self.skill_of(self.row_or_beside(beside)?, name)?;
+        Some(skill.label().to_owned())
     }
 }
 
@@ -229,10 +241,11 @@ pub fn user(item: &Item, shown: &Shown) -> El {
     // The script of a workflow's own thread is shown as its plan, whoever sent it.
     if let Some(opening) = &shown.aside.opening {
         let block = crate::workflows_view::opening::block(shown, &item.id, words, opening);
-        return navigate_view::found(shown.look, block, &item.id, shown);
+        let block = navigate_view::found(shown.look, block, &item.id, shown);
+        return noted(shown, block);
     }
     let message = match author {
-        Author::Moved(from) => moved(shown, from.as_deref()),
+        Author::Moved(from) => noted(shown, moved(shown, from.as_deref())),
         Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),
         _ => {
             let attached = attached::attached(attachments);
@@ -243,6 +256,67 @@ pub fn user(item: &Item, shown: &Shown) -> El {
         Some(new) => col().child(new).child(message),
         None => message,
     }
+}
+
+/// The line that says to which model, account or effort a message went over (`SwitchNote`).
+fn switched(shown: &Shown) -> Option<El> {
+    let (look, note) = (shown.look, shown.aside.switch.as_ref()?);
+    let main = shown.links;
+    let end = |end: &model_switch::End| {
+        let sign = note.accounts.then(|| {
+            let driver = agent_sign::driver(main, &end.instance);
+            let sign = agent_sign::of_agent(look, main, Some(&end.instance), driver, 12.0);
+            let account = agent_sign::account(main, &end.instance);
+            agent_sign::beside(look, sign, account, look.window)
+        });
+        let words = (!end.words.is_empty()).then(|| {
+            let words = text(end.words.clone()).font(TINY).color(look.muted);
+            words.truncate().shrink().min_w(0.0)
+        });
+        row()
+            .gap(4.0)
+            .items_center()
+            .shrink()
+            .min_w(0.0)
+            .children(sign)
+            .children(words)
+    };
+    let line = row()
+        .key("model-switch")
+        .role("note")
+        .label(note.detail.clone())
+        .help(format!("Model switch\n{}", note.detail))
+        .min_w(0.0)
+        .shrink()
+        .pr(4.0)
+        .gap(4.0)
+        .items_center();
+    let arrow = icon(&icons::ARROW_RIGHT, 12.0).color(look.muted);
+    Some(
+        line.child(end(&note.from))
+            .child(arrow)
+            .child(end(&note.to)),
+    )
+}
+
+/// `message`, which has no buttons of its own, with that line under it.
+fn noted(shown: &Shown, message: El) -> El {
+    match switched(shown) {
+        Some(note) => col()
+            .child(message)
+            .child(row().w_full().pt(4.0).justify_end().child(note)),
+        None => message,
+    }
+}
+
+/// The buttons under a message, which show while the pointer is on it, before that line, which
+/// always shows.
+fn under(shown: &Shown, actions: Option<El>) -> Option<El> {
+    let Some(note) = switched(shown) else {
+        return actions;
+    };
+    let line = row().max_w_frac(1.0).gap(8.0).items_center().justify_end();
+    Some(line.children(actions).child(note))
 }
 
 fn moved(shown: &Shown, from: Option<&str>) -> El {
@@ -492,7 +566,10 @@ fn own(
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(ended(look, item))
-        .child(rows::sent_actions(item, &plain, shown, None))
+        .children(under(
+            shown,
+            Some(rows::sent_actions(item, &plain, shown, None)),
+        ))
 }
 
 /// The words of a message as Markdown, with its quotes as cards and its context as chips.
@@ -545,7 +622,7 @@ fn written(
     let attached = carried(item);
     let pictures = shown.pictures;
     let cwd = main.folder_of(beside).unwrap_or_default();
-    let skill = |name: &str| main.called(name);
+    let skill = |name: &str| main.called(beside, name);
     let known = sent::Known {
         cwd: &cwd,
         skill: &skill,
@@ -626,13 +703,14 @@ fn written(
     .selection_group(false);
     let mut part = col().key(format!("sent-{index}")).child(written);
     // It may name a skill that only the folder's own list has.
-    let names = words.contains('$');
+    let names = sent::named(words).next().is_some();
     if !sent.markdown.contains("![") {
         if names {
-            part = part.on_mount(|app: &mut App, _| {
+            let of = beside.map(str::to_owned);
+            part = part.on_mount(move |app: &mut App, _| {
                 let now = app.now;
                 if let Some(main) = app.main_mut() {
-                    main.want_skills(now);
+                    main.want_skills(of.as_deref(), now);
                 }
             });
         }
@@ -646,7 +724,7 @@ fn written(
         if let Some(main) = app.main_mut() {
             main.retry_answer_media(of.as_deref(), &again);
             if names {
-                main.want_skills(now);
+                main.want_skills(of.as_deref(), now);
             }
         }
     })
@@ -759,13 +837,14 @@ pub(crate) fn answered(shown: &Shown, item: &str, words: &str, answer: El) -> El
     if !words.contains('$') {
         return answer;
     }
+    let beside = shown.beside.map(str::to_owned);
     col()
         .child(answer)
         .children(held(shown, item, &Value::Null))
-        .on_mount(|app: &mut App, _| {
+        .on_mount(move |app: &mut App, _| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.want_skills(now);
+                main.want_skills(beside.as_deref(), now);
             }
         })
 }
@@ -964,6 +1043,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     // A scheduled task's long prompt has them once it is open.
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
+    let actions = under(shown, actions);
     let bubble = look
         .bubble_face(
             col()
@@ -1100,7 +1180,7 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
         .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_related(&thread);
+                main.open_subagent(&thread);
             }
         })
     });

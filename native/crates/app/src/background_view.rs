@@ -10,24 +10,25 @@ use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{broadcast_view, icons, printed};
 
-/// The lines: first the one that needs the user.
-pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
+/// The lines: first the one that needs the user. `listed`: what the other one tells of has rows of
+/// its own beside it, and needs no details.
+pub fn lines(look: &Look, main: &Main, now: Millis, listed: bool) -> Vec<El> {
     let (user, own) = main.background_lines();
     // One Stop ends all of it, so it stands on one line only.
     let stop_on_user = own.is_none();
-    let user = user.map(|one| line(look, main, now, &one, stop_on_user));
-    let own = own.map(|one| line(look, main, now, &one, true));
+    let user = user.map(|one| line(look, main, now, &one, (stop_on_user, false)));
+    let own = own.map(|one| line(look, main, now, &one, (true, listed)));
     user.into_iter().chain(own).collect()
 }
 
-fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
+fn line(look: &Look, main: &Main, now: Millis, line: &Line, (stops, listed): (bool, bool)) -> El {
     let for_user = line.for_user;
     let (key, sign) = match for_user {
         true => ("user-action-line", &icons::WARNING),
         false if line.all_commands() => ("background-line", &icons::TERMINAL),
         false => ("background-line", &icons::RUNNING),
     };
-    let open = main.background_open(for_user);
+    let open = main.background_open(for_user) && !listed;
     let words = row()
         .grow(1.0)
         .min_w(0.0)
@@ -54,7 +55,7 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
             .color(look.muted)
             .font_features([(*b"tnum", 1)])
     });
-    let details = (open || line.has_details()).then(|| {
+    let details = (open || !listed && line.has_details()).then(|| {
         let name = if open { "Hide" } else { "Details" };
         button(look, format!("{key}-details"), name)
             .expanded(open)
@@ -155,7 +156,7 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
                 .on_secondary_press(crate::small_menu_view::side(&thread))
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.open_related(&thread);
+                        main.open_subagent(&thread);
                     }
                 }),
             None => entry,

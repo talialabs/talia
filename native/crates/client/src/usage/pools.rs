@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 use crate::limits::{self, Kind, Pace, Window};
 use crate::time::{Millis, millis};
 
+pub mod panel;
+
 /// Has the server read the limits again.
 pub const REFRESH: &str = "server.refreshProviders";
 
@@ -38,8 +40,12 @@ pub struct Segment {
     pub driver: String,
     /// What the user or the source calls the account.
     pub name: Option<String>,
-    /// Of the account's e-mail address, which is not shown.
+    /// Of the account's e-mail address.
     pub initials: Option<String>,
+    /// The address itself, which is shown only once it is asked for. Empty where none is known.
+    pub email: String,
+    /// Which login it is: the [`Offer::login`] of its reset credits.
+    pub login: String,
     pub accent: Option<String>,
     pub plan: Option<String>,
     /// The environments it is signed in on, or else the source that reports it.
@@ -119,6 +125,15 @@ pub struct PoolWindow {
     /// What the next reset brings back to the pool, and how long until then: `(12, "2h 5m")`.
     pub refill: Option<(u8, String)>,
     pub columns: Vec<Column>,
+}
+
+impl PoolWindow {
+    /// Whether this login has a part of it.
+    #[must_use]
+    pub fn has(&self, login: &str) -> bool {
+        { self.columns.iter() }
+            .any(|column| matches!(column, Column::Segment(one) if one.login == login))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -904,6 +919,8 @@ fn pool_window(
                 driver: driver.to_owned(),
                 name: account.name.clone(),
                 initials: initials(&account.email),
+                email: account.email.trim().to_owned(),
+                login: account.login.clone(),
                 accent: account.accent.clone(),
                 plan: account.plan.clone(),
                 place: if account.places.is_empty() {
@@ -1406,6 +1423,8 @@ pub struct Offer {
     /// Whose it is, and through what.
     pub who: String,
     pub summary: String,
+    /// How many of it are banked.
+    pub count: u64,
     /// What using it does.
     pub about: String,
     /// What the button says.
@@ -1418,6 +1437,17 @@ pub struct Offer {
 }
 
 impl Offer {
+    /// Whether this is what `other` was: the same credits of the same login, sent to the same
+    /// place. The time until they expire goes on meanwhile and changes nothing.
+    #[must_use]
+    pub fn is_still(&self, other: &Self) -> bool {
+        let told = |one: &Self| Self {
+            summary: String::new(),
+            ..one.clone()
+        };
+        told(self) == told(other)
+    }
+
     /// The instance, or the source's account, that is redeemed for.
     #[must_use]
     pub fn target(&self) -> &str {
@@ -1451,6 +1481,70 @@ fn expiry(value: &Value, word: &str, now: Millis) -> String {
     })
 }
 
+/// One way to use a login's banked credits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub summary: String,
+    pub count: u64,
+    /// What using it does.
+    pub about: String,
+    /// What the button says.
+    pub action: &'static str,
+    /// What the server is sent.
+    pub input: Value,
+}
+
+/// What `credits` offer to use now, sent as `input` (`resetCreditChoices`): in few words where
+/// `compact`, as in the pop-up of an account.
+fn choices(credits: &Value, input: &Value, now: Millis, compact: bool) -> Vec<Choice> {
+    if let Some(options) = credits["options"].as_array()
+        && input["instanceId"].is_string()
+    {
+        let usable = options.iter().filter_map(|one| {
+            let count = one["availableCount"].as_u64().unwrap_or(0);
+            if count == 0 || text(one, "creditId").is_empty() {
+                return None;
+            }
+            let mut sent = input.clone();
+            sent["creditId"] = one["creditId"].clone();
+            let label = text(one, "label");
+            let until = expiry(&one["expiresAt"], "expires", now);
+            Some(Choice {
+                summary: format!("{label} · {count} left{until}"),
+                count,
+                about: format!(
+                    "{label}: {} This cannot be undone.",
+                    text(one, "description")
+                ),
+                action: "Use",
+                input: sent,
+            })
+        });
+        return usable.collect();
+    }
+    let count = credits["availableCount"].as_u64().unwrap_or(0);
+    if count == 0 {
+        return Vec::new();
+    }
+    let summary = if compact {
+        let until = expiry(&credits["nextExpiresAt"], "expires", now);
+        format!("{count} banked{until}")
+    } else {
+        let word = if count == 1 { "credit" } else { "credits" };
+        let until = expiry(&credits["nextExpiresAt"], "next expires", now);
+        format!("{count} reset {word} banked{until}")
+    };
+    vec![Choice {
+        summary,
+        count,
+        about: "This redeems one credit on your account and clears the current rate-limit \
+                windows. It cannot be undone."
+            .to_owned(),
+        action: "Use reset",
+        input: input.clone(),
+    }]
+}
+
 /// The reset credits of the logins that are shown, in their order.
 #[must_use]
 pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> {
@@ -1459,8 +1553,7 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
         let Some((credits, (machine, input))) = &account.redeem else {
             continue;
         };
-        let count = credits["availableCount"].as_u64().unwrap_or(0);
-        if count == 0 {
+        if credits["availableCount"].as_u64().unwrap_or(0) == 0 {
             continue;
         }
         let mut who = whose(&account);
@@ -1471,62 +1564,46 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
         {
             who = format!("{who} · on {}", place.label);
         }
-        let mut add = |summary: String, about: String, action: &'static str, input: Value| {
-            if !{ found.iter() }.any(|seen| seen.input == input && seen.machine == *machine) {
-                found.push(Offer {
-                    driver: account.driver.clone(),
-                    login: account.login.clone(),
-                    who: who.clone(),
-                    summary,
-                    about,
-                    action,
-                    input,
-                    machine: machine.clone(),
-                });
+        for choice in choices(credits, input, now, true) {
+            let sent = &choice.input;
+            if { found.iter() }.any(|seen| seen.input == *sent && seen.machine == *machine) {
+                continue;
             }
-        };
-        if let Some(options) = credits["options"].as_array()
-            && input["instanceId"].is_string()
-        {
-            for one in options {
-                let count = one["availableCount"].as_u64().unwrap_or(0);
-                if count == 0 || text(one, "creditId").is_empty() {
-                    continue;
-                }
-                let mut sent = input.clone();
-                sent["creditId"] = one["creditId"].clone();
-                let label = text(one, "label");
-                let until = expiry(&one["expiresAt"], "expires", now);
-                add(
-                    format!("{label} · {count} left{until}"),
-                    format!(
-                        "{label}: {} This cannot be undone.",
-                        text(one, "description")
-                    ),
-                    "Use",
-                    sent,
-                );
-            }
-            continue;
+            found.push(Offer {
+                driver: account.driver.clone(),
+                login: account.login.clone(),
+                who: who.clone(),
+                summary: choice.summary,
+                count: choice.count,
+                about: choice.about,
+                action: choice.action,
+                input: choice.input,
+                machine: machine.clone(),
+            });
         }
-        let word = if count == 1 { "credit" } else { "credits" };
-        let until = expiry(&credits["nextExpiresAt"], "next expires", now);
-        add(
-            format!("{count} reset {word} banked{until}"),
-            "This redeems one credit on your account and clears the current rate-limit \
-             windows. It cannot be undone."
-                .to_owned(),
-            "Use reset",
-            input.clone(),
-        );
     }
-    // Two logins that read alike are told apart by their instance.
-    let alike: Vec<bool> = { found.iter() }
-        .map(|one| { found.iter() }.any(|other| other.who == one.who && other.login != one.login))
+    // Two logins that read alike are told apart by their instance. A hub's account may be named
+    // after its address, which is not said: those are counted.
+    let alike: Vec<Option<usize>> = { found.iter() }
+        .map(|one| {
+            let mut logins: Vec<&str> = Vec::new();
+            for other in found.iter().filter(|other| other.who == one.who) {
+                if !logins.contains(&other.login.as_str()) {
+                    logins.push(&other.login);
+                }
+            }
+            let at = logins.iter().position(|login| *login == one.login)?;
+            (logins.len() > 1).then_some(at + 1)
+        })
         .collect();
     for (one, alike) in found.iter_mut().zip(alike) {
-        if alike {
-            one.who = format!("{} · {}", one.who, one.target());
+        if let Some(at) = alike {
+            let target = one.target();
+            one.who = if target.contains('@') {
+                format!("{} · {at}", one.who)
+            } else {
+                format!("{} · {target}", one.who)
+            };
         }
     }
     found
@@ -1579,11 +1656,30 @@ mod offer_tests {
         let found = offers(&places, &[], now);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].who, "Codex · Plus · KE · via Hub");
-        assert!(
-            found[0]
-                .summary
-                .starts_with("2 reset credits banked · next expires in 3d")
-        );
+        assert_eq!(found[0].summary, "2 banked · expires in 3d 4h");
+        // The time that is left goes on, and the question stays the same one.
+        let later = offers(&places, &[], now + 3_600_000).remove(0);
+        assert!(later != found[0] && later.is_still(&found[0]));
+        // Two that read alike are told apart without the address in the hub's name for them.
+        let mut second = config.clone();
+        let accounts = &mut second["usageLimitSources"][0]["accounts"];
+        let mut other = accounts[0].clone();
+        accounts[0]["id"] = json!("codex-keeper@example.com.json");
+        other["id"] = json!("codex-kevin@example.com.json");
+        other["email"] = json!("kevin@example.com");
+        accounts.as_array_mut().expect("accounts").push(other);
+        let places = [Place {
+            id: "here",
+            label: "Here",
+            config: &second,
+        }];
+        let two = offers(&places, &[], now);
+        assert_eq!(two.len(), 2);
+        assert!(two.iter().all(|one| !one.who.contains('@')), "{two:?}");
+        assert_ne!(two[0].who, two[1].who);
+        let mut fewer = later;
+        fewer.count = 1;
+        assert!(!fewer.is_still(&found[0]));
         assert_eq!(
             found[0].input,
             json!({"sourceId": "hub", "accountId": "a.json", "creditId": "c1"})

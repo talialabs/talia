@@ -123,9 +123,9 @@ impl Main {
     /// Side by side, the card's button lies over the end of this pane's row of tabs: that of the
     /// upper pane of the last column of the window, whichever server has it.
     pub(crate) fn under_card_button(&self) -> bool {
-        let columns = self.pane_columns();
+        let columns = self.columns(|pane| Some(pane.id == self.place()));
         let corner = columns.last().and_then(|column| column.panes.first());
-        self.card_corner.get() && corner.is_some_and(|(pane, _)| *pane == self.pane())
+        self.card_corner.get() && corner.is_none_or(|(own, _)| *own)
     }
 
     /// The card is open over the window, for the thread that is worked for.
@@ -675,7 +675,7 @@ impl Main {
     fn limit_folds(&self) -> String {
         let environment = self.server_config().value()["environment"]["environmentId"].as_str();
         let environment = environment.unwrap_or(&self.origin);
-        let instance = self.selection().map(|one| one.instance_id.clone());
+        let instance = self.usage_account().map(|(one, _)| one);
         let of = serde_json::json!([environment, instance]);
         format!("thread-details:collapsed-limits:{of}")
     }

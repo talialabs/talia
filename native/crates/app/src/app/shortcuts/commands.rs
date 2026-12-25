@@ -3,9 +3,9 @@
 //! Each answers false when there is nothing to do, so the key goes on to whoever else wants it.
 
 use rune::Tx;
-use talia_native_client::keyboard;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time;
+use talia_native_client::{effort_button, keyboard};
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
@@ -93,7 +93,7 @@ pub(super) fn model_menu(main: &mut Main) -> bool {
 /// `composer.effort`: the list of the model's options.
 pub(super) fn effort_menu(main: &mut Main) -> bool {
     let selection = main.selection();
-    let model = selection.and_then(|selection| main.catalog().shown(selection).model);
+    let model = selection.and_then(|selection| main.catalog().shown(&selection).model);
     let there = model.is_some_and(|model| !model.traits.is_empty());
     if there {
         main.open_menu(Menu::Options);
@@ -153,9 +153,9 @@ pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
         return false;
     }
     let step = main.selection().and_then(|selection| {
-        let model = main.catalog().shown(selection).model?;
-        let one = model.traits.iter().find(|one| !one.steps.is_empty())?;
-        let value = talia_native_client::catalog::step(selection, one, down)?;
+        let model = main.catalog().shown(&selection).model?;
+        let words = main.draft_words();
+        let (one, value) = effort_button::step(model, &selection, &words, down)?;
         Some((one.id.clone(), value))
     });
     step.map(|(id, value)| main.choose_option(&id, value))

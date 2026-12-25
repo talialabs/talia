@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::json;
@@ -85,8 +86,11 @@ impl Mic {
 
 /// A thread of a server with keys, `OpenAI` chosen, and a microphone that counts.
 pub(crate) fn ready() -> (Runtime<App>, Mic) {
-    let folder = std::env::temp_dir().join(format!("talia-dictation-{}", std::process::id()));
-    ready_in(Store::new(folder))
+    // A folder of each test's own: where sound goes is kept there.
+    static FOLDERS: AtomicU32 = AtomicU32::new(0);
+    let at = FOLDERS.fetch_add(1, Ordering::Relaxed);
+    let name = format!("talia-dictation-{}-{at}", std::process::id());
+    ready_in(Store::new(std::env::temp_dir().join(name)))
 }
 
 fn ready_in(store: Store) -> (Runtime<App>, Mic) {
@@ -110,11 +114,38 @@ pub(crate) fn woken(runtime: &mut Runtime<App>) {
 }
 
 pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
-    // Page Voice is longer than the window.
+    // Page Voice is longer than the window, and its models are in a box that scrolls by itself.
+    if key.starts_with("model-") {
+        runtime.update(|_, tx| tx.scroll_center("speech-model-list".to_owned()));
+        settle(runtime);
+    }
     let seen = key.to_owned();
     runtime.update(move |_, tx| tx.scroll_into_view(seen));
     settle(runtime);
     runtime.click(key);
+    settle(runtime);
+    woken(runtime);
+}
+
+/// Opens "Advanced" of the page Voice.
+pub(crate) fn unfold(runtime: &mut Runtime<App>) {
+    if !main_of(runtime).voice_advanced() {
+        click(runtime, "voice-advanced");
+    }
+}
+
+/// Opens the select `key` and takes its first option that begins with `id`.
+pub(crate) fn pick(runtime: &mut Runtime<App>, key: &str, id: &str) {
+    click(runtime, &format!("{key}-trigger"));
+    let wanted = format!("{key}-option-{id}");
+    let option = { runtime.elements().into_iter() }
+        .filter_map(|one| one.key)
+        .find(|key| key.starts_with(&wanted));
+    let option = option.expect("the option");
+    let seen = option.clone();
+    runtime.update(move |_, tx| tx.scroll_into_view(seen));
+    settle(runtime);
+    runtime.click(&option);
     settle(runtime);
     woken(runtime);
 }
@@ -812,17 +843,17 @@ fn sound_goes_to_a_provider_only_after_the_user_has_read_where() {
     offered(main, false, vec![Provider::Openai, Provider::Xai]);
     settle(&mut runtime);
 
-    click(&mut runtime, "voice:off");
+    pick(&mut runtime, "voice-destination", "off");
     assert_eq!(main_of(&runtime).voice_choice(), Chosen::Off);
     assert_eq!(main_of(&runtime).voice_way(), None);
 
-    click(&mut runtime, "voice:xai");
+    pick(&mut runtime, "voice-destination", "xai:");
     assert_eq!(main_of(&runtime).voice_choice(), Chosen::Off);
     assert!(runtime.find("voice-use").is_some());
     click(&mut runtime, "voice-cancel");
     assert_eq!(main_of(&runtime).voice_choice(), Chosen::Off);
 
-    click(&mut runtime, "voice:xai");
+    pick(&mut runtime, "voice-destination", "xai:");
     click(&mut runtime, "voice-use");
     let xai = Chosen::Way(Way::Cloud(Provider::Xai));
     assert_eq!(main_of(&runtime).voice_choice(), xai);
@@ -1116,7 +1147,7 @@ fn the_consent_names_the_model() {
     main.open_settings(Page::Voice);
     offered(main, false, vec![Provider::Openrouter]);
     settle(&mut runtime);
-    click(&mut runtime, "voice:openrouter");
+    pick(&mut runtime, "voice-destination", "openrouter:");
     let named = { runtime.elements().into_iter() }
         .filter_map(|one| one.text)
         .any(|text| text.contains("openai/whisper-large-v3-turbo"));
@@ -1354,6 +1385,9 @@ fn a_microphone_is_dragged_up_the_order_and_escape_puts_it_back() {
         .set_microphones(Rc::new(move || found.clone()), VoiceDevice::default());
     main.open_settings(Page::Voice);
     settle(&mut runtime);
+    unfold(&mut runtime);
+    runtime.update(|_, tx| tx.scroll_center("microphone-grip:device:head".to_owned()));
+    settle(&mut runtime);
 
     let kept = || Store::new(folder.clone()).voice_device().order()[0].key();
     let grip = |runtime: &Runtime<App>| {
@@ -1405,6 +1439,7 @@ fn the_language_and_microphone_of_this_device_are_used() {
     settle(&mut runtime);
 
     // Found ones stand below the system's default until they are moved above it.
+    unfold(&mut runtime);
     click(&mut runtime, "microphone-up:device:head");
     click(&mut runtime, "microphone-up:device:head");
     click(&mut runtime, "voice-language");
@@ -1497,6 +1532,27 @@ fn a_first_key_is_typed_saved_and_enables_its_provider() {
     assert!(runtime.find("voice-key-save").is_none());
     let chosen = Chosen::Way(Way::Cloud(Provider::Openrouter));
     assert_eq!(main_of(&runtime).voice_choice(), chosen);
+}
+
+#[test]
+fn the_button_of_a_key_says_that_it_opens_until_the_server_has_answered() {
+    let (mut runtime, _mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    offered(main, false, vec![Provider::Openai, Provider::Xai]);
+    settle(&mut runtime);
+    let named = |runtime: &Runtime<App>| label(runtime, "voice-manage-key");
+    assert_eq!(named(&runtime).as_deref(), Some("Manage key"));
+    for _ in 0..2 {
+        click(&mut runtime, "voice-manage-key");
+        assert_eq!(named(&runtime).as_deref(), Some("Opening the key…"));
+        assert!(main_of(&runtime).key_form().is_none());
+    }
+    usage_scenes::session(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(main_of(&runtime).key_form().is_some());
+    assert_eq!(named(&runtime).as_deref(), Some("Manage key"));
 }
 
 #[test]
@@ -1725,6 +1781,7 @@ fn mic_tested(name: &str) -> (Runtime<App>, Mic, Rc<Told>) {
     main.dictation.set_speaker(Some(speaker(&told)));
     main.open_settings(Page::Voice);
     settle(&mut runtime);
+    unfold(&mut runtime);
     (runtime, mic, told)
 }
 
@@ -1769,6 +1826,7 @@ fn a_test_of_the_microphone_ends_by_itself_and_never_keeps_it_open() {
             .open_settings(Page::Voice);
     });
     settle(&mut runtime);
+    unfold(&mut runtime);
     click(&mut runtime, "microphone-test");
     mic.lost.set(true);
     woken(&mut runtime);
@@ -1904,6 +1962,7 @@ fn the_dictionary_is_kept_and_goes_with_a_recording() {
     click(&mut runtime, "alias:Talia");
     typed(&mut runtime, "tall ya");
     click(&mut runtime, "remove-word:Rune");
+    unfold(&mut runtime);
     click(&mut runtime, "voice-fillers");
 
     let kept = Store::new(folder.clone()).voice_device();
@@ -1941,12 +2000,13 @@ fn the_shortcut_does_what_its_mode_says() {
             .open_settings(Page::Voice);
     });
     settle(&mut runtime);
-    click(&mut runtime, "voice-shortcut-toggle");
+    unfold(&mut runtime);
+    pick(&mut runtime, "voice-shortcut", "toggle");
     assert_eq!(
         Store::new(folder.clone()).voice_device().shortcut,
         Shortcut::Toggle
     );
-    click(&mut runtime, "voice-shortcut-hold");
+    pick(&mut runtime, "voice-shortcut", "hold");
     assert_eq!(
         Store::new(folder.clone()).voice_device().shortcut,
         Shortcut::Hold
@@ -1987,12 +2047,13 @@ fn words_are_cleaned_only_on_the_persons_word() {
     };
     settings(&mut runtime, true);
     click(&mut runtime, "voice-cleanup");
+    unfold(&mut runtime);
     click(&mut runtime, "voice-cue");
     for letter in "sorry".chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(&mut runtime);
-    click(&mut runtime, "voice-instructions-custom");
+    pick(&mut runtime, "voice-instructions-kind", "custom");
     let kept = Store::new(folder.clone()).voice_device();
     assert!(kept.cleanup && kept.own_instructions);
     assert_eq!(kept.cue, "sorry");
@@ -2170,6 +2231,7 @@ fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
     };
     let word = |term: &str| json!({ "term": term, "aliases": [] });
 
+    unfold(&mut runtime);
     press(&mut runtime, "voice-shared-word");
     typed(&mut runtime, "Talia, Rune");
     assert_eq!(
@@ -2241,6 +2303,7 @@ fn shared_words_that_were_not_read_are_never_replaced() {
             main.open_settings(Page::Voice);
         });
         settle(&mut runtime);
+        unfold(&mut runtime);
         assert!(runtime.find("voice-words").is_some());
         assert!(runtime.find("voice-shared-words").is_none());
         let before = sent(&runtime);
@@ -2296,6 +2359,7 @@ fn a_model_of_its_own_for_cleanup_is_a_setting_of_the_server() {
             talia_native::usage_scenes::session_with(main, scopes);
         });
         settle(&mut runtime);
+        unfold(&mut runtime);
         runtime.update(|_, tx| tx.scroll_center(switch.to_owned()));
         settle(&mut runtime);
         let before = actions(&runtime).len();
@@ -2328,6 +2392,7 @@ fn a_cleanup_model_whose_provider_is_gone_gives_way_to_the_text_model() {
         main.open_settings(Page::Voice);
     });
     settle(&mut runtime);
+    unfold(&mut runtime);
     let elements = runtime.elements();
     let says = |words: &str| {
         let has = |one: &Option<String>| one.as_deref().is_some_and(|one| one.contains(words));
@@ -2349,6 +2414,7 @@ fn every_look_for_microphones_says_what_came_of_it() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Voice);
     settle(&mut runtime);
+    unfold(&mut runtime);
     let said = |runtime: &Runtime<App>| label(runtime, "microphone-looked").unwrap_or_default();
 
     // Without a way to look the button is off and says why.

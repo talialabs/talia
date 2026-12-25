@@ -3,9 +3,10 @@
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::usage::Metric;
+use talia_native::app::usage_segment::part_of;
 use talia_native::app::{App, Main, Server};
 use talia_native::{scenes, usage_scenes};
 use talia_native_client::connection::State as Connection;
@@ -13,6 +14,7 @@ use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use tempfile::TempDir;
 
+use crate::double_press::{self, middle, places, wait};
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene_with, settle};
 
@@ -64,21 +66,59 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// Opens the pop-up of the login that offer `at` is of, over its first bar, and presses its
+/// credit's button there.
+pub(crate) fn press_credit(runtime: &mut Runtime<App>, at: usize) {
+    let key = credit_button(runtime, at);
+    press(runtime, &key);
+}
+
+/// Opens that pop-up. The key of the button.
+fn credit_button(runtime: &mut Runtime<App>, at: usize) -> String {
+    let offer = runtime.state.credit_offers().swap_remove(at);
+    let card = format!("usage-card-{}-", offer.driver);
+    let windows: Vec<String> = (runtime.elements().iter())
+        .filter_map(|one| Some(one.key.as_deref()?.strip_prefix(&card)?.to_owned()))
+        .collect();
+    let key = format!("usage-segment-credit:{at}");
+    for window in windows {
+        let main = main_of_mut(runtime);
+        main.close_segment();
+        main.press_segment(&part_of(&offer.driver, &window, &offer.login));
+        settle(runtime);
+        if runtime.find(&key).is_some() {
+            return key;
+        }
+    }
+    panic!("no bar has a part of offer {at}");
+}
+
+fn waits(runtime: &Runtime<App>, at: usize) -> bool {
+    let offer = &runtime.state.credit_offers()[at];
+    runtime.state.credit_held(offer).is_some()
+}
+
 fn confirm_key(runtime: &Runtime<App>) -> String {
     let asked = main_of(runtime).credit_asked().expect("a question");
     format!("confirm-credit:{}:{}", asked.machine, asked.input)
 }
 
 fn use_the_first(runtime: &mut Runtime<App>) {
-    press(runtime, "use-credit:0");
+    press_credit(runtime, 0);
     let key = confirm_key(runtime);
-    press(runtime, &key);
+    confirm(runtime, &key);
+}
+
+/// Presses "Use credit" once its question has stood for longer than a double click takes.
+fn confirm(runtime: &mut Runtime<App>, key: &str) {
+    wait(runtime, 1.1);
+    press(runtime, key);
 }
 
 #[test]
 fn a_credit_is_asked_about_first_and_sent_once() {
     let mut runtime = scene("usage-limits");
-    press(&mut runtime, "use-credit:0");
+    press_credit(&mut runtime, 0);
     assert!(sent(&runtime, CONSUME).is_empty());
     press(&mut runtime, "keep-credit");
     assert!(main_of(&runtime).credit_asked().is_none());
@@ -86,7 +126,7 @@ fn a_credit_is_asked_about_first_and_sent_once() {
     assert_eq!(sent(&runtime, CONSUME).len(), 1);
     assert!(sent(&runtime, CONSUME)[0].1["instanceId"].is_string());
     // While it is not answered there is nothing to press.
-    press(&mut runtime, "use-credit:0");
+    press_credit(&mut runtime, 0);
     assert!(main_of(&runtime).credit_asked().is_none());
     answer(&mut runtime, CONSUME, Ok(json!({"outcome": "reset"})));
     assert_eq!(
@@ -125,16 +165,17 @@ fn checked(runtime: &mut Runtime<App>, at: &'static str) {
 }
 
 fn held(runtime: &mut Runtime<App>) -> bool {
-    press(runtime, "use-credit:0");
+    press_credit(runtime, 0);
     let held = main_of(runtime).credit_asked().is_none();
     main_of_mut(runtime).keep_credit();
+    main_of_mut(runtime).close_segment();
     settle(runtime);
     held
 }
 
 /// The person refreshes, and the answer lists the providers, each changed by `change`.
 fn refresh(runtime: &mut Runtime<App>, change: impl Fn(&mut Value)) {
-    press(runtime, "read-limits-again");
+    press(runtime, "usage-refresh");
     let asked = sent(runtime, REFRESH).pop().expect("a refresh").1;
     let mut providers = main_of(runtime).server_config().value()["providers"].clone();
     for provider in providers.as_array_mut().expect("providers") {
@@ -158,7 +199,7 @@ fn a_turns_report_opens_nothing_and_a_late_refresh_does() {
     static PASSED: AtomicI64 = AtomicI64::new(0);
     let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
     lose_the_first(&mut runtime, |_| ());
-    assert!(runtime.find("credit-held:0").is_some());
+    assert!(waits(&runtime, 0));
     // A running turn's report: a newer time over the same count.
     checked(&mut runtime, "2099-01-01T00:00:00.000Z");
     assert!(held(&mut runtime));
@@ -198,7 +239,7 @@ fn a_failed_read_opens_nothing() {
         read_at("2099-01-05T00:00:00.000Z")(provider);
         provider["usageLimits"]["unavailable"] = json!({"reason": "probeFailed"});
     });
-    assert!(runtime.state.credit_unsure());
+    assert!(waits(&runtime, 0));
 }
 
 #[test]
@@ -243,10 +284,10 @@ fn another_login_on_the_same_instance_is_free() {
     };
     reported(&mut runtime, signed_in("other@example.org"));
     assert!(!held(&mut runtime));
-    assert!(!runtime.state.credit_unsure());
+    assert!(!waits(&runtime, 0));
     reported(&mut runtime, signed_in("codex@example.com"));
     assert!(held(&mut runtime));
-    assert!(runtime.state.credit_unsure());
+    assert!(waits(&runtime, 0));
 }
 
 #[test]
@@ -259,9 +300,9 @@ fn a_lock_holds_its_own_login_alone() {
     });
     lose_the_first(&mut runtime, |_| ());
     assert!(held(&mut runtime));
-    press(&mut runtime, "use-credit:1");
+    press_credit(&mut runtime, 1);
     let key = confirm_key(&runtime);
-    press(&mut runtime, &key);
+    confirm(&mut runtime, &key);
     assert_eq!(sent(&runtime, CONSUME).len(), 2);
     assert_ne!(sent(&runtime, CONSUME)[0].1, sent(&runtime, CONSUME)[1].1);
 }
@@ -326,7 +367,7 @@ fn a_managed_policy_leaves_the_credits() {
         json!({"organization": "Example Corp", "lockedSettings": ["providerInstances"]});
     main.set_config(&config);
     settle(&mut runtime);
-    press(&mut runtime, "use-credit:0");
+    press_credit(&mut runtime, 0);
     assert!(main_of(&runtime).credit_asked().is_none());
 }
 
@@ -411,19 +452,19 @@ fn two_accounts_under_one_instance_id_are_spent_and_locked_apart() {
         answer: Err(lost),
     });
     settle(&mut runtime);
-    assert!(runtime.find("credit-held:1").is_some());
-    assert!(runtime.find("credit-held:0").is_none());
+    assert!(waits(&runtime, 1));
+    assert!(!waits(&runtime, 0));
     use_the_first_offer(&mut runtime, 0);
     assert_eq!(sent(&runtime, CONSUME).len(), 1);
     assert_eq!(consumed_by_tower(&mut runtime).len(), 1);
 }
 
 fn use_the_first_offer(runtime: &mut Runtime<App>, at: usize) {
-    press(runtime, &format!("use-credit:{at}"));
+    press_credit(runtime, at);
     let asked = runtime.state.main().and_then(Main::credit_asked);
     let asked = asked.expect("a question");
     let key = format!("confirm-credit:{}:{}", asked.machine, asked.input);
-    press(runtime, &key);
+    confirm(runtime, &key);
 }
 
 fn lose_towers(runtime: &mut Runtime<App>) {
@@ -462,14 +503,14 @@ fn removing_the_machine_keeps_its_lock_until_a_late_refresh_elsewhere() {
     runtime.update(|app, tx| app.remove_machine("env-tower", tx));
     settle(&mut runtime);
     assert!(runtime.state.scripted_aside("env-tower").is_none());
-    assert!(runtime.find("credit-held:0").is_some());
+    assert!(waits(&runtime, 0));
     assert!(held(&mut runtime));
     refresh(&mut runtime, read_at("2099-01-01T00:00:00.000Z"));
     assert!(held(&mut runtime));
     // Paired again, it finds the lock.
     talia_native::usage_many_scenes::answered(&mut runtime.state, false);
     let mut runtime = set_up(runtime, [(EARLIER, SHARED), (LATER, SHARED)]);
-    assert!(runtime.find("credit-held:0").is_some());
+    assert!(waits(&runtime, 0));
     runtime.update(|app, tx| app.remove_machine("env-tower", tx));
     settle(&mut runtime);
     PASSED.store(61_000, SeqCst);
@@ -496,7 +537,7 @@ fn a_shared_login_stays_held_when_its_key_changes() {
     lose_towers(&mut runtime);
     runtime.state.toggle_usage_machine("env-tower");
     settle(&mut runtime);
-    assert!(runtime.find("credit-held:0").is_some());
+    assert!(waits(&runtime, 0));
     assert!(held(&mut runtime));
     assert!(sent(&runtime, CONSUME).is_empty());
     // The refresh reaches the machine that holds the lock, ticked or not.
@@ -519,7 +560,7 @@ fn a_shared_login_stays_held_when_its_key_changes() {
         });
     }
     settle(&mut runtime);
-    press(&mut runtime, "read-limits-again");
+    press(&mut runtime, "usage-refresh");
     assert!(refreshes(tower(&mut runtime)) > before);
 }
 
@@ -553,4 +594,208 @@ fn another_machine_opens_it_while_the_sending_one_is_away() {
     answer_reads(&mut runtime);
     refresh(&mut runtime, read_at("2099-01-01T00:00:00.000Z"));
     assert!(!held(&mut runtime));
+}
+
+fn told(runtime: &Runtime<App>) -> Option<(String, String)> {
+    let mut elements = runtime.elements().into_iter();
+    let one = elements.find(|one| {
+        let key = one.key.as_deref();
+        key.is_some_and(|key| key.starts_with("credit-told:"))
+    })?;
+    Some((one.accessible_name?, one.path))
+}
+
+#[test]
+fn what_came_of_a_credit_stands_under_its_bar_and_a_sure_no_can_be_pressed_again() {
+    let mut runtime = scene("usage-limits");
+    answer_reads(&mut runtime);
+    let codex = runtime.state.credit_offers().swap_remove(0);
+    use_the_first(&mut runtime);
+    let (words, path) = told(&runtime).expect("that it is on its way");
+    assert_eq!(words, format!("{}: Using reset credit…", codex.who));
+    assert!(path.contains("usage-card-codex-"), "{path}");
+    let refused = |text: &str| {
+        Err(Refusal {
+            tag: "ProviderSetupError".to_owned(),
+            text: text.to_owned(),
+        })
+    };
+    let no = "This provider is disabled.";
+    answer(&mut runtime, CONSUME, refused(no));
+    let (words, path) = told(&runtime).expect("the refusal");
+    assert_eq!(words, format!("{}: {no}", codex.who));
+    assert!(path.contains("usage-card-codex-"), "{path}");
+    // Nothing was used: the next one goes out at once.
+    use_the_first(&mut runtime);
+    assert_eq!(sent(&runtime, CONSUME).len(), 2);
+    answer(
+        &mut runtime,
+        CONSUME,
+        refused("Codex could not redeem the reset credit."),
+    );
+    assert!(waits(&runtime, 0) && held(&mut runtime));
+    let (words, _) = told(&runtime).expect("the refusal");
+    assert!(words.contains("Refresh reads the limits again"), "{words}");
+    assert_eq!(sent(&runtime, CONSUME).len(), 2);
+}
+
+#[test]
+fn a_question_goes_when_the_credit_is_no_longer_offered_as_it_was() {
+    let mut runtime = scene("usage-credit");
+    assert!(runtime.find("reset-credit").is_some());
+    // The time that is left goes on, and the question stays.
+    reported(&mut runtime, |provider| {
+        provider["usageLimits"]["resetCredits"]["nextExpiresAt"] =
+            json!("2099-01-01T00:00:00.000Z");
+    });
+    assert!(runtime.find("reset-credit").is_some());
+    reported(&mut runtime, |provider| {
+        if provider["driver"] == "codex" {
+            provider["usageLimits"]["resetCredits"] = json!({"availableCount": 2});
+        }
+    });
+    assert!(runtime.find("reset-credit").is_none());
+    let said = main_of(&runtime).credit_said();
+    assert_eq!(said, Some("The limits have changed. Nothing was sent."));
+}
+
+/// The question has just come up, a tenth of a second ago. The key of "Use credit".
+fn just_asked() -> (Runtime<App>, String) {
+    let mut runtime = scene("usage-limits");
+    let button = credit_button(&mut runtime, 0);
+    runtime.click(&button);
+    wait(&mut runtime, 0.1);
+    let key = confirm_key(&runtime);
+    (runtime, key)
+}
+
+#[test]
+fn quick_presses_where_use_credit_comes_up_do_not_use_it() {
+    let (mut runtime, key) = just_asked();
+    let [x, y] = middle(places(&runtime, &key)[0]);
+    // The row goes on for longer than the question has to stand.
+    for _ in 0..12 {
+        double_press::press(&mut runtime, [x, y]);
+        wait(&mut runtime, 0.1);
+        assert!(double_press::has(places(&runtime, &key)[0], [x, y]));
+        assert!(sent(&runtime, CONSUME).is_empty());
+    }
+    wait(&mut runtime, 1.1);
+    double_press::press(&mut runtime, [x, y]);
+    assert_eq!(sent(&runtime, CONSUME).len(), 1);
+}
+
+#[test]
+fn a_key_right_after_the_question_came_up_does_not_use_it() {
+    let (mut runtime, key) = just_asked();
+    let confirm = key.clone();
+    runtime.update(move |_, tx| tx.focus(confirm, true));
+    wait(&mut runtime, 0.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    wait(&mut runtime, 0.1);
+    assert!(main_of(&runtime).credit_asked().is_some());
+    assert!(sent(&runtime, CONSUME).is_empty());
+    wait(&mut runtime, 1.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    wait(&mut runtime, 0.1);
+    assert_eq!(sent(&runtime, CONSUME).len(), 1);
+}
+
+#[test]
+fn the_credit_of_the_list_over_the_field_is_asked_about_once_the_session_is_known() {
+    // What the session may do, and whether that leads to the question.
+    for (may, asks) in [(true, true), (false, false)] {
+        let mut runtime = scene("limits-panel");
+        let elements = runtime.elements();
+        let mut keys = elements.iter().filter_map(|one| one.key.clone());
+        let button = keys.find(|key| key.contains(":credit:"));
+        press(&mut runtime, &button.expect("the credit's button"));
+        assert_eq!(main_of(&runtime).usage.metric, Metric::Limits);
+        assert!(main_of(&runtime).credit_asked().is_none());
+        main_of_mut(&mut runtime).may_manage(Some(may));
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).credit_asked().is_some(), asks);
+        // Where it may not, the pop-up of the login is open and says so.
+        assert_eq!(main_of(&runtime).usage_segment().is_some(), !asks);
+        assert!(sent(&runtime, CONSUME).is_empty());
+    }
+}
+
+#[test]
+fn a_question_goes_with_the_machine_that_leaves_the_window() {
+    let mut runtime = two_machines([
+        ("2026-12-22T09:59:00.000Z", "one@example.com"),
+        ("2026-12-22T09:58:00.000Z", "two@example.com"),
+    ]);
+    let mut machines = runtime.state.usage_machines().into_iter();
+    let shown = machines.find(|one| one.shown).expect("the shown machine");
+    let shown = shown.id.to_owned();
+    press_credit(&mut runtime, 0);
+    assert!(main_of(&runtime).credit_asked().is_some());
+    runtime.update(|app, tx| app.show_workflows_of("env-tower", tx));
+    settle(&mut runtime);
+    let left = runtime.state.scripted_aside(&shown).expect("it is aside");
+    assert!(left.credit_asked().is_none());
+}
+
+#[test]
+fn a_wished_credit_of_a_login_that_another_machine_read_last_is_asked_about_there() {
+    // Tower read the same account a minute later, so that its credit goes through Tower.
+    let mut runtime = two_machines([
+        ("2026-12-22T09:58:00.000Z", "one@example.com"),
+        ("2026-12-22T09:59:00.000Z", "one@example.com"),
+    ]);
+    let offer = runtime.state.credit_offers().swap_remove(0);
+    assert_eq!(offer.machine, "env-tower");
+    // What the list over the field knows is this machine's own.
+    runtime.state.wish_credit(offer.input.clone());
+    settle(&mut runtime);
+    let asked = main_of(&runtime).credit_asked().expect("a question");
+    assert_eq!(asked.machine, "env-tower");
+    assert!(sent(&runtime, CONSUME).is_empty());
+}
+
+#[test]
+fn a_wished_credit_stays_the_kind_that_was_pressed() {
+    let mut runtime = two_machines([
+        ("2026-12-22T09:58:00.000Z", "one@example.com"),
+        ("2026-12-22T09:59:00.000Z", "one@example.com"),
+    ]);
+    // Tower, which read the account last, offers `kinds` of its resets.
+    let offers = |runtime: &mut Runtime<App>, kinds: &[&str]| {
+        let told = |at: &str, kinds: &[&str]| {
+            let options = kinds.iter().map(|kind| {
+                json!({"creditId": kind, "label": kind, "availableCount": 1,
+                    "description": format!("Clears the {kind} window.")})
+            });
+            let options: Vec<Value> = options.collect();
+            let mut providers = usage_scenes::providers();
+            let work = &mut providers[0]["usageLimits"];
+            work["checkedAt"] = json!(at);
+            work["resetCredits"] = json!({"availableCount": kinds.len(), "options": options});
+            json!({"type": "providerStatuses", "payload": {"providers": providers}})
+        };
+        let both = ["session", "weekly"];
+        main_of_mut(runtime).configured(&told("2026-12-22T09:58:00.000Z", &both));
+        tower(runtime).configured(&told("2026-12-22T09:59:00.000Z", kinds));
+        settle(runtime);
+    };
+    offers(&mut runtime, &["session", "weekly"]);
+    let mut weekly = runtime.state.credit_offers().into_iter();
+    let weekly = weekly.find(|one| one.input["creditId"] == "weekly");
+    let weekly = weekly.expect("the reset of the week");
+    assert_eq!(weekly.machine, "env-tower");
+    runtime.state.wish_credit(weekly.input.clone());
+    settle(&mut runtime);
+    let asked = main_of(&runtime).credit_asked().expect("a question");
+    assert_eq!(asked.input["creditId"], "weekly");
+    assert_eq!(asked.machine, "env-tower");
+
+    // With the other kind alone nothing is asked.
+    press(&mut runtime, "keep-credit");
+    offers(&mut runtime, &["session"]);
+    runtime.state.wish_credit(weekly.input);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).credit_asked().is_none());
+    assert!(sent(&runtime, CONSUME).is_empty());
 }

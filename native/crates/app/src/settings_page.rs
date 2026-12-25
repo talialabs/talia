@@ -16,7 +16,6 @@ use crate::appearance_view;
 use crate::archive_view;
 use crate::browser_settings_view;
 use crate::device_settings_view;
-use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view::own_machine;
@@ -152,13 +151,14 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let narrow = app.laid_out_width().is_some_and(|width| width < STRIPPED);
+    let records = app.recording(tx).is_some();
     let Some(main) = app.main_mut() else {
         return false;
     };
     let elsewhere = tx.focused().is_some() && !tx.focus_within("settings");
     if main.settings_page().is_none()
         || main.shows_shortcut_sheet()
-        || main.records(tx)
+        || records
         || slash && tx.text_focused()
         || elsewhere
     {
@@ -208,10 +208,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .gap(24.0)
             .children(
                 main.has_microphone()
-                    .then(|| dictation_view::page(look, main, &mut layer)),
+                    .then(|| crate::voice_page_view::page(look, app, main, &mut layer)),
             )
             .children(main.has_speaker().then(|| {
-                let part = crate::read_aloud_view::settings(look, main, &mut layer);
+                let part = crate::read_aloud_view::settings(look, app, main, &mut layer);
                 preferences_view::around(look, main, "read-aloud", part)
             })),
         Page::Providers => providers(look, main, column >= BESIDE, &mut layer),
@@ -411,26 +411,6 @@ fn owned_by(machine: Option<&str>, drawn: El) -> El {
     }
 }
 
-/// The project picker, which is of the machine the page is about.
-fn project_picker(
-    look: &Look,
-    app: &App,
-    main: &Main,
-    page: Page,
-    layer: &mut Vec<El>,
-) -> Option<El> {
-    let about = main.settings_about();
-    let subject = about
-        .and_then(|machine| app.server_screen(machine))
-        .unwrap_or(main);
-    let mut lists = Vec::new();
-    let picker = app.of_machine(about, || {
-        preferences_view::scope_picker(look, subject, page, &mut lists)
-    });
-    layer.extend(lists.into_iter().map(|list| owned_by(about, list)));
-    picker.map(|picker| owned_by(about, picker))
-}
-
 fn header(
     look: &Look,
     app: &App,
@@ -457,7 +437,7 @@ fn header(
         .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
         .children(machine_picker(look, app, main, page, layer))
-        .children(project_picker(look, app, main, page, layer))
+        .children(preferences_view::scope_picker(look, app, main, page, layer))
         // Appearance has it beside its first heading.
         .children((page == Page::General).then(|| restore_view::button(look, app, main, narrow)))
         .child(
@@ -1170,6 +1150,37 @@ pub(crate) fn pick(
         select = select.leading(sign);
     }
     select.build(&look.kit, layer)
+}
+
+/// A select of a setting that is the app's, not one server's. `key` also names it while it is open.
+pub(crate) fn app_select(
+    main: &Main,
+    (key, name): (&'static str, &'static str),
+    options: Vec<SelectOption>,
+    now: Option<&str>,
+    then: impl Fn(&mut App, &str, &mut Tx) + Clone + 'static,
+) -> Select {
+    let choice = Choice::Setting(key);
+    Select::options(key, options)
+        .label(name)
+        .current(now)
+        .open(main.choosing() == Some(choice))
+        .on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_choice(choice);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_choice();
+            }
+        })
+        .on_choose(move |app: &mut App, id, tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_choice();
+            }
+            then(app, id, tx);
+        })
 }
 
 /// The chosen option of a model's select, `current` kept with its options when it is chosen again.

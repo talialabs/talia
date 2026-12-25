@@ -82,9 +82,13 @@ fn the_sidebar_opens_the_list_under_its_headings() {
         .map(|sent| sent["involvement"].clone())
         .collect();
     assert_eq!(involved, ["all", "authored", "reviewing"]);
-    // The ones this person wrote are first, then what waits for their review, then the others.
-    assert!(height_of(&runtime, &row(40)) < height_of(&runtime, &row(44)));
-    assert!(height_of(&runtime, &row(44)) < height_of(&runtime, &row(37)));
+    // What needs this person is first: their own to fix, their own to merge, then what waits for
+    // their review; the others are after it.
+    assert!(says(&runtime, "Needs you 3") && says(&runtime, "Others 2"));
+    assert!(gone(&runtime, "Authored"));
+    for (above, below) in [(40, 42), (42, 44), (44, 37)] {
+        assert!(height_of(&runtime, &row(above)) < height_of(&runtime, &row(below)));
+    }
     assert!(says(
         &runtime,
         "Pull request #40: Count leap years in the tide tables, Draft"
@@ -210,9 +214,9 @@ fn gone(runtime: &Runtime<App>, words: &str) -> bool {
 fn a_row_says_where_its_pull_request_stands() {
     let mut runtime = scene("pulls");
     for words in [
-        "Your review",
-        "Ready to merge, Checks: All checks have passed",
-        "Checks failing, Checks: Some checks were not successful",
+        "Waiting on your review",
+        "Ready to merge into main, Checks: All checks have passed",
+        "Checks are failing, Checks: Some checks were not successful",
         "Conflicts with main",
     ] {
         assert!(says(&runtime, words), "{words}");
@@ -411,6 +415,24 @@ fn a_size_says_what_was_changed_while_the_pointer_rests_on_it() {
     let chosen = main_of(&runtime).pulls.chosen().map(|one| one.number);
     assert_eq!(chosen, Some(42));
     assert!(gone(&runtime, "Code 4"));
+}
+
+/// The card of a size lies over the button of its row, and keeps presses, until the pointer has left.
+#[test]
+fn a_row_s_button_works_once_the_card_of_its_size_is_gone() {
+    let mut runtime = scene_timed("pulls-size", || scenes::NOW + RESTED.get());
+    let button = "pull-need:github.com:Harbour/Lighthouse#42";
+    let chosen = |runtime: &Runtime<App>| {
+        let chosen = main_of(runtime).pulls.chosen();
+        chosen.map(|one| one.number)
+    };
+    assert!(says(&runtime, "Total 118 additions"));
+    press(&mut runtime, button);
+    assert_eq!(chosen(&runtime), None);
+    rest_on(&mut runtime, (1.0, 1.0), 100);
+    assert!(gone(&runtime, "Total 118"));
+    press(&mut runtime, button);
+    assert_eq!(chosen(&runtime), Some(42));
 }
 
 static PASSED: AtomicI64 = AtomicI64::new(0);

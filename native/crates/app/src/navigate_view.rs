@@ -3,7 +3,8 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, Mods, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row, text,
+    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Tx, col, el,
+    icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -48,6 +49,12 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
     let timeline = main.scroll_key();
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
+        Scroll::Place(left) => {
+            // With the whole way to its list: a row that is not mounted is found by no other scope.
+            let row = format!("{timeline}/rows/{}", left.key);
+            tx.release_stick_bottom(timeline);
+            tx.scroll_to_anchor(ScrollAnchor::new(row, left.local_offset));
+        }
         Scroll::Top(row) => {
             tx.release_stick_bottom(timeline);
             tx.scroll_key_to(row, TARGET_OFFSET);
@@ -59,7 +66,7 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
     }
 }
 
-fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
+pub(crate) fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         act(main);
         show(main, tx);
@@ -182,13 +189,18 @@ pub fn overlays(app: &App, main: &Main, dark: bool, card: bool) -> Vec<El> {
         let room = if card { panel::COVER + 4.0 } else { 0.0 };
         over.push(find_bar(look, main, find, room));
     } else if main.navigate.away {
-        over.push(to_end(look, main));
+        // The pill over the message field has the way itself, or this stands over it.
+        let pill = main.pill_face(app.now).is_some();
+        if !(pill && main.pill_leads_to_end()) {
+            let over_it = if pill { crate::pill_view::ROOM } else { 0.0 };
+            over.push(to_end(look, main, over_it));
+        }
     }
     over
 }
 
 /// "Scroll to end", which says so when an approval waits there.
-fn to_end(look: &Look, main: &Main) -> El {
+fn to_end(look: &Look, main: &Main, higher: f32) -> El {
     let (own, below) = main.navigate.approvals;
     let total = own + below;
     let words = match (own, total) {
@@ -219,7 +231,12 @@ fn to_end(look: &Look, main: &Main) -> El {
         .box_shadow(look.raised_shadow)
         .hover_fill(look.hover)
         .hit()
-        .anchored(own_key(main, BOTTOM), Side::Top, Align::Center, 10.0)
+        .anchored(
+            own_key(main, BOTTOM),
+            Side::Top,
+            Align::Center,
+            10.0 + higher,
+        )
         .children((total > 0).then(|| icon(&icons::SHIELD, 14.0).color(look.waiting)))
         .child(text(words).font(TINY_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
@@ -241,7 +258,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     let column = (width - 2.0 * COLUMN_PAD).min(look.column);
     let gutter = ((width - column) / 2.0).max(0.0).floor();
     // In a narrow gutter only a thin strip is left, unseen until the pointer is over it.
-    let narrow = gutter < 32.0 + 14.0;
+    let narrow = gutter < 48.0;
     let (left, wide) = if narrow {
         (0.0, gutter.min(8.0))
     } else {
@@ -271,6 +288,8 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             Some(2) => 10.0,
             _ => 8.0,
         };
+        // The longest would reach into the words where the gutter has just room for the marks.
+        let long = f32::min(long, gutter - left - 2.0);
         let color = match (apart, lit) {
             (_, true) => look.text.alpha(0.55),
             (Some(0), false) => look.muted.alpha(0.6),

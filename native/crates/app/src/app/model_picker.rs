@@ -15,8 +15,11 @@ pub struct State {
     tab: Option<String>,
     /// The groups that show their models.
     open: HashSet<String>,
-    /// The line Enter takes, among those it can.
-    at: usize,
+    /// The line Enter takes, among those it can: none until a key, a search or the pointer goes to
+    /// one, so that Enter in a list that was only opened changes nothing.
+    at: Option<usize>,
+    /// The pointer went to that line, and takes the mark away with it.
+    pointed: bool,
 }
 
 impl Default for State {
@@ -25,13 +28,14 @@ impl Default for State {
             search: TextEdit::new(""),
             tab: None,
             open: HashSet::new(),
-            at: 0,
+            at: None,
+            pointed: false,
         }
     }
 }
 
 /// Whether Enter and the arrows stop at a line.
-fn takes(line: &Line<'_>) -> bool {
+pub(crate) fn takes(line: &Line<'_>) -> bool {
     !matches!(
         line,
         Line::Backend {
@@ -86,30 +90,62 @@ impl Main {
 
     /// Where the keys are, among the lines that can be taken.
     #[must_use]
-    pub(crate) fn model_at(&self) -> usize {
-        let taken = self.model_lines().iter().filter(|line| takes(line)).count();
-        self.models.at.min(taken.saturating_sub(1))
+    pub(crate) fn model_at(&self) -> Option<usize> {
+        let at = self.models.at?;
+        let lines = self.model_lines();
+        (at < lines.iter().filter(|line| takes(line)).count()).then_some(at)
+    }
+
+    fn mark_line(&mut self, at: Option<usize>) {
+        self.models.at = at;
+        self.models.pointed = false;
     }
 
     pub(crate) fn show_model_tab(&mut self, tab: Option<String>) {
         self.models.tab = tab;
-        self.models.at = 0;
         self.models.search = TextEdit::new("");
+        self.mark_line(None);
     }
 
-    /// The query changed: the keys are at what it found first.
+    /// The query changed: the keys are at what it found first, and after an emptied one at the
+    /// chosen model, if it is there.
     pub(crate) fn models_searched(&mut self) {
-        self.models.at = 0;
+        let at = if self.model_query().trim().is_empty() {
+            let chosen = self.menu_selection();
+            let lines = self.model_lines();
+            chosen.and_then(|chosen| {
+                let mut lines = lines.iter().filter(|line| takes(line));
+                lines.position(|line| {
+                    matches!(line, Line::Model { entry, model, .. }
+                        if entry.instance == chosen.instance_id && model.slug == chosen.model)
+                })
+            })
+        } else {
+            Some(0)
+        };
+        self.mark_line(at);
     }
 
+    /// The arrows go round the lines, from the first or the last where none is marked.
     pub(crate) fn move_model(&mut self, down: bool) {
-        let at = self.model_at();
         let taken = self.model_lines().iter().filter(|line| takes(line)).count();
-        self.models.at = if down {
-            (at + 1).min(taken.saturating_sub(1))
-        } else {
-            at.saturating_sub(1)
+        let to = match self.model_at() {
+            _ if taken == 0 => None,
+            None => Some(if down { 0 } else { taken - 1 }),
+            Some(at) if down => Some((at + 1) % taken),
+            Some(at) => Some((at + taken - 1) % taken),
         };
+        self.mark_line(to);
+    }
+
+    /// The pointer moves over a line, or left the list.
+    pub(crate) fn point_model(&mut self, at: Option<usize>) {
+        if at.is_some() {
+            self.models.at = at;
+            self.models.pointed = true;
+        } else if self.models.pointed {
+            self.mark_line(None);
+        }
     }
 
     /// The tab before or after, among the favourites and the providers that have models.
@@ -142,7 +178,9 @@ impl Main {
     /// (Shift) adds the model to those a new thread's message goes to, or takes it away, and the
     /// list stays.
     pub(crate) fn take_model_line(&mut self, add: bool) {
-        let at = self.model_at();
+        let Some(at) = self.model_at() else {
+            return;
+        };
         let lines = self.model_lines();
         let line = lines.into_iter().filter(takes).nth(at);
         match line {

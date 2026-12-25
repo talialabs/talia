@@ -313,6 +313,24 @@ fn the_fields_lists_are_no_wider_than_the_field() {
     }
 }
 
+/// On the page of a new thread the field is in the middle: the list over it ends below the row of
+/// tabs, with the row Return takes in it.
+#[test]
+fn the_fields_list_is_whole_in_a_low_window() {
+    let mut runtime = crate::scene_in("new-thread", (900.0, 480.0), || scenes::NOW);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Text("/".to_owned())));
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let top = |end: &str| {
+        let mut found = all.iter().filter(|one| one.path.ends_with(end));
+        found.next().unwrap_or_else(|| panic!("no {end}")).rect[1]
+    };
+    let list = top("/suggestions");
+    assert!(list >= top("/panel"), "{list}");
+    assert!(top("/suggestion:slash:model") >= list);
+}
+
 /// A long word, hash or link in an answer wraps in a small window, at 20 px text too.
 #[test]
 fn a_long_link_in_an_answer_wraps() {

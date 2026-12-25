@@ -9,6 +9,7 @@ use talia_native_client::output::{Detail, Fetch, Styled};
 use talia_native_client::thread::{RunStatus, ThreadView};
 
 use crate::app::App;
+use crate::app::pill::About;
 use crate::scenes::{NOW, answer, show, thread_of, user};
 
 fn command(id: &str, status: &str, command: &str, ago: i64) -> Arc<Piece> {
@@ -72,6 +73,9 @@ fn two_work() -> ThreadView {
 
 pub(crate) fn two(app: &mut App, dark: bool) {
     show(app, dark, two_work());
+    if let Some(main) = app.main_mut() {
+        main.turn_pill(About::Work);
+    }
 }
 
 /// With their details open and the command's output there.

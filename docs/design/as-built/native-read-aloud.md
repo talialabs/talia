@@ -2,7 +2,7 @@
 
 Compared with the web app at `6deba9acf3` (`apps/web/src/speech/*`, `ReadAloudBar`,
 `ReadAloudButton`, `ReadAloudSettingsSection`, `ReadAloudKeyDialog`, `client-runtime/readAloud.ts`,
-`shared/readAloud.ts`). Counts: 20 same, 11 differ, 7 missing.
+`shared/readAloud.ts`). Counts: 23 same, 8 differ, 7 missing.
 
 | Part | Web | Native |
 | --- | --- | --- |
@@ -36,10 +36,10 @@ Compared with the web app at `6deba9acf3` (`apps/web/src/speech/*`, `ReadAloudBa
 | A local model on an environment, its download, the word-timing model | yes | missing |
 | Which environment reads | chosen | differs: the one on the window |
 | Asked before answers go to a hosted provider | in the key dialog | differs: a short dialog, no key field |
-| Managing the provider's key from this section | key button | differs: the dictation keys' form (the key is shared) |
-| Model and voice | searchable lists, free text where there are none | differs: radio rows, no search |
-| Speed in the settings | menu | differs: four buttons |
-| Skip code blocks | "Skip code blocks" | differs: "Read code blocks", the other way round |
+| Managing the provider's key from this section | key button | same button, with the dictation keys' form (the key is shared) |
+| Model and voice | searchable lists, free text where there are none | differs: lists without a search |
+| Speed in the settings | menu | same |
+| Skip code blocks | "Skip code blocks" | same |
 | Preview of the chosen voice; it stops with the settings and with any change | yes | same |
 | A preview that fails says why in its row | yes | same |
 | The choice is kept on the device | yes | same |

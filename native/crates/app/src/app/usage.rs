@@ -85,6 +85,13 @@ pub enum Pick {
     Metric,
 }
 
+/// Where the pointer is in a chart, and how wide the chart is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pointer {
+    pub at: [f32; 2],
+    pub width: f32,
+}
+
 #[derive(Debug)]
 pub struct State {
     pub metric: Metric,
@@ -92,8 +99,10 @@ pub struct State {
     days: u16,
     /// The column of the chart under the pointer.
     pub hovered: Option<usize>,
+    pub pointer: Pointer,
     /// And of the chart of one model.
     pub model_hovered: Option<usize>,
+    pub model_pointer: Pointer,
     picked: Option<Picked>,
     /// The providers left out of the page, in their fixed order.
     hidden: Vec<Provider>,
@@ -148,6 +157,8 @@ pub struct State {
     limits_refreshing: bool,
     /// Before this the page asks for no limits by itself.
     limits_rest: Millis,
+    /// The open pop-up of one login's part of a bar.
+    pub(super) segment: super::usage_segment::State,
 }
 
 impl Default for State {
@@ -157,7 +168,9 @@ impl Default for State {
             breakdown: Breakdown::default(),
             days: 30,
             hovered: None,
+            pointer: Pointer::default(),
             model_hovered: None,
+            model_pointer: Pointer::default(),
             picked: None,
             hidden: Vec::new(),
             filtering: false,
@@ -189,6 +202,7 @@ impl Default for State {
             limits_now: 0,
             limits_refreshing: false,
             limits_rest: 0,
+            segment: super::usage_segment::State::default(),
         }
     }
 }
@@ -312,6 +326,7 @@ impl State {
 impl Main {
     pub fn open_usage(&mut self, now: Millis) {
         self.forget_credit_question();
+        self.close_segment();
         self.open_page(Page::Usage);
         self.usage.hovered = None;
         self.usage.save_problem = None;
@@ -413,6 +428,11 @@ impl Main {
         });
     }
 
+    /// What this session may do is being asked.
+    pub(super) fn checks_session(&self) -> bool {
+        self.usage.checking
+    }
+
     /// Asks again where there is an answer already, which holds until the new one is there.
     pub(super) fn recheck_session(&mut self) {
         if self.usage.may_answer.is_none() || self.usage.checking {
@@ -449,6 +469,7 @@ impl Main {
             self.look_at_limits(now);
         }
         self.usage.metric = metric;
+        self.close_segment();
         self.forget_credit_question();
         self.keep_usage_view();
     }

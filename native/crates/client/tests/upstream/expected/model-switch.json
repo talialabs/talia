@@ -1,0 +1,480 @@
+{
+ "providers": [
+  {
+   "instanceId": "claudeAgent",
+   "driver": "claudeAgent",
+   "displayName": "Lamp",
+   "models": [
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "effort",
+        "label": "Effort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "xhigh",
+          "label": "Xhigh"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "claude-haiku-4-5",
+     "name": "Claude Haiku 4.5"
+    },
+    {
+     "slug": "claude-sonnet-5-5",
+     "name": "Claude Sonnet 5.5",
+     "shortName": "Sonnet",
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "effort",
+        "label": "Effort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "instanceId": "claude_work",
+   "driver": "claudeAgent",
+   "displayName": "Desk",
+   "models": [
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "effort",
+        "label": "Effort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "xhigh",
+          "label": "Xhigh"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "claude-haiku-4-5",
+     "name": "Claude Haiku 4.5"
+    },
+    {
+     "slug": "claude-sonnet-5-5",
+     "name": "Claude Sonnet 5.5",
+     "shortName": "Sonnet",
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "effort",
+        "label": "Effort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "instanceId": "codex",
+   "driver": "codex",
+   "displayName": "Codex",
+   "models": [
+    {
+     "slug": "gpt-6-sol",
+     "name": "GPT-6 Sol",
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "Effort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-4-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "note": {
+    "from": "Haiku 4.5",
+    "to": "Opus 5.5",
+    "accounts": false,
+    "detail": "Lamp · Haiku 4.5 → Lamp · Opus 5.5 High"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "effort",
+      "value": "low"
+     }
+    ]
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "effort",
+      "value": "xhigh"
+     }
+    ]
+   },
+   "note": {
+    "from": "Low",
+    "to": "Xhigh",
+    "accounts": false,
+    "detail": "Lamp · Opus 5.5 Low → Lamp · Opus 5.5 Xhigh"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "effort",
+      "value": "high"
+     }
+    ]
+   },
+   "note": null
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "effort",
+      "value": "low"
+     }
+    ]
+   },
+   "note": {
+    "from": "High",
+    "to": "Low",
+    "accounts": false,
+    "detail": "Lamp · Opus 5.5 High → Lamp · Opus 5.5 Low"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "fastMode",
+      "value": true
+     }
+    ]
+   },
+   "note": null
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-sonnet-5-5",
+    "options": [
+     {
+      "id": "effort",
+      "value": "low"
+     }
+    ]
+   },
+   "note": {
+    "from": "Opus 5.5 High",
+    "to": "Sonnet Low",
+    "accounts": false,
+    "detail": "Lamp · Opus 5.5 High → Lamp · Sonnet Low"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claude_work",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "note": {
+    "from": "Lamp",
+    "to": "Desk",
+    "accounts": true,
+    "detail": "Lamp · Opus 5.5 High → Desk · Opus 5.5 High"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claude_work",
+    "model": "claude-haiku-4-5",
+    "options": []
+   },
+   "note": {
+    "from": "Lamp Opus 5.5",
+    "to": "Desk Haiku 4.5",
+    "accounts": true,
+    "detail": "Lamp · Opus 5.5 High → Desk · Haiku 4.5"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "to": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": []
+   },
+   "note": {
+    "from": "Opus 5.5 High",
+    "to": "6 Sol Medium",
+    "accounts": true,
+    "detail": "Lamp · Opus 5.5 High → Codex · 6 Sol Medium"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-3",
+    "options": [
+     {
+      "id": "effort",
+      "value": "low"
+     }
+    ]
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "note": {
+    "from": "claude-opus-3 low",
+    "to": "Opus 5.5 High",
+    "accounts": false,
+    "detail": "Lamp · claude-opus-3 low → Lamp · Opus 5.5 High"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-3",
+    "options": [
+     {
+      "id": "effort",
+      "value": "high"
+     }
+    ]
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "note": {
+    "from": "claude-opus-3",
+    "to": "Opus 5.5",
+    "accounts": false,
+    "detail": "Lamp · claude-opus-3 high → Lamp · Opus 5.5 High"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-3",
+    "options": []
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-3",
+    "options": [
+     {
+      "id": "effort",
+      "value": "ultrathink"
+     }
+    ]
+   },
+   "note": null
+  },
+  {
+   "from": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": [
+     {
+      "id": "effort",
+      "value": "ultrathink"
+     }
+    ]
+   },
+   "to": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "options": []
+   },
+   "note": {
+    "from": "ultrathink",
+    "to": "High",
+    "accounts": false,
+    "detail": "Lamp · Opus 5.5 ultrathink → Lamp · Opus 5.5 High"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "gone",
+    "model": "my-model",
+    "options": []
+   },
+   "to": {
+    "instanceId": "codex",
+    "model": "gpt-6-sol",
+    "options": []
+   },
+   "note": {
+    "from": "my-model",
+    "to": "6 Sol",
+    "accounts": true,
+    "detail": "gone · my-model → Codex · 6 Sol Medium"
+   }
+  },
+  {
+   "from": {
+    "instanceId": "gone",
+    "model": "my-model",
+    "options": [
+     {
+      "id": "variant",
+      "value": "t3:default"
+     }
+    ]
+   },
+   "to": {
+    "instanceId": "gone",
+    "model": "my-model",
+    "options": [
+     {
+      "id": "variant",
+      "value": "max"
+     }
+    ]
+   },
+   "note": {
+    "from": "Default",
+    "to": "max",
+    "accounts": false,
+    "detail": "gone · my-model Default → gone · my-model max"
+   }
+  }
+ ]
+}

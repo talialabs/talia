@@ -189,6 +189,28 @@ pub fn usable(config: &Value, project: &str, instance: Option<&str>, driver: &st
     })
 }
 
+/// Whether this project can be worked in with an account (`resolveComposerProviderSelection`);
+/// true as long as the server has not told its accounts.
+#[must_use]
+pub fn offers(config: &Value, project: &str, instance: &str) -> bool {
+    let providers = config["providers"].as_array();
+    let Some(providers) = providers.filter(|all| !all.is_empty()) else {
+        return true;
+    };
+    let one = providers.iter().find(|one| one["instanceId"] == instance);
+    one.is_some_and(|one| on(config, project, one))
+}
+
+/// Whether this project may use an account of the server's list, as far as the settings go.
+pub(crate) fn on(config: &Value, project: &str, one: &Value) -> bool {
+    one["availability"] != "unavailable"
+        && if config["settings"].is_object() {
+            enabled(&config["settings"], project, one)
+        } else {
+            one["enabled"] == true
+        }
+}
+
 /// The web app's words where a send waits and no machine can be chosen
 /// (`loadBalancingSendWarning`): the title and what it says under it.
 #[must_use]

@@ -1,8 +1,5 @@
-//! The servers that are side by side on the window, for the next start.
-
-use std::io;
-
-use serde_json::Value;
+//! The servers that were side by side on the window until December 2026, when each had its own tabs:
+//! what `tabs.json` had of them comes into one row ([`crate::tabs::Opened`]).
 
 use crate::store::Store;
 
@@ -27,17 +24,6 @@ impl Store {
             Vec::new()
         }
     }
-
-    /// # Errors
-    /// When the file cannot be written.
-    pub fn keep_window_servers(&self, servers: &[String]) -> io::Result<()> {
-        let _lock = self.hold_choices()?;
-        let servers = servers.iter().cloned().map(Value::String).collect();
-        self.put_file(
-            FILE,
-            talia_json::stringify(&Value::Array(servers)).as_bytes(),
-        )
-    }
 }
 
 #[cfg(test)]
@@ -49,16 +35,16 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("talia-beside-{}", std::process::id()));
         let store = Store::new(&folder);
         assert!(store.window_servers().is_empty());
-        let both = ["a".to_owned(), "b".to_owned()];
-        store.keep_window_servers(&both).expect("kept");
-        assert_eq!(store.window_servers(), both);
+        let keep = |kept: &str| std::fs::write(folder.join(FILE), kept).expect("written");
+        std::fs::create_dir_all(&folder).expect("made");
+        keep(r#"["a","b"]"#);
+        assert_eq!(store.window_servers(), ["a", "b"]);
         // One alone is not beside anything, and none is there twice.
-        store.keep_window_servers(&both[..1]).expect("kept");
+        keep(r#"["a"]"#);
         assert!(store.window_servers().is_empty());
-        let twice = ["a".to_owned(), "a".to_owned()];
-        store.keep_window_servers(&twice).expect("kept");
+        keep(r#"["a","a"]"#);
         assert!(store.window_servers().is_empty());
-        std::fs::write(folder.join(FILE), "{").expect("written");
+        keep("{");
         assert!(store.window_servers().is_empty());
         std::fs::remove_dir_all(folder).expect("removed");
     }

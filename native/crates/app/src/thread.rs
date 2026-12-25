@@ -5,19 +5,19 @@ use rune::{
 };
 use talia_native_client::glance;
 use talia_native_client::issues::ago;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
-use crate::app::{App, Main, quotes};
+use crate::app::{App, Main, quotes, reading_place};
 use crate::broadcast_view;
-use crate::look::{COLUMN_PAD, Look, SMALL, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
 use crate::rows::{self, Shown};
 use crate::{
-    agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
-    setup_card, subagent, tabs_view,
+    browser_float_view, composer, find_view, icons, missing_folder_view, navigate_view, pane_view,
+    pill_view, setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -25,8 +25,33 @@ use talia_native_client::appearance;
 pub const SCROLL: &str = "timeline";
 
 /// `details`: the details card is beside it.
-pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
+pub(crate) fn view(
+    app: &App,
+    cx: &pill_view::Frame,
+    main: &Main,
+    dark: bool,
+    details: bool,
+    narrow: bool,
+) -> El {
     let look = app.look(dark);
+    let not_synced = { main.thread() }
+        .filter(|thread| thread.loaded && thread.problem.is_some())
+        .map(|_| not_synced(look));
+    let syncing = main.sync_words().map(|words| syncing(look, words));
+    // An approval is answered on its card in this conversation.
+    let asking = { main.thread_row() }
+        .and_then(|row| row.asking.as_ref())
+        .filter(|asking| !asking.approval)
+        .map(|asking| subagent::asks(look, asking));
+    // The pill stands over the end of the conversation, or over the last of these lines.
+    let room = match main.pill_face(app.now) {
+        Some(_) => pill_view::ROOM,
+        None => 0.0,
+    };
+    let (room, under_lines) = match (&not_synced, &syncing, &asking) {
+        (None, None, None) => (room, 0.0),
+        _ => (0.0, room),
+    };
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -45,24 +70,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .clip_rounded(12.0)
                 .child(pane_view::room(main))
                 .child(navigate_view::edge(main, navigate_view::TOP))
-                .child(conversation(app, main, dark))
-                .children(
-                    { main.thread() }
-                        .filter(|thread| thread.loaded && thread.problem.is_some())
-                        .map(|_| not_synced(app.look(dark))),
-                )
-                .children({ main.sync_words() }.map(|words| syncing(app.look(dark), words)))
+                .child(conversation(app, main, dark, room))
+                .children(not_synced)
+                .children(syncing)
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
-                .children(
-                    { main.thread_row() }
-                        .and_then(|row| row.asking.as_ref())
-                        // An approval is answered on its card in this conversation.
-                        .filter(|asking| !asking.approval)
-                        .map(|asking| subagent::asks(app.look(dark), asking)),
-                )
+                .children(asking)
+                .child(el().w_full().h(under_lines).min_h(under_lines))
                 .child(browser_float_view::under(under(
-                    app, main, dark, details, narrow,
+                    app, cx, main, dark, details, narrow,
                 )))
                 .child(browser_float_view::chat(look.column))
                 .children(browser_float_view::view(
@@ -76,18 +92,28 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
 /// the line that says so.
-fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
+fn under(
+    app: &App,
+    cx: &pill_view::Frame,
+    main: &Main,
+    dark: bool,
+    details: bool,
+    narrow: bool,
+) -> El {
+    // There is nobody to write to in a thread the server no longer has.
+    if main.thread_row().is_none() && main.thread().is_some_and(ThreadView::is_gone) {
+        return el();
+    }
     let alone = main
         .thread_row()
         .and_then(|row| Some((row, row.runs_under.as_deref()?)));
     let Some((row, parent)) = alone else {
-        return composer::view(app, main, dark, details, narrow);
+        return col()
+            .child(pill_view::view(app, cx, main, dark))
+            .child(composer::view(app, main, dark, details, narrow));
     };
-    let listed = main.catalog().model(&row.selection);
-    let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
     let look = app.look(dark);
-    let sign = agent_sign::in_line(look, main, &row.provider, 16.0, look.window);
-    subagent::bar(look, model, sign, Some(parent))
+    subagent::bar(look, main, row, main.thread(), app.now, Some(parent))
 }
 
 /// Files of the system's file manager dropped anywhere on a thread go to its message, as on the
@@ -106,7 +132,8 @@ fn takes_files(panel: El, main: &Main) -> El {
     })
 }
 
-fn conversation(app: &App, main: &Main, dark: bool) -> El {
+/// `room`: what stays free at its end.
+fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
     let look = app.look(dark);
     let thread = main.thread();
     // A message on its way is shown in a thread that is still loading.
@@ -116,15 +143,15 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             None if main.view.shell.loaded => "Choose a thread.",
             _ => "",
         };
-        return hint(look, words);
+        return bare(look, main, words);
     }
     // Without its messages only what went wrong can be shown.
     let problem = thread.filter(|thread| !thread.loaded);
     if let Some(problem) = problem.and_then(|thread| thread.problem.as_ref()) {
-        return hint(look, problem);
+        return bare(look, main, problem);
     }
     if main.rows.is_empty() {
-        return hint(look, "Nothing here yet. Write the first message.");
+        return bare(look, main, "Nothing here yet. Write the first message.");
     }
     // The setup of its worktree stands under the message that started the thread.
     let first_sent = main.rows.iter().position(
@@ -161,8 +188,11 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             let entry = app.main_with(pane)?.pane_ref(pane)?.rows.get(index)?;
             Some(estimate(&entry.row))
         })
-        .on_visible_rows(|app: &mut App, visible| {
-            visible.start == 0 && app.main_mut().is_some_and(Main::load_older)
+        .on_visible_rows(move |app: &mut App, visible| {
+            let now = app.time();
+            visible.start == 0 && { app.main_with_mut(pane) }
+                .and_then(|main| main.in_pane(pane, |main| main.earlier_in_sight(now)))
+                .unwrap_or(false)
         })
         .visible_rows_inset(navigate_view::INSET, 0.0)
         .on_visible_rows_detail(move |app: &mut App, rows| navigate_view::seen(app, pane, rows));
@@ -181,17 +211,95 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     .main_mut()
                     .is_some_and(|main| main.scrolled_by_hand(pane));
             let now = app.time();
+            let reads = { app.main_with_mut(pane) }
+                .and_then(|main| main.in_pane(pane, |main| main.reads_on(&at, by_hand)));
+            if let Some((rows, thread)) = reads.flatten() {
+                tx.read_anchors(rows, reading_place::ROWS, move |app: &mut App, rows, tx| {
+                    if let Some(main) = app.main_with_mut(pane) {
+                        main.readings.keep(thread, rows);
+                    }
+                    tx.live_only();
+                });
+            }
             let quote = { app.main_with_mut(pane) }
                 .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
             if quote {
                 tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
             }
-            if !news && !quote {
+            let lost = { app.main_with_mut(pane) }.and_then(|main| {
+                main.in_pane(pane, |main| {
+                    main.earlier_near(&at, by_hand, now);
+                    main.lost_end(&at, by_hand).then(|| main.scroll_key())
+                })
+            });
+            if let Some(timeline) = lost.flatten() {
+                // Else its rows would glide there, with the last of them out of sight meanwhile.
+                tx.instant();
+                tx.scroll_to_bottom_instant(timeline);
+            } else if !news && !quote {
                 tx.live_only();
             }
         })
+        .children(delegated(app, main, dark))
         .child(rows)
         .children(put_away(app, main, dark))
+        .children(missing_folder_view::view(look, main))
+        .child(el().w_full().h(room).min_h(room))
+}
+
+/// A conversation without rows. That its folder is gone holds messages back here too.
+fn bare(look: &Look, main: &Main, words: &str) -> El {
+    let hint = hint(look, words);
+    match missing_folder_view::view(look, main) {
+        Some(missing) => col()
+            .grow(1.0)
+            .min_h(0.0)
+            .items_center()
+            .child(hint)
+            .child(missing),
+        None => hint,
+    }
+}
+
+/// Over the first message of a thread that an agent on another machine delegated: whose subagent it
+/// is, and the way there where this app has that machine (`TimelineSystemDivider`).
+fn delegated(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let parent = app.delegator(main)?;
+    let look = app.look(dark);
+    let named = match &parent.on {
+        Some(on) => format!("{} on {on}", parent.title),
+        None => parent.title.clone(),
+    };
+    let line = rows::work_line(&icons::AGENT, look.muted)
+        .key("subagent-of")
+        .label(format!("Subagent of {named}"))
+        .child(text("Subagent of").font(WORK).color(look.muted))
+        .child(
+            text(named)
+                .font(WORK)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        );
+    let line = match parent.paired {
+        true => line
+            .role("button")
+            .focusable(true)
+            .help("Open parent thread")
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                app.open_delegator(tx, &parent.machine, &parent.thread);
+            }),
+        false => line.role("note"),
+    };
+    let lane = col()
+        .key("delegated")
+        .w_full()
+        .max_w(look.column + 2.0 * COLUMN_PAD)
+        .px(COLUMN_PAD)
+        .pt(8.0)
+        .pb(8.0);
+    Some(lane.child(line))
 }
 
 /// Under the last message of a thread that is put away: that it is, and the way back. Under one
@@ -297,7 +405,7 @@ pub(crate) fn row_at(
                     Kind::Approval(_) | Kind::Secret(_) | Kind::Handoff(_) | Kind::Link(_)
                 )
         }
-        Row::Group { .. } | Row::Live { .. } => true,
+        Row::Group { .. } | Row::Live { .. } | Row::Thinking { .. } => true,
         _ => false,
     });
     let around = match &entry.row {
@@ -323,6 +431,7 @@ pub(crate) fn row_at(
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
+        pill: main.pill_tells(),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -362,7 +471,7 @@ pub(crate) fn row_at(
         entry.version,
         (dark, shown.look.math, shown.look.stamp, written),
         now,
-        tight,
+        (tight, shown.pill),
         (
             drawn,
             around.clone(),
@@ -442,7 +551,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
     match row {
         Row::Member(_) => 28.0,
         Row::Viewed { .. } => 176.0,
-        Row::Group { .. } => 36.0,
+        Row::Group { .. } | Row::Thinking { .. } => 36.0,
         Row::Item(item) => match &item.kind {
             Kind::User {
                 text, attachments, ..

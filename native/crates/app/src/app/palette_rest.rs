@@ -78,11 +78,11 @@ fn change(command: &str, layout: &mut Layout, context: Option<Held>, ids: Ids) {
 }
 
 /// The parts of the window the keys go round (`workspaceFocus.ts`).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 enum Area {
     Sidebar,
-    /// A conversation, or what stands beside one.
-    Pane(PaneId),
+    /// A conversation, or what stands beside one, of whichever server: its place.
+    Pane(String),
     /// The messages over the window.
     Messages,
 }
@@ -258,12 +258,17 @@ impl Main {
             return false;
         }
         let sidebar = (!self.sidebar_hidden).then_some(Area::Sidebar);
-        let columns = self.pane_columns().into_iter();
+        let columns = self.columns(|pane| Some(pane.id.clone())).into_iter();
         let panes = columns.flat_map(|column| column.panes);
+        let mut panes: Vec<String> = panes.map(|(pane, _)| pane).collect();
+        if panes.is_empty() {
+            // Nothing was opened yet.
+            panes.push(String::new());
+        }
         // The messages are the last, while one is shown.
         let messages = self.any_notice_shown().then_some(Area::Messages);
         let areas: Vec<Area> = { sidebar.into_iter() }
-            .chain(panes.map(|(pane, _)| Area::Pane(pane)))
+            .chain(panes.into_iter().map(Area::Pane))
             .chain(messages)
             .collect();
         if areas.len() < 2 {
@@ -278,17 +283,18 @@ impl Main {
         } else if path.split('/').any(|step| step == "sidebar") {
             Area::Sidebar
         } else {
-            Area::Pane(self.keyboard_pane())
+            let front = self.layout().and_then(Layout::pane);
+            Area::Pane(front.map(|pane| pane.id.clone()).unwrap_or_default())
         };
         let at = areas.iter().position(|one| *one == now).unwrap_or(0);
         let step = if back { areas.len() - 1 } else { 1 };
-        match areas[(at + step) % areas.len()] {
+        match &areas[(at + step) % areas.len()] {
             Area::Sidebar => tx.focus_next_in("sidebar", true),
             Area::Messages => {
                 self.focus_notices(tx);
             }
             Area::Pane(pane) => {
-                self.focus_pane(pane);
+                self.focus_place(pane);
                 tabs_view::focus(self, tx);
             }
         }
@@ -310,14 +316,14 @@ impl Main {
         copy::repository(identity)?;
         let selection = self.selection();
         let providers = server_settings::providers(self.server_config());
-        let provider = selection.and_then(|chosen| {
+        let provider = selection.as_ref().and_then(|chosen| {
             let mut all = providers.iter();
             all.find(|one| one.instance == chosen.instance_id)
         });
         let context = PromptContext {
             repository: Some(identity),
             provider: provider.map(|one| one.driver.as_str()),
-            model: selection.map(|one| one.model.as_str()),
+            model: selection.as_ref().map(|one| one.model.as_str()),
         };
         copy::prompt_link(&self.origin, &words, context)
     }

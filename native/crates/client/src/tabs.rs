@@ -11,13 +11,15 @@ mod change;
 mod drop;
 mod href;
 mod kept;
+mod one_row;
 mod picked;
 mod place;
 mod saved;
 mod size;
 
 pub use drop::{Dragged, Drop, Edge, Frame, PaneFrame, under};
-pub use kept::{Closed, ClosedTabs, PutAway};
+pub use kept::{Closed, ClosedTabs, Opened, PutAway, server_of};
+pub use one_row::Joins;
 pub use picked::Picked;
 pub use place::{Destination, NewTabAt, Open, Placement, Position};
 pub use size::{Companion, NoRoom, READABLE, Rect, Room, Slot, Slots, companion_share};
@@ -116,6 +118,17 @@ impl Content {
     #[must_use]
     pub fn is_launcher(&self) -> bool {
         matches!(self, Self::Launcher { .. })
+    }
+
+    /// The server of the thread it shows. A page and a new tab are of none.
+    #[must_use]
+    pub fn environment(&self) -> Option<&str> {
+        match self {
+            Self::Chat(Target::Thread(thread)) | Self::Surface { thread, .. } => {
+                Some(&thread.environment)
+            }
+            _ => None,
+        }
     }
 
     pub fn launcher(context: Option<Target>, ids: Ids) -> Self {

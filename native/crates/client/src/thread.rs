@@ -27,7 +27,7 @@ use crate::forks;
 use crate::forks::lineage;
 use crate::mcp_sign_in;
 use crate::other_tools;
-use crate::output::arguments;
+use crate::output::called_with;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
@@ -39,11 +39,15 @@ use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, FileOperation, HistoryPage, ProviderThread, ProviderTurn,
-    Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, FileOperation, ForkSource, HistoryPage, Node,
+    ProviderThread, ProviderTurn, Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot,
+    TurnItem, VisibleItem,
 };
 use crate::workflows::tool::Workflow;
 use crate::{handoff_request, link_request};
+
+/// What is said in place of a thread that the server no longer has.
+pub const GONE: &str = "This thread is no longer available.";
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -59,6 +63,8 @@ pub struct ThreadView {
     pub behind: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
+    /// The server has said that the thread was archived or deleted.
+    pub put_away: bool,
     /// Messages that wait for the running turn to end, the next first.
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
@@ -87,6 +93,8 @@ pub struct ThreadView {
     pub resume: resume::Facts,
     /// When each item was made and ended, for how long its turn took.
     pub stamps: Arc<crate::timeline::Stamps>,
+    /// Of a subagent that its provider's program runs, which has no turns: how it does.
+    pub alone: Option<agent::Alone>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,6 +133,8 @@ pub struct RunTimes {
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
+    /// The provider's turn is over while the run still settles (`turnEnded`).
+    pub ended: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +238,8 @@ pub enum Kind {
         fresh: bool,
         /// Whether it is a workflow's script, where the server says.
         script: Option<bool>,
+        /// It went to another model or effort than the message before it.
+        switch: Option<Box<crate::wire::ModelSwitch>>,
     },
     /// Markdown.
     Assistant {
@@ -272,6 +284,8 @@ pub enum Kind {
         title: Option<String>,
         /// It says that a server needs a sign-in: it stays in its place, where one can answer.
         sign_in: bool,
+        /// That sign-in, where this client can begin it.
+        asks: Option<Box<mcp_sign_in::Asked>>,
     },
     /// A thread the agent made.
     Created {
@@ -331,10 +345,62 @@ pub struct Tool {
     pub viewed: Option<String>,
     /// Of a file change that says more than the one file: see [`crate::work::changed`].
     pub changes: Vec<FileOperation>,
+    /// Of a search of the web.
+    pub found: Vec<Found>,
     /// Of a tool of the server itself: see [`crate::tool_sentences`].
     pub own: Option<Box<crate::tool_sentences::Call>>,
     /// Of a tool of another server: see [`crate::other_tools`].
     pub other: Option<Box<crate::other_tools::Another>>,
+}
+
+/// One thing a search of the web found, or the page a fetch asked for: then the snippet is what it
+/// answered, or why it failed. What was not said is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+}
+
+impl Found {
+    fn read(results: &Value) -> Vec<Self> {
+        let words = |value: &Value| value.as_str().unwrap_or_default().trim().to_owned();
+        let all = results.as_array().into_iter().flatten();
+        all.map(|one| Self {
+            title: words(&one["title"]),
+            url: words(&one["url"]),
+            snippet: cut(words(&one["snippet"])),
+        })
+        .collect()
+    }
+
+    /// What it is called where it is a line.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match (&*self.title, &*self.url) {
+            ("", "") => "Search result",
+            ("", url) => url,
+            (title, _) => title,
+        }
+    }
+}
+
+/// Why a search of files failed: it stands as the one thing it found (`fileSearchFailureText`).
+fn search_failure(status: &str, results: &Value) -> Option<String> {
+    let [only] = results.as_array()?.as_slice() else {
+        return None;
+    };
+    if status != "failed" || !only["line"].is_null() || !only["column"].is_null() {
+        return None;
+    }
+    let said = only["preview"].as_str()?.trim();
+    let error: Option<serde_json::Map<String, Value>> = serde_json::from_str(said).ok();
+    let message = error.filter(|error| error.len() == 1);
+    let message = message
+        .as_ref()
+        .and_then(|error| error.get("message")?.as_str());
+    let words = message.map(str::trim).filter(|message| !message.is_empty());
+    Some(words.unwrap_or(said).to_owned()).filter(|words| !words.is_empty())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -348,6 +414,14 @@ pub enum ToolKind {
 
 /// A row shows the beginning of an output; keeping megabytes of it would only cost memory.
 pub const LONGEST_OUTPUT: usize = 20_000;
+
+impl ThreadView {
+    /// The server has no such thread: there is nothing to read here and nobody to write to.
+    #[must_use]
+    pub fn is_gone(&self) -> bool {
+        !self.loaded && self.problem.as_deref() == Some(GONE)
+    }
+}
 
 /// Whether a text ends here because no more of it is kept.
 #[must_use]
@@ -442,6 +516,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            found: Vec::new(),
             own: None,
             other: None,
         }))
@@ -462,6 +537,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 author,
                 fresh: item.fresh_context == Some(true),
                 script: item.workflow_script,
+                switch: item.model_switch.take().map(Box::new),
             })
         }
         "assistant_message" => Some(Kind::Assistant {
@@ -479,7 +555,10 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "command_execution" => tool(
             ToolKind::Command,
             "Ran command",
-            as_text(item.input.take()),
+            match item.input.take() {
+                Value::String(command) => cut(background::command_text(&command)),
+                input => as_text(input),
+            },
             as_text(item.output.take()),
             None,
             item.exit_code,
@@ -508,18 +587,19 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             ToolKind::Search,
             "Searched files",
             text(&mut item.pattern),
-            String::new(),
+            search_failure(&item.status, &item.results).map_or_else(String::new, cut),
             None,
             None,
         ),
-        "web_search" => tool(
-            ToolKind::Web,
-            "Searched the web",
-            item.patterns.take().unwrap_or_default().join(", "),
-            String::new(),
-            None,
-            None,
-        ),
+        "web_search" => {
+            let patterns = item.patterns.take().unwrap_or_default().join(", ");
+            let title = "Searched the web";
+            let mut search = tool(ToolKind::Web, title, patterns, String::new(), None, None);
+            if let Some(Kind::Tool(tool)) = &mut search {
+                tool.found = Found::read(&item.results);
+            }
+            search
+        }
         "subagent" => Some(Kind::Agent(Box::new(Agent {
             id: text(&mut item.subagent_id),
             app_owned: item.origin.as_deref() == Some("app_owned"),
@@ -569,6 +649,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             };
             let named = name.as_deref().filter(|name| !name.is_empty());
             let named = named.or(item.title.as_deref());
+            let skill = named.and_then(|name| other_tools::skill(name, &item.input));
             let own = named.and_then(|name| {
                 let status = item.status.as_str();
                 tool_sentences::read(name, status, declined, &item.input, &item.output)
@@ -576,6 +657,14 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             let other = named
                 .filter(|_| own.is_none())
                 .and_then(|name| other_tools::read(name, item.title.as_deref(), &item.tool_source));
+            let other = match skill {
+                Some((skill, _)) => Some(Box::new(other_tools::Another {
+                    heading: Some(format!("Skill: {skill}")),
+                    source: other.and_then(|other| other.source),
+                })),
+                None => other,
+            };
+            let args = called_with(named, &item.input);
             Some(Kind::Tool(Tool {
                 own,
                 other,
@@ -591,12 +680,13 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 }),
                 lines: None,
                 exit_code: None,
-                args: arguments(&item.input),
+                args,
                 // A long input is sent as a summary of it.
                 omitted: omitted || item.input.get("truncated").is_some(),
                 description: String::new(),
                 declined,
                 changes: Vec::new(),
+                found: Vec::new(),
             }))
         }
         "todo_list" => {
@@ -619,14 +709,15 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             &item.retry,
         ))),
         "system_notice" => Some(match mcp_sign_in::read(item) {
-            Some(asked) => Kind::McpSignIn(Box::new(asked)),
-            None => {
+            Some((asked, true)) => Kind::McpSignIn(Box::new(asked)),
+            asked => {
                 let server = item.mcp_sign_in["server"].as_str();
                 let words = events::notice_words(&text(&mut item.message), server);
                 let title = item.title.take().map(|title| title.trim().to_owned());
                 Kind::Notice {
                     title: title.filter(|title| !title.is_empty() && *title != words.trim()),
                     sign_in: server.is_some(),
+                    asks: asked.map(|(asked, _)| Box::new(asked)),
                     info: item.level.as_deref() == Some("info"),
                     words,
                     count: 1,
@@ -674,7 +765,13 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 item.summary.as_deref().unwrap_or_default(),
                 item.detail.as_str(),
             );
-            wake.child = source.and_then(|source| source.child_thread_id.clone());
+            let subagent = |source: &&ForkSource| {
+                matches!(source.work.as_str(), "subagent" | "delegated_task")
+            };
+            if let Some(source) = source.filter(subagent) {
+                wake.child.clone_from(&source.child_thread_id);
+                wake.tasks = (source.work == "delegated_task").then(|| source.task_ids.clone());
+            }
             Some(Kind::Wake(wake))
         }
         "approval_request" => Some(Kind::Approval(Approval {
@@ -693,6 +790,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             Some(Kind::Question(Asked {
                 request: text(&mut item.request_id),
                 given: given(&questions, &item.question_answer),
+                files: crate::requests::files(&item.question_answer),
                 questions,
                 message: item.response_mode.as_deref() == Some("message"),
                 waiting: Waiting::default(),
@@ -798,8 +896,12 @@ struct Wire {
     files: Vec<File>,
     /// Of a request to stop: when it was asked, and whether it went unanswered.
     asked: Option<Millis>,
+    /// Only the beginning of the text is here.
+    text_omitted: bool,
     unresponsive: bool,
-    /// Of a `/compact` that was sent by itself.
+    /// The message is a `/compact` and nothing else.
+    compacts: bool,
+    /// Of one that was sent by itself.
     idle: Option<resume::Reason>,
     /// Of a compaction that finished.
     compacted: Option<resume::Compacted>,
@@ -871,6 +973,9 @@ impl Entry {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
+        let attached = item.attachments.as_ref().is_some_and(|all| !all.is_empty());
+        let text = item.text.as_deref().unwrap_or_default();
+        let compacts = item.kind == "user_message" && compact::is_command(text, attached);
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
         let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
@@ -890,6 +995,7 @@ impl Entry {
             asked: asked
                 .filter(|_| interrupt)
                 .and_then(|at| crate::time::millis(at)),
+            text_omitted: item.text_omitted == Some(true),
             unresponsive: interrupt && item.unresponsive_at.is_some(),
             id: item.id.clone(),
             kind: item.kind,
@@ -908,6 +1014,7 @@ impl Entry {
             native,
             files,
             idle,
+            compacts,
             compacted,
         };
         let app = app.map(|app| {
@@ -998,6 +1105,7 @@ pub struct ThreadFold {
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
+    nodes: HashMap<String, Node>,
     agents: Vec<ProviderThread>,
     active_agent: Option<String>,
     sessions: Vec<forks::Session>,
@@ -1020,6 +1128,7 @@ pub struct ThreadFold {
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
+    put_away: bool,
     /// Asked for, and not yet heard to be complete.
     behind: bool,
 }
@@ -1036,6 +1145,7 @@ impl ThreadFold {
             said: HashMap::new(),
             tails: HashMap::new(),
             attempts: Vec::new(),
+            nodes: HashMap::new(),
             agents: Vec::new(),
             active_agent: None,
             sessions: Vec::new(),
@@ -1052,6 +1162,7 @@ impl ThreadFold {
             cursor: None,
             older: Older::None,
             problem: None,
+            put_away: false,
             behind: false,
         }
     }
@@ -1075,13 +1186,21 @@ impl ThreadFold {
     pub(crate) fn fetchable(&self, item: &str) -> Option<Fetchable> {
         let entry = self.entries.iter().rfind(|entry| entry.wire.id == item)?;
         let item = entry.item.as_ref()?;
-        let Kind::Tool(tool) = &item.kind else {
-            return None;
+        let (command, omitted) = match &item.kind {
+            Kind::Tool(tool) => (
+                tool.kind == ToolKind::Command,
+                // A change never carries its diff unless it failed, and a read file's lines are
+                // only in a whole answer.
+                tool.omitted
+                    || tool.kind == ToolKind::Edit
+                    || crate::work::action(tool) == crate::work::Action::Read,
+            ),
+            Kind::Reasoning { .. } => (false, entry.wire.text_omitted),
+            _ => return None,
         };
         Some(Fetchable {
-            command: tool.kind == ToolKind::Command,
-            // A change never carries its diff unless it failed.
-            omitted: tool.omitted || tool.kind == ToolKind::Edit,
+            command,
+            omitted,
             revision: match item.status {
                 Status::Running => "live".to_owned(),
                 _ => format!("{:?}", item.completed),
@@ -1192,6 +1311,8 @@ impl ThreadFold {
             self.hear(message);
         }
         self.attempts = projection.attempts;
+        let nodes = projection.nodes.into_iter();
+        self.nodes = nodes.map(|node| (node.id.clone(), node)).collect();
         self.agents = projection.provider_threads;
         self.active_agent = projection.thread.active_provider_thread_id.clone();
         self.sessions = projection.provider_sessions;
@@ -1204,6 +1325,7 @@ impl ThreadFold {
         self.checkpoints = projection.checkpoints;
         self.plans = projection.plans;
         self.record = projection.thread;
+        self.put_away = self.record.archived_at.is_some() || self.record.deleted_at.is_some();
         self.scopes = projection.checkpoint_scopes;
         self.subagents.clear();
         let records = (projection.subagents.iter())
@@ -1270,6 +1392,17 @@ impl ThreadFold {
                     new.told(record);
                     (new != *agent).then_some(Kind::Agent(new))
                 }),
+                Kind::Wake(wake) if wake.child.is_some() => {
+                    let records = self.subagents.values().map(|record| &**record);
+                    let report = agent::report(records, wake, item.started.or(item.completed));
+                    let report = report.map(Box::new);
+                    (report != wake.report).then(|| {
+                        Kind::Wake(Wake {
+                            report,
+                            ..wake.clone()
+                        })
+                    })
+                }
                 _ => None,
             };
             if let (Some(kind), Some(item)) = (kind, &mut self.entries[index].item) {
@@ -1411,6 +1544,13 @@ impl ThreadFold {
                 self.active_agent = self.record.active_provider_thread_id.clone();
                 Ok(true)
             }
+            "thread.deleted" | "thread.archived" | "thread.unarchived" => {
+                self.put_away = kind != "thread.unarchived";
+                if let Some(agent) = payload.get("activeProviderThreadId") {
+                    self.active_agent = agent.as_str().map(str::to_owned);
+                }
+                Ok(true)
+            }
             "checkpoint-scope.created" => {
                 let scope = read::<Scope>(payload)?;
                 match self.scopes.iter().position(|old| old.id == scope.id) {
@@ -1478,6 +1618,14 @@ impl ThreadFold {
                     None => self.attempts.push(attempt),
                 }
                 Ok(true)
+            }
+            "node.updated" => {
+                let node = read::<Node>(payload)?;
+                let known = self.nodes.get(&node.id) == Some(&node);
+                if !known {
+                    self.nodes.insert(node.id.clone(), node);
+                }
+                Ok(!known)
             }
             _ => {
                 // An event of the thread itself can move it to another agent.
@@ -1656,13 +1804,53 @@ impl ThreadFold {
         }
     }
 
-    fn lineage_sessions(&self) -> lineage::Sessions {
-        let at_work = self.runs.iter().rfind(|run| {
+    /// The run that is at work (`resolveActiveThreadRun`).
+    fn active_run(&self) -> Option<&Run> {
+        self.runs.iter().rfind(|run| {
             matches!(
                 run.status.as_str(),
                 "preparing" | "starting" | "running" | "waiting"
             )
-        });
+        })
+    }
+
+    /// Whether another program can go on with the conversation (`threadSupportsProviderHandoff`).
+    fn hands_over(&self) -> bool {
+        let active = self.active_run();
+        let agents = || self.agents.iter();
+        let current = self.record.active_provider_thread_id.as_ref();
+        let agent = active
+            .and_then(|run| run.provider_thread_id.as_ref())
+            .or(current);
+        let own = |agent: &&ProviderThread| agent.app_thread_id.as_ref() == Some(&self.id);
+        let agent = agent
+            .and_then(|id| agents().find(|agent| agent.id == *id))
+            .or_else(|| agents().find(|one| own(one) && one.provider_session_id.is_some()));
+        let mut sessions = self.sessions.iter();
+        let session = match agent.and_then(|agent| agent.provider_session_id.as_ref()) {
+            Some(id) => sessions.find(|session| session.id == *id),
+            None => {
+                sessions.rfind(|session| !matches!(session.status.as_str(), "stopped" | "error"))
+            }
+        };
+        if let Some(session) = session {
+            let able = session.capabilities.as_ref();
+            return able.is_some_and(|able| able.sessions.supports_provider_switching_via_handoff);
+        }
+        if active.is_some() {
+            return false;
+        }
+        // Without a session the server hands over what it has kept, of the agent it was with.
+        let instance = &self.record.model_selection.instance_id;
+        self.record.history_origin.as_deref() == Some("v1_import")
+            || self.runs.is_empty()
+            || agents().filter(own).any(|agent| {
+                Some(&agent.id) == current && agent.provider_instance_id.as_ref() == Some(instance)
+            })
+    }
+
+    fn lineage_sessions(&self) -> lineage::Sessions {
+        let at_work = self.active_run();
         lineage::Sessions {
             at_work: at_work.and_then(|run| run.provider_thread_id.clone()),
             agents: { self.agents.iter() }
@@ -1679,7 +1867,12 @@ impl ThreadFold {
 
     /// Of an answer whose session is not known, the server decides.
     fn origins(&self) -> forks::Origins {
+        let instance = &self.record.provider_instance_id;
+        let session = self.sessions.iter();
+        let session = { session }.rfind(|one| one.provider_instance_id == *instance);
         let mut origins = forks::Origins {
+            driver: session.map(|one| one.driver.clone()),
+            hands_over: self.hands_over(),
             transfers: self.transfers.clone(),
             merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
             sessions: self.lineage_sessions(),
@@ -1740,12 +1933,12 @@ impl ThreadFold {
     #[must_use]
     pub fn view(&self) -> ThreadView {
         let starting = self.starting();
-        let idle = self.idle_runs();
+        let compactions = self.compaction_runs();
         let shown = |item: &Arc<Item>| {
             if let Kind::ContextHandoff(line) = &item.kind {
                 return Some(context_handoff::filled(item, line, &self.runs));
             }
-            match item.run.as_deref().and_then(|run| idle.get(run)) {
+            match item.run.as_deref().and_then(|run| compactions.get(run)) {
                 Some(of) => named(item, of),
                 None => Some(self.with_tail(item)),
             }
@@ -1779,6 +1972,7 @@ impl ThreadFold {
                     stop_asked: stops.contains(run.id.as_str()),
                     limited: limited.as_deref() == Some(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
+                    ended: run_status(run) == RunStatus::Running && self.turn_ended(run),
                     ..run_times(run)
                 })
                 .collect(),
@@ -1787,6 +1981,7 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             behind: self.behind,
             problem: self.problem.clone(),
+            put_away: self.put_away,
             context: self.context(),
             workflows: self.workflows.clone().into(),
             subagents: {
@@ -1804,20 +1999,22 @@ impl ThreadFold {
             task_line: self.task_line(),
             resume: self.resume(),
             stamps: Arc::new(self.stamps()),
+            alone: agent::Alone::of(self.nodes.values()),
         }
     }
 
-    /// The turns that are a compaction nobody typed.
-    fn idle_runs(&self) -> HashMap<&str, IdleRun> {
-        let mut idle: HashMap<&str, IdleRun> = { self.entries.iter() }
+    /// The turns that only compact the context: someone typed `/compact`, or the server asked.
+    fn compaction_runs(&self) -> HashMap<&str, CompactionRun> {
+        let mut found: HashMap<&str, CompactionRun> = { self.entries.iter() }
+            .filter(|entry| entry.wire.compacts)
             .filter_map(|entry| {
-                let reason = entry.wire.idle?;
+                let reason = entry.wire.idle;
                 let id = entry.wire.run.as_deref()?;
                 let run = self.runs.iter().rfind(|run| run.id == id);
                 let status = run.map_or(RunStatus::Completed, |run| run_times(run).status);
                 Some((
                     id,
-                    IdleRun {
+                    CompactionRun {
                         reason,
                         status,
                         said: false,
@@ -1825,16 +2022,16 @@ impl ThreadFold {
                 ))
             })
             .collect();
-        if !idle.is_empty() {
+        if !found.is_empty() {
             for entry in &self.entries {
                 let run = entry.wire.run.as_deref();
-                let run = run.and_then(|run| idle.get_mut(run));
+                let run = run.and_then(|run| found.get_mut(run));
                 if let Some(run) = run {
                     run.said |= entry.wire.kind == "compaction";
                 }
             }
         }
-        idle
+        found
     }
 
     fn resume(&self) -> resume::Facts {
@@ -1885,6 +2082,15 @@ impl ThreadFold {
                     .and_then(|entry| entry.list.as_deref())
             },
         )
+    }
+
+    /// Whether the provider has ended the newest turn of a run (`latestProviderTurnForAttempt`).
+    fn turn_ended(&self, run: &Run) -> bool {
+        let attempt = run.active_attempt_id.as_ref();
+        let turns = { self.turns.iter() }
+            .filter(|turn| attempt.is_some() && turn.run_attempt_id.as_ref() == attempt);
+        let newest = turns.max_by_key(|turn| turn.ordinal);
+        newest.is_some_and(|turn| !matches!(&*turn.status, "" | "pending" | "running"))
     }
 
     /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent
@@ -1973,6 +2179,29 @@ impl ThreadFold {
         Arc::clone(item)
     }
 
+    /// The attempt an item was made in, as far as the nodes above it are known (`resolveAttempt`).
+    fn attempt_of<'a>(
+        &self,
+        wire: &Wire,
+        roots: &HashMap<&str, &'a Attempt>,
+    ) -> Option<&'a Attempt> {
+        let run = wire.run.as_deref()?;
+        let of = |node: &str| { roots.get(node).copied() }.filter(|attempt| attempt.run_id == run);
+        let mut node = wire.node.as_deref()?;
+        // A chain that leads back to itself ends too.
+        for _ in 0..=self.nodes.len() {
+            if let Some(attempt) = of(node) {
+                return Some(attempt);
+            }
+            let above = self.nodes.get(node)?;
+            if let Some(attempt) = of(&above.root_node_id) {
+                return Some(attempt);
+            }
+            node = above.parent_node_id.as_deref()?;
+        }
+        None
+    }
+
     /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
     /// provider's turn it came in.
     fn stamps(&self) -> crate::timeline::Stamps {
@@ -1989,14 +2218,19 @@ impl ThreadFold {
                 (attempt, Arc::new(of))
             })
             .collect();
+        let roots: HashMap<_, _> = (self.attempts.iter())
+            .map(|attempt| (attempt.root_node_id.as_str(), attempt))
+            .collect();
         (self.entries.iter())
             .map(|entry| {
                 let (id, mut stamp) = entry.stamp.clone();
                 let wire = &entry.wire;
+                let made_in = self.attempt_of(wire, &roots);
+                stamp.made_in = made_in.map(|attempt| attempt.attempt_ordinal);
                 stamp.attempt = { superseded.iter() }
                     .find(|(attempt, _)| {
                         wire.run.as_ref() == Some(&attempt.run_id)
-                            && (wire.node.as_ref() == Some(&attempt.root_node_id)
+                            && (made_in.is_some_and(|made_in| made_in.id == attempt.id)
                                 || wire.turn.is_some() && wire.turn == attempt.provider_turn_id)
                     })
                     .map(|(_, of)| Arc::clone(of));
@@ -2087,8 +2321,9 @@ fn compacted(item: &TurnItem) -> Option<resume::Compacted> {
     })
 }
 
-struct IdleRun {
-    reason: resume::Reason,
+struct CompactionRun {
+    /// Of one that nobody typed.
+    reason: Option<resume::Reason>,
     status: RunStatus,
     /// The server has its own row for the compaction.
     said: bool,
@@ -2096,37 +2331,38 @@ struct IdleRun {
 
 /// A row of such a turn: the `/compact` itself is not shown, and the line of the compaction says
 /// why it was made (`deriveMessagesTimelineRows`).
-fn named(item: &Arc<Item>, run: &IdleRun) -> Option<Arc<Item>> {
+fn named(item: &Arc<Item>, run: &CompactionRun) -> Option<Arc<Item>> {
     let under_way = matches!(run.status, RunStatus::Running | RunStatus::Held);
-    let ahead = under_way && run.reason == resume::Reason::BeforeExpiry;
+    // Only one that holds back a message is said by the working line.
+    let ahead = under_way && run.reason != Some(resume::Reason::OnReturn);
+    let compacting = { run.reason }.map_or("Compacting context", resume::Reason::compacting);
     let kind = match &item.kind {
+        // One that somebody typed is a message still: only its row is another
+        // (`timeline::compaction_rows`).
+        Kind::User { .. } if run.reason.is_none() => return Some(Arc::clone(item)),
         Kind::User { .. } => {
             if run.said {
                 return None;
             }
-            let words = match run.status {
-                RunStatus::Running | RunStatus::Held => run.reason.compacting(),
-                RunStatus::Interrupted => "Context compaction stopped",
-                RunStatus::Failed => "Context compaction failed",
-                RunStatus::Completed | RunStatus::RolledBack => "Context compaction",
-            };
             Kind::Compaction {
-                words: words.to_owned(),
+                words: compact::asked_words(run.status, compacting).to_owned(),
                 failure: None,
                 running: under_way,
                 ahead,
             }
         }
+        // The line of the compaction says that it was stopped.
+        Kind::Stopped(_) if run.said => return None,
         Kind::Compaction {
             words,
             failure,
             running,
             ..
         } => Kind::Compaction {
-            words: match words.strip_prefix("Context compacted") {
-                Some(counts) => format!("{}{counts}", run.reason.title()),
-                None if *running && ahead => run.reason.compacting().to_owned(),
-                None => words.clone(),
+            words: match (words.strip_prefix("Context compacted"), run.reason) {
+                (Some(counts), Some(reason)) => format!("{}{counts}", reason.title()),
+                (None, _) if *running && ahead => compacting.to_owned(),
+                _ => words.clone(),
             },
             failure: failure.clone(),
             running: *running,
@@ -2136,12 +2372,7 @@ fn named(item: &Arc<Item>, run: &IdleRun) -> Option<Arc<Item>> {
     };
     let mut item = Item::clone(item);
     if matches!(item.kind, Kind::User { .. }) {
-        item.status = match run.status {
-            RunStatus::Running | RunStatus::Held => Status::Running,
-            RunStatus::Interrupted => Status::Cancelled,
-            RunStatus::Failed => Status::Failed,
-            RunStatus::Completed | RunStatus::RolledBack => Status::Done,
-        };
+        item.status = compact::asked_status(run.status);
     }
     item.kind = kind;
     Some(Arc::new(item))
@@ -2152,7 +2383,10 @@ fn once(items: impl Iterator<Item = Arc<Item>>) -> Vec<Arc<Item>> {
     let mut out: Vec<Arc<Item>> = Vec::new();
     let mut said: HashMap<(Option<String>, bool, String), usize> = HashMap::new();
     for item in items {
-        let Kind::Notice { words, info, .. } = &item.kind else {
+        let Kind::Notice {
+            words, info, asks, ..
+        } = &item.kind
+        else {
             out.push(item);
             continue;
         };
@@ -2163,8 +2397,15 @@ fn once(items: impl Iterator<Item = Arc<Item>>) -> Vec<Arc<Item>> {
         match first {
             Some(at) => {
                 let first = Arc::make_mut(&mut out[at]);
-                if let Kind::Notice { count, .. } = &mut first.kind {
+                if let Kind::Notice {
+                    count, asks: held, ..
+                } = &mut first.kind
+                {
                     *count += 1;
+                    // A sign-in from before the last of them does not answer it.
+                    if asks.is_some() {
+                        held.clone_from(asks);
+                    }
                 }
             }
             None => {
@@ -2204,6 +2445,7 @@ fn run_times(run: &Run) -> RunTimes {
         stop_asked: false,
         limited: false,
         retry_preparation: false,
+        ended: false,
     }
 }
 

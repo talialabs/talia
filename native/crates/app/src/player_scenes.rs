@@ -217,6 +217,7 @@ pub fn set_up(app: &mut App, dark: bool) -> Rc<Made> {
         author: Author::You,
         fresh: false,
         script: None,
+        switch: None,
     };
     let asked = item("ask", "r1", Status::Done, asked);
     let items = vec![asked, answer("said", "r1", SAID)];

@@ -1,9 +1,12 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: what is drawn.
 
+use std::ops::Range;
+
 use rune::{
-    Color, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
+    Color, Cursor, El, KeyEvent, LineFill, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon,
+    row, text,
 };
-use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterPhase};
+use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
 use talia_native_client::file_tools::diff::{Difference, Row, Side};
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
@@ -11,7 +14,7 @@ use talia_native_client::file_tools::{self, Form, markdown};
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
 use crate::app::conversation::Opened;
-use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved, Zoomed};
+use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
@@ -19,7 +22,7 @@ use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::tables;
-use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
+use crate::{browse_view, code_blocks_view, diff_comments, icons, keys, pane_view};
 
 mod page;
 mod table;
@@ -147,7 +150,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
             }
         }
         _ => editing.map(|editing| {
-            let below = editor(look, main, path, editing);
+            let below = editor(look, main, path, editing, dark);
             asked(look, main, path, editing, below)
         }),
     }
@@ -243,8 +246,25 @@ pub(crate) fn named(file: &Unsaved) -> String {
     }
 }
 
+/// The line `number` of a text, or its last one: its place and its bytes with the break.
+fn line_of(text: &str, number: u32) -> (usize, Range<usize>) {
+    let wanted = number.saturating_sub(1) as usize;
+    let mut start = 0;
+    let mut at = 0;
+    while at < wanted
+        && let Some(end) = text[start..].find('\n')
+    {
+        start += end + 1;
+        at += 1;
+    }
+    let end = text[start..]
+        .find('\n')
+        .map_or(text.len(), |end| start + end + 1);
+    (at, start..end)
+}
+
 /// The text, to be changed.
-fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
+fn editor(look: &Look, main: &Main, path: &str, editing: &Editing, dark: bool) -> El {
     let wrapped = !main.browse.file.unwrapped;
     let found = main.file_find(path).map(Find::spans);
     let lit = { found.into_iter().flatten() }
@@ -255,7 +275,10 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
     let pane = main.pane();
-    let field = CodeEditor::new(&editing.edit)
+    let pointed = { main.opened_line(path) }.map(|line| line_of(&editing.edit.text, line));
+    let marks = browse_view::marks(look, dark);
+    let (over, here) = (path.to_owned(), main.pane_key());
+    let mut field = CodeEditor::new(&editing.edit)
         .key("editor")
         .label(path)
         .language(language)
@@ -301,9 +324,33 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
             }
             save
         })
-        .build(&look.kit)
-        .data(broadcast_view::Mask::Written);
-    let room = col().key(SCROLL).grow(1.0).min_h(0.0);
+        .line_fills(pointed.clone().map(|(_, range)| {
+            let line = LineFill::new(range.start, range.end);
+            line.bg(marks.0).radius(0.0)
+        }))
+        .gutter_line_fills(pointed.map(|(line, _)| GutterLineFill::line(line).bg(marks.1)))
+        .on_line_hover(move |app: &mut App, line: Option<usize>, tx: &mut Tx| {
+            let main = app.main_mut();
+            if !main.is_some_and(|main| main.point_at_line(&here, &over, line)) {
+                tx.live_only();
+            }
+        });
+    if let Some(line) = main.line_to_comment(path) {
+        field = field.line_button(line, diff_comments::plus(look, path, line));
+    }
+    for room in main.comment_rooms(path) {
+        let card = diff_comments::in_room(look, main, &room);
+        field = field.line_room(room.line, room.height, card);
+    }
+    let field = field.build(&look.kit).data(broadcast_view::Mask::Written);
+    let wide = main.pane_key();
+    let room = col().key(SCROLL).grow(1.0).min_h(0.0).on_layout_tx(
+        move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
+            if !{ app.main_mut() }.is_some_and(|main| main.measured(&wide, width)) {
+                tx.live_only();
+            }
+        },
+    );
     let room = if wrapped {
         room.scroll(ScrollSpec::default())
     } else {
@@ -481,15 +528,15 @@ fn picture(look: &Look, main: &Main, path: &str) -> El {
         Some(Picture::Ready(shown)) => col()
             .grow(1.0)
             .min_h(0.0)
-            .child(zoom_bar(look, &Zoomed::File(path.to_owned()), shown))
-            .child(drawn(Zoomed::File(path.to_owned()), path, shown)),
+            .child(zoom_bar(look, path, shown))
+            .child(drawn(path, shown)),
         Some(Picture::Failed) => said(look, "Unable to load image."),
         _ => said(look, "Loading image\u{2026}"),
     }
 }
 
 /// The picture's own size, and how large it is shown.
-pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
+fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
     #[expect(
@@ -504,8 +551,8 @@ pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
                   sign: El,
                   on: bool,
                   disabled: bool,
-                  act: fn(&mut Main, &Zoomed)| {
-        let of = of.clone();
+                  act: fn(&mut Main, &str)| {
+        let of = path.to_owned();
         let one = el()
             .key(id)
             .role("button")
@@ -576,24 +623,26 @@ pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
         ))
 }
 
-/// The picture in the middle of a room that scrolls both ways when it is larger.
-pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
+/// The picture in the middle of a room that scrolls both ways when it is larger. A press on it
+/// opens it over the window.
+fn drawn(path: &str, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
-    let viewed = matches!(of, Zoomed::Viewer);
-    let (measured, pinched) = (of.clone(), of);
+    let (measured, pinched, opened) = (path.to_owned(), path.to_owned(), path.to_owned());
+    let name = path.rsplit('/').next().unwrap_or(path);
     let picture = el()
         .key("picture")
-        .role("img")
-        .label(label)
+        .role("button")
+        .focusable(true)
+        .label(format!("Zoom {name}"))
+        .cursor(Cursor::ZoomIn)
         .size(width * scale, height * scale)
-        .pixels_fit(shown.moving_or_still(), SurfaceFit::Fill);
-    // In the viewer a press on the empty ground closes; one on the picture itself does not.
-    let picture = if viewed {
-        picture.on_press(|_: &mut App| {})
-    } else {
-        picture
-    };
+        .pixels_fit(shown.moving_or_still(), SurfaceFit::Fill)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_file_picture(&opened);
+            }
+        });
     col()
         .key(AREA)
         .grow(1.0)

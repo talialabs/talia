@@ -42,6 +42,7 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
+        pill: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -73,6 +74,10 @@ pub(super) fn view(
             None => rows::view(line, &shown),
         },
         Row::Answer(item) => answer(&shown, item),
+        Row::Meta { item, .. } => match &item.kind {
+            Kind::Assistant { text, .. } => col().pt(2.0).pb(16.0).child(meta(&shown, item, text)),
+            _ => col(),
+        },
         Row::Working {
             preview,
             since,
@@ -139,7 +144,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
                     .pl(24.0)
                     .pt(6.0)
                     .pb(14.0)
-                    .child(ask::history(look, asked))
+                    .child(ask::history(look, asked, None))
             });
             col().child(head).children(history)
         }
@@ -158,11 +163,6 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             look,
             &icons::QUESTION,
             format!("{} needs a sign-in", asked.server),
-        ),
-        Kind::ContextHandoff(_) => plain(
-            look,
-            &icons::ARROWS_RIGHT_LEFT,
-            "Context handoff".to_owned(),
         ),
         Kind::Fork { from, .. } => {
             let words = match from {
@@ -287,18 +287,26 @@ fn said(shown: &Shown, id: &str, words: &str, streaming: bool) -> El {
 
 /// The last answer of a turn, with a button to copy it.
 fn answer(shown: &Shown, item: &Item) -> El {
-    let look = shown.look;
     let Kind::Assistant { text: words, .. } = &item.kind else {
         return col();
     };
+    let meta = meta(shown, item, words).mt(6.0).group_opacity(0.0, 1.0);
+    col()
+        .hover_group()
+        .pb(16.0)
+        .child(said(shown, &item.id, words, false))
+        .child(meta)
+}
+
+/// What can be done with an answer, and when it was said.
+fn meta(shown: &Shown, item: &Item, words: &str) -> El {
+    let look = shown.look;
     let at = item.completed.or(item.started);
-    let meta = row()
+    row()
         .key("meta")
-        .mt(6.0)
         .h(24.0)
         .gap(8.0)
         .items_center()
-        .group_opacity(0.0, 1.0)
         .children(events_view::ended(look, item))
         .child(rows::copy_button(
             look.muted,
@@ -311,12 +319,7 @@ fn answer(shown: &Shown, item: &Item) -> El {
             text(talia_native_client::time::clock(at, shown.now))
                 .font(TINY)
                 .color(look.muted)
-        }));
-    col()
-        .hover_group()
-        .pb(16.0)
-        .child(said(shown, &item.id, words, false))
-        .child(meta)
+        }))
 }
 
 /// A sent message: its words, and the names of what it carried, whose bytes are not here.

@@ -39,6 +39,7 @@ pub struct Model {
     pub linked_from: Option<String>,
     /// The codes of the languages it speaks.
     pub languages: Vec<String>,
+    pub supports_language_detection: bool,
     pub supports_streaming: bool,
     pub supports_translation: bool,
     pub benchmark: Option<Benchmark>,
@@ -80,6 +81,12 @@ pub struct Gpu {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct EngineStatus {
+    /// `missing-model` as long as the selected model is not on the server.
+    pub state: String,
+    /// The selected model, its name, and its size in bytes.
+    pub model_id: String,
+    pub model: String,
+    pub size: u64,
     /// `auto`, `cpu` or `gpu:<id>`.
     pub acceleration: String,
     pub gpu_devices: Vec<Gpu>,

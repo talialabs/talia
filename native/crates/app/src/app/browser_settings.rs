@@ -61,6 +61,12 @@ impl Main {
         &mut self.browser_settings.draft(field).edit
     }
 
+    pub(super) fn has_typed_browser(&self) -> bool {
+        let state = &self.browser_settings;
+        { [&state.url, &state.width, &state.height].into_iter() }.any(|draft| draft.dirty)
+            || state.profiles.typed()
+    }
+
     pub fn browser_typed(&mut self, field: Field) {
         self.browser_settings.draft(field).dirty = true;
     }
@@ -92,13 +98,6 @@ impl Main {
         for field in [Field::Url, Field::Width, Field::Height] {
             self.commit_browser_field(field);
         }
-    }
-
-    /// Drops what was typed. False when nothing was.
-    pub fn revert_browser_field(&mut self, field: Field) -> bool {
-        let dirty = std::mem::take(&mut self.browser_settings.draft(field).dirty);
-        self.sync_browser_fields();
-        dirty
     }
 
     /// Gives every field what holds now, but for one that is being typed in.

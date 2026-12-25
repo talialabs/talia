@@ -85,8 +85,8 @@ pub fn picture(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-/// Marks the button of `table` as copied for a moment.
-fn say_copied(app: &mut App, server: &str, table: &str, tx: &mut Tx) {
+/// Marks the button of `table`, or of an error, as copied for a moment.
+pub(crate) fn say_copied(app: &mut App, server: &str, table: &str, tx: &mut Tx) {
     let now = app.time();
     if let Some(main) = app.server_mut(server) {
         main.close_table_menu();
@@ -124,11 +124,8 @@ fn copy_picture(server: String, table: String, tx: &mut Tx) {
     });
 }
 
-/// The open menu of a table and the diagram shown large, over everything else.
-pub fn layers(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mut Vec<El>) {
-    if let Some(source) = main.code_blocks.large() {
-        layer.extend(large(app.look(dark), source, window));
-    }
+/// The open menu of a table, over everything else.
+pub fn layers(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some((table, source)) = main.code_blocks.table_menu() else {
         return;
     };
@@ -169,22 +166,42 @@ pub fn layers(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mu
     menu.build_overlay(&app.look(dark).kit, layer);
 }
 
-/// A diagram as large as the window lets it be.
-fn large(look: &Look, source: &str, (wide, high): (f32, f32)) -> Option<El> {
-    let room = [(wide - 96.0).max(1.0), (high - 96.0).max(1.0)];
-    let drawing = mermaid::drawing(source, &look.markdown, room[0])?;
-    let [width, height] = drawing.size;
-    let scale = (room[0] / width).min(room[1] / height).min(2.5);
-    let close = |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.set_large_diagram(None);
-        }
+/// How wide a diagram is laid out that is looked at closely, and the ground around it.
+const DIAGRAM: f32 = 1_100.0;
+const GROUND: f32 = 12.0;
+
+/// Opens a diagram over the window. Nothing where it cannot be drawn.
+pub(crate) fn open_diagram(app: &mut App, source: &str, dark: bool) {
+    let markdown = &app.look(dark).markdown;
+    let mut style = mermaid::diagram_style(markdown);
+    style.max_width = DIAGRAM;
+    let (Ok(file), Some(drawing)) = (
+        mermaid::try_render_svg(source, &style),
+        mermaid::drawing(source, markdown, DIAGRAM),
+    ) else {
+        return;
     };
-    let framed = el()
-        .key("frame")
-        .size(width * scale + 32.0, height * scale + 32.0)
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "sizes of diagrams"
+    )]
+    let size = drawing.size.map(|side| (side + 2.0 * GROUND).ceil() as u32);
+    if let Some(main) = app.main_mut() {
+        main.open_diagram(source, &file, (size[0], size[1]));
+    }
+}
+
+/// A diagram on its ground, `scale` times its own size.
+pub(crate) fn diagram(look: &Look, source: &str, scale: f32) -> Option<El> {
+    let drawing = mermaid::drawing(source, &look.markdown, DIAGRAM)?;
+    let [width, height] = drawing.size;
+    Some(
+        el().size(
+            (width + 2.0 * GROUND) * scale,
+            (height + 2.0 * GROUND) * scale,
+        )
         .center()
-        .radius(12.0)
         .fill(look.panel)
         .child(
             el().size(width, height)
@@ -192,31 +209,7 @@ fn large(look: &Look, source: &str, (wide, high): (f32, f32)) -> Option<El> {
                 .min_h(height)
                 .scale(scale)
                 .child(drawing.el),
-        );
-    let shut = el()
-        .absolute(12.0, 36.0)
-        .key("close-diagram")
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Close preview")
-        .on_press(close)
-        .child(icon(&icons::CLOSE, 16.0).color(Color::WHITE));
-    Some(
-        el().key("large-diagram")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .center()
-            .fill(Color::BLACK.alpha(0.8))
-            .role("dialog")
-            .label("Mermaid diagram")
-            .modal(true, close)
-            .on_press(close)
-            .child(framed)
-            .child(shut),
+        ),
     )
 }
 
@@ -334,7 +327,7 @@ fn framed(
         // The kit's own drawing would show a diagram it cannot draw as bare source.
         let sources = state.sources(doc);
         markdown =
-            markdown.diagram_renderer(move |source, fence| blocks.diagram(source, fence, &sources));
+            markdown.diagram_renderer(move |source, fence| blocks.mermaid(source, fence, &sources));
     }
     markdown
 }
@@ -588,7 +581,7 @@ impl Blocks {
 
     /// A Mermaid block, as in the web app's `MarkdownMermaidCodeBlock.tsx`: its source while it
     /// arrives or if it cannot be drawn, else the diagram with a button that shows the source.
-    fn diagram(&self, source: &str, fence: &FenceContext<'_>, sources: &[usize]) -> Option<El> {
+    fn mermaid(&self, source: &str, fence: &FenceContext<'_>, sources: &[usize]) -> Option<El> {
         let index = fence.index;
         let state = FenceState::new(fence.streaming, false);
         let drawn = (!fence.open)
@@ -620,7 +613,7 @@ impl Blocks {
                     .justify_end()
                     .child(el())
                     .child(tools);
-                let large = source.to_owned();
+                let (large, dark) = (source.to_owned(), self.dark);
                 let card = el()
                     .key("expand")
                     .w_full()
@@ -628,11 +621,7 @@ impl Blocks {
                     .focusable(true)
                     .label("Expand diagram")
                     .cursor(Cursor::ZoomIn)
-                    .on_press(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.set_large_diagram(Some(large.clone()));
-                        }
-                    })
+                    .on_press(move |app: &mut App| open_diagram(app, &large, dark))
                     .child(card);
                 col()
                     .key(format!("code-{index}"))

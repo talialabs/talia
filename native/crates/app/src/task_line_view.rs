@@ -1,5 +1,5 @@
-//! The line of the agent's task list over the message field, as the web app's
-//! `ComposerTaskStatus`: "Tasks", the step under way, bars and a count. Pressed, it lists the steps.
+//! The line of the agent's task list in the pill over the message field: "Tasks", the step under way
+//! and a count (refurnish's `ComposerActivityPill`). Pressed, it lists the steps.
 
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 use talia_native_client::details_card::tasks::{Progress, Step};
@@ -8,12 +8,10 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, TINY};
 
-/// With more steps than this, one bar says how far they are.
-const MOST_BARS: usize = 12;
 /// A list longer than this scrolls, so the message field stays on the screen.
 const TALLEST: f32 = 320.0;
 
-pub fn view(look: &Look, main: &Main, narrow: bool) -> Option<El> {
+pub fn view(look: &Look, main: &Main) -> Option<El> {
     let line = main.task_line()?;
     let steps = &line.steps;
     let count = steps.len();
@@ -21,7 +19,7 @@ pub fn view(look: &Look, main: &Main, narrow: bool) -> Option<El> {
     let all = done == count;
     let open = main.task_line_is_open(&line.plan);
     let sub = if all {
-        (!narrow).then_some("All completed")
+        Some("All completed")
     } else if open {
         None
     } else {
@@ -71,7 +69,6 @@ pub fn view(look: &Look, main: &Main, narrow: bool) -> Option<El> {
             .child(row().grow(1.0).flex_basis(0.0).min_w(0.0).children(
                 sub.map(|sub| text(sub).font(TINY).color(look.faint).min_w(0.0).truncate()),
             ))
-            .children((!open && !all).then(|| bars(look, steps, narrow)))
             .child(
                 row().pr(4.0).child(
                     text(format!("{done}/{count}"))
@@ -112,65 +109,6 @@ pub fn view(look: &Look, main: &Main, narrow: bool) -> Option<El> {
 
 fn counted(steps: &[Step], status: Progress) -> usize {
     steps.iter().filter(|step| step.status == status).count()
-}
-
-/// A bar for each step, or for many steps one that is filled as far as they are.
-fn bars(look: &Look, steps: &[Step], narrow: bool) -> El {
-    let wide: f32 = if narrow { 112.0 } else { 176.0 };
-    let done = look.muted.alpha(0.75);
-    let running = look.link.alpha(0.85);
-    let pending = look.muted.alpha(0.15);
-    // The web app has 8 more points between the bars and the count.
-    let held = row()
-        .key("task-bars")
-        .shrink()
-        .min_w(0.0)
-        .pr(8.0)
-        .items_center();
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "the steps of a list are a handful"
-    )]
-    let count = steps.len() as f32;
-    if steps.len() <= MOST_BARS {
-        let each = ((wide - 4.0 * (count - 1.0)) / count).clamp(8.0, 20.0);
-        let bars = steps.iter().map(|step| {
-            let fill = match step.status {
-                Progress::Completed => done,
-                Progress::Running => running,
-                Progress::Pending => pending,
-            };
-            el().size(each, 4.0)
-                .shrink()
-                .min_w(2.0)
-                .radius(2.0)
-                .fill(fill)
-        });
-        return held.gap(4.0).children(bars);
-    }
-    // Parts in the ratio of the counts, so they stay right where a narrow pane shortens the bar.
-    let part = |status, fill| {
-        let count = counted(steps, status);
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "the steps of a list are a handful"
-        )]
-        let share = count as f32;
-        (count > 0).then(|| el().grow(share).flex_basis(0.0).h(4.0).fill(fill))
-    };
-    held.child(
-        row()
-            .w(wide)
-            .h(4.0)
-            .shrink()
-            .min_w(0.0)
-            .radius(2.0)
-            .clip_rounded(2.0)
-            .fill(pending)
-            .children(part(Progress::Completed, done))
-            .children(part(Progress::Running, running))
-            .children(part(Progress::Pending, pending.alpha(0.0))),
-    )
 }
 
 fn item(look: &Look, at: usize, step: &Step) -> El {

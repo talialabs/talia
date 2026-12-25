@@ -791,3 +791,176 @@ fn a_refresh_the_session_may_not_ask_for_says_why() {
     // A price list that cannot be read for another reason says nothing, as the web app.
     assert_eq!(said("NotReached"), []);
 }
+
+fn part(runtime: &rune::Runtime<talia_native::app::App>, start: &str) -> String {
+    let mut elements = runtime.elements().into_iter();
+    let found = elements.find(|one| {
+        let name = one.accessible_name.as_deref();
+        one.key.is_some() && name.is_some_and(|name| name.starts_with(start))
+    });
+    found.and_then(|one| one.key).expect("a part of a bar")
+}
+
+fn reads(runtime: &rune::Runtime<talia_native::app::App>, words: &str) -> bool {
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| one.text.as_deref() == Some(words))
+}
+
+#[test]
+fn an_accounts_part_of_a_bar_opens_what_is_known_of_it() {
+    let mut runtime = scene("usage-limits");
+    let work = part(&runtime, "Work: 38% left");
+    runtime.click(&work);
+    settle(&mut runtime);
+    let shown = |runtime: &rune::Runtime<talia_native::app::App>| {
+        main_of(runtime).usage_segment().map(|(_, pressed)| pressed)
+    };
+    assert_eq!(shown(&runtime), Some(true));
+    assert!(reads(&runtime, "44% left by now"));
+    assert!(!runtime.elements().iter().any(|one| {
+        let words = [one.text.as_deref(), one.accessible_name.as_deref()];
+        words
+            .into_iter()
+            .flatten()
+            .any(|words| words.contains("@example.com"))
+    }));
+    runtime.click("usage-segment-email");
+    settle(&mut runtime);
+    assert!((runtime.elements().iter()).any(|one| {
+        one.text
+            .as_deref()
+            .is_some_and(|words| words.contains("@example.com"))
+    }));
+    // Escape closes the pop-up alone, and Return on the bar opens it again, without the address.
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), None);
+    assert!(runtime.find("usage").is_some());
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), Some(true));
+    assert!(
+        !main_of(&runtime).segment_address_shown(
+            main_of(&runtime)
+                .usage_segment()
+                .map_or("", |(part, _)| part)
+        )
+    );
+}
+
+#[test]
+fn a_credit_is_asked_about_from_the_pop_up() {
+    let mut runtime = scene("usage-limits");
+    let codex = part(&runtime, "Codex: 77% left");
+    runtime.click(&codex);
+    settle(&mut runtime);
+    runtime.click("usage-segment-credit:0");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).usage_segment().is_none());
+    assert!(main_of(&runtime).credit_asked().is_some());
+    let mut within = false;
+    runtime.update(|_, tx| within = tx.focus_within("keep-credit"));
+    assert!(within, "the question has the keyboard");
+}
+
+#[test]
+fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
+    let looked = |width: f32| {
+        let mut runtime =
+            crate::scene_in("usage-limits", (width, 860.0), || talia_native::scenes::NOW);
+        let elements = runtime.elements();
+        let parts = elements.iter().filter_map(|one| {
+            let key = one.key.as_deref()?;
+            let named = key.starts_with("usage-limit-claudeAgent-");
+            named.then(|| (key.to_owned(), one.rect[2], one.path.clone()))
+        });
+        let parts: Vec<(String, f32, String)> = parts.collect();
+        assert!(parts.len() > 2);
+        for (key, wide, path) in &parts {
+            let mut under = elements.iter().filter(|one| one.path.starts_with(path));
+            let words = under.any(|one| one.text.is_some());
+            assert_eq!(words, *wide >= 72.0, "{key} is {wide} wide");
+        }
+        let (key, wide, _) = &parts[0];
+        runtime.click(key);
+        settle(&mut runtime);
+        assert!(runtime.find("usage-segment-email").is_some());
+        *wide
+    };
+    assert!(looked(1360.0) >= 72.0);
+    assert!(looked(240.0) < 72.0);
+}
+
+#[test]
+fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
+    use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+
+    use crate::held_keys::{SPACE, has_the_keyboard, stroke, tab_to};
+
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let clock = || talia_native::scenes::NOW + PASSED.load(SeqCst);
+    let mut runtime = crate::scene_in("usage-limits", SIZE, clock);
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
+        let segment = main_of(runtime).usage_segment();
+        segment.map(|(part, pressed)| (part.to_owned(), pressed))
+    };
+    // A person's Tab: a card that is left is gone by the next one.
+    let tab = |runtime: &mut rune::Runtime<talia_native::app::App>| {
+        stroke(runtime, rune::PhysicalKeyCode::Tab, false);
+        PASSED.fetch_add(500, SeqCst);
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    };
+    tab_to(&mut runtime, "usage-limit-claudeAgent-");
+    let (first, pressed) = open(&runtime).expect("the card of the first account");
+    assert!(!pressed);
+    stroke(&mut runtime, SPACE, false);
+    assert_eq!(open(&runtime), Some((first.clone(), true)));
+    // Escape gives the keyboard back and opens nothing.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(open(&runtime), None);
+    assert!(has_the_keyboard(&runtime, "usage-limit-claudeAgent-"));
+    // Tab goes on to the next account, and only that one's card is open.
+    tab(&mut runtime);
+    let (second, pressed) = open(&runtime).expect("the card of the second account");
+    assert!(second != first && !pressed);
+
+    // In the pop-up of one with a banked credit Tab reaches its button.
+    for _ in 0..20 {
+        if has_the_keyboard(&runtime, "usage-limit-codex-") {
+            break;
+        }
+        tab(&mut runtime);
+    }
+    stroke(&mut runtime, SPACE, false);
+    let (codex, pressed) = open(&runtime).expect("the pop-up");
+    assert!(pressed);
+    for _ in 0..5 {
+        if has_the_keyboard(&runtime, "usage-segment-credit:0") {
+            break;
+        }
+        tab(&mut runtime);
+        assert_eq!(open(&runtime), Some((codex.clone(), true)));
+    }
+    assert!(has_the_keyboard(&runtime, "usage-segment-credit:0"));
+    // Past its last control it is closed.
+    tab(&mut runtime);
+    assert!(!open(&runtime).is_some_and(|(_, pressed)| pressed));
+}
+
+#[test]
+fn a_press_on_the_part_whose_card_a_press_opened_closes_it() {
+    let mut runtime = scene("usage-limits");
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
+        main_of(runtime).usage_segment().map(|(_, pressed)| pressed)
+    };
+    let work = part(&runtime, "Work: 38% left");
+    for shown in [Some(true), None, Some(true), None] {
+        runtime.click(&work);
+        settle(&mut runtime);
+        assert_eq!(open(&runtime), shown);
+    }
+}

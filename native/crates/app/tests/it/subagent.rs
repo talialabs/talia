@@ -309,8 +309,9 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     });
     assert_eq!(open_thread(&runtime), Some("one"));
 
-    // The panel is a tab before the conversation, which has the row too.
+    // The panel is a tab before the conversation, whose pill has it while it works.
     press(&mut runtime, "First thread");
+    runtime.click("pill-line");
     press(&mut runtime, &open);
     until(&mut runtime, "it beside its parent", |runtime| {
         let chat = runtime.state.main().and_then(|main| main.side_chat(&child));
@@ -630,7 +631,10 @@ fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
     runtime.frame(FRAME);
     runtime.click(tests);
     runtime.frame(FRAME);
-    assert_eq!(open_thread(&runtime), Some("thread-tests"));
+    // The list does not have it: it opens beside, and the thread stays.
+    assert_eq!(open_thread(&runtime), Some("t1"));
+    let shown = runtime.state.main().and_then(|main| main.surface());
+    assert_eq!(shown, Some(&Surface::Side("thread-tests".into())));
 }
 
 #[test]
@@ -724,6 +728,11 @@ fn a_subagent_at_rest_is_still_there_after_the_app_starts_again() {
     });
     let subagent = agent(&runtime).expect("the subagent");
     let child = subagent.thread.expect("its thread");
+    // While it works its row is in the pill, not in the conversation.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.turn_pill(talia_native::app::pill::About::Work);
+    });
     press(&mut runtime, &format!("Open {}", subagent.title));
     until(&mut runtime, "it beside its parent", |runtime| {
         labelled(runtime, "Stop subagent").is_some()

@@ -254,7 +254,5 @@ pub(crate) fn large_diagram(app: &mut App, dark: bool) {
     diagram(app, dark, false);
     let source = DIAGRAM.split("```mermaid\n").nth(1).unwrap_or_default();
     let source = source.trim_end_matches("```\n");
-    if let Some(main) = app.main_mut() {
-        main.set_large_diagram(Some(source.to_owned()));
-    }
+    crate::code_blocks_view::open_diagram(app, source, dark);
 }

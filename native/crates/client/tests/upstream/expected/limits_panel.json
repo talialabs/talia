@@ -1,0 +1,2871 @@
+{
+ "now": 1797854400000,
+ "cases": [
+  {
+   "name": "plain",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 12,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 40,
+         "resetsAt": "2026-12-24T06:40:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 64,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour",
+         "seven_day"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 40% of the weekly window"
+     }
+    },
+    {
+     "instance": "codex",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Codex at 64% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": true,
+    "cursor": false
+   }
+  },
+  {
+   "name": "names",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 5,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex-work",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "label": "Plus"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 80,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      },
+      "accentColor": "#112233"
+     },
+     {
+      "instanceId": "third",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      },
+      "displayName": " Third "
+     },
+     {
+      "instanceId": "fourth",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      },
+      "displayName": "CODEX"
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "codex",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "codex-work",
+        "driver": "codex",
+        "label": "Codex · codex-work",
+        "private": false,
+        "plan": "Plus",
+        "accent": "#112233",
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "third",
+        "driver": "codex",
+        "label": "Codex · Third",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "fourth",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Codex at 80% of the session window"
+     }
+    },
+    {
+     "instance": "codex-work",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "codex-work",
+        "driver": "codex",
+        "label": "Codex · codex-work",
+        "private": false,
+        "plan": "Plus",
+        "accent": "#112233",
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "third",
+        "driver": "codex",
+        "label": "Codex · Third",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "fourth",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Codex at 80% of the session window"
+     }
+    },
+    {
+     "instance": "third",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "codex-work",
+        "driver": "codex",
+        "label": "Codex · codex-work",
+        "private": false,
+        "plan": "Plus",
+        "accent": "#112233",
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "third",
+        "driver": "codex",
+        "label": "Codex · Third",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "fourth",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Codex at 80% of the session window"
+     }
+    },
+    {
+     "instance": "fourth",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "codex-work",
+        "driver": "codex",
+        "label": "Codex · codex-work",
+        "private": false,
+        "plan": "Plus",
+        "accent": "#112233",
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "third",
+        "driver": "codex",
+        "label": "Codex · Third",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "fourth",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Codex at 80% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": false,
+    "cursor": false
+   }
+  },
+  {
+   "name": "one_login_twice",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "one@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:30:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 10,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ],
+       "resetCredits": {
+        "availableCount": 1,
+        "nextCreditId": "c",
+        "nextExpiresAt": "2026-12-27T18:00:00.000Z"
+       }
+      }
+     },
+     {
+      "instanceId": "second",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "One@Example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 55,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "third",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "one@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T12:00:00.000Z",
+       "windows": []
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "second",
+        "driver": "claudeAgent",
+        "label": "Claude · second",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": [
+         [
+          "1 reset credit banked · next expires in 6d 6h",
+          "This redeems one credit on your account and clears the current rate-limit windows. It cannot be undone.",
+          "Use reset",
+          {
+           "instanceId": "claudeAgent"
+          }
+         ]
+        ]
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 55% of the session window"
+     }
+    },
+    {
+     "instance": "second",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "second",
+        "driver": "claudeAgent",
+        "label": "Claude · second",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": [
+         [
+          "1 reset credit banked · next expires in 6d 6h",
+          "This redeems one credit on your account and clears the current rate-limit windows. It cannot be undone.",
+          "Use reset",
+          {
+           "instanceId": "claudeAgent"
+          }
+         ]
+        ]
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 55% of the session window"
+     }
+    },
+    {
+     "instance": "third",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "second",
+        "driver": "claudeAgent",
+        "label": "Claude · second",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": [
+         [
+          "1 reset credit banked · next expires in 6d 6h",
+          "This redeems one credit on your account and clears the current rate-limit windows. It cannot be undone.",
+          "Use reset",
+          {
+           "instanceId": "claudeAgent"
+          }
+         ]
+        ]
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 55% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": false,
+    "claudeAgent": true,
+    "cursor": false
+   }
+  },
+  {
+   "name": "key_and_failures",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 90,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "key",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported",
+        "message": "An API key has none."
+       },
+       "externalUsage": {
+        "label": "Usage",
+        "url": "https://example.com/u"
+       }
+      }
+     },
+     {
+      "instanceId": "broken",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "broken@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      }
+     },
+     {
+      "instanceId": "asks",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "asks@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "needsUsageAccess": true
+      }
+     },
+     {
+      "instanceId": "off",
+      "driver": "claudeAgent",
+      "enabled": false,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "off@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 1,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "gone",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "gone@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 1,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      },
+      "availability": "unavailable"
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "key",
+        "driver": "claudeAgent",
+        "label": "Claude · key",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": "https://example.com/u",
+        "credits": []
+       },
+       {
+        "id": "broken",
+        "driver": "claudeAgent",
+        "label": "Claude · broken",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Could not read limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "asks",
+        "driver": "claudeAgent",
+        "label": "Claude · asks",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Allow usage access to show this agent's limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 90% of the session window"
+     }
+    },
+    {
+     "instance": "key",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "key",
+        "driver": "claudeAgent",
+        "label": "Claude · key",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": "https://example.com/u",
+        "credits": []
+       },
+       {
+        "id": "broken",
+        "driver": "claudeAgent",
+        "label": "Claude · broken",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Could not read limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "asks",
+        "driver": "claudeAgent",
+        "label": "Claude · asks",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Allow usage access to show this agent's limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 90% of the session window"
+     }
+    },
+    {
+     "instance": "broken",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "key",
+        "driver": "claudeAgent",
+        "label": "Claude · key",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": "https://example.com/u",
+        "credits": []
+       },
+       {
+        "id": "broken",
+        "driver": "claudeAgent",
+        "label": "Claude · broken",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Could not read limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "asks",
+        "driver": "claudeAgent",
+        "label": "Claude · asks",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Allow usage access to show this agent's limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 90% of the session window"
+     }
+    },
+    {
+     "instance": "asks",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "key",
+        "driver": "claudeAgent",
+        "label": "Claude · key",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": "https://example.com/u",
+        "credits": []
+       },
+       {
+        "id": "broken",
+        "driver": "claudeAgent",
+        "label": "Claude · broken",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Could not read limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "asks",
+        "driver": "claudeAgent",
+        "label": "Claude · asks",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Allow usage access to show this agent's limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 90% of the session window"
+     }
+    },
+    {
+     "instance": "off",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "key",
+        "driver": "claudeAgent",
+        "label": "Claude · key",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": "https://example.com/u",
+        "credits": []
+       },
+       {
+        "id": "broken",
+        "driver": "claudeAgent",
+        "label": "Claude · broken",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Could not read limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "asks",
+        "driver": "claudeAgent",
+        "label": "Claude · asks",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Allow usage access to show this agent's limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 90% of the session window"
+     }
+    },
+    {
+     "instance": "gone",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "key",
+        "driver": "claudeAgent",
+        "label": "Claude · key",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": "https://example.com/u",
+        "credits": []
+       },
+       {
+        "id": "broken",
+        "driver": "claudeAgent",
+        "label": "Claude · broken",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Could not read limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "asks",
+        "driver": "claudeAgent",
+        "label": "Claude · asks",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": "Allow usage access to show this agent's limits.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 90% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": false,
+    "claudeAgent": true,
+    "cursor": false
+   }
+  },
+  {
+   "name": "none",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      }
+     },
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 3,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": null
+    },
+    {
+     "instance": "codex",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Codex at 3% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": false,
+    "cursor": false
+   }
+  },
+  {
+   "name": "unread_hub",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "hub",
+      "kind": "cliproxy",
+      "label": "Hub",
+      "origin": "https://hub.example.com",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [],
+      "error": "The hub did not answer."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": {
+      "accounts": [],
+      "notices": [
+       "Hub: The hub did not answer."
+      ],
+      "summary": null
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": true,
+    "codex": true,
+    "claudeAgent": true,
+    "cursor": true
+   }
+  },
+  {
+   "name": "http_source_says_nothing",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "hub",
+      "kind": "http",
+      "label": "Hub",
+      "origin": "https://hub.example.com",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [],
+      "error": "No answer."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": null
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": false,
+    "claudeAgent": false,
+    "cursor": false
+   }
+  },
+  {
+   "name": "hub_accounts",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "one@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com"
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "hub",
+      "kind": "cliproxy",
+      "label": "Hub",
+      "origin": "https://hub.example.com",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [
+       {
+        "id": "one.json",
+        "driver": "claudeAgent",
+        "email": "one@example.com",
+        "plan": "Max",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T12:00:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 80,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ],
+         "resetCredits": {
+          "availableCount": 1,
+          "nextCreditId": "c",
+          "nextExpiresAt": "2026-12-27T18:00:00.000Z"
+         }
+        }
+       },
+       {
+        "id": "Team.JSON",
+        "driver": "claudeAgent",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 5,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ],
+         "resetCredits": {
+          "availableCount": 3,
+          "nextCreditId": "c",
+          "nextExpiresAt": "2026-12-27T18:00:00.000Z"
+         }
+        }
+       },
+       {
+        "id": "",
+        "driver": "codex",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 5,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       },
+       {
+        "id": "broken.json",
+        "driver": "codex",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [],
+         "unavailable": {
+          "reason": "probeFailed",
+          "message": "No."
+         }
+        }
+       }
+      ],
+      "error": "Half of it could not be read."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": [
+         [
+          "1 reset credit banked · next expires in 6d 6h",
+          "This redeems one credit on your account and clears the current rate-limit windows. It cannot be undone.",
+          "Use reset",
+          {
+           "sourceId": "hub",
+           "accountId": "one.json",
+           "creditId": "c"
+          }
+         ]
+        ]
+       },
+       {
+        "id": "hub:Team.JSON",
+        "driver": "claudeAgent",
+        "label": "Team",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": [
+         [
+          "3 reset credits banked · next expires in 6d 6h",
+          "This redeems one credit on your account and clears the current rate-limit windows. It cannot be undone.",
+          "Use reset",
+          {
+           "sourceId": "hub",
+           "accountId": "Team.JSON",
+           "creditId": "c"
+          }
+         ]
+        ]
+       }
+      ],
+      "notices": [
+       "Hub: Half of it could not be read."
+      ],
+      "summary": "Claude at 20% of the session window"
+     }
+    },
+    {
+     "instance": "codex",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "hub:",
+        "driver": "codex",
+        "label": "Codex account 1",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:broken.json",
+        "driver": "codex",
+        "label": "broken",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": "No.",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [
+       "Hub: Half of it could not be read."
+      ],
+      "summary": "Codex at 5% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": true,
+    "cursor": false
+   }
+  },
+  {
+   "name": "credits",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 5,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ],
+       "resetCredits": {
+        "availableCount": 2,
+        "nextCreditId": "c",
+        "nextExpiresAt": "2026-12-27T18:00:00.000Z"
+       }
+      }
+     },
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 5,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ],
+       "resetCredits": {
+        "availableCount": 3,
+        "options": [
+         {
+          "creditId": "a",
+          "label": "Session",
+          "description": "Clears the session.",
+          "availableCount": 2,
+          "expiresAt": "2026-12-21T22:00:00.000Z"
+         },
+         {
+          "creditId": "b",
+          "label": "Week",
+          "description": "Clears the week.",
+          "availableCount": 1
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "codex",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": [
+         [
+          "2 reset credits banked · next expires in 6d 6h",
+          "This redeems one credit on your account and clears the current rate-limit windows. It cannot be undone.",
+          "Use reset",
+          {
+           "instanceId": "codex"
+          }
+         ]
+        ]
+       }
+      ],
+      "notices": [],
+      "summary": "Codex at 5% of the session window"
+     }
+    },
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": [
+         [
+          "Session · 2 left · expires in 10h 0m",
+          "Session: Clears the session. This cannot be undone.",
+          "Use",
+          {
+           "instanceId": "claudeAgent",
+           "creditId": "a"
+          }
+         ],
+         [
+          "Week · 1 left",
+          "Week: Clears the week. This cannot be undone.",
+          "Use",
+          {
+           "instanceId": "claudeAgent",
+           "creditId": "b"
+          }
+         ]
+        ]
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 5% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": true,
+    "cursor": false
+   }
+  },
+  {
+   "name": "through_a_hub",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "own@example.com",
+       "endpoint": "https://hub.example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 7,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "same",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "routed@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 9,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "hub",
+      "kind": "cliproxy",
+      "label": "Hub",
+      "origin": "https://hub.example.com",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [
+       {
+        "id": "a.json",
+        "driver": "claudeAgent",
+        "email": "routed@example.com",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 30,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       },
+       {
+        "id": "b.json",
+        "driver": "claudeAgent",
+        "models": [
+         "claude-haiku-5-5"
+        ],
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 40,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       },
+       {
+        "id": "c.json",
+        "driver": "codex",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 50,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       },
+       {
+        "id": "d.json",
+        "driver": "claudeAgent",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 60,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "other",
+      "kind": "cliproxy",
+      "label": "Other hub",
+      "origin": "https://other.example.com",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [
+       {
+        "id": "e.json",
+        "driver": "claudeAgent",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 1,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "asked": [
+    {
+     "instance": "claudeAgent",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "same",
+        "driver": "claudeAgent",
+        "label": "Claude · same",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:b.json",
+        "driver": "claudeAgent",
+        "label": "b",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    },
+    {
+     "instance": "claudeAgent",
+     "model": "claude-opus-5-5[1m]",
+     "said": {
+      "accounts": [
+       {
+        "id": "same",
+        "driver": "claudeAgent",
+        "label": "Claude · same",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:c.json",
+        "driver": "codex",
+        "label": "c",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "primary"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    },
+    {
+     "instance": "claudeAgent",
+     "model": "claude-haiku-5-5(high)",
+     "said": {
+      "accounts": [
+       {
+        "id": "hub:b.json",
+        "driver": "claudeAgent",
+        "label": "b",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    },
+    {
+     "instance": "claudeAgent",
+     "model": "opus",
+     "said": {
+      "accounts": [
+       {
+        "id": "same",
+        "driver": "claudeAgent",
+        "label": "Claude · same",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:b.json",
+        "driver": "claudeAgent",
+        "label": "b",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    },
+    {
+     "instance": "same",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "same",
+        "driver": "claudeAgent",
+        "label": "Claude · same",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:b.json",
+        "driver": "claudeAgent",
+        "label": "b",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "other:e.json",
+        "driver": "claudeAgent",
+        "label": "e",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Other hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    },
+    {
+     "instance": "same",
+     "model": "claude-opus-5-5[1m]",
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "same",
+        "driver": "claudeAgent",
+        "label": "Claude · same",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:b.json",
+        "driver": "claudeAgent",
+        "label": "b",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "other:e.json",
+        "driver": "claudeAgent",
+        "label": "e",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Other hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    },
+    {
+     "instance": "same",
+     "model": "claude-haiku-5-5(high)",
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "same",
+        "driver": "claudeAgent",
+        "label": "Claude · same",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:b.json",
+        "driver": "claudeAgent",
+        "label": "b",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "other:e.json",
+        "driver": "claudeAgent",
+        "label": "e",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Other hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    },
+    {
+     "instance": "same",
+     "model": "opus",
+     "said": {
+      "accounts": [
+       {
+        "id": "claudeAgent",
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "same",
+        "driver": "claudeAgent",
+        "label": "Claude · same",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:b.json",
+        "driver": "claudeAgent",
+        "label": "b",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "hub:d.json",
+        "driver": "claudeAgent",
+        "label": "d",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       },
+       {
+        "id": "other:e.json",
+        "driver": "claudeAgent",
+        "label": "e",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": "Other hub",
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "five_hour"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Claude at 60% of the session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": true,
+    "cursor": false
+   }
+  },
+  {
+   "name": "custom_endpoint",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "type": "customEndpoint"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "hub",
+      "kind": "http",
+      "label": "Quota",
+      "origin": "https://hub.example.com",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [],
+      "error": "No answer."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "instance": "codex",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [
+       "Quota: No answer."
+      ],
+      "summary": null
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": false,
+    "cursor": false
+   }
+  },
+  {
+   "name": "custom_endpoint_alone",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "type": "customEndpoint"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      },
+      "displayName": "Gateway"
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "codex",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "codex",
+        "driver": "codex",
+        "label": "Codex · Gateway",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": true,
+        "notice": "Usage unavailable for this API connection",
+        "windows": [],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [
+       "Gateway runs through a custom endpoint. Add its usage provider in Settings → Providers → Usage providers to see the limits of the accounts behind it."
+      ],
+      "summary": null
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": false,
+    "codex": true,
+    "claudeAgent": false,
+    "cursor": false
+   }
+  },
+  {
+   "name": "antigravity",
+   "config": {
+    "providers": [
+     {
+      "instanceId": "antigravity",
+      "driver": "antigravity",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "antigravity@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "3p-weekly",
+         "kind": "weekly",
+         "label": "Claude and GPT weekly",
+         "usedPercent": 5,
+         "resetsAt": "2026-12-27T18:00:00.000Z",
+         "windowDurationMins": 10080
+        },
+        {
+         "id": "gemini-weekly",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 15,
+         "resetsAt": "2026-12-27T18:00:00.000Z",
+         "windowDurationMins": 10080
+        },
+        {
+         "id": "3p-session",
+         "kind": "session",
+         "label": "Claude and GPT session",
+         "usedPercent": 95,
+         "resetsAt": "2026-12-21T15:20:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "gemini-session",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 35,
+         "resetsAt": "2026-12-21T15:20:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "asked": [
+    {
+     "instance": "antigravity",
+     "model": null,
+     "said": {
+      "accounts": [
+       {
+        "id": "antigravity",
+        "driver": "antigravity",
+        "label": "Antigravity",
+        "private": false,
+        "plan": null,
+        "accent": null,
+        "source": null,
+        "unsupported": false,
+        "notice": null,
+        "windows": [
+         "gemini-session",
+         "gemini-weekly",
+         "3p-session",
+         "3p-weekly"
+        ],
+        "manage": null,
+        "credits": []
+       }
+      ],
+      "notices": [],
+      "summary": "Antigravity at 95% of the claude and gpt session window"
+     }
+    }
+   ],
+   "offered": {
+    "antigravity": true,
+    "codex": false,
+    "claudeAgent": false,
+    "cursor": false
+   }
+  }
+ ]
+}

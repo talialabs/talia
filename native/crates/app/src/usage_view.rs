@@ -21,6 +21,7 @@ const ASKS: TextStyle = TextStyle::new(22.0, 600.0);
 const COLUMN: f32 = 120.0;
 /// The widest the page is read.
 const CONTENT: f32 = 1040.0;
+const GUTTER: f32 = 24.0;
 /// Narrower sheets stack what stands side by side.
 const WIDE: f32 = 860.0;
 
@@ -41,6 +42,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
     let mut layer = Vec::new();
     let together = app.usage_together();
     let header = header(look, main, &together, window.0 - 2.0 * x, &mut layer);
+    let width = (window.0 - 2.0 * x).min(CONTENT) - 2.0 * GUTTER;
+    let parts = body(app, look, main, &together, width, wide, &mut layer);
     let details = (main.usage.metric != Metric::Limits)
         .then_some(together.totals.as_ref())
         .flatten()
@@ -74,16 +77,21 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                     col()
                         .w_full()
                         .max_w(CONTENT)
-                        .px(24.0)
+                        .px(GUTTER)
                         .pt(22.0)
                         .pb(32.0)
                         .gap(20.0)
-                        .children(body(app, look, main, &together, wide)),
+                        .children(parts),
                 ),
         )
         .children(layer)
         .children(details)
-        .children(crate::usage_rest_view::dialog(app, look, main, window));
+        .children(crate::usage_rest_view::dialog(app, look, main, window))
+        .children(
+            (main.usage.metric == Metric::Limits)
+                .then(|| crate::usage_credit_view::question(app, look, main))
+                .flatten(),
+        );
     col()
         .key("usage-layer")
         .absolute(0.0, 0.0)
@@ -299,13 +307,6 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
             }
         })
     };
-    let prices = tool(look, "usage-prices-open", &icons::SETTINGS, "Model prices").on_press(
-        |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_prices(None);
-            }
-        },
-    );
     let close = tool(look, "close-usage", &icons::CLOSE, "Close usage")
         .autofocus()
         .on_press(|app: &mut App| {
@@ -331,8 +332,7 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
         .items_center()
         .gap(8.0)
         .children(groups)
-        .child(refresh)
-        .child(prices);
+        .child(refresh);
     // The same tree at both widths: a control keeps its place when the window is dragged.
     let left = col().key("usage-left").min_w(0.0).child(crumbs);
     let said = if width >= ONE_LINE {
@@ -528,7 +528,15 @@ fn skeleton(look: &Look) -> El {
         .child(el().w_full().h(160.0).radius(8.0).fill(look.hover))
 }
 
-fn body(app: &App, look: &Look, main: &Main, together: &Together, wide: bool) -> Vec<El> {
+fn body(
+    app: &App,
+    look: &Look,
+    main: &Main,
+    together: &Together,
+    width: f32,
+    wide: bool,
+    layer: &mut Vec<El>,
+) -> Vec<El> {
     let asks = app.usage_asks_together();
     if !asks.is_empty() {
         return vec![access(app, look, &asks)];
@@ -542,7 +550,7 @@ fn body(app: &App, look: &Look, main: &Main, together: &Together, wide: bool) ->
         return vec![notice(look, "No environment selected", words, None)];
     }
     if main.usage.metric == Metric::Limits {
-        return usage_limits_view::body(app, look, main, wide)
+        return usage_limits_view::body(app, look, main, width, wide, layer)
             .unwrap_or_else(|| vec![skeleton(look)]);
     }
     let retry = || {
@@ -619,10 +627,12 @@ fn body(app: &App, look: &Look, main: &Main, together: &Together, wide: bool) ->
 fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
     let saving = (asks.iter()).any(|(one, _)| one.main.is_some_and(|main| main.usage.saving()));
     let several = app.usage_machines().len() > 1;
+    let mut asking: Vec<&str> = asks.iter().map(|(one, _)| one.id.as_str()).collect();
+    asking.dedup();
     let declined = |one: &Machine<'_>, instance: &str| {
         one.main.is_some_and(|main| main.usage.declined(instance))
     };
-    let rows = asks.iter().map(move |(machine, ask)| {
+    let line = |machine: &Machine<'_>, ask: &usage::Ask| {
         let on = !declined(machine, &ask.instance);
         let instance = ask.instance.clone();
         let of = machine.id.clone();
@@ -669,10 +679,37 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(2.0)
-                    .child(text(name.as_str()).font(SMALL_MEDIUM).color(look.text))
-                    .child(text(ask.reads()).font(TINY).color(look.muted)),
+                    .child(
+                        text(ask.name.as_str())
+                            .font(SMALL_MEDIUM)
+                            .color(look.text)
+                            .wrap(),
+                    )
+                    .child(text(ask.reads()).font(TINY).color(look.muted).wrap()),
             )
             .child(switch)
+    };
+    // A block for each machine, which names it where the page is about several.
+    let blocks = asking.iter().map(|&id| {
+        let of = || asks.iter().filter(|(one, _)| one.id == id);
+        let named = of().next().filter(|_| several).map(|(one, _)| {
+            text(one.label.as_str())
+                .role("heading")
+                .font(SMALL_MEDIUM)
+                .color(look.muted)
+                .wrap()
+        });
+        col()
+            .key(format!("usage-asks:{id}"))
+            .gap(8.0)
+            .children(named)
+            .child(
+                col()
+                    .radius(10.0)
+                    .border(1.0, look.line)
+                    .fill(look.raised)
+                    .children(of().map(|(machine, ask)| line(machine, ask))),
+            )
     });
     let none = (asks.iter()).all(|(one, ask)| declined(one, &ask.instance));
     // A press answers for what stands on the screen, not for what has come since.
@@ -740,13 +777,7 @@ fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
                                 .wrap(),
                         ),
                 )
-                .child(
-                    col()
-                        .radius(10.0)
-                        .border(1.0, look.line)
-                        .fill(look.raised)
-                        .children(rows),
-                )
+                .children(blocks)
                 .children(problem)
                 .child(
                     row()
@@ -996,7 +1027,7 @@ fn overview(look: &Look, main: &Main, shown: &Totals, wide: bool) -> Vec<El> {
             data,
             &providers,
             metric,
-            main.usage.hovered,
+            { main.usage.hovered }.map(|at| (at, main.usage.pointer)),
         ));
     let top = if wide {
         row()
@@ -1089,6 +1120,12 @@ pub(crate) fn share_bar(
                 .h_full()
                 .radius(2.0)
                 .fill(ink(part))
+                .help(format!(
+                    "{}\n{}\n{}",
+                    part.label,
+                    written(metric, part.value),
+                    usage::percent(part.value / total)
+                ))
         }));
     let legend = row()
         .flex_wrap()

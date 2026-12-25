@@ -3,6 +3,8 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::background::Wake;
+use crate::time::{self, Millis};
 use crate::wire::ModelSelection;
 
 /// How a subagent is doing.
@@ -54,6 +56,70 @@ impl State {
     #[must_use]
     pub fn is_over(self) -> bool {
         matches!(self, Self::Completed | Self::Failed | Self::Stopped)
+    }
+}
+
+/// How a subagent does that has no turns of this server's own (`ProviderSubagentStatus`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alone {
+    status: String,
+    started: Option<Millis>,
+    completed: Option<Millis>,
+}
+
+impl Alone {
+    /// From the latest turn that belongs to no run (`deriveProviderSubagentStatus`).
+    pub(crate) fn of<'a>(nodes: impl Iterator<Item = &'a crate::wire::Node>) -> Option<Self> {
+        let at = |time: &Option<String>| time.as_deref().and_then(crate::time::millis);
+        nodes
+            .filter(|node| node.kind == "root_turn" && node.run_id.is_none())
+            .map(|node| {
+                let started = at(&node.started_at);
+                // One that has not begun yet is the newest.
+                let order = (started.is_none(), started, node.id.as_str());
+                (order, node, started)
+            })
+            .max_by(|one, two| one.0.cmp(&two.0))
+            .map(|(_, node, started)| Self {
+                status: node.status.clone(),
+                started,
+                completed: at(&node.completed_at),
+            })
+    }
+
+    /// Still at it.
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        crate::turns::compact::is_active(&self.status)
+    }
+
+    /// "Working 12s", "Completed in 12s" (`formatProviderSubagentStatus`).
+    #[must_use]
+    pub fn words(&self, now: Millis) -> String {
+        let label = match self.status.as_str() {
+            "idle" => "Idle",
+            "waiting" => "Waiting",
+            "completed" => "Completed",
+            "interrupted" => "Interrupted",
+            "failed" => "Failed",
+            "cancelled" | "rolled_back" => "Cancelled",
+            _ => "Working",
+        };
+        let live = self.is_live();
+        let end = match (live, label) {
+            (true, _) => Some(now),
+            (_, "Completed") => self.completed,
+            _ => None,
+        };
+        let Some((start, end)) = self.started.zip(end) else {
+            return label.to_owned();
+        };
+        let took = crate::time::duration(((end - start) / 1_000 * 1_000).max(1_000));
+        if live {
+            format!("{label} {took}")
+        } else {
+            format!("{label} in {took}")
+        }
     }
 }
 
@@ -184,14 +250,98 @@ impl Agent {
     /// The one line beside its name: what came of it once it is over, what it is doing before.
     #[must_use]
     pub fn detail(&self) -> Option<String> {
+        self.detail_at(self.state.is_over())
+    }
+
+    fn detail_at(&self, over: bool) -> Option<String> {
         let (first, then) = (self.result.trim(), self.progress.trim());
-        let (first, then) = if self.state.is_over() {
-            (first, then)
-        } else {
-            (then, first)
-        };
+        let (first, then) = if over { (first, then) } else { (then, first) };
         card_detail(if first.is_empty() { then } else { first })
     }
+}
+
+/// What a notice that a subagent has ended shows of it (`SubagentNotificationLink`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Report {
+    pub agent: Agent,
+    pub started: Option<Millis>,
+    pub completed: Option<Millis>,
+    /// How it ended then. None once it was started again: the line is that of one at work.
+    pub outcome: Option<Outcome>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    pub label: &'static str,
+    /// Of the outcome; none for one that says nothing about it.
+    state: Option<State>,
+}
+
+impl Outcome {
+    fn read(outcome: &str) -> Self {
+        let (label, state) = match outcome {
+            "completed" => ("Finished", Some(State::Completed)),
+            "failed" => ("Failed", Some(State::Failed)),
+            "cancelled" => ("Stopped", Some(State::Stopped)),
+            "updated" => ("Updated", None),
+            _ => ("Finished", None),
+        };
+        Self { label, state }
+    }
+
+    #[must_use]
+    pub fn failed(self) -> bool {
+        self.state == Some(State::Failed)
+    }
+}
+
+impl Report {
+    /// The one line beside its name.
+    #[must_use]
+    pub fn detail(&self) -> Option<String> {
+        let state = self.outcome.and_then(|outcome| outcome.state);
+        self.agent
+            .detail_at(state.unwrap_or(self.agent.state).is_over())
+    }
+}
+
+/// The subagent a notice tells of, from the thread's records. `at`: when the notice came.
+pub(crate) fn report<'a>(
+    records: impl Iterator<Item = &'a Record>,
+    wake: &Wake,
+    at: Option<Millis>,
+) -> Option<Report> {
+    let child = wake.child.as_ref()?;
+    // Several tasks can share one conversation; the notice names those it is about.
+    let about = |record: &&Record| match &wake.tasks {
+        Some(tasks) => tasks.contains(&record.id),
+        None => record.child_thread_id.as_ref() == Some(child),
+    };
+    let first = |record: &&Record| (record.started_at.clone(), record.id.clone());
+    let record = records.filter(about).min_by_key(first)?;
+    let named = record.title.as_deref().filter(|title| !title.is_empty());
+    let mut agent = Agent {
+        id: record.id.clone(),
+        app_owned: record.origin == "app_owned",
+        thread: Some(child.clone()),
+        title: title(named.unwrap_or("Subagent")),
+        instance: record.provider_instance_id.clone().unwrap_or_default(),
+        driver: record.driver.clone(),
+        ..Agent::default()
+    };
+    agent.told(record);
+    let millis = |at: &Option<String>| at.as_deref().and_then(time::millis);
+    let started = millis(&record.started_at);
+    let outcome = Outcome::read(&wake.outcome);
+    // The provider can go on with an agent it has reported (`subagentResumedSince`).
+    let since = started.zip(at).is_some_and(|(started, at)| started > at);
+    let resumed = outcome.state.is_some() && (agent.state.is_live() || since);
+    Some(Report {
+        agent,
+        started,
+        completed: millis(&record.completed_at),
+        outcome: (!resumed).then_some(outcome),
+    })
 }
 
 /// The beginning of a text, of which a row shows one line.

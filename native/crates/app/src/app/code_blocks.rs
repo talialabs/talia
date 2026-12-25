@@ -18,14 +18,14 @@ pub struct State {
     run_on: bool,
     /// The diagrams that show their source instead, by the same.
     sources: HashSet<(String, usize)>,
-    /// The diagram that is shown large: its source.
-    large: Option<String>,
     /// The table whose copy menu is open: the key of its button, and its source.
     menu: Option<(String, String)>,
     /// The table being drawn to be copied as a picture: its source.
     picture: Option<String>,
     /// The table that was copied a moment ago, and until when its button says so.
     copied: Option<(String, Millis)>,
+    /// The rows whose error shows all it came with.
+    errors: HashSet<String>,
     /// Moves with every change, so that rows are drawn again.
     version: u64,
 }
@@ -49,11 +49,6 @@ impl State {
     }
 
     #[must_use]
-    pub fn large(&self) -> Option<&str> {
-        self.large.as_deref()
-    }
-
-    #[must_use]
     pub fn picture(&self) -> Option<&str> {
         self.picture.as_deref()
     }
@@ -71,10 +66,16 @@ impl State {
         Some((key, source))
     }
 
-    /// Whether the button keyed `key` still says that its table was copied.
+    /// Whether the button keyed `key` still says that what it copies was copied.
     #[must_use]
     pub fn copied(&self, key: &str) -> bool {
         self.copied.as_ref().is_some_and(|(of, _)| of == key)
+    }
+
+    /// Whether the row keyed `key` shows all its error came with.
+    #[must_use]
+    pub fn shows_error(&self, key: &str) -> bool {
+        self.errors.contains(key)
     }
 
     /// Takes back a "Copied" whose time is over. True when there was one.
@@ -124,11 +125,6 @@ impl Main {
         }
     }
 
-    /// Shows a diagram large, or closes it.
-    pub fn set_large_diagram(&mut self, source: Option<String>) {
-        self.code_blocks.large = source;
-    }
-
     /// Draws a table aside, to take a picture of it; none when that is done.
     pub fn set_table_picture(&mut self, source: Option<String>) {
         self.code_blocks.picture = source;
@@ -139,6 +135,14 @@ impl Main {
         let entry = (doc.to_owned(), block);
         if !self.code_blocks.sources.remove(&entry) {
             self.code_blocks.sources.insert(entry);
+        }
+        self.code_blocks.version += 1;
+    }
+
+    /// Shows all an error came with, or only its sentence again.
+    pub fn toggle_error_details(&mut self, key: &str) {
+        if !self.code_blocks.errors.remove(key) {
+            self.code_blocks.errors.insert(key.to_owned());
         }
         self.code_blocks.version += 1;
     }

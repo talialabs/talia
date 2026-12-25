@@ -3,10 +3,10 @@
 
 use serde_json::json;
 
-use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::{App, Main};
 use crate::scenes::Scene;
-use crate::{settings_scenes, spread_scenes};
+use crate::{device_settings_scenes, settings_scenes, spread_scenes};
 
 fn page(app: &mut App, dark: bool, page: Page) {
     spread_scenes::spread(app, dark);
@@ -21,6 +21,7 @@ fn page(app: &mut App, dark: bool, page: Page) {
     config["settings"]["defaultModelSelection"] = model("claudeAgent");
     config["settings"]["storageCleanup"] = json!({"worktreeOnMerge": false});
     config["environment"]["capabilities"]["storageCleanup"] = json!(true);
+    config["environment"]["capabilities"]["worktreesDirectory"] = json!(true);
     if let Some(main) = app.main_mut() {
         config["environment"]["label"] = json!("Desk");
         main.set_config(&config);
@@ -50,9 +51,47 @@ fn providers(app: &mut App) {
     page(app, false, Page::Providers);
 }
 
+/// Both have the Mac in the attic, "Tower" under an id of its own and with a host that "Desk" does
+/// not have.
+fn devices(app: &mut App) {
+    page(app, false, Page::Devices);
+    let host = |id: &str, label: &str, target: &str| json!({"kind": "ssh", "id": id, "label": label, "target": target});
+    let attic = |id: &str| host(id, "Attic Mac", "builder@attic.test");
+    if let Some(main) = app.main_mut() {
+        device_settings_scenes::give(main, "Desk", json!([attic("attic")]));
+    }
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        let hosts = json!([attic("loft"), host("shed", "Shed", "shed.test")]);
+        device_settings_scenes::give(tower, "Tower", hosts);
+    }
+}
+
+/// Both can be cleaned, each by rules of its own.
+fn maintenance(app: &mut App) {
+    page(app, false, Page::Maintenance);
+    let give = |main: &mut Main, removed: u64| {
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["storageCleanupRun"] = json!(true);
+        main.set_config(&config);
+        main.set_may_run_cleanup(true);
+        main.set_cleanup_report(&json!({
+            "finishedAt": "2026-07-08T11:56:30.000Z", "bytesFreed": 0, "omittedCount": 0,
+            "counts": {"removed": removed, "kept": 0, "failed": 0}, "entries": [],
+        }));
+    };
+    if let Some(main) = app.main_mut() {
+        give(main, 1);
+    }
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        give(tower, 2);
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-everywhere-threads", threads),
     ("settings-everywhere-threads-dark", threads_dark),
     ("settings-everywhere-worktrees", worktrees),
     ("settings-everywhere-providers", providers),
+    ("settings-everywhere-devices", devices),
+    ("settings-everywhere-maintenance", maintenance),
 ];

@@ -1,5 +1,6 @@
 //! Settings, limits, accounts and the servers this app knows.
 
+use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
@@ -29,7 +30,7 @@ fn the_card_shows_what_is_left_of_the_limits() {
     let mut runtime = scene("limits");
     // Three windows: the week of them stands for the rest until they are opened.
     assert_eq!(said(&runtime, "limits-fold-0"), "Weekly, 59% left");
-    // Nothing is low, so nothing is said above the message field.
+    // Nothing is low, so the thread list says nothing.
     assert!(runtime.find("low-limit").is_none());
     runtime.click("limits-fold-0");
     settle(&mut runtime);
@@ -53,23 +54,144 @@ fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
 }
 
 #[test]
-fn a_nearly_spent_session_is_said_until_it_is_put_away() {
-    let mut runtime = scene("limits-low");
-    assert_eq!(said(&runtime, "low-limit"), "Claude usage low, 14% left");
-    runtime.click("low-dismiss");
+fn a_nearly_spent_session_has_a_row_at_the_foot_of_the_list_until_it_is_hidden() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let start = || {
+        let path = folder.path().to_owned();
+        crate::scene_with(path, "limits-low", SIZE, || scenes::NOW)
+    };
+    let mut runtime = start();
+    let said = said(&runtime, "low-limit");
+    assert_eq!(
+        said,
+        "Claude session: 14% left. Resets in 1h 35m. Open usage"
+    );
+    runtime.click("low-limit");
     settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.page(), Some(talia_native::app::pages::Page::Usage));
+    let shown = main.usage.metric;
+    assert_eq!(shown, talia_native::app::usage::Metric::Limits);
+
+    // The page stands over the list.
+    let mut runtime = start();
+    runtime.click("hide-limit:claudeAgent:session:Session");
+    settle(&mut runtime);
+    // The week is not low, and the session stays hidden after a restart.
     assert!(runtime.find("low-limit").is_none());
+    assert!(start().find("low-limit").is_none());
+}
+
+/// The key of a pane's own, and its element's label.
+fn of_pane(runtime: &Runtime<App>, start: &str) -> Option<(String, String)> {
+    let mut elements = runtime.elements().into_iter();
+    elements.find_map(|one| {
+        let key = one.key.filter(|key| key.starts_with(start))?;
+        Some((key, one.label.unwrap_or_default()))
+    })
+}
+
+fn reads(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| {
+        one.text.as_deref() == Some(words) || one.accessible_name.as_deref() == Some(words)
+    })
 }
 
 #[test]
-fn the_notice_offers_another_provider() {
-    let mut runtime = scene("limits-low");
-    runtime.click("low-switch");
+fn the_command_shows_the_limits_and_is_not_sent() {
+    let mut runtime = scene("limits");
+    let sends = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| matches!(action, Action::Send { .. }))
+            .count()
+    };
+    let words = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    runtime.click("message");
+    // The space puts the list of commands away, so that this is the message's own Return.
+    enter(&mut runtime, "/usage-limits ");
     settle(&mut runtime);
-    let chosen = main_of(&runtime).selection().expect("a model");
-    assert_eq!(chosen.instance_id, "codex");
-    assert_eq!(chosen.model, "gpt-6-sol");
-    assert!(runtime.find("low-limit").is_none());
+    assert_eq!((sends(&runtime), words(&runtime).as_str()), (0, ""));
+    assert!(of_pane(&runtime, "limits-panel").is_some());
+    assert!(reads(&runtime, "Claude at 46% of the session window"));
+
+    // With more words it is a message, and a message puts the limits away.
+    enter(&mut runtime, "/usage-limits please");
+    settle(&mut runtime);
+    assert_eq!(sends(&runtime), 1);
+    assert!(of_pane(&runtime, "limits-panel").is_none());
+}
+
+#[test]
+fn the_command_is_there_for_an_account_that_is_not_signed_in() {
+    let mut runtime = scene("limits");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = talia_native::settings_scenes::config(46);
+        // The thread's own account reports nothing and has no models; another one does.
+        let mut other = config["providers"][0].clone();
+        other["instanceId"] = json!("claude_other");
+        other["displayName"] = json!("Other");
+        let own = &mut config["providers"][0];
+        own["auth"] = json!({"status": "unauthenticated"});
+        own["models"] = json!([]);
+        own["usageLimits"] = Value::Null;
+        config["providers"]
+            .as_array_mut()
+            .expect("a list")
+            .push(other);
+        main.set_config(&config);
+    });
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "/usage");
+    assert!(runtime.find("suggestion:command:usage-limits").is_some());
+    crate::enter_text(&mut runtime, "-limits ");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    assert!(of_pane(&runtime, "limits-panel").is_some());
+    let mut sent = actions(&runtime).iter();
+    assert!(!sent.any(|one| matches!(one, Action::Send { .. })));
+}
+
+#[test]
+fn the_command_is_no_answer_to_a_question() {
+    // By Return and by the question's own button.
+    for button in [false, true] {
+        let mut runtime = scene("question");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&talia_native::settings_scenes::config(46));
+        });
+        runtime.click("message");
+        crate::enter_text(&mut runtime, "/usage-limits ");
+        let before = actions(&runtime).len();
+        if button {
+            runtime.click("answer");
+        } else {
+            runtime.key(KeyEvent::from(Key::Enter));
+        }
+        settle(&mut runtime);
+        assert!(of_pane(&runtime, "limits-panel").is_some(), "{button}");
+        let mut since = actions(&runtime)[before..].iter();
+        assert!(!since.any(|one| matches!(one, Action::Answer { .. } | Action::Send { .. })));
+        assert!(main_of(&runtime).question().is_some());
+    }
+}
+
+#[test]
+fn the_command_is_in_the_list_and_a_button_puts_the_limits_away() {
+    let mut runtime = scene("limits");
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "/usage");
+    runtime.click("suggestion:command:usage-limits");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    let (dismiss, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
+    assert_eq!(label, "Dismiss usage limits");
+    runtime.click(&dismiss);
+    settle(&mut runtime);
+    assert!(of_pane(&runtime, "limits-panel").is_none());
 }
 
 fn page_of(runtime: &Runtime<App>) -> Option<Page> {
@@ -466,7 +588,7 @@ fn a_new_thread_gets_its_model_when_the_providers_are_known() {
     crate::take_the_current(&mut runtime);
     settle(&mut runtime);
     let model = |runtime: &Runtime<App>| {
-        let selection = main_of(runtime).selection().cloned();
+        let selection = main_of(runtime).selection().map(Cow::into_owned);
         selection.map(|one| one.model).unwrap_or_default()
     };
     assert_eq!(model(&runtime), "");

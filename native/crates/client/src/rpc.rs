@@ -204,6 +204,16 @@ pub(crate) fn said(value: &Value) -> String {
     }
 }
 
+/// A thread cannot be read because the server has none of its id. Only the innermost cause of the
+/// error says so.
+fn of_no_thread(error: &Value) -> bool {
+    let causes = std::iter::successors(Some(error), |error| error.get("cause"));
+    error["_tag"] == "OrchestrationV2GetThreadProjectionError"
+        && causes
+            .skip(1)
+            .any(|cause| cause["name"] == "ProjectionStoreThreadNotFoundError")
+}
+
 /// What a refusal says whose request the server only interrupted: it is stopping.
 pub const INTERRUPTED: &str = "The server interrupted the request.";
 
@@ -222,6 +232,7 @@ fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
             // Why a linked thread could not be read is in its other fields.
             let text = match tag == crate::linked::NOT_READ {
                 true => talia_json::stringify(error),
+                false if of_no_thread(error) => crate::thread::GONE.to_owned(),
                 false => said(error),
             };
             Refusal { tag, text }
@@ -288,5 +299,26 @@ mod tests {
             panic!("not an exit");
         };
         assert_eq!((refusal.tag.as_str(), refusal.text.as_str()), ("E", "no"));
+    }
+
+    #[test]
+    fn a_thread_the_server_does_not_have_is_told_from_one_it_cannot_read() {
+        let refused = |innermost: &str| {
+            let mut conversation = Conversation::new(Some(4));
+            let (id, _) = conversation.request("orchestration.subscribeThread", &json!({}));
+            let error = json!({"_tag": "OrchestrationV2GetThreadProjectionError",
+                "message": "Failed to load orchestration V2 thread projection t9.",
+                "cause": {"name": "Error", "cause": {"name": innermost}}});
+            let frame = json!({"_tag": "Exit", "requestId": id,
+                "exit": {"_tag": "Failure", "cause": [{"_tag": "Fail", "error": error}]}});
+            let received = conversation.receive(&frame.to_string()).unwrap();
+            match received.message {
+                Some(Message::Exit(_, Err(refusal))) => refusal.text,
+                _ => panic!("no refusal"),
+            }
+        };
+        let gone = refused("ProjectionStoreThreadNotFoundError");
+        assert_eq!(gone, crate::thread::GONE);
+        assert_ne!(refused("ProjectionStoreReadError"), gone);
     }
 }

@@ -111,38 +111,6 @@ pub fn prepare_again(command: &str, thread: &str, run: &str) -> Value {
     })
 }
 
-/// The words of an error as one reads them: a provider's JSON gives up its message.
-#[must_use]
-pub fn readable(error: &str) -> String {
-    let message = |text: &str| {
-        let value: Value = serde_json::from_str(text).ok()?;
-        let inner = if value["error"].is_object() {
-            &value["error"]
-        } else {
-            &value
-        };
-        inner["message"].as_str().map(str::to_owned)
-    };
-    let trimmed = error.trim();
-    if let Some(message) = message(trimmed) {
-        return message;
-    }
-    // "529 {…}": the status stays in front of what the JSON says.
-    let found = trimmed.find('{').zip(trimmed.rfind('}'));
-    if let Some((start, end)) = found.filter(|(start, end)| start < end)
-        && let Some(message) = message(&trimmed[start..=end])
-    {
-        let status = trimmed[..start]
-            .split(|c: char| !c.is_ascii_digit())
-            .find(|part| part.len() == 3);
-        return match status {
-            Some(status) => format!("API Error {status}: {message}"),
-            None => message,
-        };
-    }
-    trimmed.lines().collect::<Vec<_>>().join(" ")
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -169,6 +137,7 @@ mod tests {
                 author: Default::default(),
                 fresh: false,
                 script: None,
+                switch: None,
             },
             message: None,
         };
@@ -186,6 +155,7 @@ mod tests {
             task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
+            alone: None,
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),
@@ -195,12 +165,14 @@ mod tests {
                 stop_asked: false,
                 limited: false,
                 retry_preparation: false,
+                ended: false,
             }]
             .into(),
             older: Older::None,
             loaded: true,
             behind: false,
             problem: None,
+            put_away: false,
             queued: Arc::default(),
             rewind: Default::default(),
         }
@@ -251,16 +223,5 @@ mod tests {
             let row = source(&view, error).map(|item| item.id.as_str());
             assert_eq!(row, case["row"].as_str(), "{}", case["name"]);
         }
-    }
-
-    #[test]
-    fn an_error_is_read_out_of_a_providers_json() {
-        assert_eq!(readable("The service is busy."), "The service is busy.");
-        let json = r#"{"error":{"type":"overloaded_error","message":"Overloaded"}}"#;
-        assert_eq!(readable(json), "Overloaded");
-        assert_eq!(
-            readable(&format!("API Error: 529 {json}")),
-            "API Error 529: Overloaded"
-        );
     }
 }

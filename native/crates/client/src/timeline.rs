@@ -41,6 +41,16 @@ impl Folds {
             Self::Segments
         }
     }
+
+    /// The way of a thread beside the open one, which has no line that a running turn's work
+    /// stands under.
+    #[must_use]
+    pub fn beside(device: &Device) -> Self {
+        match Self::of(device) {
+            Self::TurnsAndRunning => Self::Turns,
+            folds => folds,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,6 +60,12 @@ pub enum Row {
     Item(Arc<Item>),
     /// The last thing said in a turn that is over: it has a row to copy it, and its time.
     Answer(Arc<Item>),
+    /// What stands under [`Row::Answer`] where more of its turn follows the words: under the last of
+    /// that, and always in sight ([`meta_last`]).
+    Meta {
+        key: String,
+        item: Arc<Item>,
+    },
     /// Several steps taken one after the other, told in one line.
     Group {
         key: String,
@@ -68,6 +84,8 @@ pub enum Row {
     Live {
         key: String,
         item: Arc<Item>,
+        /// The latest thought among them, which has a line of its own over the step.
+        thought: Option<Arc<Item>>,
         open: bool,
     },
     /// One step of an opened group.
@@ -106,6 +124,11 @@ pub enum Row {
         /// Its work stands under this line ([`turn_fold`]).
         history: Option<turn_fold::History>,
     },
+    /// A turn runs and nothing at its end says so.
+    Thinking {
+        /// It waits for the subagents at its end.
+        on_subagents: bool,
+    },
 }
 
 /// One picture of [`Row::Viewed`].
@@ -140,6 +163,7 @@ fn take_warnings(rows: &mut Vec<Row>, run: &str) -> Vec<Warning> {
             sign_in: false,
             count,
             title,
+            ..
         } = &item.kind
         else {
             return true;
@@ -167,11 +191,13 @@ impl Row {
             Self::Item(item) | Self::Answer(item) | Self::Member(item) => &item.id,
             Self::Fold { key, .. }
             | Self::Card { key, .. }
+            | Self::Meta { key, .. }
             | Self::Group { key, .. }
             | Self::Live { key, .. }
             | Self::More { key, .. }
             | Self::Viewed { key, .. } => key,
             Self::Working { .. } => "working",
+            Self::Thinking { .. } => "thinking",
         }
     }
 }
@@ -206,6 +232,65 @@ fn compacting(thread: &ThreadView, run: &str) -> bool {
         }
     }
     asked
+}
+
+/// Whether nothing at the end of the running turn `run` shows that it goes on: no reply that is
+/// being written, no step under way, and no step that went well last (`hasActivityRow`).
+fn is_silent(rows: &[Row], run: &str) -> bool {
+    let of_run = |row: &Row| match row {
+        Row::Item(item) if item.run.as_deref() == Some(run) => Some(Arc::clone(item)),
+        _ => None,
+    };
+    let mut items = rows.iter().rev().filter_map(of_run).filter(|item| {
+        // A thought of which nothing is known has no line.
+        !matches!(&item.kind, Kind::Reasoning { text, streaming }
+            if text.trim().is_empty() && !streaming)
+    });
+    let under_way = |item: &Item| match item.kind {
+        Kind::Reasoning { streaming, .. } => streaming || item.status == Status::Running,
+        Kind::Tool(_) => item.status == Status::Running,
+        _ => false,
+    };
+    let Some(last) = items.next() else {
+        return true;
+    };
+    let goes_on = match &last.kind {
+        Kind::Assistant { streaming, .. } => *streaming,
+        Kind::Tool(tool) if tool.declined => false,
+        _ => is_step(&last) && last.status == Status::Done && !work::failed(&last),
+    };
+    !goes_on && !under_way(&last) && !items.any(|item| under_way(&item))
+}
+
+/// Whether subagents at work are the last thing of the turn `run`, but for the replies with which
+/// it began to wait for them (`runningSubagentsAtRunTail`). Work that is hidden counts too.
+fn waits_on_subagents(thread: &ThreadView, run: &str) -> bool {
+    let items = without_delegation_rows(thread.items.to_vec());
+    { items.iter().rev() }
+        .take_while(|item| {
+            item.run.as_deref() == Some(run)
+                && match item.kind {
+                    Kind::Assistant { streaming, .. } => !streaming,
+                    Kind::Agent(_) => true,
+                    _ => false,
+                }
+        })
+        .any(|item| matches!(&item.kind, Kind::Agent(agent) if agent.state.is_live()))
+}
+
+/// Whether the run was only asked to compact the context, and has (`compactionOnlyRunFinished`).
+fn has_only_compacted(thread: &ThreadView, run: &str) -> bool {
+    let mut items = { thread.items.iter() }.filter(|item| item.run.as_deref() == Some(run));
+    let compacted =
+        |item: &Arc<Item>| matches!(item.kind, Kind::Compaction { running, .. } if !running);
+    items.clone().any(compacted)
+        && items.all(|item| match &item.kind {
+            Kind::Compaction { .. } => true,
+            Kind::User {
+                text, attachments, ..
+            } => compact::is_command(text, !attachments.is_empty()),
+            _ => false,
+        })
 }
 
 /// `open` holds the keys of the folds the user has opened; `asks` is whether the server lists the
@@ -427,7 +512,15 @@ pub fn rows_folded(
     calls: Calls,
     folds: Folds,
 ) -> Vec<Row> {
-    let shown = without_delegation_rows(shown_items(thread, calls, asking));
+    let elsewhere = turn_fold::elsewhere(thread);
+    let mut shown = without_delegation_rows(shown_items(thread, calls, asking));
+    for item in &mut shown {
+        if let Some(run) = elsewhere.get(item.id.as_str())
+            && item.run.as_deref() != *run
+        {
+            Arc::make_mut(item).run = run.map(str::to_owned);
+        }
+    }
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
         rows.push(Row::Older(thread.older));
@@ -436,7 +529,7 @@ pub fn rows_folded(
         .runs
         .iter()
         .rfind(|run| run.status != RunStatus::Held);
-    let turns = times::Turns::of(thread);
+    let turns = times::Turns::of(thread, &elsewhere);
     // A steer not read yet has begun no reply: it waits below the work (`pendingSteerPredicate`).
     let unsettled = latest.filter(|run| run.status == RunStatus::Running);
     let (unread, shown): (Vec<_>, Vec<_>) = shown.into_iter().partition(|item| {
@@ -463,24 +556,23 @@ pub fn rows_folded(
             items = &items[1..];
             continue;
         }
-        // Where a fork was made stands between what is inherited and what is its own.
-        if matches!(first.kind, Kind::Fork { .. }) {
+        // Where a fork was made stands between what is inherited and what is its own, and where
+        // another agent took over before the message it took over for.
+        if matches!(first.kind, Kind::Fork { .. } | Kind::ContextHandoff(_)) {
             rows.push(Row::Item(Arc::clone(first)));
             items = &items[1..];
             continue;
         }
-        let end = items
-            .iter()
-            .position(|item| item.run != first.run || matches!(item.kind, Kind::User { .. }));
+        let apart = |item: &Item| matches!(item.kind, Kind::User { .. } | Kind::ContextHandoff(_));
+        let end = { items.iter() }.position(|item| item.run != first.run || apart(item));
         let (segment, rest) = items.split_at(end.unwrap_or(items.len()));
         items = rest;
         let run = first.run.as_ref();
         let run = run.and_then(|id| thread.runs.iter().rfind(|run| run.id == *id));
         // The next segment of the same turn, if a word in between began it.
         let before = &shown[..shown.len() - rest.len() - segment.len()];
-        let continued = first.run.is_some()
-            && (before.iter().rev())
-                .any(|item| item.run == first.run && !matches!(item.kind, Kind::User { .. }));
+        let continued = first.run.is_some() && { before.iter().rev() }
+            .any(|item| item.run == first.run && !apart(item));
         // The turn's lines stand at its first fold.
         let diff = run.filter(|_| !continued).and_then(|run| {
             changes::lines(&thread.turns, &run.id).or_else(|| edited(thread, &run.id))
@@ -495,10 +587,15 @@ pub fn rows_folded(
             own.and_then(|run| Some(run.completed? - run.started?))
                 .or_else(|| turns.whole(first.run.as_deref()?))
         };
+        // Its server may have gone away instead.
+        let stopped = run.is_some_and(|run| {
+            turn_fold::stopped_by_user(&thread.items, Some(&run.id))
+                .unwrap_or(run.stop_asked || run.status == RunStatus::Interrupted)
+        });
         segment_rows(
             &mut rows,
             segment,
-            run,
+            (run, stopped),
             latest,
             continued,
             // "Zen" has nothing to fold.
@@ -506,16 +603,23 @@ pub fn rows_folded(
             (diff, took),
         );
     }
-    // One the server makes before the cache runs out has a line of its own while it runs.
+    // One that does not hold back a message has a line of its own while it runs, and nothing says
+    // that a turn works which has only compacted (`workingRowSuppressed`).
     let ahead = |run: &str| {
-        { thread.items.iter() }.any(|item| {
-            item.run.as_deref() == Some(run)
-                && matches!(item.kind, Kind::Compaction { ahead: true, .. })
-        })
+        let of_run = |item: &&Arc<Item>| item.run.as_deref() == Some(run);
+        let (mut typed, mut said, mut ahead) = (false, false, false);
+        for item in thread.items.iter().filter(of_run) {
+            typed |= is_compact_command(item);
+            if let Kind::Compaction { ahead: own, .. } = item.kind {
+                (said, ahead) = (true, ahead || own);
+            }
+        }
+        ahead || (typed && !said) || has_only_compacted(thread, run)
     };
     let worked = latest.filter(|run| run.status == RunStatus::Running && !ahead(&run.id));
     // Work of the running turn that stands under its line, apart from the rows until the end.
     let mut under = Vec::new();
+    let mut thinking = None;
     if let Some(run) = worked {
         let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
@@ -529,15 +633,25 @@ pub fn rows_folded(
             first + usize::from(began)
         });
         let window = (folds == Folds::TurnsAndRunning && calls != Calls::Zen)
-            .then(|| turn_fold::window(&mut rows, thread, &run.id, open, asking));
+            .then(|| turn_fold::window(&mut rows, thread, &run.id, (open, asking), &elsewhere));
         let at = window.as_ref().map(|window| window.at).or(at);
         let paused = paused_since(thread, asks);
         let compacting = compacting(thread, &run.id);
+        let preview = (calls == Calls::Zen)
+            .then(|| preview_line(thread, &run.id))
+            .flatten();
+        // "Zen" says on the line itself what is being thought.
+        let silent = preview.is_none() && { window.as_ref() }
+            .map_or_else(|| is_silent(&rows, &run.id), |own| own.thinking);
+        let moves = paused.is_none() && !compacting && !run.ended;
+        if silent && moves && !has_only_compacted(thread, &run.id) {
+            thinking = Some(Row::Thinking {
+                on_subagents: waits_on_subagents(thread, &run.id),
+            });
+        }
         let history = window.map(|window| {
             under = window.rows;
-            if window.thinking && paused.is_none() && !compacting {
-                under.push(turn_fold::thinking(&run.id));
-            }
+            under.extend(thinking.take());
             let trouble = turn_fold::waits(thread, asks).or(window.history.trouble);
             turn_fold::History {
                 trouble,
@@ -548,9 +662,7 @@ pub fn rows_folded(
             at.unwrap_or(rows.len()),
             Row::Working {
                 history,
-                preview: (calls == Calls::Zen)
-                    .then(|| preview_line(thread, &run.id))
-                    .flatten(),
+                preview,
                 since: run.started,
                 paused,
                 compacting,
@@ -572,6 +684,7 @@ pub fn rows_folded(
         };
         !matches!(row, Row::Item(item) if running(item))
     });
+    compaction_rows(&mut rows, thread);
     mark_answers(&mut rows, thread);
     if folds != Folds::TurnsAndRunning {
         limit_agents(&mut rows, open, asking);
@@ -583,18 +696,57 @@ pub fn rows_folded(
     {
         rows.splice(at + 1..at + 1, under);
     }
+    rows.extend(thinking);
     rows.extend(unread.into_iter().map(Row::Item));
     rows
 }
 
+/// A message that only asks to compact: its turn is the compaction (`isCompactionCommandMessage`).
+fn is_compact_command(item: &Item) -> bool {
+    item.run.is_some()
+        && matches!(&item.kind, Kind::User { text, attachments, .. }
+            if compact::is_command(text, !attachments.is_empty()))
+}
+
+/// In place of such a message stands the line of the compaction: the server's own, or one that is
+/// made of what the turn does.
+fn compaction_rows(rows: &mut Vec<Row>, thread: &ThreadView) {
+    let said: HashSet<&str> = (thread.items.iter())
+        .filter(|item| matches!(item.kind, Kind::Compaction { .. }))
+        .filter_map(|item| item.run.as_deref())
+        .collect();
+    rows.retain_mut(|row| {
+        let Row::Item(item) = row else { return true };
+        let Some(run) = item.run.as_deref().filter(|_| is_compact_command(item)) else {
+            return true;
+        };
+        if said.contains(run) {
+            return false;
+        }
+        let times = thread.runs.iter().rfind(|times| times.id == run);
+        let status = times.map_or(RunStatus::Completed, |times| times.status);
+        let mut line = Item::clone(item);
+        line.status = compact::asked_status(status);
+        line.kind = Kind::Compaction {
+            words: compact::asked_words(status, "Compacting context").to_owned(),
+            failure: None,
+            running: line.status == Status::Running,
+            ahead: line.status == Status::Running,
+        };
+        *row = Row::Item(Arc::new(line));
+        true
+    });
+}
+
 /// Whether a turn has ended so that its work may be folded, in every way but "Fold each turn's
-/// work". One that was stopped, in which something was stopped, or that failed stays open until
-/// there is a newer one.
+/// work". One that was stopped, or in which something was stopped, stays open until there is a newer
+/// one; one that failed or came to a limit does not, for its error stays in sight.
 fn is_over(run: &RunTimes, latest: Option<&RunTimes>) -> bool {
     let is_latest = latest.is_some_and(|latest| latest.id == run.id);
     match run.status {
         RunStatus::Completed => !(run.stop_asked && is_latest),
-        RunStatus::Interrupted | RunStatus::Failed => !is_latest,
+        RunStatus::Interrupted => !is_latest,
+        RunStatus::Failed => true,
         _ => false,
     }
 }
@@ -634,6 +786,8 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     };
     let mut gathered = Vec::with_capacity(rows.len());
     let mut steps: Vec<Arc<Item>> = Vec::new();
+    // The turn whose last words were met.
+    let mut answered: Option<String> = None;
     for row in rows {
         match row {
             // A thought of which nothing is known has no line.
@@ -641,13 +795,24 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
                 if matches!(&item.kind, Kind::Reasoning { text, streaming }
                     if text.trim().is_empty() && !streaming) => {}
             Row::Item(item) if is_step(&item) => {
-                if steps.first().is_some_and(|first| first.run != item.run) {
-                    push_steps(&mut gathered, &mut steps, false, open);
+                // What went wrong or goes on after the last words is seen without opening anything
+                // (`deriveStandaloneTrailingWorkEntryIds`).
+                let alone = answered.is_some()
+                    && answered == item.run
+                    && (item.status == Status::Running || work::failed(&item));
+                if alone || steps.first().is_some_and(|first| first.run != item.run) {
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 }
                 steps.push(item);
+                if alone {
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
+                }
             }
             row => {
-                push_steps(&mut gathered, &mut steps, false, open);
+                push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
+                if let Row::Answer(item) = &row {
+                    answered.clone_from(&item.run);
+                }
                 gathered.push(row);
             }
         }
@@ -656,16 +821,36 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     let live = steps
         .last()
         .is_some_and(|last| at_work(last.run.as_deref()) && !work::failed(last));
-    push_steps(&mut gathered, &mut steps, live, open);
+    push_steps(&mut gathered, &thread.stamps, &mut steps, live, open);
     gathered
 }
 
-fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
+/// Ends a run of steps. A line holds what is of one attempt (`nextEntry.attempt?.id`), and of a
+/// call that came with a page of older rows none is known, while most providers' thoughts always
+/// tell theirs: there each stands apart, in the order they came.
+fn push_steps(
+    rows: &mut Vec<Row>,
+    stamps: &Stamps,
+    steps: &mut Vec<Arc<Item>>,
+    live: bool,
+    open: &HashSet<String>,
+) {
+    let made_in = |item: &Item| stamps.get(item.id.as_str()).and_then(|stamp| stamp.made_in);
+    while let Some(first) = steps.first() {
+        let first = made_in(first);
+        let next = steps.iter().position(|item| made_in(item) != first);
+        let mut alike: Vec<_> = steps.drain(..next.unwrap_or(steps.len())).collect();
+        push_line(rows, &mut alike, live && steps.is_empty(), open);
+    }
+}
+
+fn push_line(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
     let (Some(first), Some(last)) = (steps.first(), steps.last()) else {
         return;
     };
     let viewed = viewed_under(steps);
-    if steps.len() == 1 {
+    // What a turn does right now has its line also when it is the first step (`work-live`).
+    if steps.len() == 1 && !live {
         rows.extend(steps.drain(..).map(Row::Item));
         rows.extend(viewed);
         return;
@@ -673,9 +858,17 @@ fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open:
     let key = format!("group:{}", first.id);
     let is_open = open.contains(&key);
     rows.push(if live {
+        let running = |item: &&Arc<Item>| match item.kind {
+            Kind::Reasoning { streaming, .. } => streaming || item.status == Status::Running,
+            _ => item.status == Status::Running,
+        };
+        let thought = |item: &&Arc<Item>| {
+            matches!(&item.kind, Kind::Reasoning { text, .. } if !text.trim().is_empty())
+        };
         Row::Live {
             key,
-            item: Arc::clone(last),
+            item: Arc::clone(steps.iter().rfind(running).unwrap_or(last)),
+            thought: steps.iter().rfind(thought).cloned(),
             open: is_open,
         }
     } else {
@@ -865,10 +1058,58 @@ fn mark_answers(rows: &mut [Row], thread: &ThreadView) {
     }
 }
 
+/// Moves the buttons and the time of an answer under what followed its words in the turn: "Run
+/// interrupted", an error, steps, the threads it made (`attachTrailingToolGroupsToAssistant`).
+pub fn meta_last(rows: &mut Vec<Row>, thread: &ThreadView) {
+    for at in (0..rows.len()).rev() {
+        let Row::Answer(answer) = &rows[at] else {
+            continue;
+        };
+        if answer.run.is_none() {
+            continue;
+        }
+        let of_run = |item: &Item| item.run == answer.run;
+        // A line of several is named by the first of them.
+        let named = |key: &str| {
+            let first = key.split_once(':').map_or(key, |(_, first)| first);
+            thread
+                .items
+                .iter()
+                .any(|item| item.id == first && of_run(item))
+        };
+        let follows = |row: &Row| match row {
+            Row::Item(item) => {
+                of_run(item)
+                    && match &item.kind {
+                        Kind::Stopped(_) | Kind::Notice { .. } => true,
+                        Kind::Error(error) => error.failed,
+                        _ => is_step(item),
+                    }
+            }
+            Row::Member(item) | Row::Card { item, .. } => of_run(item),
+            Row::Group { key, .. } | Row::Viewed { key, .. } => named(key),
+            _ => false,
+        };
+        let message = |row: &Row| {
+            matches!(row, Row::Item(item) | Row::Answer(item)
+                if matches!(item.kind, Kind::User { .. } | Kind::Assistant { .. }))
+        };
+        let after = &rows[at + 1..];
+        let end = after.iter().position(message).unwrap_or(after.len());
+        let Some(last) = after[..end].iter().rposition(follows) else {
+            continue;
+        };
+        let item = Arc::clone(answer);
+        rows[at] = Row::Item(Arc::clone(&item));
+        let key = format!("assistant-meta:{}", item.id);
+        rows.insert(at + last + 2, Row::Meta { key, item });
+    }
+}
+
 fn segment_rows(
     rows: &mut Vec<Row>,
     segment: &[Arc<Item>],
-    run: Option<&RunTimes>,
+    (run, stopped): (Option<&RunTimes>, bool),
     latest: Option<&RunTimes>,
     continued: bool,
     (open, asking, unfolded): (&HashSet<String>, &HashSet<String>, bool),
@@ -926,6 +1167,7 @@ fn segment_rows(
                 | Kind::McpSignIn(_)
                 | Kind::Handoff(_)
                 | Kind::Link(_)
+                | Kind::Notice { sign_in: true, .. }
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
@@ -941,7 +1183,7 @@ fn segment_rows(
     }
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
-    let label = fold_label(took, run, continued);
+    let label = fold_label(took, stopped, continued);
     let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
     rows.extend(segment[..woke].iter().cloned().map(Row::Item));
     rows.push(Row::Fold {
@@ -971,8 +1213,7 @@ fn card(item: &Arc<Item>) -> Row {
     }
 }
 
-fn fold_label(took: Option<Millis>, run: Option<&RunTimes>, continued: bool) -> String {
-    let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
+fn fold_label(took: Option<Millis>, stopped: bool, continued: bool) -> String {
     // What follows a word in between only continues, also in a stopped turn.
     let (verb, alone) = match (stopped, continued) {
         (_, true) => ("Continued for", "Continued"),
@@ -988,7 +1229,7 @@ fn fold_label(took: Option<Millis>, run: Option<&RunTimes>, continued: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::Author;
+    use crate::events::{Author, Failure};
     use crate::pictures::written_mark;
     use crate::requests::{Approval, Waiting};
     use crate::store::Store;
@@ -1017,6 +1258,7 @@ mod tests {
             author: Author::You,
             fresh: false,
             script: None,
+            switch: None,
         };
         item(id, run, kind)
     }
@@ -1044,6 +1286,7 @@ mod tests {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            found: Vec::new(),
             own: None,
             other: None,
         });
@@ -1064,6 +1307,7 @@ mod tests {
             task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
+            alone: None,
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -1076,12 +1320,14 @@ mod tests {
                     stop_asked: false,
                     limited: false,
                     retry_preparation: false,
+                    ended: false,
                 })
                 .collect(),
             older: Older::None,
             loaded: true,
             behind: false,
             problem: None,
+            put_away: false,
             queued: std::sync::Arc::default(),
             rewind: Default::default(),
         }
@@ -1128,7 +1374,7 @@ mod tests {
         ];
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["group:one", "viewed:one"]);
         assert!(matches!(&lines[1], Row::Viewed { pictures: seen, .. } if *seen == pictures));
@@ -1136,12 +1382,12 @@ mod tests {
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
         let open = HashSet::from(["group:one".to_owned()]);
-        push_steps(&mut lines, &mut steps, false, &open);
+        push_line(&mut lines, &mut steps, false, &open);
         assert_eq!(lines.len(), 6);
         assert_eq!(lines.last().map(Row::key), Some("viewed:one"));
         let mut steps = vec![looked("two", "a.png", Status::Done)];
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["two", "viewed:two"]);
     }
@@ -1184,6 +1430,38 @@ mod tests {
         };
         assert_eq!(of(Status::Running), Some((Some("check".into()), None, 1)));
         assert_ne!(of(Status::Running), of(done));
+    }
+
+    #[test]
+    fn a_server_that_needs_a_sign_in_stays_when_its_turn_folds() {
+        let notice = |id: &str, sign_in: bool| {
+            let mut item = Item::clone(&tool(id, "a"));
+            item.kind = Kind::Notice {
+                words: id.to_owned(),
+                info: false,
+                count: 1,
+                title: None,
+                sign_in,
+                asks: None,
+            };
+            Arc::new(item)
+        };
+        let items = vec![
+            user("ask", "a"),
+            notice("needs a sign-in", true),
+            tool("one", "a"),
+            notice("told", false),
+            tool("two", "a"),
+            answer("answer", "a"),
+        ];
+        let view = thread(items, &[("a", RunStatus::Completed)]);
+        let none = HashSet::new();
+        for folds in [Folds::Segments, Folds::Turns, Folds::TurnsAndRunning] {
+            let rows = rows_folded(&view, &none, false, &none, Calls::All, folds);
+            let has = |key: &str| rows.iter().any(|row| row.key() == key);
+            assert!(has("needs a sign-in") && has("answer"), "{folds:?}");
+            assert!(!has("one") && !has("two"), "{folds:?}");
+        }
     }
 
     #[test]
@@ -1269,7 +1547,14 @@ mod tests {
         thread = self::thread(thread.items[..4].to_vec(), &[("a", RunStatus::Running)]);
         assert_eq!(
             shown(&thread, &[]),
-            ["ask", "working", "first words", "tool", "answer"]
+            [
+                "ask",
+                "working",
+                "first words",
+                "tool",
+                "answer",
+                "thinking"
+            ]
         );
     }
 
@@ -1282,7 +1567,7 @@ mod tests {
         let next = thread(items, &[stopped, ("b", RunStatus::Running)]);
         assert_eq!(
             shown(&next, &[]),
-            ["ask", "You stopped after 2s", "working"]
+            ["ask", "You stopped after 2s", "working", "thinking"]
         );
     }
 
@@ -1307,7 +1592,7 @@ mod tests {
             .collect();
         assert_eq!(
             shown(&next, &[]),
-            ["ask", "You stopped after 2s", "working"]
+            ["ask", "You stopped after 2s", "working", "thinking"]
         );
     }
 
@@ -1393,25 +1678,27 @@ mod tests {
             by_turn(&thread, &[]),
             [
                 "ask",
+                "Worked for 1.6s",
                 "so far",
                 "also",
                 "better",
                 "and",
-                "Worked for 1s",
                 "answer"
             ]
         );
-        // Opened, all of the turn's work stands under its line.
+        // Opened, all of the turn stands under its line as it came.
         assert_eq!(
             by_turn(&thread, &["turn-fold:a"]),
             [
                 "ask",
+                "Worked for 1.6s",
+                "tool",
                 "so far",
                 "also",
+                "more",
                 "better",
                 "and",
-                "Worked for 1s",
-                "group:tool",
+                "last",
                 "answer"
             ]
         );
@@ -1421,7 +1708,74 @@ mod tests {
         (newer.id, newer.status) = ("b".into(), RunStatus::Running);
         runs.push(newer);
         thread.runs = runs.into();
-        assert_eq!(by_turn(&thread, &[])[5], "Stopped at 2s");
+        assert_eq!(by_turn(&thread, &[])[1], "You stopped after 2s");
+    }
+
+    /// Another agent took over with the second message, whose turn was stopped.
+    #[test]
+    fn a_handoff_before_a_message_is_not_of_its_turn() {
+        let end = || crate::context_handoff::End {
+            instance: "codex".into(),
+            model: None,
+        };
+        let line = crate::context_handoff::Line {
+            from: vec![end()],
+            to: end(),
+        };
+        let mut handoff = Item::clone(&item("handoff", "b", Kind::ContextHandoff(Box::new(line))));
+        // Made long before the message was.
+        (handoff.started, handoff.completed) = (Some(-300_000), Some(-300_000));
+        let stopped = Kind::Stopped("Stopped by user".into());
+        let mut stop = Item::clone(&item("stop", "b", stopped));
+        stop.started = stop.completed;
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("answer", "a"),
+            Arc::new(handoff),
+            user("again", "b"),
+            tool("more", "b"),
+            Arc::new(stop),
+            user("on", "c"),
+            answer("done", "c"),
+        ];
+        let runs = [
+            ("a", RunStatus::Completed),
+            ("b", RunStatus::Interrupted),
+            ("c", RunStatus::Completed),
+        ];
+        let thread = thread(items, &runs);
+        let expected = [
+            "ask",
+            "Worked for 2s",
+            "answer",
+            "handoff",
+            "again",
+            "You stopped after 2s",
+            "on",
+            "done",
+        ];
+        assert_eq!(by_turn(&thread, &[]), expected);
+        assert_eq!(shown(&thread, &[]), expected);
+    }
+
+    #[test]
+    fn a_step_a_later_turn_took_over_folds_where_it_stands() {
+        let items = vec![
+            user("ask", "a"),
+            tool("early", "b"),
+            answer("answer", "a"),
+            user("again", "b"),
+            answer("done", "b"),
+        ];
+        let runs = [("a", RunStatus::Completed), ("b", RunStatus::Completed)];
+        let mut thread = thread(items, &runs);
+        // The server says that the second message was not sent into a turn.
+        let at = times::stamp(&thread.stamps, &thread.items[3]);
+        thread.stamps = Arc::new(Stamps::from([("again".into(), at)]));
+        let expected = ["ask", "Worked for 2s", "answer", "again", "done"];
+        assert_eq!(by_turn(&thread, &[]), expected);
+        assert_eq!(shown(&thread, &[]), expected);
     }
 
     #[test]
@@ -1456,8 +1810,8 @@ mod tests {
 
     /// Today's rule holds in both ways: what was cut off stays in sight until a newer turn begins.
     #[test]
-    fn the_last_turn_keeps_its_steps_in_sight_when_it_was_stopped_or_failed() {
-        use RunStatus::{Completed, Failed, Interrupted};
+    fn the_last_turn_keeps_its_steps_in_sight_when_it_was_stopped() {
+        use RunStatus::{Completed, Interrupted};
         let items = vec![
             user("before", "z"),
             tool("old", "z"),
@@ -1469,7 +1823,7 @@ mod tests {
             tool("cut off", "a"),
         ];
         let steps = ["ask", "tool", "so far", "also", "cut off"];
-        for (status, stop_asked) in [(Interrupted, false), (Failed, false), (Completed, true)] {
+        for (status, stop_asked) in [(Interrupted, false), (Completed, true)] {
             let ended = |runs: &[(&str, RunStatus)]| {
                 let mut thread = thread(items.clone(), runs);
                 let runs = thread.runs.iter().cloned();
@@ -1508,6 +1862,58 @@ mod tests {
         }
     }
 
+    /// The web app folds one that failed at once, and only its error says that it failed.
+    #[test]
+    fn a_turn_that_failed_last_has_its_line_and_its_error() {
+        let failure = Failure {
+            label: "Provider error".into(),
+            detail: "The connection was lost.".into(),
+            failed: true,
+            limit: false,
+            reset_at: None,
+            verify: None,
+        };
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            item("broke", "a", Kind::Error(failure)),
+        ];
+        let thread = thread(items, &[("a", RunStatus::Failed)]);
+        let rows = by_turn(&thread, &[]);
+        assert_eq!((&*rows[0], &*rows[2]), ("ask", "broke"));
+        assert!(rows[1].starts_with("Worked for"), "{rows:?}");
+        assert_eq!(rows.len(), 3);
+    }
+
+    /// The buttons of an answer come under what followed its words.
+    #[test]
+    fn what_follows_the_last_words_stands_before_their_buttons() {
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("answer", "a"),
+            item("stop", "a", Kind::Stopped("Run interrupted".into())),
+            user("next", "b"),
+            answer("done", "b"),
+        ];
+        let runs = [("a", RunStatus::Interrupted), ("b", RunStatus::Completed)];
+        let thread = thread(items, &runs);
+        let none = HashSet::new();
+        let mut rows = rows_folded(&thread, &none, false, &none, Calls::All, Folds::Turns);
+        meta_last(&mut rows, &thread);
+        let keys: Vec<&str> = rows.iter().map(Row::key).collect();
+        let expected = [
+            "ask",
+            "turn-fold:a",
+            "answer",
+            "stop",
+            "assistant-meta:answer",
+            "next",
+            "done",
+        ];
+        assert_eq!(keys, expected);
+    }
+
     /// Its message stays in the thread (`run_status` calls it held too), and no turn after it is to
     /// lose its one line for that.
     #[test]
@@ -1523,9 +1929,9 @@ mod tests {
         ];
         let runs = [("a", RunStatus::Held), ("b", RunStatus::Completed)];
         let rows = by_turn(&thread(items, &runs), &[]);
-        assert_eq!(rows[..4], ["never", "ask", "so far", "also"]);
-        assert!(rows[4].starts_with("Worked for"), "{rows:?}");
-        assert_eq!(rows[5..], ["answer"]);
+        assert_eq!(rows[..2], ["never", "ask"]);
+        assert!(rows[2].starts_with("Worked for"), "{rows:?}");
+        assert_eq!(rows[3..], ["so far", "also", "answer"]);
     }
 
     /// What one line for each finished turn must not take: each of these had a row before.
@@ -1562,6 +1968,9 @@ mod tests {
             summary: String::new(),
             body: String::new(),
             child: None,
+            outcome: "completed".into(),
+            tasks: None,
+            report: None,
             pulls: Vec::new(),
         });
         let items = vec![
@@ -1605,7 +2014,98 @@ mod tests {
         };
         steered.stamps = Arc::new(times::Stamps::from([(Arc::from("so far"), stamp)]));
         let rows = by_turn(&steered, &[]);
-        assert_eq!(rows[..3], ["ask", "so far", "also"]);
+        assert_eq!(rows[2..], ["so far", "also", "answer"]);
+
+        // A word sent in before anything was said goes above the closed line.
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            user("also", "a"),
+            tool("more", "a"),
+            answer("answer", "a"),
+        ];
+        let steered = thread(items, &[("a", done)]);
+        assert_eq!(by_turn(&steered, &[])[..2], ["ask", "also"]);
+        let open = by_turn(&steered, &["turn-fold:a"]);
+        assert_eq!(open[2..], ["tool", "also", "more", "answer"]);
+    }
+
+    /// Nothing is gathered from elsewhere in the turn: only what follows each other shares a line.
+    #[test]
+    fn an_opened_turn_has_each_thought_where_it_was_thought() {
+        let thought = |id: &str| {
+            let kind = Kind::Reasoning {
+                text: format!("about {id}"),
+                streaming: false,
+            };
+            item(id, "a", kind)
+        };
+        let items = vec![
+            user("ask", "a"),
+            thought("first"),
+            answer("so far", "a"),
+            tool("tool", "a"),
+            user("also", "a"),
+            thought("second"),
+            answer("better", "a"),
+            thought("third"),
+            answer("answer", "a"),
+        ];
+        let thread = thread(items, &[("a", RunStatus::Completed)]);
+        let rows = by_turn(&thread, &["turn-fold:a"]);
+        let steps = [
+            "first", "so far", "tool", "also", "second", "better", "third", "answer",
+        ];
+        assert_eq!(rows[2..], steps);
+    }
+
+    /// Calls of which no attempt is known stand apart from the thoughts between them; where all
+    /// tell the same, they are one line.
+    #[test]
+    fn a_thought_of_the_attempt_ends_the_line_of_the_calls() {
+        let thought = |id: &str| {
+            let kind = Kind::Reasoning {
+                text: format!("about {id}"),
+                streaming: false,
+            };
+            item(id, "a", kind)
+        };
+        let items = vec![
+            user("ask", "a"),
+            tool("one", "a"),
+            tool("two", "a"),
+            thought("first"),
+            tool("alone", "a"),
+            thought("second"),
+            thought("third"),
+            tool("last", "a"),
+            answer("answer", "a"),
+        ];
+        let open = ["turn-fold:a"];
+        let mut thread = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(by_turn(&thread, &open)[2..], ["group:one", "answer"]);
+        let stamps = ["first", "second", "third"].map(|id| {
+            let stamp = times::Stamp {
+                created: Some(1_000),
+                updated: Some(3_000),
+                end: Some(3_000),
+                made_in: Some(1),
+                ..Default::default()
+            };
+            (Arc::from(id), stamp)
+        });
+        thread.stamps = Arc::new(times::Stamps::from(stamps));
+        assert_eq!(
+            by_turn(&thread, &open)[2..],
+            [
+                "group:one",
+                "first",
+                "alone",
+                "group:second",
+                "last",
+                "answer"
+            ]
+        );
     }
 
     #[test]
@@ -1665,7 +2165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_compaction_shows_as_work_until_it_is_over_and_then_as_a_line() {
+    fn a_typed_compaction_is_one_line_from_the_start() {
         let asked = |id: &str, run: &str| {
             let kind = Kind::User {
                 steer: None,
@@ -1676,36 +2176,48 @@ mod tests {
                 author: Author::You,
                 fresh: false,
                 script: None,
+                switch: None,
             };
             item(id, run, kind)
         };
         let compaction = |running: bool| {
             let kind = Kind::Compaction {
                 words: "Context compacted".into(),
-                ahead: false,
+                ahead: running,
                 failure: None,
                 running,
             };
             item("done", "a", kind)
         };
+        // The lines of the conversation, and whether something says that the turn works.
         let shown = |items: Vec<Arc<Item>>, status| {
             let rows = rows(&thread(items, &[("a", status)]), &HashSet::new(), false);
-            let compacting = rows.iter().find_map(|row| match row {
-                Row::Working { compacting, .. } => Some(*compacting),
+            let works = { rows.iter() }.any(|row| matches!(row, Row::Working { .. }));
+            let lines = rows.iter().filter_map(|row| match row {
+                Row::Item(item) => match &item.kind {
+                    Kind::Compaction { words, .. } => Some(words.clone()),
+                    other => Some(format!("{other:?}")),
+                },
                 _ => None,
             });
-            (rows.iter().any(|row| row.key() == "done"), compacting)
+            (lines.collect::<Vec<_>>(), works)
         };
+        let said = |words: &str| (vec![words.to_owned()], false);
         let running = RunStatus::Running;
         // Asked for, under way, and over while the turn still ends.
         let asked = asked("ask", "a");
-        assert_eq!(shown(vec![asked.clone()], running), (false, Some(true)));
+        let only = |status| shown(vec![asked.clone()], status);
+        assert_eq!(only(running), said("Compacting context"));
+        assert_eq!(only(RunStatus::Failed), said("Context compaction failed"));
         let under_way = vec![asked.clone(), compaction(true)];
-        assert_eq!(shown(under_way, running), (false, Some(true)));
-        let ended = vec![asked, compaction(false)];
-        assert_eq!(shown(ended.clone(), running), (true, Some(false)));
+        assert_eq!(shown(under_way, running), said("Context compacted"));
+        let ended = vec![asked.clone(), compaction(false)];
+        assert_eq!(shown(ended.clone(), running), said("Context compacted"));
         // Its line stays in sight when the turn's work is folded away.
-        assert_eq!(shown(ended, RunStatus::Completed), (true, None));
+        assert_eq!(
+            shown(ended, RunStatus::Completed),
+            said("Context compacted")
+        );
     }
 
     #[test]
@@ -1791,6 +2303,66 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_says_that_it_thinks_while_nothing_at_its_end_moves() {
+        let step = |id: &str, status| {
+            let mut step = Item::clone(&tool(id, "a"));
+            step.status = status;
+            Arc::new(step)
+        };
+        let writes = item(
+            "writes",
+            "a",
+            Kind::Assistant {
+                text: "so".into(),
+                streaming: true,
+            },
+        );
+        // `Some(true)`: it waits for its subagents.
+        let says = |after: Vec<Arc<Item>>, ended: bool| {
+            let items = [vec![user("ask", "a")], after].concat();
+            let mut view = thread(items, &[("a", RunStatus::Running)]);
+            let runs = view.runs.iter().cloned();
+            view.runs = runs.map(|run| RunTimes { ended, ..run }).collect();
+            match rows(&view, &HashSet::new(), false).last() {
+                Some(Row::Thinking { on_subagents }) => Some(*on_subagents),
+                _ => None,
+            }
+        };
+        assert_eq!(says(vec![], false), Some(false));
+        assert_eq!(says(vec![answer("said", "a")], false), Some(false));
+        assert_eq!(says(vec![step("no", Status::Failed)], false), Some(false));
+        let helped = vec![agent("one", State::Running), answer("said", "a")];
+        assert_eq!(says(helped, false), Some(true));
+        let helped = vec![agent("one", State::Completed)];
+        assert_eq!(says(helped, false), Some(false));
+        // Something moves, the user is waited for, or the provider is done.
+        assert_eq!(says(vec![writes], false), None);
+        assert_eq!(says(vec![step("runs", Status::Running)], false), None);
+        assert_eq!(says(vec![step("ran", Status::Done)], false), None);
+        let background = vec![step("runs", Status::Running), answer("said", "a")];
+        assert_eq!(says(background, false), None);
+        assert_eq!(says(vec![approval("may", "a", true, 300)], false), None);
+        assert_eq!(says(vec![answer("said", "a")], true), None);
+    }
+
+    #[test]
+    fn a_turn_with_hidden_work_after_its_subagents_does_not_wait_for_them() {
+        let says = |after: Vec<Arc<Item>>, calls| {
+            let items = [vec![user("ask", "a"), agent("one", State::Running)], after].concat();
+            let view = thread(items, &[("a", RunStatus::Running)]);
+            let rows = rows_shown(&view, &HashSet::new(), false, &HashSet::new(), calls);
+            match rows.last() {
+                Some(Row::Thinking { on_subagents }) => Some(*on_subagents),
+                _ => None,
+            }
+        };
+        let ran = || vec![tool("ran", "a")];
+        assert_eq!(says(ran(), Calls::HideSuccessful), Some(false));
+        assert_eq!(says(vec![], Calls::HideSuccessful), Some(true));
+        assert_eq!(says(vec![], Calls::Zen), Some(true));
+    }
+
+    #[test]
     fn a_long_list_of_subagents_is_cut_with_the_working_ones_first() {
         let items = vec![
             user("ask", "a"),
@@ -1803,12 +2375,14 @@ mod tests {
         let running = thread(items.clone(), &[("a", RunStatus::Running)]);
         assert_eq!(
             shown(&running, &[]),
-            ["ask", "working", "one", "two", "four", "five", "agents:a"]
+            [
+                "ask", "working", "one", "two", "four", "five", "agents:a", "thinking"
+            ]
         );
         assert_eq!(
             shown(&running, &["agents:a"]),
             [
-                "ask", "working", "one", "two", "three", "four", "five", "agents:a"
+                "ask", "working", "one", "two", "three", "four", "five", "agents:a", "thinking"
             ]
         );
         // Once the turn is over a large batch goes under its fold, but for what failed.
@@ -1861,7 +2435,7 @@ mod tests {
         let shown = |calls| {
             let rows = rows_shown(&held, &HashSet::new(), false, &HashSet::new(), calls);
             (rows.iter())
-                .filter(|row| !matches!(row, Row::Working { .. }))
+                .filter(|row| !matches!(row, Row::Working { .. } | Row::Thinking { .. }))
                 .count()
         };
         assert!(shown(Calls::All) > 0);

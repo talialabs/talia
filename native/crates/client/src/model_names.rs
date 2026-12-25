@@ -248,25 +248,23 @@ mod tests {
                 "installed": !case["models"].as_array().expect("models").is_empty(),
                 "availability": case["availability"], "models": case["models"],
             }]}));
-            let shown = catalog.shown(&ModelSelection {
+            let wanted = ModelSelection {
                 instance_id: "one".to_owned(),
                 model: text("slug").to_owned(),
                 options: Vec::new(),
-            });
+            };
+            let shown = catalog.shown(&catalog.taken(&wanted, true));
             let model = shown.model.map(|model| model.slug.as_str());
-            if case["replaced"] == json!(true) {
-                // The web app sends its default then; this app sends the thread's model. Of a
-                // provider that is turned off the web app keeps such a model's slug.
-                let off = case["enabled"] == json!(false) || case["availability"] != "available";
-                let kept = if off {
-                    text("slug").to_owned()
-                } else {
-                    from_slug(text("slug"))
-                };
-                assert_eq!(shown.words, kept, "{case}");
+            let off = case["enabled"] == json!(false) || case["availability"] != "available";
+            if case["replaced"] == json!(true) && off {
+                // Nothing is sent to a provider that is turned off, so the thread's model stays.
+                assert_eq!(shown.words, text("slug"), "{case}");
                 assert_eq!(model, None, "{case}");
-            } else {
-                assert_eq!(shown.words, text("words"), "{case}");
+                continue;
+            }
+            assert_eq!(shown.words, text("words"), "{case}");
+            // The recorder asks for the model by its name alone, which this one's marker is not.
+            if text("slug") != "default" {
                 assert_eq!(model, case["model"].as_str(), "{case}");
             }
         }

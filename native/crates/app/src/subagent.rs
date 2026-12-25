@@ -4,11 +4,11 @@
 use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::handoff;
-use talia_native_client::shell::Asking;
-use talia_native_client::thread::Item;
-use talia_native_client::thread::agent::{Agent, Remote, State, elapsed};
+use talia_native_client::shell::{Asking, ThreadRow};
+use talia_native_client::thread::agent::{Agent, Outcome, Remote, Report, State, elapsed};
 use talia_native_client::thread::agent_model;
-use talia_native_client::time::Millis;
+use talia_native_client::thread::{Item, ThreadView};
+use talia_native_client::time::{Millis, clock};
 use talia_native_client::workflows::tool::Member;
 
 use crate::agent_sign::{self, Account, Kept};
@@ -136,19 +136,49 @@ pub(crate) fn hover(
 }
 
 pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
+    drawn(
+        agent,
+        agent.detail(),
+        (item.started, item.completed),
+        None,
+        shown,
+    )
+}
+
+/// The line that says a subagent has ended, with what it came to (`SubagentNotificationLink`).
+pub fn reported(item: &Item, report: &Report, shown: &Shown) -> El {
+    let at = item.started.or(item.completed);
+    let outcome = report.outcome.map(|outcome| (outcome, at));
+    let times = (report.started, report.completed);
+    drawn(&report.agent, report.detail(), times, outcome, shown)
+}
+
+/// `outcome`: how it ended, and when that was said, in place of how it is doing now.
+fn drawn(
+    agent: &Agent,
+    detail: Option<String>,
+    (started, completed): (Option<Millis>, Option<Millis>),
+    outcome: Option<(Outcome, Option<Millis>)>,
+    shown: &Shown,
+) -> El {
     let look = shown.look;
     let told = shown.aside.agent.as_ref();
     let attention = told.and_then(|told| told.attention);
-    let detail =
-        { agent.detail() }.filter(|detail| *detail != agent.title && detail != agent.state.label());
+    let attention = attention.filter(|_| outcome.is_none());
+    let state = outcome.map_or(agent.state.label(), |(outcome, _)| outcome.label);
+    let failed = match outcome {
+        Some((outcome, _)) => outcome.failed(),
+        None => agent.state == State::Failed,
+    };
+    let detail = detail.filter(|detail| *detail != agent.title && detail != state);
     let (second, ink) = match (attention, detail) {
         (Some(attention), _) => (attention.to_owned(), look.waiting),
-        (None, detail) if agent.state == State::Failed => (detail.unwrap_or_default(), look.failed),
+        (None, detail) if failed => (detail.unwrap_or_default(), look.failed),
         (None, detail) => (detail.unwrap_or_default(), look.muted),
     };
-    let ended = item.completed.filter(|_| !agent.state.is_live());
+    let ended = completed.filter(|_| !agent.state.is_live());
     let until = ended.or_else(|| agent.state.is_live().then_some(shown.now));
-    let took = item.started.zip(until);
+    let took = started.zip(until);
     let small = |words: String| {
         text(words)
             .font(TINY)
@@ -184,9 +214,17 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .children((!model.is_empty()).then(|| small(model)))
-        .children(took.map(|(from, to)| small(elapsed(to - from))))
-        .child(state_mark(look, agent.state));
+        .children((!model.is_empty()).then(|| small(model)));
+    let line = match outcome {
+        Some((outcome, at)) => {
+            let ink = if failed { look.failed } else { look.muted };
+            line.child(small(outcome.label.to_owned()).color(ink))
+                .children(at.map(|at| small(clock(at, shown.now))))
+        }
+        None => line
+            .children(took.map(|(from, to)| small(elapsed(to - from))))
+            .child(state_mark(look, agent.state)),
+    };
     let line = match told {
         Some(told) => hover(
             line,
@@ -228,7 +266,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
-                    main.open_related(&thread);
+                    main.open_subagent(&thread);
                 }
             })
             .on_middle_press(move |app: &mut App, _: &mut Tx| {
@@ -333,7 +371,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
         .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_related(&thread);
+                main.open_subagent(&thread);
             }
         });
     col().items_center().px(COLUMN_PAD).pb(6.0).child(
@@ -362,8 +400,27 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
 }
 
 /// In place of the message field of a subagent that its provider's program runs: it takes no
-/// messages (`ProviderSubagentBar`). `sign`: with its account's tab.
-pub(crate) fn bar(look: &Look, model: &str, sign: El, parent: Option<&str>) -> El {
+/// messages (`ProviderSubagentBar`). It says how `thread` does, once that is loaded.
+pub(crate) fn bar(
+    look: &Look,
+    main: &Main,
+    row_of: &ThreadRow,
+    thread: Option<&ThreadView>,
+    now: Millis,
+    parent: Option<&str>,
+) -> El {
+    let selection = &row_of.selection;
+    let listed = main.catalog().model(selection);
+    let model = listed.map_or(row_of.model.as_str(), |model| model.short.as_str());
+    let sign = agent_sign::in_line(look, main, &row_of.provider, 16.0, look.window);
+    let effort = { main.catalog().provider(&selection.instance_id) }.and_then(|provider| {
+        let slug = agent_model::resolve(provider, &selection.model)
+            .map_or(selection.model.as_str(), |model| model.slug.as_str());
+        agent_model::effort(provider, selection, slug)
+    });
+    let status = { thread }
+        .and_then(|thread| thread.alone.as_ref())
+        .map_or_else(|| "Starting".to_owned(), |alone| alone.words(now));
     let open = parent.map(str::to_owned).map(|parent| {
         row()
             .key("open-parent")
@@ -401,6 +458,15 @@ pub(crate) fn bar(look: &Look, model: &str, sign: El, parent: Option<&str>) -> E
                 text(model)
                     .font(SMALL_MEDIUM)
                     .color(look.text)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .children(effort.map(|effort| text(effort).font(SMALL).color(look.muted)))
+            .child(
+                text(status)
+                    .font(SMALL)
+                    .color(look.muted)
+                    .font_features([(*b"tnum", 1)])
                     .grow(1.0)
                     .min_w(0.0)
                     .truncate(),

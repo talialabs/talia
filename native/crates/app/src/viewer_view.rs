@@ -1,45 +1,63 @@
-//! A picture opened over the window (`ExpandedImageDialog`): a bar with what can be done with it,
-//! the picture with the zoom of a file's picture, and tiles of the others.
+//! A picture or a diagram opened over the window (`ExpandedImageDialog`): its name and a few
+//! buttons over it, a round arrow at each side where there are others, and what else can be done
+//! with it in the menu of a right press.
 
 use rune::{
-    Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx,
+    ClipboardContent, ClipboardImage, Color, CopyImageError, Cursor, Drag, El, FileDialogOptions,
+    Icon, Key, KeyEvent, MagnifyEvent, Phase, PointerPress, ScrollPos, ScrollSpec, SurfaceFit, Tx,
     col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
 
 use crate::app::drawing::Drawing;
-use crate::app::file_tools::Zoomed;
 use crate::app::notices::Notice;
-use crate::app::viewer::{Open, Origin};
+use crate::app::viewer::{AREA, Drawn, Open, Origin, Room, STILL, Zoom};
 use crate::app::{App, Main};
 use crate::attachments;
 use crate::dialogs;
-use crate::look::{Look, SMALL, TINY};
-use crate::{draw_view, file_tools_view, icons, pane_view};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{code_blocks_view, draw_view, icons, pane_view};
 
-const TILE: (f32, f32) = (56.0, 36.0);
+/// The least width of the bar, and the size of what stands for a picture that is not there.
+const BAR: f32 = 224.0;
+const STATE: (f32, f32) = (512.0, 192.0);
+/// The diagram that is drawn aside to be copied.
+const COPIED: &str = "diagram-picture";
 const GONE: &str = "Image unavailable. The file may have been moved or deleted.";
 
 /// The viewer, whose presses act in the pane it was opened from.
-pub fn view(look: &Look, main: &Main) -> Option<El> {
+pub fn view(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let pane = main.viewer()?.pane;
-    let drawn = main.with_pane(pane, |main| dialog(look, main))??;
+    let drawn = main.with_pane(pane, |main| dialog(look, main, window))??;
     Some(pane_view::own(pane, drawn))
 }
 
-fn dialog(look: &Look, main: &Main) -> Option<El> {
+fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let open = main.viewer()?;
     let entry = open.entry();
+    let room = Room::of(window);
+    let drawn = open.drawn(room);
+    let frame = drawn.map_or(STATE.0.min(room.wide), |drawn| drawn.frame[0]);
+    let wide = frame.max(BAR.min(room.wide));
+    let copied = match &entry.origin {
+        Origin::Diagram { source, .. } => code_blocks_view::diagram(look, source, 1.0),
+        _ => None,
+    };
     Some(
         col()
             .key("preview")
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .padding(32.0)
-            .gap(10.0)
+            .center()
             .fill(Color::BLACK.alpha(0.85))
             .role("dialog")
+            .on_layout_tx(move |app: &mut App, _, tx: &mut Tx| {
+                tx.live_only();
+                if let Some(main) = app.main_mut() {
+                    main.viewed_in(room);
+                }
+            })
             .modal(true, |app: &mut App| {
                 if let Some(main) = app.main_mut()
                     && !main.escape_drawing()
@@ -47,7 +65,9 @@ fn dialog(look: &Look, main: &Main) -> Option<El> {
                     main.close_viewer();
                 }
             })
-            .on_key_preview(keys)
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                keys(app, event, room, tx)
+            })
             // Only a press beside everything closes, and not while a drawing would be lost.
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut()
@@ -56,13 +76,34 @@ fn dialog(look: &Look, main: &Main) -> Option<El> {
                     main.close_viewer();
                 }
             })
-            .child(bar(look, main, open))
-            .children(snap_shot(look, main, open))
-            .child(match &open.drawing {
-                Some(drawing) => draw_view::stage(look, open, drawing).key("drawing-stage"),
-                None => stage(main, open).key(format!("stage-{}", open.at)),
-            })
-            .children((open.entries.len() > 1).then(|| strip(look, open)))
+            .child(
+                col()
+                    .key("viewer")
+                    // Not a button (a press gives a plain group that role): its press only keeps
+                    // the one beside everything from closing.
+                    .role("region")
+                    .gap(8.0)
+                    .items_center()
+                    .on_press(|_: &mut App| {})
+                    .on_secondary_press(menu)
+                    .child(match &open.drawing {
+                        // The tools may be wider than the picture, up to the window's width.
+                        Some(drawing) => drawing_bar(look, open, drawing)
+                            .min_w(wide)
+                            .max_w(window.0 * 0.92),
+                        None => bar(main, open).w(wide),
+                    })
+                    .children(snap_shot(look, main, open).map(|said| said.w(wide)))
+                    .child(match (&open.drawing, drawn) {
+                        (Some(drawing), Some(drawn)) => col()
+                            .key("drawing-stage")
+                            .size(drawn.frame[0], drawn.frame[1])
+                            .child(draw_view::stage(look, open, drawing)),
+                        _ => stage(look, main, open, drawn, room).key(format!("stage-{}", open.at)),
+                    }),
+            )
+            .children(arrows(open, window))
+            .children(copied.map(|one| one.key(COPIED).absolute(-20_000.0, 0.0).a11y_hidden()))
             .label(format!("Expanded image preview: {}", entry.name)),
     )
 }
@@ -106,7 +147,6 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
     Some(
         col()
             .key("snap-shot-source")
-            .w_full()
             .padding(10.0)
             .radius(12.0)
             .fill(look.panel)
@@ -123,8 +163,8 @@ fn close(app: &mut App) {
     }
 }
 
-/// The arrows go to the next picture, unless they are wanted to look around a large one.
-fn keys(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+/// The arrows move an enlarged picture, and go to the next one where there is nothing to move.
+fn keys(app: &mut App, event: &KeyEvent, room: Room, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -134,16 +174,48 @@ fn keys(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
     let Some(open) = main.viewer() else {
         return false;
     };
-    let large = (open.tile().full.as_ref()).is_some_and(|full| full.shown.overflows());
+    let many = open.entries.len() > 1;
     let by = match event.key {
-        Key::Left => -1,
-        Key::Right => 1,
+        Key::Left => [-1.0, 0.0],
+        Key::Right => [1.0, 0.0],
+        Key::Up => [0.0, -1.0],
+        Key::Down => [0.0, 1.0],
         _ => return false,
     };
-    if large || open.entries.len() < 2 || event.mods.cmd || event.mods.alt || event.mods.ctrl {
+    if event.mods.cmd || event.mods.alt || event.mods.ctrl {
         return false;
     }
-    main.step_picture(by);
+    if main.step_viewed(room, by, tx) {
+        return true;
+    }
+    if !many || by[0] == 0.0 {
+        return false;
+    }
+    main.step_picture(if by[0] < 0.0 { -1 } else { 1 });
+    true
+}
+
+/// The keys of the picture itself.
+fn zoom_keys(app: &mut App, event: &KeyEvent, room: Room, tx: &mut Tx) -> bool {
+    if event.mods.cmd || event.mods.alt || event.mods.ctrl {
+        return false;
+    }
+    let how = match &event.key {
+        Key::Enter => Zoom::Press,
+        Key::Text(typed) => match typed.as_str() {
+            " " => Zoom::Press,
+            "+" | "=" => Zoom::In,
+            "-" => Zoom::Out,
+            "0" => Zoom::Fit,
+            _ => return false,
+        },
+        _ => return false,
+    };
+    // A held key does not go to and fro.
+    let held = matches!(how, Zoom::Press) && tx.key_repeat();
+    if let Some(main) = app.main_mut().filter(|_| !held) {
+        main.zoom_viewed(room, how, None, tx);
+    }
     true
 }
 
@@ -164,37 +236,35 @@ fn disabled(one: El) -> El {
     one.aria_disabled(true).opacity(0.4).focusable(false)
 }
 
-fn bar(look: &Look, main: &Main, open: &Open) -> El {
+/// A button over the dark ground, light on it whatever the theme is.
+fn light(key: &'static str, label: &str, sign: &'static Icon) -> El {
+    el().key(key)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .help(label)
+        .size(32.0, 32.0)
+        .radius(8.0)
+        .center()
+        .fill(Color::BLACK.alpha(0.65))
+        .border(1.0, Color::WHITE.alpha(0.2))
+        .hover_fill(Color::BLACK.alpha(0.8))
+        .child(icon(sign, 16.0).color(Color::WHITE))
+}
+
+/// The name of what is shown, and its place among the others.
+fn bar(main: &Main, open: &Open) -> El {
     let tile = open.tile();
-    let count = (open.entries.len() > 1).then(|| {
-        text(format!("{}/{}", open.at + 1, open.entries.len()))
-            .font(TINY)
-            .color(look.muted)
-            .font_features([(*b"tnum", 1)])
-    });
-    if let Some(drawing) = &open.drawing {
-        return drawing_bar(look, open, drawing);
-    }
-    let draw = open.draft().then(|| {
-        let one = button(look, "draw-on-image", "Draw on image", &icons::PENCIL);
-        if tile.full.is_none() {
-            disabled(one)
-        } else {
-            one.on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.start_drawing();
-                }
-            })
-        }
-    });
-    let zoom = (tile.full.as_ref()).map(|full| {
-        file_tools_view::zoom_bar(look, &Zoomed::Viewer, &full.shown)
-            .shrink()
-            .min_w(0.0)
-    });
+    let count = open.entries.len();
+    let name = &open.entry().name;
+    let words = if count > 1 {
+        format!("{name} ({}/{count})", open.at + 1)
+    } else {
+        name.clone()
+    };
     // Only where there is a message field to add it to: the web app has it in a thread alone.
     let add = (!open.draft() && main.hands_off()).then(|| {
-        let one = button(look, "add-to-chat", "Add to chat", &icons::MESSAGE_PLUS);
+        let one = light("add-to-chat", "Add to chat", &icons::MESSAGE_PLUS);
         if tile.file.is_none() {
             disabled(one)
         } else {
@@ -205,37 +275,108 @@ fn bar(look: &Look, main: &Main, open: &Open) -> El {
             })
         }
     });
-    let copy = button(look, "copy-image", "Copy image", &icons::COPY);
-    let copy = match tile.full.as_ref() {
-        Some(full) => {
-            let image = full.image.clone();
-            copy.on_press(move |app: &mut App, tx: &mut Tx| {
-                let server = app.shown_server().to_owned();
-                tx.copy_image_then(&image, move |app: &mut App, copied, _: &mut Tx| {
-                    if let Some(main) = app.server_mut(&server) {
-                        tell_copied(main, copied);
-                    }
-                });
+    let draw = open.draft().then(|| {
+        let one = light("draw-on-image", "Draw on image", &icons::PENCIL);
+        if tile.full.is_none() {
+            disabled(one)
+        } else {
+            one.on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.start_drawing();
+                }
             })
         }
-        None => disabled(copy),
-    };
-    let save = button(look, "save-image", "Save image", &icons::DOWNLOAD);
-    let save = if tile.file.is_some() {
-        save.on_press(|app: &mut App, tx: &mut Tx| ask_where(app, tx))
-    } else {
-        disabled(save)
-    };
-    let back = button(look, "close-preview", "Close image preview", &icons::BACK).on_press(close);
-    titled(look, open, back)
-        .children(count)
-        .child(el().grow(1.0))
-        .children(zoom)
-        .children(draw)
+    });
+    row()
+        .key("bar")
+        .role("toolbar")
+        .label(format!("{name} actions"))
+        .gap(8.0)
+        .items_center()
+        .on_press(|_: &mut App| {})
+        .child(
+            text(words)
+                .font(SMALL_MEDIUM)
+                .color(Color::WHITE.alpha(0.9))
+                .truncate()
+                .min_w(0.0)
+                .grow(1.0),
+        )
         .children(add)
-        .child(copy)
-        .child(save)
-        .children(elsewhere(look, main, open))
+        .children(draw)
+        .child(light("close-preview", "Close image preview", &icons::CLOSE).on_press(close))
+}
+
+/// The way to the picture before and after, at the sides of the window.
+fn arrows(open: &Open, (wide, high): (f32, f32)) -> Vec<El> {
+    const SIZE: f32 = 36.0;
+    // While something is drawn, the others wait for "Done" or "Cancel".
+    if open.entries.len() < 2 || open.drawing.is_some() {
+        return Vec::new();
+    }
+    // A narrow window has no room beside the picture.
+    let (side, top) = if wide >= 640.0 {
+        (wide * 0.04, (high - SIZE) / 2.0)
+    } else {
+        (12.0, high - SIZE - 12.0)
+    };
+    let arrow = |key: &'static str, label: &str, sign: &'static Icon, left: f32, by: isize| {
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .absolute(left, top)
+            .size(SIZE, SIZE)
+            .radius(SIZE / 2.0)
+            .center()
+            .hover_fill(Color::WHITE.alpha(0.1))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.step_picture(by);
+                }
+            })
+            // The keyboard's way to the menu, too, when an arrow has it.
+            .on_secondary_press(menu)
+            .child(icon(sign, 20.0).color(Color::WHITE.alpha(0.9)))
+    };
+    let right = wide - side - SIZE;
+    vec![
+        arrow(
+            "picture-before",
+            "Previous media",
+            &icons::CHEVRON_LEFT,
+            side,
+            -1,
+        ),
+        arrow("picture-after", "Next media", &icons::CHEVRON, right, 1),
+    ]
+}
+
+/// What a right press on the picture offers (`MediaActions`).
+fn menu(app: &mut App, at: PointerPress, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_viewed_menu(ask_where, copy, at);
+    }
+}
+
+/// Takes what is shown to the clipboard.
+fn copy(app: &mut App, tx: &mut Tx) {
+    let Some(open) = app.main().and_then(Main::viewer) else {
+        return;
+    };
+    if matches!(open.entry().origin, Origin::Diagram { .. }) {
+        copy_diagram(app, tx);
+        return;
+    }
+    let Some(image) = open.tile().full.as_ref().map(|full| full.image.clone()) else {
+        return;
+    };
+    let server = app.shown_server().to_owned();
+    tx.copy_image_then(&image, move |app: &mut App, copied, _: &mut Tx| {
+        if let Some(main) = app.server_mut(&server) {
+            tell_copied(main, copied);
+        }
+    });
 }
 
 /// The bar's start: the way back and what is shown.
@@ -245,12 +386,10 @@ fn titled(look: &Look, open: &Open, back: El) -> El {
         .key("bar")
         .role("toolbar")
         .label(format!("{name} actions"))
-        .w_full()
         .min_h(40.0)
         .px(6.0)
-        .gap(6.0)
+        .gap(8.0)
         .items_center()
-        .flex_wrap()
         .radius(12.0)
         .fill(look.panel)
         .on_press(|_: &mut App| {})
@@ -264,6 +403,31 @@ fn titled(look: &Look, open: &Open, back: El) -> El {
                 .shrink()
                 .min_w(0.0),
         )
+}
+
+/// Takes the picture of a diagram to the clipboard.
+fn copy_diagram(app: &mut App, tx: &mut Tx) {
+    let server = app.shown_server().to_owned();
+    tx.capture_subtree(COPIED, move |app: &mut App, taken, tx| {
+        let picture = taken.and_then(|pixels| {
+            let (width, height, rgba) = pixels.to_rgba().ok_or("no pixels")?;
+            let png =
+                rune::encode_png_rgba8(width, height, &rgba).map_err(|error| error.to_string())?;
+            ClipboardImage::from_png(png).ok_or_else(|| "too large".to_owned())
+        });
+        let Some(main) = app.server_mut(&server) else {
+            return;
+        };
+        match picture {
+            Ok(picture) => {
+                tx.copy_rich(ClipboardContent::new(String::new()).with_image(picture));
+                main.notify(Notice::success("Image copied"));
+            }
+            Err(error) => {
+                main.notify(Notice::error("Could not copy image").text(error));
+            }
+        }
+    });
 }
 
 /// While drawing, the bar holds the tools.
@@ -307,122 +471,119 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
     });
 }
 
-/// Where else the picture can be looked at: the address it came from, or the file's tab.
-fn elsewhere(look: &Look, main: &Main, open: &Open) -> Option<El> {
-    let cwd = main.thread_row().map(|row| row.cwd.clone());
-    let source = match &open.entry().origin {
-        Origin::Named { source, .. } => pictures::named(source, cwd.as_deref()),
-        Origin::Viewed { path, .. } => pictures::named(path, cwd.as_deref()),
-        Origin::Hosted {
-            address: Some(address),
-            ..
-        } => Named::Web(address.clone()),
-        _ => return None,
-    };
-    match source {
-        Named::Web(address) => Some(
-            button(look, "open-original", "Open original", &icons::EXTERNAL).on_press(
-                move |app: &mut App, tx: &mut Tx| {
-                    if tx.open_url(&address).is_err()
-                        && let Some(main) = app.main_mut()
-                    {
-                        main.notify(Notice::error("Could not open link"));
-                    }
-                },
-            ),
-        ),
-        Named::File { path, .. } => {
-            let cwd = cwd?;
-            let inside = path.strip_prefix(cwd.trim_end_matches('/'))?;
-            let href = inside.strip_prefix('/')?.to_owned();
-            Some(
-                button(look, "open-file", "Open in file viewer", &icons::EXTERNAL).on_press(
-                    move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.close_viewer();
-                            main.open_link(&href.replace('%', "%25").replace('#', "%23"));
-                        }
-                    },
-                ),
-            )
-        }
-        Named::Data(_) | Named::Blocked => None,
-    }
-}
-
-fn said(words: &str) -> El {
+/// What stands where a picture is not there.
+fn said(words: &str, room: Room) -> El {
     col()
-        .grow(1.0)
-        .min_h(0.0)
+        .w(STATE.0.min(room.wide))
+        .h(STATE.1)
         .center()
+        .padding(24.0)
+        .radius(12.0)
+        .fill(Color::BLACK)
+        .border(1.0, Color::WHITE.alpha(0.15))
         .child(text(words).font(SMALL).color(Color::WHITE).wrap())
 }
 
-fn stage(main: &Main, open: &Open) -> El {
+fn stage(look: &Look, main: &Main, open: &Open, drawn: Option<Drawn>, room: Room) -> El {
     let tile = open.tile();
-    match &tile.full {
-        Some(full) => col().grow(1.0).min_h(0.0).child(file_tools_view::drawn(
-            Zoomed::Viewer,
-            &open.entry().name,
-            &full.shown,
-        )),
-        None if tile.failed() => said(match &open.entry().origin {
-            Origin::Named { source, .. } => {
-                let cwd = main.thread_row().map(|row| row.cwd.as_str());
-                if matches!(pictures::named(source, cwd), Named::Web(_)) {
-                    "This image could not be loaded."
-                } else {
-                    GONE
+    match (&tile.full, drawn) {
+        (Some(full), Some(drawn)) => {
+            let [width, height] = drawn.size;
+            let picture = el()
+                .key("picture")
+                .role("img")
+                .label(&open.entry().name)
+                .size(width, height)
+                .min_w(width)
+                .min_h(height);
+            let picture = match &open.entry().origin {
+                Origin::Diagram { source, .. } => {
+                    picture.children(code_blocks_view::diagram(look, source, drawn.scale))
                 }
-            }
-            _ => GONE,
-        })
+                _ => picture.pixels_fit(full.shown.moving_or_still(), SurfaceFit::Fill),
+            };
+            let area = zoomable(open, drawn, room).child(picture);
+            col()
+                .size(drawn.frame[0], drawn.frame[1])
+                .fill(look.panel)
+                .radius(12.0)
+                .clip_rounded(12.0)
+                .child(area)
+        }
+        _ if tile.failed() => said(
+            match &open.entry().origin {
+                Origin::Named { source, .. } => {
+                    let cwd = main.thread_row().map(|row| row.cwd.as_str());
+                    if matches!(pictures::named(source, cwd), Named::Web(_)) {
+                        "This image could not be loaded."
+                    } else {
+                        GONE
+                    }
+                }
+                _ => GONE,
+            },
+            room,
+        )
         .role("alert"),
-        None => said("Loading image\u{2026}").role("status"),
+        _ => said("Loading image\u{2026}", room).role("status"),
     }
 }
 
-fn strip(look: &Look, open: &Open) -> El {
-    let count = open.entries.len();
-    let tiles = open.entries.iter().enumerate().map(|(index, entry)| {
-        let shown = index == open.at;
-        let one = el()
-            .key(format!("tile-{index}"))
-            .role("tab")
-            .focusable(true)
-            .checked(shown)
-            .label(format!("{} ({}/{count})", entry.name, index + 1))
-            .size(TILE.0, TILE.1)
-            .min_w(TILE.0)
-            .radius(8.0)
-            .center()
-            .fill(look.raised)
-            .border(2.0, if shown { look.link } else { look.line })
-            .opacity(if shown { 1.0 } else { 0.7 })
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.look_at(index);
+/// What the picture is seen through: a press brings it closer or back, a pinch changes its size,
+/// and an enlarged one is moved with the pointer.
+fn zoomable(open: &Open, drawn: Drawn, room: Room) -> El {
+    let pane = open.pane;
+    let act = |app: &mut App, act: &mut dyn FnMut(&mut Main)| {
+        if let Some(main) = app.main_mut() {
+            act(main);
+        }
+    };
+    col()
+        .key(AREA)
+        .role("region")
+        .focusable(true)
+        .label(format!("{}, zoomable image", open.entry().name))
+        .size(drawn.frame[0], drawn.frame[1])
+        .scroll_xy()
+        .cursor(if drawn.can_zoom_out() {
+            Cursor::Grab
+        } else {
+            Cursor::ZoomIn
+        })
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            act(app, &mut |main| {
+                if let Some(at) = main.take_viewed_press() {
+                    main.zoom_viewed(room, Zoom::Press, Some(at), tx);
+                } else if tx.press_point().is_none() {
+                    // Pressed without a pointer, as a screen reader does.
+                    main.zoom_viewed(room, Zoom::Press, None, tx);
                 }
             });
-        match &open.tiles[index].thumbnail {
-            Some(pixels) => one.clip_rounded(8.0).pixels_fit(pixels, SurfaceFit::Fill),
-            None => one.child(icon(&icons::PICTURE, 14.0).color(look.muted)),
-        }
-    });
-    row()
-        .key("tiles")
-        .role("tablist")
-        .label(if open.draft() {
-            "Media in this message"
-        } else {
-            "Media in this thread"
         })
-        .w_full()
-        .h(TILE.1 + 8.0)
-        .padding(2.0)
-        .gap(8.0)
-        .justify_center()
-        .scroll_x()
-        .on_press(|_: &mut App| {})
-        .children(tiles)
+        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+            let by = [drag.dx, drag.dy];
+            act(app, &mut |main| match drag.phase {
+                Phase::Down => main.press_viewed([drag.x, drag.y], drag.clicks > 1),
+                Phase::Move if !drag.touch => main.drag_viewed(room, by, tx),
+                Phase::Move => {}
+                Phase::Up => {
+                    main.release_viewed(by[0].abs() <= STILL && by[1].abs() <= STILL);
+                }
+            });
+        })
+        .on_magnify(move |app: &mut App, event: MagnifyEvent, tx: &mut Tx| {
+            let how = Zoom::By(1.0 + event.delta);
+            act(app, &mut |main| {
+                main.zoom_viewed(room, how, Some([event.x, event.y]), tx);
+            });
+            true
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| zoom_keys(app, event, room, tx))
+        // The walk that gives handlers their pane does not reach this one.
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                act(app, &mut |main| main.viewed_moved(at.offset));
+            });
+            tx.live_only();
+        })
 }

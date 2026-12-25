@@ -51,6 +51,8 @@ pub struct ThreadRecord {
     pub provider_instance_id: String,
     #[serde(default)]
     pub model_selection: Selection,
+    #[serde(default)]
+    pub history_origin: Option<String>,
     /// Where the thread was forked from.
     #[serde(default)]
     pub forked_from: Option<crate::wire::ForkSource>,
@@ -60,6 +62,10 @@ pub struct ThreadRecord {
     /// Repositories that a finished rewind left as they were.
     #[serde(default)]
     pub rollback_unrestored: Option<Unrestored>,
+    #[serde(default)]
+    pub archived_at: Option<String>,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -554,10 +560,10 @@ pub fn carried_context(context: &Value) -> Vec<Value> {
         .collect()
 }
 
-const ULTRATHINK: &str = "Ultrathink:\n";
-const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additional text. \
+pub(crate) const ULTRATHINK: &str = "Ultrathink:\n";
+pub(crate) const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additional text. \
     Respond using the conversation context and the attached files.]";
-const PLAN_IMPLEMENTATION: &str = "PLEASE IMPLEMENT THIS PLAN:\n";
+pub(crate) const PLAN_IMPLEMENTATION: &str = "PLEASE IMPLEMENT THIS PLAN:\n";
 const CHIP: &str = "](t3-context://v1/";
 
 /// A line's chips, `[label](t3-context://v1/…)`, as their labels, except those of `kept`.

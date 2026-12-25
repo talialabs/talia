@@ -97,6 +97,8 @@ pub struct New {
     pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
+    /// The model that came along from another machine.
+    pub brought: Option<Value>,
     /// Of the new threads, the later one has the greater number.
     pub begun: u64,
     /// The group it was begun in.
@@ -441,6 +443,7 @@ impl Shelf {
                 "fromOrigin": new.from_origin,
                 "checkout": new.checkout,
                 "carried": new.carried,
+                "brought": new.brought,
                 "begun": new.begun,
                 "group": new.group,
             });
@@ -552,6 +555,12 @@ impl Shelf {
                 from_origin: new["fromOrigin"].as_bool(),
                 checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
+                brought: match &new["brought"] {
+                    // It once was the model and the access. Nobody had picked that access, so it is
+                    // left out and the thread's machine says its own.
+                    Value::Array(both) => both.first().and_then(some),
+                    model => some(model),
+                },
                 begun: new["begun"].as_u64().unwrap_or_default(),
                 group: serde_json::from_value(new["group"].clone()).unwrap_or_default(),
             })
@@ -836,6 +845,7 @@ mod tests {
                 from_origin: Some(false),
                 checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
+                brought: Some(serde_json::json!({"instanceId": "claudeAgent", "model": "lamp"})),
                 begun: 2,
                 group: None,
             }),
@@ -886,14 +896,14 @@ mod tests {
     }
 
     #[test]
-    fn a_draft_kept_before_the_checkout_is_still_read() {
+    fn a_draft_of_an_older_version_is_still_read() {
         let home = tempfile::tempdir().unwrap();
         let store = Store::in_home(home.path());
         let folder = server_folder(&store, "a server");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(
             folder.join(file_name("old")),
-            r#"{"version":1,"thread":"old","text":"about the lamp","new":{"project":"talia","worktree":true,"held":"/work/lamp"}}"#,
+            r#"{"version":1,"thread":"old","text":"about the lamp","new":{"project":"talia","worktree":true,"held":"/work/lamp","brought":[{"instanceId":"claudeAgent","model":"lamp"},"full-access"]}}"#,
         )
         .unwrap();
 
@@ -902,6 +912,10 @@ mod tests {
         assert_eq!(found[0].written.text, "about the lamp");
         assert_eq!(new.held.as_deref(), Some("/work/lamp"));
         assert_eq!(new.checkout, None);
+        // An access that nobody had picked came along with the model; it is not taken.
+        let model = serde_json::json!({"instanceId": "claudeAgent", "model": "lamp"});
+        assert_eq!(new.brought, Some(model));
+        assert_eq!(found[0].access, None);
     }
 
     #[test]

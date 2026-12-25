@@ -41,7 +41,7 @@ pub(crate) struct Held {
 
 /// The address of the server a screen talks to: the only one trust is held against. The saved list
 /// may say another, where saving the new pairing failed.
-fn address(main: &Main) -> &str {
+pub(super) fn address(main: &Main) -> &str {
     // Over SSH `main.origin` is the door here, which is not where the server is.
     main.sharing.saved.as_deref().unwrap_or(&main.origin)
 }

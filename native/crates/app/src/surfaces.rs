@@ -39,6 +39,8 @@ pub fn field(main: &Main, surface: &Surface) -> String {
         Surface::Terminal(tab) => terminal_view::key(&main.terminal_active(tab)),
         Surface::Side(thread) => format!("side-field-{thread}"),
         Surface::Browser(tab) if main.is_blank_page(tab) => crate::app::browser::ADDRESS.to_owned(),
+        // `data-workspace-focus-default` of `FileBrowserPanel`.
+        Surface::Files => crate::browse_view::FILTER.to_owned(),
         _ => PANEL.to_owned(),
     }
 }
@@ -475,6 +477,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return main.diff_mut().menu.take().is_some();
     }
     if keys::letter(event) != Some('c') || !(mods.cmd || mods.ctrl) || mods.shift || mods.alt {
+        return false;
+    }
+    // Marked words are copied by themselves, also where lines were chosen before them.
+    if tx.text_selection().is_some() {
         return false;
     }
     // Lines of the diff that are selected, while nothing else has taken the key.

@@ -61,9 +61,11 @@ pub struct Rename {
     original: String,
 }
 
-/// "Move thread to project" while it is open.
+/// "Move thread to project" or "Continue without project" while it is open.
 pub struct Move {
     pub thread: String,
+    /// "Continue without project": nothing to choose.
+    pub scratch: bool,
     pub search: TextEdit,
     pub chosen: Option<Choice>,
     /// The server is asked.
@@ -151,7 +153,8 @@ impl Main {
     #[must_use]
     pub fn thread_of_tab(&self, tab: &str) -> Option<&str> {
         let tabs = &self.tab_pane()?.tabs;
-        let thread = match &tabs.iter().find(|one| one.id == tab)?.content {
+        let tab = { tabs.iter() }.find(|one| one.id == tab && self.is_mine(one))?;
+        let thread = match &tab.content {
             Content::Chat(Target::Thread(thread)) => thread.thread.as_str(),
             Content::Chat(Target::Draft(draft)) => draft.as_str(),
             _ => return None,
@@ -419,6 +422,33 @@ impl Main {
         });
     }
 
+    /// Whether the thread can go on in another folder now, by this session on this server.
+    #[must_use]
+    pub fn may_change_folder(&self, row: &ThreadRow) -> bool {
+        let support = self.menu_support(row);
+        support.moves && !support.read_only && row.menu.refolds && row.can_archive
+    }
+
+    /// The same without its project. A side chat stays in that of its thread.
+    #[must_use]
+    pub fn may_leave_project(&self, row: &ThreadRow) -> bool {
+        row.menu.movable && self.may_change_folder(row)
+    }
+
+    /// "Continue without project" of a thread whose folder is gone: asks first.
+    pub fn open_leave_project(&mut self, thread: &str) {
+        if !self
+            .listed(thread)
+            .is_some_and(|row| self.may_leave_project(row))
+        {
+            return;
+        }
+        self.open_move(thread);
+        if let Some(moving) = &mut self.thread_menu.moving {
+            moving.scratch = true;
+        }
+    }
+
     pub fn open_move(&mut self, thread: &str) {
         let Some(row) = self.listed(thread) else {
             return;
@@ -428,6 +458,7 @@ impl Main {
         }
         self.thread_menu.moving = Some(Move {
             thread: thread.to_owned(),
+            scratch: false,
             search: TextEdit::new(""),
             chosen: None,
             pending: false,
@@ -468,7 +499,11 @@ impl Main {
     /// What is chosen, while the list shows it.
     #[must_use]
     pub fn move_chosen(&self) -> Option<Choice> {
-        let chosen = self.thread_menu.moving.as_ref()?.chosen.clone()?;
+        let moving = self.thread_menu.moving.as_ref()?;
+        if moving.scratch {
+            return Some(Choice::Scratch);
+        }
+        let chosen = moving.chosen.clone()?;
         let (projects, none) = self.move_destinations();
         let shown = match &chosen {
             Choice::Project(id) => projects.iter().any(|one| one.id == *id),

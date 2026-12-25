@@ -70,7 +70,7 @@ PLIST
 rune=$(cd "$here" && cargo metadata --format-version 1 --locked |
   python3 -c 'import json, os, sys
 for package in json.load(sys.stdin)["packages"]:
-    if package["name"] == "rune-ui-kit-core" or package["name"] == "rune-kit-core":
+    if package["name"] == "rune-core":
         print(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"]))))')
 cp "$here/../LICENSE" "$app/Contents/Resources/LICENSE"
 cp "$rune/LICENSE" "$app/Contents/Resources/LICENSE-rune"

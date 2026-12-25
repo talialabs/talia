@@ -15,7 +15,7 @@ use talia_native_client::shell::is_subagent_id;
 use talia_native_client::side;
 use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
-use talia_native_client::timeline::{Row, rows};
+use talia_native_client::timeline::{Calls, Folds, Row, meta_last, rows_folded};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
@@ -157,15 +157,20 @@ impl Main {
     #[must_use]
     pub fn side_aside(&self, thread: &str, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Item(item) | Row::Member(item) | Row::Live { item, .. } = row {
+            aside.reads = self.reads(item);
+        }
         if let Row::Item(item) | Row::Member(item) | Row::Card { item, .. } = row {
-            aside.events = self.told_events(item);
+            aside.events = self.told_events(item, Some(thread));
         }
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };
         match &item.kind {
-            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
-            Kind::Tool(_) if self.open.contains(&item.id) => {
+            Kind::User { switch, .. } => aside.switch = self.switched(switch.as_deref()),
+            Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
+            Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
+            Kind::Tool(_) | Kind::Reasoning { .. } if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];
                 aside.whole = { self.open.iter() }
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
@@ -232,6 +237,21 @@ impl Main {
             self.chose_thread();
             self.open_alone(thread);
         }
+    }
+
+    /// Opens a subagent that a row or a card names. One the list no longer has opens beside too,
+    /// where its tab says whether it is gone: the open thread stays.
+    pub fn open_subagent(&mut self, thread: &str) {
+        let open = self.thread_id();
+        let known = self.view.shell.thread(thread).is_some() || is_subagent_id(thread);
+        if known || open.is_none_or(|open| open == thread) {
+            return self.open_related(thread);
+        }
+        self.side_made(thread);
+        if let Some(chat) = self.forks.side.chats.get_mut(thread) {
+            chat.agent = true;
+        }
+        self.open_surface(Surface::Side(thread.to_owned()));
     }
 
     /// The threads that stand beside others on the screen.
@@ -740,7 +760,13 @@ impl Main {
             self.settle_sent(&view);
         }
         let view = { self.forks.side.chats.get(thread) }.and_then(|chat| chat.view.as_ref());
-        let mut rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
+        let folds = Folds::beside(self.device());
+        let mut rows = view.map_or_else(Vec::new, |view| {
+            let asking = HashSet::new();
+            let mut rows = rows_folded(view, &self.open, asks, &asking, Calls::All, folds);
+            meta_last(&mut rows, view);
+            rows
+        });
         rows.extend(self.sent_rows(thread));
         let state = &mut self.forks.side;
         if let Some(chat) = state.chats.get_mut(thread) {
@@ -750,14 +776,19 @@ impl Main {
         self.ask_side_steps(thread);
     }
 
+    /// There is something to hold what the pane of `thread` shows and what is typed in it.
+    fn side_made(&mut self, thread: &str) {
+        if !self.forks.side.chats.contains_key(thread) {
+            let chat = Chat::new(thread);
+            self.forks.side.chats.insert(thread.to_owned(), chat);
+            self.side_take_draft(thread);
+        }
+    }
+
     fn follow_side(&mut self, thread: String) {
         // Closing its tab goes by what the session may do, so that has to be known by then.
         self.ask_what_is_allowed();
-        if !self.forks.side.chats.contains_key(&thread) {
-            let chat = Chat::new(&thread);
-            self.forks.side.chats.insert(thread.clone(), chat);
-            self.side_take_draft(&thread);
-        }
+        self.side_made(&thread);
         let chats = &mut self.forks.side.chats;
         let chat = chats
             .entry(thread.clone())

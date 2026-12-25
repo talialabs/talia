@@ -2,28 +2,30 @@
 //! a time over the window, and those an answer names, which are shown in it (`ExpandedImageDialog`,
 //! `ChatMarkdownMedia`): the state, and what changes it.
 
+mod closer;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rune::{Image, Pixels};
+use rune::Image;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
+use talia_native_client::requests::Asked;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ThreadView, Tool};
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 
-use super::conversation::decode;
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
 use super::players::{self, Shelf};
 use super::{Main, PaneId};
 
-/// The pixels of a tile of the strip.
-const THUMBNAIL: (u32, u32) = (112, 72);
-/// Tiles this far to each side are got with the picture.
-const NEAR: usize = 8;
+pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
+
+/// Pictures this far to each side are got with the one that is shown.
+const NEAR: usize = 1;
 
 /// Where a picture of the gallery is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,12 +45,25 @@ pub enum Origin {
         address: Option<String>,
         bytes: Arc<[u8]>,
     },
+    /// A diagram of a text, by its source: drawn anew at every size. The file is what is saved.
+    Diagram { source: String, file: Arc<[u8]> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub origin: Origin,
+    /// What the window calls it.
     pub name: String,
+}
+
+impl Entry {
+    /// What its file is called: the words an answer shows a picture with are no name of one.
+    fn file_name(&self) -> String {
+        match &self.origin {
+            Origin::Named { source, .. } => name_of(source, ""),
+            _ => self.name.clone(),
+        }
+    }
 }
 
 /// The picture at its own size, or as large as is kept of it.
@@ -64,7 +79,6 @@ pub struct Tile {
     asked: bool,
     failed: bool,
     pub file: Option<Arc<[u8]>>,
-    pub thumbnail: Option<Pixels>,
     pub full: Option<Full>,
     making: bool,
 }
@@ -86,11 +100,18 @@ pub struct Open {
     pub entries: Vec<Entry>,
     pub at: usize,
     pub tiles: Vec<Tile>,
+    /// How the shown one is looked at.
+    pub(crate) closer: Closer,
     /// What is being drawn on the shown one.
     pub drawing: Option<Drawing>,
 }
 
 impl Open {
+    /// The side chat or subagent whose pictures these are.
+    pub(super) fn of(&self) -> Option<&str> {
+        self.of.as_deref()
+    }
+
     #[must_use]
     pub fn entry(&self) -> &Entry {
         &self.entries[self.at]
@@ -156,10 +177,6 @@ struct Written {
     mark: Option<Mark>,
     /// The server's word for the file's state, of the one that is shown.
     revision: Option<String>,
-}
-
-fn thumbnail(file: &[u8]) -> Option<Decoded> {
-    decode(file, THUMBNAIL.0, THUMBNAIL.1).or_else(|| whole(file))
 }
 
 /// The pictures of a tool call: the file it looked at and those it answered with. `fetched` is
@@ -305,7 +322,10 @@ impl Main {
     fn pictures_of(&self, beside: Option<&str>, item: &Item, cwd: Option<&str>) -> Vec<Entry> {
         let mut entries = Vec::new();
         match &item.kind {
-            Kind::User { attachments, .. } => {
+            Kind::User { attachments, .. }
+            | Kind::Question(Asked {
+                files: attachments, ..
+            }) => {
                 let attached = attached::attached(attachments);
                 entries.extend(
                     attached
@@ -320,10 +340,10 @@ impl Main {
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text)
                 if text.contains("![") =>
             {
-                for source in pictures::sources(text) {
+                for (source, alt) in pictures::named_sources(text) {
                     if pictured(&source, cwd) {
                         entries.push(Entry {
-                            name: name_of(&source, ""),
+                            name: name_of(&source, alt.trim()),
                             origin: Origin::Named {
                                 item: item.id.clone(),
                                 source,
@@ -401,9 +421,45 @@ impl Main {
             entries,
             at,
             tiles,
+            closer: Closer::default(),
             drawing: None,
         });
         self.look_at(at);
+    }
+
+    /// Opens a file of the pane's folder that is a picture (`PreviewImageContent`).
+    pub fn open_file_picture(&mut self, path: &str) {
+        let entry = Entry {
+            name: name_of(path, ""),
+            origin: Origin::Viewed {
+                item: String::new(),
+                path: path.to_owned(),
+            },
+        };
+        self.open_viewer(None, vec![entry], 0);
+    }
+
+    /// Opens a diagram, which is drawn from its source, with the file it is saved as.
+    pub fn open_diagram(&mut self, source: &str, file: &str, size: (u32, u32)) {
+        let file: Arc<[u8]> = file.as_bytes().into();
+        let image = self.cached_image(Arc::clone(&file));
+        let entry = Entry {
+            name: "Mermaid diagram".to_owned(),
+            origin: Origin::Diagram {
+                source: source.to_owned(),
+                file: Arc::clone(&file),
+            },
+        };
+        self.open_viewer(None, vec![entry], 0);
+        let shown = Shown::of(Decoded {
+            natural: size,
+            size: (1, 1),
+            rgba: vec![0; 4],
+        });
+        if let Some(open) = &mut self.viewer.open {
+            open.tiles[0].file = Some(file);
+            open.tiles[0].full = Some(Full { shown, image });
+        }
     }
 
     #[must_use]
@@ -424,6 +480,7 @@ impl Main {
         open.entries[at] = Entry { origin, name };
         open.tiles[at] = Tile::default();
         open.drawing = None;
+        open.closer = Closer::default();
         self.look_at(at);
     }
 
@@ -458,6 +515,9 @@ impl Main {
             }
             open.drawing = None;
         }
+        if at != open.at {
+            open.closer = Closer::default();
+        }
         open.at = at;
         // Only the shown one and its neighbours keep their pixels: they are large.
         for (index, tile) in open.tiles.iter_mut().enumerate() {
@@ -471,6 +531,8 @@ impl Main {
         let wanted: Vec<(usize, Origin)> = (at.saturating_sub(NEAR)..count.min(at + NEAR + 1))
             .filter(|index| !open.tiles[*index].asked)
             .map(|index| (index, open.entries[index].origin.clone()))
+            // Nothing of a diagram is read.
+            .filter(|(_, origin)| !matches!(origin, Origin::Diagram { .. }))
             .collect();
         for (index, origin) in wanted {
             if let Some(tile) = self.tile(number, index) {
@@ -496,16 +558,7 @@ impl Main {
         };
         match file {
             Ok(file) => {
-                tile.file = Some(Arc::clone(&file));
-                self.get_file(Source::File(file), thumbnail, move |main, made| {
-                    let pixels = made
-                        .ok()
-                        .and_then(|made| made.decoded)
-                        .map(|made| Pixels::from_rgba(made.size.0, made.size.1, made.rgba));
-                    if let Some(tile) = main.tile(number, index) {
-                        tile.thumbnail = pixels;
-                    }
-                });
+                tile.file = Some(file);
                 let Some(open) = &self.viewer.open else {
                     return;
                 };
@@ -555,13 +608,6 @@ impl Main {
         }
     }
 
-    /// The picture that is shown, for zooming.
-    pub(crate) fn viewed_shown(&mut self) -> Option<&mut Shown> {
-        let open = self.viewer.open.as_mut()?;
-        let tile = open.tiles.get_mut(open.at)?;
-        tile.full.as_mut().map(|full| &mut full.shown)
-    }
-
     /// The bytes of a picture, from wherever it is.
     pub(super) fn picture_file(
         &mut self,
@@ -570,7 +616,9 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
     ) {
         match origin {
-            Origin::Draft(bytes) | Origin::Hosted { bytes, .. } => then(self, Ok(bytes)),
+            Origin::Draft(bytes)
+            | Origin::Hosted { bytes, .. }
+            | Origin::Diagram { file: bytes, .. } => then(self, Ok(bytes)),
             Origin::Attachment(id) => self.asked_file(attached::ask(&id), then),
             Origin::Named { source, .. } => self.named_file(beside, &source, then),
             Origin::Viewed { path, .. } => {
@@ -1073,7 +1121,7 @@ impl Main {
         let Some(file) = open.tile().file.clone() else {
             return;
         };
-        let name = attached_name(&open.entry().name, &file);
+        let name = attached_name(&open.entry().file_name(), &file);
         if let Some(picture) = Picture::new(&name, file.to_vec()) {
             let count = |main: &Self| {
                 let coming = main.thread_id().map_or(0, |id| main.pictures_coming(id));
@@ -1098,7 +1146,7 @@ impl Main {
     pub fn saved_picture(&self) -> Option<(String, Arc<[u8]>)> {
         let open = self.viewer.open.as_ref()?;
         let file = open.tile().file.clone()?;
-        Some((attached_name(&open.entry().name, &file), file))
+        Some((attached_name(&open.entry().file_name(), &file), file))
     }
 
     /// Writes the picture where the dialog said, over the file the person gave up there.

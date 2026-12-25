@@ -56,6 +56,33 @@ fn delta(sequence: i64, offset: usize, chunk: &str, done: bool) -> ThreadItem {
 }
 
 #[test]
+fn a_thread_says_itself_that_it_was_put_away_and_brought_back() {
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[], "completed", json!({}))).unwrap();
+    assert!(!fold.view().put_away);
+    for (sequence, kind, away) in [
+        (11, "thread.archived", true),
+        (12, "thread.unarchived", false),
+        (13, "thread.settled", false),
+        (14, "thread.deleted", true),
+    ] {
+        let payload = json!({"id": "t", "activeProviderThreadId": null});
+        let event = json!({"type": kind, "payload": payload});
+        let said = json!({"kind": "event", "sequence": sequence, "event": event});
+        fold.apply(item(said)).unwrap();
+        assert_eq!(fold.view().put_away, away, "{kind}");
+    }
+    // Read whole, its record says so.
+    let mut whole = json!({"kind": "snapshot", "snapshotSequence": 20, "projection": {
+        "runs": [], "turnItems": [], "visibleTurnItems": [], "thread": {"id": "t"}}});
+    fold.apply(item(whole.clone())).unwrap();
+    assert!(!fold.view().put_away);
+    whole["projection"]["thread"]["archivedAt"] = json!("2026-12-21T10:00:00.000Z");
+    fold.apply(item(whole)).unwrap();
+    assert!(fold.view().put_away);
+}
+
+#[test]
 fn text_grows_by_utf16_offsets_and_a_gap_asks_for_a_snapshot() {
     let answer = turn_item(
         "answer",
@@ -411,7 +438,8 @@ fn an_open_row_asks_for_what_the_server_left_out() {
     };
     assert_eq!(of("c"), (true, true, false));
     assert_eq!(of("d"), (false, true, true));
-    assert_eq!(of("r"), (false, false, false));
+    // The lines it read are only in a whole answer.
+    assert_eq!(of("r"), (false, true, false));
     assert!(fold.fetchable("nothing").is_none());
 }
 
@@ -765,4 +793,70 @@ fn a_context_handoff_says_where_it_came_from_and_where_it_went() {
             ),
         ]
     );
+}
+
+/// What the row of a subagent that has ended says, from the thread's record of it.
+#[test]
+fn an_ended_subagents_row_tells_what_it_came_to_until_it_is_started_again() {
+    let shown = |status: &str, started: &str, source: Value| {
+        let woke = turn_item(
+            "woke",
+            1,
+            "notification",
+            json!({"summary": "Done", "outcome": "failed", "source": source,
+                "startedAt": "2026-12-21T10:05:00.000Z"}),
+        );
+        let record = |id: &str, title: &str| {
+            json!({"id": id, "threadId": "t", "status": status, "childThreadId": "c",
+                "origin": "app_owned", "driver": "claudeAgent", "title": title,
+                "result": format!("{title}: no tide."), "startedAt": started})
+        };
+        let records = [record("s1", "First"), record("s2", "Second")];
+        let mut fold = ThreadFold::new("t");
+        let mut whole = snapshot(std::slice::from_ref(&woke), "completed", json!({}));
+        if let ThreadItem::Snapshot(read) = &mut whole {
+            read.projection.subagents = serde_json::from_value(json!(records)).unwrap();
+        }
+        fold.apply(whole).unwrap();
+        let view = fold.view();
+        let Kind::Wake(wake) = &view.items[0].kind else {
+            panic!("no wake: {:?}", view.items);
+        };
+        wake.report.as_deref().map(|report| {
+            let outcome = report.outcome.map(|outcome| outcome.label);
+            (report.agent.title.clone(), report.detail(), outcome)
+        })
+    };
+    let before = "2026-12-21T10:01:00.000Z";
+    let subagent = json!({"kind": "subagent", "childThreadId": "c"});
+    let first = ("First".to_owned(), Some("First: no tide.".to_owned()));
+    assert_eq!(
+        shown("completed", before, subagent.clone()),
+        Some((first.0.clone(), first.1.clone(), Some("Failed")))
+    );
+    // It works again: then the row is that of one at work.
+    let again = shown("running", "2026-12-21T10:09:00.000Z", subagent);
+    assert_eq!(again.map(|(_, _, outcome)| outcome), Some(None));
+    // Of several tasks in one conversation, the one that is told of.
+    let task = json!({"kind": "delegated_task", "childThreadId": "c", "taskIds": ["s2"]});
+    let told = shown("completed", before, task).map(|(title, ..)| title);
+    assert_eq!(told.as_deref(), Some("Second"));
+}
+
+/// What refurnish's own code gives (`tests/upstream/account.mjs`).
+#[test]
+fn a_thread_can_be_handed_over_where_refurnish_says_so() {
+    let text = include_str!("../../tests/upstream/expected/hands-over.json");
+    let cases: Vec<(Value, bool)> = serde_json::from_str(text).unwrap();
+    assert!(cases.len() > 500, "{}", cases.len());
+    for (mut projection, can) in cases {
+        let whole = projection.as_object_mut().unwrap();
+        whole.insert("turnItems".into(), json!([]));
+        whole.insert("visibleTurnItems".into(), json!([]));
+        let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection});
+        let mut fold = ThreadFold::new("lamp");
+        fold.apply(serde_json::from_value(snapshot).unwrap())
+            .unwrap();
+        assert_eq!(fold.view().origins.hands_over, can, "{projection}");
+    }
 }

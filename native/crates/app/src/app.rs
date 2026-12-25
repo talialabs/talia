@@ -46,6 +46,7 @@ pub mod details_card;
 mod device;
 pub mod device_settings;
 pub mod device_settings_clouds;
+pub mod device_settings_machines;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_rename;
@@ -79,6 +80,7 @@ mod keeping;
 pub mod keyboard;
 mod label_times;
 pub mod layout_page;
+pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
 pub mod linked;
@@ -86,6 +88,7 @@ pub mod linking;
 pub mod links;
 pub mod live_html;
 pub mod local_env;
+mod low_limits;
 pub mod machines;
 pub mod many;
 pub mod mcp_frame;
@@ -101,6 +104,7 @@ pub mod notices;
 pub mod offline;
 pub(crate) mod on_its_way;
 pub(crate) mod one_list;
+pub(crate) mod one_row;
 pub mod open_in;
 pub mod outbox;
 pub mod outside;
@@ -111,6 +115,7 @@ pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pill;
 pub mod pins;
 pub mod places;
 pub mod players;
@@ -150,6 +155,8 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub(crate) mod reading_place;
+pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
@@ -172,6 +179,7 @@ pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
+pub(crate) mod settings_scope;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -214,6 +222,7 @@ pub mod usage;
 pub mod usage_credit;
 pub mod usage_many;
 pub mod usage_rest;
+pub mod usage_segment;
 pub mod usage_sources;
 pub mod viewer;
 mod waking;
@@ -237,8 +246,9 @@ use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::dictation::Chosen;
+use talia_native_client::hidden_limits::Hidden;
 use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
+use talia_native_client::model_switch;
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Device;
@@ -317,6 +327,10 @@ pub struct App {
     /// The machine that was opened for a settings page about it, and the page
     /// (`app/settings_machine.rs`).
     pub(super) page_machine: Option<(String, settings::Page)>,
+    /// The server whose provider was picked on the page Voice, while that is asked about.
+    pub(super) voice_asks: Option<String>,
+    /// What was asked for there before that server had said what it takes.
+    voice_wish: Option<dictation::Wish>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -436,6 +450,8 @@ pub struct App {
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     pub(crate) spread: spread::State,
+    /// The low limits the thread list no longer warns of.
+    hidden_limits: Vec<Hidden>,
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
@@ -521,6 +537,8 @@ pub struct Main {
     pub settled_open: Option<bool>,
     /// Threads and pages left behind, and those gone back from: of every server, the window's.
     trail: going::Trail,
+    /// Where the reader left each thread.
+    pub(crate) readings: reading_place::Readings,
     /// The environment of this screen's server, which its places carry.
     machine: String,
     /// Of the threads that are not open.
@@ -608,6 +626,7 @@ pub struct Main {
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
+    limits_panel: limits_panel::State,
     pub links: links::State,
     pub(crate) small_menu: Option<small_menu::Open>,
     pub thread_pulls: thread_pulls::State,
@@ -641,6 +660,7 @@ pub struct Main {
     pub unsent: unsent::State,
     on_its_way: on_its_way::State,
     pub ways: ways::State,
+    recall: recall::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub(crate) outbox: outbox::Outbox,
@@ -738,8 +758,15 @@ impl Entry {
     /// The row of a subagent at work, which says how long it has been.
     #[must_use]
     pub fn counts_seconds(&self) -> bool {
-        matches!(&self.row, Row::Item(item)
-            if matches!(&item.kind, Kind::Agent(agent) if agent.state.is_live()))
+        let Row::Item(item) = &self.row else {
+            return false;
+        };
+        match &item.kind {
+            Kind::Agent(agent) => agent.state.is_live(),
+            Kind::Wake(wake) => (wake.report.as_ref())
+                .is_some_and(|report| report.outcome.is_none() && report.agent.state.is_live()),
+            _ => false,
+        }
     }
 }
 
@@ -772,12 +799,16 @@ pub struct Aside {
     pub reading: Option<Option<read_aloud::Status>>,
     /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
     pub call: Option<String>,
+    /// Of a call that read a thread this server has: the line that names it as it is called now.
+    pub reads: Option<String>,
     /// Of a message, a made thread or what woke the agent.
     pub events: events_view::Told,
     /// Of an approval that another thread asks, under this one.
     pub child: Option<ChildAsk>,
     /// In place of the script of a workflow's own thread.
     pub opening: Option<workflows::Opening>,
+    /// Under a message that went to another model or effort than the one before it.
+    pub switch: Option<model_switch::Note>,
 }
 
 impl PartialEq for Aside {
@@ -799,9 +830,11 @@ impl PartialEq for Aside {
             && self.link == other.link
             && self.reading == other.reading
             && self.call == other.call
+            && self.reads == other.reads
             && self.events == other.events
             && self.child == other.child
             && self.opening == other.opening
+            && self.switch == other.switch
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -828,6 +861,7 @@ impl App {
             groups: thread_groups::Groups::default(),
             short: short_list::State::default(),
             spread: spread::State::default(),
+            hidden_limits: store.hidden_limits(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
@@ -867,6 +901,8 @@ impl App {
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             page_machine: None,
+            voice_asks: None,
+            voice_wish: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -1018,7 +1054,6 @@ impl App {
              a server that is not listed has to be paired again.",
         );
         self.read_machines();
-        self.read_window();
         self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
@@ -1131,7 +1166,18 @@ impl App {
         main.machine.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
-        main.load_tabs(self.store.clone(), environment_id.clone());
+        let known: Vec<String> = { self.machines.known.iter() }
+            .map(|one| one.environment_id.clone())
+            .collect();
+        // The file may have been written anew since it was found damaged.
+        let damaged = self.machines.damaged.is_some() || self.store.machines_damaged();
+        let known = (!damaged).then_some(&*known);
+        self.window.row.read(&self.store, &environment_id, known);
+        main.load_tabs(
+            self.store.clone(),
+            environment_id.clone(),
+            self.window.row.clone(),
+        );
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
@@ -1147,15 +1193,13 @@ impl App {
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
         main.load_stacks_sent(self.store.clone(), environment_id.clone());
-        let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
             &saved,
             microphone,
             self.waker.clone(),
-            chosen,
+            &self.store,
             self.microphones.clone(),
-            self.store.voice_device(),
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
@@ -1269,6 +1313,7 @@ impl App {
                 .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.put_away_ages_at(self.now))
+                .chain(main.pill_due(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
                 .min();
@@ -1528,6 +1573,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
     changed |= app.icons_tick(app.time());
+    changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
     changed |= app.hear_here();
@@ -1555,6 +1601,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.tend_everywhere();
     changed |= app.tend_server_themes();
+    changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
+    changed |= app.pass_mark_on(tx);
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
@@ -1635,15 +1683,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         })
     });
     changed |= app.tick_page_machine(now, tx);
-    changed |= app.each_on_window(|app| {
-        let way = app.main_mut().and_then(Main::take_voice_enable);
-        if let Some(way) = way {
-            app.choose_voice(Chosen::Way(way));
-        }
-        way.is_some()
-    });
+    // What was heard by the microphones just now.
+    changed |= app.relay_voice();
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
+    changed |= one_row::pass_keyboard(app, tx);
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
@@ -1716,6 +1760,7 @@ impl Main {
             }
             changed = true;
         }
+        self.settle_limits();
         self.offline_tick(now);
         changed |= self.side_advance_due(now);
         changed |= self.linked_retry_due(now);
@@ -1759,6 +1804,9 @@ impl Main {
         wakes.at(REWIND, self.rewind_clock(now));
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
+        let (turned, due) = self.segment_tick(now);
+        changed |= turned;
+        wakes.at(usage_segment::WAKE, due);
         let (turned, due) = self.thread_card_tick(now);
         changed |= turned | quotes;
         wakes.at(glance::card::WAKE, due);
@@ -1865,6 +1913,7 @@ impl Main {
             snoozed_open: None,
             settled_open: None,
             trail: going::Trail::default(),
+            readings: reading_place::Readings::default(),
             machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
@@ -1925,6 +1974,7 @@ impl Main {
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
+            limits_panel: limits_panel::State::default(),
             links: links::State::default(),
             small_menu: None,
             thread_pulls: thread_pulls::State::default(),
@@ -1956,6 +2006,7 @@ impl Main {
             unsent: unsent::State::default(),
             on_its_way: on_its_way::State::default(),
             ways: ways::State::default(),
+            recall: recall::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             outbox: outbox::Outbox::default(),
@@ -2193,7 +2244,7 @@ impl Main {
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            if found.is_none() {
+            if found.is_none() && !self.goes_somewhere() {
                 tx.scroll_to_bottom_instant(self.scroll_key());
             }
         }
@@ -2234,6 +2285,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;
         if !Arc::ptr_eq(&before, shell) {
             // A list that is there and that a server goes on telling of.
@@ -2253,6 +2305,7 @@ impl Main {
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.every_pane(Self::players_reconnected);
+            self.scan_unanswered();
             self.handoff.connections += 1;
             // What was asked before there was a connection failed, and is asked again.
             self.each_pane(|main| {
@@ -2306,7 +2359,7 @@ impl Main {
         });
         self.every_pane(Self::follow_checkout);
         self.read_families();
-        self.close_gone_tabs(&before);
+        self.close_gone_tabs(&before, &gone);
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();
@@ -2484,6 +2537,7 @@ fn same(old: &Row, new: &Row) -> bool {
         (Row::Item(old), Row::Item(new))
         | (Row::Answer(old), Row::Answer(new))
         | (Row::Member(old), Row::Member(new))
+        | (Row::Meta { item: old, .. }, Row::Meta { item: new, .. })
         | (Row::Card { item: old, .. }, Row::Card { item: new, .. }) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }

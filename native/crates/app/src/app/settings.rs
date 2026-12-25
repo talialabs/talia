@@ -1,18 +1,16 @@
 //! Settings, limits, accounts and the servers this app knows: the state, and what changes it.
 
 use rune::ShortcutError;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
-use talia_native_client::limits::{self, Account, Details, Low, Reading};
+use talia_native_client::limits::{self, Details, Reading};
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
-use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, Follow, News, commits};
 
-use super::everywhere::SHARED;
+use super::settings_scope::has_picker;
 use super::{App, Main};
 
 /// A section of the settings page.
@@ -160,17 +158,12 @@ pub enum Choice {
     SnoozeUnit(u64),
 }
 
-/// A thread counts as recent for this long, when a provider to switch to is chosen.
-const RECENT: Millis = 30 * 24 * 60 * 60 * 1000;
-
 #[derive(Default)]
 pub struct State {
     /// The server's configuration as last heard.
     config: Config,
     /// What `config` says of the providers' limits.
     reading: Reading,
-    /// The low-usage notices put away, with the reset of the window each was about.
-    dismissed: HashMap<String, Option<Millis>>,
     /// The section of the settings page that is shown, while it is open.
     page: Option<Page>,
     /// The machine the page is about, where that is not this one (`app/settings_machine.rs`).
@@ -268,7 +261,7 @@ impl Main {
 
     /// The page, if it shows this machine. What asks the server for a page asks this.
     #[must_use]
-    pub(super) fn own_settings_page(&self) -> Option<Page> {
+    pub(crate) fn own_settings_page(&self) -> Option<Page> {
         self.settings.page.filter(|_| self.settings.about.is_none())
     }
 
@@ -298,20 +291,40 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
-        // From one shared page to another, the machine that was picked stays picked.
-        let shared = |page: &Page| SHARED.contains(page);
-        let stays = self.everywhere.alone
-            && shared(&page)
-            && self.settings.page.as_ref().is_some_and(shared);
-        let about = self.settings.about.clone().filter(|_| stays);
+        // The machine that was picked stays picked until the settings close, also by way of pages
+        // that are of none.
+        let picked = self.everywhere.alone && has_picker(page);
+        let about = { self.everywhere.remembered.server.clone() }.filter(|_| picked);
         self.open_settings_about(page, about);
-        self.everywhere.alone = stays;
+    }
+
+    /// The page stays, and what the search led to: it is drawn from another machine now.
+    pub(super) fn aim_settings_at(&mut self, page: Page, about: Option<String>) {
+        let (marked, wide) = (self.take_marked(), self.preferences.search_wide);
+        self.open_settings_about(page, about);
+        self.keep_marked(marked);
+        self.preferences.search_wide = wide;
+    }
+
+    /// Whether something on the open page is typed and not saved, or a list or dialog of it is
+    /// open.
+    pub(super) fn settings_touched(&self) -> bool {
+        self.writing_in_settings()
+            || self.settings.choosing.is_some()
+            || self.asking_cleanup()
+            || self.binding_edit().is_some()
+            || self.has_typed_voice()
+            || self.background_dialog_open()
+            || self.has_typed_settings()
     }
 
     pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         self.unmark_setting();
+        if page != Page::Keybindings || about.is_some() {
+            self.cancel_binding();
+        }
         self.preferences.search_wide = false;
         self.settings.page = Some(page);
         self.settings.about = about;
@@ -363,6 +376,8 @@ impl Main {
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();
+        self.cancel_binding();
+        self.everywhere.forget();
         self.settings.page = None;
         self.settings.about = None;
         self.settings.about_written = false;
@@ -550,11 +565,21 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            if self.settings.config.value()["settings"].is_object() {
+                self.every_pane(|main| {
+                    let waited = main.notice.as_deref() == Some(super::threads::ACCESS_UNKNOWN);
+                    main.notice.take_if(|_| waited);
+                });
+            }
             self.aim_new_task();
             self.sync_fields();
             self.sync_sign_in();
-            // What a provider can do decides which messages have the button to edit them.
-            self.refold();
+            // What a provider can do decides which messages have the button to edit them, and which
+            // of their words are the names of skills.
+            if self.held().is_some() {
+                self.refold();
+            }
+            self.each_pane(Self::refold);
             self.watch_voice();
             self.sync_providers();
             self.sync_codex_setup();
@@ -601,12 +626,12 @@ impl Main {
         if !self.settings.config.loaded() {
             return None;
         }
-        let chosen = self.selection()?;
+        let (instance, model) = self.usage_account()?;
         limits::details(
             &self.settings.reading,
             self.settings.config.value(),
-            &chosen.instance_id,
-            Some(&chosen.model),
+            &instance,
+            model.as_deref(),
             now,
         )
     }
@@ -617,84 +642,14 @@ impl Main {
     pub fn may_set_up_usage(&self) -> bool {
         let config = self.settings.config.value();
         self.may_manage_providers()
-            && self.selection().is_some_and(|chosen| {
-                talia_native_client::usage::still_asked(config, &chosen.instance_id)
+            && self.usage_account().is_some_and(|(instance, _)| {
+                talia_native_client::usage::still_asked(config, &instance)
             })
     }
 
-    /// The notice that the open thread's session runs low, unless it was put away.
-    #[must_use]
-    pub fn low_limit(&self, now: Millis) -> Option<Low> {
-        let chosen = self.selection()?;
-        let reading = &self.settings.reading;
-        let low = limits::low(reading, &chosen.instance_id, Some(&chosen.model), now)?;
-        // Judged by when the usage was read: a later read is what can show a new window.
-        let put_away = self
-            .settings
-            .dismissed
-            .get(&low.key)
-            .is_some_and(|reset| reset.is_none_or(|reset| low.checked_at < reset));
-        (!put_away).then_some(low)
-    }
-
-    pub fn dismiss_low(&mut self, key: &str, resets_at: Option<Millis>) {
-        self.settings.dismissed.insert(key.to_owned(), resets_at);
-    }
-
-    /// The provider the notice offers to go over to. Not while a turn runs.
-    #[must_use]
-    pub fn switch_target(&self) -> Option<&Account> {
-        if self.is_running() {
-            return None;
-        }
-        let current = &self.selection()?.instance_id;
-        let newest = self
-            .view
-            .shell
-            .threads
-            .iter()
-            .map(|thread| thread.at)
-            .max()?;
-        limits::switch_to(&self.settings.reading, current, |instance| {
-            let recent = |at: Millis| newest - at <= RECENT;
-            self.view
-                .shell
-                .threads
-                .iter()
-                .filter(|thread| thread.provider == instance && recent(thread.at))
-                .count()
-        })
-    }
-
-    /// The next message goes to `instance`, with the model the server would pick there.
-    pub fn switch_provider(&mut self, instance: &str) {
-        let catalog = self.settings.config.catalog();
-        let Some(provider) = catalog.provider(instance) else {
-            return;
-        };
-        let models = &self.settings.config.value()["providers"];
-        let default = models
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|one| one["instanceId"] == instance)
-            .and_then(|one| one["models"].as_array())
-            .and_then(|models| {
-                models
-                    .iter()
-                    .find(|model| model["isDefault"] == json!(true))
-            })
-            .and_then(|model| model["slug"].as_str());
-        let slug = default.or_else(|| provider.models.first().map(|model| model.slug.as_str()));
-        let Some(slug) = slug.map(str::to_owned) else {
-            return;
-        };
-        self.change_model(|selection| {
-            *selection = ModelSelection {
-                instance_id: instance.to_owned(),
-                model: slug,
-                options: Vec::new(),
-            };
-        });
+    /// What is known of this server's limits, once it said anything.
+    pub(super) fn limits_read(&self) -> Option<(&Reading, &Value)> {
+        let config = &self.settings.config;
+        { config.loaded() }.then(|| (&self.settings.reading, config.value()))
     }
 }

@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use crate::model_list::{Mention as Model, written};
 use crate::palette;
 use crate::pull_list::Entry;
+use crate::usage::pools::panel;
 
 pub use search::skills as ranked_skills;
 pub use trigger::{Kind, Trigger, detect};
@@ -53,17 +54,19 @@ impl Skill {
         self.enabled && self.user_invocable
     }
 
-    /// The group of the `$` list: where it comes from.
-    fn source<'a>(&self, provider: &'a str) -> &'a str {
+    /// Where it comes from (`resolveProviderSkillSourceKind`).
+    fn source(&self) -> &'static str {
         let path = self.path.replace('\\', "/");
         if path.contains("/.codex/plugins/") || path.contains("/.agents/plugins/") {
-            return "Plugins";
+            return "App";
         }
         let scope = self.scope.as_deref().unwrap_or_default().trim();
         match scope.to_lowercase().as_str() {
+            "repo" | "repository" => "Repo",
+            "project" | "workspace" | "local" => "Project",
             "user" | "personal" => "Personal",
-            "repo" | "repository" | "project" | "workspace" | "local" => "Project",
-            _ => provider,
+            "system" => "System",
+            _ => "Provider",
         }
     }
 }
@@ -221,6 +224,8 @@ pub enum Pick {
     Fork,
     /// The next message starts a fresh session.
     Clear,
+    /// Shows the provider's usage limits over the field.
+    Limits,
     /// Writes `/name `.
     Command(String),
     /// Writes `$name `.
@@ -236,9 +241,8 @@ pub enum Sign {
     Model,
     /// A model of Claude, which has a mark of its own.
     Claude,
-    Secret,
-    Command,
-    Skill,
+    /// Commands and skills have none, as in refurnish: all rows of their lists are alike.
+    None,
     Pull(State),
 }
 
@@ -260,12 +264,8 @@ pub struct Row {
     pub prefix: &'static str,
     pub label: String,
     pub description: String,
-    /// The second line of the description: the machine a thread is on.
-    pub below: String,
-    /// The heading it stands under.
-    pub group: String,
-    /// What stands at the row's end, such as a thread's age.
-    pub metadata: String,
+    /// Where a skill comes from, which its row says while it is the chosen one.
+    pub source: &'static str,
     pub pick: Pick,
 }
 
@@ -274,11 +274,22 @@ pub struct Row {
 pub struct Mention<'a> {
     pub id: &'a str,
     pub title: &'a str,
-    /// The linked machine it is on: its environment, and its name, which stands under the row.
-    /// None for a thread of this server.
+    /// The linked machine it is on: its environment, and its name. None for a thread of this
+    /// server.
     pub machine: Option<(&'a str, &'a str)>,
-    pub description: String,
-    pub age: String,
+    /// A side chat of the thread that is written to.
+    pub own_side_chat: bool,
+}
+
+impl Mention<'_> {
+    /// What stands beside its title (`matchComposerThreadItems`).
+    fn description(&self) -> String {
+        match self.machine {
+            _ if self.own_side_chat => "Side chat".to_owned(),
+            Some((_, name)) if !name.is_empty() => format!("Thread on {name}"),
+            _ => "Thread".to_owned(),
+        }
+    }
 }
 
 /// A machine a mention offers, already matched.
@@ -292,8 +303,6 @@ pub struct Machine<'a> {
 pub struct Offer<'a> {
     pub abilities: &'a Abilities,
     pub driver: &'a str,
-    /// The provider's name, as the headings give it.
-    pub provider: &'a str,
     /// Nothing but spaces stands before the trigger: only then does a command work.
     pub at_start: bool,
     /// `/compact` can be sent: the thread has something to compact and nothing else goes along.
@@ -304,6 +313,8 @@ pub struct Offer<'a> {
     pub clear: bool,
     /// The last answer can be forked from, so `/fork` is offered.
     pub fork: bool,
+    /// The provider says something of its limits, which `/usage-limits` shows.
+    pub limits: bool,
     /// `/side` and `/btw` are offered, with why neither can be used just now.
     pub side: Option<Option<&'static str>>,
     /// The setting "Show skills in slash menu".
@@ -321,8 +332,6 @@ pub struct Offer<'a> {
     pub pulls: &'a [Entry],
     pub repository: &'a str,
 }
-
-const PATHS: &str = "Files and folders";
 
 fn base_name(path: &str) -> &str {
     path.trim_end_matches(['/', '\\'])
@@ -350,9 +359,7 @@ fn paths(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         prefix: "",
         label: project.title.to_owned(),
         description: project.root.to_owned(),
-        below: String::new(),
-        group: PATHS.to_owned(),
-        metadata: String::new(),
+        source: "",
         pick: Pick::Path(project.root.to_owned()),
     });
     let entries = offer.found.iter().map(|entry| Row {
@@ -368,9 +375,7 @@ fn paths(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             .path
             .rsplit_once('/')
             .map_or_else(String::new, |(folder, _)| folder.to_owned()),
-        below: String::new(),
-        group: PATHS.to_owned(),
-        metadata: String::new(),
+        source: "",
         pick: Pick::Path(entry.path.clone()),
     });
     projects.chain(entries).collect()
@@ -429,12 +434,21 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             && command.name != "fork"
             && (offer.side.is_none() || !matches!(command.name.as_str(), "side" | "btw"))
             && (command.name != "clear" || !offer.hide_clear)
+            && (command.name != panel::COMMAND || !offer.limits)
     });
     all.extend(commands.map(|command| {
         let said = command.description.clone().or_else(|| command.hint.clone());
         let said = said.unwrap_or_else(|| "Run provider command".to_owned());
         search::Entry::Command(command, said)
     }));
+    // The app's own, among the provider's, since it is about that provider.
+    let limits = Command {
+        name: panel::COMMAND.to_owned(),
+        ..Command::default()
+    };
+    all.extend(
+        (offer.limits).then(|| search::Entry::Command(&limits, panel::DESCRIPTION.to_owned())),
+    );
     all.extend(
         skills
             .into_iter()
@@ -464,35 +478,35 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
     let rows = ranked.into_iter().filter_map(|entry| {
         Some(match entry {
             search::Entry::Own { name, description } => {
-                let (sign, pick) = match name {
-                    "secret" => (Sign::Secret, Pick::Secret),
-                    "fork" => (Sign::Command, Pick::Fork),
-                    "clear" => (Sign::Command, Pick::Clear),
-                    "model" => (Sign::Model, Pick::Model),
-                    _ => (Sign::Command, Pick::Command(name.to_owned())),
+                let pick = match name {
+                    "secret" => Pick::Secret,
+                    "fork" => Pick::Fork,
+                    "clear" => Pick::Clear,
+                    "model" => Pick::Model,
+                    _ => Pick::Command(name.to_owned()),
                 };
                 Row {
                     id: format!("slash:{name}"),
-                    sign,
+                    sign: Sign::None,
                     prefix: "",
                     label: format!("/{name}"),
                     description: description.to_owned(),
-                    below: String::new(),
-                    group: "talia".to_owned(),
-                    metadata: String::new(),
+                    source: "",
                     pick,
                 }
             }
             search::Entry::Command(command, description) => Row {
                 id: format!("command:{}", command.name),
-                sign: Sign::Command,
+                sign: Sign::None,
                 prefix: "",
                 label: format!("/{}", command.name),
                 description,
-                below: String::new(),
-                group: offer.provider.to_owned(),
-                metadata: String::new(),
-                pick: Pick::Command(command.name.clone()),
+                source: "",
+                pick: if offer.limits && command.name == panel::COMMAND {
+                    Pick::Limits
+                } else {
+                    Pick::Command(command.name.clone())
+                },
             },
             search::Entry::Skill(skill, description) => {
                 if commands.contains(&skill.key()) {
@@ -500,47 +514,31 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
                 }
                 Row {
                     id: format!("skill:{}", skill.name),
-                    sign: Sign::Skill,
+                    sign: Sign::None,
                     prefix: "/skill:",
                     label: skill.label().to_owned(),
                     description,
-                    below: String::new(),
-                    group: "Skills".to_owned(),
-                    metadata: String::new(),
+                    source: skill.source(),
                     pick: Pick::Skill(skill.name.clone()),
                 }
             }
         })
     });
-    grouped(rows.collect())
+    rows.collect()
 }
 
 fn dollar(offer: &Offer<'_>, query: &str) -> Vec<Row> {
     let found = search::skills(&offer.abilities.skills, query);
     let rows = found.into_iter().map(|skill| Row {
         id: format!("skill:{}", skill.name),
-        sign: Sign::Skill,
+        sign: Sign::None,
         prefix: "",
         label: skill.label().to_owned(),
         description: skill_description(skill, "Run provider skill"),
-        below: String::new(),
-        group: skill.source(offer.provider).to_owned(),
-        metadata: String::new(),
+        source: skill.source(),
         pick: Pick::Skill(skill.name.clone()),
     });
-    grouped(rows.collect())
-}
-
-/// Each group's rows together, groups in the order their first row came.
-fn grouped(rows: Vec<Row>) -> Vec<Row> {
-    let mut groups: Vec<(String, Vec<Row>)> = Vec::new();
-    for row in rows {
-        match groups.iter_mut().find(|(group, _)| *group == row.group) {
-            Some((_, rows)) => rows.push(row),
-            None => groups.push((row.group.clone(), vec![row])),
-        }
-    }
-    groups.into_iter().flat_map(|(_, rows)| rows).collect()
+    rows.collect()
 }
 
 fn threads<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
@@ -552,12 +550,8 @@ fn threads<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
         sign: Sign::Thread,
         prefix: "",
         label: thread.title.to_owned(),
-        description: thread.description.clone(),
-        below: thread
-            .machine
-            .map_or_else(String::new, |(_, name)| name.to_owned()),
-        group: "Threads".to_owned(),
-        metadata: thread.age.clone(),
+        description: thread.description(),
+        source: "",
         pick: Pick::Thread {
             id: thread.id.to_owned(),
             title: thread.title.to_owned(),
@@ -575,9 +569,7 @@ fn machines<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
         prefix: "",
         label: machine.label.to_owned(),
         description: "Machine".to_owned(),
-        below: String::new(),
-        group: "Machines".to_owned(),
-        metadata: String::new(),
+        source: "",
         pick: Pick::Machine {
             id: machine.id.to_owned(),
             label: machine.label.to_owned(),
@@ -596,9 +588,7 @@ fn models<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
         prefix: "",
         label: model.label.to_owned(),
         description: model.description.to_owned(),
-        below: String::new(),
-        group: "Models".to_owned(),
-        metadata: String::new(),
+        source: "",
         pick: Pick::Mention(written(model.instance, model.slug)),
     })
 }
@@ -614,14 +604,12 @@ fn pull_rows<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
         }),
         prefix: "",
         label: format!("#{}", pull.number),
-        description: pull.title.clone(),
-        below: String::new(),
-        group: "Pull requests".to_owned(),
-        metadata: if pulls::same(&pull.repository, offer.repository) {
-            String::new()
+        description: if pulls::same(&pull.repository, offer.repository) {
+            pull.title.clone()
         } else {
-            pull.repository.clone()
+            format!("{} · {}", pull.repository, pull.title)
         },
+        source: "",
         pick: Pick::Pull(Box::new(pull.clone())),
     })
 }
@@ -630,15 +618,12 @@ fn pull_rows<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
 #[must_use]
 pub fn rows(trigger: &Trigger, offer: &Offer<'_>) -> Vec<Row> {
     match trigger.kind {
-        // Models stand first, then threads and machines before files: the order the web app's
-        // sort of its groups ends up with (`groupComposerCommandItems`).
-        Kind::Path => models(offer)
-            .chain(threads(offer))
+        Kind::Path => threads(offer)
             .chain(machines(offer))
+            .chain(models(offer))
             .chain(paths(offer, &trigger.query))
             .collect(),
-        // `#` lists pull requests, then threads.
-        Kind::Pull => pull_rows(offer).chain(threads(offer)).collect(),
+        Kind::Pull => pull_rows(offer).collect(),
         Kind::Slash => slash(offer, &trigger.query),
         Kind::Skill => dollar(offer, &trigger.query),
     }
@@ -656,7 +641,7 @@ pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
         Pick::Skill(name) => format!("${name} "),
         Pick::Mention(written) => format!("{written} "),
         // The word goes, and the list of models opens.
-        Pick::Model | Pick::Secret | Pick::Fork | Pick::Clear => String::new(),
+        Pick::Model | Pick::Secret | Pick::Fork | Pick::Clear | Pick::Limits => String::new(),
     };
     trigger::replace(text, trigger, &words)
 }

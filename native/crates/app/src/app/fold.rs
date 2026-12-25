@@ -7,7 +7,8 @@ use talia_native_client::thread::agent::{Agent, title};
 use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::timeline::turn_fold::Trouble;
-use talia_native_client::timeline::{Calls, Folds, rows_folded};
+use talia_native_client::timeline::{Calls, Folds, meta_last, rows_folded};
+use talia_native_client::wire::ModelSwitch;
 
 /// Where a thread is at work.
 pub(crate) fn place(row: &ThreadRow) -> Place<'_> {
@@ -36,9 +37,12 @@ impl Main {
                 .unwrap_or_default(),
         );
         let folds = Folds::of(self.device());
+        let asking = thread.map(|thread| self.asking_subagents(thread));
+        let asking = asking.unwrap_or_default();
         let mut rows = thread.map_or_else(Vec::new, |thread| {
-            let asking = self.asking_subagents(thread);
-            rows_folded(thread, &self.open, asks, &asking, calls, folds)
+            let mut rows = rows_folded(thread, &self.open, asks, &asking, calls, folds);
+            meta_last(&mut rows, thread);
+            rows
         });
         if self.setup_failed() {
             for row in &mut rows {
@@ -51,6 +55,10 @@ impl Main {
                 }
             }
         }
+        if self.setup_goes_first() {
+            rows.retain(|row| !matches!(row, Row::Thinking { .. }));
+        }
+        self.leave_to_pill(&mut rows, &asking);
         self.add_child_cards(&mut rows);
         if let Some(open) = self.thread_id().filter(|_| self.held.is_none()) {
             rows.extend(self.sent_rows(open));
@@ -95,6 +103,7 @@ impl Main {
         self.refold_side();
         self.follow_children();
         self.navigate_refold();
+        self.recall_loaded();
     }
 
     /// Makes and drops what the cards that wait for an answer need.
@@ -107,28 +116,32 @@ impl Main {
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
-        if let Row::Answer(item) = row {
+        if let Row::Answer(item) | Row::Meta { item, .. } = row {
             aside.fork = self.fork_button(item);
             aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
-            aside.events = self.told_events(item);
+            aside.events = self.told_events(item, None);
+        }
+        if let Row::Item(item) | Row::Member(item) | Row::Live { item, .. } = row {
+            aside.reads = self.reads(item);
         }
         let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;
         };
-        aside.events = self.told_events(item);
+        aside.events = self.told_events(item, None);
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
             Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
-            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
+            Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
             Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
             Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
-            Kind::User { .. } => {
+            Kind::User { switch, .. } => {
+                aside.switch = self.switched(switch.as_deref());
                 aside.rewind = self.rewind_button(&item.id);
                 aside.opening = self.opening_of(item);
             }
-            Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
+            Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
-            Kind::Tool(_) if self.open.contains(&item.id) => {
+            Kind::Tool(_) | Kind::Reasoning { .. } if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
                 let thread = self.thread();
                 aside.call = thread.map(|thread| {
@@ -158,6 +171,22 @@ impl Main {
         aside
     }
 
+    /// "Read thread “Lanterns”", for a thread this server has (`threadReadLabel`).
+    pub(in crate::app) fn reads(&self, item: &Item) -> Option<String> {
+        let Kind::Tool(tool) = &item.kind else {
+            return None;
+        };
+        let call = tool.own.as_deref()?;
+        let (thread, _) = call.thread_read()?;
+        let row = self.view.shell.thread(&thread)?;
+        (!row.title.trim().is_empty()).then(|| call.thread_sentence(&row.title))
+    }
+
+    /// What a message changed about how the thread runs, as it is named now.
+    pub(super) fn switched(&self, switch: Option<&ModelSwitch>) -> Option<model_switch::Note> {
+        model_switch::note(self.catalog(), switch?)
+    }
+
     /// How many of this thread's subagents wait for an approval.
     pub(super) fn approvals_below(&self, thread: &ThreadView) -> usize {
         let below = self.asking_subagents(thread);
@@ -184,6 +213,15 @@ impl Main {
         };
         let children = thread.items.iter().filter_map(child);
         children.filter(asks).collect()
+    }
+
+    /// What the row of a subagent says beside what is in it: one it started, or one that ended.
+    pub(super) fn agent_told(&self, item: &Item) -> Option<subagent::Told> {
+        match &item.kind {
+            Kind::Agent(agent) => Some(self.told(agent)),
+            Kind::Wake(wake) => wake.report.as_ref().map(|report| self.told(&report.agent)),
+            _ => None,
+        }
     }
 
     fn told(&self, agent: &Agent) -> subagent::Told {
@@ -252,12 +290,12 @@ impl Main {
         if open {
             self.open.insert(key.to_owned());
         }
-        let is_tool = |entry: &Entry| {
+        let is_step = |entry: &Entry| {
             entry.row.key() == key
                 && matches!(&entry.row, Row::Item(item) | Row::Member(item)
-                    if matches!(item.kind, Kind::Tool(_)))
+                    if matches!(item.kind, Kind::Tool(_) | Kind::Reasoning { .. }))
         };
-        if self.rows.iter().any(is_tool) {
+        if self.rows.iter().any(is_step) {
             let item = key.to_owned();
             self.act_details(item, open);
         }

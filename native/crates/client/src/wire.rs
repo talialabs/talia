@@ -412,6 +412,9 @@ pub struct Projection {
     pub messages: Vec<Sent>,
     #[serde(default, deserialize_with = "rows")]
     pub attempts: Vec<Attempt>,
+    /// Those of the items it holds; a page of older rows comes without.
+    #[serde(default, deserialize_with = "rows")]
+    pub nodes: Vec<Node>,
     #[serde(deserialize_with = "rows")]
     pub turn_items: Vec<TurnItem>,
     #[serde(deserialize_with = "rows")]
@@ -453,11 +456,13 @@ pub struct Sent {
     pub notification: Value,
 }
 
-/// One turn of that agent, of which only what it says about the context is read.
+/// One turn of that agent, of which its status and what it says about the context is read.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderTurn {
     pub id: String,
+    #[serde(default)]
+    pub status: String,
     /// The provider did not take the message of this turn.
     #[serde(default)]
     pub prompt_dropped: bool,
@@ -682,6 +687,20 @@ pub struct Attempt {
     pub reason: String,
 }
 
+/// Where an item hangs: under which node, and in the tree of which.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Node {
+    pub id: String,
+    pub parent_node_id: Option<String>,
+    pub root_node_id: String,
+    pub kind: String,
+    pub run_id: Option<String>,
+    pub status: String,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+}
+
 /// Any item of a turn. Upstream has a type for each kind; they share the fields up to
 /// `completed_at`, and of the others a kind has only its own.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -748,6 +767,8 @@ pub struct TurnItem {
     /// The output, or a subagent's result, is not sent until it is asked for.
     pub output_omitted: Option<bool>,
     pub result_omitted: Option<bool>,
+    /// Only the beginning of a thought is sent until all of it is asked for.
+    pub text_omitted: Option<bool>,
     pub exit_code: Option<i64>,
     pub file_name: Option<String>,
     pub operation: Option<String>,
@@ -756,6 +777,8 @@ pub struct TurnItem {
     pub diff_str: Option<String>,
     pub pattern: Option<String>,
     pub patterns: Option<Vec<String>>,
+    /// What a search found; a page that was fetched, or why it could not be, is one of them.
+    pub results: Value,
     pub prompt: Option<String>,
     pub result: Option<String>,
 
@@ -834,6 +857,8 @@ pub struct TurnItem {
     pub idle_compaction: Option<String>,
     /// The message is the script of a workflow, or is said not to be.
     pub workflow_script: Option<bool>,
+    /// The message went to another model or effort than the one before it.
+    pub model_switch: Option<ModelSwitch>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -845,6 +870,14 @@ pub struct TurnItem {
     pub from_model_selections: Option<Vec<ModelSelection>>,
     pub to_provider_instance_id: Option<String>,
     pub to_model: Option<String>,
+}
+
+/// What a message's run went over from, and to.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ModelSwitch {
+    pub from: ModelSelection,
+    pub to: ModelSelection,
 }
 
 /// The other end of a fork: a turn of a thread, or the agent's own conversation.

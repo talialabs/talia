@@ -48,6 +48,9 @@ pub struct Stamp {
     pub(super) end: Option<Millis>,
     /// The superseded attempt it was made in.
     pub attempt: Option<Arc<Superseded>>,
+    /// The attempt it was made in, of its turn's. None where the nodes it hangs on are not known, as
+    /// of a call that came with a page of older rows.
+    pub made_in: Option<i64>,
     /// An error of a provider that is trying again.
     pub retrying: bool,
     /// How many tests a command says failed.
@@ -77,6 +80,7 @@ impl Stamp {
             updated,
             end,
             attempt: None,
+            made_in: None,
             retrying: item.kind == "error"
                 && item.status == "running"
                 && item.retry["attempt"].is_u64(),
@@ -112,6 +116,7 @@ pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
             updated: item.completed.or(item.started),
             end: item.completed.or(item.started),
             attempt: None,
+            made_in: None,
             retrying: false,
             failed_tests: None,
             report: None,
@@ -137,9 +142,13 @@ pub(super) struct Turns<'a> {
 }
 
 impl<'a> Turns<'a> {
-    pub(super) fn of(thread: &'a ThreadView) -> Self {
+    /// `elsewhere` holds the items that are not of the turn whose run they name.
+    pub(super) fn of(thread: &'a ThreadView, elsewhere: &HashMap<&str, Option<&str>>) -> Self {
         let mut turns: HashMap<&str, Turn> = HashMap::new();
         for item in thread.items.iter() {
+            if elsewhere.contains_key(item.id.as_str()) {
+                continue;
+            }
             let Some(run) = item.run.as_deref() else {
                 continue;
             };

@@ -146,7 +146,7 @@ fn command(text: &str) -> bool {
 
 /// Before further lines the first line's indentation belongs to them, so only blank lines go from
 /// the start; a command is never indented (`trimMessageText`).
-fn trim_message(text: &str) -> &str {
+pub(crate) fn trim_message(text: &str) -> &str {
     let lead = text.len() - text.trim_start_matches(space).len();
     let blank = text[..lead].rfind('\n').map_or(0, |end| end + 1);
     let trimmed = text[blank..].trim_end_matches(space);
@@ -332,6 +332,35 @@ impl Descriptor<'_> {
             .or_else(|| default_of(choices))
             .cloned()
     }
+}
+
+/// The options a message takes along of a chosen model that is listed: those that were set, as the
+/// model takes them now.
+#[must_use]
+pub fn dispatched(config: &Value, chosen: &ModelSelection) -> Option<Vec<OptionValue>> {
+    let provider = provider(config, &chosen.instance_id)?;
+    found(provider, &chosen.model)?;
+    Some(options(provider, &chosen.model, &chosen.options))
+}
+
+/// Every option of a chosen model that is listed, as it stands with those that were set: what is
+/// kept once one of them was picked (`buildProviderOptionSelectionsFromDescriptors`).
+#[must_use]
+pub fn complete(config: &Value, chosen: &ModelSelection) -> Option<Vec<OptionValue>> {
+    let provider = provider(config, &chosen.instance_id)?;
+    found(provider, &chosen.model)?;
+    let set = options(provider, &chosen.model, &chosen.options);
+    let descriptors = descriptors(found(provider, &chosen.model)).into_iter();
+    let each = descriptors.filter_map(|one| {
+        let said = set.iter().find(|option| option.id == one.id).cloned();
+        said.or_else(|| {
+            Some(OptionValue {
+                id: one.id.to_owned(),
+                value: one.value(None)?,
+            })
+        })
+    });
+    Some(each.collect())
 }
 
 /// The options that go with a model: those that were set, as the model takes them now

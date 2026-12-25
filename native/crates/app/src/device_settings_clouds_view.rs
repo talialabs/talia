@@ -134,23 +134,16 @@ enum Of {
 
 fn edited(of: Of) -> impl Fn(&mut App) -> &mut TextEdit + 'static {
     move |app: &mut App| {
-        let editor = match &mut app.screen {
-            crate::app::Screen::Main(main) => main.cloud_editor_mut(),
-            crate::app::Screen::Pairing(_) => None,
-        };
-        let Some(editor) = editor else {
-            return &mut app.nowhere;
-        };
-        match of {
-            Of::Label => &mut editor.label,
-            Of::Url => &mut editor.url,
-            Of::Key => &mut editor.key,
-            Of::Path => &mut editor.source.reference,
-            Of::Number(at) => match editor.numbers.get_mut(at) {
-                Some(one) => one,
-                None => &mut app.nowhere,
-            },
-        }
+        app.field(move |main| {
+            let editor = main.cloud_editor_mut()?;
+            match of {
+                Of::Label => Some(&mut editor.label),
+                Of::Url => Some(&mut editor.url),
+                Of::Key => Some(&mut editor.key),
+                Of::Path => Some(&mut editor.source.reference),
+                Of::Number(at) => editor.numbers.get_mut(at),
+            }
+        })
     }
 }
 

@@ -8,6 +8,8 @@
 mod repositories;
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::sync::Arc;
 
 use rune::{TextEdit, Tx};
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
@@ -16,12 +18,13 @@ use talia_native_client::changes::repositories::Section;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
 use talia_native_client::changes::{base, commits, tool, tree};
 use talia_native_client::commits::{editors, refusal_words};
-use talia_native_client::pull_code::is_test;
+use talia_native_client::pull_code::{context, is_test};
 use talia_native_client::thread::{RunStatus, Status};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::notices::Notice;
 use super::right::Surface;
 
 /// Patches asked for at a time.
@@ -51,7 +54,6 @@ pub enum Menu {
     Turns,
     /// The branch's commits, behind "Commits" there.
     Commits,
-    More,
     /// What the branch is compared with.
     Base,
     /// The repositories the Git scopes can read.
@@ -135,11 +137,15 @@ pub struct File {
     /// It names a test or what tests are made of.
     test: bool,
     patch: Option<FileDiff>,
+    /// The whole file as the patch leaves it, once lines around the changes were opened.
+    text: Option<Arc<str>>,
     /// The patch is of before the files changed again.
     stale: bool,
     asked: bool,
     /// The view has been given the patch.
     drawn: bool,
+    /// The question for its text that is under way. The same file of other changes has none.
+    reading: Option<u64>,
 }
 
 impl File {
@@ -150,10 +156,12 @@ impl File {
             open: false,
             failed: None,
             patch: None,
+            text: None,
             stale: false,
             asked: false,
             cut: false,
             drawn: false,
+            reading: None,
         }
     }
 
@@ -186,6 +194,8 @@ struct Shown {
     hides: bool,
     /// The patches of a turn that changed a tracked repository; none of another diff.
     sections: Vec<Section>,
+    /// A person opened or closed a file here: the setting speaks only for files that are new.
+    folded: bool,
 }
 
 #[derive(Default)]
@@ -255,6 +265,24 @@ pub struct Open {
     watched: Option<repositories::Watched>,
     /// What the list showed when it was opened; it keeps that while it is open.
     opened_commits: Option<commits::Commits>,
+}
+
+impl Open {
+    /// Opens or closes every file as the setting says now (`diffFilesCollapsed`). What one call
+    /// changed is always open, and what a person folded stays.
+    fn fold_all(&mut self, open: bool) {
+        let shown = { self.shown.as_mut() }.filter(|shown| shown.of.what != What::Call);
+        let Some(shown) = shown.filter(|shown| !shown.folded) else {
+            return;
+        };
+        for (_, file) in &mut shown.hidden {
+            (file.open, file.failed) = (open, None);
+        }
+        for (index, file) in shown.files.iter_mut().enumerate() {
+            (file.open, file.failed) = (open, None);
+            self.view.set_collapsed(index, !open);
+        }
+    }
 }
 
 /// The branch's commits, as far as the server has answered.
@@ -786,10 +814,13 @@ impl Main {
 
     pub fn toggle_file(&mut self, index: usize) {
         let open = self.diff_mut();
-        let files = open.shown.as_mut().map(|shown| &mut shown.files);
-        let Some(file) = files.and_then(|files| files.get_mut(index)) else {
+        let Some(shown) = open.shown.as_mut() else {
             return;
         };
+        let Some(file) = shown.files.get_mut(index) else {
+            return;
+        };
+        shown.folded = true;
         file.open = !file.open;
         // One that could not be read is tried again when it is opened again.
         file.failed = None;
@@ -797,14 +828,116 @@ impl Main {
         self.ask_patches();
     }
 
-    /// Opens every file, or closes them all if every one is open.
+    /// Reads a file whole, to open lines around its changes (`createGitDiffFileContentsLoader`).
+    pub(crate) fn read_diff_context(&mut self, index: usize) {
+        let asked = { self.diff().shown.as_ref() }.and_then(|shown| {
+            let What::Checkout(against) = shown.of.what else {
+                return None;
+            };
+            let file = shown.files.get(index)?;
+            let patch = file.drawn_patch()?;
+            let new = file.entry.path.as_str();
+            let old = patch.old_path.as_deref().unwrap_or(new);
+            let kind = super::pull_code::change_of(patch);
+            let of = (&shown.of.cwd, &shown.preview);
+            let payload = changes::contents(of.0, against, of.1, (kind, old, new));
+            Some((payload, shown.of.thread.clone(), new.to_owned()))
+        });
+        let Some((payload, thread, path)) = asked else {
+            self.diff_mut().view.fail_file_text(index);
+            return;
+        };
+        self.changes.numbers += 1;
+        let question = self.changes.numbers;
+        if let Some(shown) = self.diff_mut().shown.as_mut() {
+            shown.files[index].reading = Some(question);
+        }
+        self.call(
+            Call::read(changes::CONTENTS, payload),
+            move |main, answer| {
+                let Some(open) = main.changes.open_in(Some(&thread)) else {
+                    return;
+                };
+                let Some(shown) = open.shown.as_mut() else {
+                    return;
+                };
+                // The files may have been read again since: an unchanged patch still waits.
+                let mut files = shown.files.iter();
+                let index =
+                    files.position(|one| one.entry.path == path && one.reading == Some(question));
+                let Some(index) = index else {
+                    return;
+                };
+                let file = &mut shown.files[index];
+                file.reading = None;
+                let text = answer
+                    .map_err(|refusal| refusal_words(&refusal))
+                    .and_then(|answer| {
+                        let old = answer["oldContents"].as_str();
+                        let new = answer["newContents"].as_str();
+                        let (Some(old), Some(new)) = (old, new) else {
+                            return Err("The server's answer could not be read.".to_owned());
+                        };
+                        let hunks = file.patch.as_ref().map(super::pull_lines::hunks);
+                        if hunks.is_some_and(|hunks| context::reproduces(&hunks, old, new)) {
+                            Ok(Arc::<str>::from(new))
+                        } else {
+                            let words = "This file changed since the diff was loaded. Refresh the \
+                                     diff to expand it.";
+                            Err(words.to_owned())
+                        }
+                    });
+                // The view has another patch until the next draw, which gives it the text as well.
+                let drawn = file.drawn;
+                match text {
+                    Ok(text) => {
+                        file.text = Some(Arc::clone(&text));
+                        if drawn {
+                            open.view.attach_file_text(index, text);
+                        }
+                    }
+                    Err(why) => {
+                        if drawn {
+                            open.view.fail_file_text(index);
+                        }
+                        main.notify(Notice::error("Could not open the lines").text(why));
+                    }
+                }
+            },
+        );
+    }
+
+    /// Whether the files can be read whole, and so the lines around the changes opened.
+    pub(crate) fn diff_opens_lines(&self) -> bool {
+        let shown = self.diff().shown.as_ref();
+        shown.is_some_and(|shown| matches!(shown.of.what, What::Checkout(_)))
+    }
+
+    /// The files of which more lines can be open than the patch has, and the old and the new lines
+    /// the patch has. A comment quotes the patch, so only those take one.
+    pub(crate) fn lines_of_patches(&self) -> HashMap<usize, Vec<[Range<u32>; 2]>> {
+        let files = self.diff_files().iter().enumerate();
+        let whole = files.filter(|(_, file)| file.text.is_some());
+        let lines = whole.filter_map(|(index, file)| {
+            let hunks = file.drawn_patch()?.hunks.iter().map(|hunk| {
+                let side = |start: u32, count: u32| start..start.saturating_add(count);
+                let old = side(hunk.old_start, hunk.old_count);
+                [old, side(hunk.new_start, hunk.new_count)]
+            });
+            Some((index, hunks.collect()))
+        });
+        lines.collect()
+    }
+
+    /// Closes every file, or opens them all if none is open.
     pub fn toggle_all_files(&mut self) {
         let diff = self.diff_mut();
         diff.menu = None;
         let Some(shown) = &mut diff.shown else {
             return;
         };
-        let open = !shown.files.iter().all(|file| file.open);
+        shown.folded = true;
+        let open = !shown.files.iter().any(|file| file.open);
         for (index, file) in shown.files.iter_mut().enumerate() {
             file.open = open;
             file.failed = None;
@@ -853,6 +986,9 @@ impl Main {
         self.diff_mut().picked = Some(path);
         if !open {
             self.toggle_file(index);
+        }
+        if let Some(shown) = &mut self.diff_mut().shown {
+            shown.folded = true;
         }
         self.diff_mut().view.scroll_to_file(index, tx);
     }
@@ -907,7 +1043,14 @@ impl Main {
         let changed = self.changes.expanded != expanded
             || self.changes.split != split
             || self.changes.spaces_by_default != spaces;
-        self.changes.expanded = expanded;
+        if self.changes.expanded != expanded {
+            self.changes.expanded = expanded;
+            // Also in the diffs that are open, where a person has not said otherwise.
+            for open in self.changes.open.values_mut() {
+                open.fold_all(expanded);
+            }
+            self.every_pane(Self::follow_diff);
+        }
         if self.changes.split != split {
             self.changes.split = split;
             for open in self.changes.open.values_mut() {
@@ -1035,6 +1178,9 @@ impl Main {
             // Read while the tab was behind another one.
             self.draw_diff();
             self.ask_patches();
+        } else {
+            // The setting may have opened files meanwhile.
+            self.ask_patches();
         }
     }
 
@@ -1071,6 +1217,7 @@ impl Main {
                 && shown.spaces == of.spaces
                 && shown.what.same_changes(of.what)
         });
+        let folded = before.as_ref().is_some_and(|shown| shown.folded);
         let (mut phase, preview, mut files, sections) = match before {
             Some(mut shown) => {
                 shown.sort_out(false, None);
@@ -1126,6 +1273,7 @@ impl Main {
             hidden: Vec::new(),
             hides: false,
             sections,
+            folded,
         });
         self.sort_out_tests();
         self.draw_diff();
@@ -1157,15 +1305,38 @@ impl Main {
             file.patch.clone().unwrap_or_else(empty)
         });
         let drawn = drawn.collect();
+        let texts: Vec<_> = files.iter().map(|file| file.text.clone()).collect();
+        let reading: Vec<bool> = files.iter().map(|file| file.reading.is_some()).collect();
         let open: Vec<bool> = files.iter().map(|file| file.open).collect();
         let (split, wrap) = (self.changes.split, !self.changes.unwrapped);
+        // The checkout's files can be read whole, and the lines around the changes opened.
+        let whole = self.diff_opens_lines();
         let diff = self.diff_mut();
         for file in diff.shown.iter_mut().flat_map(|shown| &mut shown.files) {
             file.drawn = file.patch.is_some();
         }
         diff.undrawn = 0;
         let diff = &mut diff.view;
+        // What was opened stays open where the patch is the same.
+        let opened: Vec<_> = { diff.files().iter().enumerate() }
+            .filter_map(|(index, file)| Some((file.clone(), diff.gap_folds(index)?)))
+            .collect();
         diff.set_files(drawn);
+        diff.set_unknown_rest(whole);
+        for (index, text) in texts.into_iter().enumerate() {
+            if let Some(text) = text {
+                diff.attach_file_text(index, text);
+            }
+        }
+        for (file, folds) in opened {
+            if let Some(index) = diff.files().iter().position(|one| *one == file) {
+                diff.set_gap_folds(index, folds);
+                // Nobody waits for the text of a file that is new in the list.
+                if !reading[index] {
+                    diff.fail_file_text(index);
+                }
+            }
+        }
         diff.set_mode(mode(split));
         diff.set_wrap(wrap);
         for (index, open) in open.into_iter().enumerate() {
@@ -1241,8 +1412,12 @@ impl File {
         (self.asked, self.stale) = (false, false);
         match answer {
             Ok(answer) => {
+                let before = self.patch.take();
                 let patch = changes::read_file(&answer, against).map(rune_kit::diff::parse);
                 self.patch = patch.and_then(|patch| patch.into_iter().next());
+                if self.patch != before {
+                    (self.text, self.drawn) = (None, false);
+                }
                 self.cut = changes::file_is_cut(&answer, against);
                 // Nothing in the patch: the file is as it was by now.
                 if self.patch.is_none() {

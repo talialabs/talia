@@ -13,7 +13,7 @@ use talia_native_client::thread_menu::{self as rules, Entry, Item};
 use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::prose::Prose as _;
 use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
@@ -69,13 +69,7 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
         .height(22.0)
         .text_style(SMALL)
         .select_all_on_focus(true)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.title_rename_text() {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(Main::title_rename_text))
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_title_rename();
@@ -441,6 +435,20 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let moved = Arc::clone(&server);
     let closed = Arc::clone(&server);
     let pending = moving.pending;
+    let scratch = moving.scratch;
+    let (title, said, go) = if scratch {
+        (
+            "Continue without project",
+            "This thread will continue in an empty folder. Its conversation stays here.",
+            "Continue",
+        )
+    } else {
+        (
+            "Move thread to project",
+            "The conversation stays with the thread. Files stay in their current folder.",
+            "Move thread",
+        )
+    };
     let search = TextInput::new(&moving.search)
         .label("Search projects")
         .placeholder("Search projects")
@@ -530,7 +538,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         })
         .build(&look.kit)
         .key("move-cancel");
-    let confirm = Button::new(if pending { "Saving…" } else { "Move thread" })
+    let confirm = Button::new(if pending { "Saving…" } else { go })
         .variant(ButtonVariant::Contrast)
         .disabled(pending || chosen.is_none())
         .on_press(move |app: &mut App, _: &mut Tx| {
@@ -540,10 +548,16 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         })
         .build(&look.kit)
         .key("move-confirm");
+    // With no field in it the dialog opens on its answer.
+    let confirm = if scratch {
+        confirm.autofocus()
+    } else {
+        confirm
+    };
     let card = col()
         .key("move-dialog")
         .role("dialog")
-        .label("Move thread to project")
+        .label(title)
         .w(480.0)
         .max_w_full()
         .padding(20.0)
@@ -560,24 +574,21 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .child(
             col()
                 .gap(4.0)
-                .child(text("Move thread to project").font(TITLE).color(look.text))
-                .child(
-                    text("The conversation stays with the thread. Files stay in their current folder.")
-                        .font(SMALL)
-                        .color(look.muted)
-                        .wrap(),
-                ),
+                .child(text(title).font(TITLE).color(look.text))
+                .child(text(said).font(SMALL).color(look.muted).wrap()),
         )
-        .child(search)
-        .children(source)
-        .child(if empty {
-            row()
-                .key("move-empty")
-                .role("status")
-                .child(text("No matching projects.").font(SMALL).color(look.muted))
-        } else {
-            list
-        })
+        .children((!scratch).then_some(search))
+        .children(source.filter(|_| !scratch))
+        .children((!scratch).then(|| {
+            if empty {
+                row()
+                    .key("move-empty")
+                    .role("status")
+                    .child(text("No matching projects.").font(SMALL).color(look.muted))
+            } else {
+                list
+            }
+        }))
         .children(moving.error.as_ref().map(|error| {
             col()
                 .key("move-error")

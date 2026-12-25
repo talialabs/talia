@@ -59,7 +59,7 @@ use crate::sight;
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
-use crate::{pressure_view, release_view};
+use crate::{low_limits_view, pressure_view, release_view};
 
 /// The key of the field that renames a thread.
 /// The head of the list, to go back to.
@@ -245,6 +245,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .children(shelves.into_iter().flatten())
         }))
         .children(updates_view::sidebar(look, main))
+        .children(low_limits_view::view(app, look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(
             pages_view::footer(app, look, main)

@@ -11,10 +11,11 @@ use crate::app::{App, Main, settings};
 use crate::issues_view::dot;
 use crate::look::{Look, SMALL, TINY};
 
-/// The most label chips a row lays out (`MAX_ROW_LABELS`); the rest only count toward its "+N".
+/// The most label chips a row lays out (`LABEL_SLOTS`); the rest only count toward its "+N".
 const MOST_LABELS: usize = 3;
-/// A list narrower than this has room for one chip.
-const NARROW: f32 = 700.0;
+/// Rows narrower than these have room for one chip, or for two.
+const ONE_LABEL: f32 = 576.0;
+const TWO_LABELS: f32 = 768.0;
 
 fn press(look: &Look, key: &str, words: &str, run: fn(&mut Main)) -> El {
     Button::new(words)
@@ -80,8 +81,12 @@ pub(crate) fn narrow_the_search(look: &Look) -> El {
 }
 
 /// The labels of the row `key`: whole chips, and the rest folded into "+N" that says which.
-pub(crate) fn labels(look: &Look, key: &str, labels: &[&Label], wide: f32) -> Vec<El> {
-    let room = if wide < NARROW { 1 } else { MOST_LABELS };
+pub(crate) fn labels(look: &Look, key: &str, labels: &[&Label], across: f32) -> Vec<El> {
+    let room = match across {
+        across if across < ONE_LABEL => 1,
+        across if across < TWO_LABELS => 2,
+        _ => MOST_LABELS,
+    };
     let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
     let mut chips: Vec<El> = { labels.iter() }
         .take(room)

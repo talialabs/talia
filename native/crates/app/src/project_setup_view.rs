@@ -10,7 +10,7 @@ mod lucide;
 mod picker;
 mod places;
 
-use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{ButtonVariant, SelectOption, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::catalog::{self, Catalog, MODES, chosen};
@@ -25,7 +25,7 @@ use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::preferences_view::{around, differs, listed};
+use crate::preferences_view::{around, differs, listed, switch_of};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset, setting,
     setting_noted, switch,
@@ -267,9 +267,6 @@ fn name_row(
                 main.save_project_title();
             }
         })
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape && app.main_mut().is_some_and(Main::revert_project_title)
-        })
         .build(&look.kit)
         .key("project-name");
     let scratch = main.is_scratch(project) && project.title != rules::NO_PROJECT;
@@ -451,12 +448,14 @@ fn choose(
 /// A switch of the project's.
 fn toggle(
     look: &Look,
+    main: &Main,
     project: &str,
     (key, name, label): (&'static str, &'static str, &'static str),
     on: bool,
 ) -> El {
     let project = project.to_owned();
-    switch(look, on)
+    let (switch, on) = switch_of(look, main, key, on);
+    switch
         .key(key)
         .label(label)
         .help(name)
@@ -541,6 +540,7 @@ fn effort(
         .choices
         .iter()
         .enumerate()
+        .filter(|(_, choice)| !choice.typed)
         .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
         .collect();
     let current = chosen(selection, one)
@@ -693,6 +693,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 row_of(rules::AUTO_PULL, "automatic pull"),
                 vec![toggle(
                     look,
+                    main,
                     project,
                     (
                         rules::AUTO_PULL,
@@ -711,6 +712,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             row_of(rules::BROWSER, "browser access"),
             vec![toggle(
                 look,
+                main,
                 project,
                 (
                     rules::BROWSER,
@@ -740,5 +742,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
         )
         .key("default-submodules"),
     ]);
-    card(look, rows)
+    // Keyed: the line "Also changed on ..." comes and goes before the card, and the card's
+    // controls must not move in the tree with it.
+    card(look, rows).key("project-defaults")
 }

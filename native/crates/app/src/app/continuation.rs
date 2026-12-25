@@ -92,7 +92,7 @@ impl Main {
                 let id = self.new_id("command");
                 steps.push_back(plan::leave_plan_mode(&id, &thread));
             }
-            let model = catalog::selection(self.selection_of(&row));
+            let model = catalog::selection(&self.sent_selection(&row));
             let id = self.new_id("command");
             steps.push_back(commands::continuation(&id, &thread, &run, model));
         }
@@ -105,6 +105,7 @@ impl Main {
         self.conversation.resuming.insert(thread.clone());
         // On its way from here on, so that nobody goes back in the thread between two calls.
         self.message_sent_off(&thread);
+        self.stay();
         tx.scroll_to_bottom(self.scroll_key());
         self.resume_step(thread, steps, None);
     }

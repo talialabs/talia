@@ -12,7 +12,7 @@ use crate::appearance::click;
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene, scene_with, settle};
 
-const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
+pub(crate) const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
 const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
 
 /// One press as the machine sends it; `repeat` for the ones that come while the key is down.
@@ -58,6 +58,14 @@ fn asked(runtime: &Runtime<App>) -> bool {
     main_of(runtime).credit_asked().is_some()
 }
 
+/// With the keyboard alone: the part of the bar, and the button in its pop-up.
+fn ask_for_a_credit(runtime: &mut Runtime<App>) {
+    tab_to(runtime, "usage-limit-codex-");
+    stroke(runtime, SPACE, false);
+    tab_to(runtime, "usage-segment-credit:0");
+    stroke(runtime, SPACE, false);
+}
+
 fn sent(runtime: &Runtime<App>) -> usize {
     let used = |one: &&talia_native_client::Action| {
         matches!(one, talia_native_client::Action::Call { call, .. }
@@ -76,8 +84,7 @@ fn usage(folder: &tempfile::TempDir) -> Runtime<App> {
 fn a_held_or_second_key_does_not_use_a_credit() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = usage(&folder);
-    tab_to(&mut runtime, "use-credit:0");
-    stroke(&mut runtime, SPACE, false);
+    ask_for_a_credit(&mut runtime);
     assert!(asked(&runtime));
     assert!(has_the_keyboard(&runtime, "keep-credit"));
     for code in [SPACE, SPACE, ENTER, ENTER] {
@@ -88,12 +95,12 @@ fn a_held_or_second_key_does_not_use_a_credit() {
     for code in [SPACE, ENTER] {
         stroke(&mut runtime, code, false);
         assert!(!asked(&runtime) && sent(&runtime) == 0);
-        tab_to(&mut runtime, "use-credit:0");
-        stroke(&mut runtime, SPACE, false);
+        ask_for_a_credit(&mut runtime);
         assert!(has_the_keyboard(&runtime, "keep-credit"));
     }
-    // Held Return on the button that uses it does nothing; a press of its own does at once.
+    // Held Return on the button that uses it does nothing; a press of its own does.
     tab_to(&mut runtime, "confirm-credit:");
+    crate::double_press::wait(&mut runtime, 1.1);
     stroke(&mut runtime, ENTER, true);
     stroke(&mut runtime, SPACE, true);
     assert!(asked(&runtime) && sent(&runtime) == 0);
@@ -105,7 +112,9 @@ fn a_held_or_second_key_does_not_use_a_credit() {
 fn a_double_click_does_not_use_a_credit() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = usage(&folder);
-    let (x, y) = runtime.find("use-credit:0").expect("the button");
+    tab_to(&mut runtime, "usage-limit-codex-");
+    stroke(&mut runtime, SPACE, false);
+    let (x, y) = runtime.find("usage-segment-credit:0").expect("the button");
     for _ in 0..3 {
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);

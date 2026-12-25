@@ -28,14 +28,7 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked
         .px(12.0)
         .gap(4.0)
         .items_center()
-        .child(
-            text(path)
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
+        .child(crate::browse_view::steps(look, main, path, stacked))
         .children(file_tools_view::head(look, main, path))
         .children(buttons);
     // A page has no lines to look through; the field waits for the source.
@@ -43,16 +36,12 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked
         .then(|| crate::browse_view::find_bar(look, main, path))
         .flatten();
     if let Some(body) = file_tools_view::body(app, main, path, dark) {
-        let comments = { main.shows_lines(path) }
-            .then(|| crate::diff_comments::of_file(app, main, path, dark))
-            .flatten();
         return col()
             .grow(1.0)
             .min_h(0.0)
             .child(head)
             .children(found)
-            .child(body)
-            .children(comments);
+            .child(body);
     }
     let body = match main.opened_file(path) {
         Some(Opened::Ready {

@@ -9,10 +9,13 @@ use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
 use talia_native::{SIZE, host_with};
+use talia_native_client::forks::Origins;
+use talia_native_client::shell::Access;
+use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
-use crate::{scene, settle};
+use crate::{scene, settle, ways};
 
 fn main_of(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
@@ -150,6 +153,343 @@ fn the_arrows_move_over_what_was_found_and_escape_leaves_the_model_as_it_was() {
     stroke(&mut runtime, KeyEvent::from(Key::Down));
     stroke(&mut runtime, KeyEvent::from(Key::Enter));
     assert_eq!(model(&runtime), ("codex".into(), "gpt-6-mini".into()));
+}
+
+#[test]
+fn a_list_that_was_only_opened_changes_nothing_on_return() {
+    let mut runtime = listed("model-favourites");
+    let before = model(&runtime);
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert!(open(&runtime), "no line is marked");
+    assert_eq!(model(&runtime), before);
+    // The arrows go round, from the first or the last.
+    stroke(&mut runtime, KeyEvent::from(Key::Up));
+    stroke(&mut runtime, KeyEvent::from(Key::Down));
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert_eq!(
+        model(&runtime),
+        ("claudeAgent".into(), "claude-sonnet-5-5".into())
+    );
+}
+
+/// The models the server was told to give the thread, with the number of each call.
+fn given(runtime: &Runtime<App>) -> Vec<(u64, String)> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let of = |action: &Action| match action {
+        Action::Call { number, call } if call.payload["type"] == "thread.model-selection.set" => {
+            let model = call.payload["modelSelection"]["model"].as_str();
+            Some((*number, model.expect("a model").to_owned()))
+        }
+        _ => None,
+    };
+    actions.iter().filter_map(of).collect()
+}
+
+/// The open thread runs on `model` from place `sequence` of the server's events on.
+fn runs_on(runtime: &mut Runtime<App>, model: &str, sequence: i64) {
+    runs_with(runtime, sequence, |selection| {
+        selection.model = model.to_owned();
+    });
+}
+
+fn runs_with(runtime: &mut Runtime<App>, sequence: i64, with: impl FnOnce(&mut ModelSelection)) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let id = main.thread_id().expect("a thread").to_owned();
+        let mut view = main.view.clone();
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        shell.sequence = Some(sequence);
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == id);
+        let row = std::sync::Arc::make_mut(row.expect("its row"));
+        with(&mut row.selection);
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+fn pick(runtime: &mut Runtime<App>, slug: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_model("claudeAgent", slug);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_chosen_model_is_the_threads_at_once_and_what_another_window_chooses_later_is_followed() {
+    let mut runtime = scene("model-favourites");
+    let (sonnet, haiku) = ("claude-sonnet-5-5", "claude-haiku-5-5");
+    pick(&mut runtime, sonnet);
+    pick(&mut runtime, haiku);
+    let calls = given(&runtime);
+    let models: Vec<&str> = calls.iter().map(|(_, model)| model.as_str()).collect();
+    assert_eq!(models, [sonnet, haiku]);
+    // The first answer is not the last pick's, and until the list has it the pick is shown.
+    answer(&mut runtime, calls[0].0, Ok(json!({"sequence": 70})));
+    runs_on(&mut runtime, sonnet, 70);
+    assert_eq!(model(&runtime).1, haiku);
+    answer(&mut runtime, calls[1].0, Ok(json!({"sequence": 71})));
+    assert_eq!(model(&runtime).1, haiku);
+    runs_on(&mut runtime, haiku, 71);
+    runs_on(&mut runtime, sonnet, 72);
+    assert_eq!(model(&runtime).1, sonnet, "another window's");
+    // The same again is nothing to save, and another account's model waits for a message.
+    pick(&mut runtime, sonnet);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_model("codex", "gpt-6");
+    });
+    settle(&mut runtime);
+    assert_eq!(given(&runtime).len(), 2);
+    assert_eq!(model(&runtime).1, "gpt-6");
+}
+
+#[test]
+fn a_model_that_was_not_saved_is_said_and_goes_with_the_next_message() {
+    let mut runtime = scene("model-favourites");
+    pick(&mut runtime, "claude-haiku-5-5");
+    let (number, _) = given(&runtime).pop().expect("a save");
+    let refusal = Refusal {
+        tag: "OrchestrationV2DispatchCommandError".to_owned(),
+        text: "The thread is busy.".to_owned(),
+    };
+    answer(&mut runtime, number, Err(refusal));
+    let elements = runtime.elements();
+    let said = |words: &str| {
+        let mut texts = elements.iter().filter_map(|one| one.text.as_deref());
+        texts.any(|text| text.contains(words))
+    };
+    assert!(said("Could not apply model selection"));
+    assert!(said("This model pick was not saved."));
+    assert_eq!(sent_model(&mut runtime), Some("claude-haiku-5-5".into()));
+}
+
+/// It may wait for its turn, and what is chosen after it is for those after it.
+#[test]
+fn every_message_names_the_model_it_was_written_for() {
+    let mut runtime = scene("model-favourites");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
+    let own = model(&runtime).1;
+    assert_eq!(sent_model(&mut runtime), Some(own));
+    pick(&mut runtime, "claude-haiku-5-5");
+    let (number, _) = given(&runtime).pop().expect("a save");
+    answer(&mut runtime, number, Ok(json!({"sequence": 70})));
+    runs_on(&mut runtime, "claude-haiku-5-5", 70);
+    assert_eq!(sent_model(&mut runtime), Some("claude-haiku-5-5".into()));
+}
+
+#[test]
+fn a_pick_whose_answer_was_lost_with_the_connection_gives_way_to_the_thread() {
+    let mut runtime = scene("model-favourites");
+    let (sonnet, haiku) = ("claude-sonnet-5-5", "claude-haiku-5-5");
+    pick(&mut runtime, haiku);
+    runtime.update(|app, _| {
+        let main = app.main().expect("the main screen");
+        let (view, config) = (main.view.clone(), main.server_config().value().clone());
+        let thread = main.thread_id().expect("a thread").to_owned();
+        app.replace_scripted();
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.show_at_once(view);
+        main.act(Action::Open(Some(thread)));
+    });
+    settle(&mut runtime);
+    runs_on(&mut runtime, haiku, 70);
+    runs_on(&mut runtime, sonnet, 71);
+    assert_eq!(model(&runtime).1, sonnet, "another window's");
+}
+
+/// Sends a message, and says which model goes with it.
+fn sent_model(runtime: &mut Runtime<App>) -> Option<String> {
+    let model = sent_selection(runtime)?;
+    Some(model["model"].as_str().expect("a model").to_owned())
+}
+
+fn sent_selection(runtime: &mut Runtime<App>) -> Option<Value> {
+    press(runtime, "message");
+    type_in(runtime, "Go on.");
+    stroke(runtime, KeyEvent::from(Key::Enter));
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let mut sent = actions.iter().rev().filter_map(|action| match action {
+        Action::Send { message, .. } => Some(message.model.clone()),
+        _ => None,
+    });
+    sent.next().expect("a message")
+}
+
+#[test]
+fn a_thread_whose_model_is_gone_shows_and_sends_one_of_the_list() {
+    let mut runtime = scene("model-favourites");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
+    runs_on(&mut runtime, "claude-opus-3", 60);
+    assert_eq!(model(&runtime).1, "claude-opus-5-5");
+    let button = label(&runtime, "model").expect("the model button");
+    assert_eq!(button, "Model: Opus 5.5");
+    assert!(given(&runtime).is_empty(), "looking changes nothing");
+    assert_eq!(sent_model(&mut runtime), Some("claude-opus-5-5".into()));
+}
+
+/// As refurnish, whose stored options go with whatever model is shown.
+#[test]
+fn the_model_in_the_place_of_one_that_is_gone_keeps_the_effort() {
+    let mut runtime = scene("model-provider-missing");
+    runs_with(&mut runtime, 60, |selection| {
+        selection.model = "claude-opus-3".into();
+        let effort = json!([{"id": "effort", "value": "high"}, {"id": "lost", "value": true}]);
+        selection.options = serde_json::from_value(effort).expect("options");
+    });
+    assert_eq!(
+        sent_selection(&mut runtime),
+        Some(
+            json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5",
+            "options": [{"id": "effort", "value": "high"}]})
+        )
+    );
+}
+
+/// The open thread is on an account that the machine no longer has, whose program was `driver`.
+/// `hands_over`: another program can go on with it.
+fn on_a_gone_account(
+    runtime: &mut Runtime<App>,
+    model: &str,
+    driver: Option<&str>,
+    hands_over: bool,
+) {
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_mut().expect("a thread");
+        let origins = Origins {
+            driver: driver.map(str::to_owned),
+            hands_over,
+            ..Origins::default()
+        };
+        std::sync::Arc::make_mut(thread).origins = std::sync::Arc::new(origins);
+        main.show_at_once(view);
+    });
+    runs_with(runtime, 60, |selection| {
+        selection.instance_id = "claude_work".into();
+        selection.model = model.to_owned();
+    });
+}
+
+#[test]
+fn a_thread_whose_account_is_gone_goes_on_with_another_of_its_program() {
+    for (own, taken) in [
+        ("claude-sonnet-5-5", "claude-sonnet-5-5"),
+        ("claude-opus-3", "claude-opus-5-5"),
+    ] {
+        let mut runtime = scene("model-favourites");
+        on_a_gone_account(&mut runtime, own, Some("claudeAgent"), false);
+        assert_eq!(model(&runtime), ("claudeAgent".into(), taken.into()));
+        assert!(given(&runtime).is_empty(), "looking changes nothing");
+        let sent = sent_selection(&mut runtime).expect("a model");
+        assert_eq!(sent, json!({"instanceId": "claudeAgent", "model": taken}));
+    }
+}
+
+/// The server hands the conversation over, as where a person picks another program.
+#[test]
+fn a_thread_of_a_program_without_an_account_goes_on_with_another_program() {
+    let mut runtime = scene("model-favourites");
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["providers"][0]["enabled"] = json!(false);
+    config["settings"]["providerInstances"]["claudeAgent"] =
+        json!({"driver": "claudeAgent", "enabled": false});
+    on_a_gone_account(&mut runtime, "claude-sonnet-5-5", Some("claudeAgent"), true);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let sent = sent_selection(&mut runtime).expect("a model");
+    assert_eq!(sent, json!({"instanceId": "codex", "model": "gpt-6"}));
+}
+
+/// It goes to the account that the field showed when the thread was left.
+#[test]
+fn a_waiting_message_of_a_thread_that_was_left_keeps_its_account() {
+    let mut runtime = scene("model-favourites");
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["providers"][0]["enabled"] = json!(false);
+    config["settings"]["providerInstances"]["claudeAgent"] =
+        json!({"driver": "claudeAgent", "enabled": false});
+    on_a_gone_account(&mut runtime, "claude-sonnet-5-5", Some("claudeAgent"), true);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+    });
+    let upload = ways::attaching(&mut runtime);
+    press(&mut runtime, "message");
+    type_in(&mut runtime, "Go on.");
+    stroke(&mut runtime, KeyEvent::from(Key::Enter));
+    assert!(ways::sent(&runtime).is_empty(), "it waits for its file");
+    let other = if thread == "t3" { "t2" } else { "t3" };
+    ways::open(&mut runtime, other);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.thread = None;
+        // Another window gives the thread less access meanwhile, which is not taken back.
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        let row = { shell.threads.iter_mut() }.find(|row| row.id == thread);
+        std::sync::Arc::make_mut(row.expect("its row")).access = Access::Supervised;
+        main.show_at_once(view);
+    });
+    ways::reply(&mut runtime, upload, Ok(Value::Null));
+    let (to, message) = ways::sent(&runtime).pop().expect("a message");
+    assert_eq!(to, thread);
+    let codex = json!({"instanceId": "codex", "model": "gpt-6"});
+    assert_eq!(message.model, Some(codex));
+    assert_eq!(message.access, None);
+}
+
+/// Where no other program can go on with it.
+#[test]
+fn a_thread_that_cannot_be_handed_over_keeps_its_account() {
+    for driver in [None, Some("grok")] {
+        let mut runtime = scene("model-favourites");
+        on_a_gone_account(&mut runtime, "claude-sonnet-5-5", driver, false);
+        let own = ("claude_work".into(), "claude-sonnet-5-5".into());
+        assert_eq!(model(&runtime), own);
+    }
+}
+
+/// The person picked another account of the same program, which was turned off since.
+#[test]
+fn a_pick_for_an_account_that_is_off_keeps_its_model() {
+    let mut runtime = scene("model-favourites");
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let mut work = config["providers"][0].clone();
+    work["instanceId"] = json!("claude_work");
+    config["providers"]
+        .as_array_mut()
+        .expect("providers")
+        .push(work);
+    config["settings"]["providerInstances"]["claude_work"] =
+        json!({"driver": "claudeAgent", "enabled": true});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.choose_model("claude_work", "claude-haiku-5-5");
+    });
+    assert_eq!(model(&runtime).0, "claude_work");
+    let last = config["providers"].as_array().expect("providers").len() - 1;
+    config["providers"][last]["enabled"] = json!(false);
+    config["settings"]["providerInstances"]["claude_work"]["enabled"] = json!(false);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let kept = ("claudeAgent".into(), "claude-haiku-5-5".into());
+    assert_eq!(model(&runtime), kept);
 }
 
 #[test]
@@ -599,6 +939,11 @@ fn an_empty_new_thread_that_is_taken_again_starts_with_the_default_model() {
             let main = app.main_mut().expect("the main screen");
             let mut config = main.server_config().value().clone();
             config["settings"]["defaultModelSelection"] = default;
+            // The server works with no account that its settings do not have.
+            for account in ["claude_0", "claude_1"] {
+                let on = json!({"driver": "claudeAgent", "enabled": true});
+                config["settings"]["providerInstances"][account] = on;
+            }
             main.set_config(&config);
         });
         settle(runtime);

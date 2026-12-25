@@ -2,8 +2,10 @@
 //! web app's `FileBrowserPanel.tsx`, `ProjectFilePicker.tsx` and `ProjectContentSearchDialog.tsx`.
 
 mod file;
+mod head;
 
-pub(crate) use file::{find_bar, listing, open as find_in_file};
+pub(crate) use file::{find_bar, listing, marks, open as find_in_file};
+pub(crate) use head::{menu as head_menu, steps};
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -14,6 +16,7 @@ use rune::{
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browse::{self as calls, Line, Switches};
+use talia_native_client::file_tools::{self, Form};
 
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::right::Surface;
@@ -59,6 +62,19 @@ fn filtered(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Empties the filter field. False where it was empty.
+fn clear_filter(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(tree) = app.main_mut().and_then(Main::tree_mut) else {
+        return false;
+    };
+    let has = !tree.filter.text.is_empty();
+    if has {
+        tree.filter.replace_text("");
+        filtered(app, tx);
+    }
+    has
+}
+
 /// Return opens the first match; Escape clears the field.
 fn filter_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods.cmd || event.mods.ctrl || event.mods.alt || event.mods.shift {
@@ -76,16 +92,7 @@ fn filter_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             }
             true
         }
-        Key::Escape => {
-            let has = main.tree().is_some_and(|tree| !tree.filter.text.is_empty());
-            if has {
-                if let Some(tree) = main.tree_mut() {
-                    tree.filter.replace_text("");
-                }
-                filtered(app, tx);
-            }
-            has
-        }
+        Key::Escape => clear_filter(app, tx),
         _ => false,
     }
 }
@@ -490,26 +497,7 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
             },
         ),
     );
-    if let Some((editor, name)) = main.preferred_editor() {
-        let path = path.to_owned();
-        buttons.push(
-            el().key("file-open")
-                .role("button")
-                .focusable(true)
-                .label(format!("Open in {name}"))
-                .size(26.0, 26.0)
-                .radius(6.0)
-                .center()
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        let failed = format!("Could not open in {name}");
-                        main.open_outside(&path, editor, false, failed);
-                    }
-                })
-                .child(icon(&icons::EXTERNAL, 14.0).color(look.muted)),
-        );
-    }
+    buttons.push(head::open_in(look, main, path));
     if !(stacked && main.browsing.as_deref() == Some(path)) {
         buttons.extend(file::buttons(app, main, path, dark));
     }
@@ -551,14 +539,7 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
             .px(8.0)
             .gap(2.0)
             .items_center()
-            .child(
-                text(path)
-                    .font(TINY)
-                    .color(look.muted)
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
+            .child(steps(look, main, path, true))
             .children(file_buttons(app, main, path, dark, true));
         return col()
             .grow(1.0)
@@ -628,6 +609,15 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.open_project_file(path, None, false);
             }),
         ));
+        if file_tools::form(&path) == Form::Markdown {
+            menu = menu.item(item(
+                "Open preview",
+                on(|main, path, _| {
+                    main.set_rendered(path, true);
+                    main.open_project_file(path, None, false);
+                }),
+            ));
+        }
     }
     let editors = main.editors();
     if editors.iter().any(|(id, _)| *id == "file-manager") {

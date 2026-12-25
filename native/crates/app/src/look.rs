@@ -62,6 +62,8 @@ pub struct Look {
     pub failed: Color,
     /// Added and removed lines, and their counts.
     pub added: Color,
+    /// What is changed, and the line of a file that a link points to (`--diff-modified`).
+    pub modified: Color,
     pub removed: Color,
     pub markdown: MarkdownStyle,
     /// The colours of code that is not Markdown (`code_colours.rs`).
@@ -279,7 +281,7 @@ pub fn painted(colors: &Colors, role: &str) -> Color {
 }
 
 /// `share` of `color` and the rest of `other`, in Oklab, as `color-mix` does.
-fn mixed(other: Color, color: Color, share: f32) -> Color {
+pub(crate) fn mixed(other: Color, color: Color, share: f32) -> Color {
     let (a, b) = (other.to_oklab(), color.to_oklab());
     Color::from_oklab_mapped(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * share))
 }
@@ -689,6 +691,7 @@ impl Look {
             done: c("#006a0f", "#5ed56b"),
             failed: of("errorForeground", "#ab0000", "#ff786c"),
             added: c("#006a0f", "#5ed56b"),
+            modified: c("#002acc", "#6e8cff"),
             removed: c("#ab0000", "#ff786c"),
             math: false,
             stamp: 0,

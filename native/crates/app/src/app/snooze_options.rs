@@ -266,6 +266,10 @@ impl Main {
         self.snooze_options.row(key).map(|row| &mut row.time)
     }
 
+    pub(super) fn has_typed_snoozes(&self) -> bool {
+        self.snooze_options.rows.iter().any(|row| row.typed)
+    }
+
     pub fn snooze_typed(&mut self, key: u64) {
         if let Some(row) = self.snooze_options.row(key) {
             row.typed = true;
@@ -312,16 +316,6 @@ impl Main {
             // Held already, by the press into the field; the time only places new rows.
             self.commit_snooze_row(key, 0);
         }
-    }
-
-    /// Drops what was typed. False when nothing was.
-    pub fn revert_snooze_row(&mut self, key: u64) -> bool {
-        let Some(row) = self.snooze_options.row(key) else {
-            return false;
-        };
-        let typed = std::mem::take(&mut row.typed);
-        row.say();
-        typed
     }
 
     pub fn remove_snooze_option(&mut self, key: u64, now: Millis) {

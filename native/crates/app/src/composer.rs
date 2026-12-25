@@ -31,8 +31,8 @@ use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
-    palette_view, pane_view, pasted_view, queue_view, surfaces, task_line_view,
+    ask, attachments, choose, dictation_view, drag_view, failed, icons, keys, mentions,
+    palette_view, pane_view, pasted_view, queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
@@ -43,8 +43,7 @@ pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    // Another server on the window has it, and keeps it until a person goes here.
-    if main.beside.behind {
+    if main.passes_focus() {
         return;
     }
     if main.with_pane(main.keyboard_pane(), |main| main.tab_page().is_some()) == Some(true) {
@@ -190,35 +189,26 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         // A page's own writing in the web app, not a form field.
         .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
-    // A column, here and in every line over the field: in a row, words keep their one line and
-    // run out of a narrow pane.
-    let notice = main.notice.as_ref().map(|notice| {
-        col()
-            .key("notice")
-            .role("alert")
-            .px(14.0)
-            .py(8.0)
-            .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
-    });
+    let notice = { main.notice.as_deref() }.map(|notice| failed::notice(look, main, notice));
     // The card has the branches' list while it is there, beside the conversation or over it.
     let on_card = (details || main.card_floats()) && main.card_shows("branch");
     let elsewhere = on_card && main.menu() == Some(Menu::Branch);
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.
     let over = pane_view::way_back(main, "written");
-    let written = col().key(over.clone()).radius(18.0);
+    // While a list is open it is the upper part of the card.
+    let listed = main.suggestions();
+    let corners = mentions::corners(listed.is_some());
+    let written = col().key(over.clone()).corners(corners);
     let written = look
         .composer_face(written)
         .children(crate::offline_view::banner(look, main))
-        .children(crate::failed::strip(look, main))
+        .children(failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
-        .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
-        .children(limits::notice(look, main, app.now))
+        .children(crate::limits_panel_view::view(app, look, main))
         .children(crate::banners_view::lines(look, main, app.now))
-        .children(crate::background_view::lines(look, main, app.now))
-        .children(task_line_view::view(look, main, narrow))
         .children(queue_view::view(look, main))
         .children(attachments::kept(look, main))
         .children(
@@ -282,7 +272,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .key("composer")
         .w_full()
         .max_w(look.column)
-        .radius(18.0)
+        .corners(corners)
         .fill(look.strip)
         .box_shadow(look.raised_shadow)
         .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
@@ -303,10 +293,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             main.thread_id()
                 .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
         )
-        .children(
-            main.suggestions()
-                .map(|shown| mentions::view(look, main, &shown, over)),
-        )
+        .children(listed.map(|shown| {
+            let room = pane_view::way_back(main, "room");
+            mentions::view(look, main, &shown, over, room)
+        }))
         .on_key(choose::key);
     let card = if main.draft.focused {
         card.on_escape(escape).escape_band(LAST)
@@ -322,12 +312,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
-        .children(dictation_view::level(look, main).map(|line| line.max_w(look.column)))
+        .children(dictation_view::level(look, main, app.now).map(|line| line.max_w(look.column)))
         .child(drag_view::field(look, main, card))
 }
 
-/// The field's text or caret changed.
-fn typed(app: &mut App, _: &mut Tx) {
+/// The text or the caret of the message field changed, or that of the side chat `side`: its lists
+/// follow, with what the app knows of the other machines now.
+pub(crate) fn follow_lists(app: &mut App, side: Option<&str>) {
     let now = app.time();
     let paired: Vec<(String, String)> = (app.machines.known.iter())
         .map(|one| (one.environment_id.clone(), one.label.clone()))
@@ -338,14 +329,22 @@ fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
         main.places.mentions.elsewhere = elsewhere;
+        main.typed_in(side, now);
+    }
+}
+
+/// The field's text or caret changed.
+fn typed(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
+        main.recall_typed();
         main.chips_for_links();
         if let Some(thread) = main.thread_id().map(str::to_owned) {
             main.follow_chips(&thread);
         }
-        main.typed(now);
     }
+    follow_lists(app, None);
 }
 
 /// What is typed or pasted while nothing has the keyboard, such as after a press on the
@@ -363,7 +362,9 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
         }
         _ => None,
     };
-    let Some(main) = app.main_mut().filter(|_| pastes || letter.is_some()) else {
+    let main = app.main_mut().filter(|_| pastes || letter.is_some());
+    // The tab in front may be of a server that is not there: the words are for no other thread.
+    let Some(main) = main.filter(|main| main.has_focus()) else {
         return false;
     };
     // Beside a diff or a page it is the message of the same thread.
@@ -452,7 +453,7 @@ fn at_end(
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(event, tx)
+        && (main.suggestion_key(None, event, tx)
             || crate::ways_view::key(main, event)
             || crate::new_thread::field_key(main, event, tx))
     {
@@ -463,6 +464,17 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if dictation_view::key(app, event, tx) {
         return true;
+    }
+    if matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::default() {
+        let back = event.key == Key::Up;
+        // The editor inside has the keyboard, not the element with the field's key.
+        let field = tx.focused_path().unwrap_or_default();
+        let edge = tx.input_at_visual_edge(field, back) == Some(true);
+        let repeated = tx.key_repeat();
+        return edge
+            && app
+                .main_mut()
+                .is_some_and(|main| main.recall(back, repeated));
     }
     // Escape alone comes to `escape`, after whatever lies over the window.
     if event.key == Key::Escape && event.mods != Mods::default() && keys::key(app, event, tx) {

@@ -3,18 +3,25 @@
 
 use std::rc::Rc;
 
-use rune::{Color, El, LineCap, Shape, TextCase, col, el, row, text};
+use rune::tok::TextStyle;
+use rune::{Color, El, LineCap, PointerEvent, Shape, TextCase, Tx, col, el, row, text};
 use talia_native_client::usage::{self, Period, Provider, Usage, Window};
 
 use crate::app::App;
-use crate::app::usage::{ChartOf, Metric};
+use crate::app::usage::{ChartOf, Metric, Pointer};
 use crate::look::{Look, TINY};
 
 const HEIGHT: f32 = 224.0;
 const AXIS: f32 = 56.0;
+/// The box beside the pointer: its width, the height of a line, and how far off it stands.
+const TIP: f32 = 180.0;
+const TIP_LINE: f32 = 16.0;
+const TIP_GAP: f32 = 12.0;
 /// The web app's chart is drawn in a box this high, with this much free above the highest value.
 const VIEW: f32 = 260.0;
 const TOP: f32 = 8.0;
+
+const TIP_TEXT: TextStyle = TINY.lh(TIP_LINE);
 
 struct Series {
     provider: Provider,
@@ -61,6 +68,24 @@ fn full_name(window: &Window, period: &Period) -> String {
         }
         _ => name(window, period),
     }
+}
+
+/// Where the box stands: right of and under the pointer, on the other side of it where the
+/// plot ends, and never outside of the plot (`positionTooltip`).
+fn tip_at(pointer: [f32; 2], tip: [f32; 2], plot: [f32; 2]) -> [f32; 2] {
+    let along = |at: f32, size: f32, room: f32| {
+        let after = at + TIP_GAP;
+        let place = if after + size <= room {
+            after
+        } else {
+            at - TIP_GAP - size
+        };
+        place.max(0.0).min((room - size).max(0.0))
+    };
+    [
+        along(pointer[0], tip[0], plot[0]),
+        along(pointer[1], tip[1], plot[1]),
+    ]
 }
 
 /// The highest value of the axis and its steps (`niceScale`).
@@ -159,7 +184,7 @@ pub fn chart(
     data: &Usage,
     providers: &[Provider],
     metric: Metric,
-    hovered: Option<usize>,
+    hovered: Option<(usize, Pointer)>,
 ) -> El {
     // The two charts stand over each other: each names its parts.
     let prefix = match of {
@@ -260,7 +285,7 @@ pub fn chart(
             for (path, ink) in &paths {
                 shape = shape.stroke_svg(path, 2.0, LineCap::Round, *ink);
             }
-            if let Some(at) = hovered {
+            if let Some((at, _)) = hovered {
                 let x = at as f32 * step(width);
                 let top = HEIGHT * TOP / VIEW;
                 shape = shape.line([x, top], [x, height], 1.0, LineCap::Butt, pointer);
@@ -269,52 +294,70 @@ pub fn chart(
         });
 
     // A strip for each column, around its point: the first and the last are half as wide.
-    let strips =
-        row()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .children(periods.iter().enumerate().map(|(at, period)| {
-                let total: f64 = drawn.iter().map(|one| one.values[at]).sum();
-                let half = columns > 1 && (at == 0 || at == columns - 1);
-                el().key(format!("{prefix}-column-{at}"))
-                    .grow(if half { 0.5 } else { 1.0 })
-                    .h_full()
-                    .role("img")
-                    .label(format!(
-                        "{}: {}",
-                        full_name(window, period),
-                        written(metric, total)
-                    ))
-                    .on_hover_change(move |app: &mut App, over: bool, _| {
-                        if let Some(main) = app.main_mut() {
-                            let hovered = match of {
-                                ChartOf::Page => &mut main.usage.hovered,
-                                ChartOf::Model => &mut main.usage.model_hovered,
-                            };
-                            if over {
-                                *hovered = Some(at);
-                            } else if *hovered == Some(at) {
-                                *hovered = None;
-                            }
+    let strips = row()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_pointer_move_local(move |app: &mut App, at: PointerEvent, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                let pointer = match of {
+                    ChartOf::Page => &mut main.usage.pointer,
+                    ChartOf::Model => &mut main.usage.model_pointer,
+                };
+                *pointer = Pointer {
+                    at: [at.x, at.y],
+                    width: at.w,
+                };
+            }
+        })
+        .children(periods.iter().enumerate().map(|(at, period)| {
+            let total: f64 = drawn.iter().map(|one| one.values[at]).sum();
+            let half = columns > 1 && (at == 0 || at == columns - 1);
+            el().key(format!("{prefix}-column-{at}"))
+                .grow(if half { 0.5 } else { 1.0 })
+                .h_full()
+                .role("img")
+                .label(format!(
+                    "{}: {}",
+                    full_name(window, period),
+                    written(metric, total)
+                ))
+                .on_hover_change(move |app: &mut App, over: bool, _| {
+                    if let Some(main) = app.main_mut() {
+                        let hovered = match of {
+                            ChartOf::Page => &mut main.usage.hovered,
+                            ChartOf::Model => &mut main.usage.model_hovered,
+                        };
+                        if over {
+                            *hovered = Some(at);
+                        } else if *hovered == Some(at) {
+                            *hovered = None;
                         }
-                    })
-            }));
+                    }
+                })
+        }));
 
-    let tooltip = hovered.and_then(|at| {
+    let tooltip = hovered.and_then(|(at, pointer)| {
         let period = periods.get(at)?;
         let line = |words: String, value: f64| {
             row()
                 .gap(12.0)
                 .justify_between()
-                .child(text(words).font(TINY).color(look.muted))
-                .child(text(written(metric, value)).font(TINY).color(look.text))
+                .child(text(words).font(TIP_TEXT).color(look.muted))
+                .child(text(written(metric, value)).font(TIP_TEXT).color(look.text))
         };
         let total: f64 = drawn.iter().map(|one| one.values[at]).sum();
+        #[expect(clippy::cast_precision_loss, reason = "a handful of lines")]
+        let lines = (providers.len() + 2) as f32;
+        let height = 16.0 + lines * (TIP_LINE + 2.0) + 1.0;
+        let [x, y] = tip_at(pointer.at, [TIP, height], [pointer.width, HEIGHT]);
         let body = col()
             .key(format!("{prefix}-tooltip"))
             .role("tooltip")
-            .w(180.0)
+            .absolute(x, y)
+            .inert()
+            .w(TIP)
+            .h(height)
             .px(10.0)
             .py(8.0)
             .gap(2.0)
@@ -322,7 +365,11 @@ pub fn chart(
             .fill(look.raised)
             .border(1.0, look.line)
             .box_shadow(look.raised_shadow)
-            .child(text(full_name(window, period)).font(TINY).color(look.muted))
+            .child(
+                text(full_name(window, period))
+                    .font(TIP_TEXT)
+                    .color(look.muted),
+            )
             .children(providers.iter().map(|&provider| {
                 let value = drawn
                     .iter()
@@ -332,13 +379,7 @@ pub fn chart(
             }))
             .child(el().h(1.0).w_full().fill(look.line))
             .child(line("Total".to_owned(), total));
-        // In the half the pointer is not in.
-        let beside = row().absolute(0.0, 0.0).w_full().px(8.0);
-        Some(if at * 2 < columns {
-            beside.justify_end().child(body)
-        } else {
-            beside.child(body)
-        })
+        Some(body)
     });
 
     let edges = [0, columns / 2, columns.saturating_sub(1)]
@@ -387,6 +428,17 @@ mod tests {
         assert_eq!(scale(7.0, 1.0), (8.0, vec![0.0, 2.0, 4.0, 6.0, 8.0]));
         assert_eq!(scale(2.0, 1.0), (2.0, vec![0.0, 1.0, 2.0]));
         assert_eq!(scale(0.001, 0.01).1, vec![0.0, 0.01]);
+    }
+
+    #[test]
+    fn the_box_stands_beside_the_pointer_and_inside_the_plot() {
+        let place = |at| tip_at(at, [180.0, 80.0], [600.0, 224.0]);
+        assert_eq!(place([100.0, 20.0]), [112.0, 32.0]);
+        assert_eq!(place([500.0, 200.0]), [308.0, 108.0]);
+        assert_eq!(
+            tip_at([50.0, 60.0], [180.0, 80.0], [200.0, 100.0]),
+            [0.0, 0.0]
+        );
     }
 
     #[test]

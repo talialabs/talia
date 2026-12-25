@@ -8,12 +8,16 @@ use std::rc::{Rc, Weak};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::{Millis, millis};
+use talia_native_client::usage::not_spent;
 use talia_native_client::usage::pools::{self, Offer};
 use talia_native_client::{Call, Refusal, Store, tools, trackers, updates};
 
+use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::usage::Metric;
+use crate::app::usage_segment::part_of;
 use crate::app::{App, Main};
+use crate::keys::settled;
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
@@ -206,9 +210,38 @@ pub(super) struct Due {
     before: Millis,
 }
 
+/// How a login that waits is opened.
+const OPENS: &str = "Refresh reads the limits again; a minute after sending, that opens it.";
+
+/// The question before a credit is used.
+#[derive(Clone)]
+struct Asked {
+    offer: Offer,
+    /// The window whose bar it was asked from: the answer stands under that. Empty where it was
+    /// asked elsewhere.
+    window: String,
+    /// When its dialog came up, on the window's clock.
+    shown: Option<f64>,
+}
+
+/// What came of a credit, or that it is on its way, for the bar it was asked from.
+pub struct Told {
+    pub driver: String,
+    pub login: String,
+    pub window: String,
+    pub words: String,
+    /// The machine whose screen says it, which says one thing at a time.
+    pub machine: String,
+}
+
 #[derive(Default)]
 pub struct State {
-    asked: Option<Offer>,
+    asked: Option<Asked>,
+    /// The credit that was pressed in the list over the message field, asked about as soon as it
+    /// is known whether the session may use one.
+    wished: Option<Value>,
+    /// What is on its way, or what `said` is about.
+    about: Option<Asked>,
     /// Held while what this screen sent is on its way.
     running: Option<Rc<()>>,
     book: Book,
@@ -222,8 +255,16 @@ pub struct State {
 impl App {
     #[must_use]
     pub fn credit_offers(&self) -> Vec<Offer> {
+        self.of_limits(pools::offers)
+    }
+
+    /// Something of the limits of the machines and providers that the page shows.
+    pub(super) fn of_limits<T: Default>(
+        &self,
+        read: impl FnOnce(&[pools::Place<'_>], &[&str], Millis) -> T,
+    ) -> T {
         let Some(main) = self.main() else {
-            return Vec::new();
+            return T::default();
         };
         let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
         let now = main.usage.limits_now();
@@ -239,7 +280,7 @@ impl App {
                 })
             })
             .collect();
-        pools::offers(&places, &hidden, now)
+        read(&places, &hidden, now)
     }
 
     /// The screen of the machine a credit is sent to.
@@ -316,13 +357,133 @@ impl App {
         )
     }
 
-    /// A credit that is offered waits, and reading the limits again is how to open it.
+    /// Why this offer's credit cannot be used now, for whatever reason.
     #[must_use]
-    pub fn credit_unsure(&self) -> bool {
-        (self.credit_offers().iter()).any(|offer| self.credit_held(offer).is_some())
-            && !self
-                .main()
-                .is_some_and(|main| main.usage.limits_refreshing())
+    pub fn credit_why_not(&self, offer: &Offer) -> Option<String> {
+        self.credit_managed(offer)
+            .or_else(|| self.credit_held(offer).map(str::to_owned))
+            .or_else(|| self.credit_off(offer))
+    }
+
+    /// What the chosen machines say of the credits that were used last.
+    #[must_use]
+    pub fn credit_told(&self) -> Vec<Told> {
+        let offers = self.credit_offers();
+        // The shown machine says itself why a question went, chosen or not.
+        let machines = { self.usage_machines().into_iter() }.filter(|one| one.chosen || one.shown);
+        let told = machines.filter_map(|one| {
+            let credit = &one.main?.credit;
+            let Asked { offer, window, .. } = credit.about.as_ref()?;
+            let words = if credit.running.is_some() {
+                "Using reset credit…".to_owned()
+            } else {
+                let said = credit.said.clone()?;
+                let mut theirs = (offers.iter())
+                    .filter(|one| one.driver == offer.driver && one.login == offer.login);
+                match theirs.any(|one| self.credit_held(one).is_some()) {
+                    true => format!("{said} {OPENS}"),
+                    false => said,
+                }
+            };
+            Some(Told {
+                driver: offer.driver.clone(),
+                login: offer.login.clone(),
+                window: window.clone(),
+                words: format!("{}: {words}", offer.who),
+                machine: one.id.clone(),
+            })
+        });
+        told.collect()
+    }
+
+    /// The credit of the shown machine that `input` redeems is asked about on the limits page,
+    /// which was just opened.
+    pub fn wish_credit(&mut self, input: Value) {
+        if let Some(main) = self.main_mut() {
+            main.credit.wished = Some(input);
+        }
+        self.wish_settles();
+    }
+
+    /// The page's offer of the login whose credit the shown machine redeems with `input`. A login
+    /// of several machines is redeemed on the one that read it last, which may be another.
+    fn wished_offer(&self, input: &Value) -> Option<Offer> {
+        let mut machines = self.usage_machines().into_iter();
+        let shown = machines.find(|one| one.shown)?;
+        let place = pools::Place {
+            id: &shown.id,
+            label: &shown.label,
+            config: shown.main?.server_config().value(),
+        };
+        let now = self.main()?.usage.limits_now();
+        let mut own = pools::offers(&[place], &[], now).into_iter();
+        let own = own.find(|one| one.input == *input)?;
+        let offers = self.credit_offers();
+        let the_same = |one: &&Offer| one.input == own.input && one.machine == own.machine;
+        // A login may have several kinds of credits: the one that was pressed, or none.
+        let of_login = |one: &&Offer| {
+            one.driver == own.driver && one.login == own.login && one.about == own.about
+        };
+        let found = { offers.iter().find(the_same) }.or_else(|| offers.iter().find(of_login));
+        found.cloned()
+    }
+
+    fn wish_settles(&mut self) {
+        let waits = self.main().is_none_or(|main| {
+            main.credit.wished.is_none() || main.may_answer_providers().is_none()
+        });
+        if waits {
+            return;
+        }
+        let there =
+            self.main().is_some_and(Main::on_limits) && self.usage_asks_together().is_empty();
+        let wished = self.main_mut().and_then(|main| main.credit.wished.take());
+        let Some(wished) = wished.filter(|_| there) else {
+            return;
+        };
+        let Some(offer) = self.wished_offer(&wished) else {
+            if let Some(main) = self.main_mut() {
+                main.notify(Notice::info(
+                    "This account's reset credit is not among what the page shows",
+                ));
+            }
+            return;
+        };
+        if self.credit_why_not(&offer).is_none() {
+            self.ask_credit(offer, "");
+            return;
+        }
+        // Why not is said in the pop-up of the login.
+        let part = self.of_limits(|places, hidden, now| {
+            let pools = pools::read(places, hidden, now).pools.into_iter();
+            let mut windows = pools
+                .filter(|pool| pool.driver == offer.driver)
+                .flat_map(|pool| pool.windows);
+            let window = windows.find(|window| window.has(&offer.login))?;
+            Some(part_of(&offer.driver, &window.key, &offer.login))
+        });
+        if let (Some(part), Some(main)) = (part, self.main_mut()) {
+            main.close_segment();
+            main.press_segment(&part);
+        }
+    }
+
+    /// A question whose credit is no longer offered as it was goes, and says why.
+    pub(super) fn credit_settles(&mut self) {
+        self.wish_settles();
+        let Some(asked) = self.main().and_then(|main| main.credit.asked.clone()) else {
+            return;
+        };
+        if !self.credit_stands(&asked.offer)
+            && let Some(main) = self.main_mut()
+        {
+            main.credit.asked = None;
+            main.credit.changed(asked);
+        }
+    }
+
+    fn credit_stands(&self, asked: &Offer) -> bool {
+        self.credit_offers().iter().any(|one| one.is_still(asked))
     }
 
     /// Whether a refresh of the person's has to reach this screen, chosen or not: it has a
@@ -338,16 +499,18 @@ impl App {
         self.credit_screen(&offer.machine)?.credit_managed(offer)
     }
 
-    pub fn ask_credit(&mut self, offer: Offer) {
-        if self.credit_off(&offer).is_some()
-            || self.credit_held(&offer).is_some()
-            || self.credit_managed(&offer).is_some()
-        {
+    /// Asks whether this offer's credit is to be used, from the bar of `window`.
+    pub fn ask_credit(&mut self, offer: Offer, window: &str) {
+        if self.credit_why_not(&offer).is_some() {
             return;
         }
         if let Some(main) = self.main_mut() {
             main.credit.said = None;
-            main.credit.asked = Some(offer);
+            main.credit.asked = Some(Asked {
+                offer,
+                window: window.to_owned(),
+                shown: None,
+            });
         }
         for (_, main) in self.machines.parked_mut() {
             main.credit.said = None;
@@ -362,24 +525,17 @@ impl App {
         let Some(asked) = main.credit.asked.take() else {
             return;
         };
-        let left = main.settings_page().is_some()
-            || main.page() != Some(Page::Usage)
-            || main.usage.metric != Metric::Limits;
-        if left
-            || self.credit_off(&asked).is_some()
-            || self.credit_held(&asked).is_some()
-            || self.credit_managed(&asked).is_some()
-        {
+        if !main.on_limits() || self.credit_why_not(&asked.offer).is_some() {
             return;
         }
-        if !self.credit_offers().contains(&asked) {
+        if !self.credit_stands(&asked.offer) {
             if let Some(main) = self.main_mut() {
-                main.credit.said = Some("The limits have changed. Nothing was sent.".to_owned());
+                main.credit.changed(asked);
             }
             return;
         }
         self.credit_bind();
-        if let Some(screen) = self.usage_screen(&asked.machine) {
+        if let Some(screen) = self.usage_screen(&asked.offer.machine) {
             screen.send_credit(asked);
         }
     }
@@ -388,7 +544,7 @@ impl App {
 impl Main {
     #[must_use]
     pub fn credit_asked(&self) -> Option<&Offer> {
-        self.credit.asked.as_ref()
+        self.credit.asked.as_ref().map(|asked| &asked.offer)
     }
 
     #[must_use]
@@ -424,7 +580,30 @@ impl Main {
         self.credit.asked = None;
     }
 
-    fn send_credit(&mut self, asked: Offer) {
+    fn on_limits(&self) -> bool {
+        self.settings_page().is_none()
+            && self.page() == Some(Page::Usage)
+            && self.usage.metric == Metric::Limits
+    }
+
+    /// The question's dialog came up.
+    pub fn credit_question_shown(&mut self, clock: f64) {
+        if let Some(asked) = &mut self.credit.asked {
+            asked.shown = Some(clock);
+        }
+    }
+
+    /// Whether the question has stood for longer than a double click takes: a press before that
+    /// was for what was there before.
+    #[must_use]
+    pub fn credit_question_stood(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.credit.asked.as_ref().and_then(|asked| asked.shown);
+        shown.is_some_and(|shown| settled(shown, clock, double_click))
+    }
+
+    fn send_credit(&mut self, asked: Asked) {
+        self.credit.about = Some(asked.clone());
+        let asked = asked.offer;
         let running = Rc::new(());
         let workspace = workspace_of(self.server_config().value(), &asked.input);
         let id = {
@@ -497,6 +676,11 @@ impl Main {
         if refusal.never_sent() {
             self.credit.book.borrow_mut().drop_lock(id);
             self.credit.said = Some("Not sent: there is no connection.".to_owned());
+            return;
+        }
+        if not_spent(refusal) {
+            self.credit.book.borrow_mut().drop_lock(id);
+            self.credit.said = Some(trackers::why(refusal, ""));
             return;
         }
         let unanswered = updates::lost(refusal) || refusal.tag.is_empty();
@@ -572,6 +756,7 @@ impl Main {
     /// that was lost.
     pub(super) fn forget_credit_question(&mut self) {
         self.credit.asked = None;
+        self.credit.wished = None;
     }
 }
 
@@ -610,12 +795,18 @@ fn signed_in(config: &Value, driver: &str, email: &str) -> Vec<Value> {
 }
 
 impl State {
+    fn changed(&mut self, asked: Asked) {
+        self.about = Some(asked);
+        self.said = Some("The limits have changed. Nothing was sent.".to_owned());
+    }
+
     /// The server was paired again: the list goes over to its new screen, and what was on its
     /// way cannot be answered any more.
     pub(crate) fn take_over(&mut self, old: Self) {
         self.book = old.book;
         self.machine = old.machine;
         self.said = old.said;
+        self.about = old.about;
         if old.running.is_some() {
             self.said = Some("No answer came: the credit may have been used.".to_owned());
         }
@@ -634,10 +825,19 @@ mod tests {
             login: "codex:someone@example.com\nsomeone@example.com".to_owned(),
             who: String::new(),
             summary: String::new(),
+            count: 1,
             about: String::new(),
             action: "Use",
             input: json!({"instanceId": "codex"}),
             machine: String::new(),
+        }
+    }
+
+    fn asked() -> Asked {
+        Asked {
+            offer: offer(),
+            window: String::new(),
+            shown: None,
         }
     }
 
@@ -646,7 +846,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let mut main = Main::new(Server::Scripted(Vec::new()));
         main.credit.book = Ledger::read(Store::new(folder.path()), || 5);
-        main.send_credit(offer());
+        main.send_credit(asked());
         // Quit with the answer still out.
         let again = Ledger::read(Store::new(folder.path()), || 9);
         let again = again.borrow();
@@ -658,7 +858,7 @@ mod tests {
     #[test]
     fn a_lock_covers_an_offer_that_leaves_the_address_out_and_keeps_workspaces_apart() {
         let mut main = Main::new(Server::Scripted(Vec::new()));
-        main.send_credit(offer());
+        main.send_credit(asked());
         let book = main.credit.book.borrow();
         let lock = &book.locks[0];
         let mut unnamed = offer();
@@ -686,7 +886,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let mut main = Main::new(Server::Scripted(Vec::new()));
         main.credit.book = Ledger::read(Store::new(folder.path()), || 5_000);
-        main.send_credit(offer());
+        main.send_credit(asked());
         main.credit.running = None;
         main.credit.book.borrow_mut().locks[0].ended = Some(90_000);
         main.credit.book.borrow_mut().note_ended();
@@ -700,7 +900,7 @@ mod tests {
         std::fs::write(&file, "[{\"driver\"").expect("written");
         let mut main = Main::new(Server::Scripted(Vec::new()));
         main.credit.book = Ledger::read(Store::new(folder.path()), || 5);
-        main.send_credit(offer());
+        main.send_credit(asked());
         assert!(main.credit_said().expect("words").starts_with("Not sent"));
         assert!(main.credit.book.borrow().locks.is_empty());
         assert_eq!(std::fs::read_to_string(file).expect("kept"), "[{\"driver\"");
@@ -713,7 +913,7 @@ mod tests {
         std::fs::write(&file, "").expect("written");
         let mut main = Main::new(Server::Scripted(Vec::new()));
         main.credit.book = Ledger::read(Store::new(file.join("in-it")), || 5);
-        main.send_credit(offer());
+        main.send_credit(asked());
         let Server::Scripted(actions) = &main.server else {
             panic!("a scripted server");
         };
@@ -722,6 +922,26 @@ mod tests {
         assert!(!actions.iter().any(sent));
         assert!(main.credit_said().expect("words").starts_with("Not sent"));
         assert!(main.credit.book.borrow().locks.is_empty());
+    }
+
+    #[test]
+    fn a_refusal_that_used_nothing_opens_at_once_and_any_other_waits() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        let mut refused = |text: &str| {
+            main.send_credit(asked());
+            main.credit.running = None;
+            let id = main.credit.book.borrow().next;
+            let refusal = Refusal {
+                tag: "ProviderSetupError".to_owned(),
+                text: text.to_owned(),
+            };
+            main.credit_failed(id, &refusal);
+            assert_eq!(main.credit_said(), Some(text));
+            main.credit.book.borrow().locks.len()
+        };
+        assert_eq!(refused("Codex could not redeem the reset credit."), 1);
+        // It opens what it locked itself, and no other.
+        assert_eq!(refused("This provider is disabled."), 1);
     }
 
     #[test]

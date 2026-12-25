@@ -213,6 +213,19 @@ impl Main {
         self.preferences.scope.as_deref().filter(|_| scoped)
     }
 
+    /// The project the page is about or, on one without the picker, goes back to.
+    pub(super) fn kept_scope(&self) -> Option<&str> {
+        self.preferences.scope.as_deref()
+    }
+
+    /// Whether a field of the pages holds what is not sent.
+    pub(super) fn has_typed_settings(&self) -> bool {
+        self.preferences.fields.values().any(|draft| draft.dirty)
+            || self.has_typed_upkeep()
+            || self.has_typed_browser()
+            || self.has_typed_snoozes()
+    }
+
     pub fn set_settings_scope(&mut self, project: Option<String>) {
         self.commit_typed();
         // What was typed there is for whom the page was about until now.
@@ -424,8 +437,8 @@ impl Main {
         }
         self.commit_browser_fields();
         self.commit_snooze_rows();
-        self.commit_health_interval();
-        self.commit_typed_secrets();
+        self.commit_upkeep_fields();
+        self.commit_provider_fields();
     }
 
     /// Sends what was typed; what cannot be a value goes back.
@@ -446,7 +459,7 @@ impl Main {
             _ => Some(typed.into()),
         };
         match value {
-            Some(value) if value != self.setting_value(setting) => {
+            Some(value) if value != self.setting_value(setting) || self.is_mixed(setting.key) => {
                 self.change_setting(setting, value);
             }
             _ => self.sync_fields(),
@@ -632,11 +645,24 @@ impl Main {
                 self.open_project_page(&project);
             }
         }
-        // Its row is in a dialog of the one that stands on the page.
-        let row = if id == "git-fetch-interval" {
-            "background-activity"
-        } else {
-            id
+        self.mark_setting(page, id, tx);
+    }
+
+    pub(super) fn take_marked(&mut self) -> Option<&'static str> {
+        self.preferences.marked.take()
+    }
+
+    pub(super) fn keep_marked(&mut self, row: Option<&'static str>) {
+        self.preferences.marked = row;
+    }
+
+    /// Marks the row of a setting on the open page, and goes to it.
+    pub(super) fn mark_setting(&mut self, page: Page, id: &'static str, tx: &mut Tx) {
+        // Its row is in a dialog of the one that stands on the page, or not there now.
+        let row = match id {
+            "git-fetch-interval" => "background-activity",
+            _ if page == Page::Voice => self.voice_row_of(id),
+            _ => id,
         };
         self.preferences.marked = Some(row);
         tx.scroll_center(format!("setting-{row}"));

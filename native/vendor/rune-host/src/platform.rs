@@ -116,6 +116,8 @@
 #[doc(hidden)] pub mod win32_handover;
 #[cfg(any(test, feature = "test-hooks", all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11")))]
 #[doc(hidden)] pub mod x11;
+#[cfg(target_os = "linux")]
+pub mod xauthority;
 
 /// Promotes the launching process and main thread onto high-performance scheduling
 /// (`TASK_FOREGROUND_APPLICATION` + `QOS_CLASS_USER_INTERACTIVE` on macOS) as early as line 1
