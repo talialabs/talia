@@ -27,7 +27,7 @@ const GONE: &str = "Image unavailable. The file may have been moved or deleted."
 
 /// The viewer, whose presses act in the pane it was opened from.
 pub fn view(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
-    let pane = main.viewer()?.pane;
+    let pane = main.viewer_in_place()?.pane;
     let drawn = main.with_pane(pane, |main| dialog(look, main, window))??;
     Some(pane_view::own(pane, drawn))
 }

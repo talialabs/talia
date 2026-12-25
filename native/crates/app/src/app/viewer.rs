@@ -19,6 +19,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
+use super::pages::Page;
 use super::players::{self, Shelf};
 use super::{Main, PaneId};
 
@@ -93,6 +94,8 @@ impl Tile {
 pub struct Open {
     /// The pane it was opened from, whose thread it shows.
     pub pane: PaneId,
+    /// What that pane showed then.
+    place: Place,
     /// The side chat or subagent beside it whose pictures these are, for those.
     of: Option<String>,
     /// So that what comes late goes to the viewer that asked.
@@ -105,6 +108,9 @@ pub struct Open {
     /// What is being drawn on the shown one.
     pub drawing: Option<Drawing>,
 }
+
+/// The thread and the page that a pane shows.
+type Place = (Option<String>, Option<Page>);
 
 impl Open {
     /// The side chat or subagent whose pictures these are.
@@ -469,6 +475,7 @@ impl Main {
         let tiles = entries.iter().map(|_| Tile::default()).collect();
         self.viewer.open = Some(Open {
             pane: self.pane(),
+            place: self.place_of_pictures(),
             of,
             number: self.viewer.opened,
             entries,
@@ -518,6 +525,34 @@ impl Main {
     #[must_use]
     pub fn viewer(&self) -> Option<&Open> {
         self.viewer.open.as_ref()
+    }
+
+    fn place_of_pictures(&self) -> Place {
+        (self.thread_id().map(str::to_owned), self.tab_page())
+    }
+
+    /// The viewer as long as what it was opened from is on the screen: not under the settings or
+    /// the usage, nor over another thread (`registerChatOverlay` in `ExpandedImageDialog.tsx`).
+    #[must_use]
+    pub fn viewer_in_place(&self) -> Option<&Open> {
+        let open = self.viewer()?;
+        let covered = self.panes_covered() || self.aside;
+        let place = self.with_pane(open.pane, Self::place_of_pictures)?;
+        (!covered && place == open.place).then_some(open)
+    }
+
+    /// The viewer goes with its place, however that was left. A drawing that is not saved is kept
+    /// and comes back with it; upstream loses it.
+    pub(super) fn tick_viewer(&mut self) -> bool {
+        let Some(open) = &self.viewer.open else {
+            return false;
+        };
+        let drawn_on = open.drawing.as_ref().is_some_and(Drawing::dirty);
+        let goes = !drawn_on && self.viewer_in_place().is_none();
+        if goes {
+            self.close_viewer();
+        }
+        goes
     }
 
     pub(super) fn viewer_mut(&mut self) -> Option<&mut Open> {

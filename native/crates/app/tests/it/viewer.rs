@@ -2,13 +2,16 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime};
+use talia_native::app::pages::Page;
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
+use talia_native::menu;
+use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::{serve, serve_at};
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, Refusal, shortcuts};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -225,6 +228,65 @@ fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
     settle(&mut runtime);
     assert!(main_of(&runtime).viewer().is_none());
     assert_eq!(main_of(&runtime).pictures()[0].bytes, before.bytes);
+}
+
+/// "Settings…" by its key.
+fn settings_key(runtime: &mut Runtime<App>) {
+    runtime.key(KeyEvent {
+        key: Key::Command(','),
+        mods: Mods {
+            cmd: true,
+            ..Mods::default()
+        },
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_viewer_goes_when_something_else_comes_in_its_place() {
+    type Way = (&'static str, fn(&mut Runtime<App>));
+    let ways: [Way; 5] = [
+        ("the key of the settings", settings_key),
+        ("the menu bar", |runtime| {
+            let items = menu::items(true, false, shortcuts::defaults());
+            let item = items.iter().find(|item| item.title() == "Settings…");
+            let item = item.expect("the entry");
+            runtime.update(|app, tx| assert!(item.invoke(app, tx)));
+            settle(runtime);
+        }),
+        ("the usage", |runtime| {
+            main_mut(runtime, |main| main.open_usage(NOW));
+        }),
+        ("a page", |runtime| {
+            main_mut(runtime, |main| main.open_page(Page::Issues));
+        }),
+        ("a notice of another thread", |runtime| {
+            let open = main_of(runtime).thread_id().map(str::to_owned);
+            let threads = main_of(runtime).view.shell.threads.iter();
+            let other = { threads.map(|one| one.id.clone()) }.find(|id| Some(id) != open.as_ref());
+            let other = other.expect("another thread");
+            main_mut(runtime, |main| main.open_thread(&other));
+        }),
+    ];
+    for (way, go) in ways {
+        let mut runtime = scene("viewer");
+        assert!(runtime.find("preview").is_some());
+        go(&mut runtime);
+        assert!(runtime.find("preview").is_none(), "{way}");
+        assert!(main_of(&runtime).viewer().is_none(), "{way}");
+    }
+}
+
+#[test]
+fn a_drawing_that_is_not_saved_waits_under_the_settings() {
+    let mut runtime = scene("drawing");
+    settings_key(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_some());
+    assert!(runtime.find("preview").is_none());
+    main_mut(&mut runtime, Main::close_settings);
+    assert!(runtime.find("preview").is_some());
+    let drawing = main_of(&runtime).drawing().expect("the drawing");
+    assert_eq!(drawing.marks.len(), 3);
 }
 
 /// The path or thread of everything whose address was asked for.
