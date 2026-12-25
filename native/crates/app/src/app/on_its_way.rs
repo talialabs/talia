@@ -125,6 +125,7 @@ impl Main {
                 author: Author::You,
                 fresh: false,
                 script: None,
+                switch: None,
             },
             message: Some(message.id.clone()),
         };

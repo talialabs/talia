@@ -164,6 +164,7 @@ impl Main {
             return aside;
         };
         match &item.kind {
+            Kind::User { switch, .. } => aside.switch = self.switched(switch.as_deref()),
             Kind::McpSignIn(_) | Kind::Notice { .. } => aside.mcp = self.mcp_of(item),
             Kind::Agent(_) | Kind::Wake(_) => aside.agent = self.agent_told(item),
             Kind::Tool(_) | Kind::Reasoning { .. } if self.open.contains(&item.id) => {
