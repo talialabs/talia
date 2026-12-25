@@ -1,0 +1,41 @@
+# Tests the account service of Talia Connect (connect/service) when it changes, or when the pinned commit of T3 does: then this is where
+# a patch that no longer fits is seen. No account and no secret; connect.yml is what puts the service up.
+name: Connect tests
+
+on:
+  pull_request:
+    paths:
+      - connect/**
+      - scripts/upstream-pin.sh
+      - .github/workflows/connect*.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
+jobs:
+  test:
+    name: The account service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - id: pin
+        run: . scripts/upstream-pin.sh && echo "node=$UPSTREAM_NODE_VERSION" >> "$GITHUB_OUTPUT" && echo "pnpm=$UPSTREAM_PNPM_VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ steps.pin.outputs.node }}
+      - run: npm install -g "pnpm@$PNPM"
+        env:
+          PNPM: ${{ steps.pin.outputs.pnpm }}
+      - run: connect/service/test

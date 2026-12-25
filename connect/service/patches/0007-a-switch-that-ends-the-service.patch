@@ -1,0 +1,136 @@
+A switch that ends the service for everybody
+
+CONNECT_CLOSED=true refuses every request that begins something or uses a machine, with a text that
+says so. Looking, unlinking, deleting an account and the clean-up go on. The list names what still
+works, so that whatever upstream adds is refused too. The setting has no default: a deployment that
+forgets it must not open a service that somebody closed in Cloudflare's dashboard.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index 6243e3ce1d..efb1f8325d 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -89,6 +89,7 @@ import * as T3ChatAccounts from "../t3chat/T3ChatAccounts.ts";
+ import { withSpanAttributes } from "../observability.ts";
+ import { isRelayHookPath, redactRelayHookUrl } from "../hooks/HookForwarder.ts";
+ import * as RelayDb from "../db.ts";
++import { refuseWhenClosed } from "./ConnectClosed.ts";
+ 
+ // Delegated IDs exceed the router's default 100-character limit; match the environment server.
+ export const RELAY_HTTP_ROUTER_CONFIG = {
+@@ -155,9 +156,9 @@ export const layerCors = HttpRouter.middleware(
+   ) {
+     const request = yield* HttpServerRequest.HttpServerRequest;
+     if (isRelayHookPath(request.url)) {
+-      return yield* httpEffect;
++      return yield* refuseWhenClosed(httpEffect);
+     }
+-    return yield* relayCorsMiddleware(httpEffect);
++    return yield* relayCorsMiddleware(refuseWhenClosed(httpEffect));
+   }),
+   { global: true },
+ );
+diff --git a/infra/relay/src/http/ConnectClosed.ts b/infra/relay/src/http/ConnectClosed.ts
+new file mode 100644
+index 0000000000..d5ccf127fb
+--- /dev/null
++++ b/infra/relay/src/http/ConnectClosed.ts
+@@ -0,0 +1,69 @@
++import * as Context from "effect/Context";
++import * as Effect from "effect/Effect";
++import * as HttpServerRequest from "effect/http/HttpServerRequest";
++import * as HttpServerResponse from "effect/http/HttpServerResponse";
++import { RelayEnvironmentLinkUnavailableError } from "@t3tools/contracts/relay";
++
++import { isRelayHookPath } from "../hooks/HookForwarder.ts";
++
++/** Ends the service for everybody. Asked at each request; the service is open when nobody sets it. */
++export const ConnectClosed = Context.Reference<() => boolean>("talia/ConnectClosed", {
++  defaultValue: () => () => false,
++});
++
++const CLOSED_TEXT = "Talia Connect is closed. Your machines work on, reach them another way";
++
++// What still works in a closed service: to look, to unlink, to delete. All else is refused, so what
++// upstream adds is refused as well: a client's sign-in here, a link, a tunnel, a connection, a
++// webhook. The clean-up of unused tunnels is no request and goes on. The challenge that comes before
++// a link is given out: it is worth nothing alone, and T3's page prints our text only for the link.
++const STILL_POSTED = [
++  /^\/v1\/client\/environment-link-challenges$/u,
++  /^\/v1\/client\/host-requests\/[^/]+\/reject$/u,
++  /^\/v1\/host-requests\/[^/]+\/cancel$/u,
++  /^\/v1\/webhooks\/clerk$/u,
++];
++
++function worksWhenClosed(request: HttpServerRequest.HttpServerRequest): boolean {
++  switch (request.method) {
++    case "DELETE":
++    case "OPTIONS":
++      return true;
++    case "GET":
++    case "HEAD":
++      return !isRelayHookPath(request.url);
++    default: {
++      const path = new URL(request.url, "http://relay.invalid").pathname;
++      return STILL_POSTED.some((pattern) => pattern.test(path));
++    }
++  }
++}
++
++/**
++ * The refusal is an error that T3's clients know, for a link the one they expect. `message` is for
++ * talia's own clients: T3's have no text for a closed service at the other addresses.
++ */
++export const refuseWhenClosed = <E, R>(
++  httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
++) =>
++  Effect.gen(function* () {
++    const isClosed = yield* ConnectClosed;
++    if (!isClosed()) return yield* httpEffect;
++    const request = yield* HttpServerRequest.HttpServerRequest;
++    if (worksWhenClosed(request)) return yield* httpEffect;
++    const traceId = yield* Effect.currentParentSpan.pipe(
++      Effect.map((span) => span.traceId),
++      Effect.orElseSucceed(() => "none"),
++    );
++    const error = new RelayEnvironmentLinkUnavailableError({
++      code: "environment_link_unavailable",
++      reason: "managed_endpoint_not_configured",
++      provisioningStage: CLOSED_TEXT,
++      traceId,
++    });
++    return HttpServerResponse.jsonUnsafe(
++      { ...error, message: `${CLOSED_TEXT}.` },
++      // T3's server waits this long before it asks again.
++      { status: 503, headers: { "retry-after": "900", "cache-control": "no-store" } },
++    );
++  });
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index 9f82868648..4e2cefc54b 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -26,6 +26,7 @@ import * as HostRequests from "./environments/HostRequests.ts";
+ import * as ManagedEndpointProvider from "./environments/ManagedEndpointProvider.ts";
+ import * as ManagedEndpointReleaseQueue from "./environments/ManagedEndpointReleaseQueue.ts";
+ import * as ManagedTunnelBinding from "./environments/ManagedTunnelBinding.ts";
++import { ConnectClosed } from "./http/ConnectClosed.ts";
+ import * as HookForwarder from "./hooks/HookForwarder.ts";
+ import * as HookInbox from "./hooks/HookInbox.ts";
+ import * as HookInboxObject from "./hooks/HookInboxObject.ts";
+@@ -158,6 +159,7 @@ export const layer = Api.make(
+     const legacyTunnelGraceMinutes = Option.getOrUndefined(
+       yield* RelayConfiguration.legacyTunnelGraceMinutesConfig,
+     );
++    const connectClosed = yield* Config.Boolean("CONNECT_CLOSED");
+     const maximumTunnels = yield* RelayConfiguration.maximumTunnelsConfig;
+     // Endpoint keys and their hashes differ by stage, including in shared accounts.
+     const hookRateLimit = yield* Cloudflare.RateLimit("HOOK_RATE_LIMIT", {
+@@ -448,6 +450,7 @@ export const layer = Api.make(
+               "cloudflare.script_version.id": id,
+               "cloudflare.script_version.tag": tag,
+             }),
++            Effect.provideService(ConnectClosed, () => connectClosed),
+           ),
+         ),
+       ),

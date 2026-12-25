@@ -1,0 +1,119 @@
+# Puts Talia Connect's account service up, or changes it, at Cloudflare and PlanetScale (connect/service/README.md, "Putting it up").
+# Started by hand only, and only on `main`.
+#
+# SECURITY: the tokens and keys lie in the environment `connect`. A person has to allow each run there, and it is open to `main` alone.
+#   - That holds against a pull request, against a workflow and against others who may write here. It does NOT hold against whoever has a
+#     token with administration rights of this repository, or one of the person who allows the runs: with it a run can be allowed through
+#     GitHub's API, or the rule taken away. The owner accepts that.
+#   - The environment has to be there, with its protection, BEFORE the first run: a run that names a missing one makes it, without protection.
+#     `rehearse` looks at that first (connect/service/guard) and ends when a person would not be asked.
+#   - `rehearse` then plays the same deployment against made-up answers. It has no secret.
+#   - `account` is given secrets in one step alone, the last one. What is installed from npm is installed before it, without them.
+#   - No cache, only GitHub's own actions, each by its commit; the token of the run may read this repository and its rules, and nothing else.
+# To see before one allows: run `plan`, read it, then run `deploy`.
+name: Connect
+run-name: Connect ${{ inputs.what }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "check: are the settings complete? prepare: once, at the very beginning. plan: what would change. deploy: change it."
+        required: true
+        type: choice
+        default: plan
+        options: [check, prepare, plan, deploy]
+
+permissions: {}
+
+concurrency:
+  group: connect
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
+jobs:
+  rehearse:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # for the rules of the environment
+    outputs:
+      node: ${{ steps.pin.outputs.node }}
+      pnpm: ${{ steps.pin.outputs.pnpm }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Is the environment protected?
+        run: connect/service/guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: pin
+        run: . scripts/upstream-pin.sh && echo "node=$UPSTREAM_NODE_VERSION" >> "$GITHUB_OUTPUT" && echo "pnpm=$UPSTREAM_PNPM_VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ steps.pin.outputs.node }}
+      - run: npm install -g "pnpm@$PNPM"
+        env:
+          PNPM: ${{ steps.pin.outputs.pnpm }}
+      - run: connect/service/test --orders
+
+  account:
+    needs: rehearse
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: connect
+    permissions:
+      contents: read
+    steps:
+      # A second attempt would deploy an old commit again, perhaps over a newer one. Start a new run instead.
+      - name: Only the first attempt
+        run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ needs.rehearse.outputs.node }}
+      - run: npm install -g "pnpm@$PNPM"
+        env:
+          PNPM: ${{ needs.rehearse.outputs.pnpm }}
+      - run: connect/service/copy
+      - name: The account service
+        run: |
+          case "$WHAT" in
+            check | prepare | plan) connect/service/deploy "$WHAT" ;;
+            deploy) connect/service/deploy deploy --yes ;;
+          esac
+        env:
+          WHAT: ${{ inputs.what }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RELAY_CLOUDFLARE_API_TOKEN: ${{ secrets.RELAY_CLOUDFLARE_API_TOKEN }}
+          PLANETSCALE_API_TOKEN_ID: ${{ secrets.PLANETSCALE_API_TOKEN_ID }}
+          PLANETSCALE_API_TOKEN: ${{ secrets.PLANETSCALE_API_TOKEN }}
+          ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          CLERK_WEBHOOK_SIGNING_SECRET: ${{ secrets.CLERK_WEBHOOK_SIGNING_SECRET }}
+          # These two open nothing, but the log of a run is public, and GitHub masks only what is a secret.
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PLANETSCALE_ORGANIZATION: ${{ secrets.PLANETSCALE_ORGANIZATION }}
+          CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+          CLERK_JWT_AUDIENCE: ${{ vars.CLERK_JWT_AUDIENCE }}
+          CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.CLERK_CLI_OAUTH_CLIENT_ID }}
+          RELAY_API_ZONE_NAME: ${{ vars.RELAY_API_ZONE_NAME }}
+          RELAY_TUNNEL_ZONE_NAME: ${{ vars.RELAY_TUNNEL_ZONE_NAME }}
+          RELAY_DOMAIN: ${{ vars.RELAY_DOMAIN }}
+          RELAY_MAX_TUNNELS: ${{ vars.RELAY_MAX_TUNNELS }}
+          CONNECT_CLOSED: ${{ vars.CONNECT_CLOSED }}
+          CONNECT_PAGE_ORIGIN: ${{ vars.CONNECT_PAGE_ORIGIN }}
