@@ -1710,6 +1710,9 @@ counted from its lines, not measured (scene `usage-pointed`).
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
   A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
   under a resting pointer a hover card, after a press a popover that takes the keyboard.
+  A bar of less than 672 points carries numbers, and each account has a line under it that
+  opens the same pop-up (the older redesign's form; refurnish draws the whole page as meters,
+  which is not copied).
 - `/usage-limits` is the app's own command where something is known of the provider's
   limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
   `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
@@ -1762,9 +1765,14 @@ counted from its lines, not measured (scene `usage-pointed`).
   answer it says so, never "failed". A machine that is not connected is named as
   offline. While such a machine is chosen its prices are unknown and the cells
   say "Unavailable", as the web app's do.
+- "Edit prices" is the last entry of the environments menu, as in refurnish.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
+  "Use reset" stands in the pop-up of an account's part; a dialog asks, and what came of it
+  stands under the bar it was asked from (`usage_credit_view.rs`).
+  After a refusal that is known to have used nothing (`client/src/usage/credit_refusals.rs`,
+  by its exact words) it can be pressed again at once.
   After an unsure answer the login (driver and address; without one the machine,
   instance and key) waits on every machine. The list is kept on disk
   (`credit-locks.json`) and opens only on a person's refresh that reads that

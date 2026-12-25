@@ -862,3 +862,28 @@ fn a_credit_is_asked_about_from_the_pop_up() {
     runtime.update(|_, tx| within = tx.focus_within("keep-credit"));
     assert!(within, "the question has the keyboard");
 }
+
+#[test]
+fn a_narrow_bar_carries_numbers_and_has_a_line_for_each_account() {
+    let parts = |width: f32| {
+        let mut runtime =
+            crate::scene_in("usage-limits", (width, 860.0), || talia_native::scenes::NOW);
+        let elements = runtime.elements();
+        let keyed = |start: &str| {
+            let keys = elements.iter().filter_map(|one| one.key.clone());
+            keys.filter(|key| key.starts_with(start))
+                .collect::<Vec<_>>()
+        };
+        let (bars, lines) = (keyed("usage-limit-"), keyed("usage-line-"));
+        if let Some(line) = lines.first() {
+            runtime.click(line);
+            settle(&mut runtime);
+            assert!(main_of(&runtime).usage_segment().is_some());
+            assert!(runtime.find("usage-segment-email").is_some());
+        }
+        (bars.len(), lines.len())
+    };
+    let (bars, lines) = parts(1360.0);
+    assert!(bars > 0 && lines == 0);
+    assert_eq!(parts(700.0), (bars, bars));
+}
