@@ -398,7 +398,7 @@ class InFolders(unittest.TestCase):
             _, asked, ran, _ = self.way([self.repairs(), self.fit, self.repairs("fn d() {}\n"), self.fit], ci)
             self.assertEqual((again(ran), len(asked)), ([], 4))
 
-    of_names = {"name": "names", "tests": ["names::a"], "job": None, "short": "", "log": "the whole log", "beside": ["walk::b"]}
+    of_names = {"name": "names", "tests": ["names::a"], "job": None, "short": "", "log": "the whole log", "beside": ["walk::b"], "lanes": ["Lint app"]}
 
     def test_a_repair_of_main_is_merged_only_after_all_tests(self):
         known, asked, ran, _ = self.way([self.repairs(), self.fit], self.green, main=self.of_names)
@@ -566,7 +566,7 @@ class InFolders(unittest.TestCase):
             self.assertTrue(issues.Repair(3, main=self.of_names).wrong(ci, whole=True))
             with self.assertRaises(issues.NeedsPerson):
                 issues.Repair(3, main=self.of_names).wrong(ci | {"run_attempt": 2}, whole=True)
-            own = {"name": "Web app in a browser", "tests": [], "job": "Web app in a browser", "beside": []}
+            own = {"name": "Web app in a browser", "tests": [], "job": "Web app in a browser", "beside": [], "lanes": []}
             self.assertTrue(issues.Repair(3, main=own).wrong(ci | {"run_attempt": 2}, whole=True))
 
     def test_what_was_red_beside_it_is_not_its_fault(self):
@@ -575,6 +575,9 @@ class InFolders(unittest.TestCase):
             repair = issues.Repair(3, main=self.of_names)
             self.assertEqual(repair.wrong({"id": 1, "conclusion": "failure"}, whole=True), "")
             self.assertTrue(repair.wrong({"id": 1, "conclusion": "failure"}))
+            mine[0] |= {"name": "Lint app", "log": "error: x"}
+            with self.assertRaises(issues.NeedsPerson):
+                repair.wrong({"id": 1, "conclusion": "failure", "run_attempt": 2}, whole=True)
 
     def test_what_did_not_pass_is_known(self):
         nextest = "        PASS [   0.004s] (   1/1570) talia-acp::it a::b\n  TRY 2 PASS [   0.1s] (1/2) talia-acp::it a::c\n"
@@ -588,7 +591,13 @@ class InFolders(unittest.TestCase):
         self.assertEqual(missing([ran[0] | {"conclusion": "skipped"}], tests=["names::a"]), ["names::a"])
         self.assertEqual(missing(ran, job="App tests"), [])
         self.assertEqual(missing([], job="App tests"), ["App tests"])
-        self.assertEqual(missing(ran + [ran[0] | {"conclusion": "skipped"}], job="App tests"), ["App tests"])
+        # As in a real complete run: the job of pull requests is skipped. And as when the build before it is red.
+        parity = [{"id": 1, "name": "Same answers as upstream", "conclusion": "skipped"}]
+        part = {"id": 2, "name": "Same answers as upstream 1/3", "conclusion": "success"}
+        self.assertEqual(missing(parity + [part], job="Same answers as upstream"), [])
+        self.assertEqual(missing(parity + [part | {"conclusion": "failure"}], job="Same answers as upstream"), ["Same answers as upstream"])
+        self.assertEqual(missing(parity + [part | {"name": "Same answers as upstream ${{ matrix.part }}", "conclusion": "skipped"}],
+                                 job="Same answers as upstream"), ["Same answers as upstream"])
 
     def test_only_a_test_that_is_red_on_main_too_is_let_through(self):
         def wrong(job, name, log, how="failure"):

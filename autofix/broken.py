@@ -66,7 +66,9 @@ def groups(jobs, red_tests):
         found[TOGETHER] = {"name": TOGETHER, "tests": [name for it in tests for name in it["tests"]], "job": None,
                                "short": "".join(it["short"] for it in tests), "log": "".join(it["log"][:FULL // 2] for it in tests)}
     every = {test for it in tests for test in it["tests"]}
-    return [it | {"log": it["log"][:JOB * 2], "beside": sorted(every - set(it["tests"]))} for it in found.values()]
+    lanes = {it["job"] for it in found.values() if it["job"]}
+    return [it | {"log": it["log"][:JOB * 2], "beside": sorted(every - set(it["tests"])), "lanes": sorted(lanes - {it["job"]})}
+            for it in found.values()]
 
 
 def title(group):

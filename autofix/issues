@@ -341,14 +341,14 @@ class Repair:
         repairs. `whole`: `ci` is a complete run of the branch alone, so what was red beside it in the run that it comes from still is."""
         if ci["conclusion"] == "success":
             return ""
-        known, lanes, own = set(), set(), self.known.get("main") or {"tests": [], "job": None, "beside": []}
+        known, lanes, own = set(), set(), self.known.get("main") or {"tests": [], "job": None, "beside": [], "lanes": []}
         of_main = gh("actions/workflows/ci.yml/runs?branch=main&event=workflow_dispatch&status=completed&per_page=1")["workflow_runs"]
         for job in failed(of_main[0]) if of_main else []:
             known |= red_tests(job["log"])
-            if job["conclusion"] == "failure" and not red_tests(job["log"]):
+            if (job["conclusion"] == "failure" or broken.hung(job)) and not red_tests(job["log"]):
                 lanes.add(broken.lane(job["name"]))
         known = (known | set(own["beside"]) if whole else known) - set(own["tests"])
-        lanes -= {own["job"]}
+        lanes = (lanes | set(own["lanes"]) if whole else lanes) - {own["job"]}
         said = []
         for job in failed(ci):
             red = red_tests(job["log"])
@@ -407,7 +407,8 @@ def passed_tests(log):
 def not_passed(ci, group):
     """What of a group did not pass in a run. That nothing says it is red is not enough: its job may not have come to it."""
     missing = set(group["tests"])
-    lane = [it for it in jobs_of(ci) if group["job"] and broken.lane(it["name"]) == group["job"]]
+    # A complete run also lists the jobs that only a pull request has, as skipped. Parts that were skipped have no number and are no lane of it.
+    lane = [it for it in jobs_of(ci) if group["job"] and it["conclusion"] != "skipped" and broken.lane(it["name"]) == group["job"]]
     if group["job"] and not (lane and all(it["conclusion"] == "success" or is_red_tests(with_log(it)) for it in lane)):
         missing.add(group["job"])
     for job in jobs_of(ci) if group["tests"] else []:
