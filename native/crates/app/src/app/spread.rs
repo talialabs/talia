@@ -14,6 +14,7 @@ use talia_native_client::places::files::Upload;
 use talia_native_client::review::Record;
 use talia_native_client::shell::groups::groups;
 use talia_native_client::spread::{self, Balancing, Candidate, Resources};
+use talia_native_client::threads::is_access_above;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 
@@ -101,6 +102,9 @@ pub(super) struct Wanted {
     then: Option<Then>,
     /// What the field held when it was pressed.
     words: String,
+    /// The access it showed then, or that was picked since: the thread gets no more than that,
+    /// whichever machine it starts on.
+    pub(super) access: Option<&'static str>,
     /// Pressed while the words were still being said, which held the choice of a machine: it
     /// waits for the choice and is not refused for want of one.
     spoken: bool,
@@ -633,6 +637,13 @@ impl App {
                 main.notify(Notice::warning("Your message changed, so it wasn't sent."));
                 return true;
             }
+            if !main.keep_access_within(wanted.access) {
+                main.notify(Notice::warning("Not sent").text(
+                    "This machine would give the agent more access than was shown. \
+                     Choose an access, then send again.",
+                ));
+                return true;
+            }
             if let Some(draft) = main.open_draft_mut() {
                 draft.route.cleared = true;
             }
@@ -803,6 +814,16 @@ impl App {
 }
 
 impl Main {
+    /// An access picked while a send waits is what that send goes out with.
+    pub(crate) fn waiting_send_has_access(&mut self, thread: &str, access: &'static str) {
+        let draft = self.threads.draft_mut(thread);
+        if let Some(wanted) = draft.and_then(|draft| draft.route.wanted.as_mut()) {
+            wanted.access = Some(access);
+        }
+    }
+}
+
+impl Main {
     /// The pins the open list of machines is ordered by.
     pub(crate) fn run_on_pins(&self) -> &[String] {
         &self.spread.held_pins
@@ -844,6 +865,7 @@ impl Main {
             return true;
         }
         let words = self.draft_words();
+        let access = self.access();
         let Some(draft) = self.open_draft_mut() else {
             return true;
         };
@@ -859,9 +881,28 @@ impl Main {
             queue,
             then,
             words,
+            access,
             spoken: false,
         });
         false
+    }
+
+    /// The new thread gets at most the access that was shown when it was sent: the machine it came
+    /// to may have a wider one, or have been given one meanwhile. A narrower one counts. False
+    /// where the provider has none that is narrow enough.
+    fn keep_access_within(&mut self, shown: Option<&'static str>) -> bool {
+        let Some(id) = self.new_draft().map(|draft| draft.row.id.clone()) else {
+            return true;
+        };
+        // Until this machine has told its settings nothing starts here.
+        let Some(shown) = shown.filter(|_| self.knows_access(&id)) else {
+            return true;
+        };
+        let above = |main: &Self| main.access().is_some_and(|now| is_access_above(now, shown));
+        if above(self) {
+            self.field.chosen.entry(id).or_default().access = Some(shown);
+        }
+        !above(self)
     }
 
     /// The send that waits now was pressed while the words were being said.

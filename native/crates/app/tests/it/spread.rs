@@ -1146,6 +1146,61 @@ fn a_thread_that_load_moves_keeps_its_model_and_runs_with_that_machines_access()
     assert_eq!(moved_by_load(None)["runtimeMode"], "approval-required");
 }
 
+/// The other machine gives new threads more than was shown when the message was sent: the thread
+/// runs with what was shown.
+#[test]
+fn a_send_that_load_moves_never_gets_more_access_than_was_shown() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    defaults_of_their_own(&mut runtime);
+    access_of_new_threads(&mut runtime, "env-desk", "approval-required");
+    access_of_new_threads(&mut runtime, "env-tower", "full-access");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(access(&runtime), "approval-required");
+    type_words(&mut runtime, "light the lamp");
+    send(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    refs(&mut runtime, "env-tower");
+    no_commands(&mut runtime, "env-tower");
+    let started = asked(&mut runtime, "env-tower", LAUNCH);
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
+    assert_eq!(started[0].1["runtimeMode"], "approval-required");
+}
+
+/// Also where the machine stays and is given a wider access while the send waits.
+#[test]
+fn a_send_that_waits_gets_no_access_that_its_machine_was_given_since() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    defaults_of_their_own(&mut runtime);
+    access_of_new_threads(&mut runtime, "env-desk", "approval-required");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    type_words(&mut runtime, "light the lamp");
+    send(&mut runtime);
+    access_of_new_threads(&mut runtime, "env-desk", "full-access");
+    loads(&mut runtime, 0.1, 0.9);
+    assert_eq!(shown(&runtime), "Desk");
+    refs(&mut runtime, "env-desk");
+    no_commands(&mut runtime, "env-desk");
+    let started = asked(&mut runtime, "env-desk", LAUNCH);
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
+    assert_eq!(started[0].1["runtimeMode"], "approval-required");
+}
+
+fn access_of_new_threads(runtime: &mut Runtime<App>, machine: &str, access: &'static str) {
+    runtime.update(|app, _| {
+        let main = main_of(app, machine);
+        let mut config = main.server_config().value().clone();
+        config["settings"]["defaultRuntimeMode"] = json!(access);
+        main.set_config(&config);
+    });
+    settle(runtime);
+}
+
 #[test]
 fn a_thread_that_load_moves_keeps_the_access_that_was_picked() {
     assert_eq!(moved_by_load(Some("auto"))["runtimeMode"], "auto");
