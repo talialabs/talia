@@ -5145,6 +5145,22 @@ words. Our items have no node, so its filter for the root node is not there.
 - "Scroll to end" names the error: the row may be out of sight and nothing else
   says it.
 
+## An open thread that the list leaves out
+
+A machine can come back with older data, whose list lacks a thread that is open. As in the web app
+(`resolveThreadRouteRenderState`) the thread's own stream decides: `app/threads/unlisted.rs` keeps its last row while nothing
+says that it was archived or deleted (`ThreadView::put_away`), so the tab, the conversation and what is typed stay, with
+"Could not sync messages" over the field. Only a new whole list does this; a thread that leaves by an event closes its tab at
+once. The sidebar does not list it.
+
+- Different: once another tab is in front the conversation is let go. Coming back shows "This thread is no longer available."
+  over the field, which has its words, until the machine has the thread again. The web app has a copy.
+- A tab that was not in front stays only while something is written or attached there. One that was only read from the copy
+  after a start closes, and so does one of a machine that has to be paired again.
+- A thread that was deleted while this app was away is refused like one the machine never had where its deletion is not
+  replayed: after a long time, and in a tab that was not in front. Its tab then stays until it is closed by hand. By its
+  code the web app does the same while it holds the data.
+
 ## A thread whose folder is gone
 
 Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with

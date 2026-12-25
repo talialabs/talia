@@ -62,7 +62,10 @@ impl SyncLine {
 impl Main {
     fn awaited(&self) -> Option<Phase> {
         // A thread of which the server's list knows nothing has no messages to wait for.
-        self.view.shell.thread(self.thread_id()?)?;
+        let thread = self.thread_id()?;
+        if self.view.shell.thread(thread).is_none() && !self.is_unlisted(thread) {
+            return None;
+        }
         match self.thread() {
             None => Some(Phase::Loading),
             Some(thread) if thread.problem.is_some() => None,
