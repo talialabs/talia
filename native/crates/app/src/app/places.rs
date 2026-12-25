@@ -547,6 +547,7 @@ impl Main {
         let (thread, field) = (self.listed_row()?, self.listed_field()?);
         let none = Abilities::default();
         let abilities = self.offered_to(thread).unwrap_or(&none);
+        let provider = (self.catalog()).provider(&self.selection_of(thread).instance_id);
         let projects: Vec<Project<'_>> = self
             .view
             .shell
@@ -648,7 +649,7 @@ impl Main {
         let own = side.is_none();
         let offer = Offer {
             abilities,
-            driver: provided.map_or("", |one| one.driver.as_str()),
+            driver: provider.map_or("", |one| one.provided.driver.as_str()),
             at_start: trigger::at_prompt_start(&field.text, open),
             compact: said && alone,
             hide_clear: if own {
