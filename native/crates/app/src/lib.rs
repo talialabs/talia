@@ -173,6 +173,8 @@ pub mod live_html_view;
 mod logo;
 pub mod look;
 mod low_limits_view;
+mod machines_map_scenes;
+mod machines_map_view;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;

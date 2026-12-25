@@ -91,6 +91,7 @@ pub mod live_html;
 pub mod local_env;
 mod low_limits;
 pub mod machines;
+pub mod machines_map;
 pub mod many;
 pub mod mcp_frame;
 pub mod mcp_sign_in;

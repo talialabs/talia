@@ -64,11 +64,13 @@ fn show_new(runtime: &mut Runtime<App>, thread: &str) {
     runtime.frame(FRAME);
 }
 
-/// "Environments" of the settings, over what is shown.
+/// "Environments" of the settings, over what is shown, with its list. The map of
+/// it has its own tests (`machines_map`).
 pub(crate) fn environments(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a server is shown");
         main.open_settings(Page::Environments);
+        app.machines.map.as_list = true;
     });
     settle(runtime);
 }

@@ -130,6 +130,17 @@ const NAMES = [
   "a(1)", "a[1]", "a/1", "a@1", "a:1", "a+1", "~a", "$a", "#a", "0x", "00y", "B", "ab", "a", "é", "e-1", "Ez",
 ];
 
+// Addresses of every kind, for the name of the way to a machine.
+const ORIGINS = [
+  "http://localhost:3773", "http://127.0.0.1:3773", "http://127.8.0.1", "http://[::1]:3773", "http://a.localhost",
+  "https://box.example.ts.net:8443", "https://BOX.example.TS.NET.", "http://[fd7a:115c:a1e0::1]:3773",
+  "http://100.64.0.1", "http://100.127.255.1", "http://100.128.0.1", "http://100.63.0.1",
+  "http://192.168.1.20:4773", "http://10.0.0.1", "http://172.16.0.1", "http://172.32.0.1", "http://169.254.1.1",
+  "http://0.0.0.0", "http://198.18.0.1", "http://198.20.0.1", "http://box:3773", "http://box.local",
+  "http://box.home.arpa", "http://home.arpa", "http://[fd00::1]", "http://[fe80::1]", "http://[2001:db8::1]", "http://[::]",
+  "http://[::ffff:192.168.0.1]", "http://[::ffff:192.0.2.1]", "https://box.example.com", "https://192.0.2.7", "https://203.0.113.9", "not an address",
+];
+
 const entries = (map) => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
 
 await withPackages(async (dir) => {
@@ -147,6 +158,25 @@ await withPackages(async (dir) => {
   writeFileSync(
     new URL("expected/machines_map_names.json", import.meta.url),
     `${JSON.stringify({ given: NAMES, sorted: names }, null, 1)}\n`,
+  );
+  const { connectionRouteKind } = await import(
+    pathToFileURL(join(dir, "packages/client-runtime/src/connection/routes.ts")).href
+  );
+  const Option = await import(
+    pathToFileURL(
+      createRequire(join(dir, "packages/contracts/package.json")).resolve("effect/Option"),
+    ).href
+  );
+  const ways = ORIGINS.map((httpBaseUrl) => [
+    httpBaseUrl,
+    connectionRouteKind({
+      target: { _tag: "BearerConnectionTarget" },
+      profile: Option.some({ _tag: "BearerConnectionProfile", httpBaseUrl }),
+    }),
+  ]);
+  writeFileSync(
+    new URL("expected/machines_map_ways.json", import.meta.url),
+    `${JSON.stringify(ways, null, 1)}\n`,
   );
   const map = await import(pathToFileURL(join(dir, "logic.ts")).href);
   const require = createRequire(join(dir, "packages/contracts/package.json"));

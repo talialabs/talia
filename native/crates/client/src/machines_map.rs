@@ -6,8 +6,10 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::net::Ipv4Addr;
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
+use url::{Host, Url};
 
 use crate::handoff::{Health, Link};
 use crate::pull_code::order::primary;
@@ -124,6 +126,55 @@ pub struct Graph {
     pub nodes: Vec<Node>,
     pub routes: Vec<Route>,
     pub links: Vec<Edge>,
+}
+
+/// What kind of way an address is (`connectionRouteKind`), in the words of the map.
+#[must_use]
+pub fn way(origin: &str) -> &'static str {
+    let Ok(url) = Url::parse(origin) else {
+        return "Public";
+    };
+    let v4 = |ip: Ipv4Addr| {
+        let [a, b, ..] = ip.octets();
+        // Some VPNs give out these, and Tailscale does; the number alone does not say which.
+        let shared = a == 100 && b & 0xc0 == 64;
+        let private = ip.is_private() || ip.is_link_local() || a == 0;
+        match () {
+            () if ip.is_loopback() => "This device",
+            () if shared => "VPN",
+            () if private || (a == 198 && b & 0xfe == 18) => "LAN",
+            () => "Public",
+        }
+    };
+    match url.host() {
+        Some(Host::Ipv4(ip)) => v4(ip),
+        Some(Host::Ipv6(ip)) => match (ip.segments(), ip.to_ipv4_mapped()) {
+            _ if ip.is_loopback() => "This device",
+            ([0xfd7a, 0x115c, 0xa1e0, ..], _) => "Tailscale",
+            _ if ip.is_unspecified() || ip.is_unique_local() || ip.is_unicast_link_local() => "LAN",
+            (_, Some(ip)) if v4(ip) != "Public" => "LAN",
+            _ => "Public",
+        },
+        Some(Host::Domain(name)) => {
+            let name = name.trim_end_matches('.');
+            let local = |end: &str| name.ends_with(end);
+            if name == "localhost" {
+                "This device"
+            } else if local(".ts.net") {
+                "Tailscale"
+            } else if !name.contains('.')
+                || [".localhost", ".local", ".home.arpa"]
+                    .into_iter()
+                    .any(local)
+                || name == "home.arpa"
+            {
+                "LAN"
+            } else {
+                "Public"
+            }
+        }
+        None => "Public",
+    }
 }
 
 #[must_use]

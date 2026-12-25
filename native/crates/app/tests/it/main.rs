@@ -112,6 +112,7 @@ mod live_words;
 mod local_env;
 mod logo;
 mod machines;
+mod machines_map;
 mod made_up_people;
 mod many;
 mod math;

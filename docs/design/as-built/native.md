@@ -5447,3 +5447,21 @@ The bar of a subagent that its provider's program runs says the effort and how i
 
 What did not work is one line over the field with "Show details" for all of it (`failed::details`);
 the words are measured by their number, not by their width.
+
+## The map of machines in the settings
+
+`machines_map_view.rs` draws what `talia_native_client::machines_map` lays out, in the layout's own
+coordinates; one `scale` fits the whole to the page. Settings, "Environments" shows it from 480
+points on, else the list. The choice of the list is not kept over a start.
+
+- **Asking for links is not free:** a server tries each linked machine when it is asked. So the map
+  asks each when it comes up and when that one can be asked again (`map-asks:<id>`, which is there
+  only then), never by the clock.
+- **Links have no elements of their own for the pointer.** The ground of the map hears where the
+  pointer is and looks for a line within 7 points (`Lines::at`). What is on a line can also be
+  reached by the keyboard: the name on it, or its row in the details of its machines.
+- **The layout is kept** until the graph, the open stacks or the width change: each move of the
+  pointer draws the map again.
+- **Removing a machine** chooses it on the map, because its question is in its details. Choosing
+  something else takes the question away.
+- One way per machine is shown: the app keeps one address for each.
