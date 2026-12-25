@@ -1217,6 +1217,8 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
     runtime.click("environments-lost");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Environments));
+    // The page begins with its map.
+    environments(&mut runtime);
     // It has a screen, so there is nothing to open: it is paired again, or tried again.
     assert!(runtime.find("machine-show:laptop").is_none());
     assert!(runtime.find("machine-pair:laptop").is_some());
