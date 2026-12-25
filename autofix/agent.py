@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 LIMIT = 25 * 60
-NO_ROOM = re.compile(r"(usage|session|weekly|rate|hit your|opus|5-hour)[ _-]*limit|overloaded|out of extra usage|credit balance|not logged in|"
+NO_ROOM = re.compile(r"(usage|session|weekly|rate|hit your|opus|5-hour)[ _-]*limit|overloaded|spend limit|out of (extra )?usage|organization has been disabled|request timed out|credit balance|not logged in|"
                      r"please run /login|authenticat|connection error|unable to connect|API Error: (401|403|429|5\d\d)", re.I)
 
 

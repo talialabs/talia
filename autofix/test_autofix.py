@@ -319,6 +319,17 @@ class InFolders(unittest.TestCase):
         known, asked = self.tried(self.repairs(), no, agent.Failed("x"), self.repairs("fn c() {}\n"), self.fit)
         self.assertEqual((known["ended"], known["noes"], asked), ("pushed", 1, [write, read, write, write, read]))
 
+    def test_a_try_that_broke_off_leaves_nothing_behind(self):
+        def half(tree):
+            (tree / "crates/talia-search/src/lib.rs").write_text("half")
+            raise agent.Failed("no answer in 1500 s")
+
+        def second(tree):
+            self.assertEqual((tree / "crates/talia-search/src/lib.rs").read_text(), "fn a() {}\n")
+            return self.repairs()(tree)
+        known, _ = self.tried(half, second, self.fit)
+        self.assertEqual(known["ended"], "pushed")
+
     def test_what_breaks_after_the_answer_is_not_paid_for_again(self):
         real, left = issues.Repair.commit, [1, 1]
 
@@ -373,6 +384,7 @@ class InFolders(unittest.TestCase):
         self.assertTrue(wrong(1, "Lint app", "test a::b ... FAILED"))
         red = "running 1 test\ntest a::b ... FAILED\ntest result: FAILED. 0 passed\nerror: test failed, to rerun pass `-p a`\n"
         self.assertEqual(wrong(1, "App tests 2/12", red + "##[error]Process completed with exit code 101."), "")
+        self.assertTrue(wrong(1, "App tests 2/12", red + "##[error]Process completed with exit code 137."))
         self.assertTrue(wrong(1, "App tests 2/12", red, "cancelled"))
         self.assertTrue(wrong(1, "App tests 2/12", red + "error[E0308]: mismatched types"))
         self.assertTrue(wrong(1, "App tests 2/12", red + "running 4 tests\n"))
@@ -381,12 +393,21 @@ class InFolders(unittest.TestCase):
 class Logs(unittest.TestCase):
     def test_nextest_counts_what_stayed_red(self):
         red, flaky = "talia-server::it a::b", "talia-server::it a::c"
-        log = (f"  TRY 1 FAIL [   0.1s] (───) {flaky}\n    running 1 test\n    test a::c ... FAILED\n    test result: FAILED. 0\n"
+        log = (f"  Nextest run ID x with nextest profile: ci\n  TRY 1 FAIL [   0.1s] (───) {flaky}\n    running 1 test\n    test a::c ... FAILED\n    test result: FAILED. 0\n"
                f"  TRY 2 PASS [   0.1s] (1/2) {flaky}\n"
                f"────\n     Summary [ 2.0s] 2 tests run: 1 passed, 1 failed\n  FLAKY 2/2 [   0.1s] (1/2) {flaky}\n"
                f"  TRY 2 FAIL [   0.1s] (2/2) {red}\nerror: test run failed\n##[error]Process completed with exit code 100.\n")
         self.assertEqual(issues.red_tests(log), {red})
         self.assertTrue(issues.only_tests(log))
+        summary = "     Summary [ 2.0s] 2 tests run: 1 passed, 1 failed\n"
+        cut = log[:log.index(summary)] + "##[error]Process completed with exit code 137.\n"
+        for bad in (cut, log.replace("2 tests run", "2/9 tests run"), log.replace("1 passed, 1 failed", "0 passed, 2 failed"),
+                    log.replace("1 passed, 1 failed", "0 passed, 1 failed, 1 timed out"), log + log):
+            self.assertEqual(issues.red_tests(bad), set())
+        for how in ("TRY 2 FL+LK", "FAIL + LEAK", "TIMEOUT", "TRY 2 TMT", "SIGSEGV", "TRY 2 SIG 35", "ABORT SIG 35", "XFAIL", "LKFAIL"):
+            more = log.replace("1 passed, 1 failed", "0 passed, 2 failed (1 leaky), 3 skipped").replace(
+                "error: test run", f"  {how} [   0.1s] (2/2) talia-x new::one\nerror: test run")
+            self.assertEqual(issues.red_tests(more), {red, "talia-x new::one"}, how)
 
     def test_a_log_that_does_not_come_is_not_an_empty_one(self):
         def answers(*all_of_them):
@@ -406,6 +427,7 @@ class Agent(unittest.TestCase):
             claude = Path(at) / "claude"
             for said, code, kind in (({"is_error": True, "result": "You've hit your limit · resets 3am"}, 1, agent.NoRoom),
                                      ({"is_error": True, "result": "API Error: 529 overloaded"}, 1, agent.NoRoom),
+                                     ({"is_error": True, "result": "You're out of usage credits"}, 1, agent.NoRoom),
                                      ({"is_error": True, "result": "Prompt is too long"}, 1, agent.Failed),
                                      ({"is_error": False, "result": "the rate limit of the report"}, 0, agent.Failed)):
                 claude.write_text(f"#!/bin/sh\ncat > /dev/null\ncat {at}/said\nexit {code}\n")

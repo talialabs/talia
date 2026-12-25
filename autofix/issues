@@ -29,7 +29,8 @@ KEPT = Path(os.environ.get("AUTOFIX_KEPT", Path.home() / ".local/state/talia-aut
 SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/autofix.json"))
 WORDS = Path.home() / ".config/talia/private-words"
 # New issues in a day, those of one person among them, and how often one goes back to the agent: for a reader's no, for GitHub's.
-# FAILS: how often Claude may give no answer although it has room; MOST: how often it is asked for one issue, whatever happens.
+# FAILS: how often Claude may give no answer although it has room; MOST: how often it is asked for one issue. Only an account
+# that says within a minute that it has no room does not count.
 A_DAY, A_PERSON, NOES, REDS, FAILS, MOST = 20, 3, 2, 3, 2, 15
 # Seconds: for one command, for one file in rustfmt, and until GitHub's checks have to be done.
 LONG, FORMAT, CHECKS = 180, 10, 6 * 3600
@@ -137,11 +138,13 @@ class Repair:
         for account in settings["accounts"]:
             if self.known.get("asked_claude", 0) >= MOST:
                 raise NeedsPerson(f"Claude was asked {MOST} times")
+            began = time.time()
             try:
                 self.save(asked_claude=self.known.get("asked_claude", 0) + 1)
                 return agent.ask(prompt, tools, schema, self.tree, settings["model"], account)
             except agent.NoRoom as why:
-                self.save(asked_claude=self.known["asked_claude"] - 1)
+                if time.time() - began < 60:
+                    self.save(asked_claude=self.known["asked_claude"] - 1)
                 wrong = why
         raise wrong
 
@@ -152,7 +155,9 @@ class Repair:
 
         `draft` is a commit that the reader has not answered yet. Stopped there, only the reader is asked again."""
         known, kept = self.known, self.at / "before.json"
-        if not (self.tree.exists() and kept.exists()):
+        # What a first try left half done would look like `main` to the next.
+        first = not (answers or known.get("written") or known.get("draft"))
+        if first or not (self.tree.exists() and kept.exists()):
             kept.unlink(missing_ok=True)
             shutil.rmtree(self.tree, ignore_errors=True)
             before = folder.fill(self.tree, subprocess.run(["git", "-C", str(HERE.parent), "archive", known["base"]],
@@ -309,7 +314,7 @@ class Repair:
 def only_tests(log):
     """Whether red tests are all that is wrong in a job: each program of tests came to its end, and nothing else says error."""
     errors = re.findall(r"(?mi)^(?:##\[error\]|error(?:\[\w+\])?: )(.*)$", log)
-    known = r"Process completed with exit code \d+\.?|test failed, to rerun pass.*|\d+ targets? failed:?|test run failed"
+    known = r"Process completed with exit code (1|100|101)\.?|test failed, to rerun pass.*|\d+ targets? failed:?|test run failed"
     count = [len(re.findall(rule, log, re.M)) for rule in (r"^running \d+ tests?$", r"^test result: ")]
     return count[0] == count[1] and all(re.fullmatch(known, it.strip()) for it in errors)
 
@@ -348,10 +353,19 @@ def log_of(job):
 
 
 def red_tests(log):
-    # nextest tries again: only its list at the end says what stayed red.
-    log = log[max(log.rfind("\n     Summary ["), 0):]
-    return set(re.findall(r"(?m)^test (\S+)(?: - should panic)? \.\.\. FAILED", log)) | set(
-        re.findall(r"(?m)^\s*(?:TRY \d+ )?(?:FAIL|TIMEOUT|TMT|ABORT|SIG\w+) \[[^\]]*\] (?:\([^)]*\) )?(\S+ \S+)", log))
+    """The names of what is red, or nothing when a log of nextest does not add up: then nobody knows what else is."""
+    if "Nextest run ID" not in log:
+        return set(re.findall(r"(?m)^test (\S+)(?: - should panic)? \.\.\. FAILED", log))
+    # It tries again, so only its list at the end says what stayed red, and its own count says whether the list was understood.
+    at = [it.start() for it in re.finditer(r"(?m)^ +Summary \[", log)]
+    if len(at) != 1 or log.count("Nextest run ID") != 1:
+        return set()
+    summary, _, listed = log[at[0]:].partition("\n")
+    count = re.fullmatch(r" +Summary \[[^\]]*\] \d+ tests? run: (.*)", summary)
+    red = set(re.findall(r"(?m)^ +(?!(?:FLAKY|SLOW|PASS|LEAK) )\S[^\[\n]*? \[[^\]\n]*\] (?:\([^)\n]*\) )?(\S+ \S+)$", listed))
+    if not count or len(red) != sum(int(it) for it in re.findall(r"(\d+) (?:failed|timed out|exec failed)", count[1])):
+        return set()
+    return red
 
 
 def begun_today():
