@@ -200,7 +200,8 @@ impl App {
         }
     }
 
-    /// Does something on a server's screen and shows that server.
+    /// Does something on a server's screen and shows that server: what came of it, or else what it
+    /// had open last.
     pub(crate) fn open_there(&mut self, server: &str, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
         if server == self.shown_server() {
             if let Some(main) = self.main_mut() {
@@ -208,16 +209,12 @@ impl App {
             }
             return;
         }
-        self.carry_view(server);
-        let Some(there) = self.machines.parked_main(server) else {
+        self.stop_lending();
+        if !self.has_screen(server) {
             return;
-        };
-        // What was open there the last time is opened first, so that this goes over it.
-        if there.view.shell.loaded {
-            there.resume_tabs();
         }
-        act(there);
-        self.go_to_machine(server, tx);
+        self.leave_for(server);
+        self.show_there(server, Some(tx), act);
         // Unlike what a server merely had open, this was asked for: the filter ends if it hides it.
         self.machines.revealed = None;
     }

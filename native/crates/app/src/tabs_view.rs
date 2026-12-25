@@ -7,7 +7,6 @@ use rune::{
 use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::tabs::{Content, Direction, Tab};
 
-use crate::app::beside::Ask;
 use crate::app::companions::Held;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
@@ -32,19 +31,20 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-/// [`act`], after which the keyboard goes to the shown tab.
+/// [`act`], after which the keyboard goes to the tab that is in front, of whichever server.
 fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
-    if let Some(main) = app.main_mut() {
+    let server = app.shown_server().to_owned();
+    app.there(&server, |main| {
         change(main);
         focus(main, tx);
-    }
+    });
 }
 
 /// The keyboard goes where the shown tab wants it.
 pub fn focus(main: &Main, tx: &mut Tx) {
     // Every change of the panes comes through here.
     main.move_panels(tx);
-    if main.beside.behind {
+    if main.passes_focus() {
         return;
     }
     if main.with_pane(main.keyboard_pane(), Main::on_new_tab) == Some(true) {
@@ -66,7 +66,6 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
         })
         .window_drag()
         .children(strip(app, main, dark))
-        .children(crate::beside_view::name(app, main, dark))
 }
 
 /// What the details card's button takes of the window's corner.
@@ -78,7 +77,13 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
     let pane = main.tab_pane()?;
     let tabs = pane.tabs.iter().map(|one| {
         let shown = pane.active.as_ref() == Some(&one.id);
-        drag_view::tab(look, main, &one.id, tab(look, main, one, shown))
+        // What a tab says is known to its server.
+        let server = main.server_of(one).unwrap_or(app.shown_server());
+        let drawn = match app.server_screen(server) {
+            Some(of) => app.drawn_in(server, || tab(look, main, of, one, shown)),
+            None => tab(look, main, main, one, shown),
+        };
+        drag_view::tab(look, main, &one.id, drawn)
     });
     let add = el()
         .key("new-tab")
@@ -149,13 +154,14 @@ pub fn sign(look: &Look, main: &Main, tab: &Tab, name: &Name) -> El {
     }
 }
 
-/// A tab. Its sign gives way to a cross under the pointer, as in the web app.
-fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
-    let name = main.tab_name(tab);
-    let held = main.held_of(tab);
-    let preview = held.as_ref().is_some_and(|held| main.is_preview(held));
+/// A tab of server `of` in a pane of `main`. Its sign gives way to a cross under the pointer, as in
+/// the web app.
+fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
+    let name = of.tab_name(tab);
+    let held = of.held_of(tab);
+    let preview = held.as_ref().is_some_and(|held| of.is_preview(held));
     let ghost = tab.is_ghost() || preview;
-    let sign = sign(look, main, tab, &name);
+    let sign = sign(look, of, tab, &name);
     let closes = main.can_close_tab(&tab.id);
     let hides = if closes { 0.0 } else { 1.0 };
     let id = tab.id.clone();
@@ -204,11 +210,11 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 )
                 .children(cross),
         )
-        .child(match main.renaming_device(&tab.id) {
+        .child(match of.renaming_device(&tab.id) {
             Some(renaming) => device_name_field(look, &renaming.text),
             None => crate::thread_menu_view::tab_title(
                 look,
-                main,
+                of,
                 &tab.id,
                 text(name.title.clone().into_owned())
                     .font(font)
@@ -217,7 +223,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                     .truncate(),
             ),
         })
-        .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, main, held)));
+        .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, of, held)));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     row()
         .key(strip_view::tab_key(&tab.id))
@@ -245,11 +251,14 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             act_there(app, tx, |main| main.close_tab(&close));
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            let now = app.now;
-            act(app, |main| main.open_tab_menu(&menu, at, now));
+            // On the screen of the tab's server, as the menu of a thread's row.
+            let pane = app.shown_server().to_owned();
+            let of = app.main().and_then(|main| main.owner_of(&menu));
+            let of = of.filter(|of| app.has_screen(of)).unwrap_or(pane);
+            app.row_menu_on(&of, |main, now| main.open_tab_menu(&menu, at, now));
         })
         .help(with_status(
-            main,
+            of,
             held.as_ref(),
             match (ghost, name.project) {
                 (true, Some(project)) => {
@@ -418,17 +427,18 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                 act_there(app, tx, |main| main.split_tab(&down, Direction::Down));
             }),
         );
-    let siblings = main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1);
-    if siblings || main.panes().len() > 1 {
+    let pane = main.layout_pane_of(&tab.id);
+    let siblings = pane.is_some_and(|pane| pane.tabs.len() > 1);
+    if siblings || main.splits() {
         menu = menu.item(MenuItem::new("Move to a new column").on_select_tx(
             move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| main.tab_to_column(&column));
             },
         ));
     }
-    if main.panes().len() > 1 {
+    if main.splits() {
         // The menu is of any tab of the pane, and the one that fills has the keyboard.
-        let shown = main.tab_pane().and_then(|pane| pane.active.as_ref()) == Some(&tab.id);
+        let shown = pane.and_then(|pane| pane.active.as_ref()) == Some(&tab.id);
         let filled = shown && main.is_filled();
         let words = if filled {
             "Show every pane"
@@ -472,8 +482,27 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     menu
 }
 
-/// The menu of a tab that is no thread of the list; that of a thread is `row_menu`'s.
-pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+/// The menu of a tab, with that of its thread where it has one, on the server the tab is of.
+pub fn menu(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
+    let up = |main: &Main| main.tab_menu().is_some() || main.title_menu().is_some();
+    let Some((server, main)) = app.screen_with(shown, up) else {
+        return;
+    };
+    let mut drawn = Vec::new();
+    app.drawn_in(&server, || {
+        crate::thread_menu_view::menu(app, main, dark, &mut drawn);
+        of_tab(app, main, dark, &mut drawn);
+    });
+    if *server == *app.fronted() {
+        layer.append(&mut drawn);
+    } else {
+        let drawn = drawn.into_iter();
+        layer.extend(drawn.map(|menu| pane_view::own_machine(&server, menu)));
+    }
+}
+
+/// That of a tab that is no thread of the list.
+fn of_tab(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let other = main.row_menu().is_none() && main.title_menu().is_none();
     let Some((tab, at)) = main.tab_menu().filter(|_| other) else {
         return;
@@ -722,12 +751,6 @@ pub fn split(main: &mut Main, tx: &mut Tx, side: Direction) -> bool {
 pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
     if main.go_to_pane(direction) {
         focus(main, tx);
-    } else if main.beside.shares && main.page() != Some(Page::Usage) {
-        match direction {
-            Direction::Left => main.ask_window(Ask::Go { back: true }),
-            Direction::Right => main.ask_window(Ask::Go { back: false }),
-            Direction::Up | Direction::Down => {}
-        }
     }
     // Also at the edge: the keys mean nothing else.
     true
@@ -760,9 +783,10 @@ pub fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     true
 }
 
-pub fn reopen(main: &mut Main, tx: &mut Tx) -> bool {
-    let done = main.reopen_tab();
-    if done {
+/// The tab that was closed last, of whichever server.
+pub fn reopen(app: &mut App, tx: &mut Tx) -> bool {
+    let done = app.reopen_tab();
+    if done && let Some(main) = app.main() {
         focus(main, tx);
     }
     done

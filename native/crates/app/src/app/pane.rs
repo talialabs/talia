@@ -468,6 +468,12 @@ impl Main {
         self.panes.all[self.panes.front].id == pane
     }
 
+    /// The pane that stands for this one of the layout.
+    pub(crate) fn pane_at(&self, place: &str) -> Option<PaneId> {
+        let mut open = self.panes.open();
+        open.find(|pane| pane.place == place).map(|pane| pane.id)
+    }
+
     /// The pane that shows a thread's conversation. There is never more than one.
     #[must_use]
     pub fn pane_of(&self, thread: &str) -> Option<PaneId> {
@@ -701,6 +707,7 @@ impl Main {
     /// Makes the panes those of the layout that is shown: closes and opens them, and shows in each
     /// the thread of its tab. The one that is worked for is left to whoever changes its tab.
     pub(super) fn sync_panes(&mut self) {
+        self.tabs.synced = self.tabs.seen;
         let Some((places, focused)) = self.tab_places() else {
             return;
         };

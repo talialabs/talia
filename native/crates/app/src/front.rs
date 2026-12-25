@@ -4,7 +4,6 @@
 use rune::El;
 use talia_native_parts::popover;
 
-use crate::app::beside::Block;
 use crate::app::{App, Main};
 use crate::keys::{BESIDE, HOVERS, LAYERS};
 
@@ -51,11 +50,8 @@ pub(crate) fn seen(app: &App, drawn: &El) {
         main.front.set(front);
         main.listed_over.set(listed);
     };
-    tell(main);
-    for block in app.blocks(main) {
-        if let Block::Open(_, main) = block {
-            tell(main);
-        }
+    for (_, main) in app.on_screen(main) {
+        tell(main);
     }
 }
 

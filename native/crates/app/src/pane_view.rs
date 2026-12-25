@@ -400,7 +400,7 @@ pub(crate) fn loses_focus(app: &App) -> bool {
 }
 
 fn is_split(app: &App) -> bool {
-    app.side_by_side() || app.main().is_some_and(|main| main.panes().len() > 1)
+    app.main().is_some_and(Main::splits)
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which

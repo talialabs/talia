@@ -81,8 +81,8 @@ fn change(command: &str, layout: &mut Layout, context: Option<Held>, ids: Ids) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Area {
     Sidebar,
-    /// A conversation, or what stands beside one.
-    Pane(PaneId),
+    /// A conversation, or what stands beside one, of whichever server: its place.
+    Pane(String),
     /// The messages over the window.
     Messages,
 }
@@ -258,7 +258,7 @@ impl Main {
             return false;
         }
         let sidebar = (!self.sidebar_hidden).then_some(Area::Sidebar);
-        let columns = self.pane_columns().into_iter();
+        let columns = self.columns(|pane| Some(pane.id.clone())).into_iter();
         let panes = columns.flat_map(|column| column.panes);
         // The messages are the last, while one is shown.
         let messages = self.any_notice_shown().then_some(Area::Messages);
@@ -278,17 +278,18 @@ impl Main {
         } else if path.split('/').any(|step| step == "sidebar") {
             Area::Sidebar
         } else {
-            Area::Pane(self.keyboard_pane())
+            let front = self.layout().and_then(Layout::pane);
+            Area::Pane(front.map(|pane| pane.id.clone()).unwrap_or_default())
         };
         let at = areas.iter().position(|one| *one == now).unwrap_or(0);
         let step = if back { areas.len() - 1 } else { 1 };
-        match areas[(at + step) % areas.len()] {
+        match &areas[(at + step) % areas.len()] {
             Area::Sidebar => tx.focus_next_in("sidebar", true),
             Area::Messages => {
                 self.focus_notices(tx);
             }
             Area::Pane(pane) => {
-                self.focus_pane(pane);
+                self.focus_place(pane);
                 tabs_view::focus(self, tx);
             }
         }

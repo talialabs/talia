@@ -272,10 +272,9 @@ impl App {
                         if !app.has_screen(&id) && app.machines.times_paired(&id) == made =>
                     {
                         if let Ok(mut main) = app.connected(session, true) {
-                            // Those that were beside the shown one the last time are again.
-                            main.aside = !app.on_window(&id);
+                            main.aside = true;
                             app.machines.parked.push((id, main));
-                            app.settle_window();
+                            app.settle_tabs();
                         }
                     }
                     Some(Err(unopened)) if matches!(unopened.why, Locked::Refused(_)) => return,
@@ -359,7 +358,6 @@ impl App {
             Screen::Main(mut main) => {
                 let said = main.put_aside();
                 self.machines.keep_unsaid(said);
-                self.window_left(&id);
                 self.machines.parked.push((id, main));
                 self.sync_forwards();
             }
@@ -379,25 +377,29 @@ impl App {
     pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
         if !self.show_parked(&session.environment_id, tx) {
             self.enter(session, true);
-            self.settle_window();
+            if let Some(main) = self.main_mut() {
+                main.go_to_tabs();
+            }
+            self.settle_tabs();
             self.tell_trouble();
         }
     }
 
     /// Shows a server that was opened before, as it was left. False when it was not: then only its
     /// session can show it. It needs no token, so none is asked for.
-    fn show_parked(&mut self, environment_id: &str, tx: Option<&mut Tx>) -> bool {
+    pub(super) fn show_parked(&mut self, environment_id: &str, tx: Option<&mut Tx>) -> bool {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
         if let Some(width) = self.window.width {
             main.drawn_in(width);
         }
+        main.beside.behind = false;
         main.take_up(!self.away, self.time());
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
-        self.settle_window();
+        self.settle_tabs();
         self.sync_forwards();
         // What came in meanwhile is at the end.
         if let Some(tx) = tx
@@ -438,24 +440,8 @@ impl App {
             }
             return;
         }
-        if self
-            .machines
-            .parked(environment_id)
-            .is_some_and(|main| !main.aside)
-            && matches!(self.screen, Screen::Main(_))
-        {
-            // It is on the window already.
-            self.front_server(environment_id, Some(&mut *tx));
-            if let Some(main) = self.main() {
-                crate::composer::focus(main, tx);
-            }
-            return;
-        }
         if self.machines.parked(environment_id).is_some() {
-            self.carry_view(environment_id);
-            self.park();
-            self.show_parked(environment_id, Some(&mut *tx));
-            self.seen_as_it_was();
+            self.show_there(environment_id, Some(&mut *tx), |_| ());
             // Which one is shown is remembered for the next start.
             self.keep(
                 Some(tx),
@@ -611,7 +597,10 @@ impl App {
         self.machines.said = None;
         *self.machines.paired.entry(id.clone()).or_default() += 1;
         self.enter(session.clone(), old.is_none());
-        self.settle_window();
+        if let Some(main) = self.main_mut() {
+            main.go_to_tabs();
+        }
+        self.settle_tabs();
         match (self.main_mut(), old) {
             (Some(main), Some(old)) => main.take_over(*old),
             (None, Some(mut old)) => {
@@ -971,6 +960,7 @@ impl App {
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
         let let_go = shown || asked_about;
         let neighbour = self.window_forgets(environment_id);
+        self.window.trail.forget(environment_id);
         if let_go {
             if shown && let Screen::Main(main) = &mut self.screen {
                 lost.extend(main.tidy_let_go(why));
@@ -1003,7 +993,7 @@ impl App {
                 main.open_settings(page);
             }
         } else {
-            self.settle_window();
+            self.settle_tabs();
         }
         if let Err(error) = forgotten {
             self.say(format!("Its drafts could not be removed: {error}"));
@@ -1061,6 +1051,7 @@ impl App {
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();
+            main.resume_unseen();
             main.gone_while_away();
             changed |= main.hear_pictures();
             main.hear_pages(now);

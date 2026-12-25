@@ -41,6 +41,8 @@ pub struct State {
     /// is that copy, up to `companions`' own.
     pub(super) row: Row,
     pub(super) seen: u64,
+    /// The change that the panes follow.
+    pub(super) synced: u64,
     /// None until something is opened.
     pub(super) layout: Option<Layout>,
     pub(super) closed: ClosedTabs,
@@ -166,6 +168,10 @@ impl Main {
         change: impl FnOnce(&mut companions::State, &mut Layout, Ids),
     ) {
         self.take_row();
+        if !self.aside && !self.beside.behind {
+            // Something else is opened before there was something to go to.
+            self.tabs.wants = false;
+        }
         let mut companions = self.tabs.companions.clone();
         companions.1 = self.layout_prefs();
         let keeps = self.keeps_keyboard();
@@ -433,7 +439,29 @@ impl Main {
         });
     }
 
-    fn layout_pane_of(&self, tab: &str) -> Option<&Pane> {
+    /// The tab of this server that is shown, to come back to.
+    pub(super) fn note_last_tab(&mut self, place: &str) {
+        let layout = self.tabs.layout.as_ref();
+        let mut panes = layout.into_iter().flat_map(|one| one.workspace().panes());
+        let shown = panes.find(|pane| pane.id == place).and_then(Pane::shown);
+        if let Some(tab) = shown.map(|tab| tab.id.clone()) {
+            self.tabs.last = Some(tab);
+        }
+    }
+
+    /// The server of a tab by its id.
+    pub(crate) fn owner_of(&self, tab: &str) -> Option<String> {
+        let layout = self.tabs.layout.as_ref()?;
+        let tab = layout.tab_at(layout.find_tab(tab)?);
+        self.server_of(tab).map(str::to_owned)
+    }
+
+    /// Closes tabs of a server that is not there.
+    pub(crate) fn drop_tabs(&mut self, tabs: &[String]) {
+        self.rearrange(|layout, ids| layout.close_all(tabs, ids));
+    }
+
+    pub(crate) fn layout_pane_of(&self, tab: &str) -> Option<&Pane> {
         let layout = self.tabs.layout.as_ref()?;
         Some(layout.pane_at(layout.find_tab(tab)?))
     }
@@ -507,6 +535,12 @@ impl Main {
         let page = self.pages.open;
         self.rearrange_with(change);
         self.show_page_again(page);
+    }
+
+    /// The pane with the keyboard shows something of this server. Also when nothing is open.
+    pub(crate) fn has_focus(&self) -> bool {
+        let pane = self.layout().and_then(Layout::pane);
+        pane.is_none_or(|pane| self.shows_mine(pane))
     }
 
     /// What is open on the window. None before the server has said what there is.
@@ -795,33 +829,6 @@ impl Main {
         });
     }
 
-    /// The tab that the new thread `id` is given, and what it shows if that is there to come back.
-    pub(super) fn gives_way(&self, id: &str) -> Option<(String, Content)> {
-        let layout = self.tabs.layout.as_ref()?;
-        if layout.find_content(&self.chat(id)).is_some() {
-            return None;
-        }
-        let tab = layout.tab_at(layout.anchor()?);
-        let keeps = self.is_worth_keeping(&tab.content);
-        keeps.then(|| (tab.id.clone(), tab.content.clone()))
-    }
-
-    fn is_worth_keeping(&self, content: &Content) -> bool {
-        let other = content.environment();
-        if other.is_some_and(|server| server != self.tabs.environment) {
-            return true;
-        }
-        match content {
-            Content::Chat(target) => self.is_there(target),
-            Content::Surface { thread, .. } => {
-                let read = self.tabs.companions.held_in(content).is_some();
-                read && self.is_there(&Target::Thread(thread.clone()))
-            }
-            Content::Page { .. } => true,
-            Content::Launcher { .. } => false,
-        }
-    }
-
     /// A new thread that came from another server has the tab it had there (`was`), or one of its
     /// own.
     pub(super) fn place_arrival(&mut self, id: &str, was: Option<&str>) {
@@ -838,23 +845,7 @@ impl Main {
                 layout.replace(tab, chat, false, ids);
                 layout.focus_tab(tab, ids);
             }),
-            None if self.gives_way(id).is_none() => self.give_tab_to(id),
             None => self.open_in_tab(id),
-        }
-    }
-
-    /// The new thread goes to another server: its tab shows again what it was given instead of.
-    pub(super) fn give_tab_back(&mut self, id: &str, tab: &str, content: Content) {
-        let still = self.tab_of(id).is_some_and(|now| now.id == tab);
-        let layout = self.tabs.layout();
-        let elsewhere = layout.is_some_and(|all| all.find_content(&content).is_some());
-        if still && !elsewhere && self.is_worth_keeping(&content) {
-            let page = self.pages.open;
-            // What stood beside it comes back too.
-            self.walk_to(|layout, ids| {
-                layout.replace(tab, content, false, ids);
-            });
-            self.show_page_again(page);
         }
     }
 
@@ -886,10 +877,17 @@ impl Main {
     fn resume_kept_tabs(&mut self) -> bool {
         self.take_row();
         let kept = std::mem::take(&mut self.tabs.kept);
-        if std::mem::take(&mut self.tabs.wants) {
+        let wants = std::mem::take(&mut self.tabs.wants);
+        let opened = self.resume_what_is_there(kept);
+        if wants && self.has_tabs() && !self.has_focus() {
             self.sync_panes();
             self.show_own_tab();
+            return self.selected.is_some();
         }
+        opened
+    }
+
+    fn resume_what_is_there(&mut self, kept: bool) -> bool {
         if self.view.shell.copied {
             self.tabs.unsure = true;
             if kept {
@@ -1046,6 +1044,12 @@ impl Main {
         if !self.beside.behind && (card || tx.focus_within(&pane)) {
             tx.blur();
         }
+    }
+
+    /// The thread that went was the last of this server on the screen, and another server has the
+    /// keyboard now: what is typed is not for that one either. True when it is so.
+    pub(super) fn hand_over_gone(&mut self) -> bool {
+        !self.is_shown() && self.tabs.came.take().is_some()
     }
 
     /// It went while its server was not on the screen: nobody was typing there.
@@ -1433,9 +1437,10 @@ impl Main {
     /// The menu of a tab. For a thread of the list it is the thread's menu too.
     pub fn open_tab_menu(&mut self, tab: &str, at: PointerPress, now: Millis) {
         self.take_row();
-        let thread = { self.layout().into_iter() }
+        let thread = { self.tabs.layout.iter() }
             .flat_map(Layout::tabs)
             .find(|one| one.id == tab)
+            .filter(|tab| self.is_mine(tab))
             .and_then(|tab| match &tab.content {
                 Content::Chat(target) => Some(id_of(target).to_owned()),
                 _ => None,
@@ -1458,7 +1463,8 @@ impl Main {
     #[must_use]
     pub fn tab_menu(&self) -> Option<(&Tab, PointerPress)> {
         let (id, at) = self.tabs.menu.as_ref()?;
-        let tab = self.layout()?.tabs().find(|tab| tab.id == *id)?;
+        let mut tabs = self.tabs.layout.as_ref()?.tabs();
+        let tab = tabs.find(|tab| tab.id == *id)?;
         Some((tab, *at))
     }
 }

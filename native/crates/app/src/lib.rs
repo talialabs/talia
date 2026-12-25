@@ -407,7 +407,7 @@ mod workflows_view;
 mod writing_scenes;
 mod writing_view;
 
-use app::beside::Block;
+use app::beside::Shown;
 use app::{App, Main, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
@@ -637,9 +637,8 @@ pub fn clock() -> Millis {
     })
 }
 
-/// The panes side by side, each with its tabs, in `room` points across: those of every server on
-/// the window, one server after the other. `beside`: the pane
-/// whose thread has the card right of it.
+/// The panes side by side, each with its tabs, in `room` points across, whichever server each is
+/// of. `beside`: the pane whose thread has the card right of it.
 fn panes(
     app: &App,
     front: &Main,
@@ -647,40 +646,18 @@ fn panes(
     beside: Option<app::PaneId>,
     (window, room): (f32, f32),
 ) -> El {
-    let blocks = app.blocks(front);
-    let counts: Vec<usize> = { blocks.iter() }
-        .map(|block| match block {
-            Block::Open(_, main) => main.pane_columns().len(),
-            Block::Closed(_) => 1,
-        })
-        .collect();
-    let all: usize = counts.iter().sum();
-    let mut columns = Vec::with_capacity(all);
-    for (block, count) in blocks.iter().zip(&counts) {
-        let first = columns.len();
-        let of = Columns {
-            window,
-            first,
-            last: all - 1,
-            // Each column of the window is as wide as another, but for what its server says.
-            room: (room - MARGIN) * share(*count) / share(all),
-            split: blocks.len() > 1 || front.panes().len() > 1,
-        };
-        match block {
-            Block::Open(server, main) => {
-                columns.extend(app.drawn_in(server, || of.of_server(app, main, dark, beside)));
-            }
-            Block::Closed(server) => columns.push(
-                of.beside(
-                    first,
-                    col()
-                        .key(format!("server:{server}"))
-                        .grow(1.0)
-                        .child(beside_view::closed(app, server, dark)),
-                ),
-            ),
-        }
-    }
+    let columns = app.window_columns(front);
+    let shares: f32 = columns.iter().map(|column| column.width).sum();
+    let all = Columns {
+        window,
+        last: columns.len() - 1,
+        room: room - MARGIN,
+        split: front.splits(),
+        // The columns grow by this, so that each share is one of them.
+        grows: share(columns.len()) / shares.max(f32::EPSILON),
+    };
+    let drawn = columns.iter().enumerate();
+    let drawn = drawn.flat_map(|(at, column)| all.column(app, front, dark, beside, (at, column)));
     row()
         .key("main-column")
         .on_key(left::into_card)
@@ -689,23 +666,22 @@ fn panes(
         .h_full()
         .pr(MARGIN)
         .pb(MARGIN)
-        .children(columns)
+        .children(drawn.collect::<Vec<_>>())
 }
 
 fn share(columns: usize) -> f32 {
     f32::from(u8::try_from(columns).unwrap_or(u8::MAX))
 }
 
-/// Where the columns of a server stand on the window.
+/// How the columns stand on the window.
 struct Columns {
     /// How wide the window is.
     window: f32,
-    first: usize,
-    /// The last column of the window.
     last: usize,
     room: f32,
     /// There is more than one pane on the window.
     split: bool,
+    grows: f32,
 }
 
 impl Columns {
@@ -719,46 +695,45 @@ impl Columns {
             .pr(if index < self.last { HALF_GAP } else { 0.0 })
     }
 
-    fn of_server(
-        &self,
-        app: &App,
-        main: &Main,
-        dark: bool,
-        beside: Option<app::PaneId>,
-    ) -> Vec<El> {
-        let columns = main.pane_columns();
-        let shares: f32 = columns.iter().map(|column| column.width).sum();
-        let grows = share(columns.len()) / shares.max(f32::EPSILON);
-        let count = columns.len();
-        let columns = columns.iter().enumerate().flat_map(|(at, column)| {
-            let (index, more) = (self.first + at, at + 1 < count);
-            self.column(app, main, dark, beside, (index, column, grows, more))
-        });
-        columns.collect()
-    }
-
     fn column(
         &self,
         app: &App,
-        main: &Main,
+        front: &Main,
         dark: bool,
         beside: Option<app::PaneId>,
-        (index, column, grows, more): (usize, &app::tabs::PaneColumn, f32, bool),
+        (index, column): (usize, &app::tabs::PaneColumn<Shown<'_>>),
     ) -> impl Iterator<Item = El> {
-        let (last, split) = (self.last, self.split);
+        let (last, split, grows) = (self.last, self.split, self.grows);
         let look = app.look(dark);
         let below = column.panes.len() - 1;
-        let all = share(main.pane_columns().len());
-        let wide = self.room * column.width * grows / all
+        let wide = self.room * column.width * grows / share(last + 1)
             - HALF_GAP * (f32::from(u8::from(index > 0)) + f32::from(u8::from(index < last)));
         let narrow = wide < NARROW;
         let panes = column
             .panes
             .iter()
             .enumerate()
-            .flat_map(|(at, (id, height))| {
-                let (id, height) = (*id, *height);
-                let drawn = main.with_pane(id, |main| {
+            .flat_map(|(at, (pane, height))| {
+                let height = *height;
+                let gaps = |pane: El| {
+                    pane.grow(height)
+                        .flex_basis(0.0)
+                        .min_h(0.0)
+                        .w_full()
+                        .pt(if at > 0 { HALF_GAP } else { 0.0 })
+                        .pb(if at < below { HALF_GAP } else { 0.0 })
+                };
+                // What is between panes is the window's, whichever server they are of.
+                let edge = |place: &str| (at < below).then(|| drag_view::below(look, front, place));
+                let (server, main, id) = match pane {
+                    Shown::Open(server, main, id) => (*server, *main, *id),
+                    Shown::Closed(server, place, tab) => {
+                        let closed = beside_view::closed(app, server, tab, dark);
+                        let closed = gaps(col().key(format!("pane:{place}"))).child(closed);
+                        return [Some(closed), edge(place)];
+                    }
+                };
+                let draw = |main: &Main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
                     } else if let Some(page) = pages_view::view(app, main, dark, self.window, wide)
@@ -784,27 +759,19 @@ impl Columns {
                         .w_full()
                         .child(shown.grow(1.0).min_w(0.0))
                         .children(card.map(|card| pane_view::own(id, card).key("details-column")));
-                    let pane = col()
-                        .key(main.pane_key())
-                        .grow(height)
-                        .flex_basis(0.0)
-                        .min_h(0.0)
-                        .w_full()
-                        .pt(if at > 0 { HALF_GAP } else { 0.0 })
-                        .pb(if at < below { HALF_GAP } else { 0.0 })
-                        .child(shown);
+                    let pane = gaps(col().key(main.pane_key())).child(shown);
                     let pane = drag_view::pane(main, pane);
                     let pane = if split {
                         claims(pane, id)
                     } else {
                         hears_presses(pane, id)
                     };
-                    let edge = (at < below)
-                        .then(|| pane_view::own(id, drag_view::below(look, main, main.place())));
-                    [Some(pane), edge]
-                });
-                drawn.into_iter().flatten().flatten()
-            });
+                    [Some(pane), edge(main.place())]
+                };
+                let drawn = app.drawn_in(server, || main.with_pane(id, draw));
+                drawn.unwrap_or_default()
+            })
+            .flatten();
         let drawn = self.beside(
             index,
             col()
@@ -812,11 +779,7 @@ impl Columns {
                 .grow(column.width * grows)
                 .children(panes.collect::<Vec<_>>()),
         );
-        // Only between two columns of this server: another one's have their own widths.
-        let edge = column.panes.first().filter(|_| more).map(|(id, _)| {
-            let edge = drag_view::beside(look, main, &column.id);
-            pane_view::own(*id, edge)
-        });
+        let edge = (index < last).then(|| drag_view::beside(look, front, &column.id));
         [Some(drawn), edge].into_iter().flatten()
     }
 }
@@ -949,27 +912,25 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
-    let blocks = app.blocks(main);
-    let columns = blocks.iter().map(|block| match block {
-        Block::Open(_, main) => main.pane_columns().len(),
-        Block::Closed(_) => 1,
-    });
-    let one = columns.sum::<usize>() == 1;
+    for (_, each) in app.on_screen(main) {
+        each.drawn_in(width);
+    }
+    let columns = app.window_columns(main);
+    // The pane in the window's corner.
+    let corner = columns.last().and_then(|column| column.panes.first());
+    let corner = corner.map(|(pane, _)| pane.clone());
     // The card stands beside its conversation, above a terminal that is under it. Side by side,
     // or in a narrow window, it opens over them and the message field has the branch. It is that
     // of the server with the keyboard, and its button is in the window's corner.
     let talk = main.card_pane();
-    let inline = one && width >= panel::FITS;
-    for (at, block) in blocks.iter().enumerate() {
-        if let Block::Open(_, each) = block {
-            each.drawn_in(width);
-            each.drawn_still(cx.is_reduced_motion());
-            each.card_inline.set(inline);
-            // Where the card has no column of its own, its button lies over the last strip's end.
-            let column = inline && !main.details_hidden;
-            let corner = !column && talk.is_some() && at + 1 == blocks.len();
-            each.card_corner.set(corner);
-        }
+    let inline = columns.len() == 1 && width >= panel::FITS;
+    for (server, each) in app.on_screen(main) {
+        each.drawn_still(cx.is_reduced_motion());
+        each.card_inline.set(inline);
+        // Where the card has no column of its own, its button lies over the last strip's end.
+        let column = inline && !main.details_hidden;
+        let has_corner = matches!(&corner, Some(Shown::Open(of, ..)) if *of == server);
+        each.card_corner.set(!column && talk.is_some() && has_corner);
     }
     let beside = talk.filter(|_| inline && !main.details_hidden);
     let details = beside.is_some();
@@ -1141,12 +1102,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
-        .children(
-            { app.blocks(main).into_iter() }.find_map(|block| match block {
-                Block::Open(_, main) => drag_view::overlay(app, main, dark),
-                Block::Closed(_) => None,
-            }),
-        )
+        .children(app.on_screen(main).find_map(|(_, main)| drag_view::overlay(app, main, dark)))
         .children(themes_view::editor(app, dark, cx.window_size().1))
         .children(
             app.main()

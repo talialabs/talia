@@ -71,6 +71,13 @@ impl Row {
         self.0.count.set(self.0.count.get() + 1);
     }
 
+    /// The servers of the shown tabs, that of the one with the keyboard first.
+    pub(super) fn on_screen(&self) -> Vec<String> {
+        let (mut servers, front) = self.shown("").unwrap_or_default();
+        servers.sort_by_key(|server| *server != front);
+        servers
+    }
+
     /// A server was removed. What cannot be written is written with the next change.
     pub(super) fn forget(&self, store: &Store, server: &str) {
         let ids = &mut |kind: &str| talia_native_client::new_id(kind);
@@ -171,6 +178,17 @@ impl Main {
         }
     }
 
+    /// The keyboard is not this server's to give: another one on the window has it, and keeps it
+    /// until a person goes here. Where a person did, or has gone from here to a tab of another
+    /// server, that gets it as soon as it is in front ([`pass_keyboard`]).
+    pub(crate) fn passes_focus(&self) -> bool {
+        let passes = !self.has_focus();
+        if passes && !self.aside && !self.beside.behind || self.beside.asked {
+            self.beside.passes.set(true);
+        }
+        passes || self.aside || self.beside.behind
+    }
+
     /// Something of it has a tab on the screen.
     #[must_use]
     pub fn is_shown(&self) -> bool {
@@ -240,11 +258,12 @@ impl Main {
     /// What is open on the window was changed on another server: the panes follow. Nothing is
     /// changed by this, and a page that covers the tabs stays.
     fn follow_row(&mut self) {
-        if self.tabs.seen == self.tabs.row.0.count.get() {
+        if self.tabs.synced == self.tabs.row.0.count.get() {
             return;
         }
         let before = self.tabs.layout.clone();
         self.take_row();
+        self.tabs.synced = self.tabs.seen;
         if self.tabs.kept || self.tabs.wants {
             return;
         }
@@ -263,9 +282,26 @@ impl Main {
         self.show_page_again(page);
     }
 
+    pub(super) fn row(&self) -> Row {
+        self.tabs.row.clone()
+    }
+
+    /// The person went to this server, which has just been connected.
+    pub(super) fn go_to_tabs(&mut self) {
+        self.tabs.wants = self.has_tabs();
+    }
+
+    /// One out of sight has heard of its threads: its tabs are compared with them, which stand
+    /// among those of the others.
+    pub(super) fn resume_unseen(&mut self) {
+        if self.view.shell.loaded && (self.tabs.kept || self.tabs.unsure) {
+            self.resume_tabs();
+        }
+    }
+
     /// The tabs of the last time are shown before the server has said what there is: it is
     /// compared with them when it does.
-    fn begin_tabs(&mut self) {
+    pub(super) fn begin_tabs(&mut self) {
         if std::mem::take(&mut self.tabs.kept) {
             self.tabs.unsure = true;
             self.sync_panes();
@@ -273,16 +309,22 @@ impl Main {
     }
 
     /// The window is about to have the server's own tab in front: the pane it shows, the tab it
-    /// showed last, any other, or a new one. False while there is nothing to go to.
-    pub(super) fn show_own_tab(&mut self) -> bool {
+    /// showed last, any other, or a new one. While there is nothing to go to it waits
+    /// ([`State::wants`]).
+    ///
+    /// [`State::wants`]: super::tabs::State::wants
+    pub(super) fn show_own_tab(&mut self) {
         self.take_row();
         self.tabs.wants = false;
         let Some(layout) = self.layout() else {
-            // Nothing is open, and its first thread opens by itself.
-            return true;
+            match self.thread_to_open() {
+                Some(first) => self.open_thread(&first),
+                None => self.tabs.wants = true,
+            }
+            return;
         };
-        if layout.pane().is_some_and(|pane| self.shows_mine(pane)) {
-            return true;
+        if self.has_focus() {
+            return;
         }
         let own = |tab: &&Tab| self.is_mine(tab);
         let seen = { layout.visible() }.filter(own).find(|tab| {
@@ -296,27 +338,22 @@ impl Main {
         let tab = tab.map(|tab| tab.id.clone());
         if let Some(tab) = tab {
             self.walk_behind(&tab);
-            return true;
+            return;
         }
         if !self.view.shell.loaded {
             self.tabs.wants = true;
-            return false;
+            return;
         }
         match self.first_to_open() {
-            Some(first) => self.open_in_tab(&first),
+            Some(first) => self.open_thread(&first),
             None => self.new_tab(),
         }
-        true
     }
 
     /// The person has gone to this server, and it has the keyboard: so has its pane.
-    fn take_focus(&mut self) {
+    pub(super) fn take_focus(&mut self) {
         self.take_row();
-        let away = !self
-            .layout()
-            .and_then(Layout::pane)
-            .is_none_or(|pane| self.shows_mine(pane));
-        if away && self.is_shown() {
+        if !self.has_focus() && self.is_shown() {
             // Where it is changed is where the keyboard goes.
             self.arrange_with(|_, _, _| ());
         }
@@ -349,12 +386,17 @@ impl App {
             let result = act(main);
             main.pages.moving = moving;
             main.beside.asked = false;
+            let waits = main.tabs.wants;
+            // It was gone to: what waited for another server to say something waits no longer.
+            if let Some(main) = self.main_mut() {
+                main.tabs.wants = false;
+                main.begin_tabs();
+            }
+            if waits {
+                self.front_server(server, None);
+            }
             Some(result)
         };
-        // It was gone to: what waited for another server to say something waits no longer.
-        if let Some(main) = self.main_mut().filter(|main| main.machine != server) {
-            main.tabs.wants = false;
-        }
         self.settle_tabs();
         result
     }
@@ -382,6 +424,7 @@ impl App {
             return false;
         }
         let was = self.fronted().to_owned();
+        let mut moved = false;
         // What one of them does when it follows can change what is open once more.
         for _ in 0..4 {
             let Some(row) = self.main().map(|main| main.tabs.row.clone()) else {
@@ -390,18 +433,17 @@ impl App {
             let count = row.0.count.get();
             let current = self.fronted().to_owned();
             let Some((servers, front)) = row.shown(&current) else {
-                self.put_all_aside(&[]);
+                moved |= self.put_all_aside(&[]);
                 break;
             };
             let waits = self
                 .main()
                 .is_some_and(|main| main.tabs.kept || main.tabs.wants);
             let goes = front != current && !waits && self.machines.parked(&front).is_some();
-            self.put_all_aside(&servers);
+            moved |= self.put_all_aside(&servers);
             for server in &servers {
-                self.take_up(server);
+                moved |= self.take_up(server);
                 if let Some(main) = self.machines.parked_main(server) {
-                    main.beside.behind = true;
                     main.begin_tabs();
                     main.follow_row();
                 }
@@ -418,21 +460,26 @@ impl App {
             }
         }
         self.say_what_was_left();
+        if moved {
+            self.sync_forwards();
+        }
         was != self.fronted()
     }
 
     /// Puts aside every server but these and the one with the keyboard.
-    fn put_all_aside(&mut self, stay: &[String]) {
+    fn put_all_aside(&mut self, stay: &[String]) -> bool {
+        let mut moved = false;
         let parked: Vec<String> = { self.machines.every_parked_by_id() }
             .map(|(id, _)| id.to_owned())
             .filter(|id| !stay.contains(id))
             .collect();
         for id in parked {
-            self.put_aside(&id);
+            moved |= self.put_aside(&id);
             if let Some(main) = self.machines.parked_main(&id) {
                 main.follow_row();
             }
         }
+        moved
     }
 
     /// Every server works on the row of the one with the keyboard. False without one. Those that
