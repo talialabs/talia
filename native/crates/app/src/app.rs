@@ -1521,7 +1521,6 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     // What was typed on a page about all servers goes to the others too.
     app.hand_out_settings();
     app.tend_project_copies();
-    app.tend_action_copies();
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();
@@ -1619,9 +1618,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         });
     }
     // After the servers, shown or not, were heard.
+    // Before the settings: what a server did not take is said there.
+    changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_project_copies();
-    changed |= app.tend_action_copies();
     changed |= app.tend_server_themes();
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
     changed |= app.pass_mark_on(tx);

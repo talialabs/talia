@@ -96,8 +96,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
     let differ = main.actions_differ_on();
     if !differ.is_empty() {
         let said = format!(
-            "The actions on {} are not these. A change of one stays on this machine; a new one is \
-             added on all.",
+            "The actions on {} are not these. A change of one here leaves them as they are.",
             listed(&differ)
         );
         let row = setting(look, "Different actions", &said, None, Vec::new());

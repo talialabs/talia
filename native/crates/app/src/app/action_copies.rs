@@ -53,7 +53,7 @@ pub(crate) struct State {
 
 impl App {
     /// Sends the changes of the actions to the machines they were said to go to, and looks where
-    /// the next ones would go. For every `poll`, and before the app ends.
+    /// the next ones would go. For every `poll`.
     pub(super) fn tend_action_copies(&mut self) -> bool {
         let mut changed = false;
         for server in self.all_servers() {
@@ -149,6 +149,7 @@ impl Main {
     }
 
     /// Where a change made on the page goes besides this machine: what [`Main::action_goes`] says.
+    /// Asked for as the button is drawn, since a machine can come between that and the press.
     pub(crate) fn action_targets(&self, page: bool, adding: bool) -> Vec<There> {
         let others = if page { self.action_others() } else { &[] };
         let told = { others.iter() }.filter(|one| !one.away && (adding || one.same));

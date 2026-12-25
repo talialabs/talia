@@ -464,8 +464,9 @@ impl Main {
         self.current_form().filter(|form| form.on_page)
     }
 
-    /// Saves what the form says. The form goes when the server has taken it.
-    pub fn save_action(&mut self) {
+    /// Saves what the form says. The form goes when the server has taken it. `targets` are the
+    /// other machines that stood beside the button: not those there are now, which nobody read.
+    pub(crate) fn save_action(&mut self, targets: Vec<There>) {
         let Some(page) = self.current_form().map(|form| form.on_page) else {
             return;
         };
@@ -478,7 +479,6 @@ impl Main {
         let adding = self
             .current_form()
             .is_some_and(|form| form.editing.is_none());
-        let targets = self.action_targets(page, adding);
         let Some(form) = &mut self.action_form else {
             return;
         };
@@ -546,8 +546,9 @@ impl Main {
         }
     }
 
-    /// The user agreed to delete the action of the form.
-    pub fn delete_action(&mut self) {
+    /// The user agreed to delete the action of the form, here and on the machines that the question
+    /// named.
+    pub(crate) fn delete_action(&mut self, targets: Vec<There>) {
         if self.places.saving_actions {
             return;
         }
@@ -561,10 +562,7 @@ impl Main {
         if !self.server_config().loaded() {
             self.refuse_form(UNLOADED);
         } else if let Some(action) = find(&listed, &saved.id, &saved.command) {
-            let shared = (
-                self.action_targets(page, false),
-                ActionChange::Remove(action.raw.clone()),
-            );
+            let shared = (targets, ActionChange::Remove(action.raw.clone()));
             let list = actions::without(&self.written_actions(page), &saved.id);
             self.action_form = None;
             self.save_actions(&list, Change::Delete, page, shared);
@@ -657,8 +655,8 @@ impl Main {
     }
 
     /// Takes this offer into the project's actions. The file can have changed since the list was
-    /// drawn, so a place in it would not do.
-    pub fn import_action(&mut self, shown: &Offered, page: bool) {
+    /// drawn, so a place in it would not do. `targets` as for [`Main::save_action`].
+    pub(crate) fn import_action(&mut self, shown: &Offered, page: bool, targets: Vec<There>) {
         if self.places.saving_actions {
             return;
         }
@@ -675,7 +673,7 @@ impl Main {
         }
         let new = offer.action(&self.taken(page));
         let list = actions::with(&self.written_actions(page), &new);
-        let shared = (self.action_targets(page, true), ActionChange::Add(new));
+        let shared = (targets, ActionChange::Add(new));
         self.actions_open = false;
         self.save_actions(&list, Change::Import(offer.name.clone()), page, shared);
     }
@@ -767,7 +765,9 @@ pub(crate) fn offers(look: &Look, main: &Main, offered: &[Offered], page: bool) 
         let words = text(words).font(TINY).color(look.muted).wrap();
         col().key("import-goes").px(10.0).py(3.0).child(words)
     });
+    let targets = main.action_targets(page, true);
     let entries = offered.iter().enumerate().map(|(index, offer)| {
+        let targets = targets.clone();
         let shown = offer.clone();
         let mark = offer.mark();
         let spoken = spoken(&offer.name, mark);
@@ -784,7 +784,7 @@ pub(crate) fn offers(look: &Look, main: &Main, offered: &[Offered], page: bool) 
             .label(label)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.import_action(&shown, page);
+                    main.import_action(&shown, page, targets.clone());
                 }
             })
             .child(text("Import").font(TINY).color(look.muted));
@@ -1020,21 +1020,26 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
 
 pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
     let saving = main.places.saving_actions;
+    let save = {
+        let targets = main.action_targets(typed.on_page, typed.editing.is_none());
+        move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.save_action(targets.clone());
+            }
+        }
+    };
     let input = |edit: &rune::TextEdit,
                  key: &str,
                  label: &str,
                  hint: &str,
                  pick: fn(&mut Form) -> &mut rune::TextEdit| {
+        let save = save.clone();
         TextInput::new(edit)
             .label(label)
             .placeholder(hint)
             .width(None)
             .on_edit(move |app: &mut App| form_field(app, pick))
-            .on_submit(|app: &mut App, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.save_action();
-                }
-            })
+            .on_submit(move |app: &mut App, _: &mut Tx| save(app))
             .build(&look.kit)
             .key(key.to_owned())
     };
@@ -1077,7 +1082,7 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
             .build(&look.kit)
             .key("delete-action")
     });
-    let save = match (typed.saving, typed.editing.is_some()) {
+    let save_words = match (typed.saving, typed.editing.is_some()) {
         (true, _) => "Saving…",
         (false, true) => "Save changes",
         (false, false) => "Save action",
@@ -1105,7 +1110,7 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
         )
         .children(typed.picking.then(|| icon_choices(look, typed)))
         .child(text("Command").font(TINY).color(look.muted))
-        .child(command_field(look, &typed.command))
+        .child(command_field(look, &typed.command, save.clone()))
         .child(text("Preview URL (optional)").font(TINY).color(look.muted))
         .child(input(
             &typed.preview,
@@ -1174,13 +1179,9 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
                         .key("cancel-action"),
                 )
                 .child(
-                    button(save, ButtonVariant::Contrast)
+                    button(save_words, ButtonVariant::Contrast)
                         .disabled(saving)
-                        .on_press(|app: &mut App| {
-                            if let Some(main) = app.main_mut() {
-                                main.save_action();
-                            }
-                        })
+                        .on_press(save.clone())
                         .build(&look.kit)
                         .key("save-action"),
                 ),
@@ -1250,7 +1251,7 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
 
 /// The command, over as many lines as it has: Return starts a new one, and Cmd or Ctrl with it
 /// saves.
-fn command_field(look: &Look, command: &rune::TextEdit) -> El {
+fn command_field(look: &Look, command: &rune::TextEdit, save: impl Fn(&mut App) + 'static) -> El {
     TextArea::new(command)
         .label("Command")
         .placeholder("bun test")
@@ -1258,17 +1259,19 @@ fn command_field(look: &Look, command: &rune::TextEdit) -> El {
         .auto_grow(1, 8)
         .return_inserts_newline(true)
         .on_edit(|app: &mut App| form_field(app, |form| &mut form.command))
-        .on_submit(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.save_action();
-            }
-        })
+        .on_submit(move |app: &mut App, _: &mut Tx| save(app))
         .build(&look.kit)
         .key(COMMAND)
 }
 
 /// A button of the question.
-fn answer(look: &Look, key: &str, words: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
+fn answer(
+    look: &Look,
+    key: &str,
+    words: &str,
+    variant: ButtonVariant,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
     Button::new(words)
         .variant(variant)
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -1292,6 +1295,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         return;
     };
     let goes = main.action_goes("Deleted", page, false);
+    let targets = main.action_targets(page, false);
     let look = &app.look(dark);
     let title = format!("Delete action \"{}\"?", visible(&saved.name));
     let card = col()
@@ -1348,7 +1352,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     "confirm-delete-action",
                     "Delete action",
                     ButtonVariant::Danger,
-                    Main::delete_action,
+                    move |main| main.delete_action(targets.clone()),
                 )),
         );
     layer.push(

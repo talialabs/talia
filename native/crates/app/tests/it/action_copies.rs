@@ -113,9 +113,9 @@ fn write(runtime: &mut Runtime<App>, name: &str, command: &str) {
         let form = main.action_form.as_mut().expect("the form");
         form.name = rune::TextEdit::new(name);
         form.command = rune::TextEdit::new(command);
-        main.save_action();
     });
     settle(runtime);
+    press(runtime, "save-action");
 }
 
 fn titles(runtime: &Runtime<App>) -> Vec<String> {
@@ -217,6 +217,31 @@ fn a_machine_that_is_away_is_named_and_gets_nothing() {
     desk(&mut runtime, takes);
     settle(&mut runtime);
     assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+}
+
+/// It comes back in the moment of the press, when the form still says that it is left out.
+#[test]
+fn a_machine_that_came_after_the_words_were_drawn_gets_no_command() {
+    let (mut runtime, _) = page();
+    let connection = |runtime: &mut Runtime<App>, state| {
+        tower(runtime, |main| main.view.connection = state);
+    };
+    connection(&mut runtime, Connection::Connecting { failures: 3 });
+    settle(&mut runtime);
+    open(&mut runtime, Main::new_page_action);
+    desk(&mut runtime, |main| {
+        let form = main.action_form.as_mut().expect("the form");
+        form.name = rune::TextEdit::new("Build");
+        form.command = rune::TextEdit::new("make all");
+    });
+    settle(&mut runtime);
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    runtime.click("save-action");
+    settle(&mut runtime);
+    desk(&mut runtime, takes);
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    assert!(runtime.find("page-actions-differ").is_some());
 }
 
 /// "Automatically pull" of a project is not given to another folder of the same repository.
