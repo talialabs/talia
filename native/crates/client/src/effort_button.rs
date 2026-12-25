@@ -18,7 +18,11 @@ pub struct Said {
     pub detail: String,
 }
 
-const FAST_MODE: &str = "Fast mode";
+/// What a model answers with that thinks at one level and has a speed, unless it is another
+/// (refurnish's word; the redesign says "Fast mode").
+const NORMAL: &str = "Normal";
+/// The button of a model that has only options of other kinds, as refurnish names it.
+const OPTIONS: &str = "Options";
 
 fn switched(one: &Trait, selection: &ModelSelection) -> bool {
     catalog::chosen(selection, one).is_some_and(|choice| choice.value == json!(true))
@@ -48,7 +52,14 @@ pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<
     };
     let told: Vec<&Trait> = model.traits.iter().filter(told).collect();
     if told.is_empty() {
-        return None;
+        // One choice alone is nothing to choose.
+        let choices = |one: &Trait| !one.select || one.offered().count() > 1;
+        return model.traits.iter().any(choices).then(|| Said {
+            bars: None,
+            words: vec![OPTIONS.to_owned()],
+            ultracode: false,
+            detail: OPTIONS.to_owned(),
+        });
     }
     let thinks = |select: bool| {
         let mut all = told.iter().copied();
@@ -63,7 +74,7 @@ pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<
     let mut usual = None;
     for one in &told {
         if is_switch(one, "fastMode") {
-            usual.get_or_insert_with(|| "Normal".to_owned());
+            usual.get_or_insert_with(|| NORMAL.to_owned());
             if switched(one, selection) {
                 fast.get_or_insert_with(|| "Fast".to_owned());
             }
@@ -110,19 +121,18 @@ pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<
         .and_then(|one| catalog::bars(one, &catalog::chosen(selection, one)?.value));
     let word = { reasoning.filter(|_| bars.is_none()) }.and_then(|one| level(one, selection));
     let mut words: Vec<String> = word.into_iter().chain(fast).collect();
-    if words.is_empty() && bars.is_none() {
-        words.push(FAST_MODE.to_owned());
+    let mut detail = labels.join(" \u{b7} ");
+    if detail.is_empty() {
+        NORMAL.clone_into(&mut detail);
     }
-    let detail = labels.join(" \u{b7} ");
+    if words.is_empty() && bars.is_none() {
+        words.push(detail.clone());
+    }
     Some(Said {
         bars,
         words,
         ultracode,
-        detail: if detail.is_empty() {
-            FAST_MODE.to_owned()
-        } else {
-            detail
-        },
+        detail,
     })
 }
 

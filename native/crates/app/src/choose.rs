@@ -5,7 +5,7 @@
 use rune::{
     Align, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el, icon, row, text,
 };
-use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::catalog::{MODES, chosen};
 use talia_native_client::effort_button;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
@@ -224,19 +224,10 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some(names) => many::label(names),
         None => shown.words.into_owned(),
     };
-    // The effort with the speed and Ultracode, or what comes first of a model without them.
+    // The effort with the speed and Ultracode.
     let option = shown.model.and_then(|model| {
         let as_bars = preferences::effort_bars(main.device());
-        effort_button::said(model, &selection, as_bars).or_else(|| {
-            let one = model.traits.first()?;
-            let choice = chosen(&selection, one)?;
-            Some(effort_button::Said {
-                bars: bars(one, &choice.value).filter(|_| as_bars),
-                words: vec![choice.label.clone()],
-                ultracode: false,
-                detail: choice.label.clone(),
-            })
-        })
+        effort_button::said(model, &selection, as_bars)
     });
     let agent = |instance: &str| {
         let driver = agent_sign::driver(main, instance);

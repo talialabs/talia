@@ -767,6 +767,11 @@ fn an_empty_new_thread_that_is_taken_again_starts_with_the_default_model() {
             let main = app.main_mut().expect("the main screen");
             let mut config = main.server_config().value().clone();
             config["settings"]["defaultModelSelection"] = default;
+            // The server works with no account that its settings do not have.
+            for account in ["claude_0", "claude_1"] {
+                let on = json!({"driver": "claudeAgent", "enabled": true});
+                config["settings"]["providerInstances"][account] = on;
+            }
             main.set_config(&config);
         });
         settle(runtime);

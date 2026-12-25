@@ -1766,6 +1766,12 @@ counted from its lines, not measured (scene `usage-pointed`).
   elsewhere it starts on the machine it was written for, if that one may be
   taken: to move it would take the keyboard from whoever works beside it. One
   whose new thread is in no pane any more is let go, and says so.
+- A new thread that load moves runs with what was shown before the move: its
+  model with every option, and its access (`threads::Brought`). A machine is
+  taken for it only if it has the account and the model; the web app looks at the
+  account alone and starts with another model where that one is missing. After
+  "Run on" by hand the other machine says its own model, unless one was picked,
+  and the access stays, as in the web app (`seedDraftModelSelection`).
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -3209,8 +3215,8 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - A level that works by a word in the prompt (Ultrathink) is in no list, and one that was
   saved counts as the default (`Choice::typed`).
 - The effort button (`effort_button.rs`) adds "Fast" or "Ultrafast" and a sign for Ultracode; its
-  hint says all of it. A model without any of these shows its first option there, which the web
-  app has in the model list.
+  hint says all of it. Its words are refurnish's: "Normal" for a model at its usual speed that has
+  no level, "Options" for one that has only options of other kinds.
 - A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
 - Under a message that went to another model, account or effort stands from what to what
   (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
