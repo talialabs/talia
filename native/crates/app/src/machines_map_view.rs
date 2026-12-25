@@ -1109,8 +1109,6 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .w_full()
         .h(pt(frame.height))
         .clip_rounded(0.0)
-        // Place and size change together: gliding, what is under the pointer would not stay there.
-        .instant_changes()
         .cursor(if state.dragged() {
             Cursor::Grabbing
         } else {
@@ -1163,6 +1161,9 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .radius(12.0)
         .border(1.0, look.line)
         .clip_rounded(12.0)
+        // Place and size change together: gliding, what is under the pointer would not stay there,
+        // and what is under the map would lie over it while it grows.
+        .instant_changes()
         .on_unmount(|app: &mut App, _: &mut Tx| app.leave_map());
     look.card_face(card)
         .child(asks)
