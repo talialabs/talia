@@ -189,6 +189,12 @@ pub fn formulas(markdown: &str, skip_code_blocks: bool) -> Vec<Formula> {
     found
 }
 
+/// Whether what stands between `\[` and `\]` in a line is a citation's number, as in `\[1, 2\]`.
+fn cites(inner: &str) -> bool {
+    let number = |c: char| c.is_ascii_digit() || matches!(c, ',' | ' ' | '\t' | '\\');
+    inner.chars().all(number)
+}
+
 /// `\(x\)` and `\[x\]` written with dollars, which the parser knows. Code stays as it is.
 fn dollars(markdown: &str) -> Cow<'_, str> {
     if !markdown.contains("\\(") && !markdown.contains("\\[") {
@@ -219,6 +225,7 @@ fn dollars(markdown: &str) -> Cow<'_, str> {
             (Some(length), Some(tex))
                 if !tex.is_empty()
                     && !tex.contains("\n\n")
+                    && !(mark == "$$" && cites(&markdown[open + 2..open + 2 + length]))
                     && !code.iter().any(|range| range.contains(&open)) =>
             {
                 out.push_str(&markdown[copied..open]);

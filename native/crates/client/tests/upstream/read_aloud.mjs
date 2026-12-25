@@ -29,6 +29,7 @@ const answers = [
   "Keep `make && ./run.sh`, `example.com/index.html`, `v1.2/notes`, `Makefile:3` and `lib/...` as written.",
   "Really ?  Yes : it is so — &amp; more &lt;here&gt; *and* ~~not~~ there",
   "```mermaid\ngraph TD; A-->B\n```\n\nAfter the picture",
+  "As \\[1\\] says, and \\[2, 3\\] too.",
   "",
 ];
 

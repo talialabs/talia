@@ -11,17 +11,34 @@ const CITATION: &str = "codex-file-citation";
 const FOLLOW_UP: &str = "codex-followup";
 
 pub fn shown(words: &str) -> Cow<'_, str> {
+    written(words, false)
+}
+
+/// The same for the screen. The web app names a cited file by its address, so a name such as
+/// `[id].ts` is never read there; here it is, and `\[id\]` would be a formula. Its brackets are
+/// written as character references.
+pub fn drawn(words: &str) -> Cow<'_, str> {
+    written(words, true)
+}
+
+fn written(words: &str, drawn: bool) -> Cow<'_, str> {
     let has = |name| words.contains(&format!(":{name}"));
     if !has(CITATION) && !has(FOLLOW_UP) {
         return Cow::Borrowed(words);
     }
     let code = code(words);
     let mut written = String::with_capacity(words.len());
-    render(words, 0..words.len(), &code, &mut written);
+    render(words, 0..words.len(), &code, drawn, &mut written);
     Cow::Owned(written)
 }
 
-fn render(words: &str, range: Range<usize>, code: &[Range<usize>], written: &mut String) {
+fn render(
+    words: &str,
+    range: Range<usize>,
+    code: &[Range<usize>],
+    drawn: bool,
+    written: &mut String,
+) {
     let (mut from, mut at) = (range.start, range.start);
     while at < range.end {
         if let Some(block) = code.iter().find(|block| block.contains(&at)) {
@@ -39,7 +56,7 @@ fn render(words: &str, range: Range<usize>, code: &[Range<usize>], written: &mut
             ':' => match directive(rest) {
                 Some(found) if !(split_by_a_table(words, at, &rest[..found.len])) => {
                     let colons = found.colons;
-                    let said = found.said(&words[..at]);
+                    let said = found.said(&words[..at], drawn);
                     match said {
                         Some(Said::Link(markdown)) => {
                             written.push_str(&words[from..at]);
@@ -49,7 +66,7 @@ fn render(words: &str, range: Range<usize>, code: &[Range<usize>], written: &mut
                         Some(Said::Label(label)) => {
                             written.push_str(&words[from..at]);
                             let start = at + label.start;
-                            render(words, start..at + label.end, code, written);
+                            render(words, start..at + label.end, code, drawn, written);
                             from = at + found.len;
                         }
                         None => {}
@@ -97,7 +114,7 @@ impl Directive {
     }
 
     /// `before`: the text up to it.
-    fn said(&self, before: &str) -> Option<Said> {
+    fn said(&self, before: &str, drawn: bool) -> Option<Said> {
         // Two colons make a block of its own, so it begins its line.
         let line = before.rfind('\n').map_or(before, |end| &before[end + 1..]);
         if self.colons == 2 && !line.trim_start_matches([' ', '>']).is_empty() {
@@ -115,7 +132,7 @@ impl Directive {
             let number = value.trim().parse::<u64>().ok()?;
             (number > 0).then_some(number)
         });
-        Some(Said::Link(citation(path, line)))
+        Some(Said::Link(citation(path, line, drawn)))
     }
 }
 
@@ -236,7 +253,7 @@ fn unescape(value: &str) -> String {
 }
 
 /// The Markdown link to a cited file (`codexFileCitationMarkdown`).
-fn citation(path: &str, line: Option<u64>) -> String {
+fn citation(path: &str, line: Option<u64>, drawn: bool) -> String {
     let starts = |prefix: &str| {
         let head = path.get(..prefix.len());
         head.is_some_and(|head| head.eq_ignore_ascii_case(prefix))
@@ -262,6 +279,8 @@ fn citation(path: &str, line: Option<u64>) -> String {
         match next {
             '\r' => label.push_str("&#13;"),
             '\n' => label.push_str("&#10;"),
+            '[' if drawn => label.push_str("&#91;"),
+            ']' if drawn => label.push_str("&#93;"),
             '\\' | '[' | ']' | '*' | '_' | '`' | '~' | '<' | '&' | '|' | '$' | '^' => {
                 label.push('\\');
                 label.push(next);

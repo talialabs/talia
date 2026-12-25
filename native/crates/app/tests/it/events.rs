@@ -358,6 +358,23 @@ fn a_chip_in_a_sent_message_opens_its_file() {
     assert!(asked);
 }
 
+/// A file link in a person's own words is looked for as one in an answer is; a chip is not.
+#[test]
+fn a_file_link_in_a_sent_message_is_looked_for() {
+    let mut runtime = scene("events-markdown");
+    let asks = |runtime: &Runtime<App>| {
+        let mut actions = actions(runtime).iter();
+        actions.any(|action| {
+            matches!(action, Action::Call { call, .. }
+                if call.method == "filesystem.getMetadata"
+                    && call.payload.to_string().contains("/src/signal.rs"))
+        })
+    };
+    assert!(!asks(&runtime));
+    press(&mut runtime, "src/signal.rs");
+    assert!(asks(&runtime));
+}
+
 #[test]
 fn a_file_and_a_skill_named_in_a_sent_message_are_chips() {
     let mut runtime = scene("events-markdown");

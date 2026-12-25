@@ -169,13 +169,22 @@ pub(crate) fn paths(app: &mut App, dark: bool) {
 /// A side chat beside its thread, with a folder of its own, whose agent went to another one and
 /// names a file there.
 pub(crate) fn aside(app: &mut App, dark: bool) {
+    beside(app, dark, "By `Makefile:12`.");
+}
+
+/// The same, whose answer shows a picture of its folder.
+pub(crate) fn aside_picture(app: &mut App, dark: bool) {
+    beside(app, dark, "![The dock](charts/dock.png)");
+}
+
+fn beside(app: &mut App, dark: bool, words: &str) {
     answered(app, dark);
     let Some(main) = app.main_mut() else { return };
     let went = tool(ToolKind::Command, "Ran command", "cd /work/harbour && make");
     let items = vec![
         user("why", "s1", "Where is it built?"),
         item("went", "s1", Status::Done, Kind::Tool(went)),
-        answer("built", "s1", "By `Makefile:12`."),
+        answer("built", "s1", words),
     ];
     let mut side = thread_of(items, &[("s1", RunStatus::Completed)]);
     side.id = "aside".into();

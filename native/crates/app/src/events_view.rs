@@ -19,6 +19,7 @@ use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 
 use crate::app::conversation::Loaded;
+use crate::app::links::Said;
 use crate::app::notices::Notice;
 use crate::app::viewer::Origin;
 use crate::app::{App, Main, PaneId};
@@ -697,7 +698,11 @@ fn written(
         None => written,
     };
     let chips = Rc::new(chips);
-    let written = links_view::wire_with(look, main, &item.id, words, written, chips, signs, opened);
+    let stands = Said {
+        item: Some(&item.id),
+        beside: shown.beside,
+    };
+    let written = links_view::wire_with(look, main, stands, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
     let written = media::inline(
         look,

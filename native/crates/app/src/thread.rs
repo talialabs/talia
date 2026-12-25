@@ -551,7 +551,7 @@ pub(crate) fn row_at(
     let drawn = (
         main.pictures_arrived(),
         main.code_blocks.version(),
-        main.viewer_version(),
+        main.viewer_version(None),
         main.links.stamp(entry.row.key()),
         main.details.get(entry.row.key()).copied(),
         main.tall.get(entry.row.key()).copied(),

@@ -333,7 +333,7 @@ impl Main {
     }
 
     /// What is shown: the open thread, or the side chat or subagent `beside` it.
-    fn view_of(&self, beside: Option<&str>) -> Option<&ThreadView> {
+    pub(super) fn view_of(&self, beside: Option<&str>) -> Option<&ThreadView> {
         match beside {
             None => self.thread(),
             Some(thread) => self.side_chat(thread)?.view(),
@@ -747,10 +747,14 @@ impl Main {
     // What an answer names, in the answer.
 
     #[must_use]
-    pub fn viewer_version(&self) -> u64 {
-        // A row says of a picture that it is to come only where its folder is known.
-        let homeless = self.picture_folder(None).is_none();
-        self.seen.version ^ (u64::from(homeless) << 63)
+    pub fn viewer_version(&self, beside: Option<&str>) -> u64 {
+        // A row says of a picture that it is to come only where its folder is known, and the row of
+        // a side chat's thread can come after what was said in it.
+        let homeless = (
+            self.folder_of(beside).is_none(),
+            self.picture_folder(beside).is_none(),
+        );
+        self.seen.version ^ (u64::from(homeless.0) << 63) ^ (u64::from(homeless.1) << 62)
     }
 
     /// Gets what the answer `item` names and is not here: its row is on screen, as a page's

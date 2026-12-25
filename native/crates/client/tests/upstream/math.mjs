@@ -13,6 +13,8 @@ const cases = [
   "($x$)", "\"$x$\"", "$x$.", "**$x$**", "[$x$](https://example.com)", "| $a$ | b |\n|---|---|\n| 1 | $c$ |",
   "$a\nb$", "cost: $1,000 and $2,000", "US$5 and CA$6", "$10^6$", "$-1$", "$1$", "$100", "$5$",
   "the $5-$10 range", "$5 - $10", "`a` costs $3 `b` $4",
+  "So it is \\[1\\].", "\\[1\\]", "So \\[1, 2\\] and \\[3\\].", "\\[1\\]: note", "- \\[1\\] one", "\\[ 12 \\]",
+  "**\\[1\\]**", "| a \\[1\\] | b |\n|---|---|\n| 1 | c \\[2\\] |", "\\[1.5\\]", "\\[\n1\n\\]", "see \\[x\\] now",
 ];
 const text = (node) => (node.type === "text" ? node.value : (node.children ?? []).map(text).join(""));
 const found = (node, all) => {

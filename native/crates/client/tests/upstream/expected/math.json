@@ -354,5 +354,64 @@
  {
   "words": "`a` costs $3 `b` $4",
   "math": []
+ },
+ {
+  "words": "So it is \\[1\\].",
+  "math": []
+ },
+ {
+  "words": "\\[1\\]",
+  "math": []
+ },
+ {
+  "words": "So \\[1, 2\\] and \\[3\\].",
+  "math": []
+ },
+ {
+  "words": "\\[1\\]: note",
+  "math": []
+ },
+ {
+  "words": "- \\[1\\] one",
+  "math": []
+ },
+ {
+  "words": "\\[ 12 \\]",
+  "math": []
+ },
+ {
+  "words": "**\\[1\\]**",
+  "math": []
+ },
+ {
+  "words": "| a \\[1\\] | b |\n|---|---|\n| 1 | c \\[2\\] |",
+  "math": []
+ },
+ {
+  "words": "\\[1.5\\]",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "1.5"
+   }
+  ]
+ },
+ {
+  "words": "\\[\n1\n\\]",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "1"
+   }
+  ]
+ },
+ {
+  "words": "see \\[x\\] now",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "𝑥"
+   }
+  ]
  }
 ]

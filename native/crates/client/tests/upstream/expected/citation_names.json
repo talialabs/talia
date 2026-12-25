@@ -1,0 +1,26 @@
+[
+ {
+  "words": "See :codex-file-citation{path=\"app/[id].ts\"}.",
+  "name": "[id].ts"
+ },
+ {
+  "words": "See :codex-file-citation{path=\"app/[...slug].tsx\"}.",
+  "name": "[...slug].tsx"
+ },
+ {
+  "words": "See :codex-file-citation{path=\"app/[[id]].ts\"}.",
+  "name": "[[id]].ts"
+ },
+ {
+  "words": "See :codex-file-citation{path=\"a[1].ts\"}.",
+  "name": "a[1].ts"
+ },
+ {
+  "words": "See :codex-file-citation{path=\"src/a_b*.ts\"}.",
+  "name": "a_b*.ts"
+ },
+ {
+  "words": "See :codex-file-citation{path=\"x^$1.md\"}.",
+  "name": "x^$1.md"
+ }
+]
