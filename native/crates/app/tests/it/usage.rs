@@ -32,6 +32,13 @@ fn figure(runtime: &rune::Runtime<talia_native::app::App>) -> Option<String> {
         .find(|name| name != "Loading usage")
 }
 
+/// Presses what may stand further down the page.
+fn click_down(runtime: &mut rune::Runtime<talia_native::app::App>, key: &str) {
+    runtime.update(|_, tx| tx.scroll_into_view(key));
+    settle(runtime);
+    runtime.click(key);
+}
+
 #[test]
 fn the_sidebar_opens_the_page_and_escape_closes_it() {
     let mut runtime = scene("tools");
@@ -39,13 +46,17 @@ fn the_sidebar_opens_the_page_and_escape_closes_it() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).page(), Some(Page::Usage));
     assert_eq!(asked(&runtime, SUMMARY), 1);
-    // It opens on the limits, as the web app's does, and has them read.
-    assert_eq!(main_of(&runtime).usage.metric, Metric::Limits);
+    // The limits and what was used are on one page, and both are read.
     assert_eq!(asked(&runtime, REFRESH), 1);
-    assert!(runtime.find("usage-days-7").is_none());
-    runtime.click("usage-cost");
-    settle(&mut runtime);
-    assert!(runtime.find("usage-loading").is_some());
+    let top = |key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        let found = elements.find(|one| one.key.as_deref() == Some(key));
+        found.map(|one| one.rect[1])
+    };
+    let (limits, spend) = (top("usage-limits"), top("usage-spend"));
+    assert!(limits.is_some() && limits < spend, "{limits:?} {spend:?}");
+    assert!(top("usage-days-7").is_some());
+    assert!(top("usage-loading").is_some());
     runtime.click("close-usage");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).page(), None);
@@ -61,13 +72,13 @@ fn figures_periods_and_tables_follow_the_choices() {
     assert!(runtime.find("usage-provider-codex").is_some());
     assert!(runtime.find("usage-models").is_some());
 
-    runtime.click("usage-tokens");
+    click_down(&mut runtime, "usage-tokens");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).usage.metric, Metric::Tokens);
     let count = figure(&runtime).expect("a figure");
     assert!(!count.starts_with('$'), "{count}");
 
-    runtime.click("usage-by-time");
+    click_down(&mut runtime, "usage-by-time");
     settle(&mut runtime);
     assert!(runtime.find("usage-times").is_some());
 
@@ -86,7 +97,7 @@ fn figures_periods_and_tables_follow_the_choices() {
 #[test]
 fn a_models_row_opens_its_details_until_escape() {
     let mut runtime = scene("usage");
-    runtime.click("usage-model-row-claude-claude-opus-5-5");
+    click_down(&mut runtime, "usage-model-row-claude-claude-opus-5-5");
     settle(&mut runtime);
     assert!(runtime.find("usage-model-chart").is_some());
     let stats = runtime.elements().into_iter();
@@ -398,7 +409,6 @@ fn an_allowed_agents_sessions_are_counted_by_a_real_server() {
         runtime.find("usage-access").is_none()
             && main.is_some_and(|main| !main.usage.limits_refreshing())
     });
-    runtime.click("usage-cost");
     until(&mut runtime, "the figures", |runtime| {
         figure(runtime).as_deref() == Some("$7.50")
     });

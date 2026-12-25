@@ -152,7 +152,11 @@ fn a_real_server_keeps_prices_and_the_app_keeps_the_page() {
     until(&mut runtime, "the page", |runtime| {
         runtime.find("usage-machines-trigger").is_some()
     });
-    runtime.click("usage-cost");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .show_usage_metric(Metric::Tokens);
+    });
     runtime.click("usage-days-7");
     runtime.click("usage-providers-trigger");
     until(&mut runtime, "the providers", |runtime| {
@@ -214,7 +218,7 @@ fn a_real_server_keeps_prices_and_the_app_keeps_the_page() {
         runtime.find("usage-machines-trigger").is_some()
     });
     let usage = &main_of(&runtime).usage;
-    assert_eq!(usage.metric, Metric::Cost);
+    assert_eq!(usage.metric, Metric::Tokens);
     assert_eq!(usage.days(), 7);
     assert_eq!(usage.hidden(), [Provider::Claude]);
     drop(runtime);

@@ -1808,7 +1808,12 @@ counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
-- The Limits tab (the one it opens on) pools every login of a provider:
+- It is one page, as refurnish's: the limits, and under them "Spend", with one period and one refresh for both. Cost or
+  tokens is chosen beside "Spend"; the shortcuts of the three bring their part to the top. A kept metric "limits", from
+  when these were tabs, is read as cost. Unlike refurnish every window of a provider has its row at once (there a press
+  folds out all but the one that runs out first), and the filter by provider, the sums, and the table by model or day stay.
+  The refresh is off only while both reads run, since a first count of transcripts may take minutes.
+- The limits pool every login of a provider:
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
   A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
@@ -1816,7 +1821,7 @@ counted from its lines, not measured (scene `usage-pointed`).
   popover that takes the keyboard and goes when the keyboard leaves it.
   One of several parts that is less than 72 points wide has no words, and its pop-up tells them
   (`SEGMENT_LABEL_MIN_WIDTH`). Refurnish's bar is at most 472 wide, so eight accounts never have words there;
-  ours is up to 760, where eight parts of 91 have room for a share but not for a name. So the names of a
+  ours is up to 720, where eight parts of 86 have room for a share but not for a name. So the names of a
   bar stand only where all of them fit (measured; none asks for more than 99, refurnish's 9em), and the
   banked credits and the time of the reset only in the room that is left. The mark of the pace is two
   notches at the edges, as a line across lay over the words.

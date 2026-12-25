@@ -1,5 +1,5 @@
-//! The Limits tab of the usage page (`UsageLimitsPooled`): for each provider a card per window,
-//! with what is left of it over all logins and a bar per login.
+//! The limits, on top of the usage page (`UsageMeters.tsx`): for each provider a card with a low row
+//! for each window: what is left of it over all logins, and a bar with a part for each login.
 
 use crate::app::notices::Notice;
 use rune::tok::TextStyle;
@@ -15,9 +15,9 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::color;
 use crate::{agent_sign, icons, usage_credit_view, usage_segment_view};
 
-const PERCENT: TextStyle = TextStyle::new(28.0, 600.0);
+const PERCENT: TextStyle = TextStyle::new(20.0, 600.0);
 /// The column beside the bars, and what is between them.
-const SIDE: f32 = 176.0;
+const SIDE: f32 = 216.0;
 const BESIDE: f32 = 24.0;
 const PADDING: f32 = 16.0;
 const BAR: f32 = 32.0;
@@ -297,7 +297,7 @@ fn cap_named(part: El, name: Option<&str>) -> El {
     part.role("img").label(words.as_str()).help(words)
 }
 
-/// How the cards are laid out.
+/// How the rows are laid out.
 #[derive(Clone, Copy)]
 struct Room {
     /// The bars stand beside the figure.
@@ -324,7 +324,7 @@ impl Room {
 }
 
 #[expect(clippy::too_many_arguments, reason = "all of it is of one card")]
-fn window_card(
+fn window_row(
     app: &App,
     look: &Look,
     main: &Main,
@@ -409,30 +409,31 @@ fn window_card(
         limits::share_words(window.remaining),
         pace.unwrap_or_default()
     );
-    let side = col()
-        .gap(4.0)
-        .children(label.map(|label| text(label).font(SMALL_MEDIUM).color(look.text)))
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(
-                    text(format!("{}%", limits::share_shown(window.remaining)))
-                        .font(PERCENT)
-                        .color(look.title),
-                )
-                .child(
-                    text(if limits::shows_used() { "used" } else { "left" })
-                        .font(SMALL)
-                        .color(look.muted),
-                )
-                .children(window.pace.map(|pace| pace_icon(look, pace))),
-        )
+    let name = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(1.0)
+        .children(label.map(|label| text(label).font(SMALL_MEDIUM).color(look.text).wrap()))
         .children(window.refill.as_ref().map(|(percent, within)| {
             text(format!("+{percent}% in {within}"))
                 .font(TINY)
                 .color(look.muted)
         }));
+    let figure = row()
+        .gap(6.0)
+        .items_center()
+        .child(
+            text(format!("{}%", limits::share_shown(window.remaining)))
+                .font(PERCENT)
+                .color(look.title),
+        )
+        .child(
+            text(if limits::shows_used() { "used" } else { "left" })
+                .font(SMALL)
+                .color(look.muted),
+        )
+        .children(window.pace.map(|pace| pace_icon(look, pace)));
+    let side = row().gap(8.0).items_center().child(name).child(figure);
     let bars = col().gap(8.0).child(bars).children(told);
     let top = if room.wide {
         row()
@@ -441,11 +442,14 @@ fn window_card(
             .child(side.w(SIDE))
             .child(bars.grow(1.0).min_w(0.0))
     } else {
-        col().gap(12.0).child(side).child(bars)
+        col().gap(8.0).child(side).child(bars)
     };
     let named = format!("usage-card-{}-{}", pool.driver, window.key);
-    card(look)
+    col()
         .key(named)
+        .px(PADDING)
+        .py(10.0)
+        .gap(6.0)
         .role("group")
         .label(spoken)
         .child(top)
@@ -515,21 +519,26 @@ fn pool_section(
             manage(look, format!("usage-manage-{}", link.driver), &link.url).help(link_words(link))
         }));
     let named = format!("usage-section-{}", pool.driver);
-    let cards = pool.windows.iter().map(|window| {
+    let rows = pool.windows.iter().enumerate().map(|(at, window)| {
         let here = Some((pool.driver.as_str(), window.key.as_str()));
         let told = { told.iter() }.filter(|(place, _)| *place == here);
         let told = told
             .map(|(_, one)| usage_credit_view::told(look, one))
             .collect();
-        window_card(app, look, main, pool, window, room, told, over)
+        let row = window_row(app, look, main, pool, window, room, told, over);
+        if at == 0 {
+            return row;
+        }
+        row.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
     });
-    col().key(named).gap(10.0).child(heading).children(cards)
+    let rows = card(look).padding(0.0).gap(0.0).children(rows);
+    col().key(named).gap(6.0).child(heading).child(rows)
 }
 
-/// The provider and the window of a card.
+/// The provider and the window of a row.
 type Place<'a> = (&'a str, &'a str);
 
-/// The card in which it is said what came of a credit: that of the bar it was used from, or else
+/// The row in which it is said what came of a credit: that of the bar it was used from, or else
 /// the first with a part of that login. None where the login has no part any more.
 fn place_of<'a>(view: &'a pools::View, told: &Told) -> Option<Place<'a>> {
     let pool = view.pools.iter().find(|pool| pool.driver == told.driver)?;
@@ -623,11 +632,11 @@ fn empty(look: &Look, noticed: bool) -> El {
         "No provider on the selected environments reports subscription limits."
     };
     col()
-        .key("usage-notice")
+        .key("usage-no-limits")
         .role("status")
         .label("No limits to show")
         .w_full()
-        .py(64.0)
+        .py(24.0)
         .gap(8.0)
         .items_center()
         .child(icon(&icons::GAUGE, 22.0).color(look.faint))
@@ -641,7 +650,7 @@ fn empty(look: &Look, noticed: bool) -> El {
         )
 }
 
-/// The tab's parts, from the top, over the chosen machines. None while none has said anything. The
+/// Its parts, from the top, over the chosen machines. None while none has said anything. The
 /// open pop-up of a bar goes into `over`. `width` is what a card has.
 pub fn body(
     app: &App,
@@ -682,7 +691,7 @@ pub fn body(
     }
     let left_out = missing.into_iter().enumerate().map(|(at, words)| {
         text(words)
-            .key(format!("usage-left-out-{at}"))
+            .key(format!("usage-limits-left-out-{at}"))
             .role("status")
             .font(SMALL)
             .color(look.muted)

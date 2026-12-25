@@ -500,10 +500,10 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::toggle_details(main)
     }),
     ("usage.cost", Reach::List, |main, tx| {
-        commands::usage_metric(main, tx, Metric::Cost)
+        commands::usage_metric(main, tx, Some(Metric::Cost))
     }),
     ("usage.limits", Reach::List, |main, tx| {
-        commands::usage_metric(main, tx, Metric::Limits)
+        commands::usage_metric(main, tx, None)
     }),
     ("usage.open", Reach::List, |main, _| {
         main.open_usage(main.shortcuts.now);
@@ -537,7 +537,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::usage_days(main, 7)
     }),
     ("usage.tokens", Reach::List, |main, tx| {
-        commands::usage_metric(main, tx, Metric::Tokens)
+        commands::usage_metric(main, tx, Some(Metric::Tokens))
     }),
     // Done in [`press`]: the tab may be of another server.
     ("view.reopenClosed", Reach::List, |_, _| false),
