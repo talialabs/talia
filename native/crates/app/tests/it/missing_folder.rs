@@ -355,3 +355,17 @@ fn a_folder_marked_before_the_settings_arrive_stays_marked() {
         json!({"partialPath": "~/code/"})
     );
 }
+
+#[test]
+fn a_thread_that_cannot_be_read_says_that_its_folder_is_gone_too() {
+    let mut runtime = scene("folder-missing");
+    told(&mut runtime, |view, _| {
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        thread.loaded = false;
+        thread.items = Arc::default();
+        thread.problem = Some("This thread cannot be read.".to_owned());
+        view.thread = Some(Arc::new(thread));
+    });
+    assert!(runtime.find("hint").is_some());
+    assert!(runtime.find("check-folder").is_some());
+}
