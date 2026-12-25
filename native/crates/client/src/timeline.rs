@@ -833,10 +833,8 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
             }
         }
     }
-    // What a running turn does last is shown by its latest step, unless that went wrong.
-    let live = steps
-        .last()
-        .is_some_and(|last| at_work(last.run.as_deref()) && !work::failed(last));
+    // What a running turn does last is shown by its latest step, also when that went wrong.
+    let live = { steps.last() }.is_some_and(|last| at_work(last.run.as_deref()));
     push_steps(&mut gathered, &thread.stamps, &mut steps, live, open);
     gathered
 }

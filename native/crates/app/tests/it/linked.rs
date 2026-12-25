@@ -208,7 +208,7 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     assert!(says(&runtime, "I opened the table."));
 
     // What the turn does right now is one line, and the step stands in it.
-    let line = named_beginning(&runtime, "Ran command", true);
+    let line = named_beginning(&runtime, "Running cat", true);
     press(&mut runtime, &line);
     assert!(calls(&runtime, "peerLinks.threadItem").is_empty());
     let command = named_beginning(&runtime, "Ran command", false);
@@ -382,7 +382,7 @@ fn an_open_step_leads_nowhere_on_this_server() {
     let asked_before = calls(&runtime, "assets.createUrl");
     // The newest step of a running turn stands for those before it, and opens to them.
     for (row, last) in [
-        ("december", false),
+        ("Running cat", false),
         ("signal.rs", false),
         ("december", true),
     ] {

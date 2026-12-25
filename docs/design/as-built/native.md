@@ -5217,7 +5217,19 @@ time; a turn that a
 subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
 is only an answer has no line; more than three subagents are cut to three with the rest behind a press.
 
-`turn_ends.mjs` compares these ends with refurnish's.
+`turn_ends.mjs` compares these ends with refurnish's. Which replies stay is decided over every item of the turn, also
+the calls that delegate to a subagent, whose own card is all that shows of them.
+
+The words of one step depend on where it stands (`work::row_line`, `work::live_line`, against `step_words.mjs`):
+alone a file change is "Changed 1 file" and a search of the web "Web search"; in an opened group they are the path
+and what was searched for. The latest step of a running turn is its line also when it went wrong, with the red
+sign, and a command there is told by its program (`work/program.rs`): "Running cargo", also when it just went well,
+"Ran cargo" for an exit code that is not 0, "Failed cargo" for a call that failed. The program is that of the first
+command that the shell does not do itself (`cd`, `export`, `read`); loops, conditions, subshells and flags of `sudo`,
+`env`, `time` or `timeout` give only "command", where the web app reads some of them. What a row does not say, as
+the words of a search of the web that stands alone, it shows when it is opened. A picture that was looked at counts as a file that was
+read. Different: a tool this app does not know has the agent's name for it and what it was called with, where the
+web app has a title. Notifications and the list's words for what an agent does have `work::line` as before.
 
 `timeline::meta_last` then puts the buttons and the time of an answer (`Row::Meta`) under what followed
 its words in the turn: "Stopped by user", an error, steps, the threads it made. A step that failed or
@@ -5411,12 +5423,12 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
 
 ## What went wrong has a way on
 
-- A provider's raw error (JSON of an API or a gateway) is its sentence and what one can do as plain text; the Labs line also has "Show details" and "Copy error"
-  (`client/src/readable_error.rs`, against `tests/upstream/readable_error.mjs`; `readable_error_view.rs`), on the error's row
-  and on the line of a folded turn.
+- A provider's raw error (JSON of an API or a gateway) stands whole on the error's own row, as plain text with its lines
+  (refurnish), beside Retry. The Labs line of a folded turn has its sentence, what one can do, "Show details" and "Copy error"
+  (`client/src/readable_error.rs`, against `tests/upstream/readable_error.mjs`; `readable_error_view.rs`).
 - The warning that an MCP server needs a sign-in has "Sign in", and for a session that may change the settings "Turn off"
   (a server of the agent's own) or "Don't ask again" (one talia gives it, if the server knows that setting).
-  It stays in sight when its turn folds, in every way of folding; other notices of the kind fold with the work.
+  It stays in sight when its turn folds, in every way of folding; other notices fold with the work only in Labs.
 - A search of the web opens to what it found; a page that could not be fetched is stored as one result whose snippet is the
   reason. A failed search of files opens to its reason too.
 - The line of a subagent that has ended is drawn as a subagent's own (`thread::agent::Report`): first words, model and

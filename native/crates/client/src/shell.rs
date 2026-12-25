@@ -1033,11 +1033,11 @@ fn used(thread: &Thread) -> Used {
     }
 }
 
-/// `claude-opus-5-5` as `Opus 5.5`. The server's config has the real names; until this client reads
-/// it, this is right for Claude's and leaves others as they are.
+/// `claude-opus-5-5` as `Opus 5.5`, and others as the web app names a slug that nobody lists. The
+/// server's config has the real names; this client does not read it here.
 fn model_name(model: &str) -> String {
     let Some(name) = model.strip_prefix("claude-") else {
-        return model.to_owned();
+        return crate::thread::agent_model::slug_name(model);
     };
     let mut parts = name.split('-');
     let family = parts.next().unwrap_or_default();

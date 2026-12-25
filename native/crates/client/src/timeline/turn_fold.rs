@@ -1323,7 +1323,6 @@ pub(super) fn rows(
         if hides {
             let mut items = thread.items.to_vec();
             if !all {
-                items = super::without_delegation_rows(items);
                 stand(&mut items, &elsewhere(thread));
             }
             let whole = turns(&items, &thread.stamps, separate.as_ref());

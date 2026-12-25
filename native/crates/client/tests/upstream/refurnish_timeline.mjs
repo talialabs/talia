@@ -27,6 +27,7 @@ export const withTimeline = (use) =>
         `export * as DateTime from "effect/DateTime";`,
         `export { initializeGT } from "gt-react";`,
         `export { summarizeToolGroup, toolGroupAction } from "@t3tools/client-runtime/work-log/presentation";`,
+        `export { commandProgramName } from "../../packages/client-runtime/src/work-log/commandLabel";`,
       ].join("\n"),
     );
     const out = join(dir, "apps/web/bundle.mjs");

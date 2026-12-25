@@ -108,7 +108,13 @@ pub fn view(row: &Row, shown: &Shown) -> El {
         Row::Older(older) => earlier(look, *older),
         Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
         // Wrapped as a group's member is, so that a step keeps its place when its group goes.
-        Row::Item(item) if is_step(item) => apart(item_row(item, shown), shown.tight),
+        Row::Item(item) if is_step(item) => {
+            let row = match &item.kind {
+                Kind::Tool(tool) => tool_row(item, tool, shown, true),
+                _ => item_row(item, shown),
+            };
+            apart(row, shown.tight)
+        }
         Row::Item(item) => item_row(item, shown),
         Row::Member(item) => col().pl(16.0).pb(4.0).child(item_row(item, shown)),
         Row::Group {
@@ -122,7 +128,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             let line = Line {
                 icon: sign_icon(*sign),
                 words,
-                failed: false,
+                failed: *failed,
             };
             let end = End {
                 at: at.map(|at| clock(at, shown.now)),
@@ -134,7 +140,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 false => words.clone(),
             };
             let head = head.label(label).hover_group().hover_fill(look.hover);
-            apart(head, shown.tight || shown.open)
+            apart(line_under(None, head), shown.tight || shown.open)
         }
         Row::Live {
             key, item, thought, ..
@@ -155,19 +161,21 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 .is_some_and(|(thought, _)| Arc::ptr_eq(thought, item));
             let words = match itself {
                 true => thought_word(item).to_owned(),
-                false => line_of(item, shown),
+                false => {
+                    let named = shown.aside.reads.clone();
+                    named.unwrap_or_else(|| work::live_line(item, shown.root))
+                }
             };
             let line = Line {
                 icon: sign_icon(work::sign(item)),
                 words: &words,
-                failed: false,
+                failed: work::failed(item),
             };
-            let head = step(look, &line, key, shown.open).hover_fill(look.hover);
-            let Some((_, over)) = over else {
-                return apart(head, shown.tight);
-            };
-            let over = thought_over(look, over, key);
-            apart(col().child(over).child(head), shown.tight)
+            let head = step(look, &line, key, shown.open)
+                .label(read_as(&words, None, line.failed))
+                .hover_fill(look.hover);
+            let over = over.map(|(_, over)| thought_over(look, over, key));
+            apart(line_under(over, head), shown.tight)
         }
         Row::Answer(item) => answer(item, shown),
         Row::Meta { item, .. } => match &item.kind {
@@ -235,6 +243,12 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
+}
+
+/// The line of several steps, with what stands over it. Its holder is always there: the line stays
+/// the same control when a thought comes or goes, and when its turn ends.
+fn line_under(over: Option<El>, head: El) -> El {
+    col().children(over).child(head)
 }
 
 /// The latest thought of a turn over the line of its step under way.
@@ -456,7 +470,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             });
             worked(item, shown, &line, detail)
         }
-        Kind::Tool(tool) => tool_row(item, tool, shown),
+        Kind::Tool(tool) => tool_row(item, tool, shown, false),
         Kind::Agent(agent) => subagent::line(item, agent, shown),
         // Answered in the pill, where there is one.
         Kind::Approval(approval)
@@ -987,7 +1001,7 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Command) => &icons::TERMINAL,
         Sign::One(Did::Edit) => &icons::SQUARE_PEN,
         Sign::One(Did::Read) => &icons::EYE,
-        Sign::One(Did::Search) => &icons::SEARCH,
+        Sign::One(Did::Search | Did::Files) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
         Sign::One(Did::Other) => &icons::TOOL,
         Sign::One(Did::Own(OwnSign::Own)) => &icons::OWN_TOOL,
@@ -1170,9 +1184,9 @@ fn opening(
 }
 
 /// What the line of a step says.
-fn line_of(item: &Item, shown: &Shown) -> String {
+fn line_of(item: &Item, shown: &Shown, alone: bool) -> String {
     let named = shown.aside.reads.clone();
-    named.unwrap_or_else(|| work::line(item, shown.root))
+    named.unwrap_or_else(|| work::row_line(item, shown.root, alone))
 }
 
 /// The name of a step that opens. A named button is read by its name alone, so the name says too
@@ -1183,9 +1197,10 @@ fn read_as(words: &str, lines: Option<(i64, i64)>, failed: bool) -> String {
     format!("{words}{}{failed}", lines.unwrap_or_default())
 }
 
-fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
+/// `alone`: it stands for itself, and not under the line of several.
+fn tool_row(item: &Item, tool: &Tool, shown: &Shown, alone: bool) -> El {
     let look = shown.look;
-    let words = line_of(item, shown);
+    let words = line_of(item, shown, alone);
     let line = Line {
         icon: sign_icon(work::sign(item)),
         words: &words,
@@ -1194,7 +1209,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     let detail = printed::opens(tool)
         .then(|| {
             shown.open.then(|| {
-                let body = printed::body(look, item, tool, shown.root, shown.aside);
+                let body = printed::body(look, item, tool, &words, shown.root, shown.aside);
                 let fetched = shown.aside.details.first().and_then(Option::as_deref);
                 let count = fetched.map_or(0, |detail| detail.pictures);
                 if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
