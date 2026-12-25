@@ -320,6 +320,9 @@ pub enum Event {
     },
     /// Of an [`Action::Follow`].
     Streamed { number: u64, news: News },
+    /// What this computer kept of the server's configuration ([`crate::settings::SUBSCRIBE`]), for
+    /// drawing until the server says it. It has only what rows of the list are drawn with.
+    KeptConfig(Value),
     /// Of an [`Action::Watch`].
     Seen { number: u64, seen: Seen },
     /// The answer to an [`Action::Access`].
@@ -860,8 +863,9 @@ impl Worker {
                     | Action::Run(_) => self.fail("Not connected."),
                     Action::Branches { .. }
                     | Action::LoadOlder
-                    | Action::LoadOlderOf(_)
-                    | Action::RetryNow => {}
+                    | Action::LoadOlderOf(_) => {}
+                    // The attempt may have begun before there was anything to reach.
+                    Action::RetryNow => woken = true,
                     Action::Wake(wake) => match self.wakes.take(wake) {
                         Some(Wake::Slept) => opened.set(self.gate.connect()),
                         // A slow attempt is let finish; a failed one is soon tried again.

@@ -211,6 +211,10 @@ fn a_machine_is_added_connected_again_after_a_restart_and_removed() {
     until(&mut runtime, "the question again", asked);
     answer(&mut runtime);
     until(&mut runtime, "the connection", connected);
+    // It had tried the door while that led nowhere, and was told at once when it led there: it
+    // did not wait for its own next try.
+    let main = runtime.state.main().expect("the machine's screen");
+    assert_eq!(main.view.connection, Connection::Connected { failures: 0 });
 
     let pid = machines.serving().expect("a server there");
     runtime.update(|app, tx| app.remove_machine(&id, tx));

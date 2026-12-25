@@ -71,7 +71,7 @@ impl Source {
             id: Arc::from(id),
             shell: Arc::clone(&screen.view.shell),
             hidden: main.hides(id),
-            groups: thread_groups::enabled(screen.server_config().value()),
+            groups: screen.draws_groups(),
             scope: { screen.scoped_projects().into_iter() }
                 .map(|project| project.id.clone())
                 .collect(),

@@ -16,8 +16,8 @@ use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::thread_groups::Part;
 use talia_native_client::thread_groups::drag::Marker;
-use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
@@ -706,7 +706,7 @@ fn cards(
                 ),
                 &when,
                 &counted,
-                (&main.environment, main.server_config().machine()),
+                (&main.environment, main.drawn_config().machine()),
                 (&marks, thread.glance.subagents, &hint),
                 icon::version(main, &thread.project_id),
             ),
@@ -853,7 +853,7 @@ fn cards(
                 };
                 let card = card(
                     look,
-                    (&main.environment, main.server_config().machine()),
+                    (&main.environment, main.drawn_config().machine()),
                     (sign, agent_sign::row_signs(look, main, thread)),
                     row,
                     &when,
@@ -1334,7 +1334,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     let (when, marks) = (when(thread, app.now), main.row_marks(thread));
     // As it is drawn in the list.
     let layout = app.main().map(Main::row_layout).unwrap_or_default();
-    let grouped = thread.group.is_some() && thread_groups::enabled(main.server_config().value());
+    let grouped = thread.group.is_some() && main.draws_groups();
     let drawn = if grouped {
         let short = folders_view::Folded {
             layout: &layout,
@@ -1359,7 +1359,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
         slim(look, sign, row, &when, &marks, None, &layout)
     } else {
         let agent = agent_sign::row_signs(look, main, thread);
-        let machine = (&*main.environment, main.server_config().machine());
+        let machine = (&*main.environment, main.drawn_config().machine());
         let buttons = Buttons {
             snoozable: false,
             held: false,
@@ -1571,7 +1571,7 @@ pub(crate) fn folder_lines(
     let pieces = Pieces {
         thread,
         environment: &main.environment,
-        machine: glance_view::machine(look, main.server_config().machine()),
+        machine: glance_view::machine(look, main.drawn_config().machine()),
         project_icon: el(),
         title: el(),
         pen: None,

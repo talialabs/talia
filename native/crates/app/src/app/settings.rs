@@ -6,8 +6,10 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::limits::{self, Details, Reading};
+use talia_native_client::model_list::ModelList;
 use talia_native_client::preferences;
 use talia_native_client::settings::{self, Appearance, Config};
+use talia_native_client::thread_groups;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
 
@@ -169,6 +171,8 @@ pub enum Choice {
 pub struct State {
     /// The server's configuration as last heard.
     config: Config,
+    /// What this device kept of it, with its accounts, until the server says it.
+    kept: Option<(Config, ModelList)>,
     /// What `config` says of the providers' limits.
     reading: Reading,
     /// The section of the settings page that is shown, while it is open.
@@ -514,6 +518,36 @@ impl Main {
     #[must_use]
     pub fn server_config(&self) -> &Config {
         &self.settings.config
+    }
+
+    /// Takes what this device kept of the server's configuration.
+    pub(super) fn keep_drawn_config(&mut self, config: Value) {
+        let mut kept = Config::default();
+        kept.apply(&json!({"type": "snapshot", "config": config}));
+        let accounts = ModelList::read(kept.value());
+        self.settings.kept = Some((kept, accounts));
+    }
+
+    fn kept_config(&self) -> Option<&(Config, ModelList)> {
+        { self.settings.kept.as_ref() }.filter(|_| !self.settings.config.loaded())
+    }
+
+    /// The configuration for the signs and the groups of the lists: until the server has spoken,
+    /// what this device kept of it, so that no row changes when it does. The kept one has nothing
+    /// else, and nothing may be asked or allowed by it.
+    #[must_use]
+    pub fn drawn_config(&self) -> &Config {
+        self.kept_config().map_or(&self.settings.config, |it| &it.0)
+    }
+
+    /// The accounts for their signs, as [`Self::drawn_config`].
+    pub(crate) fn drawn_accounts(&self) -> &ModelList {
+        self.kept_config().map_or(&self.catalog().list, |it| &it.1)
+    }
+
+    /// Whether the lists have this server's threads in their groups.
+    pub(crate) fn draws_groups(&self) -> bool {
+        thread_groups::enabled(self.drawn_config().value())
     }
 
     #[must_use]

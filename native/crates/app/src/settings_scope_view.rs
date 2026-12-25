@@ -164,7 +164,7 @@ fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
             let each = listed.into_iter().map(|one| {
                 let id = &one.environment_id;
                 let screen = app.server_screen(id);
-                let kind = screen.map(|main| main.server_config().machine());
+                let kind = screen.map(|main| main.drawn_config().machine());
                 let sign = glance_view::machine_sign(kind.unwrap_or_default());
                 let address = one.origin.split("://").last().unwrap_or_default();
                 Line {

@@ -562,6 +562,8 @@ pub struct Here {
     /// Where it is and how it is started. None where there is no program of a server.
     pub(crate) config: Option<Local>,
     supervisor: Option<Supervisor>,
+    /// Its program was started once ahead, while a version just installed shows that it runs.
+    warmed: bool,
     heard: Option<mpsc::Receiver<Status>>,
     /// None until something was said of it.
     pub status: Option<Status>,
@@ -873,10 +875,6 @@ impl App {
     }
 
     pub(crate) fn start_here(&mut self) {
-        // A version that was just installed may go back: until it runs, no server of it touches data.
-        if self.updater.proving() {
-            return;
-        }
         let off = self.store.local_off();
         if off || self.here.looked_after() || !first_run::wanted(&self.store) {
             return;
@@ -884,6 +882,13 @@ impl App {
         let Some(config) = self.here.config.clone() else {
             return;
         };
+        // A version that was just installed may go back: until it runs, no server of it touches data.
+        if self.updater.proving() {
+            if !std::mem::replace(&mut self.here.warmed, true) {
+                config.warm();
+            }
+            return;
+        }
         self.name_here();
         let (tell, heard) = mpsc::channel();
         let waker = self.waker.clone();
@@ -974,10 +979,13 @@ impl App {
                 ..
             } = status
             {
-                self.here.environment_id = Some(environment_id);
+                self.here.environment_id = Some(environment_id.clone());
                 match session {
                     Some(session) => self.signed_in_here(session),
-                    None => self.reconnect_here(),
+                    None if self.is_this_computer(&environment_id) => {
+                        self.connect_now(&environment_id);
+                    }
+                    None => {}
                 }
             }
         }
@@ -1044,10 +1052,10 @@ impl App {
         }
     }
 
-    /// The server answers: one that waits to try again need not.
-    fn reconnect_here(&mut self) {
-        if self.shows_this_computer()
-            && let Some(main) = self.main_mut()
+    /// This server can be reached from now on: its screen, shown or not, does not wait until it
+    /// tries again by itself.
+    pub(super) fn connect_now(&mut self, server: &str) {
+        if let Some(main) = self.server_mut(server)
             && !matches!(main.view.connection, Connection::Connected { .. })
         {
             main.act(Action::RetryNow);
@@ -1265,6 +1273,49 @@ mod review {
         let welcome = app.main().and_then(|main| main.first_run.welcome.as_ref());
         assert!(welcome.is_some_and(|one| one.importing));
         app
+    }
+
+    /// How often the screen of this server was told to connect without waiting.
+    fn hurried(app: &mut App, server: &str) -> usize {
+        let main = app.server_mut(server).expect("its screen");
+        let Server::Scripted(actions) = &main.server else {
+            unreachable!("a script")
+        };
+        let retries = actions.iter();
+        retries
+            .filter(|action| matches!(action, Action::RetryNow))
+            .count()
+    }
+
+    /// It waited out its own time, up to four seconds and more, where another server was shown.
+    #[test]
+    fn a_server_that_can_be_reached_is_connected_at_once_shown_or_not() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = App::new(Store::in_home(home.path()), || 0);
+        for id in ["aside", "shown"] {
+            app.park();
+            app.screen = Screen::Main(Box::new(Main::new(Server::Scripted(Vec::new()))));
+            app.machines.current = Some(id.into());
+        }
+        let (tell, heard) = mpsc::channel();
+        app.here.heard = Some(heard);
+        for id in ["aside", "shown"] {
+            assert_eq!(hurried(&mut app, id), 0);
+            let ready = Status::Ready {
+                origin: "http://127.0.0.1:1".into(),
+                environment_id: id.into(),
+                session: None,
+            };
+            tell.send(ready.clone()).unwrap();
+            app.hear_here();
+            assert_eq!(hurried(&mut app, id), 1);
+            // One that is connected is left alone.
+            let main = app.server_mut(id).expect("its screen");
+            main.view.connection = Connection::Connected { failures: 0 };
+            tell.send(ready).unwrap();
+            app.hear_here();
+            assert_eq!(hurried(&mut app, id), 1);
+        }
     }
 
     /// `WelcomePage.tsx`: what of a history did not come is said until it is closed.

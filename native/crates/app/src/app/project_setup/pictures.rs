@@ -15,7 +15,7 @@ use talia_native_client::project_setup::icon::Chosen;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, wire};
 
-use super::super::Main;
+use super::super::{Main, pull_sharing};
 use crate::app::conversation::decode;
 use crate::app::favicons::Icons;
 
@@ -233,8 +233,11 @@ impl Main {
     /// Draws what this device kept, keeps what has arrived, and asks again for what is old.
     /// True when a picture is drawn that was not.
     pub(crate) fn follow_project_pictures(&mut self, icons: &Icons, now: Millis) -> bool {
+        // By where the server is and not by the way to it: over SSH `origin` is a door here, which
+        // has another port at each start, so nothing kept under it would be found again.
+        let server = pull_sharing::address(self).to_owned();
+        let server = server.as_str();
         for ((root, path), kept) in std::mem::take(&mut self.project_setup.pictures.changes) {
-            let server = &self.origin;
             icons.change_kept(|all| match &kept {
                 Some((revision, bytes)) => {
                     all.put(server, &root, path.as_deref(), revision, bytes);
@@ -256,7 +259,7 @@ impl Main {
             followed.insert(key.clone());
             let pictures = &mut self.project_setup.pictures;
             if matches!(pictures.of.get(&key), None | Some(Picture::Asked))
-                && let Some((revision, file)) = icons.kept(&self.origin, &key.0, key.1.as_deref())
+                && let Some((revision, file)) = icons.kept(server, &key.0, key.1.as_deref())
             {
                 if let Some(decoded) = picture(&file) {
                     let shown = Picture::Shown(pixels(&decoded));
@@ -264,7 +267,6 @@ impl Main {
                     pictures.revisions.insert(key.clone(), revision);
                     drawn_now = true;
                 } else {
-                    let server = &self.origin;
                     icons.change_kept(|all| all.remove(server, &key.0, key.1.as_deref()));
                 }
             }
@@ -306,5 +308,40 @@ impl Main {
     pub fn icons_due(&self) -> Option<Millis> {
         let asked = self.project_setup.pictures.asked.values().flatten();
         asked.min().map(|asked| asked + favicons::RENEW_AFTER_MS)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::app::Server;
+
+    const PICTURE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+<rect width="8" height="8" fill="#c02"/></svg>"##;
+
+    /// A server over SSH is reached through a door on this computer with another port each time.
+    #[test]
+    fn a_picture_is_there_at_the_next_start_behind_another_door() {
+        let folder = tempfile::tempdir().unwrap();
+        let start = |port: u16, heard: Option<&[u8]>| {
+            let icons = Icons::kept_in(folder.path().join("icons.json"));
+            let mut main = Main::new(Server::Scripted(Vec::new()));
+            main.origin = format!("http://127.0.0.1:{port}");
+            main.sharing.saved = Some("http://reef.ssh.invalid".to_owned());
+            let project = json!({"id": "p", "title": "one", "workspaceRoot": "/work/one"});
+            let project = serde_json::from_value(project).unwrap();
+            Arc::make_mut(&mut main.view.shell).projects = vec![Arc::new(project)];
+            if let Some(file) = heard {
+                let picture = ("v1".to_owned(), file.to_vec());
+                let of = ("/work/one".to_owned(), None);
+                main.project_setup.pictures.changes = vec![(of, Some(picture))];
+            }
+            main.follow_project_pictures(&icons, 0)
+        };
+        assert!(!start(4001, None));
+        start(4001, Some(PICTURE));
+        assert!(start(4002, None), "drawn before the server is there");
     }
 }

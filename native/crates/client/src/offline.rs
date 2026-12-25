@@ -9,6 +9,7 @@
 //!   the same server build.)
 //! - It is written as seldom as the web app writes its own, on a thread of its own.
 
+mod config;
 mod diagnosis;
 mod disk;
 pub(crate) use disk::digest;
@@ -18,6 +19,7 @@ mod record;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use serde_json::Value;
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
@@ -27,6 +29,7 @@ pub use disk::{sweep, sweep_later};
 use crate::shell::ShellFold;
 use crate::store::{Session, Store};
 use crate::thread::ThreadFold;
+use config::ConfigCopy;
 use disk::{Job, Place, Writer};
 use list::ListCopy;
 use record::Record;
@@ -81,6 +84,7 @@ impl Pace {
 pub(crate) struct Keeper {
     place: Place,
     writer: Writer,
+    config: ConfigCopy,
     list: ListCopy,
     list_pace: Pace,
     /// The threads that are followed.
@@ -93,6 +97,7 @@ impl Keeper {
         Self {
             writer: Writer::start(place.clone()),
             place,
+            config: ConfigCopy::default(),
             list: ListCopy::default(),
             list_pace: Pace::new(LIST_EVERY),
             threads: Vec::new(),
@@ -105,6 +110,21 @@ impl Keeper {
         tokio::task::spawn_blocking(move || list::read(&place))
             .await
             .ok()?
+    }
+
+    /// What was kept of the server's configuration, in the shape the server sends it.
+    pub(crate) async fn read_config(&self) -> Option<Value> {
+        let place = self.place.clone();
+        tokio::task::spawn_blocking(move || config::read(&place))
+            .await
+            .ok()?
+    }
+
+    /// An item of the stream of the server's configuration.
+    pub(crate) fn config_item(&mut self, event: &Value) {
+        if let Some(job) = self.config.hear(event) {
+            self.writer.send(job);
+        }
     }
 
     /// A thread as it was kept.

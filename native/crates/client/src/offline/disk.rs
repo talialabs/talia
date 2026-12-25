@@ -1,7 +1,8 @@
 //! The files of the copy, all that writes or removes one. Folders only their owner can look into,
 //! files only their owner can read, each written beside and renamed over the old one.
 //!
-//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json` and `…/threads/<thread>.json`.
+//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json`, `…/config.json` and
+//! `…/threads/<thread>.json`.
 //! Other parts of the app keep their own folders beside `copy-…`; only that is removed here, and
 //! the server's folder once nothing is left in it.
 
@@ -13,6 +14,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::value::RawValue;
+use serde_json::{Value, json};
 
 use crate::store::{Session, Store};
 
@@ -80,6 +82,10 @@ impl Place {
 
     pub(super) fn list(&self) -> PathBuf {
         self.copy.join("list.json")
+    }
+
+    pub(super) fn config(&self) -> PathBuf {
+        self.copy.join("config.json")
     }
 
     fn threads(&self) -> PathBuf {
@@ -252,6 +258,8 @@ pub(super) enum Job {
         projects: Vec<Arc<RawValue>>,
         threads: Vec<Arc<RawValue>>,
     },
+    /// What is kept of the server's configuration.
+    Config(Value),
     Thread {
         id: String,
         /// The listed threads that it belongs to, when it is not listed itself.
@@ -314,6 +322,10 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
                 },
             };
             replace(&place.list(), &serde_json::to_vec(&file)?)
+        }
+        Job::Config(config) => {
+            let file = json!({"version": VERSION, "config": config});
+            replace(&place.config(), &serde_json::to_vec(&file)?)
         }
         Job::Thread { id, of, items } => {
             let file = place.new_thread(&id, &of);
