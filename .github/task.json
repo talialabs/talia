@@ -1,0 +1,17 @@
+{
+ "commit": "d4abc2fe27ec483ea1656e199c1af068ae52670b",
+ "base": "6b26504a09295ac86328494843df38da2e33dd3d",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "dictation::",
+  "voice_destination::",
+  "voice_engines::",
+  "read_aloud::",
+  "raw_audio::",
+  "preferences::",
+  "real_rows_c::",
+  "real_rows_e::"
+ ]
+}
