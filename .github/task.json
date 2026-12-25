@@ -1,0 +1,16 @@
+{
+ "commit": "872273ec1d60df18561368ab9807aac8ef117aad",
+ "base": "960614e820ba5fc323b5dfd5928f732fa2350c43",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "models::",
+  "spread::",
+  "field::",
+  "many::",
+  "machines::",
+  "threads::",
+  "limits"
+ ]
+}
