@@ -1693,25 +1693,19 @@ mod tests {
         }
     }
 
-    /// Which replies stay beside the one line of a finished turn, and where the words sent into it
-    /// stand, over the threads of `fold_replies.mjs`.
-    #[test]
-    fn a_finished_turn_keeps_the_replies_that_refurnish_keeps() {
-        let cases = include_str!("../../tests/upstream/expected/fold_replies.json");
+    /// The rows of the threads in `cases` as `refurnish` shows them, with the turns closed and, as
+    /// "pressed", opened.
+    fn compare(cases: &str, least: usize, ways: &[(&str, Calls)]) {
         let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
-        assert!(cases.len() >= 40, "{}", cases.len());
+        assert!(cases.len() >= least, "{}", cases.len());
+        let mut wrong = Vec::new();
         for case in &cases {
             let view = thread(case);
             let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
             let mut open: HashSet<String> = groups.collect();
-            for (word, calls) in [
-                ("rows", Calls::All),
-                ("hideSuccessful", Calls::HideSuccessful),
-                ("hideAll", Calls::HideAll),
-                ("pressed", Calls::All),
-            ] {
+            for &(word, calls) in ways {
                 if word == "pressed" {
-                    open.insert(key_of("r1"));
+                    open.extend(view.runs.iter().map(|run| key_of(&run.id)));
                 }
                 let folds = Folds::Turns;
                 let rows = rows_folded(&view, &open, false, &HashSet::new(), calls, folds);
@@ -1722,8 +1716,39 @@ mod tests {
                         _ => None,
                     })
                     .collect();
-                assert_eq!(json!(told), case[word], "{}: {word}", case["name"]);
+                if json!(told) != case[word] {
+                    let name = &case["name"];
+                    wrong.push(format!("{name}, {word}: {told:?}, not {}", case[word]));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// Which replies stay beside the one line of a finished turn, and where the words sent into it
+    /// stand, over the threads of `fold_replies.mjs`.
+    #[test]
+    fn a_finished_turn_keeps_the_replies_that_refurnish_keeps() {
+        compare(
+            include_str!("../../tests/upstream/expected/fold_replies.json"),
+            40,
+            &[
+                ("rows", Calls::All),
+                ("hideSuccessful", Calls::HideSuccessful),
+                ("hideAll", Calls::HideAll),
+                ("pressed", Calls::All),
+            ],
+        );
+    }
+
+    /// What the line says of a turn that the user, the server or something else ended, and what
+    /// stays in sight beside it, over the threads of `turn_ends.mjs`.
+    #[test]
+    fn a_turn_ends_with_the_words_and_the_time_that_refurnish_gives_it() {
+        compare(
+            include_str!("../../tests/upstream/expected/turn_ends.json"),
+            14,
+            &[("rows", Calls::All), ("pressed", Calls::All)],
+        );
     }
 }
