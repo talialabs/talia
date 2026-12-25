@@ -11,7 +11,7 @@ Anybody's issue on GitHub becomes a merged repair without a person, or gets the 
 | 5 pull request | `issues` | what passed | `ci.yml` runs with no secrets, `agent-policy.yml` runs the gate of `main` once more |
 | 6 merge | `issues` | what GitHub says of that very commit | squash. A test that is as red in the last complete run of `main` holds nothing up |
 
-A no of the reader goes back to the agent twice, red checks three times. Then a person has it.
+Red tests run once more first, as some are red only now and then. A no of the reader goes back to the agent twice, red checks three times. Then a person has it.
 
 **Never without a person:** the checks and releases, these rules and those of the source, changes of the database's form, signing, the updater and the installer; whatever the reader says weakens who may
 do what, can lose somebody's data, or changes what talia is. **Read strictly:** dependencies, build scripts, addresses, programs, the network,
