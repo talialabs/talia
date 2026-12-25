@@ -1,0 +1,22 @@
+{
+ "commit": "12959c27832cb2ea5e94979f1e44579027cf9b83",
+ "base": "a4d9ab64b2265ad84af03108acea52e119834c3f",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "escape::",
+  "pane_fields::",
+  "turns::",
+  "lined_pictures::",
+  "changes::",
+  "commits::",
+  "at_rest::",
+  "linked::",
+  "meters::",
+  "narrow::",
+  "signs::",
+  "pill",
+  "walk::"
+ ]
+}
