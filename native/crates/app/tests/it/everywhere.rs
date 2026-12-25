@@ -910,6 +910,13 @@ fn off_on_the_tower(runtime: &mut Runtime<App>, merged: bool) -> String {
             "worktreeOnDelete": false, "worktreeUnchanged": false,
         })
     };
+    let can = |main: &mut Main| {
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["projectWorktreeCleanup"] = json!(true);
+        main.set_config(&config);
+    };
+    tower(runtime, can);
+    desk(runtime, can);
     tower(runtime, |main| {
         let off = json!({there.as_str(): {"worktreeCleanup": {"mode": "off"}}});
         set(main, "storageCleanup", rules(false));
@@ -947,6 +954,7 @@ fn a_projects_rules_are_not_given_to_one_that_has_none() {
     let mut runtime = scene("settings-everywhere-worktrees");
     let there = off_on_the_tower(&mut runtime, false);
     let row = format!("upkeep-{}", Flag::Merged.key());
+    assert!(runtime.find("worktree-cleanup-mode-trigger").is_some());
     assert!(runtime.find(row.as_str()).is_none());
     change(&mut runtime, |main| {
         main.set_cleanup_flag(Flag::Merged, true);
