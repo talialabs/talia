@@ -119,20 +119,15 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             None if main.view.shell.loaded => "Choose a thread.",
             _ => "",
         };
-        return hint(look, words);
+        return bare(look, main, words);
     }
     // Without its messages only what went wrong can be shown.
     let problem = thread.filter(|thread| !thread.loaded);
     if let Some(problem) = problem.and_then(|thread| thread.problem.as_ref()) {
-        return hint(look, problem);
+        return bare(look, main, problem);
     }
     if main.rows.is_empty() {
-        return col()
-            .grow(1.0)
-            .min_h(0.0)
-            .items_center()
-            .child(hint(look, "Nothing here yet. Write the first message."))
-            .children(missing_folder_view::view(look, main));
+        return bare(look, main, "Nothing here yet. Write the first message.");
     }
     // The setup of its worktree stands under the message that started the thread.
     let first_sent = main.rows.iter().position(
@@ -214,6 +209,20 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .child(rows)
         .children(put_away(app, main, dark))
         .children(missing_folder_view::view(look, main))
+}
+
+/// A conversation without rows. That its folder is gone holds messages back here too.
+fn bare(look: &Look, main: &Main, words: &str) -> El {
+    let hint = hint(look, words);
+    match missing_folder_view::view(look, main) {
+        Some(missing) => col()
+            .grow(1.0)
+            .min_h(0.0)
+            .items_center()
+            .child(hint)
+            .child(missing),
+        None => hint,
+    }
 }
 
 /// Under the last message of a thread that is put away: that it is, and the way back. Under one
