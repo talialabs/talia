@@ -39,6 +39,8 @@ pub fn field(main: &Main, surface: &Surface) -> String {
         Surface::Terminal(tab) => terminal_view::key(&main.terminal_active(tab)),
         Surface::Side(thread) => format!("side-field-{thread}"),
         Surface::Browser(tab) if main.is_blank_page(tab) => crate::app::browser::ADDRESS.to_owned(),
+        // `data-workspace-focus-default` of `FileBrowserPanel`.
+        Surface::Files => crate::browse_view::FILTER.to_owned(),
         _ => PANEL.to_owned(),
     }
 }

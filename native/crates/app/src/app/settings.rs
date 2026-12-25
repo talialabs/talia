@@ -601,12 +601,12 @@ impl Main {
         if !self.settings.config.loaded() {
             return None;
         }
-        let chosen = self.selection()?;
+        let (instance, model) = self.usage_account()?;
         limits::details(
             &self.settings.reading,
             self.settings.config.value(),
-            &chosen.instance_id,
-            Some(&chosen.model),
+            instance,
+            model,
             now,
         )
     }
@@ -617,17 +617,17 @@ impl Main {
     pub fn may_set_up_usage(&self) -> bool {
         let config = self.settings.config.value();
         self.may_manage_providers()
-            && self.selection().is_some_and(|chosen| {
-                talia_native_client::usage::still_asked(config, &chosen.instance_id)
+            && self.usage_account().is_some_and(|(instance, _)| {
+                talia_native_client::usage::still_asked(config, instance)
             })
     }
 
     /// The notice that the open thread's session runs low, unless it was put away.
     #[must_use]
     pub fn low_limit(&self, now: Millis) -> Option<Low> {
-        let chosen = self.selection()?;
+        let (instance, model) = self.usage_account()?;
         let reading = &self.settings.reading;
-        let low = limits::low(reading, &chosen.instance_id, Some(&chosen.model), now)?;
+        let low = limits::low(reading, instance, model, now)?;
         // Judged by when the usage was read: a later read is what can show a new window.
         let put_away = self
             .settings
@@ -647,7 +647,7 @@ impl Main {
         if self.is_running() {
             return None;
         }
-        let current = &self.selection()?.instance_id;
+        let (current, _) = self.usage_account()?;
         let newest = self
             .view
             .shell

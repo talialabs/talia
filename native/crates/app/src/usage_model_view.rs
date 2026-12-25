@@ -151,7 +151,7 @@ fn body(look: &Look, main: &Main, shown: &Totals, data: &Usage, model: &Model) -
         data,
         &[model.provider],
         metric,
-        main.usage.model_hovered,
+        { main.usage.model_hovered }.map(|at| (at, main.usage.model_pointer)),
     );
 
     let mut bars: Vec<El> = Vec::new();

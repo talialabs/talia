@@ -315,7 +315,7 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
                     };
                     let tight = lines.get(index + 1).is_some_and(|next| match next {
                         Row::Item(item) => crate::rows::is_step(item),
-                        Row::Group { .. } | Row::Live { .. } => true,
+                        Row::Group { .. } | Row::Live { .. } | Row::Thinking { .. } => true,
                         _ => false,
                     });
                     let aside = main.linked_aside(read, line);

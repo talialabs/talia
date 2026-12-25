@@ -94,13 +94,6 @@ impl Main {
         }
     }
 
-    /// Drops what was typed. False when nothing was.
-    pub fn revert_browser_field(&mut self, field: Field) -> bool {
-        let dirty = std::mem::take(&mut self.browser_settings.draft(field).dirty);
-        self.sync_browser_fields();
-        dirty
-    }
-
     /// Gives every field what holds now, but for one that is being typed in.
     pub(super) fn sync_browser_fields(&mut self) {
         let size = browser_settings::viewport(self.device()).size();

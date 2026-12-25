@@ -150,6 +150,18 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             diff,
             turn: Some(turn),
         } => turn_fold_view::view(shown, key, label, *open, *diff, turn),
+        Row::Thinking { on_subagents } => {
+            let words = match on_subagents {
+                true => "Waiting on subagents",
+                false => "Thinking",
+            };
+            let line = Line {
+                icon: sign_icon(Sign::Thought),
+                words,
+                failed: false,
+            };
+            apart(head(look, &line).role("status"), shown.tight)
+        }
         Row::More { key, count, open } => subagent::more(look, key, *count, *open),
         Row::Working {
             preview,

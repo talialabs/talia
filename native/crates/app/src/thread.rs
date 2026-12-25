@@ -164,8 +164,11 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             let entry = app.main_with(pane)?.pane_ref(pane)?.rows.get(index)?;
             Some(estimate(&entry.row))
         })
-        .on_visible_rows(|app: &mut App, visible| {
-            visible.start == 0 && app.main_mut().is_some_and(Main::load_older)
+        .on_visible_rows(move |app: &mut App, visible| {
+            let now = app.time();
+            visible.start == 0 && { app.main_with_mut(pane) }
+                .and_then(|main| main.in_pane(pane, |main| main.earlier_in_sight(now)))
+                .unwrap_or(false)
         })
         .visible_rows_inset(navigate_view::INSET, 0.0)
         .on_visible_rows_detail(move |app: &mut App, rows| navigate_view::seen(app, pane, rows));
@@ -189,7 +192,17 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             if quote {
                 tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
             }
-            if !news && !quote {
+            let lost = { app.main_with_mut(pane) }.and_then(|main| {
+                main.in_pane(pane, |main| {
+                    main.earlier_near(&at, by_hand, now);
+                    main.lost_end(&at, by_hand).then(|| main.scroll_key())
+                })
+            });
+            if let Some(timeline) = lost.flatten() {
+                // Else its rows would glide there, with the last of them out of sight meanwhile.
+                tx.instant();
+                tx.scroll_to_bottom_instant(timeline);
+            } else if !news && !quote {
                 tx.live_only();
             }
         })
@@ -300,7 +313,7 @@ pub(crate) fn row_at(
                     Kind::Approval(_) | Kind::Secret(_) | Kind::Handoff(_) | Kind::Link(_)
                 )
         }
-        Row::Group { .. } | Row::Live { .. } => true,
+        Row::Group { .. } | Row::Live { .. } | Row::Thinking { .. } => true,
         _ => false,
     });
     let around = match &entry.row {
@@ -443,7 +456,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
     match row {
         Row::Member(_) => 28.0,
         Row::Viewed { .. } => 176.0,
-        Row::Group { .. } => 36.0,
+        Row::Group { .. } | Row::Thinking { .. } => 36.0,
         Row::Item(item) => match &item.kind {
             Kind::User {
                 text, attachments, ..
