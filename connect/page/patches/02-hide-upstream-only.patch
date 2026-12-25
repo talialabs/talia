@@ -1,0 +1,331 @@
+diff --git a/apps/web/src/cloud/managedRelayState.ts b/apps/web/src/cloud/managedRelayState.ts
+index 6cabddd416..63927aa6f7 100644
+--- a/apps/web/src/cloud/managedRelayState.ts
++++ b/apps/web/src/cloud/managedRelayState.ts
+@@ -42,6 +42,7 @@ import { useWorkingThreadPopout } from "../threadPopoutStore";
+ import { runtime } from "../lib/runtime";
+ import { appAtomRegistry } from "../rpc/atomRegistry";
+ import { relayEnvironmentDiscovery } from "../state/relay";
++import { UPSTREAM_ONLY } from "../upstreamOnly";
+ 
+ const managedRelayAtomRuntime = Atom.runtime(
+   Layer.effect(
+@@ -302,7 +303,7 @@ export function useManagedTunnelUsage() {
+   return {
+     used,
+     limit: cap?.limit ?? null,
+-    upgrade: cap?.upgrade ?? null,
++    upgrade: UPSTREAM_ONLY ? (cap?.upgrade ?? null) : null,
+     loading: firstLoad(environments) || firstLoad(t3Chat),
+     refresh: refreshManagedTunnelUsage,
+   };
+diff --git a/apps/web/src/components/GitHubStarPrompt.tsx b/apps/web/src/components/GitHubStarPrompt.tsx
+index 60afd5c44f..7f4fcbfbf6 100644
+--- a/apps/web/src/components/GitHubStarPrompt.tsx
++++ b/apps/web/src/components/GitHubStarPrompt.tsx
+@@ -39,6 +39,7 @@ import { serverEnvironment } from "../state/server";
+ import { environmentSession, sessionHasScope } from "../state/session";
+ import { sourceControlEnvironment } from "../state/sourceControl";
+ import { toastManager } from "./ui/toast";
++import { UPSTREAM_ONLY } from "../upstreamOnly";
+ 
+ const SENT_KEY = GITHUB_STAR_PROMPT_SENT_KEY;
+ const DISMISSED_KEY = GITHUB_STAR_PROMPT_DISMISSED_KEY;
+@@ -275,6 +276,7 @@ async function starRepository(environmentId: EnvironmentId) {
+  * or once the environment's GitHub account starred the repo.
+  */
+ export async function recordPromptSent(environmentId: EnvironmentId): Promise<void> {
++  if (!UPSTREAM_ONLY) return;
+   if (shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
+   try {
+     const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;
+diff --git a/apps/web/src/components/clerk/T3ConnectAccountPages.tsx b/apps/web/src/components/clerk/T3ConnectAccountPages.tsx
+index 6258cccfd5..6faf24682b 100644
+--- a/apps/web/src/components/clerk/T3ConnectAccountPages.tsx
++++ b/apps/web/src/components/clerk/T3ConnectAccountPages.tsx
+@@ -4,6 +4,7 @@ import { msg, useMessages } from "gt-react";
+ import { type ReactNode, useState } from "react";
+ import { createPortal } from "react-dom";
+ 
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ import { MobileClientsUserProfilePage } from "./MobileClientsUserProfilePage";
+ import { T3ChatUserProfilePage } from "./T3ChatUserProfilePage";
+ import { T3ConnectUserProfilePage } from "./T3ConnectUserProfilePage";
+@@ -31,6 +32,11 @@ export const T3_CONNECT_ACCOUNT_PAGES = [
+ 
+ export type T3ConnectAccountPageUrl = (typeof T3_CONNECT_ACCOUNT_PAGES)[number]["url"];
+ 
++// The other two pages are about upstream's phone apps and paid plan.
++const SHOWN_PAGES = T3_CONNECT_ACCOUNT_PAGES.filter(
++  (page) => UPSTREAM_ONLY || page.url === "t3-connect",
++);
++
+ type PortalTargets = Readonly<Record<string, HTMLDivElement | undefined>>;
+ 
+ /** Keep portals rendered while the modal can open; Clerk owns the custom-page DOM nodes. */
+@@ -48,7 +54,7 @@ export function useT3ConnectAccountPage(): {
+       setTargets((current) => ({ ...current, [key]: element }));
+     clerk.openUserProfile({
+       __experimental_startPath: `/${page}`,
+-      customPages: T3_CONNECT_ACCOUNT_PAGES.map((page) => ({
++      customPages: SHOWN_PAGES.map((page) => ({
+         label: m(page.label),
+         url: page.url,
+         mount: (element: HTMLDivElement) => setTarget(`content:${page.url}`, element),
+@@ -59,7 +65,7 @@ export function useT3ConnectAccountPage(): {
+     });
+   };
+ 
+-  const portals = T3_CONNECT_ACCOUNT_PAGES.flatMap((page) => {
++  const portals = SHOWN_PAGES.flatMap((page) => {
+     const content = targets[`content:${page.url}`];
+     const icon = targets[`icon:${page.url}`];
+     return [
+diff --git a/apps/web/src/components/onboarding/WelcomePage.tsx b/apps/web/src/components/onboarding/WelcomePage.tsx
+index 91b165aa1b..66106147bf 100644
+--- a/apps/web/src/components/onboarding/WelcomePage.tsx
++++ b/apps/web/src/components/onboarding/WelcomePage.tsx
+@@ -131,6 +131,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
+ import { cn } from "../../lib/utils";
+ import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
+ const SCAN_LIMIT_MESSAGE = msg(
+@@ -170,7 +171,7 @@ export function WelcomePage({
+   // The same access Settings → Sharing & access checks.
+   const canReadRelay = useEnvironmentScope(environmentId, AuthRelayReadScope);
+   const canWriteRelay = useEnvironmentScope(environmentId, AuthRelayWriteScope);
+-  const showPhone = welcomeOffersPhone({
++  const showPhone = UPSTREAM_ONLY && welcomeOffersPhone({
+     isPrimary,
+     cloud: hasCloudPublicConfig(),
+     canShare: canReadRelay && canWriteRelay,
+@@ -393,7 +394,7 @@ export function WelcomePage({
+                 </Button>
+               </div>
+             </div>
+-            <TelemetryNotice environmentId={environmentId} />
++            {UPSTREAM_ONLY ? <TelemetryNotice environmentId={environmentId} /> : null}
+           </div>
+         </div>
+       </div>
+diff --git a/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx b/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
+index a603c0802d..b4396b1230 100644
+--- a/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
++++ b/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
+@@ -23,6 +23,7 @@ import { useRawLocationHref } from "./useRawLocationSearch";
+ import { Button } from "../ui/button";
+ import { Checkbox } from "../ui/checkbox";
+ import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ const OPENER_STORAGE_KEY = "t3code:prompt-link-opener";
+ const Opener = Schema.NullOr(Schema.Literals(["app", "browser"]));
+@@ -195,10 +196,15 @@ function HostedPromptLinkLanding({
+         <p className="mt-3 text-xs text-muted-foreground">{details.join(" · ")}</p>
+       ) : null}
+       <div className="mt-6 flex flex-wrap gap-2">
+-        <Button render={<a href={deepLink} />} onClick={() => onChoose("app", remember)}>
++        <Button
++          hidden={!UPSTREAM_ONLY && onPhone}
++          render={<a href={deepLink} />}
++          onClick={() => onChoose("app", remember)}
++        >
+           {onPhone ? gt`Open in app` : gt`Open in desktop app`}
+         </Button>
+-        {canContinue ? (
++        {/* A phone has no app to open the link in, and signs in from here. */}
++        {canContinue || (!UPSTREAM_ONLY && onPhone) ? (
+           <Button variant="outline" onClick={() => onChoose("browser", remember)}>
+             <T>Continue here</T>
+           </Button>
+diff --git a/apps/web/src/components/settings/MultipleAccountsNote.tsx b/apps/web/src/components/settings/MultipleAccountsNote.tsx
+index 24489a18dd..b002d39908 100644
+--- a/apps/web/src/components/settings/MultipleAccountsNote.tsx
++++ b/apps/web/src/components/settings/MultipleAccountsNote.tsx
+@@ -5,6 +5,7 @@ import { InfoIcon } from "lucide-react";
+ 
+ import { providersIgnoringCheckedAtAtom } from "../../state/server";
+ import { Alert, AlertDescription } from "../ui/alert";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ const MULTIPLE_ACCOUNTS_FAQ_URL =
+   "https://github.com/pingdotgg/t3code/blob/main/docs/user/faq.md#can-i-add-a-bunch-of-accounts-for-one-provider";
+@@ -40,6 +41,7 @@ export function MultipleAccountsNote({
+           <T>
+             We do not recommend managing multiple <Var>{providerName}</Var> accounts in T3 Code.{" "}
+             <a
++              hidden={!UPSTREAM_ONLY}
+               href={MULTIPLE_ACCOUNTS_FAQ_URL}
+               target="_blank"
+               rel="noreferrer"
+diff --git a/apps/web/src/components/settings/SavedEnvironmentRows.tsx b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
+index 213b263871..eecdbdbf9f 100644
+--- a/apps/web/src/components/settings/SavedEnvironmentRows.tsx
++++ b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
+@@ -82,6 +82,7 @@ import {
+ } from "../ServerUpdateAction";
+ import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
+ import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ type SavedBackendListRowProps = {
+   environment: EnvironmentPresentation;
+@@ -881,7 +882,7 @@ function ConfiguredCloudLinkRow({
+           description={gt`Run \`t3 connect link\` on the host, then restart T3 Code there.`}
+         />
+       )}
+-      {signedOut && showSwitch ? null : (
++      {!UPSTREAM_ONLY || (signedOut && showSwitch) ? null : (
+         <SettingsRow
+           title={setting("publish-agent-activity").title}
+           description={
+diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
+index 28457e4625..0008d5f27c 100644
+--- a/apps/web/src/components/settings/SettingsPanels.tsx
++++ b/apps/web/src/components/settings/SettingsPanels.tsx
+@@ -147,6 +147,7 @@ import { confirmAndInstallLocalUpdate, downloadLocalUpdate } from "../sidebar/Si
+ import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
+ import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
+ import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
+   turn: msg("Wait for the full response"),
+@@ -211,7 +212,8 @@ function AboutVersionSection() {
+     hasDesktopBridge && primaryPolicy?.limits?.updates?.allowNightly === false
+       ? primaryPolicy.organization
+       : undefined;
+-  const selectedHostedAppChannel = hasDesktopBridge ? null : HOSTED_APP_CHANNEL;
++  const selectedHostedAppChannel =
++    hasDesktopBridge || !UPSTREAM_ONLY ? null : HOSTED_APP_CHANNEL;
+   // A switch that failed part way leaves this app or a server on the other track.
+   // With its updater off, a switch cannot move this app, so it is not counted.
+   const appOffTrack =
+@@ -2772,7 +2774,7 @@ export function AboutSettingsPanel() {
+             />
+           </>
+         )}
+-        <MobileAppSettingsRow />
++        {UPSTREAM_ONLY ? <MobileAppSettingsRow /> : null}
+         {primaryEnvironmentId === null ? null : (
+           <SettingsRow
+             {...setting("welcome-page")}
+@@ -2792,6 +2794,7 @@ export function AboutSettingsPanel() {
+       </SettingsSection>
+ 
+       <SettingsSection id="legal" title={gt`Legal`}>
++        {UPSTREAM_ONLY ? (
+         <SettingsRow
+           {...setting("privacy-policy")}
+           description={
+@@ -2809,6 +2812,7 @@ export function AboutSettingsPanel() {
+             </Button>
+           }
+         />
++        ) : null}
+         <SettingsRow
+           {...setting("open-source-licenses")}
+           description={gt`Notices for dependencies, assets, and optional tools used by T3 Code.`}
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index ea18e93513..5e1fe7fab6 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -16,6 +16,7 @@ import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
+ import type { MessageResolver } from "../../i18n/messages";
+ import { commandLabel } from "./KeybindingsSettings.logic";
+ import type { ResolvedSettingsScope } from "./settingsScope";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ export type SettingsPath =
+   | "/settings/projects"
+@@ -1932,7 +1933,9 @@ export function settingsForThisPlatform(
+   return items.filter(
+     (item) =>
+       (isElectron || item.desktopOnly !== true) &&
+-      (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
++      (!item.releaseChannelOnly || isElectron || (UPSTREAM_ONLY && HOSTED_APP_CHANNEL !== null)) &&
++      (UPSTREAM_ONLY ||
++        !["mobile-app", "privacy-policy", "publish-agent-activity"].includes(item.id)) &&
+       (!item.macOnly || isMacPlatform(platform)) &&
+       (!item.windowsOnly || isWindowsPlatform(platform)),
+   );
+diff --git a/apps/web/src/components/workflows/WorkflowInbox.tsx b/apps/web/src/components/workflows/WorkflowInbox.tsx
+index 9518c5be00..b8cb3c2ad2 100644
+--- a/apps/web/src/components/workflows/WorkflowInbox.tsx
++++ b/apps/web/src/components/workflows/WorkflowInbox.tsx
+@@ -86,6 +86,7 @@ import {
+   type WorkflowInboxLinks,
+   type WorkflowInboxRow,
+ } from "./workflowInbox.logic";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ const isWorkflowRequestError = Schema.is(WorkflowRequestError);
+ 
+@@ -1073,6 +1074,7 @@ export function WorkflowInbox({
+               </button>
+               , or ask an agent to.{" "}
+               <a
++                hidden={!UPSTREAM_ONLY}
+                 href={WORKFLOWS_GUIDE_URL}
+                 target="_blank"
+                 rel="noreferrer"
+diff --git a/apps/web/src/upstreamOnly.ts b/apps/web/src/upstreamOnly.ts
+new file mode 100644
+index 0000000000..f9ff31ee3c
+--- /dev/null
++++ b/apps/web/src/upstreamOnly.ts
+@@ -0,0 +1,4 @@
++// What only makes sense at upstream is hidden with this: paid plans, their phone apps and the
++// notifications to them, their privacy policy and documentation. Typed as boolean, so that the
++// hidden code is still type-checked.
++export const UPSTREAM_ONLY: boolean = false;
+diff --git a/packages/client-runtime/src/connection/diagnosis.ts b/packages/client-runtime/src/connection/diagnosis.ts
+index 3bb1854312..f10966de9c 100644
+--- a/packages/client-runtime/src/connection/diagnosis.ts
++++ b/packages/client-runtime/src/connection/diagnosis.ts
+@@ -34,6 +34,8 @@ export interface ConnectionDiagnosis {
+   readonly moreInfoUrl: string | null;
+ }
+ 
++const UPSTREAM_ONLY: boolean = false;
++
+ export interface ConnectionDiagnosisInput {
+   readonly hostLabel: string;
+   readonly state: SupervisorConnectionState;
+@@ -491,8 +493,9 @@ export function presentConnectionDiagnosis(
+     hops,
+     steps: steps(host, located, failure, relayPath, resolve),
+     facts,
++    // Upstream's troubleshooting guide is not for this product.
+     moreInfoUrl:
+-      relayPath || located.cause === "session_pending"
++      UPSTREAM_ONLY && (relayPath || located.cause === "session_pending")
+         ? t3ConnectTroubleshootingUrl(helpSection(located, failure))
+         : null,
+   };
+diff --git a/packages/source-control-github/src/shared/definition.ts b/packages/source-control-github/src/shared/definition.ts
+index e3cd5642c4..3735d8fb4f 100644
+--- a/packages/source-control-github/src/shared/definition.ts
++++ b/packages/source-control-github/src/shared/definition.ts
+@@ -56,6 +56,8 @@ export const APP_SIGN_IN: SourceControlAppSignIn = {
+   revokeUrl: "https://github.com/settings/apps/authorizations",
+ };
+ 
++const UPSTREAM_ONLY: boolean = false;
++
+ export const settings = makeProviderSettingsSchema(hostCredentialSettingsFields);
+ export type GitHubSettings = typeof settings.Type;
+ 
+@@ -72,7 +74,8 @@ export const definition = defineSourceControl({
+     tokenEnvVar: "GH_TOKEN",
+     tokenAccess: "read and write access to pull requests and contents",
+     newTokenUrl: (host) => `https://${host}/settings/personal-access-tokens/new`,
+-    appSignIn: APP_SIGN_IN,
++    // The GitHub App is upstream's; a link to install it has no place here.
++    ...(UPSTREAM_ONLY ? { appSignIn: APP_SIGN_IN } : {}),
+     accountRules: true,
+   },
+   changeRequest: {

@@ -1,0 +1,65 @@
+# The page of Talia Connect
+
+The page a person opens on a phone or on any computer: they sign in, and all their machines are there. It is the hosted web app of the pinned upstream (`scripts/upstream-pin.sh`), built under our name and with our addresses. Its steps are upstream's: sign in, the account's machines appear and connect, one that is off is shown with its details, the account menu removes a machine, signing out removes them all.
+
+The app that a machine serves by itself (`scripts/build-upstream-web.sh`) stays upstream's, unchanged.
+
+## Build
+
+Once per machine: `scripts/setup-upstream.sh`. Then, with all five settings in the environment:
+
+```sh
+export TALIA_CONNECT_PAGE_URL=https://app.talialabs.dev
+export TALIA_CONNECT_RELAY_URL=https://relay.talialabs.dev
+export TALIA_CONNECT_CLERK_PUBLISHABLE_KEY=pk_live_...
+export TALIA_CONNECT_CLERK_JWT_TEMPLATE=...
+export TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID=...
+scripts/heavy connect/page/build.sh     # writes connect/page/dist, a few minutes
+```
+
+| Setting | What it is |
+|---|---|
+| `TALIA_CONNECT_PAGE_URL` | Where this page is served. `https://`, no path. |
+| `TALIA_CONNECT_RELAY_URL` | Where the account service is. `https://`, no path. |
+| `TALIA_CONNECT_CLERK_PUBLISHABLE_KEY` | Clerk's publishable key. A `pk_live_` key works only on its own domain, and the page must be under it. |
+| `TALIA_CONNECT_CLERK_JWT_TEMPLATE` | The name of the Clerk JWT template whose token the service takes. |
+| `TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID` | The public OAuth client that `talia connect` signs in with, through the page at `/connect`. |
+
+All five end up in the page, where anybody can read them. No secret key belongs here.
+
+## What is changed, and where
+
+- `patches/`: the few changes to upstream's sources. Our logo, and what only makes sense at upstream, which is hidden: the paid plan, their phone apps and notifications, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia.
+- `brand/`: our icons (`draw.mjs` draws them from `assets/` and `docs/design/logo/`) and `logo.mjs`.
+- `rename.mjs`: puts our names into what was built, in every language.
+- `check.mjs`: searches the built page for upstream's names and pictures. What may stay is listed in it, each with why: the wire, keys in the browser's storage, names inside the program.
+
+The wire is upstream's, also where it says `t3`.
+
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, and at an allowed one that is gone. Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. No job on GitHub builds this page.
+
+## Put it online
+
+A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in `_headers`, every address answered by the one page. There is no worker script.
+
+1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, set up the JWT template, and a public OAuth application (authorization code with PKCE) with the redirect `http://127.0.0.1:34338/callback`.
+2. Put the account service online first, at the address you will build with.
+3. Build, as above, with the real settings.
+4. `cd connect/page && wrangler deploy`
+5. Once: in Cloudflare, Workers & Pages → `talia-connect-page` → Settings → Domains & Routes, add `app.talialabs.dev` as a custom domain.
+
+The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt`, those of its libraries in Settings → About.
+
+## What the page asks of the service
+
+Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Answer `{"available": false, "link": null}` for upstream's default of 3, or add `"maxTunnelsOverride": <n>`. The page offers no plan to buy.
+
+## Signing in on one machine, with a stand-in for Clerk
+
+Without Clerk the page shows everything up to signing in, and no further. A stand-in on 127.0.0.1 would need:
+
+- **HTTPS with a certificate the browser trusts.** The page takes Clerk's and the service's addresses only as `https://`.
+- A publishable key that names it: `pk_test_` and the base64 of `127.0.0.1:<port>$`.
+- `GET /npm/@clerk/clerk-js@<major>/dist/clerk.browser.js`, and the same for `@clerk/ui` (`ui.browser.js`): the page loads Clerk's code from the address in the key. Either Clerk's real code with its Frontend API answered behind it, or a small script of the same shape.
+- What the app uses of it: a signed-in session with `getToken({ template })`, the user, the user button (the account menu), `openSignIn`, `signOut`, and `openUserProfile` with the custom page the app hands it (that is where machines are removed).
+- For `talia connect`: `/oauth/authorize`, which sends the browser back to `http://127.0.0.1:<port>/callback`, and the token endpoint that the command calls.
