@@ -3,7 +3,7 @@
 
 use crate::app::notices::Notice;
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, Tx, col, el, hex, icon, row, text};
+use rune::{Color, El, Icon, LineCap, Shape, Tx, col, el, hex, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::{self, Pace};
 use talia_native_client::usage::{Provider, pools};
@@ -18,6 +18,7 @@ const PERCENT: TextStyle = TextStyle::new(28.0, 600.0);
 /// The column beside the bars.
 const SIDE: f32 = 176.0;
 const BAR: f32 = 32.0;
+const HATCH: f32 = 7.0;
 
 pub(crate) fn provider(driver: &str) -> Option<Provider> {
     Provider::ALL.into_iter().find(|one| one.driver() == driver)
@@ -102,6 +103,24 @@ pub(crate) fn share(of_hundred: f64) -> El {
     el().w(0.0).grow(of_hundred.max(0.0) as f32).h_full()
 }
 
+/// Stripes from the bottom left to the top right, one every seven points (`hatchPattern`).
+fn hatch(ink: Color) -> El {
+    layer().shape_with(move |[width, height], _| {
+        let mut shape = Shape::new();
+        let mut foot = -height;
+        while foot < width {
+            // Only the part of the stripe that is inside.
+            let (from, to) = ((-foot).max(0.0), height.min(width - foot));
+            if from < to {
+                let (start, end) = ([foot + from, height - from], [foot + to, height - to]);
+                shape = shape.line(start, end, 1.0, LineCap::Butt, ink.alpha(0.2));
+            }
+            foot += HATCH;
+        }
+        shape
+    })
+}
+
 struct Bar {
     key: String,
     /// What its pop-up is known by.
@@ -115,24 +134,24 @@ struct Bar {
 fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
     let ink = one.accent.as_deref().and_then(hex).unwrap_or(bar.ink);
     let left = f64::from(one.remaining);
-    // What the reset brings back, in a lighter shade over what is spent.
+    // What the reset brings back, hatched over what is spent.
     let back = if one.restores > 0 {
         one.refills.min(100.0 - left)
     } else {
         0.0
     };
-    // Consumed: the bar fills, and what the reset gives back is a darker stretch at its end.
+    // Consumed: the bar fills, and what the reset gives back is the hatched stretch at its end.
     let fill = if limits::shows_used() {
         let used = 100.0 - left;
         layer()
             .child(share(used - back).fill(ink.alpha(0.35)))
-            .child(share(back).fill(ink.alpha(0.55)))
+            .child(share(back).fill(ink.alpha(0.35)).child(hatch(ink)))
             .child(share(left))
     } else {
         layer()
             .child(share(left).fill(ink.alpha(0.35)))
             .child(share(100.0 - left - back))
-            .child(share(back).fill(ink.alpha(0.14)))
+            .child(share(back).child(hatch(ink)))
     };
     let tick = one.time_left.map(|time| {
         let time = limits::share_shown(time);
