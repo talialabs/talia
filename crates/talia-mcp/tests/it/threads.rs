@@ -2,6 +2,7 @@
 //! (`tests/upstream/TaliaMcpThreads.test.ts`), with the real log and engine.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -21,11 +22,12 @@ use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, AttachmentTexts, Cause,
-    Dispatcher, Env, EventSink, IssueActions, LinkedCall, LinkedEnvironment, LinkedEnvironments,
-    PolicyResolver, PrivateNames, ProviderSnapshot, ProviderSnapshots, ScheduledTaskRan,
-    ScheduledTaskTools, ScratchFolders, ServerLaunch, ServerLaunches, SignalDelivery, ThreadImport,
-    ThreadMoves, WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
+    AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, AppImport, AppImportLook,
+    AppImported, AttachmentTexts, Cause, Dispatcher, Env, EventSink, IssueActions, LinkedCall,
+    LinkedEnvironment, LinkedEnvironments, PolicyResolver, PrivateNames, ProviderSnapshot,
+    ProviderSnapshots, ScheduledTaskRan, ScheduledTaskTools, ScratchFolders, ServerLaunch,
+    ServerLaunches, SignalDelivery, ThreadImport, ThreadMoves, WorkflowFilter, WorkflowRefusal,
+    WorkflowRuns, WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{
@@ -398,6 +400,32 @@ struct Stack {
     imports: bool,
     /// The tools of issues and schedules are there too.
     offers: bool,
+    /// The home of another app that can be imported from.
+    other_app: Option<PathBuf>,
+}
+
+/// An import that only leaves a file behind.
+struct OtherApp(PathBuf);
+
+#[async_trait]
+impl AppImport for OtherApp {
+    fn usual(&self) -> Option<PathBuf> {
+        Some(self.0.clone())
+    }
+    async fn look(&self, home: &Path) -> Result<AppImportLook, Cause> {
+        Ok(AppImportLook {
+            report: format!("{} has 2 threads.", home.display()),
+            question: "Bring 2 threads?".to_owned(),
+            refused: None,
+        })
+    }
+    async fn bring(&self, home: &Path) -> Result<AppImported, Cause> {
+        fs::write(home.join("brought"), "").map_err(cause)?;
+        Ok(AppImported {
+            report: "2 threads came.".to_owned(),
+            is_complete: true,
+        })
+    }
 }
 
 /// What `talia-report-names` lists.
@@ -430,6 +458,9 @@ impl Feature for Stack {
         if self.offers {
             app.provides::<dyn IssueActions>(Arc::new(Unreached));
             app.provides::<dyn ScheduledTaskTools>(Arc::new(Unreached));
+        }
+        if let Some(home) = &self.other_app {
+            app.provides::<dyn AppImport>(Arc::new(OtherApp(home.clone())));
         }
         app.provides::<dyn PrivateNames>(Arc::new(Known));
         app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
@@ -670,6 +701,7 @@ async fn staged_from(
         there,
         imports: recorded["imports"] == true,
         offers: recorded["offers"] == true,
+        other_app: (recorded["otherApp"] == true).then(|| directory.path().to_owned()),
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);

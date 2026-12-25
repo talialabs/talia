@@ -30,6 +30,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `html_render` | works; `heights` once talia-preview's browser is installed, as upstream |
 | `html_preview` | works, with talia-preview's browser; without one, upstream's "not available" |
 | `t3_theme_read`, `t3_theme_set` | work; `talia-themes` answers them (`EnvironmentThemes`) |
+| `talia_import` | not upstream's, and listed only where T3 Code is on this computer (`dyn AppImport`, `talia-import`); `look` and `import`. The yes is the person's: asked through the client (`ClientInput`, as push hooks are), so it is the approval card of the thread also with full access, and an agent whose adapter shows no such question is refused. Not for subagents, work from another machine or clients from outside a thread. The import goes on if the call is cut |
 | `talia_report` | not upstream's, and in no list until a person switches it on; `talia-reports.md` |
 | `t3_feedback` | works; `talia-feedback` keeps the report or shows its card, and nothing is sent |
 | `t3_thread_force_stop` | works, for clients from outside; `talia-cmd-control`'s force stop behind the port `ThreadForceStop` |

@@ -92,7 +92,8 @@ fn read(file: &str) -> Vec<Definition> {
 }
 
 /// The tools upstream does not have. Each stays unavailable, and so unlisted,
-/// until a person switches it on: until then the lists are upstream's.
+/// until a person switches it on or, for the import, the other app is on this
+/// computer: until then the lists are upstream's.
 pub static OWN: LazyLock<Vec<Definition>> =
     LazyLock::new(|| read(include_str!("../data/talia-tools.json")));
 

@@ -1,0 +1,147 @@
+//! `talia_import` through the whole server: a talia in use beside a T3 Code, an
+//! agent with full access that asks for the import, the card on the web page,
+//! and everything in the list of threads once the person says yes. The home is
+//! one that the released app made (`talia-import`, `tests/versions`).
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use talia_contracts_rpc::OrchestrationSubscribeShellRpc;
+
+use super::delegated::{records, said};
+use super::restarts::stored_until;
+use super::{Steps, Stored, THREAD, Watch, use_fake_claude};
+use crate::client::Client;
+use crate::server::{Home, Server};
+
+const RELEASE: &str = "0.1.17";
+
+/// The other app as `RELEASE` left it, and what it said it had.
+fn other_app(home: &Home) -> Value {
+    let homes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../talia-import/tests/versions/homes");
+    let packed = std::fs::File::open(homes.join(format!("{RELEASE}.tar.zst"))).expect("a home");
+    let plain = zstd::Decoder::new(packed).expect("zstd");
+    let to = home.path().join("home/.t3");
+    std::fs::create_dir_all(&to).expect("a folder");
+    tar::Archive::new(plain).unpack(to).expect("a tar");
+    let said = std::fs::read(homes.join(format!("{RELEASE}.json"))).expect("what it said");
+    serde_json::from_slice(&said).expect("JSON")
+}
+
+/// Has the agent import, answers the card with `decision`, and returns the
+/// card's words and what the agent read.
+async fn import(
+    path: &mut Steps<'_>,
+    watch: &mut Watch<'_>,
+    name: &str,
+    decision: &str,
+) -> (String, String) {
+    let prompt = r#"call asking talia_import {"action":"import"}"#;
+    let run = path.send(name, prompt).await;
+    let open = |stored: &Stored| {
+        let mut requests = records(stored, &["runtime-request.updated"]);
+        requests.retain(|request| request["status"] == "pending");
+        requests.pop()
+    };
+    let card = |stored: &Stored| {
+        let mut items = records(stored, &["turn-item.updated"]);
+        items.retain(|item| item["type"] == "approval_request" && item["status"] != "completed");
+        items.pop()
+    };
+    let asked = |stored: &Stored| open(stored).is_some() && card(stored).is_some();
+    let stored = stored_until(path, watch, "question", asked).await;
+    let request = open(&stored).expect("a request");
+    let card = card(&stored).expect("a card").to_string();
+    path.dispatch(json!({
+        "type": "runtime-request.respond", "commandId": format!("command-answer-{name}"),
+        "threadId": THREAD, "requestId": request["id"], "decision": decision,
+        "createdBy": "user", "creationSource": "web",
+    }))
+    .await;
+    assert_eq!(watch.ended(&mut path.client, &run).await, "completed");
+    let answers = said(&watch.items);
+    let answer = { answers.iter().rev() }.find_map(|it| it.strip_prefix("talia_import returned: "));
+    let answer = answer.unwrap_or_else(|| panic!("{}", path.trouble()));
+    (card, answer.to_owned())
+}
+
+/// The copies of the database that imports made, and the threads there are.
+fn kept(home: &Home) -> (usize, i64) {
+    let state = home.state_dir();
+    let copies = std::fs::read_dir(&state).expect("the state").flatten();
+    let copies = copies.filter(|entry| {
+        let name = entry.file_name();
+        name.to_string_lossy().contains(".before-import-")
+    });
+    let database = talia_store::rusqlite::Connection::open(state.join("statev2.sqlite"));
+    let count = "SELECT count(*) FROM orchestration_v2_projection_threads";
+    let threads = database.and_then(|it| it.query_row(count, [], |row| row.get(0)));
+    (copies.count(), threads.expect("a count"))
+}
+
+#[tokio::test]
+async fn an_agent_imports_the_other_app_once_the_person_agrees() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let made = other_app(&home);
+    // An import that ended with an earlier server left its copy.
+    let left = home.state_dir().with_file_name("userdata.merging-earlier");
+    std::fs::create_dir_all(&left).expect("a folder");
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    // It has full access, and is asked all the same.
+    path.create_project_and_thread().await;
+    let config = path.client.request("server.getConfig", json!({})).await;
+    let config = path.client.next(&config).await["exit"]["value"].take();
+    assert_eq!(config["environment"]["capabilities"]["appImport"], true);
+    let whole = json!({"requestCompletionMarker": true});
+    let shell = path.client.open::<OrchestrationSubscribeShellRpc>(whole);
+    let shell = shell.await;
+    let (shell, _) = shell.expect("the thread list");
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    assert_eq!(kept(&home), (0, 1));
+
+    let (card, declined) = import(&mut path, &mut watch, "one", "decline").await;
+    let threads = made["threads"].as_array().expect("threads");
+    let words = format!("{} threads", threads.len());
+    assert!(card.contains("Import from T3 Code"), "{card}");
+    assert!(card.contains(&words), "{card}");
+    assert!(declined.contains("Nothing was imported"), "{declined}");
+    assert_eq!(kept(&home), (0, 1));
+    assert!(!left.exists());
+
+    let (_, imported) = import(&mut path, &mut watch, "two", "accept").await;
+    let imported = talia_json::parse(&imported).expect("the result");
+    assert_eq!(imported["status"], "imported", "{imported}");
+    assert_eq!(imported["allOfItIsHere"], true, "{imported}");
+    let report = imported["report"].as_str().expect("a report");
+    assert!(report.contains(&words), "{report}");
+    assert!(report.contains("Left to do for a person:"), "{report}");
+    let (copies, there) = kept(&home);
+    assert_eq!(copies, 1);
+    assert!(there > threads.len() as i64, "{there}");
+
+    // The person sees them without reloading, with their projects. What is
+    // archived has a list of its own.
+    let mut seen = String::new();
+    let mut missing: Vec<&str> = { threads.iter() }
+        .filter(|thread| thread["archived"] == false)
+        .chain(made["projects"].as_array().expect("projects"))
+        .map(|one| one["id"].as_str().expect("an id"))
+        .collect();
+    while !missing.is_empty() {
+        let next = tokio::time::timeout(crate::server::PATIENCE, path.client.next(&shell)).await;
+        let next = next.unwrap_or_else(|_| panic!("{missing:?} never came: {seen}"));
+        let next = next.to_string();
+        missing.retain(|id| !next.contains(&format!("\"{id}\"")));
+        seen.push_str(&next);
+    }
+
+    drop(watch);
+    drop(path);
+    server.stop().await;
+}
