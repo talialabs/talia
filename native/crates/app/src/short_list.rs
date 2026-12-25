@@ -22,7 +22,7 @@ use rune::{
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::thread_groups::Part;
 use talia_native_client::tidy as tidy_rules;
-use talia_native_parts::list::{self, Rows};
+use talia_native_parts::list::{self, Moves, Rows};
 
 use crate::app::one_list::RowHints;
 use crate::app::short_drag::Place;
@@ -52,7 +52,8 @@ pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, may: bool, dark: bo
         let line = list::Line::new(line_key(&short, at), room(&short, at));
         line.block(u8::from(at >= low))
     };
-    let moves = app.rows.place((0..end).map(line), may);
+    let how = if may { Moves::Far } else { Moves::Lands };
+    let moves = app.rows.place((0..end).map(line), how);
     let list = app.rows.viewport(col().key("thread-list"));
     let list = if moves {
         list.animated_changes()
@@ -136,7 +137,8 @@ fn lines(
                 };
                 let look = app.look(dark);
                 let body = sight::row(app, key, at, || one(app, look, main, &drawn, line, &hints));
-                let room = col().h(room(&drawn, start + at));
+                let key = line_key(&drawn, start + at);
+                let room = col().key(key).h(room(&drawn, start + at));
                 let line = room.child(match &drawn.lifted {
                     Some(lifted) if lifted.lines.contains(&(start + at)) => {
                         body.opacity(if lifted.away { 0.5 } else { 0.0 })

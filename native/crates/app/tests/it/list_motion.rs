@@ -246,7 +246,13 @@ fn every_kind_of_row_starts_from_where_it_stood() {
             });
             one.expect("a thread of the list").id.clone()
         };
-        told(&mut runtime, |shell| put(shell, &gone, Section::Settled));
+        told(&mut runtime, |shell| {
+            if in_short {
+                shell.threads.retain(|row| row.id != gone);
+            } else {
+                put(shell, &gone, Section::Settled);
+            }
+        });
         frames(&mut runtime, 1);
         let starts = lines(&runtime);
         let mut same = 0;
@@ -325,8 +331,7 @@ fn pressed(runtime: &Runtime<App>, what: &str) -> String {
     one.unwrap_or_else(|| panic!("no {what}")).path
 }
 
-/// What the person folds and unfolds moves as what a server says: every row starts from where it
-/// stood.
+/// What the person folds and unfolds: all below it slides, however far, from where it stood.
 #[test]
 fn a_folder_that_folds_and_more_of_it_move() {
     for press in ["Lighthouse", "folder-more"] {
@@ -338,19 +343,28 @@ fn a_folder_that_folds_and_more_of_it_move() {
         frames(&mut runtime, 1);
         let starts = lines(&runtime);
         assert_ne!(starts.len(), stood.len(), "{press} did something");
-        for (row, top) in &starts {
-            if let Some((_, was)) = stood.iter().find(|one| one.0 == *row) {
-                assert!((top - was).abs() < 0.75, "{press}, {row}: {top}, not {was}");
-            }
-        }
-        let leaves = |runtime: &Runtime<App>| runtime.elements().iter().any(|one| one.exiting);
-        let entering = |runtime: &Runtime<App>| {
-            let mut all = runtime.elements().into_iter();
-            all.any(|one| one.role == "listitem" && !one.exiting && one.opacity < 0.05)
-        };
-        assert!(leaves(&runtime) || entering(&runtime), "{press}");
         settle(&mut runtime);
-        assert!(!leaves(&runtime) && !entering(&runtime), "{press}");
+        let ends = lines(&runtime);
+        assert_ne!(ends, starts, "{press}");
+        let top = |all: &[(String, f32)], row: &str| {
+            let one = all.iter().find(|one| one.0 == row);
+            one.map(|one| one.1)
+        };
+        let mut moved = 0;
+        for (row, now) in &starts {
+            let (Some(was), Some(to)) = (top(&stood, row), top(&ends, row)) else {
+                continue;
+            };
+            if (to - was).abs() < 0.75 {
+                at(*now, was);
+                continue;
+            }
+            // A press is drawn at once: this is a sixtieth of a second later.
+            let part = (now - was) / (to - was);
+            assert!((0.02..0.3).contains(&part), "{press}, {row}: {part}");
+            moved += 1;
+        }
+        assert!(moved > 1, "{press}: {starts:?}");
     }
 }
 
@@ -398,7 +412,7 @@ fn a_group_that_is_opened_again_on_its_way_does_not_jump() {
 fn the_short_list_moves_as_the_cards_do() {
     let (mut runtime, _folder) = short("short-list");
     let all = names(&runtime);
-    let leaves = under(&runtime, "section-Idle");
+    let leaves = under(&runtime, "section-Needs you");
     let place = all.iter().position(|name| *name == leaves);
     let next = all[place.expect("a row") + 1].clone();
     let (from, to) = (rect(&runtime, &next)[1], rect(&runtime, &leaves)[1]);
@@ -445,6 +459,10 @@ fn a_thread_that_wakes_by_the_clock_comes_as_any_other() {
 #[test]
 fn a_draft_that_is_discarded_lets_the_cards_close_up() {
     let mut runtime = scene("drafts");
+    settle(&mut runtime);
+    // From its top: a list that is read further down stays where it is.
+    let [x, y, width, _] = list_rect(&runtime);
+    runtime.wheel(x + width / 2.0, y + 200.0, 9_000.0);
     settle(&mut runtime);
     let stood = lines(&runtime);
     let (first, _) = stood[0].clone();

@@ -2,8 +2,7 @@
 
 What moves in the web app's sidebar, with its values, and what the app does. The reference is the web app
 at `6deba9acf3` (the pin with the redesign on top, see `native/scripts/part-values`); the short list is
-that of `refurnish`, which has the pin's older list motion. Both lists of the app move by the redesign's
-rules. Files without a folder are in `apps/web/src/components`.
+that of `refurnish`, which has the pin's older list motion. Files without a folder are in `apps/web/src/components`.
 
 `=` the same, `~` differs, `-` missing. "Ours" is a decision of this app and stays.
 
@@ -12,9 +11,10 @@ rules. Files without a folder are in `apps/web/src/components`.
 | | Web app | App |
 | --- | --- | --- |
 | Length, curve | 150 ms `ease-out` | = |
-| A row leaves | fades until 40 % of the time, in its place | = |
+| A row leaves | fades until 40 % of the way, in its place: two pictures at 60 Hz | ~ gone at once: Rune cuts it off with its room (`fold_glide`) |
 | A row comes | is seen from 60 % on, comes with the row above it, or drops in by 40 at most | = |
-| It would cross others, go further than 1.5 of its height, or to or from Working | fades out and in | = ; in the short list to and from Snoozed and Settled, to Working where it crosses |
+| It would cross others, or go to or from Working | fades out and in | = ; in the short list to and from Snoozed and Settled, to Working where it crosses |
+| It would go further than 1.5 of its height | redesign: fades out and in; pin and `refurnish`: slides | ours: slides in the short list and after a press, fades in the cards on a server's news. With the redesign's rule all below a group that folds is gone for 0.05 s |
 | More than 40 rows would fade | lands at once | = |
 | A second change on the way | goes on from what is left of the way | = |
 | A list scrolled down | the first row in sight stays | = |

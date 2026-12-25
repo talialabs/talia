@@ -23,7 +23,7 @@ use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 use talia_native_parts::fold;
-use talia_native_parts::list::{self, Rows};
+use talia_native_parts::list::{self, Moves, Rows};
 
 use crate::agent_sign;
 use crate::app::drag::{DISTANCE, Line, Over};
@@ -31,6 +31,7 @@ use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
 use crate::app::list_motion;
+use crate::app::news::Place;
 use crate::app::one_list::{Listed, RowHints};
 use crate::app::short_list as short_rules;
 use crate::app::thread_groups::Entry;
@@ -193,7 +194,13 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let first = drafted + above.iter().map(Stretch::len).sum::<usize>();
     let moves = cards_listed && {
         let lines = { written.iter().chain(above).chain(&foot) }.flat_map(Stretch::lines);
-        app.rows.place(lines, may)
+        // What the person folds or puts away is under their eyes.
+        let how = match (may, app.news.places.asked(&Place::Threads)) {
+            (false, _) => Moves::Lands,
+            (true, true) => Moves::Near,
+            (true, false) => Moves::Far,
+        };
+        app.rows.place(lines, how)
     };
     // What moves does so whoever caused it; another list lands where it belongs.
     let moved = |part: El| {
