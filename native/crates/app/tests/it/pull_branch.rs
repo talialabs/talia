@@ -755,7 +755,8 @@ fn a_question_in_the_menu_ends_with_the_menu() {
 
 #[test]
 fn an_item_of_the_menu_is_for_the_page_it_was_opened_on() {
-    let running: [(&str, Value, fn(&Main) -> bool); 2] = [
+    type Runs = fn(&Main) -> bool;
+    let running: [(&str, Value, Runs); 2] = [
         ("pull-merge", behind(), |main| {
             main.pull_page().is_some_and(|page| page.merging)
         }),
