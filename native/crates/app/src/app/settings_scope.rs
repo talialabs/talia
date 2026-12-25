@@ -3,7 +3,9 @@
 //! settings close. A page about all servers is drawn from one that stands for them: the shown
 //! one, or another while that is not there (`selectScopedSettingsEnvironments`).
 
-use talia_native_client::shell::groups::groups;
+use talia_native_client::Machine;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::shell::groups::{Group, groups};
 
 use super::everywhere::SHARED;
 use super::preferences::SCOPED_PAGES;
@@ -18,12 +20,22 @@ pub(crate) struct Of {
     pub(crate) project: String,
 }
 
-/// One of the picker's projects.
+/// One of the projects the settings can be about.
 pub(crate) struct Offered {
     pub(crate) of: Of,
     pub(crate) title: String,
-    /// Tells it from another of the same name.
+    /// Where it is, as far as that is worth saying: every copy of it was put away, its folder where
+    /// there are several machines, and those that have it where another is called the same.
     pub(crate) detail: String,
+    pub(crate) current: bool,
+}
+
+/// One of several folders of the chosen project on one machine.
+pub(crate) struct Checkout {
+    pub(crate) of: Of,
+    /// The folder's name, or its whole path where another is called the same.
+    pub(crate) name: String,
+    pub(crate) folder: String,
     pub(crate) current: bool,
 }
 
@@ -208,79 +220,202 @@ impl App {
         self.tend_everywhere();
     }
 
-    /// The projects of the picker: those of the picked server, or of all, where copies of one
-    /// repository on several servers are one.
-    pub(crate) fn settings_projects(&self) -> Vec<Offered> {
-        let Some(main) = self.main() else {
-            return Vec::new();
-        };
+    /// The servers whose projects the settings can be about: the picked one, or all that are there,
+    /// first the shown one.
+    fn scope_servers(&self, main: &Main) -> Vec<(String, &Main)> {
         let front = self.fronted();
-        let subject = main.settings_about().unwrap_or(front);
-        let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
-        let shows = self.server_screen(subject).and_then(Main::settings_scope);
         let everywhere = !main.everywhere.alone;
-        let first = if everywhere { front } else { subject };
+        let first = if everywhere {
+            front
+        } else {
+            main.settings_about().unwrap_or(front)
+        };
+        let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
         let mut servers = vec![first.to_owned()];
         if everywhere {
             let others = self.all_servers().into_iter();
             servers.extend(others.filter(|id| id != first && there(id)));
         }
-        let several = servers.len() > 1;
-        let lists: Vec<_> = { servers.iter() }
-            .filter_map(|id| Some((id.as_str(), self.server_screen(id)?)))
-            .collect();
-        let projects = (lists.iter()).map(|(id, main)| (*id, main.view.shell.projects.as_slice()));
-        let groups = groups(projects, first, &main.grouping_rules());
-        let mut offered = Vec::new();
-        for (server, screen) in &lists {
-            for project in &screen.view.shell.projects {
-                let group = groups.iter().find(|group| {
-                    let mut members = group.members.iter();
-                    members.any(|one| one.server == *server && one.project.id == project.id)
-                });
-                let of_group = |server: &str, project: Option<&str>| {
-                    group.is_some_and(|group| {
-                        group.members.iter().any(|one| {
-                            one.server == server
-                                && project.is_none_or(|project| one.project.id == project)
-                        })
-                    })
-                };
-                // A copy of one that a server before this one has.
-                let mut before = lists.iter().take_while(|(id, _)| id != server);
-                if before.any(|(id, _)| of_group(id, None)) {
-                    continue;
+        { servers.into_iter() }
+            .filter_map(|id| Some((self.server_screen(&id)?, id)))
+            .map(|(screen, id)| (id, screen))
+            .collect()
+    }
+
+    /// The machines the settings can be about: those that have the chosen project, where one is.
+    pub(crate) fn settings_machines(&self, scoped: bool) -> Vec<&Machine> {
+        let known = self.machines.known.iter();
+        let project = self.main().filter(|_| scoped).and_then(|main| {
+            let subject = main.settings_about().unwrap_or(self.fronted());
+            let shown = self.server_screen(subject)?.settings_scope()?;
+            Some((subject, shown))
+        });
+        let Some((subject, project)) = project else {
+            return known.collect();
+        };
+        let having = self.machines_with_that_of(subject, project);
+        known
+            .filter(|one| {
+                let id = &one.environment_id;
+                id == subject || having.iter().any(|with| with.environment == *id)
+            })
+            .collect()
+    }
+
+    /// The projects of the choice: those of the picked server, or of all, the copies of one
+    /// repository as one (`ProjectScopeMenu`).
+    pub(crate) fn settings_projects(&self) -> Vec<Offered> {
+        let Some(main) = self.main() else {
+            return Vec::new();
+        };
+        let subject = main.settings_about().unwrap_or(self.fronted());
+        let shows = self.server_screen(subject).and_then(Main::settings_scope);
+        let lists = self.scope_servers(main);
+        let Some((first, _)) = lists.first() else {
+            return Vec::new();
+        };
+        let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
+        let several = lists.len() > 1;
+        let projects =
+            { lists.iter() }.map(|(id, main)| (id.as_str(), &main.view.shell.projects[..]));
+        let mut groups = groups(projects, first, &main.grouping_rules());
+        // What only a server has that is not there cannot be changed.
+        groups.retain(|group| !several || group.members.iter().any(|one| there(one.server)));
+        groups.sort_by_key(|group| group.label.to_lowercase());
+        let machines_of = |group: &Group| {
+            let mut names: Vec<&str> = Vec::new();
+            for (id, screen) in &lists {
+                if group.members.iter().any(|one| one.server == id.as_str()) {
+                    names.push(&screen.environment);
                 }
-                // What only a server has that is not there cannot be changed.
-                let mut can = lists.iter().filter(|(id, _)| there(id));
-                if several && !can.any(|(id, _)| of_group(id, None)) {
-                    continue;
-                }
-                let current = shows.is_some_and(|shown| {
-                    if subject == *server {
-                        project.id == shown
-                    } else {
-                        // Of several checkouts of one repository, the first stands for it.
-                        of_group(subject, Some(shown))
-                            && !offered.iter().any(|one: &Offered| one.current)
-                    }
-                });
-                let detail = if *server == first {
-                    project.workspace_root.clone()
-                } else {
-                    format!("{} · {}", screen.environment, project.workspace_root)
+            }
+            names.join(", ")
+        };
+        let named = |group: &Group| {
+            let folder = &group.representative.project.workspace_root;
+            let machines = machines_of(group);
+            let same = { groups.iter() }
+                .filter(|one| one.label == group.label)
+                .count()
+                > 1;
+            let there_too = { groups.iter() }
+                .filter(|one| one.label == group.label)
+                .filter(|one| machines_of(one) == machines)
+                .count();
+            match (same, there_too > 1) {
+                (false, _) if self.machines.known.len() > 1 => folder.clone(),
+                (false, _) => String::new(),
+                (true, false) => machines,
+                (true, true) if self.machines.known.len() > 1 => format!("{machines} · {folder}"),
+                (true, true) => folder.clone(),
+            }
+        };
+        { groups.iter() }
+            .map(|group| {
+                let place = named(group);
+                let detail = match (group.archived(), place.is_empty()) {
+                    (true, true) => "Archived".to_owned(),
+                    (true, false) => format!("Archived · {place}"),
+                    (false, _) => place,
                 };
-                offered.push(Offered {
+                let current = group.members.iter().any(|one| {
+                    one.server == subject && shows.is_some_and(|shown| one.project.id == shown)
+                });
+                // One that can be changed, for the shown server may be away.
+                let mut copies = [group.representative]
+                    .into_iter()
+                    .chain(group.members.clone());
+                let stands = copies.find(|one| there(one.server));
+                let stands = stands.unwrap_or(group.representative);
+                Offered {
                     of: Of {
-                        server: (*server).to_owned(),
-                        project: project.id.clone(),
+                        server: stands.server.to_owned(),
+                        project: stands.project.id.clone(),
                     },
-                    title: project.title.clone(),
+                    title: group.label.clone(),
                     detail,
                     current,
-                });
-            }
+                }
+            })
+            .collect()
+    }
+
+    /// The folders of the chosen project, where one machine has several of them and what is changed
+    /// is for one (`settingsScopeCheckoutChoices`).
+    pub(crate) fn settings_checkouts(&self) -> Vec<Checkout> {
+        let Some(main) = self.main() else {
+            return Vec::new();
+        };
+        let subject = main.settings_about().unwrap_or(self.fronted());
+        let Some(screen) = self.server_screen(subject) else {
+            return Vec::new();
+        };
+        let Some(shown) = screen.settings_scope() else {
+            return Vec::new();
+        };
+        let own = [(subject, &screen.view.shell.projects[..])];
+        let groups = groups(own, subject, &main.grouping_rules());
+        let group = { groups.into_iter() }
+            .find(|group| group.members.iter().any(|one| one.project.id == shown));
+        let members = group.map(|group| group.members).unwrap_or_default();
+        if members.len() < 2 {
+            return Vec::new();
         }
-        offered
+        let name = |folder: &str| {
+            let last = folder.trim_end_matches(['/', '\\']);
+            let last = last.rsplit(['/', '\\']).next().unwrap_or(last);
+            last.to_owned()
+        };
+        { members.iter() }
+            .map(|one| {
+                let folder = &one.project.workspace_root;
+                let short = name(folder);
+                let mut same = members
+                    .iter()
+                    .filter(|other| name(&other.project.workspace_root) == short);
+                let alone = same.nth(1).is_none();
+                Checkout {
+                    of: Of {
+                        server: subject.to_owned(),
+                        project: one.project.id.clone(),
+                    },
+                    name: if alone { short } else { folder.clone() },
+                    folder: folder.clone(),
+                    current: one.project.id == shown,
+                }
+            })
+            .collect()
+    }
+
+    /// The settings are from now on for a project of the server the page is drawn from.
+    pub(crate) fn show_settings_of_project(&mut self, project: &str) {
+        let Some(main) = self.main() else { return };
+        let server = main.settings_about().unwrap_or(self.fronted()).to_owned();
+        // A page about another machine is of that one: what is chosen here is of the shown one's.
+        self.stop_lending();
+        self.choose_settings_project(Some(Of {
+            server,
+            project: project.to_owned(),
+        }));
+    }
+
+    /// One folder of the shown project: the settings are about its machine alone from here on.
+    pub(crate) fn choose_settings_checkout(&mut self, of: Of, page: Page) {
+        self.open_settings_of(&of.server, page);
+        self.choose_settings_project(Some(of));
+    }
+
+    /// The machines that "All environments" leaves out now, because they are away.
+    pub(crate) fn settings_left_out(&self) -> Vec<&str> {
+        { self.machines.known.iter() }
+            .filter(|one| self.is_away(&one.environment_id))
+            .map(|one| one.label.as_str())
+            .collect()
+    }
+
+    /// Whether nothing can be changed on a machine now, because it is not connected.
+    pub(crate) fn is_away(&self, server: &str) -> bool {
+        let screen = self.server_screen(server);
+        !screen.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }))
     }
 }

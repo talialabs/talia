@@ -534,7 +534,7 @@ fn a_system_that_cannot_has_no_row_for_it() {
 
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
-        main.open_settings(Page::Keybindings);
+        main.open_settings(Page::Home);
     });
     settle(&mut runtime);
     assert!(runtime.find("nav-keybindings").is_some());

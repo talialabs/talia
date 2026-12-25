@@ -564,8 +564,8 @@ pub struct Main {
     closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
-    /// The user has put the details card away.
-    pub details_hidden: bool,
+    /// The threads whose details card the user has put away, or brought back (false).
+    details_put: HashMap<String, bool>,
     /// The thread whose card was opened over the window, where it has no place beside.
     pub(crate) card_floating: Option<String>,
     /// As last drawn: the card has a place beside the conversation.
@@ -1927,7 +1927,7 @@ impl Main {
             save_again: false,
             update_asked: false,
             environment: String::new(),
-            details_hidden: false,
+            details_put: HashMap::new(),
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             card_corner: std::cell::Cell::new(false),

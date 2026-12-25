@@ -100,7 +100,7 @@ fn uncovered(app: &mut App) -> Option<&mut Main> {
 
 fn settings(app: &mut App, _: &mut Tx) {
     if let Some(main) = behind(app, Front::Dialog) {
-        main.open_settings(Page::Appearance);
+        main.open_settings(Page::Home);
     }
 }
 

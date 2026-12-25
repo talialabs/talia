@@ -8,6 +8,7 @@ use rune::{El, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, SelectOption};
 use talia_native_client::dictation::browser::choose_setup;
 use talia_native_client::dictation::{Chosen, Model, ModelChange, Models, Provider, Way};
+use talia_native_client::preferences::LIVE_WORDS;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
@@ -83,6 +84,10 @@ pub fn page(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
     rows.push(around(look, main, "speech-dictionary", own));
     let cleanup = voice_words_view::cleanup(look, main);
     rows.push(around(look, main, "speech-post-processing", cleanup));
+    if main.has_microphone() {
+        let words = voice_words_view::live(look, main);
+        rows.push(around(look, main, LIVE_WORDS, words));
+    }
     rows.extend(
         raw_audio_view::row(look, main).map(|row| around(look, main, "voice-raw-audio", row)),
     );

@@ -206,7 +206,7 @@ fn a_session_that_may_not_change_providers_is_offered_nothing() {
 fn a_server_without_secret_providers_neither_lists_the_page_nor_finds_it() {
     let mut runtime = scene("settings-secrets");
     let main = runtime.state.main_mut().expect("the main screen");
-    main.open_settings(Page::General);
+    main.open_settings(Page::Home);
     settle(&mut runtime);
     // The list of pages scrolls.
     runtime.update(|_, tx| tx.scroll_into_view("nav-secrets"));
@@ -221,7 +221,7 @@ fn a_server_without_secret_providers_neither_lists_the_page_nor_finds_it() {
     let mut config = main_of(&runtime).server_config().value().clone();
     config["featureFlags"] = json!({});
     let main = runtime.state.main_mut().expect("the main screen");
-    main.open_settings(Page::General);
+    main.open_settings(Page::Home);
     main.set_config(&config);
     main.clear_search();
     settle(&mut runtime);

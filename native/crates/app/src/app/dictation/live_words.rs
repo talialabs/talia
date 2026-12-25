@@ -212,7 +212,7 @@ impl Main {
     #[must_use]
     pub fn live_words(&self) -> Option<&LiveWords> {
         let empty = self.draft.text.is_empty() && !self.draft.is_composing();
-        let here = empty && self.dictation_is_for_the_field();
+        let here = empty && self.voice_device().live_words && self.dictation_is_for_the_field();
         let shown = self.dictating().filter(|_| here)?;
         let comes = matches!(shown.phase, Phase::Recording | Phase::Transcribing);
         let run = self.dictation.run.as_ref().filter(|_| comes)?;

@@ -515,7 +515,7 @@ impl Main {
 
     /// When the card next reads differently by itself: a running agent's time counts.
     pub(crate) fn lineage_changes_at(&self, now: Millis) -> Option<Millis> {
-        if self.details_hidden || !self.card_shows("lineage") {
+        if self.details_hidden() || !self.card_shows("lineage") {
             return None;
         }
         // The rows are much to put together, and none counts without a run that is under way.
