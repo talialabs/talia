@@ -1,17 +1,16 @@
 //! The player of a video or a sound, where a message or an answer has it, and of a video that
 //! fills the window (`MediaVideoPlayer.tsx`, `AudioPreview.tsx`).
 
-use std::f32::consts::PI;
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerEvent, PointerPress,
-    TextStyle, Tx, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerEvent, PointerPress, Tx, col,
+    el, icon, row, text,
 };
 
 use crate::app::players::{Face, Lost, Shown};
 use crate::app::{App, Main};
-use crate::look::{BODY, Look, TINY};
+use crate::look::{BODY, Look, SMALL, TINY};
 use crate::{icons, pane_view};
 
 /// The most a video takes, across and down.
@@ -20,8 +19,14 @@ const VIDEO: (f32, f32) = (480.0, 360.0);
 const NARROWEST: f32 = 260.0;
 /// Of a video whose size is not known yet.
 const SHAPE: f32 = 16.0 / 9.0;
-const SOUND: f32 = 340.0;
-const RADIUS: f32 = 12.0;
+/// A sound's card in an answer, and in a message, where it is as wide as any file's.
+const SOUND: (f32, f32) = (320.0, 256.0);
+/// As the pictures and the cards of files have it.
+const RADIUS: f32 = 16.0;
+/// Behind what lies on a video.
+const SHADE: f32 = 0.6;
+/// The widest its controls get, where it fills the window.
+const BAR: f32 = 640.0;
 /// How far an arrow key moves, in seconds.
 const STEP: f64 = 5.0;
 /// On a video, in every theme.
@@ -97,7 +102,7 @@ pub(crate) fn inline(inks: Inks, of: &Of, shown: &Shown) -> El {
     let whole = if shown.face.lost.is_some() {
         lost(inks, of, &shown.face)
     } else if of.video {
-        framed(of, shown)
+        framed(inks, of, shown)
     } else {
         sound(inks, of, shown)
     };
@@ -143,7 +148,7 @@ fn button(key: &'static str, label: String, side: f32, hover: Color) -> El {
         .label(label.clone())
         .help(label)
         .size(side, side)
-        .radius(side / 2.0)
+        .radius(6.0)
         .center()
         .hover_fill(hover)
 }
@@ -157,13 +162,26 @@ fn play_label(of: &Of, face: &Face) -> String {
     format!("{does} {}", of.kind())
 }
 
-fn time(style: TextStyle, color: Color, face: &Face) -> El {
-    let words = match face.length {
+/// Where it is, and its length.
+fn both(face: &Face) -> String {
+    match face.length {
         Some(length) => format!("{} / {}", clock(face.at), clock(length)),
         None => clock(face.at),
-    };
+    }
+}
+
+/// A sound's length until it is started, then where it is; `short`, without the length.
+fn told(face: &Face, short: bool) -> String {
+    match face.length {
+        Some(length) if face.at <= 0.0 && !face.playing => clock(length),
+        _ if short => clock(face.at),
+        _ => both(face),
+    }
+}
+
+fn time(words: String, color: Color) -> El {
     text(words)
-        .font(style)
+        .font(TINY)
         .color(color)
         .nowrap()
         .font_features([(*b"tnum", 1)])
@@ -275,7 +293,7 @@ fn keyed(of: &Of, whole: El) -> El {
 }
 
 /// A video where the conversation has it.
-fn framed(of: &Of, shown: &Shown) -> El {
+fn framed(inks: Inks, of: &Of, shown: &Shown) -> El {
     let (width, height) = shown.face.size.unwrap_or((0, 0));
     #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
     let shape = if width > 0 && height > 0 {
@@ -289,7 +307,9 @@ fn framed(of: &Of, shown: &Shown) -> El {
         .w(across)
         .max_w_full()
         .aspect_ratio(across / down)
+        .radius(RADIUS)
         .clip_rounded(RADIUS)
+        .border(1.0, inks.line)
         .fill(Color::BLACK);
     if shown.face.full {
         return place.center().child(
@@ -310,10 +330,11 @@ fn stage(of: &Of, shown: &Shown, place: El) -> El {
         let start = button(
             "start",
             play_label(of, face),
-            56.0,
+            40.0,
             Color::BLACK.alpha(0.75),
         )
-        .fill(Color::BLACK.alpha(0.55))
+        .radius(20.0)
+        .fill(Color::BLACK.alpha(SHADE))
         // It goes once it was pressed: the keyboard and screen readers have the one in the bar.
         .focusable(false)
         .a11y_hidden()
@@ -323,7 +344,7 @@ fn stage(of: &Of, shown: &Shown, place: El) -> El {
             .w_full()
             .h_full()
             .center()
-            .child(signed(start, &icons::RESUME, 24.0, OVER))
+            .child(signed(start, &icons::RESUME, 18.0, OVER))
     });
     let waits = face.loading.then(|| {
         el().key("waits")
@@ -338,8 +359,23 @@ fn stage(of: &Of, shown: &Shown, place: El) -> El {
                     .px(8.0)
                     .py(4.0)
                     .radius(6.0)
-                    .fill(Color::BLACK.alpha(0.55)),
+                    .fill(Color::BLACK.alpha(SHADE)),
             )
+    });
+    // Its length, as long as its controls are not to be seen.
+    let length = face.length.filter(|_| face.fresh && !face.controls);
+    let length = length.map(|length| {
+        let words = text(clock(length)).font(TINY).color(OVER).nowrap();
+        let chip = row().h(20.0).px(6.0).items_center().radius(6.0);
+        row()
+            .key("length-place")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .padding(8.0)
+            .items_end()
+            .justify_end()
+            .child(chip.fill(Color::BLACK.alpha(SHADE)).child(words))
     });
     let bar = bar(of, face);
     // Not to be seen they stay in the tree: the keyboard and screen readers find them.
@@ -354,6 +390,7 @@ fn stage(of: &Of, shown: &Shown, place: El) -> El {
         .child(bar);
     let whole = place
         .child(picture)
+        .children(length)
         .child(over)
         .children(start)
         .children(waits)
@@ -388,7 +425,7 @@ fn bar(of: &Of, face: &Face) -> El {
         &icons::RESUME
     };
     let play = signed(
-        button("play", play_label(of, face), 28.0, hover),
+        button("play", play_label(of, face), 26.0, hover),
         sign,
         15.0,
         OVER,
@@ -409,7 +446,7 @@ fn bar(of: &Of, face: &Face) -> El {
             ("Turn sound off", &icons::VOLUME)
         };
         signed(
-            button("sound", label.to_owned(), 28.0, hover),
+            button("sound", label.to_owned(), 26.0, hover),
             sign,
             15.0,
             OVER,
@@ -419,7 +456,7 @@ fn bar(of: &Of, face: &Face) -> El {
     let save = of.save.clone().map(|save| {
         let label = format!("Download {}", of.name);
         signed(
-            button("download", label, 28.0, hover),
+            button("download", label, 26.0, hover),
             &icons::DOWNLOAD,
             14.0,
             OVER,
@@ -433,7 +470,7 @@ fn bar(of: &Of, face: &Face) -> El {
     };
     let name = of.name.clone();
     let full = signed(
-        button("full", label.to_owned(), 28.0, hover),
+        button("full", label.to_owned(), 26.0, hover),
         sign,
         14.0,
         OVER,
@@ -441,47 +478,41 @@ fn bar(of: &Of, face: &Face) -> El {
     .on_press(act(&of.key, move |main, key| {
         main.fill_with_player(key, &name)
     }));
-    row()
+    let controls = row()
         .key("controls")
         .role("toolbar")
         .label("Video controls")
         .w_full()
-        .px(8.0)
-        .pt(18.0)
-        .pb(6.0)
+        .max_w(BAR)
+        .h(34.0)
+        .px(4.0)
         .gap(6.0)
         .items_center()
-        .linear_gradient(
-            PI,
-            [
-                (0.0, Color::BLACK.alpha(0.0)),
-                (1.0, Color::BLACK.alpha(0.7)),
-            ],
-        )
+        .radius(10.0)
+        .fill(Color::BLACK.alpha(SHADE))
         // A press between two of them is none on the video.
         .on_press(|_: &mut App| {})
         .child(play)
-        .child(time(TINY, OVER, face))
+        .child(time(both(face), OVER))
         .child(position)
         .children(sound)
         .children(save)
-        .child(full)
+        .child(full);
+    row().w_full().padding(8.0).justify_center().child(controls)
 }
 
+/// The card of a sound, as a file's is.
 fn sound_frame(inks: Inks, of: &Of) -> El {
+    let (wide, tight) = SOUND;
     row()
         .key(format!("player-{}", of.name))
-        .w(SOUND)
+        .w(if of.save.is_some() { tight } else { wide })
         .max_w_full()
-        .min_h(56.0)
-        .pl(10.0)
-        .pr(8.0)
-        .py(8.0)
+        .padding(8.0)
         .gap(10.0)
         .items_center()
         .radius(RADIUS)
         .fill(inks.fill)
-        .border(1.0, inks.line)
 }
 
 fn sound(inks: Inks, of: &Of, shown: &Shown) -> El {
@@ -491,16 +522,17 @@ fn sound(inks: Inks, of: &Of, shown: &Shown) -> El {
     } else {
         &icons::RESUME
     };
-    let play = button("play", play_label(of, face), 36.0, inks.accent.alpha(0.3))
-        .fill(inks.accent.alpha(0.16))
+    let play = button("play", play_label(of, face), 36.0, inks.text.alpha(0.12))
+        .radius(8.0)
+        .fill(inks.hover)
         .on_press(act(&of.key, Main::press_player));
-    let rest = inks.muted.alpha(0.35);
+    let (done, rest) = (inks.text.alpha(0.8), inks.muted.alpha(0.35));
     let drawn = if shown.bars.is_empty() {
-        line(face, inks.accent, rest)
+        line(face, done, rest)
     } else {
-        waveform(face, &shown.bars, inks.accent, rest)
+        waveform(face, &shown.bars, done, rest)
     };
-    let position = slider(of, face, row().h(22.0).items_center().child(drawn));
+    let position = slider(of, face, row().h(18.0).items_center().child(drawn));
     let speed = face.rate;
     let faster = row()
         .key("speed")
@@ -508,9 +540,9 @@ fn sound(inks: Inks, of: &Of, shown: &Shown) -> El {
         .focusable(true)
         .label(format!("Speed {speed}×"))
         .help("Change the speed")
-        .h(22.0)
-        .min_w(34.0)
-        .px(6.0)
+        .h(26.0)
+        .min_w(26.0)
+        .px(4.0)
         .center()
         .radius(6.0)
         .hover_fill(inks.hover)
@@ -531,40 +563,42 @@ fn sound(inks: Inks, of: &Of, shown: &Shown) -> El {
         )
         .on_press(move |app: &mut App| save(app))
     });
-    let head = row()
-        .w_full()
-        .gap(8.0)
-        .items_center()
+    // In a message the name needs the whole line: the time stands beside the bar there.
+    let tight = of.save.is_some();
+    let clock = if face.loading {
+        text("Loading…").font(TINY).color(inks.muted).nowrap()
+    } else {
+        time(told(face, tight), inks.muted)
+    };
+    let (above, beside) = if tight {
+        (None, Some(clock))
+    } else {
+        (Some(clock), None)
+    };
+    let line = || row().w_full().gap(8.0).items_center();
+    let head = line()
         .child(name_of(inks, &of.name).grow(1.0))
-        .child(if face.loading {
-            text("Loading…").font(TINY).color(inks.muted).nowrap()
-        } else {
-            time(TINY, inks.muted, face)
-        });
-    let foot = row()
-        .w_full()
-        .gap(4.0)
-        .items_center()
-        .child(position)
-        .child(faster);
+        .children(above);
+    let foot = line().child(position).children(beside);
+    let middle = col().grow(1.0).min_w(0.0).child(head).child(foot);
     let whole = sound_frame(inks, of)
-        .child(signed(play, sign, 16.0, inks.accent))
-        .child(col().grow(1.0).min_w(0.0).child(head).child(foot))
-        .children(save);
+        .child(signed(play, sign, 16.0, inks.text))
+        .child(middle)
+        .child(row().items_center().child(faster).children(save));
     keyed(of, whole)
 }
 
 fn waveform(face: &Face, bars: &[f32], done: Color, rest: Color) -> El {
-    const HIGH: f32 = 20.0;
+    const HIGH: f32 = 16.0;
     let played = part(face);
     #[expect(clippy::cast_precision_loss, reason = "a few bars")]
     let count = bars.len() as f32;
     #[expect(clippy::cast_precision_loss, reason = "a few bars")]
     let bars = bars.iter().enumerate().map(|(index, loud)| {
         let on = (index as f32) / count < played;
-        el().w(3.0)
-            .h(3.0 + loud * (HIGH - 3.0))
-            .radius(1.5)
+        el().w(2.0)
+            .h(2.0 + loud * (HIGH - 2.0))
+            .radius(1.0)
             .fill(if on { done } else { rest })
     });
     row()
@@ -581,7 +615,7 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
     let (title, why) = if gone {
         (format!("{} unavailable", titled(of)), of.caption.clone())
     } else {
-        let why = "This format can’t be played here.";
+        let why = "Can’t be played here";
         (of.name.clone(), why.to_owned())
     };
     let word = |key: &'static str, words: &'static str, label: String| {
@@ -590,18 +624,25 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
             .role("button")
             .focusable(true)
             .label(label)
-            .h(26.0)
+            .h(24.0)
             .px(8.0)
-            .center()
+            .items_center()
             .radius(6.0)
             .hover_fill(inks.hover)
-            .child(text(words).font(TINY).color(inks.accent).nowrap())
+            .child(text(words).font(SMALL).color(inks.accent).nowrap())
     };
     let open = of.open.clone();
+    // There is nothing to open of a file that is gone.
+    let open = (!gone).then(|| {
+        word("open", "Open", format!("Open {} {}", of.kind(), of.name))
+            .on_press(move |app: &mut App| open(app))
+    });
+    let again = word("again", "Retry", format!("Retry {} {}", of.kind(), of.name))
+        .on_press(act(&of.key, Main::reopen_player));
     sound_frame(inks, of)
         .child(
             el().size(36.0, 36.0)
-                .radius(18.0)
+                .radius(8.0)
                 .center()
                 .fill(inks.hover)
                 .child(icon(&icons::WARNING, 16.0).color(inks.muted)),
@@ -611,17 +652,9 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .child(name_of(inks, &title))
-                .child(text(why).font(TINY).color(inks.muted).wrap_anywhere()),
+                .child(text(why).font(TINY).color(inks.muted).truncate()),
         )
-        .child(
-            word("again", "Retry", format!("Retry {} {}", of.kind(), of.name))
-                .on_press(act(&of.key, Main::reopen_player)),
-        )
-        // There is nothing to open of a file that is gone.
-        .children((!gone).then(|| {
-            word("open", "Open", format!("Open {} {}", of.kind(), of.name))
-                .on_press(move |app: &mut App| open(app))
-        }))
+        .child(row().items_center().child(again).children(open))
 }
 
 /// The video that fills the window. Its presses act in the pane it is of.

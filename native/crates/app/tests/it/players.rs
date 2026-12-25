@@ -94,6 +94,11 @@ fn none_starts_by_itself_and_only_one_is_heard() {
 fn the_keyboard_plays_moves_mutes_and_fills_the_window() {
     let (mut runtime, made) = ready(|| scenes::NOW);
     let run = made.clip("run.mp4");
+    assert!(!face(&runtime, RUN).controls, "one nobody touched has none");
+    let [x, y, w, h] = rect(&runtime, 1, "position");
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert!(face(&runtime, RUN).controls, "they come with the pointer");
     // The slider comes to the keyboard when it is pressed, at the place that was pressed.
     press(&mut runtime, 1, "position");
     assert!((run.time.get() - 21.0).abs() < 0.5, "{}", run.time.get());
@@ -121,7 +126,7 @@ fn a_sound_has_its_waveform_and_its_speed() {
     let (mut runtime, made) = ready(|| scenes::NOW);
     let shown = main_of(&runtime).seen().player(HORN).expect("a player");
     assert!(!shown.bars.is_empty());
-    assert!(says(&runtime, "0:00 / 1:48"));
+    assert!(says(&runtime, "1:48"));
     press(&mut runtime, 0, "speed");
     assert!((made.clip("horn.mp3").rate.get() - 1.25).abs() < f32::EPSILON);
     assert!(says(&runtime, "1.25×"));
@@ -163,7 +168,7 @@ fn what_the_system_cannot_play_is_read_here_or_says_so() {
     assert_eq!(made.clip("read").state.get(), State::Playing);
     // The video has a card, with a way to open it and to try again.
     assert_eq!(face(&runtime, RUN).lost, Some(Lost::Unplayable));
-    assert!(says(&runtime, "This format can’t be played here."));
+    assert!(says(&runtime, "Can’t be played here"));
     press(&mut runtime, 1, "open");
     let asked = format!("{:?}", actions(&runtime).last());
     assert!(asked.contains("Reach"), "{asked}");

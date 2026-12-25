@@ -203,7 +203,9 @@ impl Held {
         let playing = self.wanted && state != State::Ended;
         let rests = now.saturating_sub(self.moved) >= REST;
         let looked = (self.hovered || self.focused) && !rests;
-        let controls = !playing || looked || self.dragged.is_some();
+        // One that was never touched shows its picture, its length and the button to start it.
+        let untouched = self.fresh && !self.full && self.shown_at() <= 0.0;
+        let controls = (!playing && !untouched) || looked || self.dragged.is_some();
         let sound = self.clip.as_ref().and_then(|clip| clip.has_sound());
         Face {
             playing,
