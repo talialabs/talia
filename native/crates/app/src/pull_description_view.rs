@@ -21,8 +21,6 @@ const FULL: &str = "full:description";
 /// One picture of the row.
 const WIDTH: f32 = 176.0;
 const HEIGHT: f32 = 112.0;
-/// How many stand in one line.
-const ACROSS: usize = 3;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -172,19 +170,11 @@ pub(crate) fn attachments(look: &Look, main: &Main, detail: &Detail) -> Option<E
                     .truncate(),
             )
     });
-    let mut pictures: Vec<El> = pictures.collect();
-    let mut block = block;
-    let mut line = 0;
-    while !pictures.is_empty() {
-        let rest = pictures.split_off(pictures.len().min(ACROSS));
-        block = block.child(
-            row()
-                .key(format!("pull-attachments-line:{line}"))
-                .gap(12.0)
-                .children(pictures),
-        );
-        pictures = rest;
-        line += 1;
-    }
-    Some(block)
+    // As many in a line as the page has room for.
+    let lines = row()
+        .key("pull-attachments-lines")
+        .flex_wrap()
+        .gap(12.0)
+        .children(pictures);
+    Some(block.child(lines))
 }
