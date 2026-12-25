@@ -10,8 +10,10 @@ use std::fmt::Write as _;
 use std::io;
 
 use serde_json::{Value, json};
+use url::Url;
 
 use crate::client::Call;
+use crate::outside::percent_decoded;
 use crate::store::Store;
 
 /// What a file is looked at as, by its name (`FilePreviewPanel.tsx` and `packages/shared`).
@@ -94,6 +96,33 @@ pub fn page_resource(thread: &str, cwd: &str, path: &str, begun: bool) -> Call {
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
 
+/// Stands for the server in an address of which only the path counts.
+const NOWHERE: &str = "http://page.invalid/";
+
+/// Where the server has a file that a page asks for by this address, when it has the page at
+/// `page` (`relativeUrl`). None for what is not in the page's folder.
+#[must_use]
+pub fn beside(page: &str, file: &str) -> Option<String> {
+    let page = Url::parse(NOWHERE).ok()?.join(page).ok()?;
+    let found = page.join(file).ok()?;
+    let (folder, _) = page.path().rsplit_once('/')?;
+    let is_inside =
+        found.as_str().starts_with(NOWHERE) && found.path().strip_prefix(folder)?.starts_with('/');
+    is_inside.then(|| found.path().to_owned())
+}
+
+/// The path of the file that a page, itself the file at `path`, links to by this address, which
+/// begins at its folder.
+#[must_use]
+pub fn linked(path: &str, address: &str) -> Option<String> {
+    let found = Url::parse(NOWHERE).ok()?.join(address).ok()?;
+    let name = percent_decoded(found.path().strip_prefix('/')?)?;
+    let folder = path.rfind('/').map_or("", |at| &path[..=at]);
+    // What was written as `%2F` or `%2E` is one only now.
+    let is_inside = !name.starts_with(['/', '~']) && name.split('/').all(|part| part != "..");
+    (is_inside && !name.is_empty()).then(|| format!("{folder}{name}"))
+}
+
 /// The `_tag` of a write that was not made: the file is not what `expected` says.
 pub const FILE_CHANGED: &str = "ProjectFileChangedError";
 
@@ -143,16 +172,6 @@ impl Default for Views {
 }
 
 const VIEWS: &str = "file-views.json";
-/// The tabs of the server's browser that were opened to draw a file and are not known closed.
-const PAGES: &str = "file-pages.json";
-
-/// One of them: the server it is on, its thread and its id.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PageTab {
-    pub server: String,
-    pub thread: String,
-    pub tab: String,
-}
 
 impl Store {
     #[must_use]
@@ -179,34 +198,6 @@ impl Store {
             "renderBrowserFile": views.page,
         });
         self.put_choice(VIEWS, talia_json::stringify(&value).as_bytes())
-    }
-
-    #[must_use]
-    pub fn page_tabs(&self) -> Vec<PageTab> {
-        let text = std::fs::read_to_string(self.folder().join(PAGES));
-        let value: Value = text
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
-        let one = |value: &Value| {
-            Some(PageTab {
-                server: value["server"].as_str()?.to_owned(),
-                thread: value["thread"].as_str()?.to_owned(),
-                tab: value["tab"].as_str()?.to_owned(),
-            })
-        };
-        let all = value.as_array().map_or(&[][..], Vec::as_slice);
-        all.iter().filter_map(one).collect()
-    }
-
-    /// # Errors
-    /// When the file cannot be written.
-    pub fn keep_page_tabs(&self, tabs: &[PageTab]) -> io::Result<()> {
-        let _lock = self.hold_choices()?;
-        let one =
-            |one: &PageTab| json!({"server": one.server, "thread": one.thread, "tab": one.tab});
-        let value = Value::Array(tabs.iter().map(one).collect());
-        self.put_choice(PAGES, talia_json::stringify(&value).as_bytes())
     }
 }
 
@@ -286,17 +277,29 @@ mod tests {
     }
 
     #[test]
-    fn the_tabs_that_draw_files_are_kept() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let store = Store::new(folder.path());
-        assert!(store.page_tabs().is_empty());
-        let tabs = vec![PageTab {
-            server: "s".into(),
-            thread: "t".into(),
-            tab: "b".into(),
-        }];
-        store.keep_page_tabs(&tabs).expect("written");
-        assert_eq!(Store::new(folder.path()).page_tabs(), tabs);
+    fn a_page_gets_what_lies_in_its_folder() {
+        let page = "/api/assets/a.b/index.html";
+        let there = |file| beside(page, file);
+        assert_eq!(
+            there("css/a%20b.css").as_deref(),
+            Some("/api/assets/a.b/css/a%20b.css")
+        );
+        for file in [
+            "../c.css",
+            "/c.css",
+            "//example.com/c.css",
+            "https://example.com/c",
+            "file:///c",
+        ] {
+            assert_eq!(there(file), None, "{file}");
+        }
+        assert_eq!(
+            linked("site/index.html", "b%20c/d.html#e").as_deref(),
+            Some("site/b c/d.html")
+        );
+        for link in ["", "%2Fetc%2Fpasswd", "~/x", "..%2f..%2fx"] {
+            assert_eq!(linked("index.html", link), None, "{link}");
+        }
     }
 
     #[test]

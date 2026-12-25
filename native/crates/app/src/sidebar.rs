@@ -135,6 +135,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     if !cards_listed {
         app.rows.away();
     }
+    // The cards, whose last one also takes what is let go in the empty space below it.
+    let mut ending: Option<(Threads, Lines)> = None;
     let top = if searching {
         Top::Other(find_view::results(app, main, dark).key("found"))
     } else if let Some(words) = recent {
@@ -150,6 +152,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             _ if none => Top::Other(find_view::no_threads(app, look, main)),
             _ => {
                 let lines = app.group_lines(main, &listed, Section::Active);
+                ending = Some((Arc::clone(&listed), lines.clone()));
                 Top::Rows(cards(app, listed, lines, 0, 0, &hints, dark))
             }
         }
@@ -191,6 +194,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     };
     let shelves = (!foot.is_empty()).then(|| {
         let room = app.rows.room().key("above-shelves");
+        let room = match &ending {
+            Some((threads, lines)) => takes_below(room, threads, lines.as_deref()),
+            None => room,
+        };
         [room, rows("shelves", &app.rows.from(first), foot)]
     });
     let working = agents_work(&all);
@@ -811,7 +818,7 @@ fn cards(
                 );
                 let place = thread_groups_view::member(look, place, member, tint);
                 if active {
-                    takes_row(place, server, &thread.id)
+                    takes_row(place, server, &thread.id, false)
                 } else if settled {
                     takes_place(place, Marker::SettledHeader)
                 } else {
@@ -867,7 +874,7 @@ fn cards(
                     .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
                 let place = thread_groups_view::member(look, place, member, tint);
                 if active {
-                    takes_row(place, server, &thread.id)
+                    takes_row(place, server, &thread.id, false)
                 } else {
                     place
                 }
@@ -940,8 +947,24 @@ fn heights(
         .collect()
 }
 
-/// A card's place in the list, where a dragged row can be let go.
-fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
+/// The empty space below the cards, where a dragged row goes below the last of them, and below a
+/// closed group that ends the list.
+fn takes_below(room: El, threads: &[Listed], lines: Option<&[Entry]>) -> El {
+    let last = match lines.map(<[Entry]>::last) {
+        Some(Some(Entry::Head(head))) => head.rows.last().and_then(|&at| threads.get(at)),
+        Some(Some(Entry::Row(at))) => threads.get(*at),
+        Some(_) => None,
+        None => threads.last(),
+    };
+    match last {
+        Some(it) => takes_row(room, &it.server, &it.row.id, true),
+        None => room,
+    }
+}
+
+/// A card's place in the list, where a dragged row can be let go, or the empty space `below` the
+/// last card.
+fn takes_row(place: El, server: &Arc<str>, thread: &str, below: bool) -> El {
     let (over_server, over_thread) = (Arc::clone(server), thread.to_owned());
     let (server, thread) = (Arc::clone(server), thread.to_owned());
     place
@@ -951,6 +974,7 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
                 thread: &over_thread,
                 heading: None,
                 marker: None,
+                below,
                 y: point.y,
             });
             app.aim_row(over);
@@ -961,6 +985,7 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
                 thread: &thread,
                 heading: None,
                 marker: None,
+                below,
                 y: point.y,
             });
         })
@@ -973,6 +998,7 @@ pub(crate) fn takes_place(place: El, marker: Marker) -> El {
         thread: "",
         heading: None,
         marker: Some(marker),
+        below: false,
         y,
     };
     place
@@ -1039,7 +1065,7 @@ pub(crate) fn when(thread: &ThreadRow, now: Millis) -> String {
 }
 
 /// The heading of a section with the number of its threads, and them when it is open. It is open as
-/// the user left it, else when the open thread is in it.
+/// the user left it; a closed one shows the open thread alone.
 fn shelf(
     app: &App,
     main: &Main,

@@ -3757,14 +3757,12 @@ pub struct PagePicture {
 #[error("{0}")]
 pub struct PageNotDrawn(pub String);
 
-/// Draws an agent's page in a headless browser of its own (`htmlRender/`):
-/// the page gets no file of this machine, no address on it or on its
-/// networks, and no profile anyone signed in to. Every call ends by itself.
-/// `talia-preview`.
+/// Draws an agent's page (`htmlRender/`), without a browser and in a process of its own: the page
+/// gets no file of this machine and nothing of any network. Every call ends by itself.
+/// `talia-pages`.
 #[async_trait]
 pub trait PageRenderer: Send + Sync {
     /// The page `width` CSS pixels wide, for a `light` or a dark viewer.
-    /// Installs the browser first if there is none.
     async fn picture(
         &self,
         page: PageToDraw,
@@ -3773,6 +3771,6 @@ pub trait PageRenderer: Send + Sync {
     ) -> Result<PagePicture, PageNotDrawn>;
 
     /// The page's height at each of `widths`, as `(width, height)`. `None`
-    /// where there is no browser yet or the page cannot be measured in time.
+    /// where the page cannot be measured in time.
     async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
 }

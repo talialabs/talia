@@ -43,3 +43,4 @@ mod timers;
 pub use document::ScriptDocument;
 pub use fetch::{DefaultScriptFetcher, FetchError, ScriptFetcher, document_may_load};
 pub use host::{HostValue, ScriptHost};
+pub use state::ConsoleMessages;

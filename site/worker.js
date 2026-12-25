@@ -1,14 +1,15 @@
 // The page itself is the static files in public/. The worker keeps two addresses that existed before them, hands on
-// the live count (a small file on the branch `status` of this repository), and knows where the newest Mac app and its pictures are.
+// the live count (a small file on the branch `status` of this repository), and knows where the newest app for each system and its pictures are.
 const COUNT = "https://raw.githubusercontent.com/talialabs/talia/status/status.json";
 
 const RELEASES = "https://github.com/talialabs/talia/releases";
-const IMAGE = "talia-mac-app-arm64.dmg";
+const FILES = { mac: "talia-mac-app-arm64.dmg", linux: "talia-desktop-linux-x64.tar.gz" };
 
-// The disk image of the newest version. The feed of the releases names their tags; unlike GitHub's API it has no limit of
+// The file of the newest version that has it: the one for Linux comes about an hour after the Mac's, and a version can
+// be without it, so older ones are asked as well. The feed of the releases names their tags; unlike GitHub's API it has no limit of
 // 60 questions an hour, which this worker would share with others. Trials have other tags. Without an answer, or without
-// a version that has the image: the page of all releases.
-async function mac() {
+// a version that has the file: the page of all releases.
+async function download(file) {
   const kept = { cf: { cacheEverything: true, cacheTtl: 300 }, headers: { "user-agent": "talialabs-site" } };
   const got = await fetch(`${RELEASES}.atom`, kept).catch(() => null);
   const feed = got?.ok ? await got.text().catch(() => "") : "";
@@ -16,9 +17,9 @@ async function mac() {
   const parts = (tag) => { const n = tag.match(/\d+/g).map(Number); return n.length === 3 ? [...n, Infinity] : n; };
   const later = (a, b) => { const x = parts(a), y = parts(b), at = x.findIndex((n, i) => n !== y[i]); return at < 0 ? 0 : y[at] - x[at]; };
   let to = RELEASES;
-  for (const tag of tags.sort(later).slice(0, 3)) {
-    const there = await fetch(`${RELEASES}/download/${tag}/${IMAGE}`, { method: "HEAD", redirect: "manual", headers: kept.headers }).catch(() => null);
-    if (there?.status === 302) { to = `${RELEASES}/download/${tag}/${IMAGE}`; break; }
+  for (const tag of tags.sort(later).slice(0, 8)) {
+    const there = await fetch(`${RELEASES}/download/${tag}/${file}`, { method: "HEAD", redirect: "manual", headers: kept.headers }).catch(() => null);
+    if (there?.status === 302) { to = `${RELEASES}/download/${tag}/${file}`; break; }
   }
   return new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } });
 }
@@ -50,7 +51,8 @@ export default {
     const drawn = url.pathname.match(/^\/app\/((?:light|dark)(?:-narrow|-large)?)\.webp$/);
     if (drawn) return picture(drawn[1], request, env);
     if (url.pathname === "/status.json") return count();
-    if (url.pathname === "/download/mac") return mac();
+    if (url.pathname === "/download/mac") return download(FILES.mac);
+    if (url.pathname === "/download/linux") return download(FILES.linux);
     return env.ASSETS.fetch(request);
   },
 };

@@ -1,5 +1,6 @@
 // Writes expected/handoff_request.json: what the web app's own code says about a request to move a
-// thread: what the card reads, and which machine it starts on.
+// thread: what the card reads, which machine it starts on, and which projects there it can go into
+// (also from the thread's menu).
 // Needs `. scripts/upstream-env.sh`, then `node handoff_request.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -24,6 +25,22 @@ const OPTIONS = [
 ];
 const WANTED = ["a", "b", "c", "d", null, undefined];
 
+const hook = git("show", `${WEB}:apps/web/src/components/chat/useHandoffProject.tsx`).toString("utf8");
+const project = (id, canonicalKey, environmentId = "c") => ({
+  id, environmentId, title: id, workspaceRoot: `/work/${id}`,
+  repositoryIdentity: canonicalKey === undefined ? null : { canonicalKey },
+});
+const choice = (id) => ({ id, title: id, workspaceRoot: `/work/${id}` });
+const THERE = [
+  project("tides", "harbour/tides"), project("notes"), project("charts", "harbour/charts"),
+  project("chart-copy", "harbour/charts"), project("elsewhere", "harbour/tides", "a"),
+];
+const GOING = [];
+for (const key of [undefined, "harbour/tides", "harbour/charts", "harbour/new"])
+  for (const projectChoices of [undefined, [choice("notes"), choice("unknown")]])
+    for (const picked of [undefined, "notes", "unknown", "elsewhere"])
+      for (const known of [true, false]) GOING.push({ key, projectChoices, picked, known });
+
 const dir = mkdtempSync(join(tmpdir(), "handoff-"));
 try {
   const start = source.indexOf("export function handoffRequestDisplay");
@@ -34,6 +51,17 @@ try {
     source.slice(start),
   ].join("\n");
   writeFileSync(join(dir, "handoff.ts"), code);
+  const body = hook.slice(hook.indexOf("  const synced ="), hook.indexOf("  const clone ="));
+  writeFileSync(join(dir, "project.ts"), [
+    "export function going({ key: canonicalKey, projectChoices, picked: projectId, projects }) {",
+    '  const [needsProject, targetId] = [true, "c"];',
+    "  const source = { repositoryIdentity: canonicalKey && { canonicalKey } };",
+    "  const picked = projectId && { environmentId: targetId, projectId };",
+    body,
+    "  return { offered: candidates.map((one) => one.id), project: project?.id ?? null };",
+    "}",
+  ].join("\n"));
+  const { going } = await import(join(dir, "project.ts"));
   const { handoffRequestDisplay, handoffRequestTarget } = await import(join(dir, "handoff.ts"));
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(new URL("expected/handoff_request.json", import.meta.url), `${JSON.stringify({
@@ -44,6 +72,10 @@ try {
     targets: WANTED.map((wanted) => [
       wanted ?? null, handoffRequestTarget(OPTIONS, wanted)?.environmentId ?? null,
     ]),
+    there: THERE.filter((one) => one.environmentId === "c"),
+    // A line each. `known`: this app is connected to the machine.
+    projects: GOING.map((one) =>
+      JSON.stringify({ ...one, shown: going({ ...one, projects: one.known ? THERE : [] }) })),
   }, null, 1)}\n`);
 } finally {
   rmSync(dir, { recursive: true, force: true });

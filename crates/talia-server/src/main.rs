@@ -110,6 +110,8 @@ fn main() -> ExitCode {
         Some(first) if first == talia_documents::child::COMMAND => {
             return talia_documents::child::run(args);
         }
+        // And on each page an agent wrote, to draw it.
+        Some(first) if first == talia_pages::child::COMMAND => return talia_pages::child::run(),
         // An agent runs these to reach this server's tools, with the address
         // and the bearer of its session.
         Some(first) if talia_acp_bridge::is_command(&first) => {

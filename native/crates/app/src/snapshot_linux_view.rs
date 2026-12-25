@@ -20,9 +20,6 @@ use crate::snapshot_settings_view::{recorder, said, section, sound};
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main, desktop: &setup::State) -> El {
     let page = col().key("settings-snap-shot").gap(16.0);
-    if let Some(step) = app.snap.step {
-        return page.child(dialog(look, app, desktop, step));
-    }
     let choices = Choices::of(main.device());
     let on = choices.enabled;
     let status = if app.snap.linux.busy {
@@ -59,7 +56,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, desktop: &setup::State) 
                 .children(manage),
         );
     let mut capture = vec![marked(look, main, "snap-shot-enabled", enable)];
-    if on {
+    // While it is set up, the dialog has the keys.
+    if on && app.snap.step.is_none() {
         capture.push(shortcut_row(look, app, desktop));
     }
     // The portal hands over a file of its own, and only it knows whether that one stays.
@@ -616,7 +614,7 @@ fn advanced(look: &Look, app: &App, rows: Vec<El>) -> Option<El> {
     )
 }
 
-fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step) -> El {
+pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step) -> El {
     let title = desktop.desktop_name().map_or_else(
         || "Set up snapshots".to_owned(),
         |name| format!("Set up snapshots for {name}"),

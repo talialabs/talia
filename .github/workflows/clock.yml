@@ -1,4 +1,5 @@
-# The clock of the versions: starts version.yml when the last one began two hours ago and has ended.
+# The clock of the versions and of the complete run of all tests: starts version.yml when the last one began two hours ago and has ended,
+# and ci.yml when that was four hours ago.
 #
 # GitHub's own clock (`schedule`) is not enough: of the first eight times of version.yml on December 24 and 25 it kept one, 51 minutes late.
 # So every push to `main` looks at the clock as well, and there is nothing new without one. The many times below are for what was merged
@@ -12,7 +13,7 @@ on:
     - cron: "7,22,37,52 * * * *"
 
 permissions:
-  actions: write # starts version.yml
+  actions: write # starts version.yml and ci.yml
 
 # One after the other: the second one sees what the first one started.
 concurrency:
@@ -52,3 +53,25 @@ jobs:
             success | skipped) ;;
             *) echo "::error::the last version went wrong ($ended): $url. The next one was started"; exit 1 ;;
           esac
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Every four hours
+        run: |
+          set -euo pipefail
+          # By this clock or by hand. The runs of pull requests are of another event, also from a fork whose branch is called main.
+          last=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?branch=main&event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0] // empty | [.created_at, .status, .head_sha, .html_url] | @tsv')
+          IFS=$'\t' read -r began status commit url <<<"$last"
+          began=${began:-1970-01-01}
+          minutes=$(( ($(date +%s) - $(date -d "$began" +%s)) / 60 ))
+          echo "the last one began $minutes minutes ago: $status $commit $url"
+          [ "$minutes" -ge 238 ] && [ "$status" != in_progress ] && [ "$status" != queued ] || exit 0
+          [ "$commit" != "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" ] || { echo "nothing is new since"; exit 0; }
+          gh workflow run ci.yml --ref main
+          # Until GitHub lists it, a second clock would start another.
+          sleep 15

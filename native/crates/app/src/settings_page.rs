@@ -5,7 +5,9 @@
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
+use talia_native_client::providers::is_saved;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
+use talia_native_client::updates as update;
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
@@ -51,10 +53,6 @@ const SPLIT: f32 = 1280.0;
 const SPLIT_ALONE: f32 = 1024.0;
 /// How wide the list is there.
 const LIST: f32 = 240.0;
-/// The web app's widest page of providers (`max-w-[808px]`), and the narrowest on which the list
-/// and the detail of one stand side by side (`@min-[44rem]`).
-const PROVIDERS: f32 = 808.0;
-const BESIDE: f32 = 704.0;
 /// The widest the sections are, and beside the list.
 pub(crate) const CONTENT: f32 = 640.0;
 const WIDE: f32 = 992.0;
@@ -184,6 +182,9 @@ impl App {
             self.close_licenses();
             return;
         }
+        if self.leave_provider_on() {
+            return;
+        }
         let in_project = |main: &Main| {
             main.settings_page() == Some(Page::Projects) && main.project_page().is_some()
         };
@@ -204,6 +205,33 @@ impl App {
         } else {
             main.back_in_settings();
         }
+    }
+
+    /// From a provider back to the list, also on the page about another machine. Whether one was
+    /// open.
+    pub(crate) fn leave_provider_on(&mut self) -> bool {
+        let Some(page) = self.main() else {
+            return false;
+        };
+        if page.settings_page() != Some(Page::Providers) {
+            return false;
+        }
+        let about = page.settings_about().map(str::to_owned);
+        let subject = match &about {
+            Some(about) => self.screen_of_mut(about),
+            None => self.main_mut(),
+        };
+        let Some(subject) = subject else {
+            return false;
+        };
+        let Some(left) = subject.shown_provider().map(str::to_owned) else {
+            return false;
+        };
+        subject.leave_provider();
+        if let Some(main) = self.main_mut() {
+            main.settings.to_row = Some(format!("provider-{left}"));
+        }
+        true
     }
 }
 
@@ -231,6 +259,7 @@ fn arrived(app: &mut App, page: Page, tx: &mut Tx) {
         return;
     };
     let before = main.settings.step.replace(page);
+    let to_row = main.settings.to_row.take();
     if std::mem::take(&mut main.settings.to_search) {
         tx.focus("settings-search", false);
         return;
@@ -241,11 +270,16 @@ fn arrived(app: &mut App, page: Page, tx: &mut Tx) {
         return;
     }
     let row = before.filter(|before| page == Page::Home && before.parent() == Some(Page::Home));
-    match row {
-        Some(row) if main.preferences.searching() => {
-            tx.focus_when_shown(format!("found-page-{}", row.key()), false);
-        }
-        Some(row) => tx.focus_when_shown(format!("nav-{}", row.key()), false),
+    let row = row.map(|row| {
+        let list = if main.preferences.searching() {
+            "found-page"
+        } else {
+            "nav"
+        };
+        format!("{list}-{}", row.key())
+    });
+    match to_row.or(row) {
+        Some(row) => tx.focus_when_shown(row, false),
         None => tx.focus("settings", false),
     }
 }
@@ -283,7 +317,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
     let most = match shown {
         Page::Diagnostics if wide => WIDEST,
         _ if wide => WIDE,
-        Page::Providers => PROVIDERS,
         _ => CONTENT,
     };
     let beside = if wide { LIST } else { 0.0 };
@@ -296,6 +329,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
     let subject = about
         .and_then(|machine| app.server_screen(machine))
         .unwrap_or(main);
+    // One provider stands in place of the list of them.
+    let opened = (shown == Page::Providers).then(|| subject.shown_provider());
+    let opened = opened.flatten();
     // Among what was found stand rows of several pages, some of them of this device.
     let of_page = |page: Page| about.filter(|_| has_picker(page) || page == shown);
     let draw = |page: Page, main: &Main, layer: &mut Vec<El>| match page {
@@ -314,7 +350,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                 let part = crate::read_aloud_view::settings(look, app, main, layer);
                 preferences_view::around(look, main, "read-aloud", part)
             })),
-        Page::Providers => providers(look, main, column >= BESIDE, layer),
+        Page::Providers => providers(look, main, layer),
         Page::Threads => threads_page::threads(look, app, main, column, layer),
         Page::Scheduled => scheduled_view::page(look, app, main, layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, layer),
@@ -388,6 +424,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .chain(crate::device_settings_clouds_view::dialogs(
                 look, main, window,
             ))
+            .chain(
+                // Its page, and the results of a search, have the switch that opens it.
+                (shown == Page::SnapShots || searching)
+                    .then(|| crate::snapshot_settings_view::dialog(look, app, window))
+                    .flatten(),
+            )
             .chain(scheduled_view::dialogs(look, app, main, window))
             .chain(task_dialogs(look, app, main, window))
             .chain(project_setup_view::dialogs(
@@ -435,7 +477,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
     } else {
         // The search field's place on the list: what the page does as a whole.
         let name = if searching { "Settings" } else { shown.name() };
-        let name = wide.then(|| text(name).role("heading").font(TITLE).color(look.text));
+        // A provider's own name stands over it.
+        let name = (wide && opened.is_none())
+            .then(|| text(name).role("heading").font(TITLE).color(look.text));
         let restores = (shown == Page::General).then(|| {
             let sign = column < CONTENT;
             restore_view::button(look, app, main, sign)
@@ -448,7 +492,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
     };
     // Over a page, and over the results, which are changed for whom the pages were about.
     let for_whom = settings_scope_view::sentence(look, app, main, shown, searching, &mut layer);
-    let step = shown.key();
+    let step = match opened {
+        Some(instance) => format!("{}-{instance}", shown.key()),
+        None => shown.key().to_owned(),
+    };
     let content = col()
         .key("settings-content")
         .grow(1.0)
@@ -504,6 +551,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                     )),
             )
     });
+    let opened_name = opened.map(|instance| {
+        let mut all = settings::providers(subject.server_config()).into_iter();
+        let one = all.find(|one| one.instance == instance);
+        one.map_or_else(|| "Provider".to_owned(), |one| one.name)
+    });
     let pane = col()
         .key("settings")
         .role("region")
@@ -518,10 +570,21 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         .on_escape(escape)
         .escape_band(crate::keys::SETTINGS)
         .child(
-            el().key(format!("settings-at-{}", page.key()))
-                .on_mount(move |app: &mut App, tx: &mut Tx| arrived(app, page, tx)),
+            el().key(match opened {
+                Some(instance) => format!("settings-at-{}-{instance}", page.key()),
+                None => format!("settings-at-{}", page.key()),
+            })
+            .on_mount(move |app: &mut App, tx: &mut Tx| arrived(app, page, tx)),
         )
-        .child(header(look, app, main, page, wide, covers))
+        .child(header(
+            look,
+            app,
+            main,
+            page,
+            opened_name.as_deref(),
+            wide,
+            covers,
+        ))
         .child(
             row()
                 .key("settings-body")
@@ -602,13 +665,29 @@ fn owned_by(machine: Option<&str>, drawn: El) -> El {
 }
 
 /// The row over the page: its name, which leads back, and the way out.
-fn header(look: &Look, app: &App, main: &Main, page: Page, wide: bool, covers: bool) -> El {
+fn header(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    page: Page,
+    opened: Option<&str>,
+    wide: bool,
+    covers: bool,
+) -> El {
     // A list of its own on the page, or one that was opened from another, leads back also where
     // the list of pages stands beside it.
-    let back = page != Page::Home && (!wide || page.parent() != Some(Page::Home));
-    let up = page.parent().unwrap_or(Page::Home);
+    let part = opened.is_some() || page.parent() != Some(Page::Home);
+    let back = page != Page::Home && (!wide || part);
+    let up = match opened {
+        Some(_) => page,
+        None => page.parent().unwrap_or(Page::Home),
+    };
     let title = if back {
-        let name = if wide { up.name() } else { page.name() };
+        let name = if wide {
+            up.name()
+        } else {
+            opened.unwrap_or(page.name())
+        };
         row()
             .key("settings-back")
             .role("button")
@@ -900,95 +979,164 @@ fn status(look: &Look, one: &Provider) -> El {
         .child(text(one.headline.clone()).font(TINY).color(look.muted))
 }
 
-/// The list of providers, each with its switch, and the chosen one's state.
-fn providers(look: &Look, main: &Main, beside: bool, layer: &mut Vec<El>) -> El {
-    let all = settings::providers(main.server_config());
-    let picked = main.picked_provider();
-    let picked = picked.and_then(|id| all.iter().find(|one| one.instance == id));
-    let locked = main.providers_read_only();
-    let entries = all.iter().map(|one| {
-        let on = picked.is_some_and(|picked| picked.instance == one.instance);
-        let (instance, driver, enabled) = (one.instance.clone(), one.driver.clone(), one.enabled);
-        let shown = instance.clone();
-        let entry = row()
-            .key(format!("provider-{}", one.instance))
-            .role("button")
-            .focusable(true)
-            .label(format!("{}, {}", one.name, one.headline))
-            .checked(on)
-            .h(52.0)
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(10.0)
-            .items_center()
-            .child(marked(
-                look,
-                main,
-                one,
-                agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0),
-            ))
-            .child(
-                col()
-                    .gap(2.0)
-                    .min_w(0.0)
-                    .child(text(one.name.clone()).font(TITLE).color(look.text))
-                    .child(status(look, one)),
-            )
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.show_provider(&shown);
-                }
-            });
-        let switch = switch(look, one.enabled)
-            .key(format!("enable-{}", one.instance))
-            .label(format!("Enable {}", one.name));
-        let switch = if locked {
-            switch.disabled(true).opacity(0.5)
-        } else if main.removing_provider(&one.instance) {
-            switch.aria_disabled(true).opacity(0.5)
+/// How wide the switch of a line is.
+const SWITCH: f32 = 30.0;
+
+/// A provider's line in the list (`ProviderInstanceCard` in its mode `list`): its name and
+/// version, a sign when the version wants something, and its state with the reason when it wants
+/// something itself. A press opens it.
+fn provider_line(look: &Look, main: &Main, one: &Provider, locked: bool) -> El {
+    let mut all = main.providers_said().as_array().into_iter().flatten();
+    let said = all.find(|said| said["instanceId"] == one.instance.as_str());
+    let progress = said.and_then(|said| {
+        (main.updates.asked(&one.instance) || update::active(said))
+            .then(|| update::progress(said).unwrap_or_else(|| "Starting update".to_owned()))
+    });
+    let advisory = said.and_then(update::advisory);
+    let version = one.version.clone().map(|version| {
+        text(version)
+            .font(TINY.mono())
+            .color(look.muted)
+            .max_w(120.0)
+            .truncate()
+    });
+    let warns = advisory.as_ref().is_some_and(|shown| shown.warns);
+    let sign = advisory.as_ref().map(|shown| {
+        let sign = if warns {
+            icon(&icons::WARNING, 14.0).color(look.waiting)
         } else {
-            switch.on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.enable_provider(&instance, &driver, !enabled);
-                }
-            })
+            icon(&icons::UPDATE, 14.0).color(look.muted)
         };
-        // Instances come and go; each row keeps its own switch.
-        let line = row()
-            .key(format!("provider-line-{}", one.instance))
-            .px(10.0)
-            .gap(8.0)
-            .radius(8.0)
-            .items_center();
-        let line = if on { line.fill(look.hover) } else { line };
-        line.child(entry).child(switch)
+        el().key("provider-advisory")
+            .size(16.0, 16.0)
+            .center()
+            .role("img")
+            .label(shown.title.clone())
+            .help(shown.title.clone())
+            .child(sign)
     });
-    let list = col().key("providers");
-    let list = if beside { list.w(240.0) } else { list.w_full() };
-    let list = list
-        .padding(6.0)
-        .gap(2.0)
-        .radius(12.0)
-        .border(1.0, look.line)
-        .fill(look.raised)
-        .children(entries);
-    let empty = all.is_empty().then(|| {
-        text(if main.server_config().loaded() {
-            "No providers"
-        } else {
-            "Loading…"
-        })
-        .font(SMALL)
-        .color(look.muted)
-    });
-    let title = row()
-        .key("providers-title")
-        .items_center()
-        .child(heading(look, "Providers").grow(1.0))
-        .children(updates_view::update_all(look, main))
-        .children(
-            (main.server_config().loaded() && !locked).then(|| providers_view::add_button(look)),
+    let state = match (&progress, one.tone) {
+        (Some(progress), _) => format!("Updating · {progress}"),
+        (None, Tone::Plain) => one.headline.clone(),
+        (None, _) => {
+            [Some(&one.headline), one.detail.as_ref()]
+                .into_iter()
+                .flatten()
+        }
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" · "),
+    };
+    // The way to all of the words that two lines have no room for.
+    let whole = state.clone();
+    let mark = dot(look, one)
+        .filter(|_| progress.is_none())
+        .map(|dot| row().h(16.0).items_center().child(dot));
+    let mut spoken = vec![format!("Open {}", one.name)];
+    spoken.extend(one.version.clone());
+    spoken.extend(advisory.map(|shown| shown.title));
+    spoken.push(state.clone());
+    let words = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(12.0)
+        .items_start()
+        .opacity(if one.enabled { 1.0 } else { 0.6 })
+        .child(marked(
+            look,
+            main,
+            one,
+            agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0),
+        ))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    row()
+                        .gap(8.0)
+                        .items_center()
+                        .child(
+                            text(one.name.clone())
+                                .font(TITLE)
+                                .color(look.text)
+                                .shrink()
+                                .min_w(0.0)
+                                .truncate(),
+                        )
+                        .children(version)
+                        .children(sign),
+                )
+                .child(
+                    row().gap(6.0).items_start().children(mark).child(
+                        text(state)
+                            .key("provider-state")
+                            .font(TINY.lh(16.0))
+                            .color(look.muted)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .wrap()
+                            .max_lines(2),
+                    ),
+                ),
         );
+    let (instance, driver, enabled) = (one.instance.clone(), one.driver.clone(), one.enabled);
+    let switch = switch(look, one.enabled)
+        .key(format!("enable-{}", one.instance))
+        .label(format!("Enable {}", one.name));
+    // Not `disabled`: that lets a press through, to what opens the provider.
+    let switch = if locked || main.removing_provider(&one.instance) {
+        switch.aria_disabled(true).opacity(0.5)
+    } else {
+        switch.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.enable_provider(&instance, &driver, !enabled);
+            }
+        })
+    };
+    let shown = one.instance.clone();
+    let open = row()
+        .key(format!("provider-{}", one.instance))
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .label(spoken.join(", "))
+        .help(whole)
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(72.0)
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(words)
+        .child(el().w(SWITCH))
+        .child(icon(&icons::CHEVRON, 14.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.show_provider(&shown);
+            }
+        });
+    // Over the room that is left for it, and no part of the button: it has a press of its own.
+    let switch = row()
+        .pin(None, Some(0.0), Some(16.0 + 14.0 + 12.0), Some(0.0))
+        .items_center()
+        .child(switch);
+    // Instances come and go; each line keeps its own switch.
+    row()
+        .key(format!("provider-line-{}", one.instance))
+        .child(open)
+        .child(switch)
+}
+
+/// The list of providers, or the one that is open in its place, as a step with a way back
+/// (`ProviderSettingsPanel`).
+fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let all = settings::providers(main.server_config());
+    let locked = main.providers_read_only();
+    let loaded = main.server_config().loaded();
     let limited = locked.then(|| {
         let words = format!(
             "This session can view {}'s providers but can't change their settings.",
@@ -1005,43 +1153,92 @@ fn providers(look: &Look, main: &Main, beside: bool, layer: &mut Vec<El>) -> El 
         )
         .key("providers-read-only")
     });
+    let quiet = |words: &'static str| text(words).font(SMALL).color(look.muted).wrap();
+    if let Some(instance) = main.shown_provider() {
+        let body = match all.iter().find(|one| one.instance == instance) {
+            Some(one) => provider(look, main, one, locked, layer),
+            None if !loaded => quiet("Loading…"),
+            // Just added: the server lists it once it has looked at it.
+            None if is_saved(main.server_config(), instance) => {
+                quiet("Checking provider status").key("provider-checking")
+            }
+            None => quiet("This provider instance is no longer available on this device.")
+                .key("provider-gone"),
+        };
+        return col().gap(10.0).children(limited).child(body);
+    }
+    let adds = loaded && !locked;
+    let title = row()
+        .key("providers-title")
+        .items_center()
+        .child(heading(look, "Providers").grow(1.0))
+        .children(updates_view::update_all(look, main))
+        .children(adds.then(|| providers_view::add_button(look)));
+    let mut lines: Vec<El> = { all.iter() }
+        .map(|one| provider_line(look, main, one, locked))
+        .collect();
+    if lines.is_empty() {
+        let words = if loaded { "No providers" } else { "Loading…" };
+        lines.push(
+            row()
+                .key("providers-none")
+                .padding(16.0)
+                .child(quiet(words)),
+        );
+    }
+    lines.extend(adds.then(|| {
+        row()
+            .key("add-provider-line")
+            .role("button")
+            .focusable(true)
+            .press_on_return()
+            .label("Add provider at the end of the list")
+            .px(16.0)
+            .py(12.0)
+            .gap(12.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::PLUS, 16.0).color(look.muted))
+            .child(text("Add provider").font(SMALL).color(look.muted))
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_add_provider();
+                }
+            })
+    }));
     col()
         .gap(10.0)
         .child(title)
         .children(limited)
-        .children(empty)
-        .children(picked.map(|picked| {
-            // By key: what a session is told appears above it.
-            let body = if beside { row().items_start() } else { col() };
-            let chosen = col().min_w(0.0).gap(12.0);
-            let chosen = if beside { chosen.grow(1.0) } else { chosen };
-            body.key("providers-body").gap(20.0).child(list).child(
-                chosen
-                    .children(
-                        sign_in_view::account(look, main, &picked.instance).filter(|_| !locked),
-                    )
-                    .child(detail(look, main, picked))
-                    .children(updates_view::provider(look, main, &picked.instance))
-                    .children(held(
-                        providers_view::sections(look, main, layer, picked),
-                        locked,
-                    ))
-                    // Not held: favourites, order and what the picker shows are settings.
-                    .children(crate::provider_models_view::section(
-                        look, main, layer, picked,
-                    )),
-            )
-        }))
-        .children(main.server_config().loaded().then(|| {
+        .child(card(look, lines).key("providers"))
+        .children(loaded.then(|| {
             let part = usage_sources_view::section(look, main);
             preferences_view::around(look, main, "usage-providers", part)
         }))
         .children(text_generators_view::section(look, main, layer))
+        .children(loaded.then(|| upkeep_view::providers_advanced(look, main, layer)))
+}
+
+/// Everything of one provider.
+fn provider(look: &Look, main: &Main, one: &Provider, locked: bool, layer: &mut Vec<El>) -> El {
+    col()
+        .key("provider-body")
+        .min_w(0.0)
+        .gap(12.0)
+        .child(detail(look, main, one))
+        // Not even asked for where it is not shown: its open list would be drawn without it.
         .children(
-            main.server_config()
-                .loaded()
-                .then(|| upkeep_view::providers_advanced(look, main, layer)),
+            (!locked)
+                .then(|| sign_in_view::account(look, main, &one.instance, layer))
+                .flatten(),
         )
+        .children(updates_view::provider(look, main, &one.instance))
+        .children(held(
+            providers_view::sections(look, main, layer, one),
+            locked,
+        ))
+        // Not held: favourites, order and what the picker shows are settings.
+        .children(crate::provider_models_view::section(look, main, layer, one))
 }
 
 /// What a session may only look at: shown as it is, and nothing of it can be pressed.

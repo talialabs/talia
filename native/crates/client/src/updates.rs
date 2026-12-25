@@ -539,6 +539,8 @@ pub struct Advisory {
     pub target: Option<String>,
     /// Said in the colour of a warning.
     pub strong: bool,
+    /// The version that is there does not work as it should, and not only that there is a newer.
+    pub warns: bool,
     /// Its package is missing: it has to be installed again.
     pub reinstall: bool,
 }
@@ -558,6 +560,7 @@ pub fn advisory(provider: &Value) -> Option<Advisory> {
             command: Some(command),
             target: None,
             strong: true,
+            warns: true,
             reinstall: true,
         })
     })
@@ -593,6 +596,7 @@ fn presented(advisory: &Value, compatibility: &Value, shown: bool) -> Option<Adv
             command,
             target,
             strong: compatibility["status"] != "graceful",
+            warns: true,
             reinstall: false,
         });
     }
@@ -613,6 +617,7 @@ fn presented(advisory: &Value, compatibility: &Value, shown: bool) -> Option<Adv
         command: text(advisory, "updateCommand"),
         target: None,
         strong: false,
+        warns: false,
         reinstall: false,
     })
 }

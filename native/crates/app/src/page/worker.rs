@@ -10,7 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use talia_native_page::{Engine, Fonts, Input, Look, Page, Painter, Scroller, Size};
+use talia_native_page::{Beside, Engine, Fonts, Input, Look, Page, Painter, Scroller, Size};
 
 use super::wire::{Ask, LONGEST_WHY, STRIP, Said};
 use crate::pdf::worker::limit_memory;
@@ -193,7 +193,8 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                 html,
                 look,
                 size,
-            } => self.open(*page, html, look, *size),
+                beside,
+            } => self.open(*page, html, beside.clone(), look, *size),
             Ask::Close { page } => {
                 self.pages.remove(page);
                 Ok(())
@@ -213,12 +214,26 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
         }
     }
 
-    fn open(&mut self, page: u64, html: &str, look: &Look, size: Size) -> io::Result<()> {
+    fn open(
+        &mut self,
+        page: u64,
+        html: &str,
+        beside: Option<Beside>,
+        look: &Look,
+        size: Size,
+    ) -> io::Result<()> {
         let now = (self.now)();
         let opened = catch_unwind(AssertUnwindSafe(|| {
-            Page::open(html, look, &self.fonts, &mut self.engine, size, now)
+            let (fonts, engine) = (&self.fonts, &mut self.engine);
+            Page::open_file(html, beside, look, fonts, engine, size, now)
         }));
         let why = match opened {
+            // It is opened anew once they are here: its scripts and styles run in their order.
+            Ok(Ok(opened)) if !opened.wants().is_empty() => {
+                self.pages.remove(&page);
+                let files = opened.wants();
+                return Said::Wants { page, files }.send(self.to);
+            }
             Ok(Ok(opened)) => {
                 // A script says what failed, and may say much.
                 let lacks = opened.lacks().map(ToString::to_string);

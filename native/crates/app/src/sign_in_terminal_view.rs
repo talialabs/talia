@@ -18,11 +18,10 @@ use crate::terminal_view::{self, PAD_X, PAD_Y, PROBE};
 /// The key of the grid. While it has the keyboard its keys are the program's.
 pub(crate) const KEY: &str = "sign-in-screen";
 
-/// Starts the sign-in. A terminal that comes of it, in the dialog that is open already, gets the
-/// keyboard.
-pub(crate) fn start(app: &mut App, tx: &mut Tx) {
+/// Starts the sign-in with `begin`. A terminal that comes of it, in the dialog, gets the keyboard.
+pub(crate) fn start(app: &mut App, tx: &mut Tx, begin: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
-        main.start_sign_in();
+        begin(main);
         tx.focus_when_shown(KEY, false);
     }
 }

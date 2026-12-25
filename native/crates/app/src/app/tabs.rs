@@ -1203,7 +1203,7 @@ impl Main {
         let was = self.front_left(thread).filter(|_| !self.has_a_tab(thread));
         // One step for the way back.
         self.leading(|main| {
-            main.open_listed(thread);
+            main.open_thread(thread);
             let tab = main.tabs.layout.as_ref().and_then(|layout| {
                 let is_it = |tab: &Tab| Some(tab.content.key()) == was;
                 Some(layout.tab_at(layout.find(is_it)?).id.clone())

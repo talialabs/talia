@@ -583,6 +583,13 @@ impl Main {
         )
     }
 
+    /// What Return does in the field for the answer to a question.
+    #[must_use]
+    pub fn answer_return_does(&self, command: bool, shift: bool) -> Return {
+        let words = &self.answer_field.text;
+        preferences::on_return(self.device(), words, command, shift, false, false)
+    }
+
     #[must_use]
     pub fn marked_setting(&self) -> Option<&'static str> {
         self.preferences.marked
@@ -677,6 +684,10 @@ impl Main {
                 tx.scroll_center(format!("binding-{}-0", row.id()));
             }
             return;
+        }
+        // What is found there stands on the list, which another machine's page may have left.
+        if page == Page::Providers {
+            self.leave_provider();
         }
         // Its row is in a dialog of the one that stands on the page, or not there now.
         let row = match id {

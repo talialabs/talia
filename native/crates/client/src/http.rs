@@ -23,8 +23,6 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// As upstream's `THREAD_HISTORY_TIMEOUT_MS` (`threadHistoryHttp.ts`): an older page can be large
 /// and the link slow.
 const HISTORY_PATIENCE: Duration = Duration::from_secs(60);
-/// The server draws a shown page's picture when it is asked for, and waits for a browser to do so.
-const PICTURE_PATIENCE: Duration = Duration::from_secs(60);
 /// A page of a thread can hold large command outputs.
 const LARGEST_ANSWER: usize = 64 * 1024 * 1024;
 /// The version of the orchestration protocol, which every client names.
@@ -341,23 +339,14 @@ pub(crate) async fn file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> 
 /// As [`file`].
 pub(crate) async fn own_file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> {
     let request = Request::builder().uri(path);
-    let drawn = path.starts_with("/api/talia/page-picture?");
     // A whole thread, which the web app waits a minute for.
     let transcript = path.ends_with("/transcript");
-    let patience = if drawn {
-        PICTURE_PATIENCE
-    } else if transcript {
+    let patience = if transcript {
         HISTORY_PATIENCE
     } else {
         PATIENCE
     };
     let (status, body) = keys.transfer(patience, request, Bytes::new(), true).await?;
-    // Why a page is not drawn is said to the person, so it is kept.
-    if drawn && status == StatusCode::SERVICE_UNAVAILABLE && (1..=MOST_WORDS).contains(&body.len())
-    {
-        let words = String::from_utf8_lossy(&body).into_owned();
-        return Err(HttpError::Refused(status, words));
-    }
     let too_large = |body: &Bytes| {
         let said = serde_json::from_slice::<serde_json::Value>(body);
         said.is_ok_and(|said| said["reason"] == crate::thread_file::TOO_LARGE)
@@ -368,9 +357,6 @@ pub(crate) async fn own_file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpErr
     }
     Ok(read_status(status, body)?.to_vec())
 }
-
-/// The longest refusal that is read as words for the person.
-const MOST_WORDS: usize = 500;
 
 /// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
 pub(crate) async fn own_json(

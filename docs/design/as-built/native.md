@@ -51,6 +51,14 @@ What `native/` does with a thread. The layout of the workspace is in
   leads to the line it is under. So it is behind a new tab or a surface of its own. Pages that were
   loaded then are asked for again before it goes there; a scroll by hand, a search or a sent message ends
   that. Rune finds a row that is not mounted only by the whole path of its list (`…/timeline/rows/<row>`).
+- The steps of an unfolded group scroll in a room of their own, about ten lines high (`group_box.rs`, the web
+  app's `ExpandedWorkGroupEntries`); an opened step makes it higher. In `Main::rows` each step is still a row:
+  only the lists put a run of them into one place, and `group_box::Places` translates between rows and places.
+  How far a room was scrolled is kept while the app runs.
+- The line of a step or a group tells its time only under the pointer or the keyboard, and only then does the
+  time take room from the words. Rune does not lay out anew on hover, so `rows::ended` draws the line twice,
+  one over the other: a test that counts words finds both. An answered approval has a line of its own
+  (`approval::answered`) and tells no time yet; the web shows one there too.
 - "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
   "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
   web folds it under that line. While the user is waited for there is none; the web shows it
@@ -186,7 +194,8 @@ act there. A test counts the stops: a new button in a card belongs after the car
   and presses every command.
   Not as in the web app: there only some commands ask (settle, pin, the title, the stash); sending a waiting message,
   a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
-  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. ⌘W is always taken
+  Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. The rows of a conversation are
+  drawn after `view`, so a list that hangs in one says itself that it is there (`App::lists_in_rows`). ⌘W is always taken
   (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
@@ -684,14 +693,9 @@ task).
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
   "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
   now" on a shelf.
-- The open thread's shelf, group and folder are open (`app/selected_place.rs`): opening a
-  thread opens what it lies in, however it is opened and also what was closed by hand, and so
-  does its move to another section while it is open. What a person closes while the thread is
-  open stays closed and shows that one row, also when the thread leaves it and comes back (a
-  message in a closed Working); opening another thread, or this one again from outside the
-  list, ends that. How a person left a place holds again once the thread is left. The web app
-  keeps only the row. How the places were left is kept over a start, but the thread that is open
-  then opens its own.
+- A shelf (Working, Snoozed, Settled), a group and a project's folder are open only where a person
+  opened them: opening a thread opens none of them, and closed each shows the open thread's row and
+  no other, as in the web app (`app/selected_place.rs`). How they were left is kept over a start.
 - The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
   with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
   thread when it is opened or moves to another section, unless the pointer is on the list
@@ -716,9 +720,12 @@ task).
   `shell::unshelved` gives each row the section and the key it has in that list. It is the
   same drag that adds the thread to a message field (row 50) or opens it beside another (J6),
   so a ghost of the row follows the pointer and the list takes the drop only over one of its
-  cards (not above or below the list). Rows also go to and from the shelves, and into
-  groups ("Thread groups" below). A row that scrolls out of the list while dragged
-  keeps the place it had.
+  cards, or in the empty space between the last one and the shelves (not above the list).
+  There it lands below the last card, also one from a shelf, and below a closed group that
+  ends the list: it joins no group there, and leaves its own unless that is the last one. A
+  row from a shelf whose group is not the last is not taken there, as it keeps its group.
+  Rows also go to and from the shelves, and into groups ("Thread groups" below). A row that
+  scrolls out of the list while dragged keeps the place it had.
 - A thread that stops working returns to the list as of when the app saw it,
   where the server dates nothing (it stops to ask), and one that merely stops is
   kept on the "Working" shelf for two seconds more (`client/src/shell/returns.rs`,
@@ -741,7 +748,7 @@ task).
   "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
-  (closed shelves' rows are not asked about). An issue whose question got no
+  (of closed shelves only the open thread's row is asked about). An issue whose question got no
   answer is asked again on a new connection. The worktree is not on the row
   by default there either: only in its hover card. A press on a mark of a row of
   another server shows that server.
@@ -1208,8 +1215,11 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   Escape drops the recording first. Where the box leaves the screen (another tab, a folded file,
   changes read again without its line) the microphone closes and the words go into the comment,
   which waits there; "Done" pressed before that still adds it.
-- Ctrl+C copies marked text before the lines chosen by their numbers, and those with the removed
-  ones among them.
+- Without a speech model on the server the box's microphone is "Set up voice input" and leads to the
+  voice settings; the web app opens a dialog over the box. With voice off, or with nothing chosen and
+  no server on this machine, there is none, as there (`offerSetup: false`).
+- Ctrl+C copies marked text before the lines chosen by their numbers. Both come with the removed
+  lines among them; side by side, marked text keeps to the side it began on.
 - The new-thread screen has no diff, so a comment needs a thread that exists.
 - A sent message's card names the file, the lines and the section and quotes the
   lines (`Record::quoted`); a pull request's summary is its chip alone. A press
@@ -1896,6 +1906,13 @@ counted from its lines, not measured (scene `usage-pointed`).
   drivers and their fields are a table in `client/src/providers.rs`). A test
   adds a second Claude account with a secret variable to a real server and runs
   a turn on it.
+- The page is one list, and a press opens an instance in its place, as a step
+  (`State::provider`; None is the list). Every opening of the page clears it, so
+  what leads to one instance calls `show_provider` after `open_settings`. The way
+  back is `App::leave_provider_on`, also for the page about another machine. The
+  switch stands in the list only, as in refurnish. The sign of a version is not a
+  button there (refurnish opens a small window): the update is on the
+  instance's page.
 - A typed secret is in its secure field, then in one `Call` marked `private()`
   (not printed). The app keeps the redacted entry until the answer, and shows
   its own words when a refusal repeats a secret. A secret is saved by Return,
@@ -2960,48 +2977,33 @@ thread and the width of the list stay.
 - An open file is read again when its tab is shown, not while it stays open.
 - Not built yet: PDF (the decoder's name, licence and size go to the lead
   before it is added).
-- An HTML file has Preview and Source (kept on the device, Preview first). The
-  app has no web engine, so Preview is a tab of the server's browser that the
-  panel does not list (`app/file_tools/page.rs`, `file_tools_view/page.rs`):
-  asked with `reveal: false` in the `incognito` profile, at the asset URL the web
-  app puts in its `<iframe>` (`workspace-file`; a draft's and a file outside the
-  project as the web app has them). What is typed is written first. The page is
-  drawn again when the file is read with another text; when, after a change in
-  the workspace, the server gives the page another `fileRevision` (the page and
-  the files it loaded, as in the web app); a minute before its address ends (it
-  is served for an hour); and on the refresh key. It is closed as soon as it is
-  not on the screen, also when another server is shown or removed and on quit.
-  Ids are kept in `file-pages.json` so that the next run closes what a lost
-  connection left, and the server closes such a tab after 5 minutes with nobody
-  watching. A server without a browser shows the source and says so.
+- An HTML file has Preview and Source (kept on the device, Preview first). The app draws it itself,
+  as it does the pages agents show (`native-html.md`; `app/file_tools/page.rs`,
+  `file_tools_view/page.rs`); until December 25, 2026 a hidden tab of the server's browser did. The
+  text and what lies beside it (style sheets, scripts, pictures, fonts) come over the asset URL the
+  web app puts in its `<iframe>`: the worker says which files the page asked for (`Said::Wants`), the
+  app gets them, and the page is opened anew with them, up to 6 times, 300 files and 32 MB. What is
+  typed is written first. The page is drawn again, over the old picture, when the file is read with
+  another text; when, after a change in the workspace, the server gives the page another
+  `fileRevision` (the page and the files it loaded, as in the web app); and on the refresh key. It
+  is closed as soon as it is not on the screen. A link to a file beside it opens that file.
+- Not there in such a page: anything from the internet (a script or a font of a CDN; the page says
+  what it lacks), a file that a script asks for only after the page is
+  there, zoom, and links to a place within the page (`#parts`), which do nothing.
 - Not carried over from the web viewer: "Open in preview browser", keeping the
   scroll position when the page is drawn again, and following the app's light or
   dark.
 
 ### What a page of the project can reach
 
-It runs scripts, on the SERVER's machine (the web app's frame runs them on the
-viewer's). `tests/it/file_page.rs` proves the "cannot" list on the real server
-and browser.
+It runs scripts on this computer, in the process that draws pages, which has no network, no files
+and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the real server.
 
-- Cannot: the app's session or token (it is in no browser); cookies or storage of
-  its own (the server's `sandbox` policy gives it the origin `null`); the cookies
-  of the person's browser tabs (another profile), also after it navigates away;
-  the server's API and `/ws` (401, refused; `/api/auth/session` says nobody);
-  files above its folder, hidden ones, what a link in the folder leads to
-  outside, and `file:` addresses.
-- Can: read every page, script, style, picture, sound, video, font and PDF under
-  its own folder (the whole project for a page at the root), and send what it
-  reads anywhere; use the network from the server's machine, its `localhost` and
-  local network included (requests without CORS go out, answers to them cannot
-  be read); navigate its tab; submit forms; start downloads as the server's
-  browser allows.
-- Popups: the server closes a window the page opens. A page the person opens in
-  the browser themself keeps its popups.
-- Agents are not told of the hidden tab and cannot act on it.
-- The server asks itself for the page, so it is drawn also where this app
-  reaches the server through a forwarded port or a proxy (`talia-preview.md`,
-  "a person's tab out of sight").
+- Gets: the files of its own folder and below (the whole project for a page at the root), by the
+  server's rules for the asset URL: none that is hidden, none above, nothing a link leads to
+  outside. The app asks only for addresses under that URL (`file_tools::beside`), whatever the
+  worker says.
+- Cannot: send what it reads anywhere. A link that the person presses is opened as one in a chat.
 
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
@@ -5118,8 +5120,10 @@ secret typed in "Add provider" is named by the question before a quit. A quit th
 `timeline::Folds` says how work is folded, from two switches of this device:
 
 - `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
-  has one line with the whole time where it began, however often it was steered. The answers before each
-  steer stay in sight under it; a steer that directly follows the closed line goes above it (refurnish).
+  has one line with the whole time where it began, however often it was steered. What was
+  said before a steer folds with the work, unless it was an answer: 120 characters or more and no narration, or a
+  question was asked after it (refurnish's `selectRetainedTurnFoldAssistantIds`; `retained` in `turn_fold.rs`,
+  compared in `fold_replies.mjs`). A steer that directly follows the closed line goes above it (refurnish).
 - With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
   app has it by default.
 - `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
@@ -5404,7 +5408,7 @@ As in the web app at `6deba9acf3`: the chord stands inside the button of an issu
 of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), and as "Ctrl + Enter
 to send" under a new line comment of a pull request, in the changes and in the guide
 (`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
-comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+comment; a reply to a conversation has no hint in either app.
 
 ## How long a notice stays
 

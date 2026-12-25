@@ -90,6 +90,7 @@ pub fn features(private_network_only: bool, serves: bool) -> Vec<Box<dyn Feature
         Box::new(talia_themes::ThemesFeature),
         Box::new(talia_workflows::WorkflowsFeature),
         Box::new(talia_devices::DeviceFeature::default()),
+        Box::new(talia_pages::PagesFeature::default()),
         Box::new(talia_preview::PreviewFeature::default()),
         Box::new(talia_speech::SpeechFeature::default()),
         Box::new(talia_widgets::WidgetsFeature),

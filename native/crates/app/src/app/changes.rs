@@ -1109,7 +1109,8 @@ impl Main {
             Scope::Turn(_) => !self.diff_turns().is_empty(),
             Scope::Call => { self.thread_id() }
                 .is_some_and(|thread| self.changes.chosen_calls.contains_key(thread)),
-            Scope::Branch | Scope::Uncommitted | Scope::Commit => !self.diff_resolving(),
+            // Until the server has said how the checkout stands there is nothing to ask for.
+            Scope::Branch | Scope::Uncommitted | Scope::Commit => self.wanted().is_some(),
         }
     }
 

@@ -27,27 +27,35 @@ mod timers;
 pub(crate) use timers::FRAME_INTERVAL;
 mod window;
 
-/// Console logger which routes all console output to the `log` crate at
-/// `debug` level (target `js_console`), keeping stdout/stderr clean.
+/// Console logger which keeps what the page says for the embedder
+/// ([`ScriptDocument::take_console`](crate::ScriptDocument::take_console)).
 #[derive(Debug, Trace, Finalize)]
-struct LogCrateLogger;
+struct KeepingLogger;
 
-impl Logger for LogCrateLogger {
-    fn log(&self, msg: String, _state: &ConsoleState, _context: &mut Context) -> JsResult<()> {
-        log::debug!(target: "js_console", "{msg}");
-        Ok(())
+fn keep(level: &'static str, msg: &str, context: &Context) -> JsResult<()> {
+    if let Some(ctx) = context.get_data::<DomCtx>()
+        && let Ok(mut state) = ctx.state.try_borrow_mut()
+    {
+        state.console.push(level, msg);
+    }
+    Ok(())
+}
+
+impl Logger for KeepingLogger {
+    fn log(&self, msg: String, _state: &ConsoleState, context: &mut Context) -> JsResult<()> {
+        keep("log", &msg, context)
     }
 
-    fn info(&self, msg: String, state: &ConsoleState, context: &mut Context) -> JsResult<()> {
-        self.log(msg, state, context)
+    fn info(&self, msg: String, _state: &ConsoleState, context: &mut Context) -> JsResult<()> {
+        keep("info", &msg, context)
     }
 
-    fn warn(&self, msg: String, state: &ConsoleState, context: &mut Context) -> JsResult<()> {
-        self.log(msg, state, context)
+    fn warn(&self, msg: String, _state: &ConsoleState, context: &mut Context) -> JsResult<()> {
+        keep("warning", &msg, context)
     }
 
-    fn error(&self, msg: String, state: &ConsoleState, context: &mut Context) -> JsResult<()> {
-        self.log(msg, state, context)
+    fn error(&self, msg: String, _state: &ConsoleState, context: &mut Context) -> JsResult<()> {
+        keep("error", &msg, context)
     }
 }
 
@@ -83,7 +91,7 @@ impl ScriptRuntime {
             .expect("failed to build JS context");
         context.insert_data(ctx.clone());
 
-        Console::register_with_logger(LogCrateLogger, &mut context)
+        Console::register_with_logger(KeepingLogger, &mut context)
             .expect("failed to register console");
 
         // Register boa_runtime's web-API extensions: atob/btoa, TextEncoder/

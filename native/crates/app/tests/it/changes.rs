@@ -827,6 +827,51 @@ fn marked_words_are_copied_and_not_the_lines_chosen_before() {
     assert_eq!(copied(&board).as_deref(), Some(silent));
 }
 
+/// The pointer begins over the removed line, then over the added one: neither says what is copied.
+#[test]
+fn text_marked_over_a_change_is_copied_with_its_removed_lines() {
+    let old = "The signal starts after two readings of fog.";
+    let new = "The signal starts with the first reading of fog and stops after two clear ones.";
+    let edge = |runtime: &Runtime<App>, words: &str, end: bool| {
+        let path = format!("{}/code/text", line_of(runtime, words));
+        let elements = runtime.elements();
+        let one = elements.iter().find(|one| one.path == path);
+        let [x, y, w, h] = one.unwrap_or_else(|| panic!("no {path}")).rect;
+        if end {
+            (x + w - 1.0, y + h - 4.0)
+        } else {
+            (x + 1.0, y + 4.0)
+        }
+    };
+    for backwards in [false, true] {
+        let mut runtime = scene("diff");
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            assert!(!main.changes.split);
+            let file = { main.diff_files().iter() }.position(|one| one.entry.path == "README.md");
+            main.diff_mut()
+                .view
+                .scroll_to_file(file.expect("the file"), tx);
+        });
+        settle(&mut runtime);
+        let board = clipboard::memory();
+        runtime.use_clipboard(&board);
+        let (mut from, mut to) = (edge(&runtime, old, false), edge(&runtime, new, true));
+        if backwards {
+            std::mem::swap(&mut from, &mut to);
+        }
+        runtime.pointer_move(from.0, from.1);
+        settle(&mut runtime);
+        runtime.pointer_down(from.0, from.1);
+        runtime.pointer_move(to.0, to.1);
+        settle(&mut runtime);
+        runtime.pointer_up(to.0, to.1);
+        settle(&mut runtime);
+        copy(&mut runtime);
+        assert_eq!(copied(&board), Some(format!("{old}\n{new}")));
+    }
+}
+
 #[test]
 fn chosen_lines_are_copied_with_the_removed_ones() {
     let old = "The signal starts after two readings of fog.";

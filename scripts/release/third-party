@@ -55,7 +55,7 @@ def linked(workspace, package, target):
     # A package without a source is one of this repository's own, unless it is kept in `vendor`.
     for i in seen:
         kept = os.path.relpath(packages[i]["manifest_path"], os.path.realpath(workspace)).split(os.sep)
-        packages[i]["vendored"] = not packages[i]["source"] and kept[0] == "vendor"
+        packages[i]["vendored"] = not packages[i]["source"] and (kept[0] == "vendor" or kept[:2] == ["native", "vendor"])
     return sorted((packages[i] for i in seen if packages[i]["source"] or packages[i]["vendored"]),
                   key=lambda p: (p["name"], p["version"]))
 

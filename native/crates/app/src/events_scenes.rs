@@ -288,6 +288,10 @@ pub(crate) fn endings(app: &mut App, dark: bool) {
     let items = fold.view().items.to_vec();
     let runs = [("r1", RunStatus::Interrupted), ("r2", RunStatus::Failed)];
     show(app, dark, thread_of(items, &runs));
+    // The reply that was broken off is under the line of its turn.
+    if let Some(main) = app.main_mut() {
+        main.toggle("turn-fold:r1");
+    }
 }
 
 /// A turn at work that messages were sent into: two read, one the agent has not come to.

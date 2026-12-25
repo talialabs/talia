@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use crate::app::html;
 use crate::callouts;
 use crate::html_view;
-use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
+use rune::{Anim, Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 use talia_native_client::attached;
 use talia_native_client::background::Wake;
@@ -116,6 +116,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             words,
             sign,
             failed,
+            at,
             ..
         } => {
             let line = Line {
@@ -123,10 +124,16 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 words,
                 failed: false,
             };
-            let mut head = step(look, &line, key, shown.open).hover_fill(look.hover);
-            if *failed {
-                head = head.label(format!("{words}, tool call failed"));
-            }
+            let end = End {
+                at: at.map(|at| clock(at, shown.now)),
+                ..End::default()
+            };
+            let head = opens(ended(look, head(look, &line), &end), key, shown.open);
+            let label = match failed {
+                true => format!("{words}, tool call failed"),
+                false => words.clone(),
+            };
+            let head = head.label(label).hover_group().hover_fill(look.hover);
             apart(head, shown.tight || shown.open)
         }
         Row::Live {
@@ -470,9 +477,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 .hover_fill(look.hover)
                 .on_press({
                     let request = asked.request.clone();
-                    move |app: &mut App| {
+                    move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
                             main.go_to_ask(&request);
+                            ask::to_pill(main, tx);
                         }
                     }
                 })
@@ -503,7 +511,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             let detail = (!asked.questions.is_empty() || !asked.given.is_empty())
                 .then(|| ask::history(look, asked, Some(answer_files(item, asked, shown))))
                 .map(|history| navigate_view::found(look, history, &item.id, shown));
-            opening(item, shown, head.label(label), detail)
+            opening(item, shown, head, label, None, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(why) => {
@@ -1054,34 +1062,102 @@ fn opens(head: El, key: &str, open: bool) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
 }
 
-/// One thing the agent did: a line, and under it on request what came of it.
-fn worked(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
-    opening(item, shown, head(shown.look, line), detail)
+/// What stands at the end of a line of work.
+#[derive(Default)]
+struct End {
+    /// The lines a step added and removed.
+    lines: Option<(i64, i64)>,
+    /// When it began (`TimelineRowTimestamp`).
+    at: Option<String>,
+    /// Whether the line is open, if it can be.
+    open: Option<bool>,
 }
 
-/// [`worked`], with a line that says it in another way.
-fn opening(item: &Item, shown: &Shown, head: El, detail: Option<El>) -> El {
+/// A line of work with its end. The time shows, and takes room from the words, only while the
+/// pointer or the keyboard is on the line: so the line is there twice, one over the other. The
+/// caller makes it a hover group.
+fn ended(look: &Look, head: El, end: &End) -> El {
+    let part = |hovered: bool| {
+        let lines = { end.lines.into_iter() }.flat_map(|(added, removed)| {
+            [
+                text(format!("+{added}")).font(TINY).color(look.added),
+                text(format!("−{removed}")).font(TINY).color(look.removed),
+            ]
+        });
+        let at = end.at.as_deref().filter(|_| hovered).map(|at| {
+            text(at)
+                .font(TINY)
+                .color(look.muted)
+                .font_features([(*b"tnum", 1)])
+        });
+        // That the line opens shows when the pointer is on it, and while it is open.
+        let way = end.open.map(|open| {
+            let way = if open {
+                &icons::CHEVRON_DOWN
+            } else {
+                &icons::CHEVRON
+            };
+            let way = icon(way, 12.0).color(look.muted.alpha(0.7));
+            match open || hovered {
+                true => way,
+                false => way.group_opacity(0.0, 1.0),
+            }
+        });
+        row()
+            .grow(1.0)
+            .shrink_by(0.0)
+            .gap(6.0)
+            .items_center()
+            .justify_end()
+            .children(lines.chain(at).chain(way))
+    };
+    if end.at.is_none() {
+        return head.child(part(false));
+    }
+    let at_once = |line: El, rest: f32, hovered: f32| {
+        line.w_full()
+            .group_opacity(rest, hovered)
+            .group_motion(Anim::INSTANT, Anim::INSTANT)
+    };
+    let rest = at_once(head.clone().child(part(false)), 1.0, 0.0).key("rest");
+    let hovered = at_once(head.child(part(true)), 0.0, 1.0).key("hovered");
+    el().key("work")
+        .w_full()
+        .h(24.0)
+        .radius(6.0)
+        .child(rest.a11y_hidden())
+        .child(hovered.absolute(0.0, 0.0))
+}
+
+/// One thing the agent did: a line, and under it on request what came of it.
+fn worked(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
+    let label = line.words.to_owned();
+    opening(item, shown, head(shown.look, line), label, None, detail)
+}
+
+/// [`worked`], with a line that says it in another way, read as `label`.
+fn opening(
+    item: &Item,
+    shown: &Shown,
+    head: El,
+    label: String,
+    lines: Option<(i64, i64)>,
+    detail: Option<El>,
+) -> El {
+    let at = item.started.or(item.completed);
+    let end = End {
+        lines,
+        at: at.map(|at| clock(at, shown.now)),
+        open: detail.is_some().then_some(shown.open),
+    };
+    let head = ended(shown.look, head, &end).hover_group();
     let Some(detail) = detail else {
         return col().child(head);
     };
     let detail = shown
         .open
         .then(|| col().pl(30.0).pt(2.0).pb(14.0).child(detail));
-    // That the line opens shows at its end when the pointer is on it, and while it is open.
-    let way = if shown.open {
-        &icons::CHEVRON_DOWN
-    } else {
-        &icons::CHEVRON
-    };
-    let way = icon(way, 12.0).color(shown.look.muted.alpha(0.7));
-    let way = if shown.open {
-        way
-    } else {
-        way.group_opacity(0.0, 1.0)
-    };
-    let head = opens(head, &item.id, shown.open)
-        .hover_group()
-        .child(row().grow(1.0).justify_end().child(way));
+    let head = opens(head, &item.id, shown.open).label(label);
     col().child(head).children(detail)
 }
 
@@ -1089,6 +1165,14 @@ fn opening(item: &Item, shown: &Shown, head: El, detail: Option<El>) -> El {
 fn line_of(item: &Item, shown: &Shown) -> String {
     let named = shown.aside.reads.clone();
     named.unwrap_or_else(|| work::line(item, shown.root))
+}
+
+/// The name of a step that opens. A named button is read by its name alone, so the name says too
+/// what the line shows beside its words.
+fn read_as(words: &str, lines: Option<(i64, i64)>, failed: bool) -> String {
+    let lines = lines.map(|(added, removed)| format!(", {added} additions, {removed} deletions"));
+    let failed = if failed { ", tool call failed" } else { "" };
+    format!("{words}{}{failed}", lines.unwrap_or_default())
 }
 
 fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
@@ -1119,22 +1203,10 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
             })
         })
         .map(|body| body.unwrap_or_else(el));
-    let mut row = worked(item, shown, &line, detail);
-    if let Some((added, removed)) = tool.lines.filter(|lines| *lines != (0, 0)) {
-        row = row.child(
-            self::row()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h(24.0)
-                .gap(6.0)
-                .pr(18.0)
-                .items_center()
-                .justify_end()
-                .child(text(format!("+{added}")).font(TINY).color(look.added))
-                .child(text(format!("−{removed}")).font(TINY).color(look.removed)),
-        );
-    }
-    row
+    let lines = tool.lines.filter(|lines| *lines != (0, 0));
+    let head = head(look, &line);
+    let label = read_as(&words, lines, line.failed);
+    opening(item, shown, head, label, lines, detail)
 }
 
 pub(crate) fn prose(look: &Look, words: &str) -> El {

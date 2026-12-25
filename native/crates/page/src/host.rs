@@ -1,6 +1,7 @@
 //! What a page asks of the world around it. There is none but the app: nothing is fetched, and
 //! what a page wants of the app is written down until the app reads it.
 
+use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use blitz_traits::navigation::{NavigationOptions, NavigationProvider};
@@ -42,19 +43,77 @@ pub enum Told {
     Hint(Option<String>),
 }
 
+/// Where a page that is a file lies, as it is told: no such host exists.
+pub const BESIDE: &str = "http://page.invalid/";
+
+/// The files that lie beside a page that is a file itself, by their addresses from its folder on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Beside {
+    /// `None`: there is no such file.
+    pub files: BTreeMap<String, Option<Bytes>>,
+    /// Those are all there will be: any other is missing.
+    pub is_all: bool,
+}
+
+/// What a page gets for an address.
+enum Found {
+    Bytes(Bytes),
+    /// A browser would not have it either.
+    Missing,
+    /// It is not of the page's folder.
+    Outside,
+}
+
 #[derive(Default)]
 struct State {
+    /// The files it asked for that it was not given.
+    wanted: Vec<String>,
     told: Vec<Told>,
     outside: Option<String>,
     redraws: u32,
 }
 
 #[derive(Default)]
-pub(crate) struct Host(Mutex<State>);
+pub(crate) struct Host {
+    state: Mutex<State>,
+    beside: Option<Beside>,
+}
 
 impl Host {
+    pub(crate) fn new(beside: Option<Beside>) -> Self {
+        Self {
+            beside,
+            ..Self::default()
+        }
+    }
+
+    /// The files beside the page it asked for and was not given.
+    pub(crate) fn wanted(&self) -> Vec<String> {
+        self.state().wanted.clone()
+    }
+
+    fn find(&self, url: &Url) -> Found {
+        let beside = self.beside.as_ref().zip(url.as_str().strip_prefix(BESIDE));
+        let Some((beside, path)) = beside else {
+            self.refused(url);
+            return Found::Outside;
+        };
+        let path = path.split(['?', '#']).next().unwrap_or_default();
+        match beside.files.get(path) {
+            Some(Some(bytes)) => return Found::Bytes(bytes.clone()),
+            None if !beside.is_all => {
+                let mut state = self.state();
+                if !state.wanted.iter().any(|one| one == path) {
+                    state.wanted.push(path.to_owned());
+                }
+            }
+            _ => {}
+        }
+        Found::Missing
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn tell(&self, told: Told) {
@@ -84,8 +143,13 @@ impl NetProvider for Host {
     fn fetch(&self, _: usize, request: Request, handler: Box<dyn NetHandler>) {
         let url = request.url.to_string();
         if request.url.scheme() != "data" {
-            self.refused(&request.url);
-            handler.error(url, "pages are drawn without a network".to_owned());
+            match self.find(&request.url) {
+                Found::Bytes(bytes) => handler.bytes(url, bytes),
+                Found::Missing => handler.error(url, "there is no such file".to_owned()),
+                Found::Outside => {
+                    handler.error(url, "pages are drawn without a network".to_owned());
+                }
+            }
             return;
         }
         let decoded = data_url::DataUrl::process(&url)
@@ -137,7 +201,9 @@ impl ScriptFetcher for Scripts {
         if url.scheme() == "data" {
             return DefaultScriptFetcher.fetch(url);
         }
-        self.0.refused(url);
-        Err(FetchError::Forbidden(url.clone()))
+        match self.0.find(url) {
+            Found::Bytes(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+            Found::Missing | Found::Outside => Err(FetchError::Forbidden(url.clone())),
+        }
     }
 }

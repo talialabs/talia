@@ -139,6 +139,7 @@ pub mod git_actions;
 mod glance_card_view;
 mod glance_scenes;
 mod glance_view;
+mod group_box;
 mod group_icon_view;
 mod handoff_card;
 mod handoff_link_view;

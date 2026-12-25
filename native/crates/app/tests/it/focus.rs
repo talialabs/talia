@@ -106,7 +106,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "settings_page.rs",
-        5,
+        4,
         "the settings are in no pane and there once: their search, their lines and themselves",
     ),
     (

@@ -789,7 +789,7 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
         toast("Failed to snooze thread", "It is busy.")
     );
 
-    // On its shelf, which is open for the thread on the screen, it says how long it sleeps.
+    // On its shelf, which shows the row of the thread on the screen, it says how long it sleeps.
     row_is(&mut runtime, "t1", |row| {
         row.snoozed(scenes::NOW + 3 * 3_600_000)
     });

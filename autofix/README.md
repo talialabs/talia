@@ -1,6 +1,7 @@
 # autofix
 
 Anybody's issue on GitHub becomes a merged repair without a person, or gets the label `autofix: needs a person`. After Hex (`anomalyco/hex`).
+What is red on `main` goes the same way: the fixer writes that issue itself.
 
 | Step | File | Sees | Can |
 |---|---|---|---|
@@ -11,7 +12,23 @@ Anybody's issue on GitHub becomes a merged repair without a person, or gets the 
 | 5 pull request | `issues` | what passed | `ci.yml` runs with no secrets, `agent-policy.yml` runs the gate of `main` once more |
 | 6 merge | `issues` | what GitHub says of that very commit | squash. A test that is as red in the last complete run of `main` holds nothing up |
 
-A no of the reader goes back to the agent twice, red checks three times. Then a person has it.
+Red tests run once more first, as some are red only now and then. A no of the reader goes back to the agent twice, red checks three times. Then a person has it.
+
+## A red `main`
+
+The complete run of `main` (`clock.yml`, every four hours) ended red. Then `issues`:
+
+1. runs the red jobs once more;
+2. puts what is still red together, by module or by job (`broken.py`), and leaves out what an open issue of its own or a pull request with a title
+   that begins with `fix` is about: open and touched within a day, or merged since that run began;
+3. makes an issue `main is red: …` for each other one, with names and messages of the tests, under the name of the account it runs with. More than
+   five modules are one issue. What came back twice within a week is opened again for a person, and what a person closed as not planned stays so for a week. The issue is public, so it is held against the list of private words;
+4. repairs it as any other. The agent and the reader also get `main.md`, the log and the names of the newest commits. Before the merge, all tests run
+   on the branch, as a pull request leaves out the slow ones, and each test that the issue names has to have passed there. When a job that names no tests is red both there and on `main`, a person decides.
+
+An issue that no agent could repair stays open with its label. It is closed when a complete run has passed what it names.
+
+## What holds for all
 
 **Never without a person:** the checks and releases, these rules and those of the source, changes of the database's form, signing, the updater and the installer; whatever the reader says weakens who may
 do what, can lose somebody's data, or changes what talia is. **Read strictly:** dependencies, build scripts, addresses, programs, the network,
@@ -22,7 +39,7 @@ by its hash: a `.git` made there would otherwise name a program for our git to s
 link either (tried with 2.1.353 on Dec 25, 2026). Its process gets five variables of the environment. Nothing of a repair is compiled or run
 here, only at GitHub. What a run of an `agent/` branch leaves there is used by no other run (`scripts/ci-kept`).
 
-**Limits:** 20 issues a day, 3 of one person, 3 open at a time. An issue that has an assignee is left alone. What breaks on the way is tried again, at last
+**Limits:** 20 issues a day, 3 of one person 3 open at a time. For `main` 6 a day of their own, at most 2 of the 3. An issue that has an assignee is left alone. What breaks on the way is tried again, at last
 once an hour, 30 times in all; a question that Claude does not answer although it has room, twice; for one issue it is asked 15 times at most. GitHub's checks have six hours. Then a person has it.
 
 ## Running it

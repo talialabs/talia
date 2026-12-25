@@ -7,7 +7,7 @@
 //! A page is a column of strips ([`STRIP`] of the screen's rows each). Only those on the screen and
 //! next to it are painted, and the strips of the last few pages are kept when they leave it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,11 +18,14 @@ use talia_native_client::NOT_REACHED;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::browser;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::file_tools;
 use talia_native_client::time::Millis;
-use talia_native_page::{Held, Input, Keys, Look, Mouse, Scroller, Size, Told};
+use talia_native_page::{
+    BESIDE, Beside, Bytes, Held, Input, Keys, Look, Mouse, Scroller, Size, Told,
+};
 
 use super::browser::{Pressed, page_key};
-use super::html::Spot;
+use super::html::{Place, Spot};
 use super::live_html::PRESSED;
 use super::{App, Main};
 use crate::page::host::{Lost, PATIENCE, Worker};
@@ -50,6 +53,13 @@ const STRIKES: u32 = 2;
 const LOSSES: u32 = 3;
 /// Longer than any page the server takes.
 const LONGEST: usize = 32 * 1024 * 1024;
+/// How many files beside a page it gets, how large they may be together, and how often it may ask
+/// for more: a style sheet names others, a script loads the next.
+const MOST_BESIDE: usize = 300;
+const LARGEST_BESIDE: usize = 32 * 1024 * 1024;
+const ROUNDS: u32 = 6;
+/// How many of them are got at once.
+const AT_ONCE: usize = 6;
 
 /// A page as one spot shows it.
 pub type Key = (Spot, String);
@@ -213,6 +223,63 @@ impl Shown {
     }
 }
 
+/// The folder of a page that is a file.
+struct Folder {
+    /// Where the server has the page, for a short while.
+    address: String,
+    beside: Beside,
+    /// The files that are to be got, and how many are on their way.
+    queue: VecDeque<(String, String)>,
+    asking: usize,
+    /// One of them could not be got for want of a connection.
+    is_lost: bool,
+    rounds: u32,
+    /// Which reading of the page it is: a file that comes for another one is dropped.
+    turn: u64,
+}
+
+impl Folder {
+    fn waits(&self) -> bool {
+        self.asking > 0 || !self.queue.is_empty()
+    }
+
+    /// The page asked for these.
+    fn wants(&mut self, files: Vec<String>) {
+        self.rounds += 1;
+        if self.beside.files.len() + files.len() > MOST_BESIDE || self.rounds > ROUNDS {
+            self.beside.is_all = true;
+            return;
+        }
+        for file in files {
+            // The worker runs a page nobody vouches for: it gets nothing outside the folder.
+            if let Some(address) = file_tools::beside(&self.address, &file) {
+                self.queue.push_back((file, address));
+            } else {
+                self.beside.files.insert(file, None);
+            }
+        }
+        // Rather a picture too few than a page without its styles.
+        let is_code = |file: &str| file.ends_with(".css") || file.ends_with(".js");
+        let queue = self.queue.make_contiguous();
+        queue.sort_by_key(|(file, _)| !is_code(file));
+    }
+
+    /// One of them came, or cannot be had: then it is missing, as in a browser. So is what is too
+    /// much, and all after it.
+    fn came(&mut self, file: String, bytes: Option<Bytes>) {
+        self.asking -= 1;
+        let here: usize = self.beside.files.values().flatten().map(Bytes::len).sum();
+        let is_much = bytes
+            .as_ref()
+            .is_some_and(|bytes| here + bytes.len() > LARGEST_BESIDE);
+        if is_much {
+            self.beside.is_all = true;
+            self.queue.clear();
+        }
+        self.beside.files.insert(file, bytes.filter(|_| !is_much));
+    }
+}
+
 pub struct State {
     /// Whether pages are drawn here. Off where nothing may start a process.
     pub on: bool,
@@ -227,6 +294,8 @@ pub struct State {
     /// What the pages say, as the server has them, and those that were asked for.
     texts: HashMap<String, Arc<str>>,
     asking: HashSet<String>,
+    /// The folders of those that are files.
+    folders: HashMap<String, Folder>,
     failed: HashMap<String, Failed>,
     /// No worker can be started, or none lives.
     is_broken: bool,
@@ -260,6 +329,7 @@ impl Default for State {
             pages: HashMap::new(),
             texts: HashMap::new(),
             asking: HashSet::new(),
+            folders: HashMap::new(),
             failed: HashMap::new(),
             is_broken: false,
             lacks: HashMap::new(),
@@ -385,7 +455,8 @@ impl State {
         let is_used = pages.any(|((_, name), one)| {
             name == attachment && (one.number.is_some() || !one.visible.is_empty())
         });
-        if !is_used {
+        // The text of a file is not asked for here ([`Main::show_page_of_file`]).
+        if !is_used && !self.folders.contains_key(attachment) {
             self.texts.remove(attachment);
         }
     }
@@ -490,12 +561,110 @@ impl Main {
         self.html.own.pages.remove(&key);
     }
 
+    /// Draws a file as the page it is, in the spot that has this name. `address` is where the
+    /// server has it. What was painted of it before stays until it is painted anew.
+    pub(super) fn show_page_of_file(&mut self, name: &str, text: String, address: String) {
+        let own = &mut self.html.own;
+        own.try_again(name);
+        own.lacks.remove(name);
+        own.clock += 1;
+        let folder = Folder {
+            address,
+            beside: Beside::default(),
+            queue: VecDeque::new(),
+            asking: 0,
+            is_lost: false,
+            rounds: 0,
+            turn: own.clock,
+        };
+        own.folders.insert(name.to_owned(), folder);
+        self.own_text(name, Some(text));
+        self.html.version += 1;
+    }
+
+    /// A file is not shown as a page any more: nothing of it runs or is kept.
+    pub(super) fn drop_page_of_file(&mut self, name: &str) {
+        let named = |key: &&Key| key.1 == name;
+        let keys: Vec<Key> = { self.html.own.pages.keys() }
+            .filter(named)
+            .cloned()
+            .collect();
+        for key in keys {
+            self.drop_own_page(key.0, &key.1);
+        }
+        let own = &mut self.html.own;
+        own.try_again(name);
+        own.lacks.remove(name);
+        own.folders.remove(name);
+        own.texts.remove(name);
+        self.html.version += 1;
+    }
+
+    /// Whether something of a page that is a file did not come for want of a connection.
+    pub(super) fn page_of_file_is_lost(&self, name: &str) -> bool {
+        let folder = self.html.own.folders.get(name);
+        folder.is_some_and(|folder| folder.is_lost)
+    }
+
+    /// Gets what a page that is a file asked for, and opens it anew with that.
+    fn get_beside(&mut self, key: &Key, files: Vec<String>) {
+        let own = &mut self.html.own;
+        let folder = own.folders.get_mut(&key.1);
+        let Some(folder) = folder.filter(|folder| !folder.beside.is_all) else {
+            // It was told that there is no more.
+            self.refuse_own_page(&key.1, Failed::Undrawn);
+            return;
+        };
+        folder.wants(files);
+        if let Some(one) = own.pages.get_mut(key) {
+            // The worker did not open it.
+            one.number = None;
+            one.held = 0..0;
+        }
+        self.get_next_beside(key);
+    }
+
+    fn get_next_beside(&mut self, key: &Key) {
+        while let Some(folder) = self.html.own.folders.get_mut(&key.1) {
+            if !folder.waits() {
+                self.tend_own_page(key);
+                return;
+            }
+            if folder.asking >= AT_ONCE {
+                return;
+            }
+            let Some((file, address)) = folder.queue.pop_front() else {
+                return;
+            };
+            folder.asking += 1;
+            let (turn, key) = (folder.turn, key.clone());
+            self.get_file(
+                Source::Path(address),
+                |_| None,
+                move |main, got| {
+                    let folder = main.html.own.folders.get_mut(&key.1);
+                    let Some(folder) = folder.filter(|folder| folder.turn == turn) else {
+                        return;
+                    };
+                    folder.is_lost |= matches!(&got, Err(refusal) if refusal.tag == NOT_REACHED);
+                    let bytes = got.ok().map(|got| Bytes::copy_from_slice(&got.bytes));
+                    folder.came(file, bytes);
+                    main.get_next_beside(&key);
+                },
+            );
+        }
+    }
+
     /// Closes the pages of panes that are gone: a pane that closes says nothing of what was in it.
     fn drop_loose_own_pages(&mut self) {
         let pages = self.html.own.pages.keys();
         let gone = pages.filter(|(spot, _)| self.pane_ref(spot.pane).is_none());
         let gone: Vec<Key> = gone.cloned().collect();
         for key in gone {
+            if key.0.place == Place::File {
+                self.drop_page_of_file(&key.1);
+                continue;
+            }
             self.drop_own_page(key.0, &key.1);
             self.html.own.forget_text(&key.1);
         }
@@ -531,6 +700,11 @@ impl Main {
             self.start_page_worker();
             return;
         };
+        let folder = own.folders.get(&key.1);
+        if folder.is_some_and(Folder::waits) {
+            return;
+        }
+        let beside = folder.map(|folder| folder.beside.clone());
         let wanted = one.wanted();
         if one.number.is_none() && wanted.is_empty() {
             return;
@@ -549,6 +723,7 @@ impl Main {
                 html,
                 look,
                 size,
+                beside,
             });
         }
         let own = &mut self.html.own;
@@ -595,15 +770,17 @@ impl Main {
     }
 
     fn ask_own_text(&mut self, key: &Key) {
-        // It waits: tending goes on once there is a connection.
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
+        // It waits: tending goes on once there is a connection. A file is read by its tab.
+        if key.0.place == Place::File
+            || !matches!(self.view.connection, Connection::Connected { .. })
+        {
             return;
         }
         if !self.html.own.asking.insert(key.1.clone()) {
             return;
         }
         let name = key.1.clone();
-        // The connection broke: the page is asked for again once there is another one. The file comes
+        // Not answered: the page is asked for again with the next news or connection. The file comes
         // by itself, so that may fail while there is a connection, and is said.
         self.call(attached::ask(&key.1), move |main, answer| {
             if matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
@@ -720,6 +897,7 @@ impl Main {
             | Said::Drawn { page, .. }
             | Said::Told { page, .. }
             | Said::Lacks { page, .. }
+            | Said::Wants { page, .. }
             | Said::Refused { page, .. } => *page,
         };
         // One that was closed in the meantime.
@@ -769,6 +947,7 @@ impl Main {
                 own.lacks.insert(key.1, why);
                 self.html.version += 1;
             }
+            Said::Wants { files, .. } => self.get_beside(&key, files),
             Said::Refused { .. } => self.refuse_own_page(&key.1, Failed::Undrawn),
         }
     }
@@ -800,7 +979,10 @@ impl Main {
             // What a page does outside of itself has to be what the person just pressed.
             Told::Link(url) => {
                 if one.take_press(now) {
-                    self.html.live.open_link(key.0, url);
+                    match url.strip_prefix(BESIDE) {
+                        Some(file) => self.open_linked_file(key.0.pane, file),
+                        None => self.html.live.open_link(key.0, url),
+                    }
                 }
             }
             Told::Copy(text) => {
@@ -1087,5 +1269,40 @@ impl Main {
     /// Whether a page has the keyboard.
     pub fn own_page_focus(&mut self, key: &Key, focused: bool) {
         self.tell_own_page(key, Input::Focus(focused));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_gets_no_more_files_than_there_is_room_for() {
+        let mut folder = Folder {
+            address: "/api/assets/a.b/index.html".to_owned(),
+            beside: Beside::default(),
+            queue: VecDeque::new(),
+            asking: 0,
+            is_lost: false,
+            rounds: 0,
+            turn: 0,
+        };
+        folder.wants(
+            ["a.png", "b.png", "../d.png", "c.css"]
+                .map(str::to_owned)
+                .into(),
+        );
+        assert_eq!(folder.queue.len(), 3);
+        assert_eq!(folder.beside.files.get("../d.png"), Some(&None));
+        let half = Bytes::from(vec![0; LARGEST_BESIDE / 2 + 1]);
+        for _ in 0..2 {
+            let (file, _) = folder.queue.pop_front().unwrap();
+            folder.asking += 1;
+            folder.came(file, Some(half.clone()));
+        }
+        assert!(folder.beside.is_all && !folder.waits());
+        assert_eq!(folder.beside.files["c.css"], Some(half));
+        assert_eq!(folder.beside.files["a.png"], None);
+        assert!(!folder.beside.files.contains_key("b.png"));
     }
 }

@@ -34,6 +34,8 @@ pub(crate) struct Over<'a> {
     pub heading: Option<(Part, &'a str)>,
     /// Or a place with no thread of its own: the settled ones, or an empty block.
     pub marker: Option<Marker>,
+    /// It is over the empty space below the list, of which this is the last row.
+    pub below: bool,
     pub y: f32,
 }
 
@@ -419,7 +421,7 @@ impl App {
         let row = rows
             .iter()
             .position(|it| *it.server == *over.server && it.row.id == over.thread)?;
-        let after = over.y > PITCH / 2.0;
+        let after = over.below || over.y > PITCH / 2.0;
         // The half of a row says which side of it, and the row which block.
         let pinned = rows[row].row.pinned;
         let to = rows[..row + usize::from(after)]
@@ -485,25 +487,17 @@ impl App {
         let every = self.every_row(main);
         let every = borrowed(&every);
         let current = self.shown_server();
-        let open =
-            |it: &Listed| *it.server == *current && main.thread_id() == Some(it.row.id.as_str());
+        let part_of = |section: groups::Section| {
+            if section == groups::Section::Pinned {
+                Part::Pinned
+            } else {
+                Part::Active
+            }
+        };
         let world = groups::world(
             &shown,
             &every,
-            |section, group| {
-                let part = if section == groups::Section::Pinned {
-                    Part::Pinned
-                } else {
-                    Part::Active
-                };
-                let holds = rows.iter().any(|it| {
-                    let within = it.pinned == (part == Part::Pinned)
-                        && it.group.as_deref() == Some(group)
-                        && it.row.section == Section::Active;
-                    within && open(it)
-                });
-                self.group_closed(main, part, group, holds)
-            },
+            |section, group| thread_groups::closed(part_of(section), group, self.toggled_groups()),
             |it| *it.server == *current && main.thread_id() == Some(it.row.id.as_str()),
             |server| {
                 self.server_screen(server)
@@ -523,20 +517,47 @@ impl App {
             Some(marker) => groups::marker_name(marker),
             None => name(over.server, over.thread, over.heading),
         };
+        let place = |id: &str| world.items.iter().position(|item| item.id() == id);
+        let (from, onto) = (place(&dragged)?, place(&target)?);
+        let after = over.below || onto > from;
+        // What comes up from a shelf lands above what it is let go over. Below the list that is
+        // what follows the last row.
+        let target = if over.below && onto < from {
+            let mut rest = world.items[onto..].iter();
+            let next = rest.find(|item| !matches!(item, groups::Item::Thread { .. }))?;
+            next.id().to_owned()
+        } else {
+            target
+        };
         let drop = groups::drop(&world, &dragged, &target, self.now)?;
+        // From a shelf a thread keeps its group, and would go there instead of below the last row.
+        let shelved = matches!(
+            drop.source,
+            groups::Section::Snoozed | groups::Section::Settled
+        );
+        if over.below && shelved && world.rows.get(&dragged)?.group != drop.group {
+            return None;
+        }
         let steps = groups::steps(&drop, &every);
         if steps.is_empty() {
             return None;
         }
-        let place = |id: &str| world.items.iter().position(|item| item.id() == id);
-        let after = place(&target)? > place(&dragged)?;
         // Whatever of the settled ones it is let go over, it is their heading that says so.
         let settles = drop.section == groups::Section::Settled;
         let at = match (over.marker, over.heading) {
             _ if settles => At::Marker(Marker::SettledHeader),
             (Some(marker), _) => At::Marker(marker),
             (None, Some((part, group))) => At::Heading(part, group.to_owned()),
-            (None, None) => At::Row(groups::row_name(over.server, over.thread)),
+            (None, None) => match &world.items[onto] {
+                // Of a closed group the heading alone is drawn.
+                groups::Item::Thread {
+                    section,
+                    group: Some(group),
+                    hidden: true,
+                    ..
+                } => At::Heading(part_of(*section), group.clone()),
+                _ => At::Row(groups::row_name(over.server, over.thread)),
+            },
         };
         let verb = match (drop.source, drop.section) {
             (from, to) if from == to => None,

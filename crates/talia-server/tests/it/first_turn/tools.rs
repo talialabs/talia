@@ -45,7 +45,9 @@ async fn a_page_the_agent_shows_is_in_the_timeline_and_can_be_loaded() {
     path.create_project_and_thread().await;
     let mut watch = Watch::open(&home, &mut path.client).await;
 
-    let page = r#"{"html":"<p>Shown to you</p>","title":"A page","height":120}"#;
+    // Taller than 80, the least height the timeline keeps of what was measured.
+    let page =
+        r#"{"html":"<p>Shown to you</p><hr style='height:200px'>","title":"A page","height":120}"#;
     let call = format!("call html_render {page}");
     let run = path.send("first", &call).await;
     let end = watch.ended(&mut path.client, &run).await;

@@ -403,6 +403,7 @@ fn a_page_that_never_ends_what_it_does_by_itself_is_named() {
             html: html.to_owned(),
             look: Look::default(),
             size,
+            beside: None,
         });
         worker.ask(Ask::Hold { page, strips: 0..1 });
     }

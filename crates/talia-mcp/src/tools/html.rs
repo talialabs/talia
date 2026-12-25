@@ -2,8 +2,8 @@
 //!
 //! A shown page is a file in the attachments folder. The web app finds it by
 //! the reference in the tool's result, which the provider's adapter keeps in
-//! the timeline item. A headless browser (`PageRenderer`, which talia-preview
-//! brings) takes the picture of `html_preview` and measures the heights a shown
+//! the timeline item. `PageRenderer` (talia-pages, which needs no browser)
+//! takes the picture of `html_preview` and measures the heights a shown
 //! page has at the widths of clients. A server without one publishes a page
 //! without heights and answers `html_preview` as upstream does on a machine
 //! that can have none.

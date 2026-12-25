@@ -16,6 +16,8 @@ export default {
   priority: 2,
   // Upstream against itself differs in this too.
   racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
+  // Upstream measures a page only where it finds a browser, and here is none.
+  adds: { heights: "talia measures a shown page without a browser (docs/design/as-built/talia-pages.md)" },
   agent: "opencode2",
   model: { instanceId: "opencode", model: "anthropic/claude-parity" },
   settings: {

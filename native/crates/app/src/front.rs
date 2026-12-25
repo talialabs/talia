@@ -28,8 +28,8 @@ pub enum Front {
 const ASKED_ELSEWHERE: [&str; 3] = ["palette", "usage", "theme-editor"];
 
 /// Dialogs that are drawn in their page, under the row or in the place they are about. In the web
-/// app they lie over the window (`SnapShotSetupDialog.tsx`) or over the page (`LabsWarning`).
-const IN_THE_PAGE: [&str; 2] = ["snap-shot-setup", "labs-warning"];
+/// app they lie over the page (`LabsWarning`).
+const IN_THE_PAGE: [&str; 1] = ["labs-warning"];
 
 /// The list of a choice in the page of the browser. As what the page asks (`BESIDE`), it lies in
 /// the page and not over the window (`ServerBrowserSurface.tsx`: none of them is modal).
@@ -44,7 +44,7 @@ pub(crate) const PALETTE_PLACE: &str = "presses";
 /// Tells every server on the window what is in front of it.
 pub(crate) fn seen(app: &App, drawn: &El) {
     let front = of(drawn);
-    let listed = lists(drawn);
+    let listed = app.lists_in_rows > 0 || lists(drawn);
     let Some(main) = app.main() else { return };
     let tell = |main: &Main| {
         main.front.set(front);

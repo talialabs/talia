@@ -168,6 +168,7 @@ pub(crate) fn pages(look: &Look, app: &App, main: &Main, current: Option<Page>, 
                     .then(|| icon(&icons::CHEVRON, 14.0).color(look.muted.alpha(0.6))),
             )
             .on_press(move |app: &mut App| {
+                app.leave_provider_on();
                 if let Some(main) = app.main_mut() {
                     main.open_settings(page);
                 }

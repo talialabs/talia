@@ -135,9 +135,10 @@ pub(crate) fn waits(approval: &Approval, shown: &Shown) -> El {
         .focusable(true)
         .label(format!("{title}: {words}"))
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_ask(&request);
+                ask::to_pill(main, tx);
             }
         })
         .child(said(&title, look.text).max_w(320.0).truncate())
@@ -591,7 +592,7 @@ fn long(label: &str) -> bool {
 fn actions(approval: &Approval, drawn: &Drawn) -> El {
     let (look, main) = (drawn.look, drawn.main);
     let card = &drawn.aside.card;
-    let off = card.responding || approval.waiting.reply == Reply::Lost;
+    let off = drawn.aside.decided || approval.waiting.reply == Reply::Lost;
     let buttons = approval.buttons();
     let request = &approval.request;
     // The web sets the card's buttons a point larger than the kit does.

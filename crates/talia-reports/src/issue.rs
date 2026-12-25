@@ -82,29 +82,40 @@ pub fn issue(report: &Map<String, Value>, private: &[String]) -> Result<Issue, H
     }
     let sentence = first_sentence(text("actual")).ok_or(Held::Untitled)?;
     let title = format!("{}: {sentence}", text("place"));
-    // Inside a code block nobody is notified and nothing is a link.
-    let mut body = String::new();
-    for (heading, value) in [
-        ("Kind", Some(text("kind"))),
-        ("Place", Some(text("place"))),
-        ("Tool or command", subject),
-    ] {
-        let value = value.unwrap_or("_No response_");
-        let _ = write!(body, "### {heading}\n\n{value}\n\n");
+    let kind = match text("kind") {
+        "missing_capability" => "Something small is missing",
+        _ => "Something is wrong",
+    };
+    // Which app somebody looks at is not known here, so it is not guessed.
+    let place = match text("place") {
+        "command_line" => "Command line",
+        "server" | "agent_tools" => "Server",
+        _ => "Something else",
+    };
+    let happened = format!(
+        "{}\n\nWhat should have happened:\n{}",
+        text("actual"),
+        text("expected")
+    );
+    let steps = Some(text("steps")).filter(|it| !it.trim().is_empty());
+    let mut more = format!("Kind: {}\nPlace: {}", text("kind"), text("place"));
+    for (what, value) in [("Tool or command", subject), ("Agent", Some(text("agent")))] {
+        if let Some(value) = value.filter(|it| !it.is_empty()) {
+            let _ = write!(more, "\n{what}: {value}");
+        }
     }
-    for (heading, key) in [
-        ("What should have happened", "expected"),
-        ("What happened instead", "actual"),
-        ("Steps", "steps"),
-    ] {
-        let _ = match text(key) {
-            "" => write!(body, "### {heading}\n\n_No response_\n\n"),
-            said => write!(body, "### {heading}\n\n```text\n{said}\n```\n\n"),
-        };
-    }
-    let mut about = vec![text("version"), text("system"), text("agent")];
-    about.retain(|it| !it.is_empty());
-    let _ = write!(body, "### Version\n\n{}", about.join(", "));
+    // The headings and their order are those of the form on GitHub
+    // (`.github/ISSUE_TEMPLATE/report.yml`): the agent that repairs issues reads
+    // no other. Inside a code block nobody is notified and nothing is a link.
+    let body = format!(
+        "### Kind\n\n{kind}\n\n### Where\n\n{place}\n\n### Version\n\n{}, {}\n\n\
+         ### What happens\n\n```text\n{happened}\n```\n\n\
+         ### How to see it\n\n```text\n{}\n```\n\n\
+         ### Anything else\n\n```text\n{more}\n```",
+        text("version"),
+        text("system"),
+        steps.unwrap_or("Not known."),
+    );
     Ok(Issue { title, body })
 }
 

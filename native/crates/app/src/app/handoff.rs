@@ -7,7 +7,7 @@ use rune::Tx;
 use serde_json::Value;
 use talia_native_client::background;
 use talia_native_client::commits::refusal_words;
-use talia_native_client::handoff::{self, Handoff, Link, Target};
+use talia_native_client::handoff::{self, Handoff, Known, Link, Project, Target, WithRepository};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::{NOT_REACHED, Refusal};
 
@@ -81,6 +81,8 @@ pub struct Dialog {
     pub picked: Option<String>,
     /// The project there the user chose.
     pub project: Option<String>,
+    /// The list of projects there is open.
+    pub listing: bool,
     /// None while the other machines are asked.
     pub targets: Option<Result<Vec<Target>, String>>,
     /// The branch and the changes that go with the thread. None while they are read.
@@ -98,23 +100,19 @@ impl Dialog {
 
     #[must_use]
     pub fn chosen(&self) -> Option<&Target> {
-        // A machine without the project can be picked to add it there.
-        let mut listed = self.listed().iter();
-        let picked = listed.find(|one| Some(one.environment_id.as_str()) == self.picked.as_deref());
-        picked.or_else(|| handoff::chosen(self.listed(), None))
+        handoff::chosen(self.listed(), self.picked.as_deref())
     }
 
     /// What a press of "Move" would send: the machine, and the project where one must be named.
     /// None while something is left to choose, or what goes along is still being read.
     #[must_use]
-    pub fn ready(&self) -> Option<(&Target, Option<&str>)> {
+    pub fn ready<'a>(&'a self, known: &'a Known) -> Option<(&'a Target, Option<&'a str>)> {
         self.along.as_ref()?;
         let target = self.chosen()?;
         if !target.project_selection_required {
             return Some((target, target.project_id.as_deref()));
         }
-        let project = { target.choices().iter() }
-            .find(|one| Some(one.id.as_str()) == self.project.as_deref())?;
+        let project = target.project(known, self.project.as_deref())?;
         Some((target, Some(&project.id)))
     }
 }
@@ -167,6 +165,7 @@ impl Main {
             number,
             picked: None,
             project: None,
+            listing: false,
             targets: None,
             along: cwd.is_empty().then(Vec::new),
         });
@@ -256,31 +255,36 @@ impl Main {
         if let Some(dialog) = &mut self.handoff.dialog {
             dialog.picked = Some(environment.to_owned());
             dialog.project = None;
+            dialog.listing = false;
+        }
+    }
+
+    /// Opens the list of projects there, or closes it.
+    pub fn list_projects_there(&mut self, open: bool) {
+        if let Some(dialog) = &mut self.handoff.dialog {
+            dialog.listing = open;
         }
     }
 
     pub fn pick_project_there(&mut self, project: &str) {
         if let Some(dialog) = &mut self.handoff.dialog {
             dialog.project = Some(project.to_owned());
+            dialog.listing = false;
         }
     }
 
-    /// Starts the move the pressed button named, if the question still asks for just that.
-    pub fn start_move(&mut self, thread: &str, environment: &str, project: Option<&str>) {
-        let Some(dialog) = &self.handoff.dialog else {
-            return;
-        };
-        let same = dialog.thread == thread
-            && dialog.ready().is_some_and(|(target, chosen)| {
-                target.environment_id == environment && chosen == project
-            });
-        if !same {
-            return;
-        }
-        let label = dialog.chosen().map(|target| target.label.clone());
-        let label = label.unwrap_or_default();
-        self.handoff.dialog = None;
-        self.move_to(thread, environment, &label, project);
+    /// The projects of this server, for a thread of another one.
+    pub(super) fn projects_for_moves(&self) -> Vec<WithRepository> {
+        let projects = self.view.shell.projects.iter().map(|one| {
+            let project = Project {
+                id: one.id.clone(),
+                title: one.title.clone(),
+                workspace_root: one.workspace_root.clone(),
+            };
+            let repository = one.repository_identity.as_ref();
+            (project, repository.map(|one| one.canonical_key.clone()))
+        });
+        projects.collect()
     }
 
     /// Sends the move of a thread.
@@ -508,6 +512,43 @@ impl Main {
 }
 
 impl App {
+    /// What this app knows of where a thread of `main` could go.
+    #[must_use]
+    pub fn known_for_moves(&self, main: &Main, thread: &str) -> Known {
+        let shell = &main.view.shell;
+        let source = shell.thread(thread).and_then(|row| {
+            let mut projects = shell.projects.iter();
+            projects.find(|one| one.id == row.project_id)
+        });
+        let repository = source.and_then(|one| one.repository_identity.as_ref());
+        let machines = self.all_screens();
+        Known {
+            repository: repository.map(|one| one.canonical_key.clone()),
+            machines: machines
+                .map(|(id, there)| (id.to_owned(), there.projects_for_moves()))
+                .collect(),
+        }
+    }
+
+    /// Starts the move the pressed button named, if the question still asks for just that.
+    pub fn start_move(&mut self, thread: &str, environment: &str, project: Option<&str>) {
+        let Some(main) = self.main() else { return };
+        let Some(dialog) = &main.handoff.dialog else {
+            return;
+        };
+        let known = self.known_for_moves(main, thread);
+        let ready = dialog.ready(&known).filter(|(target, chosen)| {
+            dialog.thread == thread && target.environment_id == environment && *chosen == project
+        });
+        let Some(label) = ready.map(|(target, _)| target.label.clone()) else {
+            return;
+        };
+        if let Some(main) = self.main_mut() {
+            main.close_move_question();
+            main.move_to(thread, environment, &label, project);
+        }
+    }
+
     /// The app is paired with this environment.
     #[must_use]
     pub fn paired_with(&self, environment_id: &str) -> bool {

@@ -59,7 +59,7 @@ fn failed(look: &Look, page: &Page, why: Failed) -> El {
 }
 
 /// What of a page is not as in a browser, below it.
-fn lacks(look: &Look, page: &Page, state: &State) -> Option<El> {
+pub(crate) fn lacks(look: &Look, page: &Page, state: &State) -> Option<El> {
     let why = state.own.lacks(&page.attachment)?;
     let said = format!("Not all of this page can be shown here: {why}.");
     let said = words(look, said);

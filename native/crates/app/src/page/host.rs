@@ -93,7 +93,7 @@ impl Inbox {
                 }
             }
             // Never left out: the page would be waited for without end. It comes once.
-            Said::Refused { page, .. } => {
+            Said::Refused { page, .. } | Said::Wants { page, .. } => {
                 if self.held.remove(page).is_some() {
                     self.told.push(said);
                 }

@@ -13,8 +13,7 @@ use talia_agent_scope::AgentScopes;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_kernel::{
-    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PageRenderer, PendingEffect,
-    SettingsReader,
+    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect, SettingsReader,
 };
 use talia_mcp::ToolError;
 use talia_prims::{Clock, UuidSource};
@@ -24,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
 use crate::open_route;
-use crate::render::{LIVE_PATH, LivePages, PICTURE_PATH, Pictures, Renderer};
+use crate::render::{LIVE_PATH, LivePages, Renderer};
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
 use crate::{chrome, rpc, stream, tools, tunnel};
@@ -197,17 +196,7 @@ impl Feature for PreviewFeature {
         rpc::register(app, &services);
         tools::register(app, &services);
         let renderer = Arc::new(Renderer::new(services.clone()));
-        app.provides::<dyn PageRenderer>(renderer.clone());
-        let pictures = Pictures::new(services.clone(), renderer.clone());
-        app.http(
-            Method::GET,
-            PICTURE_PATH,
-            get(move |request: Request| {
-                let pictures = pictures.clone();
-                async move { pictures.serve(request).await }
-            }),
-        );
-        let live = LivePages::new(services.clone(), renderer.clone());
+        let live = LivePages::new(services.clone(), renderer);
         let running = live.clone();
         app.http(
             Method::GET,
@@ -286,13 +275,11 @@ impl Feature for PreviewFeature {
         let stopped = services.clone();
         app.on_stop(move || {
             let services = stopped.clone();
-            let renderer = Arc::clone(&renderer);
             let running = running.clone();
             async move {
                 let services = services.get();
                 services.stopping.cancel();
                 running.ended().await;
-                renderer.ended().await;
                 services.browser.shutdown().await;
                 Ok(())
             }

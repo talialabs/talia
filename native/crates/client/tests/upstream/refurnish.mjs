@@ -7,16 +7,19 @@ import { join } from "node:path";
 
 export const COMMIT = "121103fdb09f1065995f0f7fc9e53e7369c20656";
 const REPOSITORY = process.env.REFURNISH ?? join(homedir(), "code/refurnish");
-const BUILT = process.env.REFURNISH_BUILT ?? join(homedir(), "code/t3code-wt/refurnish-build");
+export const BUILT = process.env.REFURNISH_BUILT ?? join(homedir(), "code/t3code-wt/refurnish-build");
 
 const git = (...args) => execFileSync("git", ["-C", REPOSITORY, ...args], { maxBuffer: 1 << 29 });
 export const read = (path) => git("show", `${COMMIT}:${path}`).toString("utf8");
+
+/** Puts `path` of the fork into the folder `dir`. */
+export const unpack = (dir, path) => execFileSync("tar", ["-x", "-C", dir], { input: git("archive", COMMIT, path) });
 
 /** Calls `use` with a folder that has the fork's `packages`, ready to be imported from. */
 export async function withPackages(use) {
   const dir = mkdtempSync(join(tmpdir(), "refurnish-"));
   try {
-    execFileSync("tar", ["-x", "-C", dir], { input: git("archive", COMMIT, "packages") });
+    unpack(dir, "packages");
     mkdirSync(join(dir, "node_modules/@t3tools"), { recursive: true });
     for (const name of readdirSync(join(dir, "packages"))) {
       symlinkSync(join(dir, "packages", name), join(dir, "node_modules/@t3tools", name));

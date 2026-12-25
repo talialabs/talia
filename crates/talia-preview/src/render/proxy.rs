@@ -9,7 +9,7 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use nix::ifaddrs::getifaddrs;
@@ -25,9 +25,6 @@ const fn v6(first: u16, second: u16, third: u16, prefix: u32) -> (Ipv6Addr, u32)
     (Ipv6Addr::new(first, second, third, 0, 0, 0, 0, 0), prefix)
 }
 
-/// Clash and Mihomo answer fake-IP DNS from here.
-const FAKE_IP: (Ipv4Addr, u32) = v4(198, 18, 0, 0, 15);
-
 /// This host, private and shared networks, link-local, multicast and above.
 const LOCAL_V4: &[(Ipv4Addr, u32)] = &[
     v4(0, 0, 0, 0, 8),
@@ -37,7 +34,8 @@ const LOCAL_V4: &[(Ipv4Addr, u32)] = &[
     v4(169, 254, 0, 0, 16),
     v4(172, 16, 0, 0, 12),
     v4(192, 168, 0, 0, 16),
-    FAKE_IP,
+    // Clash and Mihomo answer fake-IP DNS from here.
+    v4(198, 18, 0, 0, 15),
     v4(224, 0, 0, 0, 3),
 ];
 
@@ -51,9 +49,6 @@ const LOCAL_V6: &[(Ipv6Addr, u32)] = &[
     v6(0xfe80, 0, 0, 10),
     v6(0xff00, 0, 0, 8),
 ];
-
-/// How many refused fake-IP names a render says something about.
-const FAKE_IP_HOSTS: usize = 3;
 
 /// How long one address of several may take before the next is tried.
 const ATTEMPT: Duration = Duration::from_millis(250);
@@ -185,7 +180,6 @@ fn read_request(data: &[u8]) -> Request {
 }
 
 pub(super) type Refuses = Arc<dyn Fn(IpAddr) -> bool + Send + Sync>;
-type FakeIps = Arc<Mutex<Vec<(String, IpAddr)>>>;
 
 /// Success, refused by rule, command unsupported (RFC 1928).
 const SUCCEEDED: u8 = 0;
@@ -197,12 +191,7 @@ fn reply(code: u8) -> [u8; 10] {
 }
 
 /// Every address of `host`, if each of them may be reached.
-async fn public_addresses(
-    host: &str,
-    port: u16,
-    refuses: &Refuses,
-    fake_ips: &FakeIps,
-) -> Option<Vec<IpAddr>> {
+async fn public_addresses(host: &str, port: u16, refuses: &Refuses) -> Option<Vec<IpAddr>> {
     let addresses: Vec<IpAddr> = match literal(host) {
         Some(address) => vec![address],
         None => tokio::net::lookup_host((host, port))
@@ -210,31 +199,13 @@ async fn public_addresses(
             .map(|found| found.map(|at| at.ip()).collect())
             .unwrap_or_default(),
     };
-    judged(host, addresses, refuses, fake_ips)
+    judged(addresses, refuses)
 }
 
-/// `addresses`, which `host` resolved to, unless one of them is refused.
-fn judged(
-    host: &str,
-    addresses: Vec<IpAddr>,
-    refuses: &Refuses,
-    fake_ips: &FakeIps,
-) -> Option<Vec<IpAddr>> {
-    let first = *addresses.first()?;
-    if !addresses.iter().any(|&address| refuses(address)) {
-        return Some(addresses);
-    }
-    let fake = literal(host).is_none()
-        && addresses
-            .iter()
-            .all(|address| matches!(address, IpAddr::V4(v4) if in_v4(*v4, FAKE_IP)));
-    if fake {
-        let mut hosts = fake_ips.lock().unwrap_or_else(PoisonError::into_inner);
-        if hosts.len() < FAKE_IP_HOSTS && !hosts.iter().any(|(name, _)| name == host) {
-            hosts.push((host.to_owned(), first));
-        }
-    }
-    None
+/// The addresses a name resolved to, unless one of them is refused.
+fn judged(addresses: Vec<IpAddr>, refuses: &Refuses) -> Option<Vec<IpAddr>> {
+    let is_refused = addresses.is_empty() || addresses.iter().any(|&address| refuses(address));
+    (!is_refused).then_some(addresses)
 }
 
 /// Each address in turn, so that a broken IPv6 route does not hide IPv4.
@@ -265,7 +236,7 @@ async fn refuse(mut client: TcpStream, code: u8) -> io::Result<()> {
 }
 
 /// One connection, from the greeting to the last byte either side sends.
-async fn serve(mut client: TcpStream, refuses: Refuses, fake_ips: FakeIps) -> io::Result<()> {
+async fn serve(mut client: TcpStream, refuses: Refuses) -> io::Result<()> {
     let mut data = Vec::new();
     let methods = loop {
         if let [_, count, rest @ ..] = data.as_slice()
@@ -293,7 +264,7 @@ async fn serve(mut client: TcpStream, refuses: Refuses, fake_ips: FakeIps) -> io
     if asked.command != 1 || asked.port == 0 {
         return refuse(client, UNSUPPORTED).await;
     }
-    let found = public_addresses(&asked.host, asked.port, &refuses, &fake_ips).await;
+    let found = public_addresses(&asked.host, asked.port, &refuses).await;
     let Some(addresses) = found else {
         return refuse(client, REFUSED).await;
     };
@@ -310,7 +281,6 @@ async fn serve(mut client: TcpStream, refuses: Refuses, fake_ips: FakeIps) -> io
 /// A proxy that runs until it is dropped, taking its connections along.
 pub(super) struct Proxy {
     pub port: u16,
-    fake_ips: FakeIps,
     serving: JoinHandle<()>,
 }
 
@@ -322,16 +292,13 @@ impl Proxy {
     pub(super) async fn checking(refuses: Refuses) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
-        let fake_ips = FakeIps::default();
-        let seen = Arc::clone(&fake_ips);
         let serving = tokio::spawn(async move {
             let mut connections = JoinSet::new();
             loop {
                 tokio::select! {
                     accepted = listener.accept() => match accepted {
                         Ok((client, _)) => {
-                            let (refuses, seen) = (Arc::clone(&refuses), Arc::clone(&seen));
-                            connections.spawn(serve(client, refuses, seen));
+                            connections.spawn(serve(client, Arc::clone(&refuses)));
                         }
                         // Out of file descriptors, say: not at once again.
                         Err(_) => tokio::time::sleep(AFTER_A_FAILED_ACCEPT).await,
@@ -340,19 +307,7 @@ impl Proxy {
                 }
             }
         });
-        Ok(Self {
-            port,
-            fake_ips,
-            serving,
-        })
-    }
-
-    /// The names refused because fake-IP DNS answered for them.
-    pub fn fake_ip_hosts(&self) -> Vec<(String, IpAddr)> {
-        self.fake_ips
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        Ok(Self { port, serving })
     }
 }
 
@@ -520,15 +475,12 @@ mod tests {
     #[test]
     fn one_refused_address_refuses_the_name() {
         let refuses: Refuses = Arc::new(refused);
-        let fake_ips = FakeIps::default();
         let public: IpAddr = Ipv4Addr::new(93, 184, 215, 14).into();
         let private: IpAddr = Ipv4Addr::new(192, 168, 0, 7).into();
-        let judge =
-            |addresses: &[IpAddr]| judged("two.example", addresses.to_vec(), &refuses, &fake_ips);
+        let judge = |addresses: &[IpAddr]| judged(addresses.to_vec(), &refuses);
         assert_eq!(judge(&[public]), Some(vec![public]));
         for addresses in [[public, private], [private, public]] {
             assert_eq!(judge(&addresses), None);
         }
-        assert!(fake_ips.lock().unwrap().is_empty());
     }
 }
