@@ -459,6 +459,21 @@ fn a_narrow_list_of_providers_and_the_page_of_one_keep_their_words() {
             let runtime = narrow(scene, width);
             fits(&runtime, width, scene);
         }
+        // The switch lies over the room that its line leaves at the end.
+        let runtime = narrow("settings-providers-states", width);
+        let all = runtime.elements();
+        let rect = |key: &str| {
+            let one = all.iter().find(|one| one.key.as_deref() == Some(key));
+            one.expect(key).rect
+        };
+        let (line, switch) = (rect("provider-opencode"), rect("enable-opencode"));
+        let (end, middle) = (switch[0] + switch[2], switch[1] + switch[3] / 2.0);
+        assert!((line[0] + line[2] - end - 42.0).abs() < 1.0, "{width}");
+        assert!((line[1] + line[3] / 2.0 - middle).abs() < 1.0, "{width}");
+        for one in { all.iter() }.filter(|one| one.path.contains("/provider-opencode/")) {
+            let words = one.role == "text" && one.rect[0] + one.rect[2] > switch[0];
+            assert!(!words, "{width}: {:?} under the switch", one.text);
+        }
     }
 }
 

@@ -973,6 +973,9 @@ fn status(look: &Look, one: &Provider) -> El {
         .child(text(one.headline.clone()).font(TINY).color(look.muted))
 }
 
+/// How wide the switch of a line is.
+const SWITCH: f32 = 30.0;
+
 /// A provider's line in the list (`ProviderInstanceCard` in its mode `list`): its name and
 /// version, a sign when the version wants something, and its state with the reason when it wants
 /// something itself. A press opens it.
@@ -1027,23 +1030,6 @@ fn provider_line(look: &Look, main: &Main, one: &Provider, locked: bool) -> El {
     spoken.extend(one.version.clone());
     spoken.extend(advisory.map(|shown| shown.title));
     spoken.push(state.clone());
-    let shown = one.instance.clone();
-    let open = el()
-        .key(format!("provider-{}", one.instance))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .role("button")
-        .focusable(true)
-        .press_on_return()
-        .label(spoken.join(", "))
-        .help(whole)
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.show_provider(&shown);
-            }
-        });
     let words = row()
         .grow(1.0)
         .min_w(0.0)
@@ -1103,18 +1089,40 @@ fn provider_line(look: &Look, main: &Main, one: &Provider, locked: bool) -> El {
             }
         })
     };
-    // Instances come and go; each line keeps its own switch.
-    row()
-        .key(format!("provider-line-{}", one.instance))
+    let shown = one.instance.clone();
+    let open = row()
+        .key(format!("provider-{}", one.instance))
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .label(spoken.join(", "))
+        .help(whole)
+        .grow(1.0)
+        .min_w(0.0)
         .min_h(72.0)
         .px(16.0)
         .py(12.0)
         .gap(12.0)
         .items_center()
-        .child(open)
+        .hover_fill(look.hover)
         .child(words)
-        .child(switch)
+        .child(el().w(SWITCH))
         .child(icon(&icons::CHEVRON, 14.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.show_provider(&shown);
+            }
+        });
+    // Over the room that is left for it, and no part of the button: it has a press of its own.
+    let switch = row()
+        .pin(None, Some(0.0), Some(16.0 + 14.0 + 12.0), Some(0.0))
+        .items_center()
+        .child(switch);
+    // Instances come and go; each line keeps its own switch.
+    row()
+        .key(format!("provider-line-{}", one.instance))
+        .child(open)
+        .child(switch)
 }
 
 /// The list of providers, or the one that is open in its place, as a step with a way back
