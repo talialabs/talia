@@ -314,7 +314,10 @@ for it before it opens anything, in the web app's order: the thread's folder, th
 projects, where the agent's commands went, its subagents' worktrees (`client/src/file_by_name.rs`,
 answers recorded by `tests/upstream/file_by_name.mjs`; `app/src/app/link_seek.rs` asks). What the
 user opens meanwhile stays. The link's menu searches when it opens, and an entry taken before the
-answer is here is of the path as it is written. A chip in a message of the user opens as written.
+answer is here is of the path as it is written. A path in inline code is
+looked for too, unless it climbs with `..` or is a word without a dot (`Makefile:12`). A chip in a
+message of the user opens as written, and an answer of a side chat is searched for without the
+folders of its agent.
 
 ## A sent message's words
 

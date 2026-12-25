@@ -461,7 +461,12 @@ fn a_path_in_code_opens_the_file_and_other_code_is_no_link() {
     for code in ["cargo test", "and/or", "example.com/index.html", "lamp.rs"] {
         assert!(!links.iter().any(|name| name == code), "{code}");
     }
-    click(&mut runtime, "/work/lighthouse/src/lamp.rs:12");
+    click(&mut runtime, "src/lamp.rs:12");
+    answer_last(
+        &mut runtime,
+        "filesystem.getMetadata",
+        found(&["/work/lighthouse/src/lamp.rs"]),
+    );
     let surface = main_of(&runtime).surface().cloned();
     assert_eq!(surface, Some(Surface::File("src/lamp.rs".into())));
     click(&mut runtime, "/home/keeper/.config/lamp/settings.toml");
@@ -709,6 +714,38 @@ fn a_linear_link_is_read_when_the_configuration_comes_after_the_answer() {
     // The server's configuration says late that it reads issues.
     issues(&mut runtime, true);
     assert_eq!(trackers(&runtime), 1);
+}
+
+/// A name in code is looked for as one in a link is.
+#[test]
+fn a_files_name_in_code_opens_the_file_where_it_is() {
+    let mut runtime = scene("links-paths");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        for item in &mut items {
+            let mut one = (**item).clone();
+            if let Kind::Assistant { text, .. } = &mut one.kind {
+                *text = "It is in `signal.rs:7`.".into();
+            }
+            *item = std::sync::Arc::new(one);
+        }
+        thread.items = items.into();
+        view.thread = Some(std::sync::Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "signal.rs:7");
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        found(&["src/signal.rs"]),
+    );
+    let main = main_of(&runtime);
+    assert_eq!(main.surface(), Some(&Surface::File("src/signal.rs".into())));
+    assert_eq!(main.opened_line("src/signal.rs"), Some(7));
 }
 
 /// What the server answers a search, or a question whether something is there.

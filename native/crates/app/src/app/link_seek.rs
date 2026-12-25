@@ -27,12 +27,12 @@ impl Main {
         let seek = self.links.seeks;
         self.links.sought = seek;
         let thread = self.thread_id().map(str::to_owned);
-        let shown = self.surface().cloned();
+        let shown = self.surfaces_shown();
         self.seek(item, href, &cwd.clone(), move |main, found| {
             // What the user opened meanwhile stays, as does another thread.
             if main.links.sought != seek
                 || main.thread_id() != thread.as_deref()
-                || main.surface() != shown.as_ref()
+                || main.surfaces_shown() != shown
             {
                 return;
             }

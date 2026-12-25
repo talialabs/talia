@@ -641,23 +641,30 @@ fn resolve(target: &Position, cwd: &str, home: Option<&str>) -> Option<String> {
 }
 
 /// Where the inline code `code` of an answer leads, if it names a file: a destination that
-/// [`crate::file_link::target`] opens. `cwd` is the thread's folder, `home` the server's home
-/// folder, `drive_paths` false where the server says it cannot open `C:\x`.
+/// [`crate::file_link::target`] opens. One in the thread's folder stays as it is written, so that
+/// it is looked for where it is not there ([`crate::file_by_name`]). `cwd` is the thread's folder,
+/// `home` the server's home folder, `drive_paths` false where the server says it cannot open
+/// `C:\x`.
 #[must_use]
 pub fn link(code: &str, cwd: &str, home: Option<&str>, drive_paths: bool) -> Option<String> {
-    let target = resolve(&parse(&candidate(code)?)?, cwd, home)?;
+    let position = parse(&candidate(code)?)?;
+    let target = resolve(&position, cwd, home)?;
     let path = split_position(&target, "").path;
     // The file pane opens no folder.
     let folder = path.ends_with(separator) || path == cwd.trim_end_matches('/');
     if folder || (!drive_paths && is_windows_drive(&path)) {
         return None;
     }
-    let mut href = path
-        .replace('%', "%25")
-        .replace('#', "%23")
-        .replace('?', "%3F");
-    href.push_str(&target[path.len()..]);
-    Some(href)
+    let href = |file: &str| {
+        let file = file.replace('%', "%25").replace('#', "%23");
+        format!("{}{}", file.replace('?', "%3F"), &target[path.len()..])
+    };
+    let written = (!is_host_path(&position.path)).then(|| href(&position.path));
+    let same = |written: &String| {
+        crate::file_link::target(written, cwd)
+            .is_some_and(|file| join(cwd, &file.path, is_windows_absolute(cwd)) == path)
+    };
+    Some(written.filter(same).unwrap_or_else(|| href(&path)))
 }
 
 #[cfg(test)]
@@ -710,6 +717,25 @@ mod tests {
             }
         }
         assert!(cases.len() > 100, "{}", cases.len());
+    }
+
+    #[test]
+    fn a_path_from_the_folder_stays_as_it_is_written() {
+        let link = |code: &str| link(code, "/work/app", None, true);
+        for (code, leads) in [
+            ("signal.rs:7", "signal.rs:7"),
+            ("src/signal.rs#L7", "src/signal.rs:7"),
+            ("./run.sh", "./run.sh"),
+            ("docs/My%20File.md", "docs/My File.md"),
+            // One that climbs, and one a link of this form would not be read as a file.
+            ("a/../c.ts", "/work/app/c.ts"),
+            ("Makefile:12", "/work/app/Makefile:12"),
+            ("/work/app/src/a.ts", "/work/app/src/a.ts"),
+        ] {
+            assert_eq!(link(code).as_deref(), Some(leads), "{code}");
+        }
+        let there = super::link("signal.rs:7", r"C:\work\app", None, true);
+        assert_eq!(there.as_deref(), Some("signal.rs:7"));
     }
 
     #[test]

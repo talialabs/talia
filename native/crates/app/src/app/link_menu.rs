@@ -297,7 +297,7 @@ impl Main {
                 }
             }
             Entry::CopyRelative => {
-                let outside = target.path.starts_with('/');
+                let outside = file_tools::absolute("", &target.path) == target.path;
                 let path = if outside { written } else { target };
                 tx.copy(place(&path.path));
             }
