@@ -1,9 +1,9 @@
 // A whole deployment, rehearsed: alchemy runs as it will, builds the Worker and sends its orders, but
-// the answers of Cloudflare and PlanetScale are made up here, and nothing leaves this machine. It
-// shows what is really sent (inspect.ts sees only what is declared): the size of the database in
-// PlanetScale's own words, the names, and which addresses of the two are used at all, which is what
-// the tokens need to be allowed. Not rehearsed: the database's migrations, and the store of the
-// deployment's state, only that a plan does not make it.
+// the answers of Cloudflare are made up here, and nothing leaves this machine. It shows what is really
+// sent (inspect.ts sees only what is declared): the way to the database, the names, and which addresses
+// are used at all, which is what the token needs to be allowed. Not rehearsed: the database's tables
+// (`test` does that with a real Postgres), and the store of the deployment's state, only that a plan
+// does not make it.
 import * as Assert from "node:assert/strict";
 import * as Net from "node:net";
 import * as Zlib from "node:zlib";
@@ -25,7 +25,6 @@ Net.Socket.prototype.connect = function () {
 };
 
 type Json = Record<string, any>;
-const NOW = "2026-01-01T00:00:00Z";
 const ZONE = {
   id: "1".repeat(32),
   name: "example.test",
@@ -46,7 +45,6 @@ const queues: Array<Json> = [];
 const consumers: Array<Json> = [];
 const hyperdrives: Array<Json> = [];
 let worker: Json | undefined;
-let database: Json | undefined;
 
 const page = (items: ReadonlyArray<Json>) => ({ items });
 const NOT_FOUND = Symbol("not found");
@@ -87,6 +85,7 @@ const cloudflare = async (method: string, path: string, request: Request): Promi
     if (sub) return hyperdrives.find((entry) => entry["id"] === sub);
     if (method === "GET") return page(hyperdrives);
     const { origin, ...rest } = await body();
+    send("origins", origin);
     const { password: _, ...shown } = origin;
     hyperdrives.push({ id: newId(), ...rest, origin: shown });
     send("names", { hyperdrive: rest["name"] });
@@ -110,7 +109,13 @@ const cloudflare = async (method: string, path: string, request: Request): Promi
     let bytes = 0;
     for (const [name, part] of form) {
       if (typeof part === "string" || name === "metadata" || name.endsWith(".map")) continue;
-      bytes += Zlib.gzipSync(await part.bytes()).length;
+      const content = await part.bytes();
+      // The database's address is Hyperdrive's alone.
+      Assert.ok(
+        !/made-up-p(?:@|%40)ss|made-up\.user/u.test(Buffer.from(content).toString("latin1")),
+        name,
+      );
+      bytes += Zlib.gzipSync(content).length;
     }
     send("names", { worker: sub });
     send("workers", { ...metadata, bytes });
@@ -133,48 +138,6 @@ const cloudflare = async (method: string, path: string, request: Request): Promi
   return undefined;
 };
 
-const planetscale = async (method: string, path: string, request: Request): Promise<Answer> => {
-  const at = `/v1/organizations/${process.env["PLANETSCALE_ORGANIZATION"]}/databases`;
-  const region = { slug: "eu-central", provider: "AWS" };
-  if (path === at && method === "POST") {
-    const asked = (await request.json()) as Json;
-    send("databases", asked);
-    database = {
-      id: newId(),
-      state: "ready",
-      ready: true,
-      default_branch: "main",
-      html_url: "",
-      ...asked,
-      region,
-    };
-    return database;
-  }
-  if (!path.startsWith(`${at}/`)) return undefined;
-  if (!database) return NOT_FOUND;
-  if (path === `${at}/${database["name"]}`) return database;
-  const branch = {
-    ...{ id: newId(), name: "main", state: "ready", ready: true, production: true, region },
-    ...{
-      kind: "postgresql",
-      cluster_architecture: "x86_64",
-      cluster_name: database["cluster_size"],
-    },
-    ...{ html_url: "", created_at: NOW, updated_at: NOW },
-  };
-  if (path === `${at}/${database["name"]}/branches/main`) return branch;
-  if (path === `${at}/${database["name"]}/branches/main/roles` && method === "POST") {
-    const asked = (await request.json()) as Json;
-    send("names", { role: asked["name"] });
-    return {
-      ...{ id: newId(), access_host_url: "database.example.test", username: "made-up" },
-      ...{ password: "made-up", database_name: "postgres", inherited_roles: [], ...asked, branch },
-      ...{ created_at: NOW, updated_at: NOW, deleted_at: null, expires_at: null },
-    };
-  }
-  return undefined;
-};
-
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
@@ -184,11 +147,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     : url.pathname;
   const call = `${request.method} ${url.hostname}${path.replaceAll(/\/(?:[0-9a-f]{32}|taliaconnect-[^/]+)/gu, "/…")}`;
   calls.add(call);
-  const answer = isCloudflare
-    ? await cloudflare(request.method, path, request)
-    : url.hostname === "api.planetscale.com"
-      ? await planetscale(request.method, path, request)
-      : undefined;
+  const answer = isCloudflare ? await cloudflare(request.method, path, request) : undefined;
   if (answer === undefined) {
     if (!unknown.has(call)) console.error(`rehearsal: no answer is known for ${call}`);
     unknown.add(call);
@@ -208,7 +167,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   });
 }) as typeof globalThis.fetch;
 
-// Alchemy asks again and again until the database is ready, so a wrong answer would wait for ever.
+// Alchemy asks again and again until a thing is ready, so a wrong answer would wait for ever.
 setTimeout(() => {
   console.error(`rehearsal: not done after two minutes; asked so far:\n${[...calls].join("\n")}`);
   process.exit(1);
@@ -223,11 +182,7 @@ const run = <A>(use: (plan: Plan.Plan) => Effect.Effect<A, unknown, any>) =>
         { providers: stack.providers, state } as never,
         program as never,
       ) as never,
-      (built: Alchemy.CompiledStack) => {
-        // There is no database that could be migrated.
-        delete (built.resources["RelayPostgresDatabase"]!.Props as Json)["migrations"];
-        return Effect.flatMap(Plan.make(built), use);
-      },
+      (built: Alchemy.CompiledStack) => Effect.flatMap(Plan.make(built), use),
       { stage: "prod" },
     ).pipe(Effect.provide(Logger.layer([]))) as Effect.Effect<A>,
   );
@@ -255,13 +210,14 @@ for (const call of calls) {
   Assert.ok(!/\/zones/u.test(call) || call.startsWith("GET "), call);
   Assert.ok(!/dns_records|tokens|cfd_tunnel|\/r2\/|email/u.test(call), call);
 }
-Assert.deepEqual(sent["databases"], [
+Assert.deepEqual(sent["origins"], [
   {
-    ...{ name: "talia-connect", region: "eu-central", kind: "postgresql" },
-    ...{ cluster_size: "PS_5_AWS_X86", replicas: 0 },
+    ...{ scheme: "postgres", host: "database.example.test", port: 5432, database: "postgres" },
+    ...{ user: "made-up.user", password: "made-up-p@ss" },
   },
 ]);
-Assert.equal(sent["hyperdrive"]![0]!["origin_connection_limit"], 10);
+Assert.deepEqual(sent["hyperdrive"]![0]!["caching"], { disabled: true });
+Assert.equal(sent["hyperdrive"]![0]!["origin_connection_limit"], 5);
 Assert.deepEqual(
   sent["domains"]!.map((domain) => [domain["hostname"], domain["zone_id"]]),
   [["relay.example.test", ZONE.id]],
@@ -276,6 +232,8 @@ Assert.ok(upload!["bytes"] < 3_000_000, "more than Cloudflare's free plan takes"
 Assert.deepEqual(upload!["placement"], { region: "aws:eu-central-1" });
 for (const { type, name, text } of upload!["bindings"] as Array<Json>) {
   if (type === "plain_text") Assert.doesNotMatch(`${text}`, /made-up|PRIVATE KEY/u, name);
+  // The database's password is Hyperdrive's alone.
+  Assert.doesNotMatch(`${name} ${text}`, /DATABASE_URL|made-up-p/u);
 }
 
 // The same settings once more change nothing.

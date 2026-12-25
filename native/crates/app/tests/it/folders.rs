@@ -101,7 +101,16 @@ fn drag(runtime: &mut Runtime<App>, from: &str, onto: &str, then: Option<Key>) {
         settle(runtime);
     }
     runtime.pointer_up(x, to);
+    runtime.frame(FRAME);
+    // What was let go is there at once, as faint as it was while it was dragged.
+    let folders =
+        { runtime.elements().into_iter() }.filter(|one| one.key.as_deref() == Some("folder"));
+    for one in folders {
+        assert!(one.opacity > 0.45, "{one:?}");
+    }
+    let landed = headers(runtime);
     settle(runtime);
+    assert_eq!(headers(runtime), landed);
 }
 
 const BY_SERVER: [&str; 4] = ["Tide gauge", "Lighthouse", "Harbour", "Buoys"];

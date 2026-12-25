@@ -3249,6 +3249,8 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
   threads (1024 without them) the list stands at the left of the page, without the states.
 - The arrow, Escape and Back go one step back (`State::trail`, else `Page::parent`), from the list out of the settings;
   the cross leaves from anywhere.
+- Where the settings close under the keyboard, `let_settings_go` lets go of it first: else Rune hands it to the nearest
+  button (its focus rescue), and `away` no longer gives it to the message field.
 - The search draws the found rows themselves: the page is drawn whole and its row `setting-<id>` taken out (`taken`), for
   the pages in `ROWS`; what waits for something that only its page asks for is a line that leads there (`stands_alone`).
   Every shortcut of the Keybindings page is found as `keybinding-<command>` and leads to its line.
@@ -3906,6 +3908,20 @@ Missing or not tried:
   upstream a name goes only to the same folder of the repository, one on each machine: another folder is a project with a
   name of its own. Icon and archive are still changed on one machine, which the page names (upstream: on all). A machine
   that was never reached has no list here, so nothing can be said of it.
+- **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
+  as upstream's: another folder is another project. The project's page names the machines that are not connected and so
+  left out.
+- **The actions of a project** (`app/action_copies.rs`; `useProjectScriptSettings.ts`) are commands, so where a change
+  goes stands over the first field of the form (Return saves there, with the button out of sight), and only those
+  machines get it, after the page's own has taken it. They are settled as the form or the list of imports opens: one that
+  comes later is named and gets nothing, as nobody may have read words that changed. From the project's
+  page a new or imported action goes to every machine that is there, a change or a deletion only to those with the same
+  list, each made in the machine's own list; upstream hides lists that differ and says nothing of where it saves. The
+  form at a thread changes one machine, as upstream, and says which. The way back to the actions of all projects stays
+  on one machine too (upstream: all): what it brings is not to be seen here. As on one machine, a new action that runs
+  by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
+  other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
+  machine that had it already gets it twice.
 - **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
   and the project are remembered on the shown server's screen until the settings close, also past
   pages without a picker. A page about all is drawn from one server that stands for them: the shown
@@ -4630,7 +4646,8 @@ on this device (`sidebarThreadList`) and holds at once.
   too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
   field then shows one letter of what is typed, or none.
 - The results of a search and the project folders are those of the cards.
-- Not there: rows that slide to a new place.
+- Its rows move by the engine of the cards (`parts/src/list.rs`, `app/list_motion.rs`). What moves in
+  the sidebar, and what does not yet as in the web app: [native-sidebar-motion.md](native-sidebar-motion.md).
 - The time is given, and the views have to be of the same time: `ShellFold::observe`, then
   `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
 - `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
@@ -5622,3 +5639,31 @@ points on, else the list. The choice of the list is not kept over a start.
   closing it goes back, as `anchorFleetView` does. Views change at once, without a movement
   (`instant_changes`): the place and the size of the drawing would not arrive together.
 - The wheel alone scrolls the page. With Control or Command, and with a pinch, it zooms.
+- **Links from the map** (`app/map_links.rs`): a plus drawn to a machine, "Link", "Link back…" and
+  "Forget" only open the dialog and the question of the page "Linked machines", on the server that
+  links (`linking::State::on_map`), which name both machines. The address is in the dialog to be
+  read, the code is typed there, and the request names the machine that must answer
+  (`expectedEnvironmentId`) as long as its address is not replaced by another. The web app makes the
+  code itself where its session on the other machine may, and gets one through a third machine:
+  here the person brings it, as on that page. Of several addresses the first is taken, as only that
+  one is shown.
+
+## The report box
+
+`app/report_box.rs`, `report_box_view.rs`, `client/report_box.rs`. The rules for what may be public are in `talia-reports.md`.
+
+- **Where the button is:** a conversation's message field ends at least 32 points before its pane, and the button (24 points, 8 from
+  both edges) is in that gutter. Everything else that can lie in the corner reaches the edge, so it ends `BELOW` points
+  higher: a page, a terminal, a browser, the details card. The settings have no such room: the button is not shown there,
+  and the command palette opens the box. Over a page the button is in the page's pane, before the page: so a press on
+  it while a list of the page is open closes the list, as anywhere beside it.
+- **What is filed is what was read.** Once the text is there, no later answer of the agent changes it. "File issue" works
+  only while the server's last look was at exactly this text (`looked_at`); it looks when the typing rests for 0.6 s.
+- **The agent is a thread** (`report-box:<id>`) that this app started as it starts any other: in the project of a talia
+  checkout if the server has one, else in the folder for threads without a project. The sidebar does not list it; the box has
+  "Open thread", and tells nothing over the window (`Facts::listed`). It is a Claude, or there is no report (see
+  `talia-reports.md`). Other clients of the server list it as "Report to talia". It is archived when the report is done with.
+- **What was written** is kept as the words of a message field are, under the key `report-box`; the text that the agent
+  wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
+- The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
+  server that is too old for reports do not count.

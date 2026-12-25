@@ -23,13 +23,14 @@ use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 use talia_native_parts::fold;
-use talia_native_parts::list::{self, Rows};
+use talia_native_parts::list::{self, Moves, Rows};
 
 use crate::agent_sign;
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
+use crate::app::list_motion;
 use crate::app::news::Place;
 use crate::app::one_list::{Listed, RowHints};
 use crate::app::short_list as short_rules;
@@ -116,27 +117,27 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     // The short list draws its own rows.
     let short_on = short_rules::on(main);
     // What is written and not sent stands above the threads.
-    let drafts = app.every_draft(main);
+    let drafts: drafts_view::Drafts = app.every_draft(main).into();
     // How the rows get to where they are now, if any of them has to.
     let may = !searching && {
         let order = app_tidy::placed(app);
-        let shelves = app_tidy::open_shelves(main, &all);
+        let shape = app_tidy::shape(app, main, &all);
         if !short_on {
-            let headings = app_tidy::headings(main, &all, &order, drafts.len());
+            let headings = app_tidy::headings(main, &all, &order);
             main.headings_seen(headings, app.time());
         }
-        // What the person opens, folds or lets go lands at once, and so does what a timer brings.
-        main.list_seen(order, shelves, app.time()) && app.news.places.asked(&Place::Threads)
+        main.list_seen(order, shape, app.time()) && list_motion::may_move(app)
     };
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && drafts.is_empty()
         && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || app.narrowed(main));
-    let short = (listing && !none && short_on).then(|| short_list::view(app, main, &hints, dark));
-    // Whether the cards are drawn: the rows are placed only then.
+    let short =
+        (listing && !none && short_on).then(|| short_list::view(app, main, &hints, may, dark));
+    // Whether the cards are drawn.
     let cards_listed = listing && short.is_none();
-    if !cards_listed {
+    if !listing {
         app.rows.away();
     }
     // The cards, whose last one also takes what is let go in the empty space below it.
@@ -187,15 +188,38 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         Top::Rows(part) => std::slice::from_ref(part),
         Top::Other(_) => &[],
     };
-    let first = above.iter().map(Stretch::len).sum();
+    // What is written and not sent stands above the threads.
+    let written = cards_listed.then(|| drafts_view::rows(&drafts, &hints, dark));
+    let drafted = written.iter().map(Stretch::len).sum();
+    let first = drafted + above.iter().map(Stretch::len).sum::<usize>();
     let moves = cards_listed && {
-        let lines = above.iter().chain(&foot).flat_map(Stretch::lines);
-        app.rows.place(lines, may)
+        let lines = { written.iter().chain(above).chain(&foot) }.flat_map(Stretch::lines);
+        // What the person folds or puts away is under their eyes.
+        let how = match (may, app.news.places.asked(&Place::Threads)) {
+            (false, _) => Moves::Lands,
+            (true, true) => Moves::Near,
+            (true, false) => Moves::Far,
+        };
+        app.rows.place(lines, how)
+    };
+    // What moves does so whoever caused it; another list lands where it belongs.
+    let moved = |part: El| {
+        if moves {
+            part.animated_changes()
+        } else {
+            part.instant_changes()
+        }
     };
     let list = match top {
-        Top::Rows(part) => rows("threads", &app.rows, vec![part]),
+        Top::Rows(part) => rows("threads", &app.rows.from(drafted), vec![part]),
         Top::Other(what) => what,
     };
+    // It stays without drafts, so that the last one is seen leaving.
+    let written = written.map(|part| {
+        let some = part.len() > 0;
+        let list = rows("drafts", &app.rows, vec![part]);
+        if some { list.label("Drafts") } else { list }
+    });
     let shelves = (!foot.is_empty()).then(|| {
         let room = app.rows.room().key("above-shelves");
         let room = match &ending {
@@ -229,14 +253,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .children(second)
         .child(short.unwrap_or_else(|| {
             app.rows
-                .viewport({
-                    let list = col().key("thread-list");
-                    if moves {
-                        app.news.places.moves(&Place::Threads, list)
-                    } else {
-                        list.instant_changes()
-                    }
-                })
+                .viewport(moved(col().key("thread-list")))
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
@@ -245,12 +262,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     stick_bottom: false,
                 })
                 .child(el().key(LIST_TOP).h(0.0))
-                .children(
-                    listing
-                        .then(|| drafts_view::rows(app, look, main, &drafts, &hints))
-                        .into_iter()
-                        .flatten(),
-                )
+                .children(written)
                 .child(list)
                 .children(empty(Marker::ActivePlaceholder))
                 .children(shelves.into_iter().flatten())
@@ -347,7 +359,7 @@ pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
                     .main()
                     .is_some_and(|main| main.settings_page().is_some())
                 {
-                    app.back_in_settings();
+                    app.back_in_settings(tx);
                     return;
                 }
                 if app.main_mut().is_some_and(Main::leave_usage) {
@@ -548,19 +560,19 @@ enum Top {
 }
 
 /// Draws one of them, by its place among them.
-type Draw = Box<dyn Fn(&App, usize) -> El>;
+pub(crate) type Draw = Box<dyn Fn(&App, usize) -> El>;
 
 /// Some rows of the list that are drawn in one way.
-struct Stretch {
-    names: Vec<String>,
-    heights: Vec<f32>,
+pub(crate) struct Stretch {
+    pub(crate) names: Vec<String>,
+    pub(crate) heights: Vec<f32>,
     /// Between two of these a row does not slide ([`Line::block`]).
     ///
     /// [`Line::block`]: list::Line::block
-    block: u8,
+    pub(crate) block: u8,
     /// A shelf's heading, which is no row of a list.
-    heading: bool,
-    draw: Draw,
+    pub(crate) heading: bool,
+    pub(crate) draw: Draw,
 }
 
 impl Stretch {
@@ -581,7 +593,7 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
         .flat_map(|part| part.heights.iter().copied())
         .collect();
     // Shelves that are all closed have headings alone: a reader is told of no empty list.
-    let list = parts.iter().any(|part| !part.heading);
+    let list = { parts.iter() }.any(|part| !part.heading && part.len() > 0);
     let (keyed, drawn) = (placed.clone(), placed.clone());
     let build = move |app: &App, index: usize| {
         let mut at = index;

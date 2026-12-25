@@ -20,6 +20,7 @@ use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
 
 use crate::app::machines_map::Frame;
+use crate::app::map_links::{Over, PLUS, over, plus};
 use crate::app::{App, Main};
 use crate::glance_view::machine_sign;
 use crate::icons;
@@ -200,28 +201,36 @@ fn arrow(tip: Arrow, long: f64, wide: f64) -> String {
     )
 }
 
-/// The outline of a card in dashes, which borders do not have.
-fn dashed_edge(width: f32, height: f32, radius: f32, ink: Color, dash: &'static [f32]) -> El {
-    let (w, h, r) = (width - 1.0, height - 1.0, radius);
+/// The outline of a box in dashes, which borders do not have.
+pub(crate) fn dashed(
+    [width, height]: [f32; 2],
+    radius: f32,
+    thick: f32,
+    ink: Color,
+    dash: &'static [f32],
+) -> Shape {
+    let (w, h, r, half) = (width - thick, height - thick, radius, thick / 2.0);
     let d = format!(
-        "M{r} 0.5H{}A{r} {r} 0 0 1 {w} {r}V{}A{r} {r} 0 0 1 {} {h}H{r}A{r} {r} 0 0 1 0.5 {}V{r}A{r} {r} 0 0 1 {r} 0.5Z",
+        "M{r} {half}H{}A{r} {r} 0 0 1 {w} {r}V{}A{r} {r} 0 0 1 {} {h}H{r}A{r} {r} 0 0 1 {half} {}V{r}A{r} {r} 0 0 1 {r} {half}Z",
         w - r,
         h - r,
         w - r,
         h - r,
     );
+    let line = Stroke {
+        d,
+        width: thick,
+        ink,
+        dash,
+    };
+    stroke(Shape::new(), &line)
+}
+
+fn dashed_edge(width: f32, height: f32, radius: f32, ink: Color, dash: &'static [f32]) -> El {
     el().absolute(0.0, 0.0)
         .w(width)
         .h(height)
-        .shape_with(move |_, _| {
-            let line = Stroke {
-                d: d.clone(),
-                width: 1.0,
-                ink,
-                dash,
-            };
-            stroke(Shape::new(), &line)
-        })
+        .shape_with(move |_, _| dashed([width, height], radius, 1.0, ink, dash))
 }
 
 /// Five rising bars, filled as far as the link allows.
@@ -266,11 +275,18 @@ struct Drawn<'a> {
     /// What is in focus, and what goes with it. Everything where nothing is.
     focus: Option<&'a Focus>,
     lit: Option<Around>,
+    /// What the pointer is over that draws the plus of a machine, given with it.
+    pulled: Option<(&'a str, Over)>,
 }
 
 impl Drawn<'_> {
     fn chosen(&self, focus: &Focus) -> bool {
         self.app.machines.map.chosen.as_ref() == Some(focus)
+    }
+
+    /// The plus is over this machine: letting it go asks about a link to it.
+    fn goes_to(&self, node: &str) -> bool {
+        matches!(&self.pulled, Some((_, Over::Machine(to))) if to == node)
     }
 
     fn line_lit(&self, id: &str) -> bool {
@@ -440,6 +456,7 @@ impl Drawn<'_> {
     /// What can be chosen on the map, at its place.
     fn part(&self, key: String, rect: Rect, focus: Focus, name: String) -> El {
         let look = self.look;
+        let under = matches!(&focus, Focus::Node(id) if self.goes_to(id));
         let chosen = self.chosen(&focus);
         let edge = look.link;
         let (over, held, pressed) = (focus.clone(), focus.clone(), focus);
@@ -464,7 +481,7 @@ impl Drawn<'_> {
                 }
             })
             .on_press(move |app: &mut App| app.choose_on_map(pressed.clone()));
-        if chosen {
+        if chosen || under {
             one.border(2.0, edge)
         } else {
             one.border(1.0, look.line)
@@ -472,7 +489,13 @@ impl Drawn<'_> {
     }
 
     fn node(&self, node: &Node, rect: Rect) -> El {
-        let lit = self.node_lit(&node.id) && self.found(&node.id);
+        let lit = match &self.pulled {
+            // The others cannot be linked to.
+            Some((source, _)) => {
+                *source == node.id || self.graph.link_offer(source, &node.id).is_some()
+            }
+            None => self.node_lit(&node.id) && self.found(&node.id),
+        };
         let key = format!("map-node:{}", node.id);
         let focus = Focus::Node(node.id.clone());
         let one = match &node.kind {
@@ -492,6 +515,142 @@ impl Drawn<'_> {
             }
         };
         one.opacity(if lit { 1.0 } else { BACK })
+    }
+
+    /// The plus on the edge of a machine that can link: drawn to another machine, or pressed, it
+    /// opens the dialog. It never links by itself.
+    fn plus(&self, main: &Main, node: &Node) -> Option<El> {
+        const SIZE: f64 = PLUS;
+        let rect = self.layout.nodes.get(&node.id)?;
+        if !matches!(node.kind, Kind::Saved { .. }) || rect.height < COMPACT {
+            return None;
+        }
+        if !self.app.links_from(main, &node.id) {
+            return None;
+        }
+        let look = self.look;
+        let at_edge = plus(self.frame, &node.id)?;
+        let place = Rect {
+            x: at_edge.x - SIZE / 2.0,
+            y: at_edge.y - SIZE / 2.0,
+            width: SIZE,
+            height: SIZE,
+        };
+        let id = node.id.clone();
+        let (pulled, pressed) = (id.clone(), id);
+        let [frame, seen] = [(); 2].map(|()| Rc::clone(self.frame));
+        let lit = match &self.pulled {
+            Some((source, _)) => *source == node.id,
+            None => self.node_lit(&node.id) && self.found(&node.id),
+        };
+        Some(
+            at(place, el())
+                .key(format!("map-plus:{}", node.id))
+                .role("button")
+                .label(format!("Link {} to another machine", node.label))
+                .focusable(true)
+                .press_on_return()
+                .radius(pt(SIZE) / 2.0)
+                .center()
+                .fill(look.link)
+                .opacity(if lit { 1.0 } else { BACK })
+                .cursor(Cursor::Crosshair)
+                .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                    if on && tx.focus_visible() {
+                        app.reveal_on_map(&seen, place);
+                    }
+                })
+                .on_press(move |app: &mut App| app.link_on_map(&pressed, None))
+                .on_drag(
+                    move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
+                        Hold::Down => app.grab_plus(&frame, &pulled),
+                        Hold::Move => app.pull_plus(&frame, drag),
+                        Hold::Up => app.drop_plus(&frame, drag),
+                    },
+                )
+                .child(icon(&icons::PLUS, 12.0).color(look.panel)),
+        )
+    }
+
+    /// The line from a plus to the pointer, and what letting go there does.
+    fn pull(&self) -> Option<El> {
+        let look = self.look;
+        let (source, over) = self.pulled.as_ref()?;
+        let to = self.app.machines.map.pull.as_ref()?.at?;
+        let from = plus(self.frame, source)?;
+        let ink = look.link;
+        let d = format!(
+            "M{} {}C{} {} {} {} {} {}",
+            from.x,
+            from.y,
+            from.x + 48.0,
+            from.y,
+            to.x - 48.0,
+            to.y,
+            to.x,
+            to.y
+        );
+        let line = el()
+            .absolute(0.0, 0.0)
+            .w(pt(self.layout.width))
+            .h(pt(self.layout.height))
+            .shape_with(move |_, _| {
+                stroke(
+                    Shape::new(),
+                    &Stroke {
+                        d: d.clone(),
+                        width: 1.75,
+                        ink,
+                        dash: &[5.0, 4.0],
+                    },
+                )
+            });
+        let own = self.label(source);
+        let words = match over {
+            Over::Machine(target) => {
+                let renews = self.graph.link_offer(source, target);
+                let verb = if renews.is_some_and(|one| one.renews) {
+                    "Renew the link from"
+                } else {
+                    "Link"
+                };
+                format!("{verb} {own} to {}…", self.label(target))
+            }
+            Over::Stack => "Open this group to link to one of its machines".to_owned(),
+            Over::Nothing => "Drop on a machine to link".to_owned(),
+        };
+        // Beside the pointer, on the side with more room: it says who is linked to whom, and is
+        // never cut off.
+        let (x, y) = (pt(to.x), pt(to.y));
+        let wide = pt(self.layout.width);
+        let side = if y + 44.0 > pt(self.layout.height) {
+            y - 38.0
+        } else {
+            y + 14.0
+        };
+        let place = if x > wide / 2.0 {
+            row()
+                .absolute(0.0, side)
+                .w((x - 14.0).max(0.0))
+                .child(el().grow(1.0))
+        } else {
+            row().absolute(x + 14.0, side).w((wide - x - 14.0).max(0.0))
+        };
+        let hint = row()
+            .key("map-pull-hint")
+            .role("status")
+            .px(8.0)
+            .py(4.0)
+            .radius(6.0)
+            .fill(look.raised)
+            .border(1.0, look.line)
+            .child(text(words).font(FINE).color(look.text).wrap());
+        Some(
+            el().key("map-pull")
+                .absolute(0.0, 0.0)
+                .child(line)
+                .child(place.child(hint)),
+        )
     }
 
     fn client(&self, node: &Node, key: String, rect: Rect, focus: Focus) -> El {
@@ -590,7 +749,7 @@ impl Drawn<'_> {
         let Some(first) = first else {
             return one.child(name(look, &node.label, NAME));
         };
-        if !self.chosen(&focus) && attention(&first.health) {
+        if !self.chosen(&focus) && !self.goes_to(&node.id) && attention(&first.health) {
             let ink = tone(look, &first.health).alpha(0.7);
             let dash = health_dash(&first.health);
             one = if dash.is_empty() || matches!(first.health, Health::Failing(_)) {
@@ -1059,7 +1218,10 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         Focus::Stack(id) => stacks.iter().any(|one| one.id == *id),
     };
     let chosen = state.chosen.as_ref().filter(|one| there(one));
+    // While a plus is drawn to a machine, only where it can go matters.
+    let pull = state.pull.as_ref().filter(|one| one.at.is_some());
     let focus = state.pointed.as_ref().filter(|one| there(one)).or(chosen);
+    let focus = focus.filter(|_| pull.is_none());
     let drawn = Drawn {
         look,
         app,
@@ -1070,6 +1232,7 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         matches: matches.as_ref().map(|all| all.iter().cloned().collect()),
         focus,
         lit: focus.map(|one| around(&graph, &stacks, one)),
+        pulled: pull.map(|one| (one.source.as_str(), over(&graph, &stacks, &frame, one))),
     };
     let lines = Rc::new(Lines::new(layout));
     let ground = Rc::clone(&lines);
@@ -1094,7 +1257,9 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
                 .nodes
                 .iter()
                 .filter_map(|one| Some(drawn.node(one, *layout.nodes.get(&one.id)?))),
-        );
+        )
+        .children(graph.nodes.iter().filter_map(|one| drawn.plus(main, one)))
+        .children(drawn.pull());
     // From the place of the map to the map.
     let on_map = move |x: f32, y: f32| {
         let scale = pt(view.scale);
@@ -1391,11 +1556,11 @@ fn details(drawn: &Drawn, main: &Main, chosen: Option<&Focus>) -> El {
             if let Some((one, back)) = both.get(id.as_str()) {
                 return section()
                     .child(note(look, "Two links, one each way."))
-                    .child(link_details(drawn, one))
-                    .child(link_details(drawn, back));
+                    .child(link_details(drawn, main, one))
+                    .child(link_details(drawn, main, back));
             }
             match graph.links.iter().find(|one| one.id == *id) {
-                Some(edge) => section().child(link_details(drawn, edge)),
+                Some(edge) => section().child(link_details(drawn, main, edge)),
                 None => summary(look, graph),
             }
         }
@@ -1464,7 +1629,14 @@ fn when(at: &str) -> String {
 }
 
 /// Links of one machine, one row each, under what they have in common.
-fn links(drawn: &Drawn, title: String, key: &str, edges: &[&Edge], other: fn(&Edge) -> &str) -> El {
+fn links(
+    drawn: &Drawn,
+    title: Option<String>,
+    key: &str,
+    edges: &[&Edge],
+    other: fn(&Edge) -> &str,
+    more: Option<El>,
+) -> El {
     let look = drawn.look;
     let rows = edges.iter().map(|edge| {
         let label = drawn.label(other(edge));
@@ -1491,7 +1663,13 @@ fn links(drawn: &Drawn, title: String, key: &str, edges: &[&Edge], other: fn(&Ed
     col()
         .key(key.to_owned())
         .gap(4.0)
-        .child(text(title).font(TINY_MEDIUM).color(look.text))
+        .child(
+            row()
+                .gap(12.0)
+                .items_center()
+                .children(title.map(|words| text(words).font(TINY_MEDIUM).color(look.text)))
+                .children(more),
+        )
         .children((!edges.is_empty()).then(|| scrolled(&format!("{key}-rows"), rows.collect())))
 }
 
@@ -1540,7 +1718,7 @@ fn node_details(drawn: &Drawn, main: &Main, node: &Node) -> El {
                         .child(head(look, &node.label, Some(detail)))
                         .child(add),
                 )
-                .children(into.into_iter().map(|one| link_details(drawn, one)))
+                .children(into.into_iter().map(|one| link_details(drawn, main, one)))
                 .child(note(look, "Not connected, so its links are not shown."))
         }
         Kind::Saved { phase, outgoing } => {
@@ -1563,6 +1741,13 @@ fn node_details(drawn: &Drawn, main: &Main, node: &Node) -> El {
                 Known::Loaded => None,
             };
             let known = *phase == Phase::Connected && *outgoing == Known::Loaded;
+            let add = app.links_from(main, &node.id).then(|| {
+                let id = node.id.clone();
+                button(look, "map-link-add", "Link", move |app, _| {
+                    app.link_on_map(&id, None);
+                })
+                .label(format!("Link {} to another machine", node.label))
+            });
             let out_title = match out.len() {
                 0 => "Links to no one".to_owned(),
                 some => format!("Links to {}", count(some, "machine", "machines")),
@@ -1579,14 +1764,18 @@ fn node_details(drawn: &Drawn, main: &Main, node: &Node) -> El {
                     section()
                         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
                         .children(said.map(|words| note(look, words)))
-                        .children(
-                            known.then(|| {
-                                links(drawn, out_title, "map-links-out", &out, |one| &one.to)
-                            }),
-                        )
-                        .child(links(drawn, in_title, "map-links-in", &into, |one| {
-                            &one.from
-                        })),
+                        .children((known || add.is_some()).then(|| {
+                            let title = known.then_some(out_title);
+                            links(drawn, title, "map-links-out", &out, |one| &one.to, add)
+                        }))
+                        .child(links(
+                            drawn,
+                            Some(in_title),
+                            "map-links-in",
+                            &into,
+                            |one| &one.from,
+                            None,
+                        )),
                 )
         }
     }
@@ -1707,8 +1896,34 @@ fn stack_details(drawn: &Drawn, stack: &Stack) -> El {
 }
 
 /// One link in full.
-fn link_details(drawn: &Drawn, edge: &Edge) -> El {
+fn link_details(drawn: &Drawn, main: &Main, edge: &Edge) -> El {
     let look = drawn.look;
+    let (from, to) = (drawn.label(&edge.from), drawn.label(&edge.to));
+    let back = drawn.graph.link_back_offered(edge) && drawn.app.links_from(main, &edge.to);
+    let back = back.then(|| {
+        let (source, target) = (edge.to.clone(), edge.from.clone());
+        let key = format!("map-link-back:{}", edge.id);
+        button(look, &key, "Link back…", move |app, _| {
+            app.link_on_map(&source, Some(&target));
+        })
+        .label(format!("Link {to} back to {from}…"))
+    });
+    let forget = drawn.app.links_from(main, &edge.from).then(|| {
+        let source = edge.from.strip_prefix("env:").unwrap_or(&edge.from);
+        let busy = drawn.app.screen_of(source).is_some_and(|one| {
+            { &one.handoff.link.forgetting }.contains(&edge.link.environment_id)
+        });
+        let asked = edge.clone();
+        Button::new(if busy { "Forgetting…" } else { "Forget" })
+            .variant(ButtonVariant::Danger)
+            .control_size(ControlSize::Small)
+            .disabled(busy)
+            .on_press(move |app: &mut App, _: &mut Tx| app.ask_forget_on_map(&asked))
+            .build(&look.kit)
+            .key(format!("map-link-forget:{}", edge.id))
+            .press_on_return()
+            .label(format!("Forget the link from {from} to {to}"))
+    });
     let link: &Link = &edge.link;
     let end = |side: &str, id: &str| {
         let to = Focus::Node(id.to_owned());
@@ -1757,7 +1972,10 @@ fn link_details(drawn: &Drawn, edge: &Edge) -> El {
                 .flex_wrap()
                 .child(end("link-from", &edge.from))
                 .child(icon(&icons::ARROW_RIGHT, 14.0).color(look.muted))
-                .child(end("link-to", &edge.to)),
+                .child(end("link-to", &edge.to))
+                .child(el().grow(1.0))
+                .children(back)
+                .children(forget),
         )
         .child(fact(
             "Access",

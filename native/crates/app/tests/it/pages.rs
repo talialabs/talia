@@ -434,3 +434,31 @@ fn usage_and_the_settings_take_each_others_place() {
     assert!(runtime.find("settings").is_none());
     assert!(focused(&runtime, "/message"));
 }
+
+#[test]
+fn the_sheet_of_shortcuts_opens_over_the_usage() {
+    let mut runtime = with_usage();
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        assert!(main.run_command("layout.shortcutSheet", 0, tx));
+    });
+    settle(&mut runtime);
+    let place = |key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.position(|one| one.key.as_deref() == Some(key))
+    };
+    let (page, sheet) = (place("usage"), place("shortcut-sheet"));
+    // What is drawn later lies over what was drawn before.
+    assert!(page.is_some() && page < sheet, "{page:?} {sheet:?}");
+}
+
+#[test]
+fn in_a_narrow_window_the_usage_covers_the_list() {
+    let mut runtime = crate::scene_in("tools", (700.0, 860.0), || talia_native::scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_usage(talia_native::scenes::NOW);
+    settle(&mut runtime);
+    let mut elements = runtime.elements().into_iter();
+    let pane = elements.find(|one| one.key.as_deref() == Some("usage"));
+    assert_eq!(pane.expect("the page").rect, [0.0, 0.0, 700.0, 860.0]);
+}

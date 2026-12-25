@@ -111,6 +111,7 @@ impl Drop for Starting<'_> {
 }
 
 /// What a turn needs from the disk before a CLI is started for it.
+#[derive(Default)]
 struct Reads {
     /// Whether the CLI connects to Claude in Chrome.
     chrome: bool,
@@ -470,7 +471,9 @@ impl Shared {
         policy: QueryPolicy,
         selection: Selection,
     ) -> Result<Ready, Cause> {
+        let only_reads = input.runtime_policy.only_reads();
         let mcp = self.adapter.host.mcp.read(&input.thread_id);
+        let mcp = mcp.filter(|_| !only_reads);
         let mcp = mcp.map(|session| Mcp::new(&session, &input.runtime_policy));
         let key = PolicyKey::new(&policy, &input.runtime_policy, mcp.as_ref());
         let head = &input.provider_thread.native_conversation_head_ref;
@@ -565,9 +568,12 @@ impl Shared {
         let reads = {
             let instance = Arc::clone(&self.adapter.instance);
             let (cwd, subagent) = (cwd.clone(), is_subagent(input));
-            blocking(move || read(&instance, cwd.as_deref(), subagent))
-                .await?
-                .map_err(cause)?
+            blocking(move || match only_reads {
+                true => Ok(Reads::default()),
+                false => read(&instance, cwd.as_deref(), subagent),
+            })
+            .await?
+            .map_err(cause)?
         };
         let chrome = match &mcp {
             Some(mcp) if mcp.has_browser() => self.claude_in_chrome(cwd.clone()).await,

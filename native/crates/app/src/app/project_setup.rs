@@ -16,6 +16,7 @@ use talia_native_client::project_setup::{self as rules, Defaults, Entry};
 use talia_native_client::{Call, settings, starts, wire};
 
 use super::Main;
+use super::action_copies::{self, There};
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 
@@ -39,6 +40,8 @@ pub struct State {
     pub(super) copies: super::project_copies::State,
     /// The scripts of the page's `t3.json` are listed, to import one.
     importing: bool,
+    /// The other machines that had the project when that list was opened.
+    told: Vec<There>,
 }
 
 pub struct Open {
@@ -120,10 +123,16 @@ impl Main {
         self.project_setup.importing
     }
 
+    /// The other machines that an import could go to when that list was opened.
+    pub(crate) fn told_of_import(&self) -> &[There] {
+        &self.project_setup.told
+    }
+
     /// Opens or closes the list of the scripts the page's `t3.json` has.
     pub fn toggle_import_scripts(&mut self) {
         self.project_setup.importing = !self.project_setup.importing;
         if self.project_setup.importing {
+            self.project_setup.told = self.actions_reach(true, true);
             self.read_offered(true);
         }
     }
@@ -249,15 +258,18 @@ impl Main {
     /// Sets `key` for the project, or, with no value, lets it follow the server again: on every
     /// server that has the project.
     pub fn set_project(&mut self, project: &str, key: &str, value: Option<Value>) {
-        self.share(
-            match &value {
-                Some(value) => Change::value(key, value.clone()),
-                None => Change::Inherit {
-                    key: key.to_owned(),
+        // The commands of all projects are others on every machine: nobody is given them unseen.
+        if key != action_copies::KEY {
+            self.share(
+                match &value {
+                    Some(value) => Change::value(key, value.clone()),
+                    None => Change::Inherit {
+                        key: key.to_owned(),
+                    },
                 },
-            },
-            project,
-        );
+                project,
+            );
+        }
         let next = rules::with(&self.project_entry(project), key, value);
         let call = rules::save(project, &next);
         self.send_project_entry(project, call.payload);

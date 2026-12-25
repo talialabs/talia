@@ -148,6 +148,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
     crate::fault_reports_scenes::ALL,
+    crate::report_box_scenes::ALL,
     crate::device_settings_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_code_scenes::ALL,
@@ -1878,6 +1879,15 @@ fn answer_pictures(main: &mut Main) {
         let decoded = decode(&bytes);
         let file = Ok(attached::File { bytes, decoded });
         main.heard(Event::Fetched { number, file });
+    }
+}
+
+/// A picture for the message, or the report, that is kept under this name.
+pub(crate) fn attach_picture_to(app: &mut App, thread: &str) {
+    let picture = Picture::new("lamp-room.png", gradient(0));
+    if let (Some(main), Some(picture)) = (app.main_mut(), picture) {
+        main.attach_to(thread, picture);
+        answer_pictures(main);
     }
 }
 

@@ -165,7 +165,21 @@ impl App {
     /// One step back in the settings: out of what a page shows in its own place, then to where the
     /// page was opened from, and from the list out of them (`goBack`). Beside the list a page is
     /// left with the settings.
-    pub(crate) fn back_in_settings(&mut self) {
+    pub(crate) fn back_in_settings(&mut self, tx: &mut Tx) {
+        self.step_back_in_settings();
+        self.let_settings_go(tx);
+    }
+
+    /// The settings may have closed under the keyboard. Rune would hand it to the button nearest
+    /// to them; with nothing holding it, [`away`] gives it to what wants it.
+    fn let_settings_go(&self, tx: &mut Tx) {
+        let closed = { self.main() }.is_some_and(|main| main.settings_page().is_none());
+        if closed && tx.focus_within("settings") {
+            tx.blur();
+        }
+    }
+
+    fn step_back_in_settings(&mut self) {
         let wide = self.settings_wide();
         let about = self.main().and_then(Main::settings_about);
         let about = about.map(str::to_owned);
@@ -248,7 +262,7 @@ fn escape(app: &mut App, tx: &mut Tx) {
         main.leave_search();
         return;
     }
-    app.back_in_settings();
+    app.back_in_settings(tx);
 }
 
 /// Where the keyboard goes when a page has come: to the pane, as when it opened, or on the way
@@ -443,6 +457,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .collect()
     });
     let linking = app.of_machine(about, || crate::linking_view::dialog(app, subject, dark));
+    // The map links any of the machines to another: the dialog is of the one that links.
+    let on_map = app.asks_on_map(main).and_then(|(server, there)| {
+        let dialog = app.drawn_in(server, || crate::linking_view::on_map(app, there, dark))?;
+        Some(own_machine(server, dialog))
+    });
     // The page lists the tasks of every machine, and stays as it is while one of theirs is open.
     let there = app
         .task_dialog_there()
@@ -616,7 +635,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         .children(unsaved(main, left))
         .children(layer)
         .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
-        .children(linking.map(|dialog| owned_by(about, dialog)));
+        .children(linking.map(|dialog| owned_by(about, dialog)))
+        .children(on_map);
     Some([pane, over])
 }
 
@@ -706,7 +726,7 @@ fn header(
             .hover_fill(look.hover)
             .child(icon(&icons::CHEVRON_LEFT, 16.0).color(look.muted))
             .child(text(name).role("heading").font(TITLE).color(look.text))
-            .on_press(|app: &mut App| app.back_in_settings())
+            .on_press(|app: &mut App, tx: &mut Tx| app.back_in_settings(tx))
     } else {
         row().child(
             text("Settings")
@@ -743,10 +763,11 @@ fn header(
                 .help("Close (Esc)")
                 .hover_fill(look.hover)
                 .child(icon(&icons::CLOSE, 14.0).color(look.muted))
-                .on_press(|app: &mut App| {
+                .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.close_settings();
                     }
+                    app.let_settings_go(tx);
                 }),
         )
 }

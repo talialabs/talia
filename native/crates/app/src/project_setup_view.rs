@@ -240,9 +240,16 @@ fn detail(
 
 /// The project is on other servers too, whose defaults change with these.
 fn also_changed(look: &Look, main: &Main) -> Option<El> {
-    let others = main.settings_go_to();
-    (!others.is_empty()).then(|| {
-        text(format!("Also changed on {}.", listed(others)))
+    let (others, away) = (main.settings_go_to(), main.settings_miss());
+    (!others.is_empty() || !away.is_empty()).then(|| {
+        let mut said = Vec::new();
+        if !others.is_empty() {
+            said.push(format!("Also changed on {}.", listed(others)));
+        }
+        if !away.is_empty() {
+            said.push(format!("Not connected, so left out: {}.", listed(away)));
+        }
+        text(said.join(" "))
             .key("also-changed")
             .font(SMALL)
             .color(look.muted)

@@ -317,6 +317,57 @@ await withPackages(async (dir) => {
     new URL("expected/machines_map_moves.json", import.meta.url),
     `[\n${moves.map((one) => JSON.stringify(one)).join(",\n")}\n]\n`,
   );
+  // Which links the map offers to make. Every machine that is connected may link.
+  const offers = [
+    ...cases,
+    [
+      "own addresses first",
+      [
+        machine("a", [link("x", { urls: ["", "https://own.example.test"] }), link("none", { urls: [" "] })]),
+        machine("b", [link("x"), link("none"), link("y", { urls: [] })]),
+        machine("c", "loading"),
+        machine("d", "off"),
+      ],
+    ],
+    [
+      "expired",
+      [
+        machine("a", [link("b", { status: "expired" }), link("x", { status: "expired" })]),
+        machine("b", [link("a"), link("c")]),
+        machine("c", [link("b", { expiresAt: new Date(NOW - 1).toISOString() })]),
+      ],
+    ],
+  ].map(([name, machines]) => {
+    const graph = graphOf(machines);
+    const from = graph.nodes.filter((node) => node.kind === "environment" && node.linking === "ready");
+    const to = [...graph.nodes.slice(0, 9), ...graph.nodes.slice(9).slice(-4)];
+    return {
+      name,
+      machines,
+      offers: from.slice(0, 4).flatMap((source) =>
+        to.map((target) => {
+          const offer = map.fleetLinkOffer(graph, source.id, target.id);
+          return [
+            source.id,
+            target.id,
+            offer.kind !== "link"
+              ? null
+              : {
+                  renews: offer.renews,
+                  ...(offer.target.kind === "machine"
+                    ? { saved: true }
+                    : { address: offer.target.addresses[0] ?? null, named: offer.target.expected !== undefined }),
+                },
+          ];
+        }),
+      ),
+      back: graph.edges.filter(map.isLinkEdge).filter((edge) => map.fleetLinkBackOffered(graph, edge)).map((edge) => edge.id),
+    };
+  });
+  writeFileSync(
+    new URL("expected/machines_map_offers.json", import.meta.url),
+    `[\n${offers.map((one) => JSON.stringify(one)).join(",\n")}\n]\n`,
+  );
   const lines = told.map((one) => JSON.stringify(one)).join(",\n");
   writeFileSync(new URL("expected/machines_map.json", import.meta.url), `[\n${lines}\n]\n`);
   console.log(`${told.length} maps`);

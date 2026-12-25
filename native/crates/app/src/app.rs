@@ -6,6 +6,7 @@ pub mod about;
 pub mod access;
 mod access_extras;
 pub mod acp_registry;
+pub(crate) mod action_copies;
 pub mod activity;
 pub(crate) mod adding;
 pub mod alerts;
@@ -93,6 +94,7 @@ mod low_limits;
 pub mod machines;
 pub mod machines_map;
 pub mod many;
+pub(crate) mod map_links;
 pub mod mcp_frame;
 pub mod mcp_sign_in;
 mod message;
@@ -165,6 +167,7 @@ pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
+pub mod report_box;
 mod rest;
 pub mod restore;
 pub mod restoring;
@@ -710,12 +713,14 @@ pub struct Main {
     pub generators: text_generators::State,
     pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
+    pub(crate) action_copies: action_copies::State,
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub fault_reports: fault_reports::State,
+    report_box: report_box::State,
     pub device_settings: device_settings::State,
     pub upkeep: upkeep::State,
     pub resume: resume::State,
@@ -1616,6 +1621,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         });
     }
     // After the servers, shown or not, were heard.
+    // Before the settings: what a server did not take is said there.
+    changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
@@ -1633,6 +1640,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
+    if let Some(due) = app.report_tick(heard) {
+        tx.wake_at_unix_key(report_box::WAKE, due);
+    }
     changed |= app.hints_due(heard);
     changed |= app.each_on_window(|app| {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
@@ -1666,7 +1676,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_short_list(tx.window_visible(), now);
     changed |= app.say_recordings();
     app.reveal_across();
-    changed |= list_motion::tick(app, tx);
+    changed |= list_motion::tick(app, changed, tx);
     app.reveal_row(tx);
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
@@ -2062,12 +2072,14 @@ impl Main {
             generators: text_generators::State::default(),
             usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
+            action_copies: action_copies::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             fault_reports: fault_reports::State::default(),
+            report_box: report_box::State::default(),
             device_settings: device_settings::State::default(),
             upkeep: upkeep::State::default(),
             resume: resume::State::default(),
@@ -2356,6 +2368,7 @@ impl Main {
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.sync_reports();
         self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();

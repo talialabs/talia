@@ -772,15 +772,41 @@ fn a_file_dropped_on_the_conversation_goes_to_its_message() {
     let rows = shown.iter().find(|one| one.path.ends_with("/timeline"));
     let [x, _, w, _] = rows.expect("the conversation").rect;
     // In the middle of the window's height, which the conversation fills.
-    let over = Some((x + w / 2.0, SIZE.1 / 2.0));
+    let middle = (x + w / 2.0, SIZE.1 / 2.0);
+    let over = Some(middle);
     // As a drag from outside goes: it comes over, then is let go. A step of it waits for the
     // next build, hence a frame before what settles.
+    let says = |runtime: &Runtime<App>| runtime.find("file-drop").is_some();
+    assert!(!says(&runtime));
+    runtime.drag_files(vec![note.clone()], over);
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    assert!(says(&runtime));
+    // Over the message field too, and no longer where the thread ends.
+    let shown = runtime.elements();
+    let field = shown.iter().find(|one| one.path.ends_with("/composer"));
+    let [left, top, wide, high] = field.expect("the message field").rect;
+    for (at, said) in [
+        ((left + wide / 2.0, top + high / 2.0), true),
+        ((100.0, 26.0), false),
+        (middle, true),
+    ] {
+        runtime.drag_files_to(Some(at));
+        runtime.frame(FRAME);
+        settle(&mut runtime);
+        assert_eq!(says(&runtime), said, "{at:?}");
+    }
+    runtime.drag_files_leave();
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    assert!(!says(&runtime));
     runtime.drag_files(vec![note.clone()], over);
     runtime.frame(FRAME);
     settle(&mut runtime);
     runtime.drop_files(vec![note], over);
     runtime.frame(FRAME);
     settle(&mut runtime);
+    assert!(!says(&runtime));
     let files: Vec<&str> = { main_of(&runtime).files().iter() }
         .map(|file| file.name.as_str())
         .collect();

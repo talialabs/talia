@@ -8,10 +8,12 @@ use talia_native_client::shell::ProjectAction;
 
 use super::inherited;
 use crate::actions::{NAME, form, icon_of, offers, pinned, sign, small};
+use crate::app::action_copies::KEY;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::palette_view::keys_of;
+use crate::preferences_view::listed;
 use crate::settings_page::{card, heading, setting};
 use crate::sign_in_view::button;
 
@@ -50,14 +52,14 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
             .key("page-offers")
             .px(6.0)
             .py(4.0)
-            .children(offers(look, &offered, true));
+            .children(offers(look, main, &offered, true));
         col()
             .key("page-import")
             .child(card(look, vec![about, scripts]))
     });
 
-    let listed = main.actions_of(true);
-    let mut rows: Vec<El> = listed
+    let own = main.actions_of(true);
+    let mut rows: Vec<El> = own
         .iter()
         .enumerate()
         .map(|(index, action)| one(look, main, index, action, busy))
@@ -77,20 +79,30 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.new_page_action();
-                tx.focus(NAME, true);
+                to_form(tx);
             }
         })
         .build(&look.kit)
         .key("add-page-action")
         .label("Add action");
-    let reset = inherited(look, main, project, "defaultProjectScripts", "actions");
-    let adding = setting(
-        look,
-        "Add action",
-        "Runs in this checkout or its worktree, with an optional shortcut.",
-        reset,
-        vec![add],
-    );
+    let reset = inherited(look, main, project, KEY, "actions");
+    let mut about = "Runs in this checkout or its worktree, with an optional shortcut.".to_owned();
+    // A press of the arrow asks nothing more.
+    if let Some(goes) = main.action_goes("Reset", false, false, &[])
+        && reset.is_some()
+    {
+        about = format!("{about} {goes}");
+    }
+    let differ = main.actions_differ_on();
+    if !differ.is_empty() {
+        let said = format!(
+            "The actions on {} are not these. A change of one here leaves them as they are.",
+            listed(&differ)
+        );
+        let row = setting(look, "Different actions", &said, None, Vec::new());
+        rows.push(row.key("page-actions-differ"));
+    }
+    let adding = setting(look, "Add action", &about, reset, vec![add]);
     rows.push(adding.key("page-add-action"));
     if main.t3_file_invalid() {
         let said = setting(
@@ -104,7 +116,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
         rows.push(said.key("page-actions-invalid"));
     }
     if let Some(typed) = main.page_form() {
-        let typed = form(look, typed, busy);
+        let typed = form(look, main, typed);
         rows.push(col().key("page-action-form").px(10.0).py(6.0).child(typed));
     }
 
@@ -114,6 +126,13 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
         .child(head)
         .children(importing)
         .child(col().key("page-action-rows").child(card(look, rows)))
+}
+
+/// The form opens under all actions, where the window may end: it is shown from where it says to
+/// which machines a command goes.
+fn to_form(tx: &mut Tx) {
+    tx.focus(NAME, true);
+    tx.scroll_into_view("action-head");
 }
 
 /// One action, with when it runs by itself, its command, its shortcut and the way to its form.
@@ -170,7 +189,7 @@ fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: boo
         edit.on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.edit_action_of(true, &id, &command);
-                tx.focus(NAME, true);
+                to_form(tx);
             }
         })
     };

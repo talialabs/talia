@@ -1,5 +1,5 @@
 // Lists what a deployment would order, and ends with an error when that is not what was agreed on:
-// another database, a service that costs or that we do not use, a token made on the way, a DNS zone
+// a database, a service that costs or that we do not use, a token made on the way, a DNS zone
 // of its own, a name of T3's. It runs the deployment's own program (../alchemy.run.ts) with the
 // settings in the environment and an empty state in memory, and asks nobody anything: no account is
 // needed. `deploy` runs it first, and `test` with made-up settings.
@@ -17,14 +17,6 @@ import stack, { program } from "../alchemy.run.ts";
 import { managedEndpointTunnelNamePrefix } from "../src/deploymentConfig.ts";
 import { useMadeUpSettings } from "./madeUp.ts";
 
-/** Written here a second time on purpose: a change of the patch alone must not order anything bigger. */
-const DATABASE = {
-  name: "talia-connect",
-  region: { slug: "eu-central" },
-  clusterSize: "PS_5",
-  replicas: 0,
-};
-
 /** Everything that is ordered: its kind, and how many of it. What is not here is refused. */
 const AGREED: Record<string, number> = {
   "Cloudflare.Worker": 1,
@@ -33,12 +25,9 @@ const AGREED: Record<string, number> = {
   // free. The third pair removes tunnels.
   "Cloudflare.Queues.Queue": 6,
   "Cloudflare.Queues.Consumer": 3,
-  "Planetscale.PostgresDatabase": 1,
-  "Planetscale.PostgresRole": 1,
-  // These three are only entries of the deployment's state.
+  // These two are only entries of the deployment's state.
   "Alchemy.KeyPair": 1,
   "Alchemy.Random": 1,
-  "Drizzle.Schema": 1,
 };
 
 const STAGE = "prod";
@@ -82,11 +71,13 @@ for (const kind of Object.keys(AGREED)) {
 if (Object.keys(actions).length > 0) problems.push(`actions: ${Object.keys(actions).join(", ")}`);
 
 for (const resource of Object.values(resources)) {
-  if (resource.Type === "Planetscale.PostgresDatabase") {
-    const { migrations: _, ...ordered } = resource.Props as Record<string, unknown>;
-    console.log(`the database: ${JSON.stringify(ordered)}`);
-    if (!isDeepStrictEqual(ordered, DATABASE)) {
-      problems.push(`the database has to be exactly ${JSON.stringify(DATABASE)}`);
+  if (resource.Type === "Cloudflare.Hyperdrive") {
+    const { caching, originConnectionLimit } = resource.Props as Record<string, unknown>;
+    console.log(`the way to the database: ${JSON.stringify({ caching, originConnectionLimit })}`);
+    if (!isDeepStrictEqual(caching, { disabled: true })) {
+      problems.push(
+        "Hyperdrive must not keep answers: somebody who was taken out could still get in",
+      );
     }
   }
   if (resource.Type === "Cloudflare.Worker") {

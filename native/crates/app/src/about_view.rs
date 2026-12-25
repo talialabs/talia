@@ -112,7 +112,7 @@ pub(crate) fn legal(look: &Look) -> El {
         .child(card(look, vec![row]))
 }
 
-fn open_link(app: &mut App, address: &str, tx: &mut Tx) {
+pub(crate) fn open_link(app: &mut App, address: &str, tx: &mut Tx) {
     if tx.open_url(address).is_err()
         && let Some(main) = app.main_mut()
     {

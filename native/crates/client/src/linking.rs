@@ -50,9 +50,14 @@ pub const ACCESS_LIMIT: &str = "An agent never gets more access there than its o
 pub const DEFAULT_ACCESS: &str = "approval-required";
 
 /// Links the machine at `address`, with a pairing code made there. Sent once: the code is used up.
+/// `expected` is the id and the name of the machine that must answer there, where one was named.
 #[must_use]
-pub fn link(address: &str, code: &str, access: &str) -> Call {
-    let payload = json!({"url": address.trim(), "pairingCode": code.trim(), "access": access});
+pub fn link(address: &str, code: &str, access: &str, expected: Option<(&str, &str)>) -> Call {
+    let mut payload = json!({"url": address.trim(), "pairingCode": code.trim(), "access": access});
+    if let Some((environment_id, label)) = expected {
+        payload["expectedEnvironmentId"] = json!(environment_id);
+        payload["expectedLabel"] = json!(label);
+    }
     Call::change("peerLinks.link", payload)
         .within(LINKING)
         .private()
@@ -91,8 +96,10 @@ mod tests {
             " https://tower.example.test ",
             " SECRET-CODE ",
             DEFAULT_ACCESS,
+            None,
         );
         assert_eq!(call.payload["pairingCode"], "SECRET-CODE");
+        assert!(call.payload.get("expectedEnvironmentId").is_none());
         assert_eq!(call.payload["url"], "https://tower.example.test");
         assert!(!call.asks_again());
         let written = format!("{call:?}");

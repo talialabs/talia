@@ -144,7 +144,17 @@ async fn only_the_app_sees_and_sends() {
         assert_eq!(listed.status(), status, "{session:?}");
         let sent = reports.send(request(session, JSON, &shown)).await;
         assert_eq!(sent.status(), status, "{session:?}");
+        let looked = reports.look(request(session, JSON, &json!({}))).await;
+        assert_eq!(looked.status(), status, "{session:?}");
+        let checked = reports.check(request(session, JSON, &shown)).await;
+        assert_eq!(checked.status(), status, "{session:?}");
+        let filed = reports.send_box(request(session, JSON, &shown)).await;
+        assert_eq!(filed.status(), status, "{session:?}");
     }
+    let filed = reports
+        .send_box(request(Some("reader"), JSON, &shown))
+        .await;
+    assert_eq!(filed.status(), StatusCode::FORBIDDEN);
     let sent = reports.send(request(Some("reader"), JSON, &shown)).await;
     assert_eq!(sent.status(), StatusCode::FORBIDDEN);
     assert_eq!(server.count(), 0);
@@ -176,6 +186,8 @@ async fn a_form_of_another_site_or_half_a_text_is_refused() {
     ] {
         let sent = reports.send(request(Some("app"), kind, body)).await;
         assert_eq!(sent.status(), status);
+        let filed = reports.send_box(request(Some("app"), kind, body)).await;
+        assert_eq!(filed.status(), status);
     }
     assert_eq!(server.count(), 0);
 }

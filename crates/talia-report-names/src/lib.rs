@@ -10,16 +10,18 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Environment, Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{Cause, LinkedEnvironments, PrivateNames, ProviderSnapshots, cause};
-use talia_reports::is_plain;
+use talia_reports::{REPORT_THREAD, is_plain};
 use talia_shell::ProjectShells;
 use talia_store::Store;
 
 const GIT_LIMIT: Duration = Duration::from_secs(5);
-/// Threads that were deleted too: what they were about is remembered.
+/// Threads that were deleted too: what they were about is remembered. Those
+/// that write a report are named by talia itself ([`REPORT_THREAD`]).
 const THREADS: &str = "
   SELECT title, json_extract(payload_json, '$.branch'),
     json_extract(payload_json, '$.worktreePath')
-  FROM orchestration_v2_projection_threads";
+  FROM orchestration_v2_projection_threads
+  WHERE substr(thread_id, 1, length(?1)) <> ?1";
 /// Projects that were deleted too; what is known of the others' repositories
 /// comes from the list of projects.
 const PROJECTS: &str = "SELECT title, workspace_root FROM projection_projects";
@@ -119,7 +121,7 @@ impl Names {
     async fn threads(&self) -> Result<Vec<String>, talia_store::Error> {
         let read = self.store.get().read(|conn| {
             let mut statement = conn.prepare_cached(THREADS)?;
-            let mut rows = statement.query([])?;
+            let mut rows = statement.query([REPORT_THREAD])?;
             let mut found = Vec::new();
             while let Some(row) = rows.next()? {
                 for column in 0..3 {

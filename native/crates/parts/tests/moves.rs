@@ -2,7 +2,7 @@
 
 use rune::{Align, App as Host, AppSpec, Color, Cx, Easing, El, Env, Runtime, Side, col};
 use rune_kit::{Kit, PaletteSeed};
-use talia_native_parts::list::{self, Line, Rows};
+use talia_native_parts::list::{self, Line, Moves, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::switch::{Size, Switch};
 use talia_native_parts::{Paint, checkbox, popover};
@@ -59,7 +59,12 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     };
     let lines = page.rows.iter().map(|name| Line::new(*name, 50.0));
     let foot = { page.foot.iter() }.map(|name| Line::new(*name, 50.0).block(1));
-    let moves = page.list.place(lines.chain(foot), page.news.asked(&()));
+    let how = if page.news.asked(&()) {
+        Moves::Near
+    } else {
+        Moves::Lands
+    };
+    let moves = page.list.place(lines.chain(foot), how);
     let list = |key: &'static str, first: usize, names: &[&'static str]| {
         let names = names.to_vec();
         let (keyed, drawn) = (page.list.from(first), page.list.from(first));

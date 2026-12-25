@@ -1,4 +1,4 @@
-# Puts Talia Connect's account service up, or changes it, at Cloudflare and PlanetScale (connect/service/README.md, "Putting it up").
+# Puts Talia Connect's account service up, or changes it, at Cloudflare, with its database (connect/service/README.md, "Putting it up").
 # Started by hand only, and only on `main`.
 #
 # SECURITY: the tokens and keys lie in the environment `connect`. A person has to allow each run there, and it is open to `main` alone.
@@ -100,14 +100,12 @@ jobs:
           WHAT: ${{ inputs.what }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RELAY_CLOUDFLARE_API_TOKEN: ${{ secrets.RELAY_CLOUDFLARE_API_TOKEN }}
-          PLANETSCALE_API_TOKEN_ID: ${{ secrets.PLANETSCALE_API_TOKEN_ID }}
-          PLANETSCALE_API_TOKEN: ${{ secrets.PLANETSCALE_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
           CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
           CLERK_WEBHOOK_SIGNING_SECRET: ${{ secrets.CLERK_WEBHOOK_SIGNING_SECRET }}
-          # These two open nothing, but the log of a run is public, and GitHub masks only what is a secret.
+          # This opens nothing, but the log of a run is public, and GitHub masks only what is a secret.
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PLANETSCALE_ORGANIZATION: ${{ secrets.PLANETSCALE_ORGANIZATION }}
           CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
           CLERK_JWT_AUDIENCE: ${{ vars.CLERK_JWT_AUDIENCE }}
           CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.CLERK_CLI_OAUTH_CLIENT_ID }}

@@ -12,10 +12,10 @@ T3CHAT_LINK_SECRET). The Worker's own log keeps all of its warnings, as nothing 
 A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
 
 diff --git a/infra/relay/alchemy.run.ts b/infra/relay/alchemy.run.ts
-index f8daac7a03..d2af740c7c 100644
+index f8daac7a03..4bdc85dc69 100644
 --- a/infra/relay/alchemy.run.ts
 +++ b/infra/relay/alchemy.run.ts
-@@ -1,90 +1,59 @@
+@@ -1,90 +1,52 @@
 -import * as AWS from "@alchemy.run/aws";
  // oxlint-disable effecttsgo/layer-merge-all-with-dependencies -- Alchemy provider helpers expose framework-owned any requirements.
  import * as Alchemy from "alchemy";
@@ -23,11 +23,11 @@ index f8daac7a03..d2af740c7c 100644
 -import * as Axiom from "@alchemy.run/axiom";
 +import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
  import * as Cloudflare from "@alchemy.run/cloudflare";
- import * as Drizzle from "@alchemy.run/drizzle";
+-import * as Drizzle from "@alchemy.run/drizzle";
  import * as Effect from "effect/Effect";
  import * as Layer from "effect/Layer";
 -import * as Redacted from "effect/Redacted";
- import * as Planetscale from "@alchemy.run/planetscale";
+-import * as Planetscale from "@alchemy.run/planetscale";
  
 -import { PublishClientConfig } from "./src/clientConfig.ts";
 -import { AnnotateDeploy } from "./src/deployAnnotation.ts";
@@ -41,7 +41,6 @@ index f8daac7a03..d2af740c7c 100644
 +/** What is ordered; apart from the stack, so that it can be listed without an account. */
 +export const program = Effect.gen(function* () {
 +  const { stage } = yield* Alchemy.Stack;
-+  const db = yield* RelayDb.PlanetscaleDatabase;
 +  const hyperdrive = yield* RelayDb.RelayHyperdrive;
 +  const managedEndpointZone = yield* ManagedEndpointZone.pipe(Effect.orDie);
 +  const relayApiZone = yield* RelayApiZone.pipe(Effect.orDie);
@@ -55,8 +54,6 @@ index f8daac7a03..d2af740c7c 100644
 +    });
 +  }
 +  return {
-+    databaseName: db.database.name,
-+    databaseBranchName: db.branch?.name ?? "main",
 +    hyperdriveName: hyperdrive.name,
 +    workerName: api.workerName,
 +    url: api.url,
@@ -71,8 +68,8 @@ index f8daac7a03..d2af740c7c 100644
      providers: Layer.mergeAll(
 -      Axiom.providers(),
        Cloudflare.providers(),
-       Drizzle.providers(),
-       Planetscale.providers(),
+-      Drizzle.providers(),
+-      Planetscale.providers(),
        PreviewTunnelSweepProvider(),
      ),
 -    // Secrets are sealed client-side under infra/state-key's KMS key before they reach the store.
@@ -188,7 +185,7 @@ index 88a6ba1e4d..e779787260 100644
  export const layerApi = HttpApiBuilder.group(
    RelayApi,
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index ffcd016f6b..22f3c6a419 100644
+index 9e1e3e0389..8a30617611 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -1,6 +1,5 @@

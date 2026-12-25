@@ -32,10 +32,14 @@ fn name(path: &str) -> String {
 }
 
 /// What may let a press through, by a part of its path without digits, and why.
-const MAY: [(&str, &str); 7] = [
+const MAY: [(&str, &str); 8] = [
     (
         "drag-overlay",
         "it follows a drag: nothing is pressed while it is there",
+    ),
+    (
+        "/map-pull-hint",
+        "the words beside a drawn plus, there only while the pointer holds it",
     ),
     (
         "overview-card",

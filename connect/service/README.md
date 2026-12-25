@@ -9,7 +9,7 @@ a private copy of it and puts the patches on it, and everything else here works 
 | `local` | the service on this machine, for tests |
 | `round` | plays sign in, link, list, connect, unlink against it |
 | `test` | T3's own tests on the patched copy, ours, a rehearsed deployment, and the round |
-| `deploy` | puts it up at Cloudflare and PlanetScale, or changes it |
+| `deploy` | puts it up at Cloudflare, with the tables of its database, or changes it |
 | `guard` | asks GitHub whether a person has to allow each run of `connect.yml` |
 | `copy` | the private copy: makes it, tries the patches (`--check`), removes it (`--remove`) |
 | `patches/` | what is different from T3's, each with its reason at the top |
@@ -21,8 +21,9 @@ a private copy of it and puts the patches on it, and everything else here works 
 
 ## What is different from T3's
 
-1. **The database** is PlanetScale's smallest Postgres, `PS_5`, as a single node in Frankfurt, with
-   the Worker beside it and at most 10 connections. T3 orders `PS_640` with two replicas.
+1. **The database** is any Postgres, given by its address (`DATABASE_URL`): now one in Supabase's free
+   plan, in Frankfurt, with the Worker beside it and at most 5 connections. T3 orders a `PS_640` with two
+   replicas at PlanetScale. `src/tables.ts` brings the tables up to date, with T3's own steps.
 2. **Taken out**: Axiom, AWS, the phone app's telemetry, the email about a deleted account. Switched
    off by settings: push for Apple and Android, T3 Chat. The deployment's state is sealed with a
    passphrase (AES-256-GCM, alchemy's own) and not with a key at AWS.
@@ -30,7 +31,7 @@ a private copy of it and puts the patches on it, and everything else here works 
    need not be allowed to make tokens.
 4. **The DNS zone is only looked up.** T3's way would create a zone that is missing, and set some
    settings of an existing one back.
-5. **Names**: what is made at Cloudflare and PlanetScale begins with `talia-connect` or
+5. **Names**: what is made at Cloudflare begins with `talia-connect` or
    `TaliaConnect`, and the page that describes the API is gone.
 6. **A limit for all accounts together**, `RELAY_MAX_TUNNELS`, never above 900. An account may have 3
    machines, as at T3. More tunnels are never bought: nothing here can. Unlike at T3, a machine counts
@@ -49,7 +50,7 @@ a private copy of it and puts the patches on it, and everything else here works 
    on which page a person allowed them (step 3 below, "Allowed subdomains").
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
-other database, kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
+other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
 answers and looks at what is really sent.
 
 ### Where it still says "t3"
@@ -107,9 +108,9 @@ the real talia, this service run here and the built page (25 December 2026). Wha
 the providers' documentation and from the rehearsal; "to be confirmed" marks what we could not see without an
 account.
 
-It costs about 10 dollars a month: [PlanetScale PS-5, single node](https://planetscale.com/docs/postgres/pricing),
-5 dollars with 10 GB of disk, and [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/),
-5 dollars. **Workers Paid has no ceiling by itself**: much use costs more (step 1 says how to set one).
+It costs 5 dollars a month, for [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/),
+and nothing more in an account that has that plan already. **Workers Paid has no ceiling by itself**: much use
+costs more (step 1 says how to set one).
 The free Workers plan allows 10 ms of computing for a request, which checking signatures can exceed.
 Clerk's free plan is enough.
 
@@ -149,15 +150,37 @@ names that begin with `prod-` must be free, since the service makes those.
 September 2024 (1,000 if older; Pro 3,500). So `RELAY_MAX_TUNNELS` is 150 when it is not set. Raise it
 only up to what is free in the zone. [An account has 1,000 tunnels](https://developers.cloudflare.com/cloudflare-one/account-limits/).
 
-### 2. PlanetScale
+### 2. The database
 
-Make an organization and give it a card. Do not make a database: the deployment does. Under
-**Settings > Service tokens** make a token with the organization access `create_databases` and nothing
-else. PlanetScale [gives such a token access to the database it creates](https://planetscale.com/docs/api/reference/service-tokens).
-To be confirmed: that this covers `read_database`, `write_database`, `read_branch` and
-`connect_production_branch`, which the deployment uses. If `deploy` is refused after the database is
-there, give the token these four for `talia-connect`, and run it again. Afterwards `create_databases`
-can be taken away.
+Any Postgres will do that the internet can reach over TLS. We take [Supabase's free plan](https://supabase.com/pricing):
+500 MB, no card, and it does not sleep as long as it is used, which the service's timers do every minute (a
+free project is paused after a week without use). **It makes no backups.** What would be lost is who has linked
+which machine: everybody links theirs again, and the tunnels that are left are deleted by hand (below, "Ending
+it"). Neon's and Prisma's free plans are too small for a timer that asks every minute.
+
+1. Make an organization on the free plan, and in it a project `talia-connect`, region **Central EU
+   (Frankfurt)**: the Worker runs next to it. Let the database password be made up, of letters and digits only.
+2. Switch the **Data API** off (Integrations > Data API). It would serve the
+   tables over HTTP to whoever has the project's public key; nothing here needs it. `tables.ts` also takes the
+   rights on our tables from the users it works with.
+3. **Connect > Session pooler**: its address, with the password in it, is `DATABASE_URL`:
+   `postgresql://postgres.<project>:<password>@aws-<n>-eu-central-1.pooler.supabase.com:5432/postgres`. Not the
+   direct one, which has no IPv4 address in the free plan, so GitHub's machines cannot reach it. And not the
+   transaction pooler (6543): it forgets the prepared statements that Hyperdrive uses. `deploy` refuses that one.
+   Cloudflare [advises the direct one](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/supabase/)
+   for Hyperdrive, as it pools by itself; two pools in a row should only cost a little time.
+
+The pooler gives out 15 connections, and Hyperdrive takes at most 5 of them: when its settings change, its old ones
+stay open for up to 10 minutes beside the new ones, and `tables.ts` needs one too. For many more people, raise both
+(at Supabase: Database > Settings).
+
+The service gets the owner's user of this database, which holds nothing else. `tables.ts` checks the server's
+certificate; Hyperdrive encrypts without checking it, as it does for T3 (checking needs Supabase's authority
+uploaded at Cloudflare).
+
+To move to another Postgres: close the service (below), copy the data with `pg_dump -n public -n drizzle` (the second holds which
+steps the tables have taken) and `pg_restore`, change
+`DATABASE_URL`, run `deploy`.
 
 ### 3. Clerk
 
@@ -234,10 +257,10 @@ who allows the runs: with it a run can be allowed through GitHub's API, or the r
 the secrets below are within reach. That includes a program that works with such a token. The owner
 accepts that.
 
-Its **secrets**: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `PLANETSCALE_API_TOKEN_ID`,
-`PLANETSCALE_API_TOKEN`, `ALCHEMY_STATE_PASSPHRASE`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`,
-and two that open nothing but would otherwise stand in the public log of a run: `CLOUDFLARE_ACCOUNT_ID`
-(step 1) and `PLANETSCALE_ORGANIZATION` (its name in PlanetScale's addresses).
+Its **secrets**: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `DATABASE_URL`,
+`ALCHEMY_STATE_PASSPHRASE`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`,
+and one that opens nothing but would otherwise stand in the public log of a run: `CLOUDFLARE_ACCOUNT_ID`
+(step 1).
 
 Its **variables** (not secret):
 
@@ -266,8 +289,8 @@ zone, because the free certificate covers no deeper name; `deploy` refuses anoth
 1. `check`: are the settings there and right? It asks no account.
 2. `prepare`: makes the Worker `talia-connect-state`, where the state is kept. Only this once.
 3. `plan`: read it. It changes nothing, and ends if `prepare` never ran. It must want to create a Worker,
-   its queues, one Hyperdrive and one database with a branch's role, and must not name a zone, a DNS
-   record or a token.
+   its queues and one Hyperdrive, and must not name a zone, a DNS record or a token. The last line says which
+   steps the tables need: at first all of them.
 4. `deploy`: ends when `https://relay.<zone>/health` answers.
 
 The same by hand, with the settings in the environment: `connect/service/deploy check`, and so on.
@@ -320,8 +343,7 @@ machines, unlinking and deleting an account still work, and the clean-up goes on
 - T3's page shows our text only when a machine is linked. At its other buttons it says "unexpected HTTP
   503".
 
-`deploy` takes nothing down for good, on purpose: that would delete the database. By hand, in this
-order, each thing that this made:
+`deploy` has no way to take everything down. By hand, in this order, each thing that this made:
 
 1. Close it, as above.
 2. **Cloudflare**: the tunnels `talia-connect-…` and their DNS records `prod-…`; the Worker's custom domain
@@ -330,8 +352,8 @@ order, each thing that this made:
    `AlchemyStateStoreToken_talia_connect_state` and `AlchemyStateStoreEncryptionKey_talia_connect_state`,
    and the store itself (`default_secrets_store`) if `prepare` made it, that is if nothing else is in it;
    the rate-limiting rule and the spending limit.
-3. **PlanetScale**: the database `talia-connect`, with everybody's accounts and links. Then the service
-   token, and the organization with its card if it was made for this.
+3. **Supabase**: the project `talia-connect`, with everybody's accounts and links, and the organization if it
+   was made for this.
 4. **Clerk**: the webhook, the OAuth application and the JWT template, or the whole application, and with it
    the accounts. Then Clerk's DNS records in the zone.
 5. **The tokens** at Cloudflare, both. Then the domain of the machines, if there is a separate one.
@@ -340,8 +362,8 @@ order, each thing that this made:
 
 A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new ones.
 
-**When a token got out**: delete it where it was made, make a new one, put it into the environment, run
-`deploy`.
+**When a token got out**: delete it where it was made (the database: reset its password), make a new one, put it
+into the environment, run `deploy`.
 
 ## When the pin moves
 
@@ -365,9 +387,6 @@ agreed on. A new address that upstream adds is refused by a closed service by it
 
 ## Not tried
 
-A real deployment, and with it: `connect.yml` itself, the permissions of the tokens, the database's
-migrations on PlanetScale, the store of the state, ending a connected tunnel at the real Cloudflare, and
-how many connections PS-5 allows (PlanetScale does not say; we open at most 10). A real Clerk instance: its
-device sign-in, its allowed subdomains, and that its tokens name the page (`azp`) as
-[its documentation says](https://clerk.com/docs/guides/sessions/jwt-templates); if they did not, the page's
-requests would all be refused. T3's real server or page against the local service.
+A real deployment, and with it: `connect.yml` itself, the permissions of the tokens, the way to Supabase
+through Hyperdrive, the store of the state, and ending a connected tunnel at the real Cloudflare. A production
+instance of Clerk: its allowed subdomains, and its sign-in on our own domain.

@@ -17,6 +17,8 @@ use std::path::{Component, Path, PathBuf};
 use flate2::read::{DeflateDecoder, GzDecoder};
 use ring::digest::{Context, SHA256, SHA256_OUTPUT_LEN};
 
+use super::signature::TRIAL;
+
 /// The digest of a file: SHA-256.
 pub type Sum = [u8; SHA256_OUTPUT_LEN];
 
@@ -28,8 +30,10 @@ pub struct Limits {
     pub entries: usize,
 }
 
+/// SECURITY: a person's app takes 1 GiB at most. Only a [`TRIAL`], which compiles in no release,
+/// takes more: its programs are not optimised, and several times as large as released ones.
 pub const LIMITS: Limits = Limits {
-    bytes: 1 << 30,
+    bytes: if TRIAL { 4 << 30 } else { 1 << 30 },
     entries: 5_000,
 };
 

@@ -57,7 +57,7 @@ fn the_timeline_is_where_it_was_left_when_the_tab_comes_back() {
     settle(&mut runtime);
     let row = "commit:1111111aaaa";
     let at = runtime.find(row).expect("a row");
-    runtime.wheel(at.0 + 10.0, 260.0, -120.0);
+    runtime.wheel(at.0 + 10.0, 232.0, -120.0);
     settle(&mut runtime);
     let left = runtime.find(row).expect("the row").1;
     assert!(left < at.1, "it scrolled");

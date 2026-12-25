@@ -138,9 +138,10 @@ fn a_dismissed_version_is_not_told_about_unasked_again() {
     // Nor after the next start, when the same version is found again. The About page still says it.
     let mut again = kept_in(folder.path());
     released(&mut again.state, serve(&[("200 OK", NEWER)]));
-    again.state.releases_tick(0);
-    again.state.releases_tick(15_000);
-    answered(&mut again.state, 16_000);
+    // By the window's own clock, or its next frame asks once more, and nobody answers that.
+    again.state.releases_tick(scenes::NOW);
+    again.state.releases_tick(scenes::NOW + 15_000);
+    answered(&mut again.state, scenes::NOW + 16_000);
     again.update(|app, _| {
         app.main_mut().expect("a window").open_settings(Page::About);
     });
