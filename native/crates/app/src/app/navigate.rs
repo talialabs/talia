@@ -305,8 +305,12 @@ impl Main {
         self.navigate.scroll.is_some() || self.navigate.place.is_some()
     }
 
-    /// The pane shows its conversation from now on, or something else.
+    /// The pane shows a conversation from now on, or something else.
     pub(super) fn conversation_shows(&mut self, shows: bool) {
+        // Coming from a surface, the thread is opened first.
+        if shows && self.selected.is_none() {
+            return;
+        }
         if std::mem::replace(&mut self.navigate.behind, !shows) && shows {
             self.return_to_place();
         }

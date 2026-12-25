@@ -184,6 +184,7 @@ impl Main {
         let changed = before.as_ref() != Some(&layout) || companions != self.tabs.companions;
         self.tabs.layout = Some(layout);
         self.tabs.companions = companions;
+        self.follow_conversation();
         if changed {
             if let Some(before) = &before {
                 self.follow_drag(before);
@@ -533,7 +534,6 @@ impl Main {
     pub(super) fn follow_tab(&mut self) {
         self.drop_file_head();
         let shown = self.shown_tab().map(|tab| tab.content.clone());
-        let is_chat = matches!(shown, Some(Content::Chat(_)));
         match shown {
             // A press in the conversation can have opened something in another pane, which has the
             // keyboard now: opening the same thread again would take it back.
@@ -561,7 +561,14 @@ impl Main {
             // `sync_panes` has left the thread.
             Some(Content::Page { .. }) | None => {}
         }
-        self.conversation_shows(is_chat);
+        self.follow_conversation();
+    }
+
+    /// The conversation is drawn anew when its tab comes back.
+    fn follow_conversation(&mut self) {
+        let shown = self.shown_tab().map(|tab| &tab.content);
+        let shows = matches!(shown, None | Some(Content::Chat(_)));
+        self.conversation_shows(shows);
     }
 
     /// The pane shows a surface: its conversation is left, and the thread is the surface's.
