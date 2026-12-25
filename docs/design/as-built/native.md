@@ -2991,6 +2991,11 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 `app/src/browse_view.rs` (and `browse_view/`). The web app's `FileBrowserPanel.tsx`,
 `ProjectFilePicker.tsx`, `ProjectContentSearchDialog.tsx` and `FilePreviewPanel.tsx`.
 
+- The line a link points to keeps the colour of changes (`Look::modified`) while its file is open, in the editor
+  and in the list of lines (`browse_view::marks`, `fileLinkReveal.css`). The pane of Files gives "Search files" the
+  keyboard whenever it gets it (`surfaces::field`).
+- "Default diff file state" also acts on the diffs that are open (`Open::fold_all`), but not on one in which a person
+  opened or closed a file, nor on a tool call's, whose files are always open.
 - "Files" is a tab of the panel and the tree beside an open file: filter, git's marks, ignored
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
@@ -3007,6 +3012,10 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   setting "Word wrap" says; its own switch is not kept.
 - Surprises: `virtual_rows`' key replaces the row element's own; scene names are one flat list,
   and a second scene of a name is silently never drawn.
+- `app/browse/head.rs` and `browse_view/head.rs`: the head of an open file. Its path is in steps
+  (`FileBreadcrumbs.tsx`); the arrow after a folder lists what is in it, and a folder in the list
+  goes on in the same list. A press on a folder's name shows it in the tree: there is no page of a
+  folder as in the web app. "Open in" has the list of the editors, whose own icons are not drawn.
 
 ## A PDF in the file view
 
@@ -3252,9 +3261,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 
 - `client/src/pictures.rs` (where an answer's, a tool's and a viewed picture come from), `app/src/app/viewer.rs` and
   `viewer_view.rs` (the viewer: the thread's pictures with next and previous, the zoom of a file's picture, copy, save,
-  add to chat), `app/drawing.rs`, `draw.rs` and `draw_view.rs` (drawing on a picture of the message being written).
+  add to chat), `app/viewer/closer.rs` (how large the opened one is, and what a press, a drag, a pinch and the arrows
+  do to it), `app/drawing.rs`, `draw.rs` and `draw_view.rs` (drawing on a picture of the message being written).
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
   else asks a foreign server.
+- A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
+  is copied as the picture that is on the screen and saved as its SVG.
 - Rune draws only block pictures of Markdown: a picture inside a link stays its alt text.
 - Decided, not missing: video and audio stay with the system's player (Rune's media crates are off).
 - The marks are painted into the picture through an SVG of them (`svg-text`, `jpeg-encode`), words in Rune's Inter.
