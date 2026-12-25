@@ -6,11 +6,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{
-    El, Image, ImageCache, ImageMenu, PointerPress, SurfaceFit, Tx, col, el, icon, row, text,
+    Color, El, Image, ImageCache, ImageMenu, PointerPress, SurfaceFit, Tx, col, el, icon, row, text,
 };
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
-use talia_native_client::pictures::{self, Media};
+use talia_native_client::pictures::{self, Media, Named};
 use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::{Looked, Row};
@@ -191,6 +191,88 @@ fn arm(id: String) -> impl Fn(&mut App, bool, &mut Tx) {
 /// The most an answer's picture takes, across and down (`30rem`).
 const INLINE: f32 = 480.0;
 
+/// Whether a picture cannot be had: it was asked for in vain, or nothing is asked for it.
+fn gone(source: &str, seen: &viewer::Seen, beside: Option<&str>) -> bool {
+    let key = viewer::kept(beside, source);
+    if seen.gone(&key) {
+        return true;
+    }
+    // The folder only decides where a path begins. A chip of a sent message is no picture.
+    seen.picture(&key).is_none()
+        && !source.is_empty()
+        && !source.starts_with("t3-context:")
+        && pictures::named(source, Some("/")) == Named::Blocked
+}
+
+/// What stands for a picture that cannot be had (`ChatMarkdownMediaUnavailableLabel`).
+fn gone_words(alt: &str) -> String {
+    match alt.trim() {
+        "" => "Image unavailable".to_owned(),
+        alt => format!("Image unavailable · {alt}"),
+    }
+}
+
+/// The colours of what stands for a picture.
+#[derive(Clone, Copy)]
+struct Bare {
+    ink: Color,
+    fill: Color,
+    line: Color,
+}
+
+impl Bare {
+    fn of(look: &Look) -> Self {
+        Self {
+            ink: look.muted,
+            fill: look.raised,
+            line: look.line,
+        }
+    }
+
+    /// The sign and the words in the place of a picture that cannot be had, with its menu.
+    fn told(self, room: El, source: &str, alt: &str, item: &str, beside: Option<&str>) -> El {
+        let origin = Origin::Named {
+            item: item.to_owned(),
+            source: source.to_owned(),
+        };
+        let menu = menu_of(beside, origin, viewer::name_of(source, ""), false);
+        let words = gone_words(alt);
+        let said = text(words.clone()).font(TINY).color(self.ink);
+        room.key("gone")
+            .role("img")
+            .label(words)
+            .fill(self.fill)
+            .border(1.0, self.line)
+            .on_secondary_press(menu)
+            .child(
+                row()
+                    .max_w_full()
+                    .gap(6.0)
+                    .items_center()
+                    .child(icon(&icons::WARNING, 14.0).color(self.ink))
+                    .child(said.wrap_anywhere().shrink().min_w(0.0)),
+            )
+    }
+
+    /// The room of a picture that has a paragraph for itself, until its size is known.
+    fn frame(self) -> El {
+        el().w_full()
+            .max_w(INLINE)
+            .aspect_ratio(16.0 / 9.0)
+            .center()
+            .px(8.0)
+            .clip_rounded(8.0)
+    }
+
+    fn loading(self) -> El {
+        self.frame()
+            .fill(self.fill)
+            .border(1.0, self.line)
+            .role("status")
+            .label("Loading image")
+    }
+}
+
 /// Shows the pictures the words name, as far as they are here, and opens one that is pressed;
 /// a video or a sound is its player, where the words have it. `beside` is the side chat or
 /// subagent whose words they are, `None` for the thread's.
@@ -207,6 +289,8 @@ pub fn inline(
     }
     let mut ready = HashMap::new();
     let mut players = HashMap::new();
+    // Those that are not here, and whether they never will be.
+    let mut absent = HashMap::new();
     for (index, source) in pictures::sources(words).into_iter().enumerate() {
         let key = viewer::kept(beside, &source);
         if let Some(said) = played_as(&source) {
@@ -214,10 +298,18 @@ pub fn inline(
             let shown = seen.player(&key);
             players.insert(source.clone(), (index, said, address, key, shown));
             ready.insert(source, stand());
-        } else if let Some(image) = seen.picture(&key) {
+            continue;
+        }
+        let gone = gone(&source, seen, beside);
+        let image = seen.picture(&key).filter(|image| image.is_ready());
+        if let Some(image) = image.filter(|_| !gone) {
             ready.insert(source, image.clone());
+        } else if gone || viewer::pictured(&source, Some("/")) {
+            absent.insert(source.clone(), gone);
+            ready.insert(source, stand());
         }
     }
+    let bare = Bare::of(look);
     let inks = Inks::of(look);
     let item = item.to_owned();
     let beside = beside.map(str::to_owned);
@@ -256,6 +348,13 @@ pub fn inline(
                     Some(menu) => card.on_secondary_press(menu),
                     None => card,
                 };
+            }
+            match absent.get(frame.src) {
+                Some(true) => {
+                    return bare.told(bare.frame(), frame.src, frame.alt, &item, beside.as_deref());
+                }
+                Some(false) => return bare.loading(),
+                None => {}
             }
             let [width, height] = frame.image.size().unwrap_or([1, 1]);
             #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
@@ -462,8 +561,8 @@ fn played_as(source: &str) -> Option<&'static str> {
     }
 }
 
-/// Stands for a video or a sound in the words: a picture Rune has at once, in whose place its
-/// player is drawn.
+/// Stands in the words for a video, a sound or a picture that is not here: a picture Rune has at
+/// once, in whose place its player or its box is drawn.
 fn stand() -> Image {
     thread_local! {
         static STAND: Image = {
@@ -474,25 +573,6 @@ fn stand() -> Image {
         };
     }
     STAND.with(Image::clone)
-}
-
-/// Under an answer: what of its pictures could not be got.
-pub fn unavailable(look: &Look, words: &str, seen: &viewer::Seen, beside: Option<&str>) -> Vec<El> {
-    let sources = pictures::sources(words).into_iter().enumerate();
-    sources
-        .filter(|(_, source)| played_as(source).is_none())
-        .filter(|(_, source)| seen.failed(&viewer::kept(beside, source)))
-        .map(|(index, source)| {
-            text(format!(
-                "Image unavailable: {}",
-                viewer::name_of(&source, "")
-            ))
-            .key(format!("media-{index}"))
-            .font(TINY)
-            .color(look.muted)
-            .wrap_anywhere()
-        })
-        .collect()
 }
 
 /// A video's or a sound's card.

@@ -26,6 +26,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said ("Videos and sounds") | `app/src/player_view.rs`, `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
+| A picture in a message | alone in its paragraph the toolkit draws it; any other stands in its line, several without words side by side. One that is gone is a box in its place, also while it is asked for again each time its row comes back | `app/src/media.rs` (`inline`, `Bare`), `app/src/media/lined.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |

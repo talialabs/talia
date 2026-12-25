@@ -4,7 +4,7 @@
 
 mod closer;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -148,6 +148,8 @@ pub struct State {
 pub struct Seen {
     /// By source.
     answers: HashMap<String, Answer>,
+    /// Those that could not be got, also while they are asked for again.
+    lost: HashSet<String>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
     played: HashMap<String, Option<String>>,
     /// What plays those here, where this app does.
@@ -162,9 +164,14 @@ pub struct Seen {
     coming: Vec<(String, Image)>,
     /// A video's or sound's address that is to be opened now.
     opening: Option<String>,
+    /// How wide the row of a message with pictures is, by [`kept`] and the message's id.
+    rooms: HashMap<String, f32>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
+
+/// A row that is wider has all the room that a picture in it can take.
+const ROOM: f32 = 640.0;
 
 /// A picture that is a file of the host: what is needed to ask for it anew.
 struct Written {
@@ -254,7 +261,7 @@ fn named_by(words: &str) -> Vec<String> {
 }
 
 /// A source of an answer that is shown as a picture.
-fn pictured(source: &str, cwd: Option<&str>) -> bool {
+pub(crate) fn pictured(source: &str, cwd: Option<&str>) -> bool {
     match (pictures::media(source), pictures::named(source, cwd)) {
         (_, Named::Blocked) => false,
         (Some(Media::Picture), _) => true,
@@ -278,6 +285,30 @@ impl Seen {
         matches!(self.answers.get(source), Some(Answer::Failed))
     }
 
+    /// Whether a picture could not be got or read. It stays so until it is here.
+    #[must_use]
+    pub fn gone(&self, source: &str) -> bool {
+        self.lost.contains(source)
+            || self
+                .picture(source)
+                .is_some_and(|one| one.error().is_some())
+    }
+
+    /// How wide the row of the message `item` is, up to [`ROOM`]; as wide until it was laid out.
+    #[must_use]
+    pub fn room(&self, beside: Option<&str>, item: &str) -> f32 {
+        self.rooms.get(&kept(beside, item)).copied().unwrap_or(ROOM)
+    }
+
+    pub(crate) fn set_room(&mut self, beside: Option<&str>, item: &str, wide: f32) {
+        let wide = wide.round().min(ROOM);
+        #[expect(clippy::float_cmp, reason = "whole points")]
+        if wide > 0.0 && self.room(beside, item) != wide {
+            self.rooms.insert(kept(beside, item), wide);
+            self.version += 1;
+        }
+    }
+
     /// Where a video or a sound of an answer is played from, once the server has said.
     #[must_use]
     pub fn played(&self, source: &str) -> Option<&str> {
@@ -295,6 +326,10 @@ impl Main {
     #[must_use]
     pub fn seen(&self) -> &Seen {
         &self.seen
+    }
+
+    pub(crate) fn seen_mut(&mut self) -> &mut Seen {
+        &mut self.seen
     }
 
     /// What is shown: the open thread, or the side chat or subagent `beside` it.
@@ -876,6 +911,7 @@ impl Main {
                 if shown {
                     self.seen.coming.push((key, image));
                 } else {
+                    self.seen.lost.remove(&key);
                     self.seen.answers.insert(key, Answer::Ready(image));
                 }
             }
@@ -889,6 +925,7 @@ impl Main {
                 }
             }
             Err(_) => {
+                self.seen.lost.insert(key.clone());
                 self.seen.answers.insert(key, Answer::Failed);
             }
         }
@@ -1112,11 +1149,13 @@ impl Main {
             self.viewer.open = None;
         }
         self.seen.answers.clear();
+        self.seen.lost.clear();
         self.seen.played.clear();
         self.seen.players.clear();
         self.seen.decoding.clear();
         self.seen.moving.clear();
         self.seen.files.clear();
+        self.seen.rooms.clear();
         self.seen.coming.clear();
     }
 

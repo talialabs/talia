@@ -484,6 +484,10 @@ fn measured(body: El, id: &str, long: bool, folded: bool) -> El {
     }
 }
 
+/// How much of its row the bubble of a sent message takes at most, and its room at each side.
+const BUBBLE: f32 = 0.8;
+const BUBBLE_SIDE: f32 = 14.0;
+
 fn own(
     item: &Item,
     shown: &Shown,
@@ -529,8 +533,8 @@ fn own(
                 .key("bubble")
                 .role("article")
                 .label(name)
-                .max_w_frac(0.8)
-                .px(14.0)
+                .max_w_frac(BUBBLE)
+                .px(BUBBLE_SIDE)
                 .py(10.0)
                 .radius(14.0),
         )
@@ -546,9 +550,16 @@ fn own(
     let (plain, _) = events::chips(words, context, attached);
     let thread = shown.beside.or_else(|| shown.links.thread_id());
     let thread = thread.unwrap_or_default();
-    col()
-        .hover_group()
-        .pt(24.0)
+    let mut row = col().hover_group();
+    if words.contains("![") {
+        let (id, of) = (item.id.clone(), shown.beside.map(str::to_owned));
+        row = row.on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
+            if let Some(main) = app.main_mut() {
+                main.seen_mut().set_room(of.as_deref(), &id, wide);
+            }
+        });
+    }
+    row.pt(24.0)
         .gap(8.0)
         .items_end()
         .children(above)
@@ -656,7 +667,8 @@ fn written(
         })
         .collect();
     let key = format!("sent:{}:{index}", item.id);
-    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside);
+    let room = main.seen().room(beside, &item.id) * BUBBLE - 2.0 * BUBBLE_SIDE;
+    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside, room);
     let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
     let written = tables::markdown(marked, false)
         .key(key.clone())
@@ -687,7 +699,7 @@ fn written(
     let markdown = &sent.markdown;
     let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
     let written = match lined {
-        Some(lined) => lined.written(written, &item.id, beside),
+        Some(lined) => lined.written(look, written, main.seen(), &item.id, beside),
         None => written,
     };
     let written = code_blocks_view::frames(
@@ -733,12 +745,6 @@ fn written(
             main.want_answer_media_of(shown_beside.as_deref(), &id);
         }
     })
-    .children(media::unavailable(
-        look,
-        &sent.markdown,
-        main.seen(),
-        beside,
-    ))
 }
 
 /// What a chip opens, as [`opened`] reads it; none when a press would do nothing.
