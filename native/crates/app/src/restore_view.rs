@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -16,27 +17,18 @@ use crate::look::{Look, SMALL, TITLE};
 pub(crate) fn button(look: &Look, app: &App, main: &Main, sign: bool) -> El {
     let none = app.restore_lines(main).is_empty();
     if sign {
-        let button = el()
+        let button = IconButton::new(&icons::RESET, "Restore device defaults")
+            .size(Square::Sm)
+            .icon_size(14.0)
+            .disabled(none)
+            .build(look.paint())
             .key("restore-defaults")
-            .size(28.0, 28.0)
-            .radius(7.0)
-            .center()
-            .role("button")
-            .focusable(true)
-            .label("Restore device defaults")
             .help(if none {
                 "Device settings already use their defaults."
             } else {
                 "Restore device defaults"
-            })
-            .child(icon(&icons::RESET, 14.0).color(look.muted));
-        return if none {
-            button.disabled(true).opacity(0.4)
-        } else {
-            button
-                .hover_fill(look.hover)
-                .on_press(|app: &mut App| app.ask_to_restore())
-        };
+            });
+        return button.on_press(|app: &mut App| app.ask_to_restore());
     }
     Button::new("Restore device defaults")
         .variant(ButtonVariant::Ghost)

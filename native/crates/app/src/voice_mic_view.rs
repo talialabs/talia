@@ -5,6 +5,7 @@ use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use rune_kit::Slider;
 use talia_native_client::dictation::order::{Entry, forgotten, moved, preferred};
 use talia_native_client::time;
+use talia_native_parts::button::{Button, IconButton, Variant};
 
 use crate::app::dictation::{TEST_SECONDS, TestPhase};
 use crate::app::{App, Main};
@@ -21,45 +22,26 @@ fn square(
     drawing: &'static Icon,
     press: Option<impl Fn(&mut App) + 'static>,
 ) -> El {
-    let on = press.is_some();
-    let button = row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .w(28.0)
-        .h(28.0)
-        .radius(6.0)
-        .items_center()
-        .justify_center()
-        .child(icon(drawing, 14.0).color(if on { look.muted } else { look.line }));
+    let button = IconButton::new(drawing, label)
+        .icon_size(14.0)
+        .disabled(press.is_none())
+        .build(look.paint())
+        .key(key);
     match press {
-        Some(press) => button
-            .focusable(true)
-            .hover_fill(look.hover)
-            .on_press(press),
-        None => button.disabled(true),
+        Some(press) => button.on_press(press),
+        None => button,
     }
 }
 
 /// A button with a word.
 fn worded(look: &Look, key: &str, words: &str, drawing: &'static Icon, on: bool) -> El {
-    let button = row()
+    Button::new(words)
+        .variant(Variant::Outline)
+        .icon(drawing)
+        .icon_size(14.0)
+        .disabled(!on)
+        .build(look.paint())
         .key(key.to_owned())
-        .role("button")
-        .label(words.to_owned())
-        .h(30.0)
-        .px(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .items_center()
-        .child(icon(drawing, 14.0).color(look.muted))
-        .child(text(words.to_owned()).font(SMALL).color(look.text).nowrap());
-    if on {
-        button.focusable(true).hover_fill(look.hover)
-    } else {
-        button.disabled(true)
-    }
 }
 
 fn head(name: &str, about: &str, button: El) -> impl FnOnce(&Look) -> El {

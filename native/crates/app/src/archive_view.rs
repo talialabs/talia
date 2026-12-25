@@ -7,6 +7,7 @@ use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::archive::{Entry, Group};
 use talia_native_client::issues::ago;
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -161,17 +162,11 @@ fn list(look: &Look, app: &App, main: &Main) -> El {
                 .wrap(),
             )
             .child(
-                row()
+                Button::new("Clear search")
+                    .variant(Variant::Ghost)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .key("archive-clear")
-                    .role("button")
-                    .focusable(true)
-                    .label("Clear search")
-                    .h(26.0)
-                    .px(8.0)
-                    .radius(7.0)
-                    .center()
-                    .hover_fill(look.hover)
-                    .child(text("Clear search").font(TINY).color(look.text))
                     .on_press(|app: &mut App| act(app, Main::clear_archive_search))
                     .press_on_return(),
             )
@@ -224,22 +219,14 @@ fn button(
     } else {
         look.text
     };
-    let button = row()
+    IconButton::new(sign, format!("{words} {title}"))
+        .variant(Variant::Outline)
+        .icon_size(14.0)
+        .icon_color(color)
+        .unavailable(busy)
+        .build(look.paint())
         .key(key)
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(format!("{words} {title}"))
         .help(words)
-        .child(icon(sign, 14.0).color(color));
-    if busy {
-        return button.aria_disabled(true).opacity(0.45);
-    }
-    button
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| act(app, &press))
         .press_on_return()
 }
