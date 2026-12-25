@@ -20,6 +20,7 @@ interface Ready {
   readonly edgeUrl: string;
   readonly controlUrl: string;
   readonly domain: string;
+  readonly pageOrigin: string | null;
   readonly clerk: {
     readonly frontendUrl: string;
     readonly publishableKey: string;
@@ -389,6 +390,27 @@ const main = async () => {
     );
   });
 
+  await step("a page that is not ours cannot use a visitor's sign-in", async () => {
+    // Clerk writes the page that asked into the token; a linked machine can serve such a page.
+    Assert.ok(service.pageOrigin, "the round needs a service with --page-origin");
+    const ask = async (origin: string) => {
+      const path = `/v1/client/sessions/sess_${clerk.user.id}/tokens/relay`;
+      const answer = expect(
+        await send("POST", `${clerk.frontendUrl}${path}`, { headers: { origin } }),
+        200,
+      );
+      return await makePage().exchange(answer.jwt);
+    };
+    expect(await ask(service.pageOrigin), 200);
+    for (const origin of [
+      `https://local-0123456789abcdef.${service.domain}`,
+      service.relayUrl,
+      "null",
+    ]) {
+      expect(await ask(origin), 401);
+    }
+  });
+
   const machine = await makeMachine("Round machine");
   machines.push(machine);
   const linked = await step(
@@ -552,15 +574,21 @@ const main = async () => {
 
   // Still closed: people must always get out.
   await step("the machine is unlinked: tunnel, name and access are gone", async () => {
-    // As T3's server does it: the connector stops first. While one runs, Cloudflare keeps the tunnel, the
-    // service answers "upstream_unavailable", and its clean-up takes the tunnel away later.
-    await control("/connector", { token: linked.endpointRuntime.connectorToken, connected: false });
+    // From another place, while the machine is connected: Cloudflare would keep its tunnel, so the
+    // service ends the connection first, and the machine cannot come back with the token it has.
+    const { connectorToken } = linked.endpointRuntime;
+    Assert.equal(
+      (await control("/connector", { token: connectorToken, connected: true })).status,
+      "healthy",
+    );
     expect(
       await relay("DELETE", `/v1/client/environment-links/${machine.id}`, {
         headers: { authorization: `Bearer ${bearer}` },
       }),
       200,
     );
+    const again = { body: { token: connectorToken, connected: true } };
+    expect(await send("POST", `${service.controlUrl}/connector`, again), 401);
     const state = await control("/state");
     Assert.equal(
       state.tunnels.filter(

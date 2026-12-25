@@ -124,7 +124,12 @@ export const makeClerk = (options: ClerkOptions) => {
   /** What `getToken({ template })` gives a signed-in page. Clerk's templates last 60 seconds by default. */
   const sessionToken = (
     user: ClerkUser,
-    token: { readonly audience?: string | undefined; readonly seconds?: number | undefined } = {},
+    token: {
+      readonly audience?: string | undefined;
+      readonly seconds?: number | undefined;
+      /** The page that asks for the token. */
+      readonly origin?: string | undefined;
+    } = {},
   ) =>
     signJwt(
       {
@@ -132,6 +137,7 @@ export const makeClerk = (options: ClerkOptions) => {
         sid: `sess_${user.id}`,
         sts: "active",
         aud: token.audience ?? options.jwtAudience,
+        ...(token.origin === undefined ? {} : { azp: token.origin }),
       },
       token.seconds ?? 60,
       { cat: JWT_TEMPLATE_CATEGORY },
@@ -327,7 +333,10 @@ export const makeClerk = (options: ClerkOptions) => {
     if (session && request.method === "POST") {
       const user = users.get(session[1]!);
       return user && session[2] === options.jwtTemplate
-        ? json({ object: "token", jwt: sessionToken(user) })
+        ? json({
+            object: "token",
+            jwt: sessionToken(user, { origin: request.headers.get("origin") ?? undefined }),
+          })
         : json({ errors: [{ code: "resource_not_found", message: "not found" }] }, 404);
     }
     switch (`${request.method} ${url.pathname}`) {

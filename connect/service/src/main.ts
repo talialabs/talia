@@ -20,6 +20,7 @@ const { values: options } = parseArgs({
     redirect: { type: "string", multiple: true, default: [] },
     "access-token-seconds": { type: "string", default: "86400" },
     "device-interval": { type: "string", default: "1" },
+    "page-origin": { type: "string" },
     "until-stdin-closes": { type: "boolean", default: false },
   },
 });
@@ -156,6 +157,7 @@ const start = async () => {
         clerkPublishableKey: publishableKey,
         clerkJwtAudience: JWT_AUDIENCE,
         clerkWebhookSecret: `whsec_${webhookKey.toString("base64")}`,
+        pageOrigin: options["page-origin"],
         domain: DOMAIN,
         namespace: NAMESPACE,
         switches,
@@ -199,6 +201,7 @@ const start = async () => {
               token: clerk.sessionToken(user, {
                 audience: string("audience"),
                 seconds: typeof input["seconds"] === "number" ? input["seconds"] : undefined,
+                origin: string("origin") ?? options["page-origin"],
               }),
             })
           : json({ error: "unknown user" }, 404);
@@ -277,6 +280,7 @@ const start = async () => {
       },
       edgeUrl: edge.url,
       domain: DOMAIN,
+      pageOrigin: options["page-origin"] ?? null,
       controlUrl: controlListener.url,
       caFile: tls?.caFile ?? null,
       pid: process.pid,

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Does the GitHub environment `connect` ask a person before each run, and is it open to `main` alone?
+# connect.yml asks this before it starts the job that is given the secrets, and ends when it is not so:
+# a run that names an environment which does not exist makes one, without any protection.
+#
+#   GITHUB_REPOSITORY=owner/name connect/service/guard
+#
+# It only reads, through `gh`. On a public repository anybody may read these rules. It is no help
+# against a token of whoever may administer the repository: with it one can allow a run, or change the rules.
+set -euo pipefail
+
+environment="repos/$GITHUB_REPOSITORY/environments/connect"
+stop() {
+  echo "guard: $1. See connect/service/README.md, step 5." >&2
+  exit 1
+}
+
+rules=$(gh api "$environment") || stop "the environment connect is not there, or cannot be read"
+is() { jq --exit-status "$1" >/dev/null 2>&1; }
+is '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length > 0' <<<"$rules" ||
+  stop "nobody has to allow a run in the environment connect (\"Required reviewers\")"
+is '.can_admins_bypass == false' <<<"$rules" ||
+  stop "administrators may go past the rules of the environment connect"
+is '.deployment_branch_policy.custom_branch_policies == true' <<<"$rules" ||
+  stop "the environment connect is not limited to selected branches"
+branches=$(gh api "$environment/deployment-branch-policies") || stop "the branches of the environment connect cannot be read"
+is '[.branch_policies[] | [.name, .type]] == [["main", "branch"]]' <<<"$branches" ||
+  stop "the environment connect is open to something else than the branch main"
+echo "guard: a person has to allow each run in the environment connect, and it is open to main alone" >&2

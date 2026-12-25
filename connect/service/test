@@ -1,21 +1,74 @@
 #!/usr/bin/env bash
-# Tests the account service: what a deployment orders, a rehearsal of one, T3's own tests on the patched
-# copy, ours (src/*.test.ts), and a whole round against the local service. It needs no account and
-# reaches nothing.
+# Tests the account service: which settings a deployment takes, what it orders, a rehearsal of one,
+# T3's own tests on the patched copy, ours (src/*.test.ts), and a whole round against the local
+# service. It needs no account and reaches nothing.
 #
 #   connect/service/test            all of it, about three minutes
-#   connect/service/test --orders   only what a deployment orders, and the rehearsal
+#   connect/service/test --orders   only the settings, what a deployment orders, and the rehearsal
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
+fail() {
+  echo "test: $1" >&2
+  exit 1
+}
+
+# `deploy check` with made-up settings and the given changes, and with nothing else of this machine.
+check() {
+  env -i PATH="$PATH" HOME="$HOME" ${TALIA_CONNECT_COPIES:+"TALIA_CONNECT_COPIES=$TALIA_CONNECT_COPIES"} \
+    RELAY_API_ZONE_NAME=example.test RELAY_TUNNEL_ZONE_NAME=machines.test CONNECT_PAGE_ORIGIN=https://app.example.test \
+    CONNECT_CLOSED=false CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000 \
+    CLOUDFLARE_API_TOKEN=made-up-for-the-deployment RELAY_CLOUDFLARE_API_TOKEN=made-up-for-the-service \
+    PLANETSCALE_ORGANIZATION=nobody PLANETSCALE_API_TOKEN_ID=made-up PLANETSCALE_API_TOKEN=made-up \
+    ALCHEMY_STATE_PASSPHRASE=made-up-and-longer-than-24 CLERK_PUBLISHABLE_KEY=pk_live_made-up \
+    CLERK_SECRET_KEY=sk_live_made-up CLERK_JWT_AUDIENCE=made-up CLERK_WEBHOOK_SIGNING_SECRET=whsec_made-up \
+    "$@" "$here/deploy" check 2>&1
+}
+for wrong in RELAY_TUNNEL_ZONE_NAME= CONNECT_CLOSED= CONNECT_CLOSED=no CONNECT_PAGE_ORIGIN= CONNECT_PAGE_ORIGIN=https://app.example.test/ \
+  CONNECT_PAGE_ORIGIN=http://app.example.test CLERK_SECRET_KEY=sk_test_made-up RELAY_DOMAIN=a.b.example.test; do
+  ! check "$wrong" >/dev/null || fail "deploy accepted $wrong"
+done
+said=$(check) || fail "deploy refused good settings: $said"
+[[ $said != *WARNING* ]] || fail "deploy warned without a reason: $said"
+for zone in example.test machines.example.test; do
+  [[ $(check "RELAY_TUNNEL_ZONE_NAME=$zone") == *"lie under the domain of the page"* ]] || fail "deploy did not warn of machines in $zone"
+done
+[[ $(check CLERK_PUBLISHABLE_KEY=pk_test_made-up CLERK_SECRET_KEY=sk_test_made-up) == *"development instance"* ]] ||
+  fail "deploy did not warn of Clerk's development instance"
+
+# The guard of the GitHub environment, with a stand-in for `gh` that knows one environment.
+stand_in=$(mktemp -d)
+trap 'rm -rf "$stand_in"' EXIT
+cat >"$stand_in/gh" <<'GH'
+#!/bin/sh
+[ -n "$RULES" ] || exit 1
+case "$2" in
+  repos/example/talia/environments/connect) echo "$RULES" ;;
+  repos/example/talia/environments/connect/deployment-branch-policies) echo "$BRANCHES" ;;
+  *) exit 1 ;;
+esac
+GH
+chmod +x "$stand_in/gh"
+person='{"type":"required_reviewers","prevent_self_review":false,"reviewers":[{"type":"User","reviewer":{"id":1}}]}'
+rules='{"can_admins_bypass":false,"protection_rules":['$person',{"type":"branch_policy"}],
+  "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+main='{"branch_policies":[{"name":"main","type":"branch"}]}'
+guard() { RULES=$1 BRANCHES=$2 GITHUB_REPOSITORY=example/talia PATH="$stand_in:$PATH" "$here/guard" 2>&1; }
+said=$(guard "$rules" "$main") || fail "the guard refused a protected environment: $said"
+nobody=${rules/"$person"/'{"type":"required_reviewers","reviewers":[]}'}
+for wrong in '' '{"can_admins_bypass":false,"protection_rules":[],"deployment_branch_policy":null}' "$nobody" \
+  "${rules/bypass\":false/bypass\":true}" "${rules/policies\":true/policies\":false}"; do
+  ! guard "$wrong" "$main" >/dev/null || fail "the guard accepted $wrong"
+done
+for wrong in '{"branch_policies":[]}' '{"branch_policies":[{"name":"*","type":"branch"}]}' \
+  '{"branch_policies":[{"name":"main","type":"branch"},{"name":"v*","type":"tag"}]}' ''; do
+  ! guard "$rules" "$wrong" >/dev/null || fail "the guard accepted the branches $wrong"
+done
 
 "$here/run-in-copy" inspect.ts --made-up
 # Settings that must not get through.
-for wrong in RELAY_MAX_TUNNELS=901 RELAY_MAX_TUNNELS= CLERK_SECRET_KEY=; do
-  if "$here/run-in-copy" inspect.ts --made-up "$wrong" >/dev/null 2>&1; then
-    echo "test: $wrong was accepted" >&2
-    exit 1
-  fi
+for wrong in RELAY_MAX_TUNNELS=901 RELAY_MAX_TUNNELS= CLERK_SECRET_KEY= CONNECT_CLOSED=; do
+  ! "$here/run-in-copy" inspect.ts --made-up "$wrong" >/dev/null 2>&1 || fail "$wrong was accepted"
 done
 "$here/run-in-copy" rehearsal.ts
 [ "${1:-}" != --orders ] || exit 0

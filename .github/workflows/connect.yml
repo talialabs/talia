@@ -2,9 +2,14 @@
 # Started by hand only, and only on `main`.
 #
 # SECURITY: the tokens and keys lie in the environment `connect`. A person has to allow each run there, and it is open to `main` alone.
-#   - `rehearse` plays the same deployment against made-up answers first. It has no secret.
+#   - That holds against a pull request, against a workflow and against others who may write here. It does NOT hold against whoever has a
+#     token with administration rights of this repository, or one of the person who allows the runs: with it a run can be allowed through
+#     GitHub's API, or the rule taken away. The owner accepts that.
+#   - The environment has to be there, with its protection, BEFORE the first run: a run that names a missing one makes it, without protection.
+#     `rehearse` looks at that first (connect/service/guard) and ends when a person would not be asked.
+#   - `rehearse` then plays the same deployment against made-up answers. It has no secret.
 #   - `account` is given secrets in one step alone, the last one. What is installed from npm is installed before it, without them.
-#   - No cache, only GitHub's own actions, each by its commit; the token of the run may read this repository and nothing else.
+#   - No cache, only GitHub's own actions, each by its commit; the token of the run may read this repository and its rules, and nothing else.
 # To see before one allows: run `plan`, read it, then run `deploy`.
 name: Connect
 run-name: Connect ${{ inputs.what }}
@@ -41,6 +46,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read # for the rules of the environment
     outputs:
       node: ${{ steps.pin.outputs.node }}
       pnpm: ${{ steps.pin.outputs.pnpm }}
@@ -48,6 +54,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Is the environment protected?
+        run: connect/service/guard
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: pin
         run: . scripts/upstream-pin.sh && echo "node=$UPSTREAM_NODE_VERSION" >> "$GITHUB_OUTPUT" && echo "pnpm=$UPSTREAM_PNPM_VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -95,8 +105,9 @@ jobs:
           ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
           CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
           CLERK_WEBHOOK_SIGNING_SECRET: ${{ secrets.CLERK_WEBHOOK_SIGNING_SECRET }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PLANETSCALE_ORGANIZATION: ${{ vars.PLANETSCALE_ORGANIZATION }}
+          # These two open nothing, but the log of a run is public, and GitHub masks only what is a secret.
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PLANETSCALE_ORGANIZATION: ${{ secrets.PLANETSCALE_ORGANIZATION }}
           CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
           CLERK_JWT_AUDIENCE: ${{ vars.CLERK_JWT_AUDIENCE }}
           RELAY_API_ZONE_NAME: ${{ vars.RELAY_API_ZONE_NAME }}
@@ -104,3 +115,4 @@ jobs:
           RELAY_DOMAIN: ${{ vars.RELAY_DOMAIN }}
           RELAY_MAX_TUNNELS: ${{ vars.RELAY_MAX_TUNNELS }}
           CONNECT_CLOSED: ${{ vars.CONNECT_CLOSED }}
+          CONNECT_PAGE_ORIGIN: ${{ vars.CONNECT_PAGE_ORIGIN }}

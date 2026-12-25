@@ -3,7 +3,7 @@
 // shows what is really sent (inspect.ts sees only what is declared): the size of the database in
 // PlanetScale's own words, the names, and which addresses of the two are used at all, which is what
 // the tokens need to be allowed. Not rehearsed: the database's migrations, and the store of the
-// deployment's state.
+// deployment's state, only that a plan does not make it.
 import * as Assert from "node:assert/strict";
 import * as Net from "node:net";
 import * as Zlib from "node:zlib";
@@ -231,6 +231,19 @@ const run = <A>(use: (plan: Plan.Plan) => Effect.Effect<A, unknown, any>) =>
       { stage: "prod" },
     ).pipe(Effect.provide(Logger.layer([]))) as Effect.Effect<A>,
   );
+
+// `deploy plan` before there is a place for the state: with CI set, alchemy says so and makes nothing.
+const planned = await Effect.runPromise(
+  evalStack(stack as never, (built: Alchemy.CompiledStack) => Plan.make(built), {
+    stage: "prod",
+  }).pipe(Effect.provide(Logger.layer([]))) as Effect.Effect<unknown>,
+).then(
+  (): Json => ({ message: "a plan went through without a place for the state" }),
+  (error: unknown) => error as Json,
+);
+Assert.deepEqual(planned["requires"]?.action, "bootstrap", String(planned["message"]));
+for (const call of calls) Assert.ok(call.startsWith("GET "), `a plan sent ${call}`);
+calls.clear();
 
 const output = (await run((plan) => Apply.apply(plan))) as Json;
 Assert.equal(output["url"], "https://relay.example.test");

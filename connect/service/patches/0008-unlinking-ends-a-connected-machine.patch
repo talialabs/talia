@@ -1,0 +1,227 @@
+Unlinking ends a connected machine, and nothing is left behind
+
+Cloudflare does not delete a tunnel while a machine is connected to it. Who unlinked a running machine
+from another place read "upstream_unavailable", and tunnel and place stayed for good. T3 has the way
+out and uses it when an account is deleted: give the tunnel a new secret, end its connections, delete
+it. An unlink does the same now.
+
+What Cloudflare refuses at that moment is tried again by the timer: ManagedEndpointLeftovers removes
+the tunnel, the DNS record and the place of machines that have been without a link for 15 minutes. And
+a tunnel or a DNS record whose id was never written down, because the request ended in between, is
+found by its name.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/environments/ManagedEndpointLeftovers.ts b/infra/relay/src/environments/ManagedEndpointLeftovers.ts
+new file mode 100644
+index 0000000000..04476d6505
+--- /dev/null
++++ b/infra/relay/src/environments/ManagedEndpointLeftovers.ts
+@@ -0,0 +1,79 @@
++import { and, eq, exists, isNull, lt, not, sql } from "drizzle-orm";
++import { QueryBuilder } from "drizzle-orm/pg-core";
++import * as DateTime from "effect/DateTime";
++import * as Effect from "effect/Effect";
++
++import * as RelayDb from "../db.ts";
++import { relayEnvironmentLinks, relayManagedEndpointAllocations } from "../persistence/schema.ts";
++import * as ManagedEndpointProvider from "./ManagedEndpointProvider.ts";
++
++const allocation = relayManagedEndpointAllocations;
++const link = relayEnvironmentLinks;
++
++// A link is written seconds after its tunnel, so an allocation this old without one was left behind.
++const LEFT_BEHIND_AFTER_MINUTES = 15;
++const REMOVALS_PER_SWEEP = 40;
++
++/**
++ * Removes the tunnel, the DNS record and the allocation of every machine that is no longer linked: an
++ * unlink that Cloudflare did not finish, or a link that broke off. They hold a place in the limits
++ * until then, and nobody sees the machine any more who could unlink it again.
++ */
++export const sweep = Effect.gen(function* () {
++  const db = yield* RelayDb.RelayDb;
++  const provider = yield* ManagedEndpointProvider.ManagedEndpointProvider;
++  const leftBefore = DateTime.formatIso(
++    DateTime.subtract(yield* DateTime.now, { minutes: LEFT_BEHIND_AFTER_MINUTES }),
++  );
++  const leftovers = yield* (
++    db
++      .select()
++      .from(allocation)
++      .where(
++        and(
++          lt(allocation.updatedAt, leftBefore),
++          not(
++            exists(
++              new QueryBuilder()
++                .select({ userId: link.userId })
++                .from(link)
++                .where(
++                  and(
++                    eq(link.userId, allocation.userId),
++                    eq(link.environmentId, allocation.environmentId),
++                    eq(link.managedTunnelsEnabled, true),
++                    isNull(link.revokedAt),
++                  ),
++                ),
++            ),
++          ),
++        ),
++      )
++      // Some that always fail must not keep the others from their turn.
++      .orderBy(sql`random()`)
++      .limit(REMOVALS_PER_SWEEP)
++  );
++  const removed = yield* Effect.forEach(
++    leftovers,
++    // The row as it was read is the target: whoever links the machine in the meantime wins.
++    (target) =>
++      provider
++        .deprovision({
++          userId: target.userId,
++          environmentId: target.environmentId,
++          target,
++          forceDisconnect: true,
++        })
++        .pipe(
++          Effect.catch((error) =>
++            Effect.logWarning("Could not remove what is left of an unlinked machine", {
++              userId: target.userId,
++              environmentId: target.environmentId,
++              stage: error.stage,
++            }).pipe(Effect.as(false)),
++          ),
++        ),
++    { concurrency: 4 },
++  );
++  return { found: leftovers.length, removed: removed.filter(Boolean).length };
++}).pipe(Effect.withSpan("relay.managed_endpoint_leftovers.sweep"));
+diff --git a/infra/relay/src/environments/ManagedEndpointProvider.ts b/infra/relay/src/environments/ManagedEndpointProvider.ts
+index a79ad1f2ce..8b079e92fb 100644
+--- a/infra/relay/src/environments/ManagedEndpointProvider.ts
++++ b/infra/relay/src/environments/ManagedEndpointProvider.ts
+@@ -734,6 +734,46 @@ const make = Effect.gen(function* () {
+     });
+   });
+ 
++  // A request can end between making a tunnel or a DNS record and writing down its id. Both have a name
++  // that only this allocation has, so they are found by it before the allocation is removed.
++  const findUnrecorded = Effect.fnUntraced(
++    function* (allocation: ManagedEndpointDeprovisionTarget) {
++      let { tunnelId, dnsRecordId, generation } = allocation;
++      if (tunnelId === null) {
++        const listed = yield* tunnels.list({ name: allocation.tunnelName, isDeleted: false });
++        const found = listed.result.find((tunnel) => tunnel.name === allocation.tunnelName)?.id;
++        if (found) {
++          const recorded = yield* allocations.recordTunnel({
++            userId: allocation.userId,
++            environmentId: allocation.environmentId,
++            tunnelId: found,
++            generation,
++          });
++          if (recorded === null) return null;
++          tunnelId = found;
++          generation = recorded;
++        }
++      }
++      if (dnsRecordId === null) {
++        const [first, ...more] = yield* dns.listRecords(allocation.hostname);
++        yield* Effect.forEach(more, (record) => ignoreNotFound(dns.deleteRecord(record.id)));
++        dnsRecordId = first?.id ?? null;
++      }
++      return { ...allocation, tunnelId, dnsRecordId, generation };
++    },
++    (effect, { userId, environmentId }) =>
++      Effect.mapError(
++        effect,
++        (cause) =>
++          new ManagedEndpointDeprovisioningFailed({
++            userId,
++            environmentId,
++            stage: "load-allocation",
++            cause,
++          }),
++      ),
++  );
++
+   const prepareDeprovision = Effect.fn("relay.managed_endpoint_provider.prepare_deprovision")(
+     function* (input: { readonly userId: string; readonly environmentId: string }) {
+       return yield* allocations.get(input).pipe(
+@@ -1115,11 +1155,14 @@ const make = Effect.gen(function* () {
+         "relay.user_id": input.userId,
+         "relay.environment_id": input.environmentId,
+       });
+-      const allocation =
+-        input.target === undefined ? yield* prepareDeprovision(input) : input.target;
+-      if (allocation === null) {
++      const target = input.target === undefined ? yield* prepareDeprovision(input) : input.target;
++      if (target === null) {
+         return true;
+       }
++      const allocation = yield* findUnrecorded(target);
++      if (allocation === null) {
++        return false;
++      }
+       const claimedGeneration = yield* allocations
+         .claimDeprovision({
+           userId: input.userId,
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index efb1f8325d..3ae527afbf 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -1203,6 +1203,9 @@ export const layerClientApi = HttpApiBuilder.group(
+             userId,
+             environmentId: params.environmentId,
+             managedEndpointNamespace: config.managedEndpointNamespace,
++            // From another place the machine cannot be told to stop first; Cloudflare keeps the
++            // tunnel of a connected one, and the person would read "upstream_unavailable".
++            forceDisconnect: true,
+           }).pipe(
+             Effect.catchTags({
+               SqlError: () => relayInternalErrorResponse("internal_error"),
+diff --git a/infra/relay/src/runtime.ts b/infra/relay/src/runtime.ts
+index 2a1fdc3356..89ccb5aaaf 100644
+--- a/infra/relay/src/runtime.ts
++++ b/infra/relay/src/runtime.ts
+@@ -39,6 +39,7 @@ import * as EnvironmentLinks from "./environments/EnvironmentLinks.ts";
+ import * as EnvironmentPublishSignatures from "./environments/EnvironmentPublishSignatures.ts";
+ import * as HostRequests from "./environments/HostRequests.ts";
+ import * as ManagedEndpointAllocations from "./environments/ManagedEndpointAllocations.ts";
++import * as ManagedEndpointLeftovers from "./environments/ManagedEndpointLeftovers.ts";
+ import * as ManagedEndpointProvider from "./environments/ManagedEndpointProvider.ts";
+ import * as ManagedEndpointReaper from "./environments/ManagedEndpointReaper.ts";
+ import * as ManagedTunnelLimits from "./environments/ManagedTunnelLimits.ts";
+@@ -228,6 +229,20 @@ export const runRelayCronTunnelReaper = ManagedEndpointReaper.ManagedEndpointRea
+   ),
+ );
+ 
++export const runRelayCronTunnelLeftovers = ManagedEndpointLeftovers.sweep.pipe(
++  Effect.timeout("2 minutes"),
++  Effect.tap((result) =>
++    result.found > 0
++      ? Effect.logInfo("Removed what was left of unlinked machines", result)
++      : Effect.void,
++  ),
++  Effect.catchCause((cause) =>
++    Cause.hasInterrupts(cause)
++      ? Effect.interrupt
++      : Effect.logWarning("Failed to remove what is left of unlinked machines", { cause }),
++  ),
++);
++
+ export const runRelayCronIdleLiveActivities = AgentActivityPublisher.AgentActivityPublisher.pipe(
+   Effect.flatMap((publisher) => publisher.endIdleLiveActivities),
+   Effect.catchCause((cause) =>
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index 4e2cefc54b..a3da49e5ac 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -432,6 +432,7 @@ export const layer = Api.make(
+           RelayRuntime.runRelayCronPrune,
+           RelayRuntime.runRelayCronAccountDeletions,
+           RelayRuntime.runRelayCronIdleLiveActivities,
++          RelayRuntime.runRelayCronTunnelLeftovers,
+         ],
+         { concurrency: 5, discard: true },
+       ).pipe(

@@ -14,6 +14,8 @@
 #   --needs-connector         a machine's name answers only while its connector says that it runs
 #   --closed                  start with Connect switched off for everybody
 #   --max-tunnels N           how many tunnels there may be in all (default 900)
+#   --page-origin URL         take a page's sign-in only from this page, as the deployed service does
+#                             (default: from any page)
 #   --redirect URL            one more address that Clerk may send a signed-in person to (repeatable)
 #   --access-token-seconds N  how long an access token lasts (default 86400)
 #   --device-interval N       seconds between two questions of the device sign-in (default 1)

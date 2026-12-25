@@ -1,10 +1,17 @@
-A limit for all accounts together
+A limit for all accounts together, and limits that count what is really there
 
 T3 limits only each account (3 machines), and Cloudflare gives 1,000 tunnels. RELAY_MAX_TUNNELS says
-how many there may be in all, and there is no default and nothing above 900. Counted is every tunnel
-that exists or is just being made, under a lock, so that two links at once cannot both take the last
-place. A machine that has its tunnel may link again. The refusal is an error that T3's page knows and
-prints with our text; the one for an account's own limit would say something untrue.
+how many machines there may be in all, and there is no default and nothing above 900. It is checked
+under a lock, so that two links at once cannot both take the last place. The refusal is an error that
+T3's page knows and prints with our text; the one for an account's own limit would say something
+untrue.
+
+Both limits count a machine from its link until its tunnel and its DNS record are removed. T3 counts
+one only while it has a tunnel and a link. But the clean-up of idle tunnels keeps the DNS record, and
+an unlink that Cloudflare refuses keeps the tunnel, so an account could go on linking new machines and
+fill the service or the zone. A machine that has its place keeps it and is counted once, also when its
+tunnel was cleaned up and it comes back. In T3's own ManagedTunnelLimits.test.ts the nine cases that a
+tunnel-less or withdrawn machine is not counted are turned round for this.
 
 A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
 
@@ -43,19 +50,119 @@ index 1e211a89f6..ba6854a7a0 100644
    }
  >()("t3code-relay/Config/RelayConfiguration") {}
  
+diff --git a/infra/relay/src/environments/ManagedTunnelLimits.test.ts b/infra/relay/src/environments/ManagedTunnelLimits.test.ts
+index c62b795701..4b1b0ed1ac 100644
+--- a/infra/relay/src/environments/ManagedTunnelLimits.test.ts
++++ b/infra/relay/src/environments/ManagedTunnelLimits.test.ts
+@@ -53,7 +53,7 @@ describe("ManagedTunnelLimits migration and counting predicate", () => {
+           };
+         }> = [
+           { environmentId: "pending", counted: true, allocation: { updatedAt: 50 } },
+-          { environmentId: "abandoned-reservation", counted: false, allocation: { updatedAt: 10 } },
++          { environmentId: "abandoned-reservation", counted: true, allocation: { updatedAt: 10 } },
+           {
+             environmentId: "live",
+             counted: true,
+@@ -62,7 +62,7 @@ describe("ManagedTunnelLimits migration and counting predicate", () => {
+           },
+           {
+             environmentId: "released",
+-            counted: false,
++            counted: true,
+             allocation: { tunnelId: "t", releasedAt: 20, updatedAt: 20 },
+           },
+           {
+@@ -72,19 +72,19 @@ describe("ManagedTunnelLimits migration and counting predicate", () => {
+           },
+           {
+             environmentId: "revoked",
+-            counted: false,
++            counted: true,
+             allocation: { tunnelId: "t", updatedAt: 10 },
+             link: { revoked: true, updatedAt: 20 },
+           },
+           {
+             environmentId: "revoked-pending",
+-            counted: false,
++            counted: true,
+             allocation: { updatedAt: 50 },
+             link: { revoked: true, updatedAt: 55 },
+           },
+           {
+             environmentId: "publish-only",
+-            counted: false,
++            counted: true,
+             allocation: { tunnelId: "t", updatedAt: 10 },
+             link: { publishOnly: true, updatedAt: 20 },
+           },
+@@ -104,13 +104,13 @@ describe("ManagedTunnelLimits migration and counting predicate", () => {
+           // Tunnel deleted but the row survived; deprovision marked it released, then a relink stalled.
+           {
+             environmentId: "released-after-failed-removal-then-reserved",
+-            counted: false,
++            counted: true,
+             allocation: { tunnelId: "t", releasedAt: 20, updatedAt: 30 },
+             link: { revoked: true, updatedAt: 15 },
+           },
+           {
+             environmentId: "withdrawn-at-provisioning-write",
+-            counted: false,
++            counted: true,
+             allocation: { tunnelId: "t", updatedAt: 20 },
+             link: { revoked: true, updatedAt: 20 },
+           },
+@@ -120,13 +120,13 @@ describe("ManagedTunnelLimits migration and counting predicate", () => {
+         const legacyCases: typeof cases = [
+           {
+             environmentId: "legacy-failed-deprovision",
+-            counted: false,
++            counted: true,
+             allocation: { tunnelId: "t", updatedAt: 30 },
+             link: { revoked: true, updatedAt: 20 },
+           },
+           {
+             environmentId: "legacy-failed-publish-only-deprovision",
+-            counted: false,
++            counted: true,
+             allocation: { tunnelId: "t", updatedAt: 30 },
+             link: { publishOnly: true, updatedAt: 20 },
+           },
+@@ -191,7 +191,6 @@ describe("ManagedTunnelLimits migration and counting predicate", () => {
+               ManagedTunnelLimits.countedAllocations({
+                 userId: "user-1",
+                 environmentId: "self",
+-                pendingCutoff: at(45),
+                 environment: ne,
+               }),
+             ),
 diff --git a/infra/relay/src/environments/ManagedTunnelLimits.ts b/infra/relay/src/environments/ManagedTunnelLimits.ts
-index 3af90f86c4..00eecda82f 100644
+index 3af90f86c4..104f6253cb 100644
 --- a/infra/relay/src/environments/ManagedTunnelLimits.ts
 +++ b/infra/relay/src/environments/ManagedTunnelLimits.ts
-@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
+@@ -1,28 +1,29 @@
+-import { and, count, eq, exists, gt, gte, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
+-import { QueryBuilder } from "drizzle-orm/pg-core";
++import { and, count, eq, ne, sql } from "drizzle-orm";
+ import * as Context from "effect/Context";
+-import * as DateTime from "effect/DateTime";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+ import * as Schema from "effect/Schema";
  import * as SqlError from "effect/sql/SqlError";
  import { DEFAULT_MANAGED_TUNNEL_LIMIT, T3CHAT_PLAN_TUNNEL_LIMITS } from "@t3tools/contracts/relay";
  
 +import * as RelayConfiguration from "../Config.ts";
  import * as RelayDb from "../db.ts";
  import {
-   relayEnvironmentLinks,
-@@ -22,7 +23,13 @@ const MANAGED_TUNNEL_PENDING_WINDOW_MINUTES = 15;
+-  relayEnvironmentLinks,
+   relayManagedEndpointAllocations,
+   relayManagedTunnelLimits,
+ } from "../persistence/schema.ts";
+ import * as T3ChatAccounts from "../t3chat/T3ChatAccounts.ts";
+ 
+-// Reserve-to-tunnel takes two Cloudflare calls capped at 8 seconds each; a reservation older than this was abandoned.
+-const MANAGED_TUNNEL_PENDING_WINDOW_MINUTES = 15;
+-
  export class ManagedTunnelLimitPersistenceError extends Schema.TaggedError<ManagedTunnelLimitPersistenceError>()(
    "ManagedTunnelLimitPersistenceError",
    {
@@ -70,7 +177,7 @@ index 3af90f86c4..00eecda82f 100644
      userId: Schema.String,
      cause: Schema.Defect(),
    },
-@@ -39,9 +46,14 @@ export class ManagedTunnelLimitExceeded extends Schema.TaggedError<ManagedTunnel
+@@ -39,63 +40,33 @@ export class ManagedTunnelLimitExceeded extends Schema.TaggedError<ManagedTunnel
      environmentId: Schema.String,
      maxTunnels: Schema.Number,
      activeTunnels: Schema.Number,
@@ -85,28 +192,65 @@ index 3af90f86c4..00eecda82f 100644
      return `Managed tunnel limit reached for user '${this.userId}': ${this.activeTunnels} of ${this.maxTunnels} tunnels in use`;
    }
  }
-@@ -98,6 +110,20 @@ export const countedAllocations = (input: {
-     ),
+ 
+ const allocation = relayManagedEndpointAllocations;
+ 
+-const withdrawnLink = (since: typeof allocation.updatedAt) =>
+-  exists(
+-    new QueryBuilder()
+-      .select({ userId: relayEnvironmentLinks.userId })
+-      .from(relayEnvironmentLinks)
+-      .where(
+-        and(
+-          eq(relayEnvironmentLinks.userId, allocation.userId),
+-          eq(relayEnvironmentLinks.environmentId, allocation.environmentId),
+-          or(
+-            isNotNull(relayEnvironmentLinks.revokedAt),
+-            eq(relayEnvironmentLinks.managedTunnelsEnabled, false),
+-          ),
+-          gte(relayEnvironmentLinks.updatedAt, since),
+-        ),
+-      ),
+-  );
+-
+-// Counts allocations, not links: a link is written only after its tunnel exists.
++// Every allocation holds a place until it is removed, by an unlink or by ManagedEndpointLeftovers after
++// an unlink that failed. That is longer than its tunnel lives: the clean-up of idle tunnels keeps the DNS
++// record, so that the machine comes back under its name. T3 counts only what has a tunnel and a link; then
++// a machine that is off, or unlinked while it is connected, makes room for another one again and again.
+ // `environment` is `ne` for the user's other environments or `eq` for this one, which relinks without counting itself.
+-// updatedAt moves only on provisioning writes and release, never on teardown claims, so a link
+-// withdrawn at or after it means cleanup is owed; an older withdrawal means a relink that never finished.
+ export const countedAllocations = (input: {
+   readonly userId: string;
+   readonly environmentId: string;
+-  readonly pendingCutoff: string;
+   readonly environment: typeof eq;
+ }) =>
+   and(
+     eq(allocation.userId, input.userId),
+     input.environment(allocation.environmentId, input.environmentId),
+-    or(
+-      // Reserved but not yet holding a tunnel. Release writes updatedAt = tunnelReleasedAt and
+-      // a relink reserves before rewriting its link, so only a newer reservation counts here.
+-      and(
+-        gt(allocation.updatedAt, input.pendingCutoff),
+-        or(
+-          isNull(allocation.tunnelReleasedAt),
+-          gt(allocation.updatedAt, allocation.tunnelReleasedAt),
+-        ),
+-        not(withdrawnLink(allocation.updatedAt)),
+-      ),
+-      and(
+-        isNotNull(allocation.tunnelId),
+-        isNull(allocation.tunnelReleasedAt),
+-        not(withdrawnLink(allocation.updatedAt)),
+-      ),
+-    ),
    );
  
-+// Every tunnel that exists at Cloudflare or is just being made, whoever's it is. One whose link was
-+// withdrawn counts until it is deleted, because Cloudflare counts it as well.
-+export const allAllocations = (pendingCutoff: string) =>
-+  or(
-+    and(isNotNull(allocation.tunnelId), isNull(allocation.tunnelReleasedAt)),
-+    and(
-+      gt(allocation.updatedAt, pendingCutoff),
-+      or(
-+        isNull(allocation.tunnelReleasedAt),
-+        gt(allocation.updatedAt, allocation.tunnelReleasedAt),
-+      ),
-+    ),
-+  );
-+
  export class ManagedTunnelLimits extends Context.Service<
-   ManagedTunnelLimits,
-   {
-@@ -114,6 +140,7 @@ export class ManagedTunnelLimits extends Context.Service<
+@@ -114,6 +85,7 @@ export class ManagedTunnelLimits extends Context.Service<
  >()("t3code-relay/environments/ManagedTunnelLimits") {}
  
  const make = Effect.gen(function* () {
@@ -114,73 +258,75 @@ index 3af90f86c4..00eecda82f 100644
    const db = yield* RelayDb.RelayDb;
    const t3Chat = yield* T3ChatAccounts.T3ChatAccounts;
  
-@@ -144,6 +171,57 @@ const make = Effect.gen(function* () {
+@@ -144,6 +116,48 @@ const make = Effect.gen(function* () {
          ),
        );
  
 +  // Runs inside the transaction, always after the lock of the user, so two of them cannot wait for
 +  // each other.
-+  const checkAllAccounts = Effect.fn("relay.managed_tunnel_limits.check_all_accounts")(function* (
-+    input: { readonly userId: string; readonly environmentId: string },
-+    pendingCutoff: string,
-+  ) {
-+    const maxTunnels = config.maximumTunnels;
-+    if (maxTunnels === undefined) return;
-+    const counted = allAllocations(pendingCutoff);
-+    const countWhere = (where: typeof counted) =>
-+      db
-+        .select({ slots: count() })
-+        .from(allocation)
-+        .where(where)
-+        .pipe(Effect.map((rows) => rows[0]?.slots ?? 0));
-+    const { own, all } = yield* db
-+      .execute(
-+        sql`select pg_advisory_xact_lock(hashtextextended('managed-tunnel-limit-of-all', 0))`,
-+      )
-+      .pipe(
-+        Effect.andThen(
-+          Effect.all({
-+            own: countWhere(
-+              and(
-+                counted,
-+                eq(allocation.userId, input.userId),
-+                eq(allocation.environmentId, input.environmentId),
-+              ),
-+            ),
-+            all: countWhere(counted),
-+          }),
-+        ),
-+        Effect.mapError(
-+          (cause) =>
-+            new ManagedTunnelLimitPersistenceError({
-+              operation: "count-all-tunnels",
-+              userId: input.userId,
-+              cause,
-+            }),
-+        ),
-+      );
-+    // A machine that has its tunnel links again without making another one.
-+    if (own > 0 || all < maxTunnels) return;
-+    return yield* new ManagedTunnelLimitExceeded({
-+      ...input,
-+      maxTunnels,
-+      activeTunnels: all,
-+      ofAllAccounts: true,
-+    });
-+  });
++  const checkAllAccounts = Effect.fn("relay.managed_tunnel_limits.check_all_accounts")(
++    function* (input: { readonly userId: string; readonly environmentId: string }) {
++      const maxTunnels = config.maximumTunnels;
++      if (maxTunnels === undefined) return;
++      const { own, all } = yield* db
++        .execute(
++          sql`select pg_advisory_xact_lock(hashtextextended('managed-tunnel-limit-of-all', 0))`,
++        )
++        .pipe(
++          Effect.andThen(
++            db
++              .select({
++                all: count(),
++                own: sql<number>`count(*) filter (where ${countedAllocations({ ...input, environment: eq })})`.mapWith(
++                  Number,
++                ),
++              })
++              .from(allocation),
++          ),
++          Effect.map((rows) => rows[0] ?? { all: 0, own: 0 }),
++          Effect.mapError(
++            (cause) =>
++              new ManagedTunnelLimitPersistenceError({
++                operation: "count-all-tunnels",
++                userId: input.userId,
++                cause,
++              }),
++          ),
++        );
++      // A machine that has its place keeps it, also when its tunnel was cleaned up in the meantime.
++      if (own > 0 || all < maxTunnels) return;
++      return yield* new ManagedTunnelLimitExceeded({
++        ...input,
++        maxTunnels,
++        activeTunnels: all,
++        ofAllAccounts: true,
++      });
++    },
++  );
 +
    return ManagedTunnelLimits.of({
      getOverride: Effect.fn("relay.managed_tunnel_limits.get_override")(function* (input) {
        return yield* loadOverride(input.userId);
-@@ -177,6 +255,7 @@ const make = Effect.gen(function* () {
-             minutes: MANAGED_TUNNEL_PENDING_WINDOW_MINUTES,
-           }),
-         );
-+        const reserveWithinAll = Effect.andThen(checkAllAccounts(input, pendingCutoff), reserve);
+@@ -172,16 +186,12 @@ const make = Effect.gen(function* () {
+         const override = yield* loadOverride(input.userId);
+         const baseMaxTunnels = override ?? DEFAULT_MANAGED_TUNNEL_LIMIT;
+ 
+-        const pendingCutoff = DateTime.formatIso(
+-          DateTime.subtract(yield* DateTime.now, {
+-            minutes: MANAGED_TUNNEL_PENDING_WINDOW_MINUTES,
+-          }),
+-        );
++        const reserveWithinAll = Effect.andThen(checkAllAccounts(input), reserve);
          const countSlots = (environment: typeof eq) =>
            db
              .select({ slots: count() })
-@@ -194,11 +273,11 @@ const make = Effect.gen(function* () {
+             .from(allocation)
+-            .where(countedAllocations({ ...input, pendingCutoff, environment }))
++            .where(countedAllocations({ ...input, environment }))
+             .pipe(
+               Effect.map((rows) => rows[0]?.slots ?? 0),
+               Effect.mapError(
+@@ -194,11 +204,11 @@ const make = Effect.gen(function* () {
                ),
              );
          const activeTunnels = yield* countSlots(ne);
@@ -194,7 +340,7 @@ index 3af90f86c4..00eecda82f 100644
  
          // A manual override is the exact cap; a T3 Chat plan raises only the default.
          // Runs under the user lock, bounded by the T3 Chat request timeout.
-@@ -214,7 +293,7 @@ const make = Effect.gen(function* () {
+@@ -214,7 +224,7 @@ const make = Effect.gen(function* () {
              activeTunnels,
            });
          }

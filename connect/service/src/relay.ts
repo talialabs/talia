@@ -45,6 +45,7 @@ export interface RelaySettings {
   readonly clerkPublishableKey: string;
   readonly clerkJwtAudience: string;
   readonly clerkWebhookSecret: string;
+  readonly pageOrigin: string | undefined;
   readonly domain: string;
   readonly namespace: string;
   /** Mutable, as the control address changes them while the service runs. */
@@ -139,6 +140,7 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
     clerkSecretKey: Redacted.make(settings.clerkSecretKey),
     clerkPublishableKey: settings.clerkPublishableKey,
     clerkJwtAudience: settings.clerkJwtAudience,
+    pageOrigin: settings.pageOrigin,
     clerkWebhookSigningSecret: Redacted.make(settings.clerkWebhookSecret),
     cloudMintPrivateKey: Redacted.make(privateKey),
     cloudMintPublicKey: publicKey,
@@ -239,6 +241,7 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
   const timers = Effect.gen(function* () {
     yield* RelayRuntime.runRelayCronPrune;
     yield* RelayRuntime.runRelayCronAccountDeletions;
+    yield* RelayRuntime.runRelayCronTunnelLeftovers;
     yield* RelayRuntime.runRelayCronTunnelReaper;
     const batch = releases.splice(0);
     if (batch.length > 0) {

@@ -30,12 +30,9 @@ copy="$copies/connect-service-${state:0:12}"
 ready="$copy/infra/relay/node_modules/.talia-ready"
 
 remove() {
-  if [ -f "$1/.git" ] && [ -d "$TALIA_UPSTREAM" ]; then
-    git -C "$TALIA_UPSTREAM" worktree remove --force --force "$1" >&2 || rm -rf "$1"
-    git -C "$TALIA_UPSTREAM" worktree prune
-  else
-    rm -rf "$1"
-  fi
+  # Only this one: `git worktree prune` would also drop what git knows of other people's copies.
+  rm -rf "$1"
+  git -C "$TALIA_UPSTREAM" worktree remove --force --force "$1" 2>/dev/null || true
 }
 source_tree() {
   mkdir -p "$(dirname "$1")"

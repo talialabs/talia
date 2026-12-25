@@ -6,7 +6,7 @@
 #   connect/service/deploy check       are the settings complete, and is what would be ordered what was
 #                                      agreed on? Asks no account anything.
 #   connect/service/deploy prepare     once, at the very beginning: the place for the deployment's state
-#   connect/service/deploy plan        what would change; changes nothing
+#   connect/service/deploy plan        what would change; changes nothing, and ends if `prepare` never ran
 #   connect/service/deploy deploy      change it (--yes: without asking, as on GitHub)
 #
 # Each of them begins with the check, and nothing is asked of an account when it fails.
@@ -25,6 +25,7 @@ esac
 
 wrong=0
 complain() { echo "deploy: $1" >&2; wrong=1; }
+warn() { echo "deploy: WARNING: $1" >&2; }
 # must NAME PATTERN WHAT: a setting that has to be there and to look like this. Its value is never printed.
 must() {
   local value=${!1:-}
@@ -32,13 +33,13 @@ must() {
 }
 name='([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}'
 must RELAY_API_ZONE_NAME "$name" "the DNS zone at Cloudflare, as example.com"
-: "${RELAY_TUNNEL_ZONE_NAME:=${RELAY_API_ZONE_NAME:-}}" "${RELAY_DOMAIN:=relay.${RELAY_API_ZONE_NAME:-}}"
-: "${RELAY_MAX_TUNNELS:=150}" "${CONNECT_CLOSED:=false}"
-must RELAY_TUNNEL_ZONE_NAME "$name" "the DNS zone of the machines' names"
+: "${RELAY_DOMAIN:=relay.${RELAY_API_ZONE_NAME:-}}" "${RELAY_MAX_TUNNELS:=150}"
+must RELAY_TUNNEL_ZONE_NAME "$name" "the DNS zone of the machines' names; README.md, \"Before anybody else may sign up\", says which"
+must CONNECT_PAGE_ORIGIN "https://$name" "the page that people sign in to, as https://app.example.com, without a / at the end"
 zone=${RELAY_API_ZONE_NAME:-}
 must RELAY_DOMAIN "[a-z0-9-]+\.${zone//./\\.}" "a name directly below RELAY_API_ZONE_NAME (the free certificate covers no other)"
 must RELAY_MAX_TUNNELS '[0-9]+' "a number"
-must CONNECT_CLOSED 'true|false' "true or false"
+must CONNECT_CLOSED 'true|false' "true or false, and never left out: a service that somebody closed must not open by accident"
 must CLOUDFLARE_ACCOUNT_ID '[0-9a-f]{32}' "the account's id, 32 hex digits"
 must CLOUDFLARE_API_TOKEN '.{20,}' "Cloudflare's token for the deployment"
 must RELAY_CLOUDFLARE_API_TOKEN '.{20,}' "Cloudflare's token for the running service"
@@ -56,14 +57,26 @@ publishable=${CLERK_PUBLISHABLE_KEY:-} secret=${CLERK_SECRET_KEY:-}
   complain "RELAY_CLOUDFLARE_API_TOKEN must be another token than CLOUDFLARE_API_TOKEN: the service may do much less"
 [ "$wrong" = 0 ] || exit 1
 
+[ "${secret:3:5}" = live_ ] ||
+  warn "these are the keys of a development instance of Clerk. That is enough for a first trial, and not for people who rely on it."
+# The last two labels: a browser counts everything below a registered domain as one site. For an ending
+# such as .co.uk this warns once too often.
+site() { [[ $1 =~ [^./]+\.[^./]+$ ]] && echo "${BASH_REMATCH[0]}"; }
+machines=$(site "$RELAY_TUNNEL_ZONE_NAME")
+if [ "$machines" = "$(site "$RELAY_API_ZONE_NAME")" ] || [ "$machines" = "$(site "$CONNECT_PAGE_ORIGIN")" ]; then
+  warn "the machines' names lie under the domain of the page ($machines). That is fine only while every linked machine is \
+the owner's own. Before anybody else may sign up, RELAY_TUNNEL_ZONE_NAME has to be a separate registered domain (a \
+subdomain does not help), and for that change every linked machine has to be unlinked before and linked again after."
+fi
+
 # Only these get through, so that a stray setting of this machine cannot switch on what is off (Apple
 # and Android push, T3 Chat) or point to another account.
 allowed=" PATH HOME TERM LANG TMPDIR CI TALIA_CONNECT_COPIES RELAY_API_ZONE_NAME RELAY_TUNNEL_ZONE_NAME RELAY_DOMAIN \
-RELAY_MAX_TUNNELS CONNECT_CLOSED CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN RELAY_CLOUDFLARE_API_TOKEN \
+RELAY_MAX_TUNNELS CONNECT_CLOSED CONNECT_PAGE_ORIGIN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN RELAY_CLOUDFLARE_API_TOKEN \
 PLANETSCALE_ORGANIZATION PLANETSCALE_API_TOKEN_ID PLANETSCALE_API_TOKEN ALCHEMY_STATE_PASSPHRASE \
 CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY CLERK_JWT_AUDIENCE CLERK_WEBHOOK_SIGNING_SECRET "
 while read -r setting; do [[ $allowed == *" $setting "* ]] || unset "$setting"; done < <(compgen -e)
-export RELAY_TUNNEL_ZONE_NAME RELAY_DOMAIN RELAY_MAX_TUNNELS CONNECT_CLOSED TALIA_UPSTREAM TALIA_NODE_DIR
+export RELAY_DOMAIN RELAY_MAX_TUNNELS TALIA_UPSTREAM TALIA_NODE_DIR
 export APNS_ENABLED=false RELAY_TUNNEL_CLEANUP_MODE=enabled RELAY_LEGACY_TUNNEL_CLEANUP_MODE=enabled
 export ALCHEMY_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
 # The deploying library looks for a signed-in profile in its home, and must find none.
@@ -81,7 +94,8 @@ cd "$("$here/copy")/infra/relay"
 alchemy() { node_modules/.bin/alchemy "$@" --env-file /dev/null; }
 case "$what" in
   prepare) alchemy state bootstrap ;;
-  plan) alchemy plan --stage prod ;;
+  # Without CI, alchemy makes a missing place for the state on the way, and does not ask.
+  plan) CI=1 alchemy plan --stage prod ;;
   deploy)
     alchemy deploy --stage prod "${yes[@]}"
     # A new name needs a moment until its certificate is there.

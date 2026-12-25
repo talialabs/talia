@@ -1,6 +1,6 @@
 # The account service
 
-Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with seven small patches
+Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with nine small patches
 on top of the commit in `scripts/upstream-pin.sh`. Its source is not in this repository: `copy` makes
 a private copy of it and puts the patches on it, and everything else here works in that copy.
 
@@ -10,6 +10,7 @@ a private copy of it and puts the patches on it, and everything else here works 
 | `round` | plays sign in, link, list, connect, unlink against it |
 | `test` | T3's own tests on the patched copy, ours, a rehearsed deployment, and the round |
 | `deploy` | puts it up at Cloudflare and PlanetScale, or changes it |
+| `guard` | asks GitHub whether a person has to allow each run of `connect.yml` |
 | `copy` | the private copy: makes it, tries the patches (`--check`), removes it (`--remove`) |
 | `patches/` | what is different from T3's, each with its reason at the top |
 | `src/` | our own programs, which run inside the copy |
@@ -32,8 +33,16 @@ a private copy of it and puts the patches on it, and everything else here works 
 5. **Names**: what is made at Cloudflare and PlanetScale begins with `talia-connect` or
    `TaliaConnect`, and the page that describes the API is gone.
 6. **A limit for all accounts together**, `RELAY_MAX_TUNNELS`, never above 900. An account may have 3
-   machines, as at T3. More tunnels are never bought: nothing here can.
+   machines, as at T3. More tunnels are never bought: nothing here can. Unlike at T3, a machine counts
+   until its tunnel *and* its DNS record are gone, so also while it is off: whoever has 3 machines
+   linked has to unlink one before the fourth. A linked machine is never refused when it comes back.
 7. **A switch that ends the service**, `CONNECT_CLOSED`.
+8. **Unlinking ends a machine at once**, also a connected one and from another place. T3 leaves its
+   tunnel there and answers with an error. What Cloudflare refuses at that moment is removed by a timer
+   after 15 minutes, and holds its place until then.
+9. **Only our page may use a visitor's sign-in**: a token from Clerk is taken only when it was made for
+   the page in `CONNECT_PAGE_ORIGIN`. The command line has another kind (OAuth), and goes on working. A
+   phone app that signs in with Clerk's own library would be refused; there is none yet.
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other database, kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
@@ -68,10 +77,11 @@ starts the real service with a database in memory, and stand-ins for Clerk and C
 | `domain` | machines are called `local-<16 hex digits>.<domain>` |
 | `controlUrl` | what a test needs and no real service offers, below |
 | `caFile` | with `--tls`: the certificate to trust (`NODE_EXTRA_CA_CERTS`) |
+| `pageOrigin` | with `--page-origin URL`: the one page whose sign-ins are taken, as in the real one. Otherwise `null`, and every page's are |
 
 The control address takes and gives JSON: `GET /state` (tunnels, DNS records, every call to
 Cloudflare, users), `POST /users {id?, email?, name?}`,
-`POST /session-token {user?, audience?, seconds?}` (what a signed-in page has),
+`POST /session-token {user?, audience?, seconds?, origin?}` (what a page has whose visitor is signed in),
 `POST /device {userCode, approve}`, `POST /sign-out {user?}`, `POST /delete-user {user?}`,
 `POST /connector {token, connected}` (a connector with this tunnel token came or went; the answer has
 the tunnel's rules), `POST /timers` (run the service's timers now), and
@@ -82,8 +92,8 @@ the tunnel's rules), `POST /timers` (run the service's timers now), and
 T3's own programs want https and a certificate they trust: `--tls`, and `NODE_EXTRA_CA_CERTS` set to
 `caFile`.
 
-Different from the real one: the timers run only when they are asked to (`/timers`), Cloudflare's queue
-is not there (the timers do its work), and nothing is sent to phones.
+Different from the real one: all timers run every minute, and when they are asked to (`/timers`);
+Cloudflare's queue is not there (the timers do its work), and nothing is sent to phones.
 
 ## Putting it up
 
@@ -92,8 +102,9 @@ is not there (the timers do its work), and nothing is sent to phones.
 
 It costs about 10 dollars a month: [PlanetScale PS-5, single node](https://planetscale.com/docs/postgres/pricing),
 5 dollars with 10 GB of disk, and [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/),
-5 dollars. The free Workers plan allows 10 ms of computing for a request, which checking signatures
-can exceed. Clerk's free plan is enough.
+5 dollars. **Workers Paid has no ceiling by itself**: much use costs more (step 1 says how to set one).
+The free Workers plan allows 10 ms of computing for a request, which checking signatures can exceed.
+Clerk's free plan is enough.
 
 Do it in this order. Values go straight into GitHub's page (step 5) or a password manager, and
 never into a file of this repository.
@@ -106,6 +117,8 @@ names that begin with `prod-` must be free, since the service makes those.
 - **Workers & Pages**: choose the plan Workers Paid, and a workers.dev subdomain if the account has
   none (the deployment's state is kept in a Worker there).
 - Note the **account id** (32 hex digits).
+- Set a [Workers spending limit](https://developers.cloudflare.com/workers/platform/spend-management/), if
+  the account has no other Worker that must go on: above it Cloudflare stops *every* Worker of the account.
 - Make two tokens under **Manage account > Account API tokens**, "Custom token":
 
 | token | permissions | for |
@@ -113,13 +126,16 @@ names that begin with `prod-` must be free, since the service makes those.
 | `CLOUDFLARE_API_TOKEN` | account: Workers Scripts Edit, Queues Edit, Hyperdrive Edit, Secrets Store Edit; zone, only the one: Zone Read | the deployment |
 | `RELAY_CLOUDFLARE_API_TOKEN` | account: Cloudflare Tunnel Edit; zone, only the one: DNS Edit | the running service |
 
+  **Workers Scripts Edit covers every Worker of the account**, not only this one, and so do the others
+  of the first token: whoever gets it can change or delete whatever else runs there. An account of its own
+  for this service avoids that.
+
   To be confirmed: the exact word for Secrets Store in that form. If the deployment is refused at the
   service's own address (`workers/domains`), add Workers Routes Edit for the zone;
   [the documentation](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/index.md)
   says that Workers Scripts is enough. Cloudflare cannot limit DNS Edit to some records of a zone: the
   second token could change the website's. The code only touches records that it made itself, but whoever
-  gets this token could do more. A separate zone for the machines' names (`RELAY_TUNNEL_ZONE_NAME`, a
-  domain of its own) avoids that; then the token gets that zone, and Zone Read is needed for both.
+  gets this token could do more. With a separate domain for the machines the token gets only that zone.
 
 **How many machines fit.** Each machine needs one DNS record, and
 [a free zone holds 200](https://developers.cloudflare.com/dns/manage-dns-records/) if it was made since
@@ -143,20 +159,28 @@ can be taken away.
 2. **Production instance**, with `talialabs.dev` as its domain. Clerk lists some DNS records: enter them
    at Cloudflare by hand, each as **DNS only** (grey cloud). They are not the service's, and it does not
    touch them.
-3. **Restrictions**: "Restricted" (only invited people) is free, and right for the beginning. An
+3. **Domains > Allowed subdomains**: switch on "Enable allowed subdomains" and enter **only the page's
+   name** (`app.talialabs.dev`). It is off at first, and then Clerk answers a page on any name below the
+   domain, also one that a linked machine serves (`prod-….talialabs.dev`): it could ask for the sign-in
+   of whoever visits it. The service refuses such a token itself (`CONNECT_PAGE_ORIGIN`); this keeps
+   Clerk's own addresses from it, too.
+   ([Clerk's page about it](https://clerk.com/docs/guides/dashboard/dns-domains/subdomain-allowlist).)
+4. **Restrictions**: "Restricted" (only invited people) is free, and right for the beginning. An
    allowlist needs a paid plan in production.
-4. **JWT templates > New**: name `talia-connect`, claims `{ "aud": "talia-connect" }`. The audience is
+5. **JWT templates > New**: name `talia-connect`, claims `{ "aud": "talia-connect" }`. The audience is
    `CLERK_JWT_AUDIENCE`. Leave the rest as it is.
-5. **OAuth applications > New**: public (PKCE, no secret), redirect address
+6. **OAuth applications > New**: public (PKCE, no secret), redirect address
    `http://127.0.0.1:34338/callback`, scopes `openid profile email offline_access`. Switch on **Device
    authorization grant**, for machines without a browser. Clerk's documentation has it as a switch; T3's
    says that Clerk has to be asked to allow it for an account. If it is not there, write to Clerk's
    support. **Make no second OAuth application in this instance**: the service accepts a token of any of
    them.
-6. **Webhooks > Add endpoint**: `https://relay.talialabs.dev/v1/webhooks/clerk`, only the event
+7. **Webhooks > Add endpoint**: `https://relay.talialabs.dev/v1/webhooks/clerk`, only the event
    `user.deleted`. Its signing secret is `CLERK_WEBHOOK_SIGNING_SECRET`. The address answers only after
    the deployment.
-7. **API keys**: the publishable key (`pk_live_…`) and the secret key (`sk_live_…`).
+8. **API keys**: the publishable key (`pk_live_…`) and the secret key (`sk_live_…`), both of the same
+   instance. For a first trial the development instance will do (`pk_test_…`, `sk_test_…`); `deploy` then
+   says so each time.
 
 ### 4. The passphrase
 
@@ -165,28 +189,40 @@ password manager. Without it the secrets in the deployment's state cannot be rea
 
 ### 5. GitHub
 
-**Settings > Environments > New environment**, `connect`:
+**Before the first run of `connect.yml`**, because a run that names an environment which is not there makes
+one without any protection. (The workflow looks at that first, with `guard`, and ends if a person would
+not be asked.) **Settings > Environments > New environment**, `connect`:
 
 - **Required reviewers**: the owner. "Prevent self-review" stays off, or the owner cannot allow a run
   that they started.
 - **Deployment branches**: "Selected branches", only `main`. "Allow administrators to bypass" off.
 
+This stops pull requests, other workflows and everybody else who may write to the repository. It does
+**not** stop whoever has a token with administration rights of the repository, or a token of the person
+who allows the runs: with it a run can be allowed through GitHub's API, or the rule taken away, and then
+the secrets below are within reach. That includes a program that works with such a token. The owner
+accepts that.
+
 Its **secrets**: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `PLANETSCALE_API_TOKEN_ID`,
-`PLANETSCALE_API_TOKEN`, `ALCHEMY_STATE_PASSPHRASE`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`.
+`PLANETSCALE_API_TOKEN`, `ALCHEMY_STATE_PASSPHRASE`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`,
+and two that open nothing but would otherwise stand in the public log of a run: `CLOUDFLARE_ACCOUNT_ID`
+(step 1) and `PLANETSCALE_ORGANIZATION` (its name in PlanetScale's addresses).
 
 Its **variables** (not secret):
 
 | variable | |
 | --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID` | from step 1 |
-| `PLANETSCALE_ORGANIZATION` | its name in PlanetScale's addresses |
 | `CLERK_PUBLISHABLE_KEY` | `pk_live_…` |
 | `CLERK_JWT_AUDIENCE` | `talia-connect` |
 | `RELAY_API_ZONE_NAME` | `talialabs.dev` |
 | `RELAY_DOMAIN` | may be left out: `relay.` and the zone |
-| `RELAY_TUNNEL_ZONE_NAME` | may be left out: the same zone |
+| `RELAY_TUNNEL_ZONE_NAME` | the zone of the machines' names: `talialabs.dev` for now, see "Before anybody else may sign up" |
+| `CONNECT_PAGE_ORIGIN` | the page that people sign in to, `https://app.talialabs.dev`, without a `/` at the end |
+| `CONNECT_CLOSED` | `false`; `true` ends the service |
 | `RELAY_MAX_TUNNELS` | may be left out: 150 |
-| `CONNECT_CLOSED` | may be left out: `false` |
+
+`deploy` ends when any other is missing. As long as the machines' names lie under the page's domain it
+prints a warning each time.
 
 The machines are called `prod-<hex digits>.<zone>` and the service `relay.<zone>`. Both are directly below the
 zone, because the free certificate covers no deeper name; `deploy` refuses another one.
@@ -197,8 +233,9 @@ zone, because the free certificate covers no deeper name; `deploy` refuses anoth
 
 1. `check`: are the settings there and right? It asks no account.
 2. `prepare`: makes the Worker `talia-connect-state`, where the state is kept. Only this once.
-3. `plan`: read it. It must want to create a Worker, its queues, one Hyperdrive and one database with a
-   branch's role, and must not name a zone, a DNS record or a token.
+3. `plan`: read it. It changes nothing, and ends if `prepare` never ran. It must want to create a Worker,
+   its queues, one Hyperdrive and one database with a branch's role, and must not name a zone, a DNS
+   record or a token.
 4. `deploy`: ends when `https://relay.<zone>/health` answers.
 
 The same by hand, with the settings in the environment: `connect/service/deploy check`, and so on.
@@ -209,23 +246,65 @@ None of this is secret: `CLERK_PUBLISHABLE_KEY`, the name of the JWT template (`
 application's client id, and `https://relay.<zone>`. T3 builds them in as `T3CODE_CLERK_PUBLISHABLE_KEY`,
 `T3CODE_CLERK_JWT_TEMPLATE`, `T3CODE_CLERK_CLI_OAUTH_CLIENT_ID` and `T3CODE_RELAY_URL`.
 
+## Before anybody else may sign up
+
+What is above is enough while every linked machine is the owner's own and sign-up is closed. Before that
+changes:
+
+1. **A separate registered domain for the machines**, as Cloudflare zone of the same account, in
+   `RELAY_TUNNEL_ZONE_NAME`. A machine serves whatever its owner likes, and a browser counts all names below
+   one registered domain as one site: a page of a stranger's machine could use what the browser keeps
+   for our page and for Clerk. `CONNECT_PAGE_ORIGIN` and Clerk's allowed subdomains stop the ways that we
+   know, a separate domain all of them. A subdomain (`machines.talialabs.dev`) does **not** help.
+   - Unlink every machine first, then change the variable and run `deploy`, then link them again.
+     Otherwise they keep names that no longer work, and their DNS records stay in the old zone.
+   - `RELAY_CLOUDFLARE_API_TOKEN` needs DNS Edit for the new zone and no longer for the old one, and
+     `CLOUDFLARE_API_TOKEN` Zone Read for both. The new zone needs nothing else in it.
+2. **A rate-limiting rule** in the zone of the service (**Security > WAF > Rate limiting rules**), for the
+   host name `relay.talialabs.dev`, counted for each address. The free plan has
+   [one rule, with 10 seconds](https://developers.cloudflare.com/waf/rate-limiting-rules/). Without it
+   anybody can make the Worker and the database work, and Workers Paid charges for it.
+3. **The Workers spending limit** (step 1), if it is not set yet.
+4. **How many machines fit**: `RELAY_MAX_TUNNELS` against the DNS records of the new zone (step 1). An
+   account has 3 places and holds them also while its machines are off, so 150 are 50 accounts that use
+   all of theirs.
+5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them. An
+   account at Cloudflare for this service alone keeps the owner's other Workers out of it.
+6. **A privacy policy and terms**, linked from Clerk's sign-in, and an address where somebody answers.
+7. Last, **Clerk's Restrictions** (step 3): "Restricted" off.
+
 ## Ending it, or making it smaller
 
 Set the variable `CONNECT_CLOSED` to `true` and run `deploy`. From then on nobody can sign in a page, link
 a machine or connect to one, and the answer (503) says that Talia Connect is closed. Looking at one's
 machines, unlinking and deleting an account still work, and the clean-up goes on.
 
-- **Quicker**: the Worker's setting of that name in Cloudflare's dashboard, set to `true`. The next
-  `deploy` writes the variable's value again. (By reading the code; not tried.)
+- **Quicker**: the Worker's setting of that name in Cloudflare's dashboard, set to `true`. **Set the
+  variable at GitHub as well**, right away: the next `deploy`, whatever it is for, writes the variable's
+  value, and `false` there would open the service again. (By reading the code; not tried.)
 - **What it does not cut**: a tunnel that is open stays open, and a page that is connected goes on, until
   the machine goes offline. To end those at once, delete the tunnels at Cloudflare
   (**Zero Trust > Networks > Tunnels**, those called `talia-connect-…`).
 - T3's page shows our text only when a machine is linked. At its other buttons it says "unexpected HTTP
   503".
 
-`deploy` takes nothing down for good, on purpose: that would delete the database. By hand: close it,
-delete the tunnels and the `prod-…` records, then the Worker, its queues, the Hyperdrive and
-`talia-connect-state` at Cloudflare, and the database at PlanetScale.
+`deploy` takes nothing down for good, on purpose: that would delete the database. By hand, in this
+order, each thing that this made:
+
+1. Close it, as above.
+2. **Cloudflare**: the tunnels `talia-connect-…` and their DNS records `prod-…`; the Worker's custom domain
+   `relay.<zone>`, then the Worker, its six queues and the Hyperdrive (their names begin with
+   `taliaconnect-`); the Worker `talia-connect-state`, and in the **Secrets Store** its two secrets,
+   `AlchemyStateStoreToken_talia_connect_state` and `AlchemyStateStoreEncryptionKey_talia_connect_state`,
+   and the store itself (`default_secrets_store`) if `prepare` made it, that is if nothing else is in it;
+   the rate-limiting rule and the spending limit.
+3. **PlanetScale**: the database `talia-connect`, with everybody's accounts and links. Then the service
+   token, and the organization with its card if it was made for this.
+4. **Clerk**: the webhook, the OAuth application and the JWT template, or the whole application, and with it
+   the accounts. Then Clerk's DNS records in the zone.
+5. **The tokens** at Cloudflare, both. Then the domain of the machines, if there is a separate one.
+6. **GitHub**: the environment `connect`, with its secrets and variables.
+7. **What costs**: go back to Workers Free, if no other Worker needs Paid. It does not end by itself.
 
 A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new ones.
 
@@ -254,6 +333,9 @@ agreed on. A new address that upstream adds is refused by a closed service by it
 
 ## Not tried
 
-A real deployment, and with it: the permissions of the tokens, the database's migrations on PlanetScale,
-the store of the state, a real Clerk instance and its device sign-in, T3's real server or page against
-the local service, and how many connections PS-5 allows (PlanetScale does not say; we open at most 10).
+A real deployment, and with it: `connect.yml` itself, the permissions of the tokens, the database's
+migrations on PlanetScale, the store of the state, ending a connected tunnel at the real Cloudflare, and
+how many connections PS-5 allows (PlanetScale does not say; we open at most 10). A real Clerk instance: its
+device sign-in, its allowed subdomains, and that its tokens name the page (`azp`) as
+[its documentation says](https://clerk.com/docs/guides/sessions/jwt-templates); if they did not, the page's
+requests would all be refused. T3's real server or page against the local service.

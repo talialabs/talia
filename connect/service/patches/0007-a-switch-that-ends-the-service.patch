@@ -2,7 +2,8 @@ A switch that ends the service for everybody
 
 CONNECT_CLOSED=true refuses every request that begins something or uses a machine, with a text that
 says so. Looking, unlinking, deleting an account and the clean-up go on. The list names what still
-works, so that whatever upstream adds is refused too.
+works, so that whatever upstream adds is refused too. The setting has no default: a deployment that
+forgets it must not open a service that somebody closed in Cloudflare's dashboard.
 
 A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
 
@@ -106,7 +107,7 @@ index 0000000000..d5ccf127fb
 +    );
 +  });
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index 9f82868648..fee1756267 100644
+index 9f82868648..4e2cefc54b 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -26,6 +26,7 @@ import * as HostRequests from "./environments/HostRequests.ts";
@@ -121,7 +122,7 @@ index 9f82868648..fee1756267 100644
      const legacyTunnelGraceMinutes = Option.getOrUndefined(
        yield* RelayConfiguration.legacyTunnelGraceMinutesConfig,
      );
-+    const connectClosed = yield* Config.Boolean("CONNECT_CLOSED").pipe(Config.withDefault(false));
++    const connectClosed = yield* Config.Boolean("CONNECT_CLOSED");
      const maximumTunnels = yield* RelayConfiguration.maximumTunnelsConfig;
      // Endpoint keys and their hashes differ by stage, including in shared accounts.
      const hookRateLimit = yield* Cloudflare.RateLimit("HOOK_RATE_LIMIT", {
