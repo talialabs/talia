@@ -129,6 +129,7 @@ pub mod preferences;
 pub mod pressure;
 pub mod proactive;
 pub mod project_setup;
+pub mod prompt_history;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;

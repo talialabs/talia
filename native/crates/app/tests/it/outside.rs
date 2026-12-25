@@ -9,7 +9,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
 use rune::{Env, Key, Runtime};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Phase, Screen};
@@ -74,6 +74,13 @@ fn a_folder_a_link_and_a_page_from_outside_on_the_real_server() {
         let session = server.pair().await;
         server.create_project(&home, &session).await;
         server.create_thread(&session, "thread-a", "The lamp").await;
+        server
+            .create_thread(&session, "put-away", "Old wicks")
+            .await;
+        let archive = json!({
+            "type": "thread.archive", "commandId": "archive-one", "threadId": "put-away",
+        });
+        call(&session, "orchestration.dispatchCommand", &archive).await;
         let link = server.new_pairing_url(&session).await;
         (server, session, link)
     });
@@ -118,31 +125,31 @@ fn a_folder_a_link_and_a_page_from_outside_on_the_real_server() {
         .len();
     assert_eq!(projects, 2);
 
-    // The link "Copy link" makes.
-    let copied = format!(
-        "{}/threads/{}/thread-a",
-        session.origin, session.environment_id
-    );
-    open(&mut runtime, &copied);
-    until(&mut runtime, "the linked thread", |runtime| {
-        let main = runtime.state.main().expect("a server");
-        main.thread_id() == Some("thread-a")
-    });
+    // The link "Copy link" makes, also of an archived thread, which is in no list.
+    for thread in ["put-away", "thread-a"] {
+        let copied = format!(
+            "{}/threads/{}/{thread}",
+            session.origin, session.environment_id
+        );
+        open(&mut runtime, &copied);
+        until(&mut runtime, "the linked thread", |runtime| {
+            let main = runtime.state.main().expect("a server");
+            main.thread_id() == Some(thread) && main.thread().is_some_and(|one| one.loaded)
+        });
+    }
 
     for (target, title, words) in [
-        ("t3-thread://v1/nothing", "link", "not in the list"),
+        ("t3-thread://v1/nothing", "link", "no longer available"),
         ("t3code://app/settings", "link", "not a link the app opens"),
         ("talia:x/../..", "link", "not a link the app opens"),
         ("/nowhere/at-all", "folder", "no such file"),
     ] {
         open(&mut runtime, target);
-        let said = alerts(&runtime);
         let title = format!("Could not open the {title}");
-        assert!(
-            said.iter()
-                .any(|one| one.contains(&title) && one.contains(words)),
-            "{target}: {said:?}"
-        );
+        until(&mut runtime, words, |runtime| {
+            let said = alerts(runtime);
+            { said.iter() }.any(|one| one.contains(&title) && one.contains(words))
+        });
         let main = runtime.state.main().expect("a server");
         assert_eq!(main.thread_id(), Some("thread-a"), "{target}");
     }

@@ -216,6 +216,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
+        .children(crate::limits_panel_view::view(app, look, main))
         .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
         .children(task_line_view::view(look, main, narrow))
@@ -340,6 +341,7 @@ fn typed(app: &mut App, _: &mut Tx) {
         main.places.mentions.elsewhere = elsewhere;
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
+        main.recall_typed();
         main.chips_for_links();
         if let Some(thread) = main.thread_id().map(str::to_owned) {
             main.follow_chips(&thread);
@@ -463,6 +465,17 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if dictation_view::key(app, event, tx) {
         return true;
+    }
+    if matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::default() {
+        let back = event.key == Key::Up;
+        // The editor inside has the keyboard, not the element with the field's key.
+        let field = tx.focused_path().unwrap_or_default();
+        let edge = tx.input_at_visual_edge(field, back) == Some(true);
+        let repeated = tx.key_repeat();
+        return edge
+            && app
+                .main_mut()
+                .is_some_and(|main| main.recall(back, repeated));
     }
     // Escape alone comes to `escape`, after whatever lies over the window.
     if event.key == Key::Escape && event.mods != Mods::default() && keys::key(app, event, tx) {

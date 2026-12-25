@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use crate::model_list::{Mention as Model, written};
 use crate::palette;
 use crate::pull_list::Entry;
+use crate::usage::pools::panel;
 
 pub use search::skills as ranked_skills;
 pub use trigger::{Kind, Trigger, detect};
@@ -221,6 +222,8 @@ pub enum Pick {
     Fork,
     /// The next message starts a fresh session.
     Clear,
+    /// Shows the provider's usage limits over the field.
+    Limits,
     /// Writes `/name `.
     Command(String),
     /// Writes `$name `.
@@ -304,6 +307,8 @@ pub struct Offer<'a> {
     pub clear: bool,
     /// The last answer can be forked from, so `/fork` is offered.
     pub fork: bool,
+    /// The provider says something of its limits, which `/usage-limits` shows.
+    pub limits: bool,
     /// `/side` and `/btw` are offered, with why neither can be used just now.
     pub side: Option<Option<&'static str>>,
     /// The setting "Show skills in slash menu".
@@ -429,12 +434,21 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             && command.name != "fork"
             && (offer.side.is_none() || !matches!(command.name.as_str(), "side" | "btw"))
             && (command.name != "clear" || !offer.hide_clear)
+            && (command.name != panel::COMMAND || !offer.limits)
     });
     all.extend(commands.map(|command| {
         let said = command.description.clone().or_else(|| command.hint.clone());
         let said = said.unwrap_or_else(|| "Run provider command".to_owned());
         search::Entry::Command(command, said)
     }));
+    // The app's own, among the provider's, since it is about that provider.
+    let limits = Command {
+        name: panel::COMMAND.to_owned(),
+        ..Command::default()
+    };
+    all.extend(
+        (offer.limits).then(|| search::Entry::Command(&limits, panel::DESCRIPTION.to_owned())),
+    );
     all.extend(
         skills
             .into_iter()
@@ -492,7 +506,11 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
                 below: String::new(),
                 group: offer.provider.to_owned(),
                 metadata: String::new(),
-                pick: Pick::Command(command.name.clone()),
+                pick: if offer.limits && command.name == panel::COMMAND {
+                    Pick::Limits
+                } else {
+                    Pick::Command(command.name.clone())
+                },
             },
             search::Entry::Skill(skill, description) => {
                 if commands.contains(&skill.key()) {
@@ -656,7 +674,7 @@ pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
         Pick::Skill(name) => format!("${name} "),
         Pick::Mention(written) => format!("{written} "),
         // The word goes, and the list of models opens.
-        Pick::Model | Pick::Secret | Pick::Fork | Pick::Clear => String::new(),
+        Pick::Model | Pick::Secret | Pick::Fork | Pick::Clear | Pick::Limits => String::new(),
     };
     trigger::replace(text, trigger, &words)
 }

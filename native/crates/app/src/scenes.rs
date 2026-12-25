@@ -383,6 +383,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-tokens", |app| {
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
+    ("usage-pointed", usage_scenes::pointed),
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
@@ -401,6 +402,10 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-limits-part", |app| usage_scenes::part(app, false)),
+    ("usage-limits-part-dark", |app| {
+        usage_scenes::part(app, true)
+    }),
     ("usage-credit", usage_scenes::credit),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
@@ -580,6 +585,13 @@ const FIRST: &[(&str, Scene)] = &[
         trackers_scenes::sign_in_failed(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
+    ("limits-low-open", |app| settings_scenes::shares(app, false)),
+    ("limits-panel", |app| {
+        settings_scenes::limits_panel(app, false)
+    }),
+    ("limits-panel-dark", |app| {
+        settings_scenes::limits_panel(app, true)
+    }),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),

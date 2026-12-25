@@ -154,16 +154,6 @@ impl Main {
         }
     }
 
-    /// Drops what was typed. False when nothing was.
-    pub fn revert_profile_name(&mut self, id: &str) -> bool {
-        let names = &mut self.browser_settings.profiles.names;
-        let dirty = names
-            .get_mut(id)
-            .is_some_and(|one| std::mem::take(&mut one.1));
-        self.sync_profile_names();
-        dirty
-    }
-
     pub(super) fn sync_profile_names(&mut self) {
         let all = profiles::all(self.device());
         let names = &mut self.browser_settings.profiles.names;

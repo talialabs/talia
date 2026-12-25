@@ -954,7 +954,9 @@ Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
 - "No archived threads" only of an answer: while it is asked and after a failed
   asking the page says that instead, as the web app does.
 - Search, unarchive, delete, and a right-click menu with the last two. A row
-  does not open its thread: the web app shows an archived thread nowhere.
+  does not open its thread, as in the web app. A link does (`open_linked`,
+  `open_forked`): what is not in the list is asked of the server with
+  `orchestration.getThreadLinkMetadata`, and only what it does not know is gone.
 - A successful unarchive says nothing and has no undo, as in the web app. A
   refusal is a message, and a lost answer is said as unknown.
 - Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
@@ -1698,12 +1700,24 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
 `client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 `app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+The chart's box follows the pointer (`tip_at`, the web's `positionTooltip`); its height is
+counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
 - The Limits tab (the one it opens on) pools every login of a provider:
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
+  A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
+  under a resting pointer a hover card, after a press a popover that takes the keyboard.
+- `/usage-limits` is the app's own command where something is known of the provider's
+  limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
+  `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
+  the limits open over the message field and nothing is sent. The share in the
+  low-usage notice opens the same list. A reset credit is used on the Usage page
+  only: its button there goes to that page, which asks.
+- Which account counts is `Main::usage_account`: another provider chosen for a
+  started thread counts only once a message has handed the thread over.
 - The access question needs the session's scopes,
   which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
   settings has the switch that changes the answer. Both give access, so: the
@@ -2358,6 +2372,23 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
 - A file, a diff, a terminal or another surface is a tab like any other here.
 - Not built: what only the web's scrolling workspaces have (the bottom edge, the double
   click on an edge, hints), rows of another server.
+
+## Earlier messages with Up and Down
+
+`client/src/prompt_history.rs` (what comes back, and the steps) and
+`app/src/app/recall.rs`: Up in the empty message field brings the thread's last
+message back, further Up the ones before it, Down the other way. At the oldest one
+that is here Up loads one page of older turns and goes on when it is there. Missing:
+a side chat's field, and the blocks of context that old versions of the web app
+wrote into a message's words: those come back as the conversation shows them.
+
+## Escape in a field of the settings
+
+It saves what was typed and closes the settings, as in the web app: `close_settings`
+sends it (`Main::commit_typed`), since a field that is taken down with the keyboard in
+it is never told that it was left. Fields of days take it back and stay. Unlike the web
+app, so do how many skipped runs are kept (the rest is deleted) and what a server runs (a
+provider's binary, launch arguments and ACP agent, a local command and its arguments).
 
 ## A side chat's field
 

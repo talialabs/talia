@@ -98,6 +98,7 @@ impl Main {
         self.refold_side();
         self.follow_children();
         self.navigate_refold();
+        self.recall_loaded();
     }
 
     /// Makes and drops what the cards that wait for an answer need.
