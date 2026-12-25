@@ -12,6 +12,7 @@ use talia_native_client::usage::not_spent;
 use talia_native_client::usage::pools::{self, Offer};
 use talia_native_client::{Call, Refusal, Store, tools, trackers, updates};
 
+use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::usage::Metric;
 use crate::app::usage_segment::part_of;
@@ -404,6 +405,26 @@ impl App {
         self.wish_settles();
     }
 
+    /// The page's offer of the login whose credit the shown machine redeems with `input`. A login
+    /// of several machines is redeemed on the one that read it last, which may be another.
+    fn wished_offer(&self, input: &Value) -> Option<Offer> {
+        let mut machines = self.usage_machines().into_iter();
+        let shown = machines.find(|one| one.shown)?;
+        let place = pools::Place {
+            id: &shown.id,
+            label: &shown.label,
+            config: shown.main?.server_config().value(),
+        };
+        let now = self.main()?.usage.limits_now();
+        let mut own = pools::offers(&[place], &[], now).into_iter();
+        let own = own.find(|one| one.input == *input)?;
+        let offers = self.credit_offers();
+        let the_same = |one: &&Offer| one.input == own.input && one.machine == own.machine;
+        let of_login = |one: &&Offer| one.driver == own.driver && one.login == own.login;
+        let found = { offers.iter().find(the_same) }.or_else(|| offers.iter().find(of_login));
+        found.cloned()
+    }
+
     fn wish_settles(&mut self) {
         let waits = self.main().is_none_or(|main| {
             main.credit.wished.is_none() || main.may_answer_providers().is_none()
@@ -414,13 +435,15 @@ impl App {
         let there =
             self.main().is_some_and(Main::on_limits) && self.usage_asks_together().is_empty();
         let wished = self.main_mut().and_then(|main| main.credit.wished.take());
-        let shown = |id: &str| {
-            let mut machines = self.usage_machines().into_iter();
-            machines.any(|one| one.shown && one.id == id)
+        let Some(wished) = wished.filter(|_| there) else {
+            return;
         };
-        let mut offers = self.credit_offers().into_iter();
-        let offer = offers.find(|one| Some(&one.input) == wished.as_ref() && shown(&one.machine));
-        let Some(offer) = offer.filter(|_| there) else {
+        let Some(offer) = self.wished_offer(&wished) else {
+            if let Some(main) = self.main_mut() {
+                main.notify(Notice::info(
+                    "This account's reset credit is not among what the page shows",
+                ));
+            }
             return;
         };
         if self.credit_why_not(&offer).is_none() {
@@ -567,8 +590,8 @@ impl Main {
         }
     }
 
-    /// Whether the question has stood for longer than a double click takes: a press of the pointer
-    /// before that was for what was there before.
+    /// Whether the question has stood for longer than a double click takes: a press before that
+    /// was for what was there before.
     #[must_use]
     pub fn credit_question_stood(&self, clock: f64, double_click: f64) -> bool {
         let shown = self.credit.asked.as_ref().and_then(|asked| asked.shown);

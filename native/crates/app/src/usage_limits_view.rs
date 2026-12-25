@@ -226,6 +226,15 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
         .children(words.map(|words| layer().child(words)))
 }
 
+/// Says whose cap it is, for which a narrow part has no room.
+fn cap_named(part: El, name: Option<&str>) -> El {
+    let Some(name) = name else {
+        return part;
+    };
+    let words = format!("{name}: $0 cap");
+    part.role("img").label(words.as_str()).help(words)
+}
+
 /// How the cards are laid out.
 #[derive(Clone, Copy)]
 struct Room {
@@ -299,7 +308,7 @@ fn window_card(
                     one,
                 )
             }
-            pools::Column::Cap(name) => row()
+            pools::Column::Cap(name) => cap_named(row(), name.as_deref())
                 .w(0.0)
                 .grow(1.0)
                 .min_w(0.0)

@@ -1,6 +1,5 @@
-//! What `/usage-limits` shows over the message field, and a press on the share of the low-usage
-//! notice: the limits of every account the thread's provider may use
-//! (`collectProviderUsageLimits`, `ComposerUsageLimits.tsx`). Recorded from upstream's own code by
+//! What `/usage-limits` shows over the message field: the limits of every account the thread's
+//! provider may use (`collectProviderUsageLimits`, `ComposerUsageLimits.tsx`). Recorded from upstream's own code by
 //! `tests/upstream/limits_panel.mjs`.
 
 use std::cmp::Reverse;

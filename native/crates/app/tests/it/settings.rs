@@ -73,6 +73,8 @@ fn a_nearly_spent_session_has_a_row_at_the_foot_of_the_list_until_it_is_hidden()
     let shown = main.usage.metric;
     assert_eq!(shown, talia_native::app::usage::Metric::Limits);
 
+    // The page stands over the list.
+    let mut runtime = start();
     runtime.click("hide-limit:claudeAgent:session:Session");
     settle(&mut runtime);
     // The week is not low, and the session stays hidden after a restart.

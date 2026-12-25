@@ -296,7 +296,7 @@ fn a_lock_holds_its_own_login_alone() {
     assert!(held(&mut runtime));
     press_credit(&mut runtime, 1);
     let key = confirm_key(&runtime);
-    press(&mut runtime, &key);
+    confirm(&mut runtime, &key);
     assert_eq!(sent(&runtime, CONSUME).len(), 2);
     assert_ne!(sent(&runtime, CONSUME)[0].1, sent(&runtime, CONSUME)[1].1);
 }
@@ -698,8 +698,8 @@ fn the_credit_of_the_list_over_the_field_is_asked_about_once_the_session_is_know
 #[test]
 fn a_question_goes_with_the_machine_that_leaves_the_window() {
     let mut runtime = two_machines([
-        ("one@example.com", "2026-12-22T09:59:00.000Z"),
-        ("two@example.com", "2026-12-22T09:58:00.000Z"),
+        ("2026-12-22T09:59:00.000Z", "one@example.com"),
+        ("2026-12-22T09:58:00.000Z", "two@example.com"),
     ]);
     let mut machines = runtime.state.usage_machines().into_iter();
     let shown = machines.find(|one| one.shown).expect("the shown machine");
@@ -710,4 +710,21 @@ fn a_question_goes_with_the_machine_that_leaves_the_window() {
     settle(&mut runtime);
     let left = runtime.state.scripted_aside(&shown).expect("it is aside");
     assert!(left.credit_asked().is_none());
+}
+
+#[test]
+fn a_wished_credit_of_a_login_that_another_machine_read_last_is_asked_about_there() {
+    // Tower read the same account a minute later, so that its credit goes through Tower.
+    let mut runtime = two_machines([
+        ("2026-12-22T09:58:00.000Z", "one@example.com"),
+        ("2026-12-22T09:59:00.000Z", "one@example.com"),
+    ]);
+    let offer = runtime.state.credit_offers().swap_remove(0);
+    assert_eq!(offer.machine, "env-tower");
+    // What the list over the field knows is this machine's own.
+    runtime.state.wish_credit(offer.input.clone());
+    settle(&mut runtime);
+    let asked = main_of(&runtime).credit_asked().expect("a question");
+    assert_eq!(asked.machine, "env-tower");
+    assert!(sent(&runtime, CONSUME).is_empty());
 }

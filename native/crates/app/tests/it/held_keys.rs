@@ -98,8 +98,12 @@ fn a_held_or_second_key_does_not_use_a_credit() {
         ask_for_a_credit(&mut runtime);
         assert!(has_the_keyboard(&runtime, "keep-credit"));
     }
-    // Held Return on the button that uses it does nothing; a press of its own does at once.
+    // Held Return on the button that uses it does nothing, nor does a press so soon after the
+    // question came up; a later one of its own does.
     tab_to(&mut runtime, "confirm-credit:");
+    stroke(&mut runtime, ENTER, false);
+    assert!(asked(&runtime) && sent(&runtime) == 0);
+    crate::double_press::wait(&mut runtime, 1.1);
     stroke(&mut runtime, ENTER, true);
     stroke(&mut runtime, SPACE, true);
     assert!(asked(&runtime) && sent(&runtime) == 0);

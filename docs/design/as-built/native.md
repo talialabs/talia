@@ -1790,8 +1790,8 @@ counted from its lines, not measured (scene `usage-pointed`).
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
-  "Use reset" stands in the pop-up of an account's part; a dialog asks, which hears no press of
-  the pointer before it has stood for longer than a double click, and what came of it
+  "Use reset" stands in the pop-up of an account's part; a dialog asks, which hears no press
+  before it has stood for longer than a double click, and what came of it
   stands under the bar it was asked from (`usage_credit_view.rs`).
   After a refusal that is known to have used nothing (`client/src/usage/credit_refusals.rs`,
   by its exact words) it can be pressed again at once.

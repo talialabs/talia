@@ -9,17 +9,15 @@ use crate::look::{Look, SMALL, TITLE};
 use crate::sign_in_view::{button, words};
 
 /// "Use credit". Of quick presses on "Use reset", however many, none is one on it, wherever it
-/// comes up. A key is: "Cancel" has the keyboard, so it was gone to.
+/// comes up. Nor is a key right after the question came up, which it may do by itself.
 fn confirm(app: &mut App, tx: &mut Tx) {
-    if tx.press_point().is_some() {
-        let (clock, double) = (tx.clock(), tx.double_click_interval());
-        let main = app.main();
-        let stood = main.is_some_and(|main| main.credit_question_stood(clock, double));
-        if !stood || app.presses.follows() {
-            return;
-        }
+    let (clock, double) = (tx.clock(), tx.double_click_interval());
+    let main = app.main();
+    let stood = main.is_some_and(|main| main.credit_question_stood(clock, double));
+    let followed = tx.press_point().is_some() && app.presses.follows();
+    if stood && !followed {
+        app.use_credit();
     }
-    app.use_credit();
 }
 
 /// Over the page. "Cancel" has the keyboard, so that a second press of the key that asked says no.
