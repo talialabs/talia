@@ -208,6 +208,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             | Command::BlackChrome
             | Command::Theme(_)
             | Command::ThemeEditor
+            | Command::ReportProblem
             | Command::Folders(_)
             | Command::ShortList(_)
     );
@@ -224,6 +225,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     match command {
         Command::NewThread(project) => main.new_thread_in(&project),
         Command::AddProject => app.add_project(),
+        Command::ReportProblem => app.show_report_box(tx),
         Command::WithoutProject => app.new_without_project(tx),
         Command::GoToFile => browse_view::toggle_picker(main, tx),
         Command::SearchFiles => browse_view::toggle_search(main, tx),
@@ -476,6 +478,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
+        Command::ReportProblem => &icons::BUG,
         Command::TakeSnapShot => &icons::CAMERA,
         Command::UpdateTalia => &icons::UPDATE,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,

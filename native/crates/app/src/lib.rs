@@ -295,6 +295,8 @@ mod recording_view;
 mod release_scenes;
 mod release_view;
 mod rename_view;
+pub mod report_box_scenes;
+mod report_box_view;
 pub mod rest_scenes;
 mod restore_view;
 pub mod rewind_scenes;
@@ -739,6 +741,9 @@ impl Columns {
             .enumerate()
             .flat_map(|(at, (pane, height))| {
                 let height = *height;
+                // The button of the report box is in the window's corner, beside the message field
+                // of a conversation. What fills its pane ends above it.
+                let corner = index == last && at == below;
                 let gaps = |pane: El| {
                     pane.grow(height)
                         .flex_basis(0.0)
@@ -753,15 +758,26 @@ impl Columns {
                     Shown::Open(server, main, id) => (*server, *main, *id),
                     Shown::Closed(server, place, tab) => {
                         let closed = beside_view::closed(app, server, tab, dark);
-                        let closed = gaps(col().key(format!("pane:{place}"))).child(closed);
+                        let closed = gaps(col().key(format!("pane:{place}")))
+                            .pb(if corner {
+                                report_box_view::BELOW
+                            } else if at < below {
+                                HALF_GAP
+                            } else {
+                                0.0
+                            })
+                            .child(closed);
                         return [Some(closed), edge(place)];
                     }
                 };
                 let draw = |main: &Main| {
+                    let mut fills = false;
                     let shown = if let Some(held) = main.held() {
+                        fills = true;
                         tabs_view::held(app, main, dark, held, wide)
                     } else if let Some(page) = pages_view::view(app, main, dark, self.window, wide)
                     {
+                        fills = true;
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
@@ -791,6 +807,10 @@ impl Columns {
                         .child(shown.grow(1.0).min_w(0.0))
                         .children(card.map(|card| pane_view::own(id, card).key("details-column")));
                     let pane = gaps(col().key(main.pane_key())).child(shown);
+                    let pane = match corner && fills {
+                        true => pane.pb(report_box_view::BELOW),
+                        false => pane,
+                    };
                     let pane = drag_view::pane(main, pane);
                     let pane = if split {
                         claims(pane, id)
@@ -1116,6 +1136,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // The details' column is the right part of the thread's panel, and its margin.
         .child(under(if details { thread.pr(0.0) } else { thread }))
         .children(beside.filter(|_| alone).and_then(card).map(under))
+        // Under the card that floats, and gone under the settings, whose controls reach the corner.
+        .children(
+            (!covered)
+                .then(|| report_box_view::button(app, look, cx.window_size()))
+                .flatten(),
+        )
         .children(floating.into_iter().flatten().map(under))
         .children(corner_view::buttons(look, main, width, expanded).map(under))
         // What the parts float over the window, such as the lists of the message field: over the
@@ -1153,6 +1179,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(background_view::dialog(app, main, dark, cx.window_size()))
         .children((!covered).then(settings_page::away))
         .children(settings.into_iter().flatten())
+        .children(report_box_view::overlay(app, dark, cx.window_size()))
         .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))

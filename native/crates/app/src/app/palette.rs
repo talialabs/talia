@@ -163,6 +163,8 @@ pub enum Command {
     FocusArea(bool),
     /// The sheet of every shortcut.
     ShortcutSheet,
+    /// The box in the window's corner.
+    ReportProblem,
     ChooseSnooze,
     Snooze(String, Preset),
     SnoozeForm(String),
@@ -1147,6 +1149,9 @@ impl Main {
             action(Command::ShortcutSheet, "Show every shortcut", &terms)
                 .keys("layout.shortcutSheet"),
         );
+        let terms = ["report", "problem", "bug", "issue", "feedback", "talia"];
+        let title = "Report a problem with talia";
+        offers.push(action(Command::ReportProblem, title, &terms));
         offers.push(action(
             Command::Settings(Settings::Appearance),
             "Open settings",
