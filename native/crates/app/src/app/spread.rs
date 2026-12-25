@@ -9,6 +9,7 @@ use rune::{Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::many;
 use talia_native_client::places::files::Upload;
 use talia_native_client::review::Record;
 use talia_native_client::shell::groups::groups;
@@ -294,7 +295,9 @@ impl App {
         self.machines.parked_main(environment)
     }
 
-    /// The machines a new thread of this project may be given to (`eligibleEnvironmentIds`).
+    /// The machines a new thread of this project may be given to (`eligibleEnvironmentIds`). The
+    /// web app also takes one that has the account and not the model, and starts there with
+    /// another model: here only one that has what is shown.
     fn eligible<'a>(&self, machines: &'a [Choice], chosen: &Balancing) -> Vec<&'a Choice> {
         let Some(main) = self.main() else {
             return Vec::new();
@@ -306,15 +309,14 @@ impl App {
         let Some(provider) = catalog.provider(&selection.instance_id) else {
             return Vec::new();
         };
-        let instance = (main.field.chosen.get(main.thread_id().unwrap_or_default()))
-            .and_then(|chosen| chosen.model.as_ref())
-            .map(|model| model.instance_id.as_str());
         let mut eligible: Vec<&Choice> = (machines.iter())
             .filter(|one| one.connected && chosen.weight(&one.environment) > 0)
             .filter(|one| {
                 self.screen_of(&one.environment).is_some_and(|there| {
                     let config = there.settings.config().value();
+                    let instance = Some(selection.instance_id.as_str());
                     spread::usable(config, &one.project, instance, &provider.driver)
+                        && (one.current || there.catalog().has(&selection))
                 })
             })
             .collect();
@@ -583,7 +585,7 @@ impl App {
                 changed = true;
             }
             if !target.current {
-                self.move_draft(&id, &target, tx);
+                self.move_draft(&id, &target, true, tx);
                 // What it does next waits for the branches of the other machine.
                 return true;
             }
@@ -689,12 +691,12 @@ impl App {
         };
         self.change_balancing(|chosen| chosen.hold(&id));
         if !target.current {
-            self.move_draft(&id, &target, tx);
+            self.move_draft(&id, &target, false, tx);
         }
     }
 
-    /// Takes the open new thread to the same project of another machine.
-    fn move_draft(&mut self, id: &str, target: &Choice, tx: &mut Tx) {
+    /// Takes the open new thread to the same project of another machine, `by_load` or by hand.
+    fn move_draft(&mut self, id: &str, target: &Choice, by_load: bool, tx: &mut Tx) {
         // Without the project there it stays here, with its words.
         let there = self.machines.parked(&target.environment);
         if there.is_none_or(|there| there.project(&target.project).is_none()) {
@@ -709,7 +711,7 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        let Some(carried) = main.lift_draft(id) else {
+        let Some(carried) = main.lift_draft(id, by_load) else {
             return;
         };
         self.switch_machine(&target.environment, tx);
@@ -856,7 +858,7 @@ impl Main {
     }
 
     /// Takes the new thread off this server's screen, with what was written and attached.
-    fn lift_draft(&mut self, id: &str) -> Option<Carried> {
+    fn lift_draft(&mut self, id: &str, by_load: bool) -> Option<Carried> {
         if self.thread_id() != Some(id) {
             return None;
         }
@@ -866,8 +868,15 @@ impl Main {
         self.leave_checkout(id);
         self.finish_recording_of(id);
         let instead_of = self.new_draft().and_then(|draft| draft.instead_of.clone());
+        let shown = self.selection().map(std::borrow::Cow::into_owned);
+        // Before the server has told its settings nobody has said the access.
+        let told = self.server_config().value()["settings"].is_object();
+        let row_access = self.thread_row().map(|row| crate::field::mode(row.access));
         // First of all that goes: without it nothing is taken from here.
-        let placed = self.remove_draft(id)?;
+        let mut placed = self.remove_draft(id)?;
+        if told {
+            placed.brought.access = row_access;
+        }
         // What the words link to goes with them, and is read before anything here is forgotten.
         let text = self.draft_words();
         let mut records = self.context_records(&text);
@@ -891,7 +900,19 @@ impl Main {
         });
         self.drafts.remove(id);
         self.forget_unsent(id);
-        let (model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
+        let (mut model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
+        placed.brought.model = None;
+        // Nobody chose that machine, and a send that waits starts there at once: it runs with what
+        // was shown here, also with the options that went without saying.
+        if by_load && let Some(mut shown) = shown.filter(|one| !one.model.is_empty()) {
+            let options = many::complete(self.server_config().value(), &shown);
+            shown.options = options.unwrap_or(shown.options);
+            if model.is_some() {
+                model = Some(shown);
+            } else {
+                placed.brought.model = Some(shown);
+            }
+        }
         Some(Carried {
             id: id.to_owned(),
             words,
@@ -962,7 +983,7 @@ impl Main {
     ) -> Option<ModelSelection> {
         // Nothing is known of the models of a server that has not told them yet.
         let known = !self.catalog().providers.is_empty();
-        let has = |one: &ModelSelection| !known || self.catalog().model(one).is_some();
+        let has = |one: &ModelSelection| !known || self.catalog().has(one);
         let gone: Vec<&ModelSelection> = match &several {
             Some(several) => several.iter().filter(|one| !has(one)).collect(),
             None => model.iter().filter(|one| !has(one)).collect(),

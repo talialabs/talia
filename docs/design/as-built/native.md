@@ -1766,6 +1766,12 @@ counted from its lines, not measured (scene `usage-pointed`).
   elsewhere it starts on the machine it was written for, if that one may be
   taken: to move it would take the keyboard from whoever works beside it. One
   whose new thread is in no pane any more is let go, and says so.
+- A new thread that load moves runs with what was shown before the move: its
+  model with every option, and its access (`threads::Brought`). A machine is
+  taken for it only if it has the account and the model; the web app looks at the
+  account alone and starts with another model where that one is missing. After
+  "Run on" by hand the other machine says its own model, unless one was picked,
+  and the access stays, as in the web app (`seedDraftModelSelection`).
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
