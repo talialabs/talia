@@ -3442,9 +3442,13 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
   data. So the watcher looks once more after it has ended a version that showed nothing for a minute; when the window came in that
   moment the version stays and is started again. The two marks are removed and the folder synced before the server starts (`swap::runs`).
   Where that fails, the version starts no server and says so, with the folder's name; the watcher puts the version before back within
-  the minute, or the next start does, because the mark of a second start cannot be written there either. This is the Mac's way too.
+  the minute, or the next start does, because the mark of a second start cannot be written there either. If only the sync failed, the
+  marks are gone, and the next start is the same version with its server. This is the Mac's way too.
 - What that cannot do: a person or a service that starts `talia` itself between the cut and the next start of the app gets the new
-  server, and that may change the data. The same holds while a new version has not shown its window yet.
+  server, and that may change the data. The same holds while a new version has not shown its window yet. While that server runs
+  its file stays (`World::is_somebodys`): the app that comes back has no server beside it that is its own, starts none and says
+  so, and its first start after that server has ended puts it back. A server that an app started which is gone does not count: it runs
+  on, and the next app takes it over.
 - **Whose server it is** (`pair::server`): a program of its own beside the app. Not a link (the terminal's command), not a script (the
   launcher of `talia install`), and not a server's own download, known by `web/` beside it, which has `talia update`. An app
   with none of its own **gets none**: which server it uses was the person's choice, and one that appears beside it would be

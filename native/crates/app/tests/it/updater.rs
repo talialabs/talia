@@ -193,16 +193,17 @@ pub(crate) mod restart {
     use talia_native::app::outside::{Claimed, claim_in};
     use talia_native::app::updater::{Found, Installed};
     use talia_native::{SIZE, host_with, scenes};
-    use talia_native_client::Store;
-    use talia_native_client::first_run::Local;
+    use talia_native_client::first_run::{Local, Marker};
     use talia_native_client::outside::Request;
     use talia_native_client::outside::socket::{Claim, claim};
     use talia_native_client::updater::place::Folder;
     use talia_native_client::updater::{LINUX, Ready, swap, unpack};
+    use talia_native_client::{Session, Store};
 
     use super::*;
-    use crate::enter;
+    use crate::server::{now, until};
     use crate::workflows::{editing, write_more};
+    use crate::{FRAME, enter};
 
     /// An app whose watcher writes down what it was told, and "gone" when the app let go of it.
     pub(crate) const WATCHES: &str = "home=$(dirname \"$0\")\nread -r order\n\
@@ -363,16 +364,12 @@ pub(crate) mod restart {
         app.stays_unproven();
         app.resume();
         assert!(!app.here.looked_after());
-        let why = app.here.trouble().expect("a reason").reason;
-        assert!(
-            why.contains(".talia-desktop.update cannot be written to"),
-            "{why}"
-        );
         app.proven();
         assert!(app.here.looked_after());
     }
 
-    /// An update that could be neither finished nor undone left it there.
+    /// An update that could be neither finished nor undone left it there. The person has the server
+    /// of this computer on the screen.
     #[test]
     fn the_server_of_another_version_beside_the_app_is_not_started() {
         for is_apart in [true, false] {
@@ -387,8 +384,22 @@ pub(crate) mod restart {
             );
             let folder = Folder::of(&copy.app).expect("a name");
             std::fs::write(folder.join("trying.json"), trying).expect("a file");
-            let host = host_with(Store::new(copy.home.path().join("own")), || scenes::NOW);
-            let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+            let store = Store::new(copy.home.path().join("own"));
+            let session = Session {
+                // Nothing answers there.
+                origin: "http://127.0.0.1:1".to_owned(),
+                environment_id: "env".to_owned(),
+                label: "This computer".to_owned(),
+                token: "token".into(),
+            };
+            store.save(&session).expect("a session");
+            let marker = Marker {
+                environment_id: Some("env".to_owned()),
+                ..Marker::default()
+            };
+            marker.write(&store).expect("a marker");
+            let host = host_with(store.clone(), now);
+            let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
             let app = &mut runtime.state;
             // What is given to it is not started yet.
             app.is_installed(copy.installed("0.1.0"), true);
@@ -401,13 +412,20 @@ pub(crate) mod restart {
                 first_port: None,
                 first_delay: Duration::from_millis(1),
             });
-            app.found(Found::at_start(Some(copy.installed("0.1.0")), true));
-            app.resume();
-            assert_eq!(app.here.looked_after(), !is_apart);
-            let why = app.here.trouble().map(|trouble| trouble.reason);
-            let says =
-                |why: &String| why.contains("the server beside the app is of another version");
-            assert_eq!(why.as_ref().is_some_and(says), is_apart, "{why:?}");
+            let installed = Some(copy.installed("0.1.0"));
+            app.found(Found::at_start(installed, true, &store));
+            until(&mut runtime, "the banner", |runtime| {
+                says(runtime, "is reconnecting")
+            });
+            assert_eq!(runtime.state.here.looked_after(), !is_apart);
+            let why = "the server beside the app is of another version";
+            assert_eq!(says(&runtime, why), is_apart);
+            if is_apart {
+                // The same for a version that runs and cannot write that down.
+                runtime.update(|app, _| app.stays_unproven());
+                runtime.frame(FRAME);
+                assert!(says(&runtime, ".talia-desktop.update cannot be written to"));
+            }
         }
     }
 

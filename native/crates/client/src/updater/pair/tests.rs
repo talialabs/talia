@@ -3,9 +3,11 @@
 use std::os::unix::fs::symlink;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::super::swap::tests::{BROKEN, GOOD, NEW, OLD, Script, Tried, program, put, readme};
+use super::super::swap::tests::{
+    BROKEN, GOOD, NEW, OLD, Script, Tried, program, put, readme, starting,
+};
 use super::super::swap::{
-    Outcome, Start, Step, has_its_server, not_applied, prepare, runs, starting,
+    self, Here, Outcome, Start, Step, has_its_server, not_applied, prepare, runs,
 };
 use super::super::{LINUX, MAC, unpack};
 use super::*;
@@ -403,7 +405,7 @@ fn a_server_that_cannot_be_read_is_not_taken_for_none() {
 
 #[test]
 fn a_server_of_somebody_else_keeps_its_program() {
-    let served = Script::served();
+    let served = Script::served(|_| true);
     let tried = tried(GOOD);
     let refused = prepare(LINUX, &tried.app, OLD, &tried.ready, &served);
     assert_eq!(refused.unwrap_err(), Failure::Served);
@@ -415,6 +417,27 @@ fn a_server_of_somebody_else_keeps_its_program() {
     // One beside an app that has no server of its own is nobody's business.
     let tried = tried_with(&program(NEW, GOOD), None, None);
     assert_eq!(tried.finish(&served), Outcome::Runs);
+}
+
+/// The person starts `talia` from the new file while the version before is to come back.
+#[test]
+fn going_back_leaves_the_file_of_somebodys_server_until_it_has_ended() {
+    let tried = tried(BROKEN);
+    let world = Script::served(|swaps| swaps >= 2);
+    assert!(matches!(tried.finish(&world), Outcome::Before(_)));
+    // The next start finds it running as well.
+    for _ in 0..2 {
+        assert_eq!(both(&tried), (OLD.to_owned(), NEW.to_owned()));
+        // And the app starts none beside it.
+        assert!(!has_its_server(LINUX, &tried.app, OLD));
+        let served = Script::served(|_| true);
+        let start = swap::starting(LINUX, &tried.app, OLD, &served);
+        assert_eq!(start, Start::GoOn);
+    }
+    // It has ended.
+    assert_eq!(settled(&tried, false), OLD);
+    assert_eq!(both(&tried), both_are(OLD));
+    nothing_is_left(&tried);
 }
 
 /// With real processes, as only their files tell whose they are.
@@ -461,6 +484,25 @@ fn a_server_is_found_by_the_file_it_runs_from() {
     std::fs::copy("/bin/cat", &ends).unwrap();
     assert!(is_served(&server, None));
     assert!(!is_served(&server, Some(serving.id())));
+    // One that an app started which is gone runs on, and does not keep the version before away.
+    let store = crate::Store::new(home.path().join("store"));
+    let here = Here::new(LINUX).store(store.clone());
+    let mut gone = Command::new("/bin/true").spawn().unwrap();
+    gone.wait().unwrap();
+    for (by, is_somebodys) in [
+        (None, true),
+        (Some(std::process::id()), true),
+        (Some(gone.id()), false),
+    ] {
+        let marker = crate::first_run::Marker {
+            pid: Some(serving.id()),
+            by,
+            ..Default::default()
+        };
+        marker.write(&store).unwrap();
+        assert_eq!(here.is_somebodys(&server), is_somebodys, "{by:?}");
+        assert!(here.is_served(&server));
+    }
     // The same bytes in another file.
     assert!(!is_served(&ends, None));
     serving.kill().unwrap();

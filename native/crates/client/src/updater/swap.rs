@@ -35,14 +35,16 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use rustix::process::{Pid, Signal, kill_process};
+use rustix::io::Errno;
+use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use serde::{Deserialize, Serialize};
 
 use super::pair::{Pair, Sums, Which};
 use super::place::{self, Folder, failed};
 use super::unpack::{Seal, seal};
 use super::{Failure, Package, Ready, fetch};
-use crate::releases;
+use crate::first_run::Marker;
+use crate::{Store, releases};
 
 /// The one argument of the watcher.
 pub const WATCHER: &str = "--finish-update";
@@ -149,6 +151,11 @@ pub trait World {
     fn is_served(&self, _server: &Path) -> bool {
         false
     }
+    /// The same for going back: nor one that an app started which is gone. That one runs on, and
+    /// nobody would ever end it if the app that comes back started none because of it.
+    fn is_somebodys(&self, server: &Path) -> bool {
+        self.is_served(server)
+    }
     /// Puts each of two files in the other's place, in one step.
     ///
     /// # Errors
@@ -170,6 +177,8 @@ pub struct Here {
     idle: fn() -> Option<Duration>,
     /// The process of the server that ends with the app.
     ours: Option<u32>,
+    /// Where an app notes the server that it started.
+    store: Option<Store>,
 }
 
 impl Here {
@@ -179,12 +188,21 @@ impl Here {
             package,
             idle: || None,
             ours: None,
+            store: None,
         }
     }
 
     #[must_use]
     pub fn ours(self, ours: Option<u32>) -> Self {
         Self { ours, ..self }
+    }
+
+    #[must_use]
+    pub fn store(self, store: Store) -> Self {
+        Self {
+            store: Some(store),
+            ..self
+        }
     }
 
     #[must_use]
@@ -246,6 +264,16 @@ impl World for Here {
 
     fn is_served(&self, server: &Path) -> bool {
         super::pair::is_served(server, self.ours)
+    }
+
+    fn is_somebodys(&self, server: &Path) -> bool {
+        let marker = self.store.as_ref().map(Marker::read).unwrap_or_default();
+        let is_gone = |app: u32| {
+            let app = i32::try_from(app).ok().and_then(Pid::from_raw);
+            app.is_some_and(|app| test_kill_process(app) == Err(Errno::SRCH))
+        };
+        let left = marker.pid.filter(|_| marker.by.is_some_and(is_gone));
+        super::pair::is_served(server, left)
     }
 
     /// `open -W` succeeds however the app ended.
@@ -845,7 +873,7 @@ pub enum Start {
 
 /// To be asked by every start of the app that is the only one running, before its window is made.
 #[must_use]
-pub fn starting(package: Package, app: &Path, this: &str) -> Start {
+pub fn starting(package: Package, app: &Path, this: &str, world: &dyn World) -> Start {
     let Some(path) = Folder::seen(app) else {
         return Start::GoOn;
     };
@@ -869,23 +897,21 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
     if !is_new {
         // Cut off before the swap, or after it was undone. What lies there is not this app's.
         notes.fail(&trying, &Failure::CutOff(trying.to.clone()));
-        let world = Here::new(package);
-        if follows((package, app), &folder, (&trying, Which::Before), &world) {
+        if follows((package, app), &folder, (&trying, Which::Before), world) {
             let _ = folder.clear();
             let _ = notes.settle();
         }
         return Start::GoOn;
     }
-    let world = Here::new(package);
     // First: its server may have taken up the data then, and the version before never comes back.
     if notes.has_shown_itself() {
-        keep(package, app, &folder, &trying, &world);
+        keep(package, app, &folder, &trying, world);
         return Start::GoOn;
     }
-    if !follows((package, app), &folder, (&trying, Which::New), &world) {
+    if !follows((package, app), &folder, (&trying, Which::New), world) {
         // Its server cannot be had: then both go back.
         let why = Failure::CutOff(trying.to.clone());
-        return match go_back(package, app, &folder, (&trying, &why), &world) {
+        return match go_back(package, app, &folder, (&trying, &why), world) {
             Ok(()) => Start::Before,
             Err(_) => Start::Tell,
         };
@@ -900,7 +926,7 @@ pub fn starting(package: Package, app: &Path, this: &str) -> Start {
             true => Failure::DoesNotStart(trying.to.clone()),
             false => Failure::CutOff(trying.to.clone()),
         };
-        return match go_back(package, app, &folder, (&trying, &why), &world) {
+        return match go_back(package, app, &folder, (&trying, &why), world) {
             Ok(()) => Start::Before,
             // There is nothing to go back to.
             Err(_) => Start::Tell,
@@ -1074,8 +1100,8 @@ pub(super) mod tests {
         deserted: bool,
         /// As on a Mac, where the process that is started does not end as the app does.
         opens: bool,
-        /// The server beside the app is somebody's.
-        served: bool,
+        /// Whether the server beside the app is somebody's after so many swaps of two files.
+        served: Option<fn(usize) -> bool>,
         /// Which swaps of two files do not work, counted from 1.
         stuck: Option<fn(usize) -> bool>,
         swaps: Cell<usize>,
@@ -1096,9 +1122,9 @@ pub(super) mod tests {
             }
         }
 
-        pub(in crate::updater) fn served() -> Self {
+        pub(in crate::updater) fn served(served: fn(usize) -> bool) -> Self {
             Self {
-                served: true,
+                served: Some(served),
                 ..Self::default()
             }
         }
@@ -1138,7 +1164,7 @@ pub(super) mod tests {
         }
 
         fn is_served(&self, _: &Path) -> bool {
-            self.served
+            self.served.is_some_and(|served| served(self.swaps.get()))
         }
 
         fn exchange(&self, one: &Path, other: &Path) -> io::Result<()> {
@@ -1152,6 +1178,10 @@ pub(super) mod tests {
         fn passed(&self, step: Step) {
             assert!(self.cut_at != Some(step), "cut off");
         }
+    }
+
+    pub(in crate::updater) fn starting(package: Package, app: &Path, this: &str) -> Start {
+        super::starting(package, app, this, &Here::new(package))
     }
 
     #[test]

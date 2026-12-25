@@ -15,6 +15,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use rune::{AppHandle, QuitResponse, Tx};
+use talia_native_client::Store;
 use talia_native_client::first_run::{self, Marker};
 use talia_native_client::releases::{self, Newer};
 use talia_native_client::updater::fetch::Source;
@@ -98,7 +99,9 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
         return Some(ExitCode::FAILURE);
     };
     let from = std::io::stdin().lock();
-    let world = Here::new(*package).idle(rune::system_idle_time);
+    let world = Here::new(*package)
+        .idle(rune::system_idle_time)
+        .store(Store::in_home(&crate::home()));
     match swap::finish(*package, app, this, from, &world) {
         swap::Outcome::Before(_) => Some(ExitCode::FAILURE),
         swap::Outcome::Left | swap::Outcome::Runs | swap::Outcome::Undecided => {
@@ -147,9 +150,10 @@ pub fn after_the_update(installed: &Installed, given: Vec<OsString>) -> ExitCode
 /// Before the window is made, by the only app that runs. True when this version was just installed
 /// and has yet to show that it runs.
 #[must_use]
-pub fn starts(installed: &Installed) -> bool {
+pub fn starts(installed: &Installed, store: &Store) -> bool {
     let Installed { package, app, this } = installed;
-    match swap::starting(*package, app, this) {
+    let world = Here::new(*package).store(store.clone());
+    match swap::starting(*package, app, this, &world) {
         Start::GoOn => false,
         Start::Tell => true,
         Start::Before => {
@@ -179,10 +183,10 @@ pub struct Found {
 
 impl Found {
     #[must_use]
-    pub fn at_start(installed: Option<Installed>, is_alone: bool) -> Self {
+    pub fn at_start(installed: Option<Installed>, is_alone: bool, store: &Store) -> Self {
         let lies = installed.clone();
         let installed = installed.filter(|_| is_alone);
-        let proving = installed.as_ref().is_some_and(starts);
+        let proving = installed.as_ref().is_some_and(|one| starts(one, store));
         // Asked of every start: each would start the server beside it.
         let apart = lies.as_ref().is_some_and(is_apart);
         Self {
@@ -426,28 +430,34 @@ impl App {
     fn starts_no_server(&mut self) {
         self.here.config = None;
         let reason = "An update of talia was cut off, and the server beside the app is of another \
-                      version. Start the app again; if this stays, unpack the download again.";
+                      version. If you started `talia` yourself, stop it. Then start the app again; \
+                      if this stays, unpack the download again.";
         self.here_failed(reason.to_owned());
     }
 
     /// The new version runs, and that could not be written down ([`swap::runs`]). It goes on without
-    /// a server: the watcher or the next start puts the version before back, with its own.
+    /// a server. If only the folder was not synced, the next start is this version again, with one;
+    /// else the watcher or the next start puts the version before back, with its own.
     pub fn stays_unproven(&mut self) {
         let folder = { self.updater.installed.as_ref() }.and_then(|one| Folder::of(&one.app));
         let folder = folder.unwrap_or_default();
         self.here_failed(format!(
             "The update could not be finished, because {} cannot be written to. Until it is, talia \
-             starts no server on this computer. Start the app again: the version before comes back \
-             then. If this stays, quit talia, delete that folder and start it again.",
+             starts no server on this computer. Start the app again: it goes on with this version or \
+             with the one before. If this stays, quit talia, delete that folder and start it again.",
             folder.display()
         ));
     }
 
+    /// Nobody looks after the server then, so which of the saved ones it is has to be read here for
+    /// its banner to say why.
     fn here_failed(&mut self, reason: String) {
         self.here.status = Some(first_run::Status::Failed {
             reason,
             lines: Vec::new(),
         });
+        self.name_here();
+        self.tell_trouble();
     }
 
     /// The new version runs: nothing goes back by itself any more, so its server may take up the

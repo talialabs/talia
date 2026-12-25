@@ -1641,7 +1641,7 @@ impl Start {
         let is_alone = self.primary.is_some();
         #[cfg(not(unix))]
         let is_alone = true;
-        let found = updater::Found::at_start(installed, is_alone);
+        let found = updater::Found::at_start(installed, is_alone, &Store::in_home(&crate::home()));
         let host = crate::host();
         first(host.handle());
         if updater::turned_off() {

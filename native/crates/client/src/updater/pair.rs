@@ -167,11 +167,13 @@ impl Pair {
             .is_ok_and(|here| here.is_none_or(|it| it == wanted))
     }
 
-    /// The same, after it was put there if it was not.
+    /// The same, after it was put there if it was not. The one that lies there is not taken from
+    /// under somebody's server: then a later start does it.
     pub fn follow(&self, sums: &Sums, wanted: Which, world: &dyn World) -> bool {
         self.is_whole(sums, wanted)
             || matches!(sums.which(&self.staged), Ok(Some(there)) if there == wanted)
                 && matches!(sums.which(&self.installed), Ok(Some(_)))
+                && !world.is_somebodys(&self.installed)
                 && world.exchange(&self.staged, &self.installed).is_ok()
     }
 }
