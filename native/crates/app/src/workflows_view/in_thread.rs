@@ -249,7 +249,7 @@ fn member(look: &Look, main: &Main, workflow: &Workflow, member: &Member, now: M
                 look,
                 key,
                 format!("Open {} chat", member.label),
-                move |main| main.open_related(&child),
+                move |main| main.open_subagent(&child),
             );
             line.on_secondary_press(menu)
         }

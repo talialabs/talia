@@ -28,13 +28,16 @@ fn item(notice: &Value) -> TurnItem {
 
 #[test]
 fn only_a_notice_that_asks_is_a_card() {
-    let asked = read(&item(&json!({"server": "logs", "requested": true}))).expect("asked");
+    let (asked, requested) =
+        read(&item(&json!({"server": "logs", "requested": true}))).expect("asked");
     assert_eq!(
         (asked.thread.as_str(), asked.provider_thread.as_str()),
         ("thread-1", "provider-1")
     );
     assert_eq!(asked.at, time::millis("2026-07-27T10:00:00.000Z").unwrap());
-    assert_eq!(read(&item(&json!({"server": "logs"}))), None);
+    assert!(requested);
+    let warned = read(&item(&json!({"server": "logs"})));
+    assert_eq!(warned, Some((asked, false)));
     assert_eq!(read(&item(&Value::Null)), None);
     let mut agentless = item(&json!({"server": "logs", "requested": true}));
     agentless.provider_thread_id = None;
@@ -43,7 +46,7 @@ fn only_a_notice_that_asks_is_a_card() {
 
 #[test]
 fn the_address_goes_into_one_request_and_is_not_printed() {
-    let asked = read(&item(&json!({"server": "logs", "requested": true}))).expect("asked");
+    let (asked, _) = read(&item(&json!({"server": "logs", "requested": true}))).expect("asked");
     assert!(asked.complete("  ").is_none());
     assert!(asked.complete(&"a".repeat(CALLBACK_MAX + 1)).is_none());
     let call = asked

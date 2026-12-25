@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# Rune's crate with one repair; see its README.md.
+# Rune's crate with two repairs; see its README.md.
 exclude = ["vendor"]
 
 [workspace.package]
@@ -145,6 +145,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
 ] }
 # Only for the bytes of Rune's own Inter, which the words drawn on a picture are painted with.
 rune-text-fonts = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["embedded-sans"] }
+# Only for the repair in `vendor/rune-host` that `main` calls on Linux.
+rune-host = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["code-editor", "extra-widgets", "markdown", "math", "menu", "mermaid", "syntax"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -191,7 +193,8 @@ incremental = true
 debug = false
 strip = "symbols"
 
-# A covered window burns a core without it. Delete when Rune has the repair.
+# Without it a covered window burns a core, and on Linux a start can die in libXau. Delete when Rune has
+# both repairs.
 [patch."https://github.com/anomalyco/rune"]
 rune-host = { path = "vendor/rune-host" }
 

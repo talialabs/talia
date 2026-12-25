@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::thread::agent::Report;
 use crate::time::{Millis, millis};
 use crate::wire::{BackgroundTask, TurnItem};
 
@@ -465,7 +466,7 @@ impl Line {
 
 /// The turn that finished background work started, as one line and what it opens to
 /// (`describeWake`, `wakeText`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Wake {
     pub words: String,
     /// `command`, `monitor`, `subagent`, `delegated_task`, `background_task` or `system`.
@@ -476,6 +477,12 @@ pub struct Wake {
     pub body: String,
     /// The subagent's thread it can open.
     pub child: Option<String>,
+    /// How the work ended, as the server says it.
+    pub outcome: String,
+    /// The delegated tasks it reports, where it names them.
+    pub tasks: Option<Vec<String>>,
+    /// What is known of the subagent it tells of, once the thread's records are read.
+    pub report: Option<Box<Report>>,
     /// The pull requests a watch tells of.
     pub pulls: Vec<PullNews>,
 }
@@ -514,6 +521,9 @@ impl Wake {
                 .unwrap_or(summary)
                 .to_owned(),
             child: None,
+            outcome: outcome.to_owned(),
+            tasks: None,
+            report: None,
             pulls,
         }
     }

@@ -423,6 +423,7 @@ mod tests {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            found: Vec::new(),
             own: None,
             other: None,
         };
@@ -500,6 +501,7 @@ mod tests {
                 description: String::new(),
                 declined: false,
                 pictures: 0,
+                found: Vec::new(),
                 viewed: None,
                 changes: serde_json::from_value(case["changes"].clone()).unwrap(),
                 own: None,

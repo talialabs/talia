@@ -9,7 +9,7 @@ use rune::{
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{GONE, Kind, ThreadView};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
@@ -125,7 +125,7 @@ const SIDE: Words = Words {
 const SUBAGENT: Words = Words {
     group: "Subagent",
     log: "Subagent conversation",
-    gone: "This thread is no longer available.",
+    gone: GONE,
     loading: None,
     above: Above::Agent,
 };
@@ -169,7 +169,12 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .grow(1.0)
         .min_h(0.0);
     let row = main.view.shell.thread(thread);
-    if main.view.shell.loaded && row.is_none() && !main.may_be_left_out(thread) {
+    // The list leaves some out: then only the thread itself says that it is gone.
+    let refused = (main.side_chat(thread))
+        .and_then(Chat::view)
+        .is_some_and(ThreadView::is_gone);
+    let unlisted = main.view.shell.loaded && !main.may_be_left_out(thread);
+    if row.is_none() && (unlisted || refused) {
         return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
