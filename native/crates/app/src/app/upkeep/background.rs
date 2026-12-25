@@ -52,11 +52,6 @@ impl Main {
         self.save_upkeep(payload);
     }
 
-    /// A typed interval of the health check is sent when its page goes without a click.
-    pub(in super::super) fn commit_health_interval(&mut self) {
-        self.upkeep_commit(Field::Interval(Interval::ProviderHealth));
-    }
-
     pub fn choose_background_profile(&mut self, profile: Profile) {
         self.save_upkeep(background::choose(profile));
     }
