@@ -429,7 +429,7 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
     event.key == Key::Escape
         && app
             .main_mut()
-            .is_some_and(|main| main.settings_page().is_none() && main.clear_picks())
+            .is_some_and(|main| !main.panes_covered() && main.clear_picks())
 }
 
 /// The groups that the selected threads can join, and a new one (`buildGroupMenuItems`).

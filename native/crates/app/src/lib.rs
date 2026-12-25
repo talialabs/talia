@@ -924,8 +924,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Nor from a card that is answered, in whichever pane it is.
     let asked = main.is_asked();
     let just_asked = app.asked.replace(asked);
-    // Nor within the settings: a control of the next page would have it unasked.
-    if main.settings_page().is_some()
+    // Nor within the settings or the usage: a control of the next page would have it unasked.
+    if main.panes_covered()
         || pane_view::loses_focus(app)
         || app.answering.is_some()
         || asked
@@ -1070,9 +1070,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let removing = subject
         .and_then(|main| app.of_machine(about, || project_menu::dialog(look, app, main)))
         .map(of_page);
-    // The settings stand in the place of the thread: what they cover is drawn and does nothing.
+    // The settings, and the usage, stand in the place of the thread: what they cover is drawn and
+    // does nothing.
     let settings = settings_page::view(app, main, dark, cx.window_size());
-    let covered = settings.is_some();
+    let usage = pages_view::in_their_place(app, main, dark, cx.window_size());
+    let covered = settings.is_some() || usage.is_some();
     let under = |drawn: El| if covered { drawn.inert() } else { drawn };
     let threads = sidebar::view(app, main, app.chrome_dark(dark), width);
     let threads =
@@ -1151,13 +1153,14 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(background_view::dialog(app, main, dark, cx.window_size()))
-        .children((!covered).then(settings_page::away))
+        .children(settings.is_none().then(settings_page::away))
         .children(settings.into_iter().flatten())
+        .children(usage.is_none().then(usage_view::away))
+        .children(usage.into_iter().flatten())
         .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(removing)
-        .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
         .children(workflows_view::parting(app, look, cx.window_size()))

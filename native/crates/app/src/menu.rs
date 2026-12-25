@@ -117,15 +117,15 @@ fn sidebar(app: &mut App, tx: &mut Tx) {
     }
 }
 
-/// The tabs are behind the settings page: these three leave them alone, as their keys do.
+/// The tabs are behind the settings and the usage: these three leave them alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = uncovered(app).filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = uncovered(app).filter(|main| !main.panes_covered()) {
         surfaces::toggle(main, tx);
     }
 }
 
 fn diff(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = behind(app, Front::Nothing).filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = behind(app, Front::Nothing).filter(|main| !main.panes_covered()) {
         surfaces::toggle_diff(main, tx);
     }
 }

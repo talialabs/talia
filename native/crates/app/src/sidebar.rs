@@ -316,10 +316,10 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
 
 /// Hide the list, Back and Forward.
 pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
-    // In the settings Back goes through their pages.
-    let settings = main.settings_page().is_some();
-    let back = settings || main.can_go(true);
-    let forward = !settings && main.can_go(false);
+    // In the settings Back goes through their pages, and out of the usage.
+    let covered = main.panes_covered();
+    let back = covered || main.can_go(true);
+    let forward = !covered && main.can_go(false);
     [
         tool(
             look,
@@ -348,6 +348,9 @@ pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
                     .is_some_and(|main| main.settings_page().is_some())
                 {
                     app.back_in_settings();
+                    return;
+                }
+                if app.main_mut().is_some_and(Main::leave_usage) {
                     return;
                 }
                 if let Some(main) = app.main_mut() {

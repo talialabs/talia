@@ -200,7 +200,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::ChooseAutoSettle => return main.palette_enter(Page::AutoSettle),
         _ => close(main, tx),
     }
-    // The usage page lies over the whole window: what is chosen would be under it.
+    // The usage page lies over the panes: what is chosen would be under it.
     // How the app looks can be changed wherever one is.
     let looks = matches!(
         command,

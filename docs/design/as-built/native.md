@@ -1777,8 +1777,8 @@ scrolls with the wheel and the trackpad; the "+" stands after it, always in sigh
 
 ## Pages, and usage
 
-`app/src/app/pages.rs` and `pages_view.rs`. Usage lies over the window, the settings take
-the place of the panes ("Settings beside the threads").
+`app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings take the place of the
+panes ("Settings beside the threads").
 Issues, pull requests and workflows are tabs of a thread (`Content::Page`), one of each for a
 thread; a server shows one of a kind at a time, whose state `Main::pages` has. A thread's own
 starts with its project: no word in the `href` means that; `allProjects`, `onlyProject` and
@@ -1803,12 +1803,17 @@ the sidebar and the palette show all projects.
 
 `client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
-`app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+`app/src/usage_view.rs` and `usage_chart.rs` draw the page and its chart.
 The chart's box follows the pointer (`tip_at`, the web's `positionTooltip`); its height is
 counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
+- It stands in the place of the panes as the settings do (`usage_view::view`, `Main::panes_covered` is true for both),
+  and only one of the two is open: opening one leaves the other. Escape, Back, the cross and the key that opened it leave
+  it, and so does what is opened from the list of the threads (`App::leave_settings_for`). The keyboard goes to the page
+  when it comes and to the message field after it. (Refurnish gives it back to what opened the page, and its Back is the
+  browser's.) Its dialogs lie over the whole window (`usage-overlay`). Under 768 it covers the list too.
 - It is one page, as refurnish's: the limits, and under them "Spend", with one period and one refresh for both. Cost or
   tokens is chosen beside "Spend"; the shortcuts of the three bring their part to the top. A kept metric "limits", from
   when these were tabs, is read as cost. Unlike refurnish every window of a provider has its row at once (there a press

@@ -102,6 +102,8 @@ pub struct State {
     filtering: bool,
     /// The select of the period in a narrow header is open.
     picking: bool,
+    /// The page has stood in the window, and its going gives the keyboard back.
+    pub(crate) stood: bool,
     /// Kept while another period is read.
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
@@ -316,7 +318,16 @@ impl State {
 }
 
 impl Main {
+    /// In the place of the panes, and of the settings if they are open: not of what is written in
+    /// them and not saved, before which the person is asked.
     pub fn open_usage(&mut self, now: Millis) {
+        if self.writing_in_settings() {
+            self.ask_to_see_usage(now);
+            return;
+        }
+        if self.settings_page().is_some() {
+            self.close_settings();
+        }
         self.forget_credit_question();
         self.close_segment();
         self.open_page(Page::Usage);
