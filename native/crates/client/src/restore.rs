@@ -15,7 +15,7 @@ use crate::window_frame::Confirm;
 use crate::{alerts, browser_settings, proactive, settings, snooze_options, themes};
 
 /// Choices of this device that are put back with whatever is listed, and are not named there.
-pub const UNNAMED: [&str; 9] = [
+pub const UNNAMED: [&str; 10] = [
     browser_settings::VIEWPORT,
     browser_settings::ZOOM,
     browser_settings::APPEARANCE,
@@ -25,6 +25,7 @@ pub const UNNAMED: [&str; 9] = [
     browser_settings::ENGINE,
     browser_settings::CUSTOM_URL,
     browser_settings::AUTO_SHOW,
+    browser_settings::ON_THIS_COMPUTER,
 ];
 
 /// What puts one line of the list back.

@@ -325,6 +325,11 @@ impl App {
         } else {
             main.leave_profile_question();
         }
+        // This computer keeps some of it too, for every server's browser of its own.
+        let known: Vec<String> = { self.machines.known.iter() }
+            .map(|one| one.environment_id.clone())
+            .collect();
+        main.clear_profile_here(&known, &asking.id);
         let said = Said::default();
         let mut asked = 0;
         let current = self.machines.current.clone().unwrap_or_default();

@@ -1684,6 +1684,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
     });
     changed |= app.follow_drops();
+    app.note_servers_here();
     changed |= app.tend_short_list(tx.window_visible(), now);
     changed |= app.say_recordings();
     app.reveal_across();
@@ -1896,6 +1897,9 @@ impl Main {
             wakes.at(crate::web_engine::WAKE, due);
         });
         let (turned, due) = self.tick_live(now);
+        changed |= turned;
+        wakes.at(crate::web_engine::WAKE, due);
+        let (turned, due) = self.tick_here(now);
         changed |= turned;
         wakes.at(crate::web_engine::WAKE, due);
         self.trial_of_media();

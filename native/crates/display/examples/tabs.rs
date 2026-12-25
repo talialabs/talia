@@ -109,7 +109,9 @@ mod linux {
             };
             match does {
                 ">" => {
-                    let fields = with.iter().map(|one| safe(&plain(one).replace("BASE", base)));
+                    let fields = with
+                        .iter()
+                        .map(|one| safe(&plain(one).replace("BASE", base)));
                     let line = fields.collect::<Vec<_>>().join(" ");
                     writeln!(&ours, "{line}").expect("told");
                 }

@@ -2,12 +2,15 @@
 //!
 //! The server draws the page in a headless browser of its own. [`stream`] is the socket that
 //! brings its pictures and takes the pointer and the keys back, as the web app does in an ordinary
-//! browser (`ServerBrowserSurface.tsx`, `serverBrowserStream.ts`).
+//! browser (`ServerBrowserSurface.tsx`, `serverBrowserStream.ts`). A tab that runs in this
+//! computer's web engine is [`here`]: the server only knows where it is, as it does of the tabs of
+//! upstream's desktop app (`runtime: "desktop"`).
 
+pub mod here;
 pub mod history;
 pub mod stream;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Value, json};
 
@@ -43,18 +46,23 @@ pub struct Tab {
     pub forced: bool,
     /// Its size, colours and zoom, and the file it turned out to be.
     pub shown: Shown,
+    /// It runs in this computer's web engine.
+    pub here: bool,
 }
 
 impl Tab {
-    /// A tab of the server's browser. One of the desktop app's own has no page here.
-    fn read(snapshot: &Value) -> Option<Self> {
-        if snapshot["runtime"] != "server" {
+    /// A tab of the server's browser, or one of `ours`. That of another computer has no page here.
+    fn read(snapshot: &Value, ours: &HashSet<String>) -> Option<Self> {
+        let here = snapshot["runtime"] == here::RUNTIME;
+        let id = snapshot["tabId"].as_str()?;
+        if !(snapshot["runtime"] == SERVER || here && ours.contains(id)) {
             return None;
         }
         let status = &snapshot["navStatus"];
         let words = |value: &Value| value.as_str().unwrap_or_default().to_owned();
         Some(Self {
-            id: snapshot["tabId"].as_str()?.to_owned(),
+            id: id.to_owned(),
+            here,
             url: words(&status["url"]),
             title: words(&status["title"]),
             loading: status["_tag"] == "Loading",
@@ -114,6 +122,10 @@ pub struct Tabs {
     pub listed: bool,
     /// The tabs of an earlier run of the server.
     lost: Vec<Tab>,
+    /// The tabs of this run of the server that this computer's web engine has.
+    ours: HashSet<String>,
+    /// Where those that run are: what the server says of it is what they told it before.
+    places: HashMap<String, here::Place>,
 }
 
 impl Tabs {
@@ -138,12 +150,38 @@ impl Tabs {
         if self.epoch != epoch {
             // Another run of the server: its tabs are other tabs.
             self.lost.append(&mut self.tabs);
+            self.ours.clear();
+            self.places.clear();
             epoch.clone_into(&mut self.epoch);
         }
     }
 
-    /// The answer of `preview.list`.
-    pub fn list(&mut self, answer: &Value) {
+    /// The run of the server that the tabs are of; empty while it has said nothing.
+    #[must_use]
+    pub fn epoch(&self) -> &str {
+        &self.epoch
+    }
+
+    /// The tab runs at `place`, or not any more.
+    pub fn runs_at(&mut self, tab: &str, place: Option<here::Place>) {
+        match place {
+            Some(place) => self.places.insert(tab.to_owned(), place),
+            None => self.places.remove(tab),
+        };
+        self.place(tab);
+    }
+
+    fn place(&mut self, tab: &str) {
+        if let Some(place) = self.places.get(tab)
+            && let Some(tab) = self.tabs.iter_mut().find(|one| one.id == tab)
+        {
+            place.clone().put(tab);
+        }
+    }
+
+    /// The answer of `preview.list`. `kept` are the tabs that this computer's web engine had in that
+    /// run of the server when the app was last open.
+    pub fn list(&mut self, answer: &Value, kept: impl IntoIterator<Item = String>) {
         let epoch = answer["serverEpoch"].as_str().unwrap_or_default();
         let revision = answer["revision"].as_u64().unwrap_or_default();
         // An event that came meanwhile is newer than this list.
@@ -153,14 +191,27 @@ impl Tabs {
         }
         let sessions = answer["sessions"].as_array().map_or(&[][..], Vec::as_slice);
         self.run_of(epoch);
-        self.tabs = sessions.iter().filter_map(Tab::read).collect();
+        self.ours.extend(kept);
+        let ours = &self.ours;
+        self.tabs = { sessions.iter() }
+            .filter_map(|one| Tab::read(one, ours))
+            .collect();
+        for tab in self.places.keys().cloned().collect::<Vec<_>>() {
+            self.place(&tab);
+        }
         self.revision = revision;
         self.listed = true;
     }
 
     /// The answer of `preview.open`: the tab is there, whether or not its event has come.
     pub fn opened(&mut self, snapshot: &Value) {
-        if let Some(tab) = Tab::read(snapshot)
+        // Only this app gets the answer: the tab is its own.
+        if snapshot["runtime"] == here::RUNTIME
+            && let Some(tab) = snapshot["tabId"].as_str()
+        {
+            self.ours.insert(tab.to_owned());
+        }
+        if let Some(tab) = Tab::read(snapshot, &self.ours)
             && self.get(&tab.id).is_none()
         {
             self.tabs.push(tab);
@@ -181,6 +232,8 @@ impl Tabs {
         let at = self.tabs.iter().position(|one| one.id == id);
         match event["type"].as_str() {
             Some("closed") => {
+                self.ours.remove(id);
+                self.places.remove(id);
                 if let Some(at) = at {
                     self.tabs.remove(at);
                 }
@@ -201,7 +254,7 @@ impl Tabs {
                 }
             }
             _ => {
-                if let Some(tab) = Tab::read(&event["snapshot"]) {
+                if let Some(tab) = Tab::read(&event["snapshot"], &self.ours) {
                     match at {
                         Some(at) => self.tabs[at] = tab,
                         None => self.tabs.push(tab),
@@ -209,6 +262,7 @@ impl Tabs {
                 }
             }
         }
+        self.place(id);
     }
 }
 
@@ -292,13 +346,16 @@ pub fn not_stopped(error: &str) -> Option<&'static str> {
     })
 }
 
+/// The `runtime` of a tab whose page the server draws.
+const SERVER: &str = "server";
+
 /// A new tab of a thread's browser, on an address or blank.
 #[must_use]
 pub fn open(thread: &str, url: Option<&str>) -> Call {
     let mut payload = json!({
         "threadId": thread,
         "viewport": {"_tag": "fill"},
-        "runtime": "server",
+        "runtime": SERVER,
     });
     if let Some(url) = url {
         payload["url"] = url.into();
@@ -691,17 +748,18 @@ mod tests {
     fn tabs_follow_the_events_and_skip_what_the_list_already_had() {
         let idle = json!({"_tag": "Idle"});
         let mut tabs = Tabs::default();
-        tabs.list(&json!({
+        let answer = json!({
             "serverEpoch": "run", "revision": 5,
             "sessions": [
                 snapshot("tab_1", idle.clone()),
                 {"tabId": "desktop", "runtime": "desktop", "navStatus": idle},
             ],
-        }));
+        });
+        tabs.list(&answer, []);
         assert_eq!(
             tabs.all().len(),
             1,
-            "a tab of the desktop app has no page here"
+            "a tab of another computer has no page here"
         );
         assert_eq!(tabs.all()[0].label(), "Browser");
 

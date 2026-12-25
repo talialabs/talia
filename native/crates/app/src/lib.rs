@@ -56,6 +56,7 @@ mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
+mod browser_here_view;
 pub mod browser_mark_scenes;
 mod browser_mark_view;
 mod browser_record_paint;
@@ -915,7 +916,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.titlebar_height(44.0 * zoom.max(1.0));
     // Return presses the button that has the keyboard, as Space does and as in a web page.
     cx.press_on_return();
-    let dark = app.dark.unwrap_or_else(|| cx.system_dark());
+    let system_dark = cx.system_dark();
+    let dark = app.dark.unwrap_or(system_dark);
+    app.note_system_dark(system_dark);
     app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
     // The sidebar may take the other one.

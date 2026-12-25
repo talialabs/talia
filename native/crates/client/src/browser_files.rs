@@ -1,4 +1,5 @@
-//! The files that pass between this computer and a tab of the server's browser. All of it is here:
+//! The files that pass between this computer and a tab of the server's browser, and those that a tab
+//! in this computer's web engine downloaded. All of it is here:
 //! the only place where the preview reads a file a person chose, and the only one where it writes
 //! what a page handed out.
 //!
@@ -51,6 +52,13 @@ pub enum Job {
     },
     /// Gives the files to the page's picker, at `path`. No files cancels it.
     Upload { path: String, files: Vec<PathBuf> },
+    /// Saves what a page of this computer's web engine downloaded, which lies at `file`. Answered as
+    /// [`Job::Download`] is.
+    Keep {
+        file: PathBuf,
+        folder: PathBuf,
+        name: String,
+    },
 }
 
 fn refused(text: impl Into<String>) -> Refusal {
@@ -73,6 +81,13 @@ pub(crate) async fn run(keys: Keys, job: Job) -> Result<Value, Refusal> {
         Job::Upload { path, files } => {
             upload(&keys, &path, files).await?;
             Ok(Value::Null)
+        }
+        Job::Keep { file, folder, name } => {
+            let saved = tokio::task::spawn_blocking(move || keep(&file, &folder, &name))
+                .await
+                .map_err(|error| refused(error.to_string()))?
+                .map_err(|error| refused(format!("The download cannot be saved: {error}")))?;
+            Ok(json!({ "path": saved.to_string_lossy() }))
         }
     }
 }
@@ -351,6 +366,40 @@ fn write(
     Ok(None)
 }
 
+fn keep(file: &Path, folder: &Path, name: &str) -> io::Result<PathBuf> {
+    let name = safe_name(name);
+    std::fs::create_dir_all(folder)?;
+    let mut from = opened(file)?;
+    let (path, mut into) = at_a_free_name(folder, &format!("{name}{PART}"), create_new)?;
+    let coming = Coming { path };
+    io::copy(&mut from, &mut into)?;
+    drop(into);
+    quarantine(&coming.path);
+    publish(&coming.path, folder, &name)
+}
+
+/// The folder in `folder` that this run of the app has for what pages download. Those of runs that
+/// are over go.
+///
+/// # Errors
+/// When it cannot be made.
+pub fn downloads_of_this_run(folder: &Path) -> io::Result<PathBuf> {
+    let is_there = |name: &str| {
+        let number = name.parse().ok().and_then(rustix::process::Pid::from_raw);
+        number.is_some_and(|run| rustix::process::test_kill_process(run).is_ok())
+    };
+    for one in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = one.file_name();
+        if !name.to_str().is_some_and(is_there) {
+            // What cannot be removed now is tried again by the next run.
+            let _ = std::fs::remove_dir_all(one.path());
+        }
+    }
+    let own = folder.join(std::process::id().to_string());
+    std::fs::create_dir_all(&own)?;
+    Ok(own)
+}
+
 async fn download(
     keys: &Keys,
     path: &str,
@@ -439,6 +488,24 @@ mod tests {
         );
         assert!(!folder.path().join("elsewhere").exists());
         assert!(!folder.path().join("a.txt.part").exists());
+    }
+
+    #[test]
+    fn a_download_of_this_computers_engine_is_kept_as_any_other() {
+        let folder = tempfile::tempdir().unwrap();
+        let (engine, saved) = (folder.path().join("engine"), folder.path().join("saved"));
+        std::fs::create_dir_all(engine.join("999999999")).unwrap();
+        let own = downloads_of_this_run(&engine).unwrap();
+        assert!(own.is_dir() && !engine.join("999999999").exists());
+        assert_eq!(downloads_of_this_run(&engine).unwrap(), own);
+        std::fs::write(own.join("7"), "theirs").unwrap();
+        for name in ["a.txt", "a (1).txt"] {
+            let path = keep(&own.join("7"), &saved, "../a.txt").unwrap();
+            assert_eq!(path, saved.join(name));
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "theirs");
+        }
+        assert!(own.join("7").exists() && keep(&own.join("8"), &saved, "b").is_err());
+        assert_eq!(std::fs::read_dir(&saved).unwrap().count(), 2);
     }
 
     /// A server that sends half a file and then says nothing more.
