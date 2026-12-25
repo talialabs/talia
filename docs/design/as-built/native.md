@@ -4962,9 +4962,10 @@ once. The sidebar does not list it.
 - Different: once another tab is in front the conversation is let go. Coming back shows "This thread is no longer available."
   over the field, which has its words, until the machine has the thread again. The web app has a copy.
 - A tab that was not in front stays only while something is written or attached there. One that was only read from the copy
-  after a start closes.
-- A thread that was deleted while this app was away, too long ago to be replayed, is refused like one the machine never had:
-  its tab stays until it is closed by hand. By its code the web app does the same while it holds the data.
+  after a start closes, and so does one of a machine that has to be paired again.
+- A thread that was deleted while this app was away is refused like one the machine never had where its deletion is not
+  replayed: after a long time, and in a tab that was not in front. Its tab then stays until it is closed by hand. By its
+  code the web app does the same while it holds the data.
 
 ## A thread whose folder is gone
 
