@@ -79,6 +79,19 @@ fn for_all(settings: &Value) -> Value {
 }
 
 impl App {
+    /// Whether the page stays with the server that stands in though `next` is back: its row has
+    /// said that this one is left out, and the server that draws the page always gets what is
+    /// picked. For the page with that row alone.
+    pub(super) fn access_keeps_page_on(&self, page: Page, now: &str, next: &str) -> bool {
+        let there = self.server_screen(now).is_some_and(Main::takes_settings);
+        let opened = self.access_opened.as_ref().filter(|one| {
+            page == Page::Threads
+                && one.page == page
+                && one.project == self.settings_project_chosen(page)
+        });
+        there && opened.is_some_and(|one| !one.told.iter().any(|told| told == next))
+    }
+
     /// Looks which machines the page of this server is about, and names them.
     pub(super) fn look_at_access(&mut self, about: &str) -> bool {
         let Some(subject) = self.server_screen(about) else {
@@ -270,11 +283,11 @@ impl Main {
     }
 
     /// Whether a machine that is there does not get the access that is picked, though it gets the
-    /// other settings of the page.
+    /// other settings of the page. So it is with all of them while the page's own is away.
     pub(crate) fn access_leaves_out(&self) -> bool {
         let state = &self.access_copies;
         let mut others = state.others.iter();
-        self.access_is_of_page() && others.any(|one| one.there && !state.gets(one))
+        self.access_is_of_page() && (state.away || others.any(|one| one.there && !state.gets(one)))
     }
 
     /// The machines where the access is not what it is here and that "Use this everywhere" reaches.

@@ -80,7 +80,7 @@ impl App {
         let front = self.fronted();
         let now = main.settings_about().unwrap_or(front);
         let next = self.stands_for_all(page, now);
-        if next == now {
+        if next == now || !chosen && self.access_keeps_page_on(page, now, &next) {
             return false;
         }
         // What is written there now would go with the page.

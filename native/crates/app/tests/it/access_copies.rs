@@ -157,19 +157,39 @@ fn a_machine_that_was_away_while_the_page_is_open_gets_nothing_until_it_is_opene
     assert!(shows(&runtime, "Saved on Desk and Tower."));
 }
 
-/// Another machine draws the page meanwhile, which is no new opening of it.
+/// Another machine draws the page meanwhile, and goes on doing so: the one that draws it always gets
+/// what is picked, and the shown one was named as left out.
 #[test]
-fn the_shown_machine_can_be_away_and_the_page_stays_the_one_that_was_opened() {
-    let mut runtime = scene("settings-everywhere-threads");
-    settle(&mut runtime);
-    let own = |runtime: &mut Runtime<App>, state| {
-        desk(runtime, |main| main.view.connection = state);
-    };
-    own(&mut runtime, Connection::Connecting { failures: 3 });
-    let stands_in = "Saved on Tower only. Not connected, so left out: Desk.";
-    assert!(shows(&runtime, stands_in));
-    own(&mut runtime, Connection::Connected { failures: 0 });
-    assert!(shows(&runtime, "Saved on Desk and Tower."));
+fn the_shown_machine_that_was_away_gets_nothing_until_the_page_is_opened_again() {
+    for away_before in [false, true] {
+        let mut runtime = scene("settings-everywhere-threads");
+        settle(&mut runtime);
+        let own = |runtime: &mut Runtime<App>, state| {
+            desk(runtime, |main| main.view.connection = state);
+        };
+        if away_before {
+            desk(&mut runtime, Main::close_settings);
+        }
+        own(&mut runtime, Connection::Connecting { failures: 3 });
+        if away_before {
+            desk(&mut runtime, |main| main.open_settings(Page::Threads));
+        }
+        let stands_in = "Saved on Tower only. Not connected, so left out: Desk.";
+        assert!(shows(&runtime, stands_in), "before: {away_before}");
+
+        own(&mut runtime, Connection::Connected { failures: 0 });
+        let left_out = "Saved on Tower only. Left out until this is opened again: Desk.";
+        assert!(shows(&runtime, left_out), "before: {away_before}");
+        tower(&mut runtime, |main| main.change_scoped(KEY, json!("auto")));
+        settle(&mut runtime);
+        assert_eq!(tower(&mut runtime, sent).len(), 1);
+        desk(&mut runtime, |main| assert!(sent(main).is_empty()));
+
+        desk(&mut runtime, Main::close_settings);
+        desk(&mut runtime, |main| main.open_settings(Page::Threads));
+        assert!(shows(&runtime, "Saved on Desk and Tower."));
+        assert_eq!(main_of(&runtime).settings_about(), None);
+    }
 }
 
 /// On its own page no other machine stands in: what is shown stays, and so it does elsewhere.
@@ -184,6 +204,8 @@ fn a_projects_page_whose_machine_is_away_saves_nothing_anywhere() {
     });
     let words = "Not connected, so nothing is saved: Desk.";
     assert!(shows(&runtime, words));
+    let but = "Also changed on Tower. Permissions go only where their row says.";
+    assert!(shows(&runtime, but));
     desk(&mut runtime, |main| {
         main.set_project(&project, KEY, Some(json!("full-access")));
     });

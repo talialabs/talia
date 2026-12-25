@@ -3918,7 +3918,8 @@ Missing or not tried:
 - **The default permissions** (`app/access_copies.rs`) are what agents may do without asking, so unlike the other
   settings, and unlike upstream, their row says which machines get what is picked, and names one that is away. The
   machines are settled as the page opens (`Opened`, also while another server stands in): one that comes later, or was
-  away in between, is named and gets nothing until it is opened again.
+  away in between, is named and gets nothing until it is opened again. For the same reason "Threads" does not go back to
+  the shown server by itself once its row has said that this one is left out.
   A reset of a project goes only to machines where the same holds for all projects; elsewhere the project keeps its own
   and the machine is named, since what holds there was not shown and may be more. "Use this everywhere" gives a project
   the shown value, never the way back. "Agent browser access" and the device switches go everywhere as other settings.
