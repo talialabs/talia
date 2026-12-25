@@ -6,6 +6,7 @@ pub mod about;
 pub mod access;
 mod access_extras;
 pub mod acp_registry;
+pub(crate) mod action_copies;
 pub mod activity;
 pub(crate) mod adding;
 pub mod alerts;
@@ -710,6 +711,7 @@ pub struct Main {
     pub generators: text_generators::State,
     pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
+    pub(crate) action_copies: action_copies::State,
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
@@ -1519,6 +1521,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     // What was typed on a page about all servers goes to the others too.
     app.hand_out_settings();
     app.tend_project_copies();
+    app.tend_action_copies();
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();
@@ -1618,6 +1621,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.tend_everywhere();
     changed |= app.tend_project_copies();
+    changed |= app.tend_action_copies();
     changed |= app.tend_server_themes();
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
     changed |= app.pass_mark_on(tx);
@@ -2062,6 +2066,7 @@ impl Main {
             generators: text_generators::State::default(),
             usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
+            action_copies: action_copies::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),

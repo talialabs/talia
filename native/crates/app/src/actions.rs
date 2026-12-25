@@ -14,6 +14,7 @@ use talia_native_client::{
 };
 use talia_native_parts::checkbox::Checkbox;
 
+use crate::app::action_copies::{ActionChange, There};
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
@@ -183,6 +184,9 @@ impl Main {
     /// The ids a new action must not take.
     fn taken(&self, page: bool) -> Vec<Value> {
         let mut taken = actions::everywhere(&self.server_config().value()["settings"]);
+        if page {
+            taken.extend(self.action_copies.taken.iter().cloned());
+        }
         taken.extend(self.written_actions(page));
         taken
     }
@@ -471,6 +475,10 @@ impl Main {
         let loaded = self.server_config().loaded();
         let listed = self.actions_of(page);
         let (written, taken) = (self.written_actions(page), self.taken(page));
+        let adding = self
+            .current_form()
+            .is_some_and(|form| form.editing.is_none());
+        let targets = self.action_targets(page, adding);
         let Some(form) = &mut self.action_form else {
             return;
         };
@@ -511,8 +519,14 @@ impl Main {
         };
         form.saving = true;
         let number = form.number;
-        let list = actions::with(&written, &draft.over(&before));
-        self.save_actions(&list, Change::Form(number), page);
+        let after = draft.over(&before);
+        let list = actions::with(&written, &after);
+        let shared = if adding {
+            ActionChange::Add(after)
+        } else {
+            ActionChange::Edit { before, after }
+        };
+        self.save_actions(&list, Change::Form(number), page, (targets, shared));
     }
 
     /// Asks whether to delete the action of the form.
@@ -543,18 +557,30 @@ impl Main {
         else {
             return;
         };
+        let listed = self.actions_of(page);
         if !self.server_config().loaded() {
             self.refuse_form(UNLOADED);
-        } else if find(&self.actions_of(page), &saved.id, &saved.command).is_none() {
-            self.lose_action();
-        } else {
+        } else if let Some(action) = find(&listed, &saved.id, &saved.command) {
+            let shared = (
+                self.action_targets(page, false),
+                ActionChange::Remove(action.raw.clone()),
+            );
             let list = actions::without(&self.written_actions(page), &saved.id);
             self.action_form = None;
-            self.save_actions(&list, Change::Delete, page);
+            self.save_actions(&list, Change::Delete, page, shared);
+        } else {
+            self.lose_action();
         }
     }
 
-    fn save_actions(&mut self, list: &[Value], change: Change, page: bool) {
+    /// Saves the list here and, once it is, has the change made on the machines of `shared`.
+    fn save_actions(
+        &mut self,
+        list: &[Value],
+        change: Change,
+        page: bool,
+        (targets, shared): (Vec<There>, ActionChange),
+    ) {
         let Some(owner) = self.owner(page) else {
             return;
         };
@@ -574,6 +600,7 @@ impl Main {
                         main.action_form = None;
                     }
                     main.settings_saved(settings);
+                    main.share_action(targets, &shared);
                 }
                 Err(refusal) => {
                     let why = if refusal.tag == NOT_REACHED && refusal.text != NOT_CONNECTED {
@@ -646,12 +673,11 @@ impl Main {
             self.notify(Notice::error(title).text(UNLOADED));
             return;
         }
-        let list = actions::with(
-            &self.written_actions(page),
-            &offer.action(&self.taken(page)),
-        );
+        let new = offer.action(&self.taken(page));
+        let list = actions::with(&self.written_actions(page), &new);
+        let shared = (self.action_targets(page, true), ActionChange::Add(new));
         self.actions_open = false;
-        self.save_actions(&list, Change::Import(offer.name.clone()), page);
+        self.save_actions(&list, Change::Import(offer.name.clone()), page, shared);
     }
 
     /// The settings page's folder has a `t3.json` that cannot be read as one.
@@ -684,7 +710,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         let mut list: Vec<El> = all
             .map(|(index, action)| other(look, index, action))
             .collect();
-        list.extend(offers(look, &main.offered_actions(false), false));
+        list.extend(offers(look, main, &main.offered_actions(false), false));
         list.push(
             entry(
                 look,
@@ -717,7 +743,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         );
     }
     if let Some(typed) = main.shown_form() {
-        rows.push(form(look, typed, main.places.saving_actions));
+        rows.push(form(look, main, typed));
     }
     let run = main.view.run.as_deref();
     if let Some(run) = run.filter(|run| run.thread == thread.id) {
@@ -727,7 +753,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
 }
 
 /// The actions of the repository's `t3.json` that can be taken in, with what each would run.
-pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
+pub(crate) fn offers(look: &Look, main: &Main, offered: &[Offered], page: bool) -> Vec<El> {
     let heading = (!page && !offered.is_empty()).then(|| {
         row()
             .key("offered-actions")
@@ -735,6 +761,11 @@ pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
             .px(10.0)
             .items_center()
             .child(text("From t3.json").font(TINY).color(look.muted))
+    });
+    let goes = main.action_goes("Imported", page, true);
+    let goes = goes.filter(|_| !offered.is_empty()).map(|words| {
+        let words = text(words).font(TINY).color(look.muted).wrap();
+        col().key("import-goes").px(10.0).py(3.0).child(words)
     });
     let entries = offered.iter().enumerate().map(|(index, offer)| {
         let shown = offer.clone();
@@ -759,7 +790,7 @@ pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
             .child(text("Import").font(TINY).color(look.muted));
         pinned(offer, import)
     });
-    heading.into_iter().chain(entries).collect()
+    heading.into_iter().chain(goes).chain(entries).collect()
 }
 
 /// A row that stands for this and nothing else: what it would start or change is part of its key,
@@ -987,7 +1018,8 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
     pinned(&(action.id(), &action.command, action.opens()), both)
 }
 
-pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
+pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
+    let saving = main.places.saving_actions;
     let input = |edit: &rune::TextEdit,
                  key: &str,
                  label: &str,
@@ -1112,6 +1144,13 @@ pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
             typed.stop_on_settle,
             |form| form.stop_on_settle = !form.stop_on_settle,
         ))
+        .children(
+            main.action_goes("Saved", typed.on_page, typed.editing.is_none())
+                .map(|words| {
+                    let words = text(words).font(TINY).color(look.text).wrap();
+                    col().key("action-goes").child(words)
+                }),
+        )
         .children(typed.problem.as_ref().map(|words| {
             col()
                 .role("alert")
@@ -1248,9 +1287,11 @@ fn answer(look: &Look, key: &str, words: &str, variant: ButtonVariant, press: fn
 /// What the user is asked before an action goes.
 pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let asked = main.current_form().filter(|form| form.deleting);
-    let Some(saved) = asked.and_then(|form| form.editing.as_ref()) else {
+    let Some((page, saved)) = asked.and_then(|form| Some((form.on_page, form.editing.as_ref()?)))
+    else {
         return;
     };
+    let goes = main.action_goes("Deleted", page, false);
     let look = &app.look(dark);
     let title = format!("Delete action \"{}\"?", visible(&saved.name));
     let card = col()
@@ -1282,8 +1323,13 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .color(look.muted)
                 .wrap(),
         )
+        .children(goes.map(|words| {
+            let words = text(words).font(SMALL.lh(18.0)).color(look.text).wrap();
+            col().key("delete-goes").child(words)
+        }))
         .child(
             row()
+                .key("delete-buttons")
                 .gap(8.0)
                 .pt(10.0)
                 .child(el().grow(1.0))

@@ -62,6 +62,8 @@ pub struct State {
     pub(super) saving: usize,
     /// The names of the servers that also get what is changed on the page.
     others: Vec<String>,
+    /// Those that have the project and are not there to get it.
+    away: Vec<String>,
     varied: BTreeMap<&'static str, Varied>,
     /// The project that was compared, none for all. While a change is not answered nothing is
     /// compared, and the page may be about another by then.
@@ -155,9 +157,9 @@ impl App {
     fn others_with(&self, from: &str, project: Option<&str>) -> Vec<(String, Option<String>)> {
         let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
         match project {
-            Some(project) => (self.machines_with_that_of(from, project).into_iter())
-                .filter(|one| one.environment != from && there(&one.environment))
-                .map(|one| (one.environment, Some(one.project)))
+            Some(project) => (self.copies_of(from, project).into_iter())
+                .filter(|one| one.server != from && there(&one.server))
+                .map(|one| (one.server, Some(one.project)))
                 .collect(),
             None => (self.all_servers().into_iter())
                 .filter(|id| id != from && there(id))
@@ -199,7 +201,7 @@ impl App {
             return false;
         };
         let compared = subject.shared_project().map(str::to_owned);
-        let (others, varied) = if subject.shares_settings() {
+        let (others, away, varied) = if subject.shares_settings() {
             let project = subject.shared_project();
             let others = self.others_with(&about, project);
             let others: Vec<(&Main, Option<String>)> = others
@@ -223,9 +225,19 @@ impl App {
                 .collect();
             let varied = everywhere::varied(&subject.machine_settings(), project, &seen);
             let names = seen.iter().map(|one| one.name.to_owned()).collect();
-            (names, varied)
+            let copies = project.map(|project| self.copies_of(&about, project));
+            let away = { copies.unwrap_or_default().into_iter() }
+                .filter(|one| one.server != about)
+                .filter(|one| {
+                    !self
+                        .server_screen(&one.server)
+                        .is_some_and(Main::takes_settings)
+                })
+                .map(|one| one.machine)
+                .collect();
+            (names, away, varied)
         } else {
-            (Vec::new(), BTreeMap::new())
+            (Vec::new(), Vec::new(), BTreeMap::new())
         };
         let Some(subject) = self.server_mut(&about) else {
             return false;
@@ -235,12 +247,14 @@ impl App {
         let was_saving = !std::mem::take(&mut state.handed).is_empty();
         if !was_saving
             && state.others == others
+            && state.away == away
             && state.varied == varied
             && state.compared == compared
         {
             return false;
         }
         state.others = others;
+        state.away = away;
         state.varied = varied;
         state.compared = compared;
         true
@@ -326,6 +340,16 @@ impl Main {
 
     /// The same, whatever this server has: for what a setting starts as.
     pub(super) fn make_shared(&mut self, change: &Change, project: Option<&str>) {
+        self.send_shared(NOT_SAVED, change, project);
+    }
+
+    /// The same, with what is said where the server does not take it.
+    pub(super) fn send_shared(
+        &mut self,
+        failed: &'static str,
+        change: &Change,
+        project: Option<&str>,
+    ) {
         let before = self.machine_settings().into_owned();
         let payload = change.payload(&before, project);
         let held = project.map(|project| {
@@ -349,11 +373,11 @@ impl Main {
             match answer {
                 Ok(settings) => {
                     if everywhere::dropped(&sent, &before, &settings) {
-                        main.refuse_shared(NOT_SAVED, NOT_KNOWN);
+                        main.refuse_shared(failed, NOT_KNOWN);
                     }
                     main.settings_saved(settings);
                 }
-                Err(refusal) => main.refuse_shared(NOT_SAVED, refusal.text),
+                Err(refusal) => main.refuse_shared(failed, refusal.text),
             }
             main.sync_fields();
             main.fill_upkeep();
@@ -377,6 +401,13 @@ impl Main {
     #[must_use]
     pub(crate) fn settings_go_to(&self) -> &[String] {
         &self.everywhere.others
+    }
+
+    /// The machines that have the project of the page and do not get what is changed: they are not
+    /// connected.
+    #[must_use]
+    pub(crate) fn settings_miss(&self) -> &[String] {
+        &self.everywhere.away
     }
 
     /// Where the setting of a row is not what it is here. None where it is the same everywhere.
