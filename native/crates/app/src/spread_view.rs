@@ -11,8 +11,8 @@ use crate::app::{App, Main, pins};
 use crate::look::{Look, SMALL, TINY_MEDIUM};
 use crate::pin_view::pin;
 use crate::pull_sharing_view::{Head, environment_row, folded, note};
-use crate::starts_view::{dim, frame, heading, line, words};
-use crate::{composer, icons, pane_view, settings_page};
+use crate::starts_view::{dim, heading, line, mark_of, words};
+use crate::{composer, glance_view, icons, pane_view, settings_page};
 
 const NOTE: &str = "New threads in shared projects start on the machine with the most free CPU and \
                     memory, weighted by each machine's preference.";
@@ -32,7 +32,10 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
     } else {
         format!("Run on: {label}")
     };
-    Some(
+    let sign = glance_view::machine_sign(main.server_config().machine());
+    Some(pane_view::opens(
+        main,
+        mark_of(Menu::Machine),
         row()
             .key("run-on")
             .role("button")
@@ -45,20 +48,25 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
             .radius(6.0)
             .items_center()
             .hover_fill(look.hover)
+            .child(icon(sign, 13.0).color(look.muted))
             .child(text(label).font(TINY_MEDIUM).color(if offline {
                 look.waiting
             } else {
                 look.muted
             }))
             .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.muted))
-            .on_press(|app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.open_machine_menu();
-                }
-                focus(app, tx, false);
-                app.spread_tick(tx);
-            }),
-    )
+            .on_press(|app: &mut App, tx: &mut Tx| open(app, tx, false)),
+    ))
+}
+
+/// Opens the list, from the strip or from the details card.
+pub(crate) fn open(app: &mut App, tx: &mut Tx, card: bool) {
+    if let Some(main) = app.main_mut() {
+        main.open_machine_menu();
+        main.starts.on_card = card;
+    }
+    focus(app, tx, false);
+    app.spread_tick(tx);
 }
 
 /// The widest a machine's name may be where it is only said. It does not give way to a long branch
@@ -103,12 +111,12 @@ pub(crate) fn focus(app: &App, tx: &mut Tx, ring: bool) {
 }
 
 /// The list of the button: the machines, then "Auto balance".
-pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
+pub(crate) fn menu(app: &App, look: &Look, main: &Main, frame: El) -> El {
     let Some(facts) = app.spread_facts() else {
-        return el().key("draft-menu");
+        return frame;
     };
     let shown = main.threads.menu == Some(Menu::Machine);
-    let mut list = frame(look, "Run on").child(heading(look, "run-on-head".into(), "Run on"));
+    let mut list = frame.child(heading(look, "run-on-head".into(), "Run on"));
     let mut machines: Vec<&Choice> = facts.machines.iter().collect();
     let held = main.run_on_pins();
     machines.sort_by_key(|one| !held.contains(&one.environment));
@@ -120,7 +128,7 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
             list = list.child(divider(look).key("run-on-pinned"));
         }
         let chosen = !facts.auto && one.current;
-        list = list.child(machine(look, main, one, chosen, pinned[at]));
+        list = list.child(machine(app, look, main, one, chosen, pinned[at]));
     }
     if facts.offered {
         list = list.child(automatic(look, main, &facts));
@@ -144,7 +152,9 @@ fn divider(look: &Look) -> El {
         .role("separator")
 }
 
-fn machine(look: &Look, main: &Main, one: &Choice, chosen: bool, pinned: bool) -> El {
+fn machine(app: &App, look: &Look, main: &Main, one: &Choice, chosen: bool, pinned: bool) -> El {
+    let kind = app.server_screen(&one.environment);
+    let kind = kind.map(|screen| screen.server_config().machine());
     let status = if one.connected { "Online" } else { "Offline" };
     let environment = one.environment.clone();
     line(
@@ -154,6 +164,7 @@ fn machine(look: &Look, main: &Main, one: &Choice, chosen: bool, pinned: bool) -
         format!("{}, {status}", one.label),
         Some(chosen),
     )
+    .children(kind.map(|kind| glance_view::machine(look, kind)))
     .child(words(look, &one.label))
     .child(dim(look, status))
     // The arrows go from machine to machine.

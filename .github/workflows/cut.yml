@@ -5,7 +5,7 @@
 # cut's too while its sources are the same, and is built here when they are not.
 #
 # The whole suite runs every four hours and not for each cut. Nothing here is published or signed for anybody: the Mac
-# with the key signs only when this passed and the last complete run is green. docs/design/as-built/cut.md
+# with the key signs only when this passed. docs/design/as-built/cut.md
 name: Cut
 
 on:

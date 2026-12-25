@@ -301,6 +301,9 @@ impl Main {
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
+            if self.machine_is_preparing() {
+                return true;
+            }
             // Where new threads are spread, the machine is looked at before the first message.
             // One whose project's commands were just approved has been looked at: another look
             // would forget the approval and ask again, for ever.

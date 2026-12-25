@@ -100,6 +100,7 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+mod draft_heading_view;
 mod drafts_view;
 mod drag_scenes;
 mod drag_view;
@@ -753,7 +754,10 @@ impl Columns {
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
                     } else if let Some(draft) = main.new_draft() {
-                        new_thread::view(app, cx, main, draft, dark, narrow)
+                        let beside = beside == Some(id);
+                        let taken = if beside && split { panel::WIDTH } else { 0.0 };
+                        let narrow = narrow || beside && split && wide - taken < NARROW;
+                        new_thread::view(app, cx, main, draft, dark, narrow, wide - taken)
                     } else {
                         let beside = beside == Some(id);
                         let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;

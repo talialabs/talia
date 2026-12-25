@@ -359,7 +359,6 @@ dependencies = [
 [[package]]
 name = "blitz-vibey-script"
 version = "0.3.0-beta.8"
-source = "git+https://github.com/DioxusLabs/blitz?rev=5a130bcb418d6d51215196f982bf7b26a73d4512#5a130bcb418d6d51215196f982bf7b26a73d4512"
 dependencies = [
  "blitz-dom",
  "blitz-html",
@@ -5065,7 +5064,9 @@ name = "talia-native-page"
 version = "0.0.0"
 dependencies = [
  "anyrender",
+ "anyrender_svg",
  "anyrender_vello_cpu",
+ "base64 0.22.1",
  "blitz-dom",
  "blitz-html",
  "blitz-paint",
@@ -5076,11 +5077,13 @@ dependencies = [
  "fontique",
  "keyboard-types",
  "kurbo",
+ "parley",
  "peniko",
  "png",
  "rune-text-fonts",
  "serde",
  "serde_json",
+ "skrifa 0.50.0",
  "thiserror",
 ]
 

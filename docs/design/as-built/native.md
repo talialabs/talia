@@ -1005,10 +1005,26 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 `app/src/app/starts.rs`, `starts_view.rs`, `starts_scenes.rs`, `new_thread.rs`,
 `tests/it/starts.rs` (one walk through all of it on the real server).
 
-- Without a project ("No project" in the list of projects):
+- Over the field stands refurnish's heading, "What should we build in <project>?"
+  (`draft_heading_view.rs`, `DraftHeroHeadline.tsx`). The project's name opens one
+  list of every machine's projects with a search, pins and "Add project". What is
+  only on another machine takes the new thread there with its words
+  (`App::choose_project_on`). Whether the sentence fits on one line is estimated
+  from its letters. With one machine every project has its own row, as in the app's
+  other lists of projects.
+- Without a project ("or start without a project" under the heading):
   `projects.ensureScratch`; the draft moves once the list has that project, and
-  not if another thread or project was chosen since. The row is not there when the
-  server has no `scratchWorkspaceRoot`.
+  not if another thread or project was chosen since. The line is not there when no
+  machine has a `scratchWorkspaceRoot`. It starts on this computer; where that has
+  no folder for it, on the machine shown; else on the only one that has
+  (`app/scratch.rs`, `useScratchProject.ts`). Until another machine has made its
+  folder the button says "Preparing machine…" and the thread is not sent; the last
+  choice counts, and a machine that is lost meanwhile gets nothing. "Run on" then offers every machine
+  with such a folder. "No project" of the New tab page stays on that page's machine.
+- The lists under the field ("Work in", "Branch", "Run on") float at their button and
+  push nothing (`starts_view::float`), and so they do at the rows of the details
+  card, which stands beside a new thread too: machine (where there are several),
+  checkout, branch, changes, actions and limits (`panel.rs`).
 - The machine stands in the strip as soon as a second one is known: a button where
   the project is on several, else only its name, also without a project
   (`spread_view::chip`). The web app leaves the name out for the machine it is
@@ -1038,7 +1054,7 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   off for a session without the right to write: the server's refusal is shown. A
   worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
-- "Add project…" under the list of projects, and in the dialog that adds one: a new
+- "Add project" at the end of the list of projects, and in the dialog that adds one: a new
   project from a name (`projects.createNew`, with a private repository on a code
   host if switched on), and a repository of a code host looked up
   (`sourceControl.lookupRepository`) and then cloned through the dialog's
@@ -1076,7 +1092,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `app/src/app/starts/repositories.rs`, `starts_view/repositories.rs`. The
   control's tooltip says where they start.
 - `chat.newWithoutProject` opens a new thread without a project, or says why the
-  server has none.
+  server has none. A name that is being typed over a thread is kept first
+  (`App::keep_typed_names`). `composer.workspace` opens "Work in" of a new thread; of
+  a started one nothing, as in refurnish.
 - A publish of a new project's repository that failed offers "Try again" on its
   notice. A folder with no `origin` is published from the git control (below,
   `app/src/app/publish.rs`).
@@ -1818,7 +1836,9 @@ counted from its lines, not measured (scene `usage-pointed`).
 - A new thread that load moves keeps the model that was shown, with every option
   (`Draft::brought`). Its access is that of the machine it goes to, by load and
   by hand; only one the person picked for it goes along, as in refurnish
-  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). It
+  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). But a
+  send that waits for the choice of a machine runs with no more than the field
+  showed as it was pressed (`Main::keep_access_within`); a narrower access counts. It
   is not sent before that machine has told its settings. A machine is
   taken for it only if it has the account and the model; the web app looks at the
   account alone and starts with another model where that one is missing. After

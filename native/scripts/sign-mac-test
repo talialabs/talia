@@ -303,7 +303,7 @@ cp -R "$here/../../scripts/release" "$top/copy/scripts/"
 cat >"$top/copy/native/scripts/cut/good-cut" <<'S'
 #!/usr/bin/env bash
 echo "good-cut $1" >>"$STATE/calls"
-[ ! -f "$STATE/bad cut" ] || { echo "good-cut: the last complete run is not green" >&2; exit 1; }
+[ ! -f "$STATE/bad cut" ] || { echo "good-cut: its job app did not pass" >&2; exit 1; }
 cp "$STATE/talia-mac-app-arm64.zip" "$2/"; echo 0123abc
 S
 chmod +x "$top/copy/native/scripts/cut/good-cut"
@@ -319,7 +319,7 @@ begin "a cut that may not be signed" Accepted
 echo "$cut success" >"$STATE/run"
 : >"$STATE/bad cut"
 ends 1 7 Somebody
-says "the last complete run is not green"
+says "its job app did not pass"
 says "the cut 7 may not be signed"
 called 0 "codesign"
 [ -z "$(ls -A signed)" ] || wrong "something is left over"

@@ -1,19 +1,20 @@
-# The hourly versions of the Mac app, out of GitHub alone
+# The versions of the Mac app, out of GitHub alone
 
-Every hour `.github/workflows/version.yml` makes the newest commit of `main` a version, 0.1.0-rehearsal.N: it asks whether there is
+Every two hours `.github/workflows/version.yml` makes the newest commit of `main` a version, 0.1.0-rehearsal.N: it asks whether there is
 one now, builds and tries it, has it signed and notarized, and publishes it as a pre-release. The app reads GitHub's releases by
-itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there within the hour. No person, no agent and no other machine has a part in it.
+itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there soon after. No person, no agent and no other machine has a part in it.
 
 - **On and off**: the repository variable `VERSIONS`; only `on` is on. A run that has begun goes on: cancel it too, and one of `sign.yml`. By hand: `gh workflow run version.yml`, the same questions.
-- **Whether there is a version now** is decided by `native/scripts/cut/decide`; its head has the five questions. `decide-test` tries every no.
-  They are those that `cut` on the coordinator's machine asked before, none dropped.
+- **Whether there is a version now** is decided by `native/scripts/cut/decide`; its head has the questions. `decide-test` tries every no.
+- **Tests do not stop a version** (the user, December 25). All of them run every four hours beside the versions (docs/ci.md), and what is red is
+  repaired beside them. So a version can hold a known fault. What a version has to pass: it compiles, the package opens on a Mac, connects and
+  shows a thread, and the app takes the next update. Until then a red complete run stopped them, and a dangerous test that was red
+  first and green later did too (`refs/looked`, no longer read).
 - **Something went wrong**: a red run, and GitHub writes to whoever changed the clock last. No version because of something that a person
   has to do is red too, once a day for the same words; every other no is green with one line why.
-- **A dangerous test that was red first and green later** stops the versions until somebody writes down why:
-  `native/scripts/cut/looked <run> "<test>" "<who>" "<what>"` adds a line to `docs/findings.tsv`; it counts once it is on `main`.
 - **A version that is no good**: delete the release (`gh release delete v<version>`); leave `refs/published/<version>`, else its number
-  comes again. The next commit makes the next one.
-- A package that was not signed (Apple was away, a trial was due) is asked for again each hour, three signings at most.
+  comes again. The next commit that changes the app makes the next one.
+- A package that was not signed (Apple was away, a trial was due) is asked for again each time, three signings at most.
 
 ## The key
 
@@ -22,13 +23,17 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there within the hou
 - The secrets lie in the environment `release`: SIGNING_KEY, SIGNING_CERTIFICATE, NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER. It is open to **the
   branch `signing` alone**, also for administrators. A ruleset lets nobody make that branch, push to it, delete it or set it back.
 - `version.yml` starts `sign.yml` as it stands on `signing`, by hand of the run's own token. So nothing that lands on `main` comes near the key.
-- `sign.yml` asks the questions again on that branch (of the fourth only whether the mark is there, which `main` sets), takes the package by
+- `sign.yml` asks the questions again on that branch, takes the package by
   GitHub's own sum of it, packs it anew with plain files and folders only, runs in one attempt and never a second, and gives secrets to two steps only
   (`native/scripts/cut/signing key` and `notarize`). The keychain is deleted before Apple is asked. The app is started for the first time in
   another job without the key.
 - `native/scripts/cut/release-key` puts them there, run by the owner on their Mac. The signing key is made by it and never lies in a file.
 
-**Moving `signing` along** is needed when something changed that counts there: `sign.yml`, `native/scripts/cut/{decide,reds.py,signing,apple}`,
+**The order when the questions change**: land it on `main`, move `signing`, and only then switch the versions on. Else the old questions on
+`signing` refuse, and each refusal is one of a package's three signings. The older way (`cut.yml`, `bin/cut`) has to rest by then: it does not
+see a number of `version.yml` that is not published yet.
+
+**Moving `signing` along** is needed when something changed that counts there: `sign.yml`, `native/scripts/cut/{decide,signing,apple}`,
 `native/scripts/{check-version,mac-app.entitlements}`, `scripts/release/{mac-dmg,check-private}`, TEAM in `store.rs`, and
 `update-trial-paths` is read of the commit that is signed. Only with the owner's yes and after a review of
 `git diff origin/signing <commit of main>`: switch the ruleset "signing: locked" off, push the commit, switch it on again.
@@ -36,7 +41,7 @@ itself (`releases.rs`, `updater/fetch.rs`), so its arrow is there within the hou
 **What it does not protect from**: whoever can push to `main` gets their code signed, after the questions above. Whoever administers the
 repository can take the locks away on purpose; GitHub's audit log has that.
 
-**Refs lead to a file, not to the commit** (`refs/looked`, `refs/published`): a run's own token may not make a ref to a commit whose workflows
+**Refs lead to a file, not to the commit** (`refs/published`): a run's own token may not make a ref to a commit whose workflows
 differ from those of `main` now. Tried on Dec 24: refused for a ref, a tag object and a release, allowed for a file. For the same reason the
 tag of a version stands on a later commit of `main` when a workflow changed meanwhile.
 

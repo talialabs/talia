@@ -39,6 +39,11 @@ pub(crate) fn fitted(html: &str, look: &Look) -> String {
     format!("{}{style}{}", &html[..before], &html[after..])
 }
 
+/// Whether the page came from the server's tools.
+pub(crate) fn is_of_the_server(html: &str) -> bool {
+    html.contains(THEME)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

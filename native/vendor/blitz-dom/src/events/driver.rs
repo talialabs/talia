@@ -81,12 +81,14 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         timestamp: Timestamp,
     ) {
         let doc = self.doc.inner();
-        let mut old_chain = prev_hover_node_id
-            .map(|id| doc.node_chain(id))
-            .unwrap_or_default();
-        let mut new_chain = hover_node_id
-            .map(|id| doc.node_chain(id))
-            .unwrap_or_default();
+        // The document itself is entered and left as well.
+        let chain = |id| {
+            let mut chain = doc.node_chain(id);
+            chain.push(doc.root_node().id);
+            chain
+        };
+        let mut old_chain = prev_hover_node_id.map(chain).unwrap_or_default();
+        let mut new_chain = hover_node_id.map(chain).unwrap_or_default();
         old_chain.reverse();
         new_chain.reverse();
 
@@ -104,17 +106,19 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
 
         let is_mouse = event.is_mouse();
 
+        self.doc.inner_mut().related_node_id = hover_node_id;
         if let Some(target) = prev_hover_node_id {
             self.dispatch_input_event(target, DomEventData::PointerOut(event.clone()), timestamp);
             if is_mouse {
                 self.dispatch_input_event(target, DomEventData::MouseOut(event.clone()), timestamp);
             }
 
-            // Send an mouseleave event to all old elements on the chain
+            // Send an mouseleave event to all old elements on the chain, the innermost first
             for node_id in old_chain
                 .get(first_difference_index..)
                 .unwrap_or(&[])
                 .iter()
+                .rev()
             {
                 self.dispatch_input_event(
                     *node_id,
@@ -131,6 +135,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             }
         }
 
+        self.doc.inner_mut().related_node_id = prev_hover_node_id;
         if let Some(target) = hover_node_id {
             self.dispatch_input_event(target, DomEventData::PointerOver(event.clone()), timestamp);
 
@@ -163,6 +168,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 }
             }
         }
+        self.doc.inner_mut().related_node_id = None;
     }
 
     /// Move the drag target to the node under a drag, dispatching `dragenter` to the new
@@ -266,7 +272,8 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 hover_node_id = self.handle_pointer_move(event, timestamp);
                 let mut doc = self.doc.inner_mut();
                 doc.unactive_node();
-                capture_end_event = Some(event.clone());
+                let is_held = doc.pointer_capture_target(event.id).is_some();
+                capture_end_event = Some((event.clone(), is_held));
 
                 if event.is_primary && event.is_finger() {
                     hover_end_event = Some(event.clone());
@@ -276,7 +283,8 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 hover_node_id = self.handle_pointer_move(event, timestamp);
                 let mut doc = self.doc.inner_mut();
                 doc.unactive_node();
-                capture_end_event = Some(event.clone());
+                let is_held = doc.pointer_capture_target(event.id).is_some();
+                capture_end_event = Some((event.clone(), is_held));
 
                 if event.is_primary && event.is_finger() {
                     hover_end_event = Some(event.clone());
@@ -342,8 +350,9 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             UiEventData::PointerCancel(_) => hover_node_id,
             UiEventData::PointerLeave(_) => hover_node_id,
             UiEventData::Wheel(_) => hover_node_id,
-            UiEventData::KeyUp(_) => focussed_node_id,
-            UiEventData::KeyDown(_) => focussed_node_id,
+            // Keys that nothing else has go to the body, as in browsers.
+            UiEventData::KeyUp(_) | UiEventData::KeyDown(_) => focussed_node_id
+                .or_else(|| self.doc.inner().find_body_node().map(|body| body.id)),
             UiEventData::Ime(_) => focussed_node_id,
             UiEventData::Paste(_) => focussed_node_id,
             UiEventData::AppleStandardKeybinding(_) => focussed_node_id,
@@ -442,11 +451,12 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         };
 
         // The pointer goes back to hovering whatever is under it
-        if let Some(event) = capture_end_event
-            && self
+        if let Some((event, is_held)) = capture_end_event
+            && (self
                 .doc
                 .inner_mut()
                 .release_pointer_capture_at(event.id, None, timestamp)
+                || is_held)
         {
             self.handle_pointer_move(&event, timestamp);
             self.flush_pending_events();
@@ -510,10 +520,20 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 _ => return self.dispatch_event(ptr_event),
             };
         let target = ptr_event.target;
+        let is_end = matches!(
+            ptr_event.data,
+            DomEventData::PointerUp(_) | DomEventData::PointerCancel(_)
+        );
+        let ended = is_end.then_some(data.id);
 
         let mut event_state = EventState::default();
         event_state = self.run_handler_event(&mut ptr_event, event_state);
         let mut default_prevented = is_default_prevented(&ptr_event, &event_state);
+        // Whoever says no to a move of the mouse does not take the mouse event from others.
+        if data.is_mouse() && matches!(ptr_event.data, DomEventData::PointerMove(_)) {
+            event_state = EventState::default();
+            default_prevented = false;
+        }
 
         // Generate the corresponding compatibility event (mouse events for the
         // mouse, touch events for fingers and pen/stylus input) and expose it to
@@ -544,6 +564,12 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             }
         }
 
+        // An element loses the pointer before it is told of the click.
+        if let Some(id) = ended {
+            let timestamp = ptr_event.timestamp;
+            let mut doc = self.doc.inner_mut();
+            doc.release_pointer_capture_at(id, None, timestamp);
+        }
         self.run_default_action(&mut ptr_event, default_prevented);
     }
 
@@ -602,9 +628,13 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         coords: &PointerCoords,
         element: &mut Point<f32>,
     ) {
-        if let Some(rect) = self.doc.inner().get_client_bounding_rect(target) {
-            element.x = coords.client_x - rect.x as f32;
-            element.y = coords.client_y - rect.y as f32;
+        let doc = self.doc.inner();
+        if let Some(rect) = doc.get_client_bounding_rect(target) {
+            // `offsetX` and `offsetY` are counted from inside the border.
+            let border = doc.get_node(target).map(|node| node.final_layout().border);
+            let border = border.unwrap_or_default();
+            element.x = coords.client_x - rect.x as f32 - border.left;
+            element.y = coords.client_y - rect.y as f32 - border.top;
         }
     }
 

@@ -2,7 +2,8 @@
 //! browser's. One line per page on standard input:
 //! `<html file> <width> <dark|light> <scale> <png file>`; one JSON line back for each. After the
 //! file may stand what a person then does, and there is a picture after each (`<png file>.1.png`):
-//! `move:x,y`, `click:x,y`, `wheel:x,y,down`, `key:name`.
+//! `move:x,y`, `click:x,y`, `down:x,y`, `drag:x,y`, `up:x,y`, `wheel:x,y,down`, `key:name`.
+//! `play:ms` lets it run for so long, painting what changes, and says how long each picture took.
 
 use std::io::{BufRead as _, Write as _};
 use std::sync::Arc;
@@ -35,6 +36,26 @@ struct Tools {
 impl Tools {
     fn now(&self) -> Duration {
         self.began.elapsed()
+    }
+
+    /// Runs a page and paints it as the app does.
+    fn play(&mut self, page: &mut Page, clock: &mut Duration, until: Duration) -> String {
+        let mut took = Vec::new();
+        let mut pixels = Vec::new();
+        while let Some(next) = page.wakes_at().filter(|next| *next <= until) {
+            *clock = next.max(*clock);
+            let start = Instant::now();
+            page.tick(*clock);
+            if let Some(rows) = page.changes() {
+                page.paint(&mut self.painter, rows, &mut pixels);
+            }
+            took.push(since(start));
+        }
+        *clock = until;
+        took.sort_by(f64::total_cmp);
+        let of = |part: usize| took.get(took.len() * part / 100).copied().unwrap_or(0.0);
+        let count = took.len();
+        format!("{count} pictures, median {} ms, 95% {} ms", of(50), of(95))
     }
 
     fn page(&mut self, line: &str) -> Option<serde_json::Value> {
@@ -74,6 +95,11 @@ impl Tools {
             let mut clock = self.now();
             let mut hints = Vec::new();
             for (number, act) in acts.iter().enumerate() {
+                if let Some(time) = act.strip_prefix("play:") {
+                    let until = clock + Duration::from_millis(time.parse().ok()?);
+                    hints.push(self.play(&mut page, &mut clock, until));
+                    continue;
+                }
                 act_out(&mut page, act, &mut clock)?;
                 hints.extend(page.told().iter().map(|told| format!("{told:?}")));
                 let tall = page.pixels().1;
@@ -160,21 +186,21 @@ fn act_out(page: &mut Page, act: &str, clock: &mut Duration) -> Option<()> {
             y: *numbers.get(1)?,
             ..Mouse::default()
         };
-        page.input(Input::Move(mouse), *clock);
-        match kind {
-            "click" => {
-                let down = Mouse {
-                    buttons: 1,
-                    ..mouse
-                };
-                page.input(Input::Down(down, 0), *clock);
-                page.input(Input::Up(mouse, 0), *clock);
-            }
-            "wheel" => {
-                let down = f64::from(*numbers.get(2)?);
-                page.input(Input::Wheel(mouse, 0.0, down), *clock);
-            }
-            _ => {}
+        let pressed = Mouse {
+            buttons: 1,
+            ..mouse
+        };
+        let is_held = matches!(kind, "drag" | "up");
+        page.input(Input::Move(if is_held { pressed } else { mouse }), *clock);
+        if matches!(kind, "click" | "down") {
+            page.input(Input::Down(pressed, 0), *clock);
+        }
+        if matches!(kind, "click" | "up") {
+            page.input(Input::Up(mouse, 0), *clock);
+        }
+        if kind == "wheel" {
+            let down = f64::from(*numbers.get(2)?);
+            page.input(Input::Wheel(mouse, 0.0, down), *clock);
         }
     }
     let until = *clock + Duration::from_millis(500);

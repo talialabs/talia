@@ -439,8 +439,11 @@ impl DocumentMutator<'_> {
         // If node if not in the document, then don't apply any special behaviours
         // and simply set the attribute value
         if !node.flags.is_in_document() {
-            // Except checkedness, which is read back from the checkbox state once it exists
-            if (tag, attr) == tag_and_attr!("input", "checked")
+            // Except checkedness, which is read back from the checkbox state once it exists,
+            // and pictures, which scripts load before they show or draw them
+            if (tag, attr) == tag_and_attr!("img", "src") {
+                self.load_image(node_id);
+            } else if (tag, attr) == tag_and_attr!("input", "checked")
                 && element.checkbox_input_checked().is_some()
             {
                 set_input_checked_state(element, value.to_string());
@@ -1288,6 +1291,8 @@ impl<'doc> DocumentMutator<'doc> {
                 }
                 _ if has_custom_widget => {}
                 "link" => self.eager_op_queue.push(SpecialOp::LoadStylesheet(node_id)),
+                // It may have been loaded before it was put into the document.
+                "img" if element.image_data().is_some() => {}
                 "img" => self.eager_op_queue.push(SpecialOp::LoadImage(node_id)),
                 "image" | "feImage" if cfg!(feature = "svg") && element.name.ns == ns!(svg) => {
                     self.eager_op_queue.push(SpecialOp::LoadImage(node_id))
@@ -1374,6 +1379,7 @@ impl<'doc> DocumentMutator<'doc> {
                 SpecialElementData::TableRoot(_) => {}
                 SpecialElementData::TextInput(_) => {}
                 SpecialElementData::CheckboxInput(_) => {}
+                SpecialElementData::RangeInput(_) => {}
                 #[cfg(feature = "file-input")]
                 SpecialElementData::FileInput(_) => {}
                 SpecialElementData::None => {}

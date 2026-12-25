@@ -31,6 +31,7 @@ impl ElementCx<'_, '_> {
         let clip_to_box = opacity < 1.0
             || !bg_is_opaque
             || !bg_covers_border_box
+            || self.has_no_box()
             || self.context.canvas_background_node_id == Some(self.node.id);
 
         let border_box = self.frame.border_box_shape();

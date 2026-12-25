@@ -224,9 +224,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     match command {
         Command::NewThread(project) => main.new_thread_in(&project),
         Command::AddProject => app.add_project(),
-        Command::WithoutProject => {
-            main.new_without_project();
-        }
+        Command::WithoutProject => app.new_without_project(tx),
         Command::GoToFile => browse_view::toggle_picker(main, tx),
         Command::SearchFiles => browse_view::toggle_search(main, tx),
         Command::Find => {
