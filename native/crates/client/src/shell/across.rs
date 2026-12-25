@@ -157,7 +157,7 @@ mod tests {
         assert!(but(&|row| row.at += 1));
         let places: [&dyn Fn(&mut ThreadRow); 11] = [
             &|row| "two".clone_into(&mut row.id),
-            &|row| "p".clone_into(&mut row.project_id),
+            &|row| "another".clone_into(&mut row.project_id),
             &|row| row.section = Section::Settled,
             &|row| row.pinned = !row.pinned,
             &|row| row.pin_key = Some("a".to_owned()),
