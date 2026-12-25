@@ -1720,3 +1720,21 @@ fn a_press_in_the_list_beside_the_floating_card_closes_it() {
     settle(&mut runtime);
     assert!(runtime.find("details").is_none(), "left over the button");
 }
+
+/// Before the first message the card says where the thread will work, and its rows choose it.
+#[test]
+fn the_card_stands_beside_a_new_thread() {
+    let mut runtime = scene("new-thread");
+    if runtime.find("card-workspace").is_none() {
+        press(&mut runtime, "details-toggle");
+    }
+    let all = names(&runtime).join("\n");
+    assert!(runtime.find("card-branch").is_some(), "{all}");
+    // One machine: there is none to choose.
+    assert!(runtime.find("card-machine").is_none(), "{all}");
+    press(&mut runtime, "card-workspace");
+    press(&mut runtime, "mode:Current checkout");
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("the new thread");
+    assert_eq!(draft.mode(), talia_native_client::threads::Mode::Checkout);
+}

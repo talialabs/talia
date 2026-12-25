@@ -246,10 +246,13 @@ fn go_to(runtime: &mut Runtime<App>, machine: &str) {
     settle(runtime);
 }
 
-/// What the buttons for the machine say, in all panes.
+/// What the buttons for the machine say, in all panes. The details card names it once more.
 fn runs_on(runtime: &Runtime<App>) -> Vec<String> {
     let elements = runtime.elements();
-    let labels = elements.iter().filter_map(|one| one.label.clone());
+    let fields = elements
+        .iter()
+        .filter(|one| !of_the_card(one.key.as_deref()));
+    let labels = fields.filter_map(|one| one.label.clone());
     let mut all: Vec<_> = { labels }
         .filter(|label| label.starts_with("Run on: "))
         .collect();
@@ -306,9 +309,14 @@ fn a_project_of_one_server_has_no_button_in_its_pane_beside_another() {
     }
 }
 
+fn of_the_card(key: Option<&str>) -> bool {
+    key == Some("card-machine")
+}
+
 /// Of what says the machine, only what can be pressed.
 fn choices(runtime: &Runtime<App>) -> Vec<String> {
     let elements = runtime.elements().into_iter();
+    let elements = elements.filter(|one| !of_the_card(one.key.as_deref()));
     let buttons = elements.filter(|one| one.focusable && one.role == "button");
     let labels = buttons.filter_map(|one| one.label);
     labels
@@ -369,6 +377,143 @@ fn a_thread_without_a_project_names_its_machine_too() {
     assert!(runtime.state.main().expect("main").draft_is_scratch());
     assert_eq!(runs_on(&runtime), ["Run on: Desk"]);
     assert_eq!(choices(&runtime), [""; 0]);
+}
+
+/// Both machines have a folder for threads without a project; a server makes its project when
+/// asked.
+fn scratch(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        for machine in ["env-desk", "env-tower"] {
+            let main = main_of(app, machine);
+            main.view.connection = Connection::Connected { failures: 0 };
+            let mut config = main.server_config().value().clone();
+            config["scratchWorkspaceRoot"] = json!("/home/keeper/scratch");
+            main.set_config(&config);
+        }
+    });
+    settle(runtime);
+}
+
+/// The server has made the project of its folder, and its list says so.
+fn scratch_made(runtime: &mut Runtime<App>, machine: &str) {
+    let id = format!("{machine}-scratch");
+    let made = id.clone();
+    let at = machine.to_owned();
+    runtime.update(move |app, _| {
+        let shell = Arc::make_mut(&mut main_of(app, &at).view.shell);
+        let mut project = (*shell.projects[0]).clone();
+        project.id = made;
+        project.title = "Scratch".to_owned();
+        project.workspace_root = "/home/keeper/scratch".to_owned();
+        project.repository_identity = None;
+        shell.projects.push(Arc::new(project));
+    });
+    answer(
+        runtime,
+        machine,
+        "projects.ensureScratch",
+        json!({ "projectId": id }),
+    );
+    poll(runtime);
+}
+
+/// `useLogicalProjectEnvironments`: with no project the thread can run on every machine that has
+/// a folder for one, and its words go along.
+#[test]
+fn a_thread_without_a_project_has_a_machine_to_choose() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| app.set_balancing(false));
+    scratch(&mut runtime);
+    type_words(&mut runtime, "coil the rope");
+    settle(&mut runtime);
+    runtime.click("no-project");
+    settle(&mut runtime);
+    scratch_made(&mut runtime, "env-desk");
+    let main = runtime.state.main().expect("main");
+    assert!(main.draft_is_scratch());
+    assert_eq!(words(&runtime), "coil the rope");
+    assert_eq!(choices(&runtime), ["Run on: Desk"]);
+
+    runtime.click("run-on");
+    settle(&mut runtime);
+    runtime.click("run-on:env-tower");
+    settle(&mut runtime);
+    // That machine has to make its folder first; until then the thread stays.
+    assert_eq!(shown(&runtime), "Desk");
+    scratch_made(&mut runtime, "env-tower");
+    assert_eq!(shown(&runtime), "Tower");
+    let main = runtime.state.main().expect("main");
+    assert!(main.draft_is_scratch());
+    assert_eq!(words(&runtime), "coil the rope");
+    let left = main_of(&mut runtime.state, "env-desk");
+    assert!(left.listed_drafts().is_empty());
+}
+
+/// What was chosen while the other machine makes its folder is not undone when it has it.
+#[test]
+fn a_thread_that_went_on_meanwhile_is_not_moved_to_the_folder_of_the_other_machine() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| app.set_balancing(false));
+    scratch(&mut runtime);
+    type_words(&mut runtime, "coil the rope");
+    settle(&mut runtime);
+    runtime.click("no-project");
+    settle(&mut runtime);
+    scratch_made(&mut runtime, "env-desk");
+    runtime.click("run-on");
+    settle(&mut runtime);
+    runtime.click("run-on:env-tower");
+    settle(&mut runtime);
+    let shell = &main_of(&mut runtime.state, "env-desk").view.shell;
+    let row = format!("project:{}", shell.projects[0].id);
+    runtime.click("draft-project");
+    settle(&mut runtime);
+    runtime.click(&row);
+    settle(&mut runtime);
+    scratch_made(&mut runtime, "env-tower");
+    assert_eq!(shown(&runtime), "Desk");
+    let main = runtime.state.main().expect("main");
+    assert!(!main.draft_is_scratch());
+    assert_eq!(words(&runtime), "coil the rope");
+}
+
+/// The list of the heading has the projects of both machines, each once; what is only on the
+/// other takes the thread there with its words.
+#[test]
+fn a_project_of_the_other_machine_is_chosen_in_the_heading() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        app.set_balancing(false);
+        let shell = Arc::make_mut(&mut main_of(app, "env-tower").view.shell);
+        let mut project = (*shell.projects[0]).clone();
+        project.id = "tower-only".to_owned();
+        project.title = "Signal mast".to_owned();
+        project.workspace_root = "/home/keeper/code/signal-mast".to_owned();
+        project.repository_identity = None;
+        shell.projects.push(Arc::new(project));
+    });
+    type_words(&mut runtime, "hoist the cone");
+    settle(&mut runtime);
+    let projects = main_of(&mut runtime.state, "env-desk")
+        .view
+        .shell
+        .projects
+        .len();
+    runtime.click("draft-project");
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let keys = elements.iter().filter_map(|one| one.key.as_deref());
+    let rows: Vec<_> = keys.filter(|key| key.starts_with("project:")).collect();
+    assert_eq!(rows.len(), projects + 1, "{rows:?}");
+    runtime.click("project:env-tower:tower-only");
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), "Tower");
+    let main = runtime.state.main().expect("main");
+    let draft = main.new_draft().expect("the new thread");
+    assert_eq!(draft.row.project_id, "tower-only");
+    assert_eq!(words(&runtime), "hoist the cone");
+    let left = main_of(&mut runtime.state, "env-desk");
+    assert!(left.listed_drafts().is_empty());
 }
 
 #[test]
