@@ -479,6 +479,7 @@ impl Main {
 
     /// Closes tabs of a server that is not there.
     pub(crate) fn drop_tabs(&mut self, tabs: &[String]) {
+        self.tab_closes();
         self.rearrange(|layout, ids| layout.close_all(tabs, ids));
     }
 
@@ -551,6 +552,7 @@ impl Main {
             change(layout, ids);
             companions.follow(&before, layout, ids);
         });
+        self.front_chosen();
     }
 
     /// [`Main::rearrange`] for what stands beside the threads. A page stays where it is.
@@ -617,7 +619,9 @@ impl Main {
             // keyboard now: opening the same thread again would take it back.
             Some(Content::Chat(target))
                 if !self.is_front() && self.selected.as_deref() == Some(id_of(&target)) => {}
-            Some(Content::Chat(target)) => self.open_thread(id_of(&target)),
+            Some(Content::Chat(target)) => {
+                self.choosing_nothing(|main| main.open_thread(id_of(&target)));
+            }
             // What a new tab is opened from stays behind it, as long as it has a tab itself.
             Some(Content::Launcher { context, .. }) => {
                 let left = { self.thread_id() }.is_some_and(|id| self.tab_of(id).is_none());
@@ -947,7 +951,7 @@ impl Main {
         let pane = self.keyboard_key();
         let was = self.tabs.was_at.take();
         let was = self.keyboard_thread().map(str::to_owned).or(was);
-        let resumed = linked::State::keeping_gone_to(self, Self::resume_kept_tabs);
+        let resumed = self.choosing_nothing(Self::resume_kept_tabs);
         // It went while the app or its connection was away, and the person may be typing for it.
         let went = was.is_some_and(|was| {
             self.keyboard_thread() != Some(&was)
@@ -1098,12 +1102,14 @@ impl Main {
         });
         let mut gone: Vec<_> = gone.collect();
         if !left.is_empty() {
+            self.tab_closes();
             self.rearrange_behind(|layout, ids| layout.close_all(&left, ids));
         }
         // The shown one last, so that none of the others is gone to on the way.
         gone.sort_by_key(|(_, row)| self.thread_id() == Some(row.id.as_str()));
         for (tab, row) in gone {
             if !self.is_only_tab(&tab) {
+                self.tab_closes();
                 self.rearrange_behind(|layout, ids| layout.close(&tab, ids));
             } else if !self.is_deleting(&row.id) {
                 let page = self.pages.open;
@@ -1226,6 +1232,7 @@ impl Main {
         // What came next may have taken its tab, or there was nothing to open instead.
         let tab = self.tab_of(thread).map(|tab| tab.id.clone());
         if let Some(tab) = tab.filter(|tab| !self.is_only_tab(tab)) {
+            self.tab_closes();
             self.rearrange_behind(|layout, ids| layout.close(&tab, ids));
         }
     }
@@ -1342,6 +1349,7 @@ impl Main {
     /// Closes a tab, which can be opened again. A thread goes on; with a terminal's tab its shell
     /// ends, which is asked first and is for good.
     pub fn close_tab(&mut self, tab: &str) {
+        self.tab_closes();
         if let Some(held) = self.held_in(tab) {
             self.close_tab_menu();
             self.close_surface_of(&held.thread, &held.surface.id());
@@ -1404,6 +1412,7 @@ impl Main {
             self.close_tab(one);
             asked.append(&mut self.terminal.closing);
         }
+        self.tab_closes();
         self.rearrange(|layout, ids| layout.close_all(&others, ids));
         self.terminal.closing = asked;
     }
