@@ -4950,14 +4950,14 @@ words. Our items have no node, so its filter for the root node is not there.
 Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with
 the server's "This thread's workspace folder no longer exists…" and the thread still names that folder, the server is asked
 once (`filesystem.getMetadata`), and once more on a new connection. While the folder is gone, "Workspace folder missing" with
-its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
+its whole path and "Check again" stands in a box at the end of the conversation, as in refurnish, and the failed run's strip
+over the field is gone. The words stay in the field: nothing is
 sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
 
 - The other ways out, where the thread can be moved (`Main::may_change_folder`): "Change project folder", or "Choose folder" for a
   thread in a worktree or without a project, opens the folder browser of "Add project" as a step of its own
   (`Step::Workspace`); "Continue without project" asks in the dialog of "Move to project" (`Move.scratch`). Both send
   `threads.moveWorkspace`. The strip goes by itself: the run then speaks of a folder that is not the thread's.
-- Different: the path has a line of its own above the three buttons, which wrap; the web app folds two of them into a menu.
 - Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
   the goal line and an embedded app's message are sent too.
 - Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off

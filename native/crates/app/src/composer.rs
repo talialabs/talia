@@ -212,7 +212,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
-        .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))

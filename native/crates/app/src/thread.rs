@@ -15,8 +15,8 @@ use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY};
 use crate::rows::{self, Shown};
 use crate::{
-    agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
-    setup_card, subagent, tabs_view,
+    agent_sign, browser_float_view, composer, find_view, icons, missing_folder_view, navigate_view,
+    pane_view, setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -127,7 +127,12 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         return hint(look, problem);
     }
     if main.rows.is_empty() {
-        return hint(look, "Nothing here yet. Write the first message.");
+        return col()
+            .grow(1.0)
+            .min_h(0.0)
+            .items_center()
+            .child(hint(look, "Nothing here yet. Write the first message."))
+            .children(missing_folder_view::view(look, main));
     }
     // The setup of its worktree stands under the message that started the thread.
     let first_sent = main.rows.iter().position(
@@ -208,6 +213,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         })
         .child(rows)
         .children(put_away(app, main, dark))
+        .children(missing_folder_view::view(look, main))
 }
 
 /// Under the last message of a thread that is put away: that it is, and the way back. Under one
