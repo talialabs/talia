@@ -138,7 +138,7 @@ fn abilities(value: &Value) -> Abilities {
     }
 }
 
-/// Reads one provider of `server.getConfig` or `server.refreshProviders`.
+/// Reads one provider of the configuration.
 #[must_use]
 pub fn provided(provider: &Value) -> Provided {
     let folders = list(provider, "workspaceSnapshots");
