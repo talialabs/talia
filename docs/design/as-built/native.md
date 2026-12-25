@@ -3273,6 +3273,10 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - The effort button (`effort_button.rs`) adds "Fast" or "Ultrafast" and a sign for Ultracode; its
   hint says all of it. Its words are refurnish's: "Normal" for a model at its usual speed that has
   no level, "Options" for one that has only options of other kinds.
+- "ultrathink" in the message is the level of a model that has it: the button says so. In the text
+  the list is locked with a line why, and the keys do nothing; as `Ultrathink:` before it, it goes
+  when a level is chosen. The effort and access lists fade at an edge that hides more; refurnish's
+  show all of it where the window has the room.
 - A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
 - Under a message that went to another model, account or effort stands from what to what
   (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff

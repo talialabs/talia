@@ -7,7 +7,7 @@ use talia_native_client::places::files::LARGEST_FILE;
 use talia_native_client::send::MOST_PICTURES;
 use talia_native_client::writing::{self, Block, Change};
 
-use super::quotes::written_before;
+use super::quotes::{written, written_before};
 use super::*;
 
 const TOO_LARGE_FILE: &str = "Pasted text is too large to attach. \
@@ -78,6 +78,32 @@ impl Main {
         self.chips_for_links();
         let caret = self.field_offset(change.caret);
         self.draft.set_caret(caret);
+    }
+
+    /// What is written for the open thread, or for a side chat.
+    pub(crate) fn words_in(&self, side: Option<&str>) -> String {
+        let Some(side) = side else {
+            return self.draft_words();
+        };
+        let aside = self.side_words_aside(side).map(str::to_owned);
+        aside
+            .or_else(|| Some(written(&self.side_chat(side)?.field)))
+            .unwrap_or_default()
+    }
+
+    /// Takes the first `count` bytes of these words away. The caret stays at its character.
+    pub(crate) fn cut_before(&mut self, side: Option<&str>, count: usize) {
+        let cut = |field: &mut TextEdit| {
+            let count = field_offset(field, count);
+            let caret = field.range().1;
+            field.set_selection(0, count);
+            field.insert("");
+            field.set_caret(caret.saturating_sub(count));
+        };
+        match side {
+            Some(side) => self.in_side_words(side, cut),
+            None => cut(&mut self.draft),
+        }
     }
 
     /// The message as it is sent: the Markdown the web app writes for these words.
