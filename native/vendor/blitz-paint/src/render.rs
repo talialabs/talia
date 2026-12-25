@@ -43,7 +43,7 @@ use style::{
     },
 };
 
-use kurbo::{self, Affine, Insets, Point, Rect, Shape, Size, Stroke, Vec2};
+use kurbo::{self, Affine, BezPath, Circle, Insets, Point, Rect, Shape, Size, Stroke, Vec2};
 use peniko::{self, BlendMode, Fill, ImageData, ImageSampler};
 use style::computed_values::direction::T as Direction;
 use style::computed_values::isolation::T as Isolation;
@@ -971,8 +971,7 @@ impl ElementCx<'_, '_> {
         // Default thumb palette for the used color scheme; thumbs paint as
         // fill plus a thin contrast stroke so they read over same-colored
         // content.
-        let dark_scheme =
-            self.context.dom.viewport().color_scheme == blitz_traits::shell::ColorScheme::Dark;
+        let dark_scheme = self.color_scheme() == blitz_traits::shell::ColorScheme::Dark;
         let (thumb_rest, thumb_hover, thumb_active, stroke_color) = if dark_scheme {
             (
                 Color::from_rgba8(214, 214, 214, 178),
@@ -1489,7 +1488,38 @@ impl ElementCx<'_, '_> {
         );
     }
 
+    /// Where an `<img>` is that could not be loaded: its frame with a small picture in the corner.
+    fn draw_missing_image(&self, scene: &mut impl PaintScene) {
+        let is_wanted = self.element.is_html_img()
+            && self.element.image_data().is_none()
+            && self.element.attr(local_name!("src")).is_some_and(|src| !src.is_empty());
+        let content_box = self.frame.content_box();
+        let least = content_box.width().min(content_box.height());
+        if !is_wanted || least < 4.0 * self.scale {
+            return;
+        }
+        let gray = Color::from_rgb8(192, 192, 192);
+        let line = Stroke::new(self.scale);
+        let mut draw = |shape: &BezPath| {
+            scene.stroke(&line, self.transform, gray, None, shape, AntiAliasing::Enabled);
+        };
+        draw(&content_box.inset(-self.scale / 2.0).to_path(0.1));
+        if least < 20.0 * self.scale {
+            return;
+        }
+        let place = Affine::translate(content_box.origin().to_vec2())
+            * Affine::scale(self.scale);
+        let hills = [(4.5, 14.5), (8.5, 9.5), (11.0, 12.5), (12.5, 11.0), (16.5, 14.5)];
+        let mut hill = BezPath::new();
+        hill.move_to(hills[0]);
+        hills[1..].iter().for_each(|point| hill.line_to(*point));
+        draw(&(place * Rect::new(4.5, 4.5, 16.5, 14.5).to_path(0.1)));
+        draw(&(place * hill));
+        draw(&(place * Circle::new((13.0, 7.5), 0.5).to_path(0.1)));
+    }
+
     fn draw_image(&self, scene: &mut impl PaintScene) {
+        self.draw_missing_image(scene);
         if let Some(image) = self.element.raster_image_data() {
             let content_box = self.frame.content_box();
             if content_box.width() <= 0.0 || content_box.height() <= 0.0 {
@@ -1538,7 +1568,11 @@ impl ElementCx<'_, '_> {
                 x_offset.px(),
                 y_offset.px(),
                 |scene| {
-                    scene.draw_image(to_peniko_image(image, quality).as_ref(), transform);
+                    // Stretched, its left edge would else be mixed with its right one.
+                    let mut brush = to_peniko_image(image, quality);
+                    brush.sampler.x_extend = peniko::Extend::Pad;
+                    brush.sampler.y_extend = peniko::Extend::Pad;
+                    scene.draw_image(brush.as_ref(), transform);
                 },
             );
         }

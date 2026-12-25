@@ -76,6 +76,7 @@ fn folded(app: &mut App) {
         questions: Vec::new(),
         message: false,
         given: vec![("Which lantern?".to_owned(), "The brass lantern".to_owned())],
+        files: Vec::new(),
         waiting: Waiting::default(),
     };
     let items = vec![
@@ -125,6 +126,7 @@ pub fn waiting() -> Arc<Item> {
         request: "request-1".into(),
         what: "command".into(),
         prompt: "cargo test --all".into(),
+        still_asks: None,
         files: Vec::new(),
         reason: String::new(),
         app: String::new(),

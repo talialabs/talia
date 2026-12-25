@@ -1,17 +1,25 @@
 //! Made-up states of a pull request's page with pictures in it, for pictures and tests.
 
+use std::cell::Cell;
+
 use serde_json::{Value, json};
-use talia_native_client::Machine;
 
 use crate::app::pull_code::Tab;
 use crate::app::pull_media::Key;
-use crate::app::{App, Main, Screen};
-use crate::{issues_scenes, pull_code_scenes, pulls_scenes, scenes, viewer_scenes};
+use crate::app::right::Surface;
+use crate::app::{App, Main};
+use crate::{beside_scenes, issues_scenes, pull_code_scenes, pulls_scenes, scenes, viewer_scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-media", |app| pictured(app, false)),
     ("pull-media-dark", |app| pictured(app, true)),
     ("pull-media-coming", |app| open(app, false)),
+    ("pull-media-screens", |app| screens(app, false, &shots())),
+    ("pull-media-screens-dark", |app| {
+        screens(app, true, &shots());
+    }),
+    ("pull-media-lines", |app| screens(app, false, &lines())),
+    ("pull-media-said", |app| screens(app, false, &captions())),
     ("pull-media-two-servers", beside),
     ("pull-media-two-servers-below", below),
 ];
@@ -92,7 +100,12 @@ pub fn said(app: &mut App, dark: bool, detail: &Value, activity: &Value) {
 /// The Code tab of it, everything answered but the pictures.
 pub fn open(app: &mut App, dark: bool) {
     said(app, dark, &detail(), &activity());
-    let Some(main) = app.main_mut() else { return };
+    if let Some(main) = app.main_mut() {
+        code(main);
+    }
+}
+
+fn code(main: &mut Main) {
     main.choose_pull_tab(Tab::Code);
     issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
     issues_scenes::answer(
@@ -114,6 +127,84 @@ pub fn key(main: &Main, source: &str) -> Key {
     }
 }
 
+/// Where the pictures of [`shots`] are.
+pub const SHOTS: &str = "https://pictures.invalid/shots/";
+
+/// A description with its screens in tables, as tools write them. Six pictures: a page gets no
+/// more at once.
+#[must_use]
+pub fn shots() -> String {
+    let shot = |name: &str, wide: u32| {
+        let at = format!("{SHOTS}{}.png", name.replace(' ', "-"));
+        format!(
+            "<td valign=\"top\"><a href=\"{at}\"><img src=\"{at}\" width=\"{wide}\" \
+             alt=\"{name}\"></a></td>"
+        )
+    };
+    let head = |name: &str| format!("<tr><td valign=\"top\"><b>{name}</b></td>");
+    let day = |name: &str| format!("{}{}</tr>\n", head(name), shot(&format!("Day {name}"), 720));
+    let night = |name: &str| {
+        let [app, phone] = ["App", "Phone"].map(|one| shot(&format!("{one} {name}"), 180));
+        format!("{}{app}{phone}</tr>\n", head(name))
+    };
+    format!(
+        "## Screens\n\n#### The lamp by day\n\n<table>\n{}{}</table>\n\n#### The lamp by night\n\n\
+         <table>\n<tr><th></th><th>App</th><th>Phone</th></tr>\n{}{}</table>\n",
+        day("Before"),
+        day("After"),
+        night("Before"),
+        night("After"),
+    )
+}
+
+/// One with pictures in a table of Markdown, in a link and side by side.
+#[must_use]
+pub fn lines() -> String {
+    format!(
+        "| Old | New |\n|---|---|\n| ![Old one]({SHOTS}old.png) | ![New one]({SHOTS}new.png)<br>\
+         Brighter |\n\nSee [![The run]({SHOTS}run.png)](https://example.invalid/run)\n\n\
+         <img src=\"{SHOTS}left.png\" width=\"120\" alt=\"Left\"> \
+         <img src=\"{SHOTS}right.png\" width=\"120\" alt=\"Right\">\n"
+    )
+}
+
+/// Screens with a line under each, in more columns than have room for them.
+#[must_use]
+pub fn captions() -> String {
+    let row = |name: &str| {
+        let cells = [("App", 180), ("Phone", 180), ("Computer", 720)].map(|(one, wide)| {
+            let at = format!("{SHOTS}{one}-{name}.png");
+            format!(
+                "<td><a href=\"{at}\"><img src=\"{at}\" width=\"{wide}\" alt=\"{one} {name}\">\
+                 </a><br><sub>The lamp takes {wide} of the screen</sub></td>"
+            )
+        });
+        format!("<tr><td><b>{name}</b></td>{}</tr>\n", cells.concat())
+    };
+    format!(
+        "<table>\n<tr><th></th><th>App</th><th>Phone</th><th>Computer</th></tr>\n{}{}</table>\n",
+        row("Before"),
+        row("After"),
+    )
+}
+
+/// The page of it, its pictures here.
+fn screens(app: &mut App, dark: bool, body: &str) {
+    let mut detail = detail();
+    detail["body"] = body.into();
+    let mut quiet = activity();
+    quiet["reviewThreads"] = json!([]);
+    said(app, dark, &detail, &quiet);
+    if let Some(main) = app.main_mut() {
+        for source in talia_native_client::pull_media::sources(
+            &talia_native_client::pull_html::readable(body),
+        ) {
+            main.want_pull_picture(&key(main, &source));
+        }
+        viewer_scenes::serve(main);
+    }
+}
+
 fn want(main: &mut Main) {
     let changed = format!("https://github.com/Harbour/Lighthouse/raw/{HEAD}/art/lamp.png");
     for source in [ATTACHED, OPEN, &changed] {
@@ -130,18 +221,15 @@ pub fn pictured(app: &mut App, dark: bool) {
     }
 }
 
-fn known(id: &str, label: &str) -> Machine {
-    Machine {
-        environment_id: id.to_owned(),
-        label: label.to_owned(),
-        origin: format!("https://{id}.example.test"),
-        current: id == "env-desk",
-    }
-}
-
-/// Two servers side by side, each on a pull request with its pictures; "Desk" has the keyboard.
+/// Two servers side by side, each with a pull request and its pictures in a tab of its thread;
+/// "Desk" has the keyboard.
 fn beside(app: &mut App) {
-    two(app, |app, _| pictured(app, false));
+    two(app, |main, _| {
+        main.keep_preference("diffFilesCollapsed", false.into());
+        scenes::answer_pull(main, &detail(), &activity());
+        code(main);
+        want(main);
+    });
 }
 
 /// The picture that stands far down "Tower"'s conversation.
@@ -150,7 +238,7 @@ pub const BELOW: &str = "https://pictures.invalid/below.png";
 /// The same, where only "Tower"'s pull request has a picture, and it is out of sight: at the end
 /// of a long conversation.
 fn below(app: &mut App) {
-    two(app, |app, tower| {
+    two(app, |main, tower| {
         // The server sends the oldest first and the page shows the newest first: the first of
         // ten is the last in sight.
         let mut comments: Vec<Value> = (1..10)
@@ -169,7 +257,7 @@ fn below(app: &mut App) {
         activity["reviewThreads"] = json!([]);
         let mut detail = detail();
         detail["body"] = "Short.".into();
-        said(app, false, &detail, &activity);
+        scenes::answer_pull(main, &detail, &activity);
     });
 }
 
@@ -178,20 +266,18 @@ fn comment(number: u32, body: &str) -> Value {
         "body": body, "createdAt": format!("2026-12-20T15:{number:02}:00.000Z")})
 }
 
-/// "Desk" and "Tower" side by side, each made by `make`, which is told whether it is "Tower".
-fn two(app: &mut App, make: impl Fn(&mut App, bool)) {
-    make(app, true);
-    let screen = std::mem::replace(&mut app.screen, Screen::Pairing(Box::default()));
-    let Screen::Main(mut tower) = screen else {
-        return;
-    };
-    tower.environment = "Tower".into();
-    make(app, false);
-    if let Some(main) = app.main_mut() {
-        main.environment = "Desk".into();
-    }
-    app.machines.known = vec![known("env-desk", "Desk"), known("env-tower", "Tower")];
-    app.machines.current = Some("env-desk".to_owned());
-    app.machines.hold_screen("env-tower", tower);
-    app.lay_out_scripted(&["env-desk", "env-tower"]);
+/// "Desk" and "Tower" side by side, each with the pull request, which `answer` fills. That is told
+/// whether it is "Tower".
+fn two(app: &mut App, answer: impl Fn(&mut Main, bool)) {
+    let tower = Cell::new(true);
+    let tools = |app: &mut App| scenes::tools(app, false);
+    beside_scenes::both(app, tools, |main| {
+        main.open_surface(Surface::PullRequest {
+            project: Some("p1".into()),
+            host: Some("github.com".into()),
+            repository: "Harbour/Lighthouse".into(),
+            number: 44,
+        });
+        answer(main, tower.replace(false));
+    });
 }

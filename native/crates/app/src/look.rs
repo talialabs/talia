@@ -281,7 +281,7 @@ pub fn painted(colors: &Colors, role: &str) -> Color {
 }
 
 /// `share` of `color` and the rest of `other`, in Oklab, as `color-mix` does.
-fn mixed(other: Color, color: Color, share: f32) -> Color {
+pub(crate) fn mixed(other: Color, color: Color, share: f32) -> Color {
     let (a, b) = (other.to_oklab(), color.to_oklab());
     Color::from_oklab_mapped(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * share))
 }
@@ -338,6 +338,19 @@ impl Look {
     pub(crate) fn spinner(&self, size: f32, color: Color) -> El {
         let spinner = Spinner::new().size(size).color(color).fps(10.0);
         spinner.build(&self.kit)
+    }
+
+    /// The same, which holds still while the user is in another app. Not for a row that is kept from
+    /// one drawing to the next: it would stay as it was then.
+    pub(crate) fn resting_spinner(&self, size: f32, color: Color) -> El {
+        if self.away.get() {
+            // Another element, as one that only loses its movement goes on asking Rune for frames.
+            rune::icon(&crate::icons::SPINNER_RESTS, size)
+                .color(color)
+                .key("rests")
+        } else {
+            self.spinner(size, color).key("turns")
+        }
     }
 
     /// `version` of something drawn with this look, as another one after every change of the

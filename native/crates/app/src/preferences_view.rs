@@ -1,19 +1,20 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: what is drawn.
 
-use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::browser_settings;
-use talia_native_client::preferences::{self, Control, Held, Item, Setting, TABLE};
+use talia_native_client::everywhere;
+use talia_native_client::preferences::{self, Control, Held, Setting, TABLE};
 use talia_native_client::shell::groups::Mode;
+use talia_native_parts::switch::Switch;
 
 use crate::alerts_view;
-use crate::app::preferences::{SCOPED_PAGES, page_with};
-use crate::app::settings::{Choice, Page};
-use crate::app::{App, Main, Screen};
+use crate::app::settings::Choice;
+use crate::app::{App, Main};
 use crate::browser_settings_view;
 use crate::icons;
-use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY};
 use crate::prose::Prose as _;
 use crate::settings_page::{card, heading, setting_noted, switch};
 use crate::window_frame_view;
@@ -110,75 +111,125 @@ fn titled(look: &Look, name: &str, rows: Vec<El>) -> El {
         .child(card(look, rows))
 }
 
-/// The picker of a project in the head of the pages that have one.
-pub(crate) fn scope_picker(
-    look: &Look,
-    main: &Main,
-    page: Page,
-    layer: &mut Vec<El>,
-) -> Option<El> {
-    if !SCOPED_PAGES.contains(&page) {
-        return None;
-    }
-    let projects = &main.view.shell.projects;
-    let named = |title: &str| projects.iter().filter(|one| one.title == title).count();
-    let all = std::iter::once(SelectOption::new("", "All projects"));
-    let each = projects.iter().map(|one| {
-        let option = SelectOption::new(one.id.clone(), one.title.clone());
-        if named(&one.title) > 1 {
-            option.detail(one.workspace_root.clone())
-        } else {
-            option
-        }
-    });
-    let current = main.settings_scope().unwrap_or_default();
-    let gone = !current.is_empty() && !projects.iter().any(|one| one.id == current);
-    let mut select = Select::options("settings-scope", all.chain(each).collect::<Vec<_>>())
-        .label("Settings for")
-        .current(Some(current))
-        .open(main.choosing() == Some(Choice::Scope))
-        .on_toggle(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_choice(Choice::Scope);
-            }
-        })
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_choice();
-            }
-        })
-        .on_choose(|app: &mut App, id, _| {
-            if let Some(main) = app.main_mut() {
-                main.close_choice();
-                main.set_settings_scope((!id.is_empty()).then(|| id.to_owned()));
-            }
-        });
-    if gone {
-        select = select.current_label(Some("Unavailable selection".to_owned()));
-    }
-    Some(select.build(&look.kit, layer))
-}
-
 /// What a row says of where its value comes from, when that is worth saying.
 pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
     let settings = main.held_settings();
     let words = match main.settings_scope() {
         Some(project) if preferences::scoped(key) => {
             if preferences::overridden(&settings, project, key) {
-                "Set for this project".to_owned()
+                let all = everywhere::value_said(&settings, None, key);
+                format!("Set for this project. All projects: {}", shortened(&all))
             } else {
                 "Same as all projects".to_owned()
             }
         }
         Some(_) => return None,
-        None => match preferences::overriding(&settings, key) {
-            0 => return differs(look, main, key),
-            1 => "1 project override".to_owned(),
-            count => format!("{count} project overrides"),
+        None => match preferences::overriders(&settings, key).len() {
+            0 => match everywhere::default_said(&settings, key) {
+                Some(usual) => format!("Default: {}", shortened(&usual)),
+                None => return differs(look, main, key),
+            },
+            count => {
+                let from = overriders(look, main, key, count);
+                return Some(noted(Some(from), said_differs(look, main, key)));
+            }
         },
     };
     let words = text(words).font(TINY).color(look.faint);
     Some(noted(Some(words), said_differs(look, main, key)))
+}
+
+/// How many projects have a value of their own, and once pressed which and what, with the way to
+/// each and back to one for all ("Overridden by" in `SettingInheritance.tsx`).
+fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
+    let settings = main.held_settings();
+    let open = main.lists_overriders(key);
+    let words = match count {
+        1 => "1 project override".to_owned(),
+        _ => format!("{count} project overrides"),
+    };
+    let toggled = key.to_owned();
+    let head = row()
+        .key(format!("overriders-{key}"))
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .expanded(open)
+        .label(words.clone())
+        .gap(4.0)
+        .items_center()
+        .child(text(words).font(TINY).color(look.faint))
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON
+                },
+                10.0,
+            )
+            .color(look.faint),
+        )
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_overriders(&toggled);
+            }
+        });
+    if !open {
+        return col().items_start().child(head);
+    }
+    let projects = &main.view.shell.projects;
+    let lines = preferences::overriders(&settings, key)
+        .into_iter()
+        .map(|id| {
+            let known = projects.iter().find(|one| one.id == id);
+            let value = everywhere::value_said(&settings, Some(id), key);
+            let value = text(shortened(&value)).font(TINY).color(look.muted);
+            let Some(project) = known else {
+                let gone = text("A project that is gone").font(TINY).color(look.muted);
+                return row()
+                    .key(format!("overrider-{id}"))
+                    .gap(8.0)
+                    .child(gone)
+                    .child(value);
+            };
+            let chosen = id.to_owned();
+            let name = el()
+                .key("open")
+                .role("button")
+                .focusable(true)
+                .press_on_return()
+                .label(format!("Show the settings of {}", project.title))
+                .radius(4.0)
+                .hover_fill(look.hover)
+                .child(text(project.title.clone()).font(TINY).color(look.text))
+                .on_press(move |app: &mut App| app.show_settings_of_project(&chosen));
+            row()
+                .key(format!("overrider-{id}"))
+                .gap(8.0)
+                .items_center()
+                .child(name)
+                .child(value)
+        });
+    let lines: Vec<El> = lines.collect();
+    let cleared = key.to_owned();
+    let reset = Button::new(if count == 1 { "Reset it" } else { "Reset all" })
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.clear_overriders(&cleared);
+            }
+        })
+        .build(&look.kit)
+        .key(format!("reset-overriders-{key}"));
+    col()
+        .gap(3.0)
+        .items_start()
+        .child(head)
+        .child(text("Overridden by").font(TINY).color(look.muted))
+        .children(lines)
+        .child(reset)
 }
 
 /// Where a setting is not on every server what it is here, and the button that makes it so. None
@@ -196,18 +247,19 @@ fn noted(from: Option<El>, differs: Option<El>) -> El {
 }
 
 fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
-    let names = main.differs_on(key);
-    if names.is_empty() {
-        return None;
-    }
+    let varied = main.differs_on(key)?;
     // Pressed: the line says so until the servers have answered, and the button is not there to
     // be pressed again.
     if main.handed_out(key) {
-        let saving = format!("Saving on {}…", listed(names));
+        let names: Vec<String> = varied.on.iter().map(|one| one.name.clone()).collect();
+        let saving = format!("Saving on {}…", listed(&names));
         let saving = text(saving).font(TINY).color(look.muted);
         return Some(row().key("differs").gap(6.0).items_center().child(saving));
     }
-    let said = format!("Different on {}", listed(names));
+    let there: Vec<String> = { varied.on.iter() }
+        .map(|one| format!("{} ({})", one.name, shortened(&one.value)))
+        .collect();
+    let said = format!("Different on {}", listed(&there));
     let key = key.to_owned();
     let button = Button::new("Use this everywhere")
         .variant(ButtonVariant::Ghost)
@@ -218,15 +270,36 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
             main.use_everywhere(&key);
         }
     });
+    let button = varied.aligns.then(|| button.build(&look.kit).key(id));
     Some(
         row()
             .key("differs")
             .gap(6.0)
             .items_center()
             .flex_wrap()
-            .child(text(said).font(TINY).color(look.muted))
-            .child(button.build(&look.kit).key(id)),
+            .child(text(said).font(TINY).color(look.muted).wrap())
+            .children(button),
     )
+}
+
+/// The first line of a value, which may be instructions of any length.
+fn shortened(value: &str) -> String {
+    const MOST: usize = 40;
+    let line = value.lines().next().unwrap_or_default();
+    let mut short: String = line.chars().take(MOST).collect();
+    if short.len() < value.len() {
+        short.push('…');
+    }
+    short
+}
+
+/// A switch of the servers', and whether it counts as on. Where it is not the same on all that the
+/// page is about its knob stands in the middle, and the first press turns it on everywhere
+/// (`ScopedSwitch.tsx`).
+pub(crate) fn switch_of(look: &Look, main: &Main, key: &str, on: bool) -> (El, bool) {
+    let mixed = main.is_mixed(key);
+    let on = on && !mixed;
+    (Switch::new(on).mixed(mixed).build(look.paint()), on)
 }
 
 /// On a page about all servers, a part that is of the shown one alone says so.
@@ -331,7 +404,10 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
         None => control(look, main, layer, one, &value),
     };
     let about = preferences::about_value(one, &value, main.device());
-    let note = server.then(|| source(look, main, one.key)).flatten();
+    // A row that hangs on its own key says it once, on the row above.
+    let note = (server && one.with != Some(one.key))
+        .then(|| source(look, main, one.key))
+        .flatten();
     // Several lines stand under the row's words, over its whole width.
     let long = matches!(one.control, Control::Text { long: true, .. });
     let (control, under) = if long
@@ -370,8 +446,8 @@ pub(crate) fn control(
     let key = format!("set-{}", one.id);
     Some(match one.control {
         Control::Switch => {
-            let on = *value == true;
-            switch(look, on)
+            let (switch, on) = switch_of(look, main, one.key, *value == true);
+            switch
                 .key(key)
                 .label(one.label)
                 .on_press(move |app: &mut App| app.set_setting(one, (!on).into()))
@@ -388,8 +464,8 @@ pub(crate) fn control(
                 })
         }
         Control::Nullable { on: given } => {
-            let on = !value.is_null();
-            switch(look, on)
+            let (switch, on) = switch_of(look, main, one.key, !value.is_null());
+            switch
                 .key(key)
                 .label(one.label)
                 .on_press(move |app: &mut App| {
@@ -445,8 +521,9 @@ pub(crate) fn control(
                 })
                 .build(&look.kit)
                 .key(key)
-                .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-                    if !focused {
+                // The editor inside takes the focus, not the field's box.
+                .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+                    if !within {
                         commit(app, one);
                     }
                 });
@@ -469,8 +546,8 @@ pub(crate) fn control(
             .on_submit(move |app: &mut App, _: &mut Tx| commit(app, one))
             .build(&look.kit)
             .key(key)
-            .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-                if !focused {
+            .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+                if !within {
                     commit(app, one);
                 }
             }),
@@ -487,7 +564,6 @@ pub(crate) fn control(
             .build(&look.kit)
             .prose()
             .key(key)
-            // The editor inside takes the focus, not the field's box.
             .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
                 if !within {
                     commit(app, one);
@@ -547,139 +623,4 @@ fn arrow(
                 app.restyle(&device);
             }
         })
-}
-
-fn search_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => &mut main.preferences.search,
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-/// The arrows move over what was found, Escape empties the field before it closes the page.
-fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    match event.key {
-        Key::Down => main.move_setting(true),
-        Key::Up => main.move_setting(false),
-        Key::Escape if !main.preferences.search.text.is_empty() => main.clear_search(),
-        // The sidebar goes back to its strip of signs.
-        Key::Escape if main.preferences.search_wide => {
-            main.preferences.search_wide = false;
-            tx.focus("settings-search-open", false);
-        }
-        _ => return false,
-    }
-    true
-}
-
-/// The field at the head of the pages' list.
-pub(crate) fn search_field(look: &Look, main: &Main) -> El {
-    let field = TextInput::new(&main.preferences.search)
-        .label("Search settings")
-        .placeholder("Search settings")
-        .width(None)
-        .height(32.0)
-        .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(14.0)
-        .on_change(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.search_typed();
-            }
-        })
-        .on_submit(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_found_setting(tx);
-            }
-        })
-        .on_edit(search_text)
-        .build(&look.kit)
-        .key("settings-search")
-        .on_key_preview(search_key);
-    col().key("settings-search-box").pb(10.0).child(field)
-}
-
-/// In the strip of signs: opens the sidebar with its search field.
-pub(crate) fn search_sign(look: &Look) -> El {
-    let sign = row()
-        .key("settings-search-open")
-        .h(32.0)
-        .radius(8.0)
-        .items_center()
-        .justify_center()
-        .role("button")
-        .focusable(true)
-        .label("Search settings")
-        .help("Search settings")
-        .hover_fill(look.hover)
-        .child(icon(&icons::SEARCH, 15.0).color(look.muted))
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.preferences.search_wide = true;
-                tx.focus("settings-search", false);
-            }
-        });
-    col().key("settings-search-sign").pb(10.0).child(sign)
-}
-
-fn result(look: &Look, item: &'static Item, active: bool) -> El {
-    let page = page_with(item).map_or("", crate::app::settings::Page::name);
-    let found = col()
-        .key(format!("found-{}", item.id))
-        .role("button")
-        .focusable(true)
-        .label(format!("{}, {page}", item.title))
-        .checked(active)
-        .px(10.0)
-        .py(6.0)
-        .gap(2.0)
-        .radius(8.0)
-        .child(text(item.title.clone()).font(TITLE).color(look.text).wrap())
-        .child(text(page).font(TINY).color(look.faint))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_setting(&item.id, tx);
-            }
-        });
-    if active {
-        found.fill(look.hover)
-    } else {
-        found.hover_fill(look.hover)
-    }
-}
-
-/// What the search has found; none while nothing is searched for.
-pub(crate) fn results(look: &Look, main: &Main) -> Option<El> {
-    if main.preferences.search.text.trim().is_empty() {
-        return None;
-    }
-    let found = main.found_settings();
-    let active = main.active_setting(found.len());
-    let empty = found.is_empty().then(|| {
-        row()
-            .key("no-settings")
-            .role("status")
-            .px(10.0)
-            .py(12.0)
-            .child(text("No settings found").font(SMALL).color(look.muted))
-    });
-    let rows = found
-        .iter()
-        .enumerate()
-        .map(|(at, item)| result(look, item, at == active));
-    Some(
-        col()
-            .key("settings-results")
-            .grow(1.0)
-            .min_h(0.0)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .gap(2.0)
-            .children(empty)
-            .children(rows),
-    )
 }

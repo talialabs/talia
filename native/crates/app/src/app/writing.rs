@@ -7,7 +7,7 @@ use talia_native_client::places::files::LARGEST_FILE;
 use talia_native_client::send::MOST_PICTURES;
 use talia_native_client::writing::{self, Block, Change};
 
-use super::quotes::written_before;
+use super::quotes::{written, written_before};
 use super::*;
 
 const TOO_LARGE_FILE: &str = "Pasted text is too large to attach. \
@@ -80,6 +80,33 @@ impl Main {
         self.draft.set_caret(caret);
     }
 
+    /// The message that is written for the open thread, or for a side chat, whose field may hold
+    /// an answer to a question meanwhile.
+    pub(crate) fn words_in(&self, side: Option<&str>) -> String {
+        let Some(side) = side else {
+            return self.draft_words();
+        };
+        let aside = self.side_words_aside(side).map(str::to_owned);
+        aside
+            .or_else(|| Some(written(&self.side_chat(side)?.field)))
+            .unwrap_or_default()
+    }
+
+    /// Takes the first `count` bytes of these words away. The caret stays at its character.
+    pub(crate) fn cut_before(&mut self, side: Option<&str>, count: usize) {
+        let cut = |field: &mut TextEdit| {
+            let count = field_offset(field, count);
+            let caret = field.range().1;
+            field.set_selection(0, count);
+            field.insert("");
+            field.set_caret(caret.saturating_sub(count));
+        };
+        match side {
+            Some(side) => self.in_side_words(side, cut),
+            None => cut(&mut self.draft),
+        }
+    }
+
     /// The message as it is sent: the Markdown the web app writes for these words.
     pub(super) fn message_to_send(&self) -> String {
         writing::as_sent(&self.draft_words()).trim().to_owned()
@@ -94,10 +121,6 @@ impl Main {
     /// Return in a code block, or behind a fence that was just typed: a line of code, and never
     /// the message sent. False elsewhere.
     pub fn return_in_code(&mut self) -> bool {
-        // An answer to a question is only text.
-        if self.question().is_some() {
-            return false;
-        }
         let words = self.draft_words();
         let (from, to) = self.selected_words();
         let block = |at| writing::block_at(&words, at).map(|block| block.start);
@@ -107,7 +130,7 @@ impl Main {
     /// A new line in a list or a quote goes on with it, or leaves it from an empty line. False
     /// where a line break is only that.
     pub fn new_list_line(&mut self) -> bool {
-        self.question().is_none() && self.break_with(writing::line_break)
+        self.break_with(writing::line_break)
     }
 
     /// Breaks the line where the selection begins, in its place, if `how` has something to say.
@@ -132,9 +155,6 @@ impl Main {
 
     /// The code block the caret is in, with the written words.
     fn code_at_caret(&self) -> Option<(String, Block)> {
-        if self.question().is_some() {
-            return None;
-        }
         let words = self.draft_words();
         let block = writing::block_at(&words, self.selected_words().0)?;
         Some((words, block))
@@ -250,10 +270,6 @@ impl Main {
         // "Paste as plain text" asks for it in the words, as in the web app.
         if folds && self.paste_keys(&text) {
             return true;
-        }
-        // An answer to a question is only text.
-        if self.question().is_some() {
-            return false;
         }
         if text.is_empty() {
             return false;

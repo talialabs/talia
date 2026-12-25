@@ -139,7 +139,7 @@ pub(crate) fn welcome(
         // The window is moved by it.
         .child(el().h(44.0).w_full().window_drag())
         // A server that is away is said here too.
-        .children(offline_view::banner(look, main))
+        .children(offline_view::on_page(look, main))
         .child(
             col()
                 .key("welcome-scroll")

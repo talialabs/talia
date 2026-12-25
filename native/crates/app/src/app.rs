@@ -46,6 +46,7 @@ pub mod details_card;
 mod device;
 pub mod device_settings;
 pub mod device_settings_clouds;
+pub mod device_settings_machines;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_rename;
@@ -103,6 +104,7 @@ pub mod notices;
 pub mod offline;
 pub(crate) mod on_its_way;
 pub(crate) mod one_list;
+pub(crate) mod one_row;
 pub mod open_in;
 pub mod outbox;
 pub mod outside;
@@ -113,8 +115,12 @@ pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pill;
+pub mod pill_asks;
+pub mod pill_notices;
 pub mod pins;
 pub mod places;
+pub mod players;
 pub(crate) mod pointer;
 pub mod preferences;
 pub mod presence;
@@ -151,6 +157,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub(crate) mod reading_place;
 pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
@@ -166,6 +173,7 @@ pub mod row_layout;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+mod scratch;
 mod search_history;
 pub mod second_machine;
 pub mod secrets;
@@ -174,6 +182,7 @@ pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
+pub(crate) mod settings_scope;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -366,6 +375,8 @@ pub struct App {
     pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
+    /// What plays videos and sounds; without it they are opened in the system's program.
+    pub clips: Option<Rc<dyn crate::clips::Clips>>,
     /// What opens a folder of another computer here; a picture or a test has nothing.
     editors_here: Option<Rc<open_in::EditorsHere>>,
     /// When a task listed from another machine's screen reads differently next.
@@ -382,6 +393,8 @@ pub struct App {
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
     renaming: Option<rename::Renaming>,
+    /// The folder of threads without a project that another server makes.
+    scratch: Vec<scratch::Asked>,
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
@@ -529,6 +542,8 @@ pub struct Main {
     pub settled_open: Option<bool>,
     /// Threads and pages left behind, and those gone back from: of every server, the window's.
     trail: going::Trail,
+    /// Where the reader left each thread.
+    pub(crate) readings: reading_place::Readings,
     /// The environment of this screen's server, which its places carry.
     machine: String,
     /// Of the threads that are not open.
@@ -551,8 +566,8 @@ pub struct Main {
     closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
-    /// The user has put the details card away.
-    pub details_hidden: bool,
+    /// The threads whose details card the user has put away, or brought back (false).
+    details_put: HashMap<String, bool>,
     /// The thread whose card was opened over the window, where it has no place beside.
     pub(crate) card_floating: Option<String>,
     /// As last drawn: the card has a place beside the conversation.
@@ -597,6 +612,7 @@ pub struct Main {
     pub usage: usage::State,
     pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
+    players: players::Machine,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
@@ -700,9 +716,9 @@ pub struct Main {
 pub struct Card {
     /// The answer is under way.
     pub responding: bool,
-    /// "Always allow this session" is on.
-    pub always: bool,
-    /// The options behind "More" are shown.
+    /// What it was.
+    pub decided: Option<Decision>,
+    /// The menu of the other answers is open.
     pub more: bool,
     /// The diffs are shown.
     pub diff: bool,
@@ -722,18 +738,13 @@ pub struct Ask {
     pub answers: HashMap<String, Answer>,
     /// The answer or the dismissal is under way.
     pub responding: bool,
-    pub collapsed: bool,
+    /// It was the dismissal.
+    dismissed: bool,
     pub error: Option<String>,
     /// Since when the question at [`Self::index`] has been on the screen.
     pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
-}
-
-struct Asking {
-    request: String,
-    /// The message that was being written; it comes back after the question.
-    kept: String,
 }
 
 /// A row and a number that changes with it, for `memo`.
@@ -788,6 +799,8 @@ pub struct Aside {
     pub reading: Option<Option<read_aloud::Status>>,
     /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
     pub call: Option<String>,
+    /// Of a call that read a thread this server has: the line that names it as it is called now.
+    pub reads: Option<String>,
     /// Of a message, a made thread or what woke the agent.
     pub events: events_view::Told,
     /// Of an approval that another thread asks, under this one.
@@ -817,6 +830,7 @@ impl PartialEq for Aside {
             && self.link == other.link
             && self.reading == other.reading
             && self.call == other.call
+            && self.reads == other.reads
             && self.events == other.events
             && self.child == other.child
             && self.opening == other.opening
@@ -866,6 +880,7 @@ impl App {
             microphones: None,
             shift_guard: false,
             speaker: None,
+            clips: None,
             editors_here: None,
             tasks_due: None,
             sight: Default::default(),
@@ -912,6 +927,7 @@ impl App {
             pages_here: false,
             machines: machines::State::default(),
             renaming: None,
+            scratch: Vec::new(),
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
@@ -1039,7 +1055,6 @@ impl App {
              a server that is not listed has to be paired again.",
         );
         self.read_machines();
-        self.read_window();
         self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
@@ -1152,7 +1167,18 @@ impl App {
         main.machine.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
-        main.load_tabs(self.store.clone(), environment_id.clone());
+        let known: Vec<String> = { self.machines.known.iter() }
+            .map(|one| one.environment_id.clone())
+            .collect();
+        // The file may have been written anew since it was found damaged.
+        let damaged = self.machines.damaged.is_some() || self.store.machines_damaged();
+        let known = (!damaged).then_some(&*known);
+        self.window.row.read(&self.store, &environment_id, known);
+        main.load_tabs(
+            self.store.clone(),
+            environment_id.clone(),
+            self.window.row.clone(),
+        );
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
@@ -1178,6 +1204,7 @@ impl App {
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
+        main.set_clips(self.clips.clone(), self.waker.clone());
         main.open_in.here = self.editors_here.clone();
         if talia_native_client::ssh::over_ssh(&saved.origin) {
             main.open_in.ssh = self.ssh.target(&environment_id);
@@ -1287,6 +1314,7 @@ impl App {
                 .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.put_away_ages_at(self.now))
+                .chain(main.pill_due(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
                 .min();
@@ -1546,6 +1574,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
     changed |= app.icons_tick(app.time());
+    changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
     changed |= app.hear_here();
@@ -1591,6 +1620,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.each_on_window(|app| {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
     });
+    changed |= app.scratch_tick(tx);
     changed |= app.spread_tick(tx);
     changed |= app.pull_machines_tick();
     changed |= app.tasks_tick(app.time(), tx);
@@ -1609,7 +1639,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = due {
         tx.wake_at_unix_key(PRESSURE, due);
     }
-    app.follow_selected();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1659,6 +1688,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.relay_voice();
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
+    changed |= one_row::pass_keyboard(app, tx);
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
@@ -1740,6 +1770,7 @@ impl Main {
                 main.advance();
                 changed = true;
             }
+            changed |= main.release_pill(now);
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {
@@ -1811,6 +1842,16 @@ impl Main {
         });
         // A file's page and a pull request's have pictures too.
         self.every_pane(|main| changed |= main.answer_pictures_arrived());
+        if !tx.window_visible() {
+            self.pause_players(true);
+        }
+        changed |= self.tick_full_player();
+        self.every_pane(|main| {
+            let (turned, due) = main.tick_players(now);
+            changed |= turned;
+            wakes.at(players::WAKE, due);
+        });
+        self.trial_of_media();
         self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
@@ -1829,11 +1870,9 @@ impl Main {
             wakes.at(crate::terminal_view::WAKE, due);
         });
         self.close_loose_file_pages();
-        let (ran, due) = self.rest_tick(now);
-        wakes.at(live_html::REST_WAKE, due);
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
-        changed | ran | synced | turned
+        changed | synced | turned
     }
 }
 
@@ -1874,6 +1913,7 @@ impl Main {
             snoozed_open: None,
             settled_open: None,
             trail: going::Trail::default(),
+            readings: reading_place::Readings::default(),
             machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
@@ -1882,7 +1922,7 @@ impl Main {
             save_again: false,
             update_asked: false,
             environment: String::new(),
-            details_hidden: false,
+            details_put: HashMap::new(),
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             card_corner: std::cell::Cell::new(false),
@@ -1914,6 +1954,7 @@ impl Main {
             usage: usage::State::default(),
             credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
+            players: players::Machine::default(),
             restoring: restoring::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
@@ -2203,7 +2244,7 @@ impl Main {
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            if found.is_none() {
+            if found.is_none() && !self.goes_somewhere() {
                 tx.scroll_to_bottom_instant(self.scroll_key());
             }
         }
@@ -2244,6 +2285,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;
         if !Arc::ptr_eq(&before, shell) {
             // A list that is there and that a server goes on telling of.
@@ -2262,6 +2304,7 @@ impl Main {
             self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
+            self.every_pane(Self::players_reconnected);
             self.scan_unanswered();
             self.handoff.connections += 1;
             // What was asked before there was a connection failed, and is asked again.
@@ -2281,9 +2324,9 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written();
-            main.ask_pages();
             main.tend_own_pages();
             if !was {
+                main.own_pages_reconnected();
                 main.voice_reconnected();
                 main.project_page_reconnected();
                 main.load_shown_pull();
@@ -2316,7 +2359,7 @@ impl Main {
         });
         self.every_pane(Self::follow_checkout);
         self.read_families();
-        self.close_gone_tabs(&before);
+        self.close_gone_tabs(&before, &gone);
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();
@@ -2483,7 +2526,12 @@ impl Main {
     #[must_use]
     pub fn is_running(&self) -> bool {
         let listed = self.thread_row().is_some_and(|row| row.is_running());
-        let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
+        // A compaction has its own line instead of the "Working" one.
+        let working = |entry: &Entry| match &entry.row {
+            Row::Working { .. } => true,
+            Row::Item(item) => matches!(item.kind, Kind::Compaction { running: true, .. }),
+            _ => false,
+        };
         listed || self.rows.iter().rev().any(working)
     }
 }

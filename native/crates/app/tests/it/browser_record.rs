@@ -265,7 +265,7 @@ fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is()
     };
     // Its tabs are closed one after another: with the last one it goes.
     for _ in 0..6 {
-        if runtime.find("server-name").is_none() {
+        if runtime.state.main().expect("one").environment == "Tower" {
             break;
         }
         runtime.key(KeyEvent {
@@ -274,7 +274,6 @@ fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is()
         });
         settle(&mut runtime);
     }
-    assert!(runtime.find("server-name").is_none());
     assert_eq!(saved(folder.path()).len(), 1);
     assert_eq!(runtime.state.main().expect("one").environment, "Tower");
     assert!(shows(&runtime, "Recording saved"));

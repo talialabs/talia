@@ -103,7 +103,6 @@ impl Main {
     pub fn open_thread(&mut self, id: &str) {
         self.chose_thread();
         self.clear_picks();
-        self.open_its_place();
         // A side chat is shown beside its thread, as a tab of its panel.
         if let Some(parent) = self.side_parent(id) {
             self.open_thread(&parent);
@@ -287,6 +286,10 @@ impl Main {
         // A queued message being edited leaves the field with its thread.
         self.swap_queued_edit();
         self.leave_quotes();
+        // The tab may show another thread at once, and its field is then never left.
+        if self.title_rename().map(|one| &one.thread) == self.selected.as_ref() {
+            self.commit_title_rename();
+        }
         let draft = self.draft_words();
         let old = self.selected.take();
         self.leave_keys(old.as_deref());
@@ -359,6 +362,7 @@ impl Main {
 impl App {
     /// Shows another server because the user goes to something there.
     pub(crate) fn go_to_machine(&mut self, server: &str, tx: &mut Tx) {
+        self.leave_settings_for();
         self.leave_for(server);
         self.switch_machine(server, tx);
     }
@@ -373,7 +377,7 @@ impl App {
         }
     }
 
-    /// Back or forward to a place of another server: that server is shown, and then the place.
+    /// Back or forward to a place of another server.
     pub(super) fn travel(&mut self, back: bool, tx: &mut Tx) {
         let trail = self.window.trail.clone();
         let Some(main) = self.main() else {
@@ -396,10 +400,7 @@ impl App {
             if let Some(here) = here {
                 trail.keep(!back, &from, here);
             }
-            self.switch_machine(&server, tx);
-            if let Some(main) = self.main_mut().filter(|main| main.machine == server) {
-                main.come_to(place);
-            }
+            self.show_there(&server, Some(tx), |main| main.come_to(place));
             return;
         }
     }

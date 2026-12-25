@@ -340,7 +340,8 @@ fn the_search_finds_a_machines_threads_by_its_name() {
     });
 }
 
-/// The settings page's list has the projects of both, and a press goes to the project's server.
+/// The settings page's list has the projects of both, and a press opens the project's page without
+/// going to its server.
 #[test]
 fn a_project_of_another_server_is_set_up_from_the_list() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -359,10 +360,22 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
     until(&mut runtime, "the other server's project", |runtime| {
         runtime.find(&theirs).is_some()
     });
-    assert!(runtime.find(&format!("open-project-{PROJECT}")).is_some());
+    // Two of one name: the shown machine's first, and each says its machine and its folder.
+    let own = format!("open-project-{PROJECT}");
+    let place = |key: &str| {
+        let row = runtime.find(key).expect("a project");
+        let all = runtime.elements();
+        let said = all.iter().filter(|one| one.path.contains(key));
+        let mut said = said.filter_map(|one| one.text.clone());
+        let place = said.rfind(|words| words.contains(" · "));
+        (row.1, place.expect("its machine and folder"))
+    };
+    let ((at, said), (below, theirs_said)) = (place(&own), place(&theirs));
+    assert!(at < below);
+    assert_ne!(said, theirs_said);
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
     runtime.click(&theirs);
-    until(&mut runtime, "its page on its server", |runtime| {
+    until(&mut runtime, "its page", |runtime| {
         runtime.find("project-name").is_some()
     });
     // The window stays on the server that is shown; the page is that of the project's server,

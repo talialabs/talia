@@ -1,12 +1,14 @@
 //! Settings, limits, accounts and the servers this app knows.
 
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::app::trackers::Target;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::settings::{Appearance, defaults, providers};
 use talia_native_client::{Action, Event, Store};
@@ -123,28 +125,53 @@ fn the_command_shows_the_limits_and_is_not_sent() {
 }
 
 #[test]
+fn the_command_is_there_for_an_account_that_is_not_signed_in() {
+    let mut runtime = scene("limits");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = talia_native::settings_scenes::config(46);
+        // The thread's own account reports nothing and has no models; another one does.
+        let mut other = config["providers"][0].clone();
+        other["instanceId"] = json!("claude_other");
+        other["displayName"] = json!("Other");
+        let own = &mut config["providers"][0];
+        own["auth"] = json!({"status": "unauthenticated"});
+        own["models"] = json!([]);
+        own["usageLimits"] = Value::Null;
+        config["providers"]
+            .as_array_mut()
+            .expect("a list")
+            .push(other);
+        main.set_config(&config);
+    });
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "/usage");
+    assert!(runtime.find("suggestion:command:usage-limits").is_some());
+    crate::enter_text(&mut runtime, "-limits ");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    assert!(of_pane(&runtime, "limits-panel").is_some());
+    let mut sent = actions(&runtime).iter();
+    assert!(!sent.any(|one| matches!(one, Action::Send { .. })));
+}
+
+#[test]
 fn the_command_is_no_answer_to_a_question() {
-    // By Return and by the question's own button.
-    for button in [false, true] {
-        let mut runtime = scene("question");
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("the main screen");
-            main.set_config(&talia_native::settings_scenes::config(46));
-        });
-        runtime.click("message");
-        crate::enter_text(&mut runtime, "/usage-limits ");
-        let before = actions(&runtime).len();
-        if button {
-            runtime.click("answer");
-        } else {
-            runtime.key(KeyEvent::from(Key::Enter));
-        }
-        settle(&mut runtime);
-        assert!(of_pane(&runtime, "limits-panel").is_some(), "{button}");
-        let mut since = actions(&runtime)[before..].iter();
-        assert!(!since.any(|one| matches!(one, Action::Answer { .. } | Action::Send { .. })));
-        assert!(main_of(&runtime).question().is_some());
-    }
+    let mut runtime = scene("question");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&talia_native::settings_scenes::config(46));
+    });
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "/usage-limits ");
+    let before = actions(&runtime).len();
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(of_pane(&runtime, "limits-panel").is_some());
+    let mut since = actions(&runtime)[before..].iter();
+    assert!(!since.any(|one| matches!(one, Action::Answer { .. } | Action::Send { .. })));
+    assert!(main_of(&runtime).question().is_some());
 }
 
 #[test]
@@ -155,11 +182,23 @@ fn the_command_is_in_the_list_and_a_button_puts_the_limits_away() {
     runtime.click("suggestion:command:usage-limits");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).draft_words(), "");
-    let (dismiss, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
+    let (_, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
     assert_eq!(label, "Dismiss usage limits");
+    crate::stands(&mut runtime);
+    // Folded away and dismissed: asked for again, it is open again.
+    runtime.click("pill-line");
+    settle(&mut runtime);
+    assert!(runtime.find("pill-more").is_none());
+    crate::stands(&mut runtime);
+    let (dismiss, _) = of_pane(&runtime, "limits-panel-dismiss").expect("its line");
     runtime.click(&dismiss);
     settle(&mut runtime);
     assert!(of_pane(&runtime, "limits-panel").is_none());
+    runtime.update(|app, _| {
+        assert!(app.main_mut().expect("the main screen").open_limits_panel());
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("pill-more").is_some());
 }
 
 fn page_of(runtime: &Runtime<App>) -> Option<Page> {
@@ -199,11 +238,13 @@ fn slash_and_find_go_to_the_search_of_the_settings() {
     typed(&mut runtime, text("b"));
     assert_eq!(searched(&runtime), "b");
     // While something is searched for, the pages give way to what is found.
+    assert!(runtime.find("nav-threads").is_none());
     typed(&mut runtime, KeyEvent::from(Key::Backspace));
     runtime.click("nav-threads");
     settle(&mut runtime);
     typed(&mut runtime, command('f'));
     assert!(in_the_search(&mut runtime));
+    assert_eq!(page_of(&runtime), Some(Page::Home));
 
     // Without the page neither is for it.
     runtime.click("close-settings");
@@ -236,10 +277,16 @@ fn the_page_opens_from_the_sidebar_and_closes_again() {
     assert!(runtime.find("settings").is_none());
     runtime.click("open-settings");
     settle(&mut runtime);
-    assert_eq!(page_of(&runtime), Some(Page::General));
+    assert_eq!(page_of(&runtime), Some(Page::Home));
     runtime.click("nav-threads");
     settle(&mut runtime);
     assert_eq!(page_of(&runtime), Some(Page::Threads));
+    // A step back leads to the list, and the cross out from anywhere.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::Home));
+    runtime.click("nav-threads");
+    settle(&mut runtime);
     runtime.click("close-settings");
     settle(&mut runtime);
     assert!(runtime.find("settings").is_none());
@@ -422,6 +469,8 @@ fn settings_are_the_servers() {
     until(&mut runtime, "the reset", |runtime| {
         access(runtime).as_deref() == Some("full-access")
     });
+    runtime.click("settings-back");
+    runtime.frame(FRAME);
     runtime.click("nav-providers");
     runtime.frame(FRAME);
     runtime.click("enable-claudeAgent");
@@ -569,4 +618,70 @@ fn a_new_thread_gets_its_model_when_the_providers_are_known() {
     });
     settle(&mut runtime);
     assert!(!model(&runtime).is_empty());
+}
+
+/// Beside its list a page is wide enough for the search, which begins on the page.
+#[test]
+fn a_search_beside_an_open_page_keeps_the_keyboard_and_leads_back() {
+    let mut runtime = crate::scene_in("settings-general", (1720.0, 900.0), || scenes::NOW);
+    runtime.click("settings-search");
+    for letter in ["d", "i", "f", "f"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        settle(&mut runtime);
+    }
+    assert_eq!(searched(&runtime), "diff");
+    assert!(in_the_search(&mut runtime));
+    assert!(runtime.find("setting-diff-layout").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::General));
+}
+
+/// What is written on a page is not lost to the search beside it: the person is asked once, and
+/// what they typed meanwhile is searched for.
+#[test]
+fn a_search_beside_a_form_asks_before_the_form_goes() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let clock = || scenes::NOW + PASSED.load(Ordering::SeqCst);
+    let mut runtime = crate::scene_in("source-control", (1720.0, 900.0), clock);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_tracker_form(Target::Add("linear".to_owned()));
+    });
+    settle(&mut runtime);
+    runtime.click("settings-search");
+    for letter in ["d", "i", "f", "f"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        settle(&mut runtime);
+    }
+    assert_eq!(searched(&runtime), "diff");
+    assert!(main_of(&runtime).tracker_form().is_some());
+    assert_eq!(page_of(&runtime), Some(Page::SourceControl));
+    assert_eq!(main_of(&runtime).notices_said().len(), 1);
+    // A question that has only now come up takes no answer yet.
+    for _ in 0..2 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        PASSED.fetch_add(5_000, Ordering::SeqCst);
+    }
+    settle(&mut runtime);
+    let button = { runtime.elements().into_iter() }
+        .find(|one| one.role == "button" && one.accessible_name.as_deref() == Some("Leave"));
+    runtime.click(&button.expect("the answer").path);
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::Home));
+    assert!(runtime.find("setting-diff-layout").is_some());
+}
+
+/// The key of Back does nothing to the page under a dialog.
+#[test]
+fn back_leaves_the_page_under_a_dialog() {
+    let mut runtime = scene("settings-providers");
+    runtime.click("add-provider");
+    settle(&mut runtime);
+    runtime.key(command('['));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).adding_provider().is_some());
+    assert_eq!(page_of(&runtime), Some(Page::Providers));
 }

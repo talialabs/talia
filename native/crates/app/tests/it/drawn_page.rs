@@ -1,21 +1,24 @@
 //! A page an agent showed that this computer draws: the process that does it, what a person does
-//! to the page, and the server's picture where it cannot be drawn.
+//! to the page, and what stands there when it cannot be drawn.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
+use talia_native::app::browser::Pressed;
 use talia_native::app::html::{Place, Spot};
+use talia_native::app::own_page::Failed;
 use talia_native::app::{App, Main, Server};
 use talia_native::html_scenes::ATTACHMENT;
 use talia_native::page::host::{Lost, Worker};
 use talia_native::page::wire::Ask;
 use talia_native::scenes;
-use talia_native_client::Action;
 use talia_native_client::attached::Source;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::tabs::Direction;
-use talia_native_page::{Input, Look, Mouse, Size};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
+use talia_native_page::{Input, Keys, Look, Mouse, Size};
 
 use crate::server::until;
 use crate::{scene_timed, settle};
@@ -48,8 +51,7 @@ fn is_painted(runtime: &Runtime<App>) -> bool {
     shown.is_some_and(|shown| !shown.strips.is_empty()) && !main.own_pages_wait()
 }
 
-/// The conversation with the page, once it is painted. A test's app draws none by itself, so the
-/// scene has first asked for the server's picture.
+/// The conversation with the page, once it is painted. A test's app draws none by itself.
 fn open() -> Runtime<App> {
     let mut runtime = scene_timed("html-page-here-dark", || NOW.get());
     pictures(&mut runtime);
@@ -98,10 +100,10 @@ fn frame(runtime: &Runtime<App>) -> [f32; 4] {
     page.expect("the page").rect
 }
 
-/// Whether the server's picture has the page's place.
-fn is_picture(runtime: &Runtime<App>) -> bool {
+/// Whether an element of this key is there.
+fn has(runtime: &Runtime<App>, key: &str) -> bool {
     let mut all = runtime.elements().into_iter();
-    all.any(|one| one.key.as_deref() == Some("wait-0"))
+    all.any(|one| one.key.as_deref() == Some(key))
 }
 
 /// A place in the page: a part of its width, and so far down.
@@ -128,7 +130,7 @@ fn kill(runtime: &mut Runtime<App>) {
 #[test]
 fn a_page_is_drawn_here_and_no_picture_is_asked_for() {
     let mut runtime = open();
-    assert!(!is_picture(&runtime));
+    assert!(!has(&runtime, "page-failed") && !has(&runtime, "page-lacks"));
     assert_eq!(pictures(&mut runtime), 0);
     let main = runtime.state.main().expect("the main screen");
     let shown = main.html.own.get(spot(&runtime), ATTACHMENT);
@@ -170,18 +172,200 @@ fn the_mouse_and_the_page_know_of_each_other() {
 }
 
 #[test]
-fn a_page_that_needs_a_browser_is_the_servers_picture() {
+fn a_page_with_a_film_is_shown_without_it_and_says_so() {
     let mut runtime = open();
-    let words = "<canvas></canvas>".to_owned();
+    let words = "<p>before</p><video></video>".to_owned();
     let main = runtime.state.main_mut().expect("the main screen");
     main.own_text(ATTACHMENT, Some(words));
     settle(&mut runtime);
-    until(&mut runtime, "that it is refused", |runtime| {
+    until(&mut runtime, "what it lacks", |runtime| {
         let main = runtime.state.main().expect("the main screen");
-        !main.html.own.draws(ATTACHMENT)
+        main.html.own.lacks(ATTACHMENT) == Some("it has a <video>")
     });
+    until(&mut runtime, "the page", is_painted);
     settle(&mut runtime);
-    assert!(is_picture(&runtime));
+    assert!(has(&runtime, "page-lacks"));
+    assert_eq!(pictures(&mut runtime), 0);
+}
+
+#[test]
+fn a_page_whose_text_does_not_come_says_so_and_can_be_asked_again() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_text(ATTACHMENT, None);
+    settle(&mut runtime);
+    assert!(has(&runtime, "page-failed"));
+    runtime.click("retry");
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_text(ATTACHMENT, Some("<p>here</p>".to_owned()));
+    settle(&mut runtime);
+    until(&mut runtime, "the page", is_painted);
+    assert!(!has(&runtime, "page-failed"));
+}
+
+#[test]
+fn a_page_whose_connection_broke_is_asked_for_again() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let page = (
+        Spot {
+            pane: main.pane(),
+            place: Place::Conversation,
+        },
+        "scene-late-html".to_owned(),
+    );
+    let size = Size {
+        width: 400.0,
+        scale: 1.0,
+    };
+    let Server::Scripted(actions) = &mut main.server else {
+        panic!("a scene has no server");
+    };
+    actions.clear();
+    main.own_page_sized(&page, size, 1.0, &Look::default(), NOW.get());
+    let Server::Scripted(actions) = &mut main.server else {
+        panic!("a scene has no server");
+    };
+    let number = actions.iter().find_map(|action| match action {
+        Action::Call { number, .. } => Some(*number),
+        _ => None,
+    });
+    let broken = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: String::new(),
+    };
+    main.heard(Event::Answered {
+        number: number.expect("it is asked for"),
+        answer: Err(broken),
+    });
+    assert_eq!(main.html.own.failed(&page.1), None);
+    asked_for(main, &page.1);
+    main.own_page_sized(&page, size, 1.0, &Look::default(), NOW.get());
+    assert_eq!(asked_for(main, &page.1), 1);
+}
+
+#[test]
+fn a_page_that_could_not_be_loaded_is_asked_for_again_with_the_next_connection() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_text(ATTACHMENT, None);
+    settle(&mut runtime);
+    assert!(has(&runtime, "page-failed"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    asked_for(main, ATTACHMENT);
+    for connection in [
+        Connection::Connecting { failures: 1 },
+        Connection::Connected { failures: 0 },
+    ] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.connection = connection;
+        main.show_at_once(view);
+        settle(&mut runtime);
+    }
+    assert!(!has(&runtime, "page-failed"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(asked_for(main, ATTACHMENT), 1);
+}
+
+#[test]
+fn the_large_view_lays_the_page_out_again_at_every_zoom() {
+    let mut runtime = open();
+    runtime.click("enlarge");
+    settle(&mut runtime);
+    let width = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let spot = Spot {
+            pane: main.pane(),
+            place: Place::Dialog,
+        };
+        let shown = main.html.own.get(spot, ATTACHMENT);
+        shown.and_then(|shown| shown.width()).expect("a width")
+    };
+    let whole = width(&runtime);
+    for percent in [125.0, 150.0, 175.0, 200.0, 200.0] {
+        runtime.click("zoom-in");
+        settle(&mut runtime);
+        let wanted = whole * 100.0 / percent;
+        assert!((width(&runtime) - wanted).abs() < 1.0, "{percent}");
+    }
+    runtime.click("zoom-reset");
+    settle(&mut runtime);
+    assert!((width(&runtime) - whole).abs() < 1.0);
+}
+
+/// A square that the arrow keys turn blue or red. Each picture is drawn in a frame of its own.
+const GAME: &str = "<body style='margin:0'><canvas id=c width=400 height=200></canvas><script>\
+    const g = c.getContext('2d');\
+    const show = (ink) => requestAnimationFrame(() => {\
+        g.fillStyle = ink; g.fillRect(0, 0, 400, 200) });\
+    addEventListener('keydown', (e) => {\
+        if (e.key === 'ArrowRight') show('blue'); if (e.key === 'ArrowLeft') show('red') });\
+    show('lime')</script>";
+
+#[test]
+fn a_game_on_a_canvas_gets_the_arrow_keys() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_text(ATTACHMENT, Some(GAME.to_owned()));
+    let shows = |ink: [u8; 4]| {
+        move |runtime: &Runtime<App>| {
+            let main = runtime.state.main().expect("the main screen");
+            let shown = main.html.own.get(spot(runtime), ATTACHMENT);
+            shown.is_some_and(|shown| !shown.strips.is_empty())
+                && painted(runtime).as_chunks::<4>().0.contains(&ink)
+        }
+    };
+    until(&mut runtime, "the first picture", shows([0, 255, 0, 255]));
+    let (x, y) = at(&runtime, 0.1, 40.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    // Whether the page wants keys is known once it has answered.
+    until(&mut runtime, "that it asks for keys", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let shown = main.html.own.get(spot(runtime), ATTACHMENT);
+        shown.is_some_and(|shown| shown.takes_keys == Keys::All)
+    });
+    runtime.key(KeyEvent::from(Key::Right));
+    until(&mut runtime, "the right one", shows([0, 0, 255, 255]));
+    runtime.key(KeyEvent::from(Key::Left));
+    until(&mut runtime, "the left one", shows([255, 0, 0, 255]));
+}
+
+#[test]
+fn a_slider_takes_only_the_keys_that_move_it() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let slider = "<body style='margin:0'><input type=range style='width:400px;margin:0'></body>";
+    main.own_text(ATTACHMENT, Some(slider.to_owned()));
+    until(&mut runtime, "the page", is_painted);
+    let (x, y) = at(&runtime, 0.1, 5.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    until(&mut runtime, "that it asks for keys", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let shown = main.html.own.get(spot(runtime), ATTACHMENT);
+        shown.is_some_and(|shown| shown.takes_keys == Keys::Steps)
+    });
+    let page = (spot(&runtime), ATTACHMENT.to_owned());
+    let main = runtime.state.main_mut().expect("the main screen");
+    for (key, pressed) in [
+        (Key::Right, Pressed::Done),
+        (Key::PageDown, Pressed::Done),
+        (Key::Home, Pressed::Done),
+        (Key::Text("a".to_owned()), Pressed::No),
+        (Key::Backspace, Pressed::No),
+        (Key::Tab, Pressed::No),
+    ] {
+        let event = KeyEvent::from(key);
+        let is = main.own_page_key(&page, true, &event, scenes::NOW);
+        assert_eq!(is, pressed, "{event:?}");
+    }
 }
 
 #[test]
@@ -192,12 +376,13 @@ fn a_page_outlives_its_process_once() {
     // What was painted stays, and the next process goes on with it.
     assert!(painted(&runtime) == before);
     let main = runtime.state.main().expect("the main screen");
-    assert!(main.html.own.draws(ATTACHMENT));
+    assert_eq!(main.html.own.failed(ATTACHMENT), None);
     kill(&mut runtime);
     settle(&mut runtime);
     let main = runtime.state.main().expect("the main screen");
-    assert!(!main.html.own.draws(ATTACHMENT));
-    assert!(is_picture(&runtime));
+    assert_eq!(main.html.own.failed(ATTACHMENT), Some(Failed::Undrawn));
+    assert!(has(&runtime, "page-failed"));
+    assert_eq!(pictures(&mut runtime), 0);
 }
 
 #[test]

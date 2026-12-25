@@ -715,7 +715,7 @@ impl Main {
     /// Return does not send that.
     #[must_use]
     pub(crate) fn holds_linked(&self) -> bool {
-        if self.asking.is_some() || self.editing_queued().is_some() {
+        if self.editing_queued().is_some() {
             return false;
         }
         let words = self.thread_id().and_then(|id| self.outside.unread.get(id));
@@ -724,7 +724,7 @@ impl Main {
 
     /// The person pressed in the message field or wrote in it: what stands there is theirs.
     pub(crate) fn touched_field(&mut self) {
-        if self.asking.is_some() || self.editing_queued().is_some() {
+        if self.editing_queued().is_some() {
             return;
         }
         if let Some(thread) = self.thread_id().map(str::to_owned) {
@@ -841,7 +841,7 @@ impl Main {
         });
     }
 
-    pub(super) fn writing_in_settings(&self) -> bool {
+    pub(crate) fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.settings.about_written
                 || self.scheduled.written_there
@@ -884,6 +884,28 @@ impl Main {
             // It would stay over a thread of the same folder.
             main.close_commit_dialog();
             go(main);
+        });
+    }
+
+    /// Before the list of the threads is used while something in the settings is not saved.
+    pub(crate) fn ask_to_leave_settings(&mut self) {
+        self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
+    }
+
+    /// The same before what the search of the settings finds takes the place of the page. The words
+    /// stay in the field meanwhile, and more may be typed.
+    pub(super) fn ask_to_search(&mut self) {
+        let asked = self.outside.question;
+        if asked.is_some_and(|id| self.notices.stack.get_mut(id).is_some()) {
+            return;
+        }
+        self.ask_to_leave("to search the settings", |main, _| {
+            let page = main.settings_page();
+            if let Some(page) = page.filter(|page| *page != super::settings::Page::Home)
+                && main.preferences.searching()
+            {
+                main.search_from(page);
+            }
         });
     }
 
@@ -1148,7 +1170,7 @@ impl Main {
 
     /// Whether nothing of the person's is in the message field.
     fn field_is_free(&self) -> bool {
-        self.message_words().trim().is_empty()
+        self.draft_words().trim().is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
     }
@@ -1179,14 +1201,8 @@ impl Main {
         } else if self.field_is_free() {
             self.fill_field(&linked);
             let title = "Prompt added from a link";
-            let words = if self.asking.is_some() {
-                "It comes into the message field after the agent's question. Read it before \
-                 you send."
-            } else {
-                "Read it before you send."
-            };
-            self.notify(Notice::info(title).text(words));
-        } else if self.message_words() != linked.prompt.text {
+            self.notify(Notice::info(title).text("Read it before you send."));
+        } else if self.draft_words() != linked.prompt.text {
             // The question stays when another thread is opened, so it says which one it means.
             let title = (self.view.shell.thread(&thread).map(|one| &one.title))
                 .or_else(|| self.new_draft().map(|draft| &draft.row.title));
@@ -1241,7 +1257,7 @@ impl Main {
             return;
         }
         self.warn_hidden(linked.prompt.hidden);
-        let written = self.message_words();
+        let written = self.draft_words();
         let added = linked.prompt.text.trim();
         let lines = written
             .lines()
@@ -1257,14 +1273,14 @@ impl Main {
         } else {
             format!("{kept}\n\n{added}")
         };
-        self.set_message_words(words);
+        self.set_draft_words(&words);
         // What a link put there is not sent by a press that was on its way.
         self.outside.unread.insert(thread, added.to_owned());
     }
 
     fn fill_field(&mut self, linked: &Linked) {
-        self.set_message_words(linked.prompt.text.clone());
-        let words = self.message_words();
+        self.set_draft_words(&linked.prompt.text.clone());
+        let words = self.draft_words();
         if let Some(thread) = self.thread_id().map(str::to_owned)
             && !words.is_empty()
         {
@@ -1383,7 +1399,8 @@ impl Main {
     }
 
     fn open_awaited(&mut self) -> bool {
-        if !self.awaited_is_listed() {
+        // Of a server without the keyboard, the next tick opens it, and goes there.
+        if self.is_quiet() || !self.awaited_is_listed() {
             return false;
         }
         let Some(Awaited { project, then, .. }) = self.outside.awaited.take() else {

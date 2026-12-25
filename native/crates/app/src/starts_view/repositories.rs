@@ -5,7 +5,7 @@ use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon};
 use rune_kit::TextInput;
 use talia_native_client::starts::repositories::DEFAULT_MAX;
 
-use super::{dim, frame, heading, line, query, words};
+use super::{dim, heading, line, query, words};
 use crate::app::threads::Draft;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL};
@@ -57,18 +57,16 @@ fn into_list(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
+pub(super) fn menu(look: &Look, main: &Main, draft: &Draft, frame: El) -> El {
     let shown = main.repository_choices();
-    let mut menu = frame(look, "Repositories in the new worktree").on_key_preview(
-        |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let escape = event.key == Key::Escape;
-            if escape && let Some(main) = app.main_mut() {
-                main.threads.menu = None;
-                composer::focus(main, tx);
-            }
-            escape
-        },
-    );
+    let mut menu = frame.on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let escape = event.key == Key::Escape;
+        if escape && let Some(main) = app.main_mut() {
+            main.threads.menu = None;
+            composer::focus(main, tx);
+        }
+        escape
+    });
     menu = menu.focus_group();
     let Some((choices, selection)) = shown else {
         return menu.child(dim(look, "Reading the folders…"));

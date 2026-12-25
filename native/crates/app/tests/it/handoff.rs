@@ -40,6 +40,7 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    crate::stands(runtime);
     runtime.click(key);
     settle(runtime);
 }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>talia: a Mac app for coding agents, written in Rust</title>
-<meta name="description" content="A Mac app for coding agents such as Claude Code, Codex and Antigravity, written in Rust. Download the alpha for Macs with Apple silicon. MIT licensed, no telemetry.">
+<title>talia: a native app for coding agents, written in Rust</title>
+<meta name="description" content="A native app for coding agents such as Claude Code, Codex and Antigravity, written in Rust. Download the alpha for Macs with Apple silicon or for Linux. MIT licensed, no telemetry.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d0d14" media="(prefers-color-scheme: dark)">
@@ -12,8 +12,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="talia">
 <meta property="og:url" content="https://talialabs.dev/">
-<meta property="og:title" content="talia: a Mac app for coding agents">
-<meta property="og:description" content="Written in Rust. Download the alpha for Macs with Apple silicon.">
+<meta property="og:title" content="talia: a native app for coding agents">
+<meta property="og:description" content="Written in Rust. Download the alpha for Macs with Apple silicon or for Linux.">
 <meta property="og:image" content="https://talialabs.dev/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -52,11 +52,11 @@
       <a href="https://github.com/talialabs/talia">GitHub</a>
     </header>
     <div class="words">
-      <h1>A Mac app for coding agents, written in Rust.</h1>
+      <h1>A native app for coding agents, written in Rust.</h1>
       <p class="what">For Claude Code, Codex, Antigravity and others. MIT licensed, no telemetry.</p>
-      <p class="state">An alpha for Macs with Apple silicon, macOS 13 or newer.</p>
-      <div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="https://github.com/talialabs/talia"><span class="long">Read the source</span><span class="short">Source</span></a></div>
-      <p class="note">Not for Intel Macs, Windows or Linux yet.</p>
+      <p class="state">An alpha for Macs with Apple silicon, macOS 13 or newer, and for 64-bit Linux PCs.</p>
+      <div class="act"><a class="go" href="/download/mac">Download for Mac</a><a class="go second" href="/download/linux"><span class="long">Download for Linux</span><span class="short">Linux</span></a></div>
+      <p class="note">The Linux app is <a href="#linux">not signed</a>. Not for Intel Macs or Windows yet.</p>
     </div>
   </div>
   <div class="inside">
@@ -64,8 +64,8 @@
       <picture>
         <source media="(max-aspect-ratio: 1/1) and (max-width: 640px) and (prefers-color-scheme: dark)" srcset="/app/dark-narrow.webp" width="1024" height="1840">
         <source media="(max-aspect-ratio: 1/1) and (max-width: 640px)" srcset="/app/light-narrow.webp" width="1024" height="1840">
-        <source media="(prefers-color-scheme: dark)" srcset="/app/dark.webp">
-        <img src="/app/light.webp" width="2000" height="1264" alt="The talia app: a list of threads on the left, on the right an agent’s answer with code and a table.">
+        <source media="(prefers-color-scheme: dark)" srcset="/app/dark.webp 2040w, /app/dark-large.webp 4080w" sizes="min(93.2vw, 1560px, (100svh - 150px) * 1.58)">
+        <img src="/app/light.webp" srcset="/app/light.webp 2040w, /app/light-large.webp 4080w" sizes="min(93.2vw, 1560px, (100svh - 150px) * 1.58)" width="2040" height="1290" alt="The talia app: a list of threads on the left, on the right an agent’s answer with code and a table.">
       </picture>
       <figcaption><h2>A native app, with its server inside.</h2><p>This is a picture of the real app. The projects in it are invented.</p></figcaption>
     </figure>
@@ -88,12 +88,13 @@
 <section class="start" id="start">
   <h2>First steps.</h2>
   <ol>
-    <li><h3>Install</h3><p>Open the download and drag talia to Applications.</p></li>
-    <li><h3>Open it</h3><p>Its server starts by itself, on your Mac.</p></li>
+    <li><h3>Install</h3><p>On a Mac, open the download and drag talia to Applications. On Linux, unpack it, keep the folder together and start <code>talia-desktop</code>.</p></li>
+    <li><h3>Open it</h3><p>Its server starts by itself, on your computer.</p></li>
     <li><h3>Sign in to an agent</h3><p>talia finds the ones you already use, such as Claude Code or Codex. It can install others.</p></li>
     <li><h3>Add a project</h3><p>Choose a folder, start a thread and say what you want done.</p></li>
   </ol>
-  <p class="note">You need your own account for each agent, and git, which comes with Apple’s command line tools. This is an alpha, so expect rough edges. talia tells you when there is a newer one.</p>
+  <p class="note">You need your own account for each agent, and git, which on a Mac comes with Apple’s command line tools. This is an alpha, so expect rough edges. talia tells you when there is a newer one.</p>
+  <p class="note" id="linux"><b>Linux:</b> the app is not signed. The <a href="https://github.com/talialabs/talia/releases">checksum in its release</a> shows that your download is whole, not who made it, and that goes for updates too. It is for Intel and AMD PCs, not ARM, with glibc 2.35 or newer, X11 or Wayland, and a Vulkan driver. We opened it on clean Ubuntu 22.04, Ubuntu 24.04 and Debian 12, on virtual screens, not yet on a real desktop. The README in the download names the packages it needs.</p>
 </section>
 
 <section class="calls" id="calls">

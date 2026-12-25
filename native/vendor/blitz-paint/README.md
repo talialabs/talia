@@ -14,8 +14,10 @@ its `[patch]` and its `Cargo.toml` holds here as well.
   element repeat.
 - Blur and shadows scale with the screen, a shadow's blur is half its number, and no edge of them
   is cut off. Effects take in what overflows the element.
-- Check boxes, radio buttons, buttons and fields as Chromium draws them, and the triangle of a
-  `<summary>`.
+- Check boxes, radio buttons, sliders, buttons and fields as Chromium draws them, in the page's
+  `accent-color`, and the triangle of a `<summary>`.
+- A picture that is missing has a frame, and none that is stretched shows its right edge at its
+  left one.
 - Letters are drawn as the font has them, on whole rows of pixels, without hinting.
 - `clip-path: circle(…%)` is a share of the diagonal, and an `<svg>` without a `viewBox` keeps its
   size.

@@ -61,7 +61,7 @@ note "$(find "$out/scenes" -name '*.png' | wc -l | tr -d ' ') scenes drawn"
 mkdir -p "$dir/web"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
-node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+LOOKS_MEDIA=1 node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
 world=$!
 exec 9> "$dir/hold"
 for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
@@ -171,7 +171,12 @@ look() {
     return
   fi
   want="a thread is open"
-  [ "$3" = new-thread ] && want="on the new-thread page"
+  case $3 in
+    new-thread) want="on the new-thread page" ;;
+    media-rests) want="the video and the sound are open" ;;
+    media-video) want="the video plays on from another place" ;;
+    media-sound) want="the sound plays and the video has stopped" ;;
+  esac
   if ! said "$log" "talia: connected" || ! said "$log" "talia: $want"; then
     picture "$name"
     if kill -0 "$pid" 2>/dev/null; then error "$name: the app never connected (waited for: $want)"
@@ -344,6 +349,10 @@ if [ -z "$only" ]; then
   look new-thread-light Light new-thread
   look new-thread-dark Dark new-thread
   appearance Light
+  # A video and a sound in the conversation: at rest, and playing.
+  look media-rests Light media-rests
+  look media-video Dark media-video
+  look media-sound Light media-sound
 fi
 
 # What macOS wrote down if the app crashed.

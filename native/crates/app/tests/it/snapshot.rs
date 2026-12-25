@@ -534,7 +534,7 @@ fn a_system_that_cannot_has_no_row_for_it() {
 
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
-        main.open_settings(Page::Keybindings);
+        main.open_settings(Page::Home);
     });
     settle(&mut runtime);
     assert!(runtime.find("nav-keybindings").is_some());
@@ -1028,6 +1028,12 @@ fn a_mac_s_set_up_tries_a_capture_before_it_goes_on() {
         runtime.find("snap-shot-continue").is_none(),
         "one at a time"
     );
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(
+        runtime.find("snap-shot-setup").is_some(),
+        "not while a step is at work"
+    );
     assert_eq!(tried(&mut runtime), None, "this app is not passed over");
     let said = named_under(&runtime, "snap-shot-test-failed");
     assert!(said.contains("No window is available"), "{said}");
@@ -1122,7 +1128,7 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         ("ctrl+super+f", "Toggle Full Screen"),
         ("super+h", "Hide"),
         ("super+m", "Minimize"),
-        ("super+bracketleft", "Go back"),
+        ("super+bracketleft", "Navigation: Back"),
     ] {
         assert_eq!(said(true, keys), taken(name), "{keys}");
     }
@@ -1131,7 +1137,7 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         assert_eq!(said(false, keys), None, "{keys}");
     }
     // What talia's own rules hold stays held there.
-    assert_eq!(said(false, "super+bracketleft"), taken("Go back"));
+    assert_eq!(said(false, "super+bracketleft"), taken("Navigation: Back"));
 }
 
 #[test]

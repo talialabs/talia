@@ -104,6 +104,67 @@ fn a_launch_that_is_refused_gives_the_message_back() {
     assert_eq!(draft.stage, Stage::Writing);
 }
 
+/// The server now starts new threads with this access.
+fn access_of_new_threads(runtime: &mut Runtime<App>, access: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&json!({"settings": {"defaultRuntimeMode": access}}));
+    settle(runtime);
+}
+
+/// The access was made less while the server had the launch.
+#[test]
+fn a_launch_that_is_refused_goes_again_with_the_access_of_now() {
+    let mut runtime = scene("tools");
+    write_and_send(&mut runtime, "Light the lamp");
+    access_of_new_threads(&mut runtime, "approval-required");
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    };
+    answer(&mut runtime, "orchestration.launchThread", Err(refusal));
+    let before = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    assert_eq!(before.1.payload["runtimeMode"], "full-access");
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let again = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    assert_ne!(again.0, before.0);
+    assert_eq!(again.1.payload["runtimeMode"], "approval-required");
+}
+
+/// The settings come before the list that says that the launch was not taken.
+#[test]
+fn a_launch_of_before_a_restart_comes_back_with_the_access_of_now() {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    let mut runtime = scene("tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_unsent_of(&store, "server", true);
+    let id = write_and_send(&mut runtime, "Light the lamp");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.flush_unsent();
+    drop(runtime);
+
+    let mut runtime = scene("tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_unsent_of(&store, "server", true);
+    let mut list = main.view.clone();
+    Arc::make_mut(&mut list.shell).copied = true;
+    main.show_at_once(list.clone());
+    main.open_thread(&id);
+    let draft = main.new_draft().expect("the new thread");
+    assert!(matches!(draft.stage, Stage::Asked(_)));
+    access_of_new_threads(&mut runtime, "approval-required");
+    Arc::make_mut(&mut list.shell).copied = false;
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_at_once(list);
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.new_draft().expect("it").stage, Stage::Writing);
+    assert_eq!(&*main.draft.text, "Light the lamp");
+    assert_eq!(main.access(), Some("approval-required"));
+}
+
 /// The news of a new thread is not said of the thread that is open when it comes.
 #[test]
 fn a_refused_launch_is_said_of_its_own_thread() {
@@ -728,7 +789,7 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
         toast("Failed to snooze thread", "It is busy.")
     );
 
-    // On its shelf, which is open for the thread on the screen, it says how long it sleeps.
+    // On its shelf, which shows the row of the thread on the screen, it says how long it sleeps.
     row_is(&mut runtime, "t1", |row| {
         row.snoozed(scenes::NOW + 3 * 3_600_000)
     });
@@ -1102,7 +1163,7 @@ fn news(runtime: &mut Runtime<App>, section: Section) {
     });
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.details_hidden = !main.details_hidden;
+        main.hide_details(!main.details_hidden());
     });
     settle(runtime);
 }
@@ -1694,6 +1755,8 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     until(&mut runtime, "the side chat beside", |runtime| {
         runtime.find("side-field-thread-aside").is_some() && runtime.find("approve").is_some()
     });
+    // It is asked there now, and not in the pill.
+    settle(&mut runtime);
     runtime.click("approve");
     until(&mut runtime, "the answer to be heard", |runtime| {
         !marked(runtime)
@@ -1934,6 +1997,7 @@ fn edited_words_of_a_second_launch_stay_when_the_first_one_started_the_thread() 
 #[test]
 fn words_sent_while_an_answer_to_an_approval_is_on_its_way_stay_in_the_field() {
     let mut runtime = scene("approval");
+    crate::stands(&mut runtime);
     runtime.click("approve");
     settle(&mut runtime);
     let sent = actions(&runtime).len();

@@ -50,6 +50,8 @@ pub struct ShellView {
     pub removals: u64,
     /// By a thread: those under it whose approvals are answered in it too.
     pub approving: Arc<HashMap<String, Vec<String>>>,
+    /// The same of those that ask a question.
+    pub questioning: Arc<HashMap<String, Vec<String>>>,
     /// The threads that a thread of another server gave their work.
     pub tasks: Arc<Vec<Errand>>,
     /// Counts up with each whole list, which leaves out idle subagents again.
@@ -1345,6 +1347,7 @@ impl ShellFold {
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
             approving: Arc::new(asking::approving(&self.threads)),
+            questioning: Arc::new(asking::questioning(&self.threads)),
             tasks: Arc::new(asking::tasks(
                 &self.threads,
                 |id| self.rows.get(id).is_some_and(|row| row.facts.at_work()),

@@ -194,7 +194,7 @@ impl Main {
         });
     }
 
-    /// What the button beside the field does: the next question, or the message.
+    /// What the button beside the field does.
     pub fn send(&mut self, tx: &mut Tx) {
         let queue = self.follow_up_queues(false);
         self.send_as(tx, queue);
@@ -211,13 +211,8 @@ impl Main {
             self.notify(Notice::error(why));
             return;
         }
-        // `/side` beats an open question, which would send the words to the thread.
         let free = !self.rewinding() && self.editing_queued().is_none();
         if free && (self.side_command() || self.limits_command()) {
-            return;
-        }
-        if self.asking.is_some() {
-            self.advance();
             return;
         }
         // Nothing goes into a thread that is being rewound; the text stays.
@@ -246,7 +241,7 @@ impl Main {
     /// Sends the message and goes where `then` says. False when there is nothing to send, or the
     /// field holds something else than a message.
     pub fn send_then(&mut self, tx: &mut Tx, queue: bool, then: Option<Then>) -> bool {
-        if self.asking.is_some() || self.editing_queued().is_some() {
+        if self.editing_queued().is_some() {
             return false;
         }
         if self.rewinding() {
@@ -306,6 +301,9 @@ impl Main {
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
+            if self.machine_is_preparing() {
+                return true;
+            }
             // Where new threads are spread, the machine is looked at before the first message.
             // One whose project's commands were just approved has been looked at: another look
             // would forget the approval and ask again, for ever.
@@ -368,6 +366,7 @@ impl Main {
         self.forget_gone_draft(&thread);
         self.notice = self.field_says(&thread);
         self.came_back.remove(&thread);
+        self.stay();
         tx.scroll_to_bottom(self.scroll_key());
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
@@ -414,7 +413,7 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        // Not into the answer of the question that waits now, nor into a queued message's words.
+        // Not into a queued message's words.
         let words = match self.own_draft_words().trim_end() {
             "" => typed.to_owned(),
             draft => format!("{draft}\n\n{typed}"),

@@ -23,7 +23,9 @@ use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
-use crate::{attachments, choose, composer, icons, mentions, pane_view, pasted_view, thread};
+use crate::{
+    attachments, choose, composer, icons, media, mentions, pane_view, pasted_view, thread,
+};
 
 mod agent;
 mod ask;
@@ -203,7 +205,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
         (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread, app.now)),
-        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
+        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
         (Some(_), Above::Nothing) => None,
     };
     frame
@@ -466,6 +468,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,
+        pill: false,
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -486,7 +489,10 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
     let drawn = (
         main.code_blocks.version(),
-        main.viewer_version(),
+        (
+            main.viewer_version(),
+            media::may_play(line).then(|| main.players_version()),
+        ),
         main.html.version,
         // The pane's revision moves when something of a card does.
         main.revision,

@@ -42,6 +42,7 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
+        pill: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -143,7 +144,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
                     .pl(24.0)
                     .pt(6.0)
                     .pb(14.0)
-                    .child(ask::history(look, asked))
+                    .child(ask::history(look, asked, None))
             });
             col().child(head).children(history)
         }

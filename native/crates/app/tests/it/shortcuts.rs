@@ -275,7 +275,7 @@ fn a_new_thread_is_started_in_the_background() {
 fn the_usage_page_and_the_card_answer_their_keys() {
     let mut runtime = scene("tools");
     press(&mut runtime, shift(letter('b')));
-    assert!(main_of(&runtime).details_hidden);
+    assert!(main_of(&runtime).details_hidden());
     press(&mut runtime, letter('u'));
     let typed = |runtime: &mut Runtime<App>, letter: &str| {
         press(runtime, KeyEvent::from(Key::Text(letter.to_owned())));
@@ -335,16 +335,26 @@ const REMOVE: &str = "server.removeKeybinding";
 #[test]
 fn the_keybindings_are_listed_and_searched() {
     let mut runtime = scene("keybindings");
-    assert!(says(&runtime, "Run script: Build"));
+    assert!(says(&runtime, "Run Script: Build"));
     assert!(says(&runtime, "No keyboard shortcut assigned."));
+    for part in ["Navigation", "Composer", "Project scripts", "Other"] {
+        assert!(
+            runtime.find(&format!("keybinding-part-{part}")).is_some(),
+            "{part}"
+        );
+    }
+    assert!(says(&runtime, "Composer: Effort"));
     click(&mut runtime, "keybinding-search");
-    write(&mut runtime, "toggle sidebar");
+    write(&mut runtime, "sidebar: toggle");
     settle(&mut runtime);
-    assert!(says(&runtime, "Toggle sidebar"));
-    assert!(!says(&runtime, "Run script: Build"));
+    assert!(says(&runtime, "Sidebar: Toggle"));
+    assert!(!says(&runtime, "Run Script: Build"));
+    // A part without a line is not there.
+    assert!(runtime.find("keybinding-part-Navigation").is_some());
+    assert!(runtime.find("keybinding-part-Composer").is_none());
     write(&mut runtime, " zzz");
     settle(&mut runtime);
-    assert!(says(&runtime, "No keybindings match “toggle sidebar zzz”."));
+    assert!(says(&runtime, "No keybindings match your search."));
     // Escape empties the field, and the settings stay.
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(main_of(&runtime).binding_search().text.is_empty());
@@ -361,7 +371,7 @@ fn a_recorded_key_does_nothing_else_and_is_saved_through_the_server() {
         main.clear_binding_search();
     });
     click(&mut runtime, "keybinding-search");
-    write(&mut runtime, "toggle sidebar");
+    write(&mut runtime, "sidebar: toggle");
     settle(&mut runtime);
     click(&mut runtime, "keys");
     assert!(

@@ -26,6 +26,7 @@ fn kind(asked: &Value) -> Kind {
             reason: asked["reason"].as_str().unwrap_or_default().to_owned(),
             app: String::new(),
             options: None,
+            still_asks: None,
             files: Vec::new(),
             waiting,
         }),
@@ -34,6 +35,7 @@ fn kind(asked: &Value) -> Kind {
             questions: serde_json::from_value(json!([{"question": words}])).expect("a question"),
             message: false,
             given: Vec::new(),
+            files: Vec::new(),
             waiting,
         }),
         _ => Kind::Secret(Box::new(secret::Request {

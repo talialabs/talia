@@ -44,8 +44,8 @@ pub enum Put {
 /// What holds now.
 pub struct Now<'a> {
     pub device: &'a Device,
-    /// The server's settings, as the page's scope has them.
-    pub server: &'a Value,
+    /// The settings of every server that is put back.
+    pub servers: &'a [Value],
     pub follows_system: bool,
     pub word_wrap: bool,
     pub alerts: alerts::Preferences,
@@ -73,7 +73,8 @@ impl List<'_> {
 
     /// A setting of the server that starts as `default`.
     fn server(&mut self, label: &'static str, key: &'static str, default: Value) {
-        let changed = preferences::read(self.now.server, key).is_some_and(|held| *held != default);
+        let changed = |server| preferences::read(server, key).is_some_and(|held| *held != default);
+        let changed = self.now.servers.iter().any(changed);
         self.add(changed, label, Put::Server(key, default));
     }
 
@@ -171,8 +172,9 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.table("Resume after usage limits", "autoResumeLimitedThreads");
     list.table("Snooze until limits reset", "snoozeLimitedThreads");
     let offered = snooze_options::defaults();
+    let servers = now.servers;
     list.add(
-        !snooze_options::same(&snooze_options::read(now.server), &offered),
+        { servers.iter() }.any(|one| !snooze_options::same(&snooze_options::read(one), &offered)),
         "Snooze options",
         Put::Server(snooze_options::KEY, snooze_options::written(&offered)),
     );
@@ -207,6 +209,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "Thread details",
         Put::Forget(vec![items::SHOWN, items::ORDER]),
     );
+    list.device("Open thread details by default", preferences::DETAILS_OPEN);
     list.device("Default diff file state", "diffFilesCollapsed");
     list.device("Diff whitespace changes", "diffIgnoreWhitespace");
     list.device("Diff layout", "diffLayout");
@@ -240,7 +243,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     );
     let balanced = background::choose(background::Profile::Balanced);
     list.add(
-        background::changed(now.server),
+        servers.iter().any(background::changed),
         "Background activity",
         Put::Server(
             "backgroundActivity",
@@ -253,7 +256,9 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         json!(true),
     );
     list.add(
-        preferences::read(now.server, "defaultThreadEnvMode").is_some_and(|mode| !mode.is_null()),
+        servers.iter().any(|one| {
+            preferences::read(one, "defaultThreadEnvMode").is_some_and(|mode| !mode.is_null())
+        }),
         "New thread mode",
         Put::Server("defaultThreadEnvMode", Value::Null),
     );
@@ -296,7 +301,7 @@ mod tests {
     fn now<'a>(device: &'a Device, server: &'a Value) -> Now<'a> {
         Now {
             device,
-            server,
+            servers: std::slice::from_ref(server),
             follows_system: true,
             word_wrap: true,
             alerts: alerts::Preferences::default(),

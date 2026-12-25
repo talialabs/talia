@@ -77,10 +77,16 @@ pub(crate) fn config() -> Value {
                         backend("openrouter/kimi-k3", "Kimi K3", "OpenRouter"),
                         backend("zen/glm-6", "GLM-6", "Zen")]},
         ],
-        "settings": {"favorites": [
-            {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
-            {"provider": "codex", "model": "gpt-6"},
-        ]},
+        "settings": {
+            "providerInstances": {
+                "cursor": {"driver": "cursor", "enabled": true},
+                "opencode": {"driver": "opencode", "enabled": true},
+            },
+            "favorites": [
+                {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
+                {"provider": "codex", "model": "gpt-6"},
+            ],
+        },
     })
 }
 

@@ -5,6 +5,7 @@ mod attributes;
 mod custom_widget;
 mod element;
 mod node;
+mod range;
 pub(crate) mod scrollbar;
 mod serialize;
 mod stylo_data;
@@ -33,6 +34,7 @@ pub use element::{
     SpecialElementType, Status,
 };
 pub use node::*;
+pub use range::{RANGE_THUMB, RangeInput};
 pub use crate::layout::inline::TRIANGLE_SIZE;
 pub use parley_web::Affinity;
 pub use scrollbar::{ScrollbarColor, ScrollbarRef, ScrollbarWidth};

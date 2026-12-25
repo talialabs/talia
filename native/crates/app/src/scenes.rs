@@ -131,8 +131,10 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pdf_scenes::ALL,
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
+    crate::player_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::task_line_scenes::ALL,
+    crate::pill_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -1007,6 +1009,10 @@ const FIRST: &[(&str, Scene)] = &[
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
         open(app, &["turn-fold:r1", "group:thought", "run-tests", "edit"]);
+        // A new thread is not sent before the server has told them.
+        if let Some(main) = app.main_mut() {
+            main.set_config(&serde_json::json!({"settings": {}}));
+        }
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
@@ -1463,6 +1469,7 @@ fn shell(first: ThreadState) -> ShellView {
         copied: false,
         removals: 0,
         approving: Default::default(),
+        questioning: Default::default(),
         sequence: Some(40),
     }
 }
@@ -1495,6 +1502,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         loaded: true,
         behind: false,
         problem: None,
+        put_away: false,
         queued: Arc::default(),
         turns: Arc::default(),
         rewind: Default::default(),
@@ -1506,6 +1514,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
+        alone: None,
     }
 }
 
@@ -2325,6 +2334,7 @@ pub(crate) fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting)
         reason: String::new(),
         app: String::new(),
         options: None,
+        still_asks: None,
         files: Vec::new(),
         waiting,
     })
@@ -2460,6 +2470,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         questions,
         message: false,
         given: Vec::new(),
+        files: Vec::new(),
         waiting: waiting(Reply::Live),
     });
     let before = Kind::Question(Asked {
@@ -2467,6 +2478,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         questions: Vec::new(),
         message: false,
         given: vec![("Keep the old reading?".to_owned(), "No".to_owned())],
+        files: Vec::new(),
         waiting: Waiting::default(),
     });
     let items = vec![

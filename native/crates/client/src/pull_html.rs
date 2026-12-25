@@ -2,7 +2,10 @@
 //! Markdown here drops it with its words, so it is written as Markdown first. What has no Markdown
 //! is left as its words: nothing a chip sends to an agent is missing from the screen.
 
+mod table;
+
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::ops::Range;
 
 use rune_markdown::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
@@ -16,8 +19,19 @@ fn page_options() -> Options {
         | Options::TABLES_INTERRUPT_PARAGRAPH
 }
 
+/// A piece of raw HTML.
+struct Raw {
+    range: Range<usize>,
+    /// A block of it, and else one tag within a line.
+    block: bool,
+    /// It stands in a list or a quote.
+    deep: bool,
+    /// It stands in a cell of a Markdown table, which is one line.
+    cell: bool,
+}
+
 /// Where the Markdown reads raw HTML: each block and each tag within a line, in order.
-fn raw(body: &str) -> Vec<(Range<usize>, bool)> {
+fn raw(body: &str) -> Vec<Raw> {
     if !body.contains('<') {
         return Vec::new();
     }
@@ -25,12 +39,26 @@ fn raw(body: &str) -> Vec<(Range<usize>, bool)> {
     let mut found = Vec::new();
     // What stands in the words of a picture is written as text.
     let mut pictures = 0_usize;
+    let (mut depth, mut cell) = (0_usize, false);
     for (event, range) in Parser::new_ext(body, options).into_offset_iter() {
+        let deep = depth > 0;
         match event {
             Event::Start(Tag::Image { .. }) => pictures += 1,
             Event::End(TagEnd::Image) => pictures = pictures.saturating_sub(1),
-            Event::Start(Tag::HtmlBlock) if pictures == 0 => found.push((range, true)),
-            Event::InlineHtml(_) if pictures == 0 => found.push((range, false)),
+            Event::Start(Tag::HtmlBlock) | Event::InlineHtml(_) if pictures == 0 => {
+                found.push(Raw {
+                    range,
+                    block: matches!(event, Event::Start(_)),
+                    deep,
+                    cell,
+                });
+            }
+            Event::Start(Tag::BlockQuote(..) | Tag::List(_)) => depth += 1,
+            Event::End(TagEnd::BlockQuote(..) | TagEnd::List(_)) => {
+                depth = depth.saturating_sub(1);
+            }
+            Event::Start(Tag::TableCell) => cell = true,
+            Event::End(TagEnd::TableCell) => cell = false,
             _ => {}
         }
     }
@@ -136,6 +164,32 @@ struct Written {
     fence: Option<String>,
     /// Whether the row that is open has a cell.
     cell: bool,
+    /// What is written goes into a cell of a Markdown table, which is one line.
+    in_line: bool,
+    /// The table that is open. What is written goes into its cell; `held` is what was before it.
+    open: Option<table::Open>,
+    held: String,
+    /// How many cells the tables have that were written.
+    cells: usize,
+    sizes: HashMap<String, Size>,
+    headless: bool,
+}
+
+/// How large a tag says its picture is, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Size {
+    width: Option<f32>,
+    height: Option<f32>,
+}
+
+/// A text without raw HTML.
+#[derive(Clone, Debug)]
+pub struct Read<'a> {
+    pub words: Cow<'a, str>,
+    /// How large its tags want their pictures, by the addresses.
+    pub sizes: HashMap<String, Size>,
+    /// It has a table whose first row is none of heads, though Markdown can only write it as one.
+    pub headless: bool,
 }
 
 impl Written {
@@ -145,6 +199,28 @@ impl Written {
         if !self.out.is_empty() {
             self.out
                 .extend(std::iter::repeat_n('\n', 2_usize.saturating_sub(breaks)));
+        }
+    }
+
+    /// Whether what is written has to stay in its line.
+    fn one_line(&self) -> bool {
+        self.in_line || self.open.as_ref().is_some_and(table::Open::in_cell)
+    }
+
+    /// Ends the paragraph, and in a cell only the word.
+    fn part(&mut self) {
+        if !self.one_line() {
+            self.apart();
+        } else if !self.out.is_empty() && !self.out.ends_with(char::is_whitespace) {
+            self.out.push(' ');
+        }
+    }
+
+    fn end_fence(&mut self) {
+        if let Some(fence) = self.fence.take() {
+            self.apart();
+            self.out.push_str(&fence);
+            self.apart();
         }
     }
 
@@ -174,9 +250,13 @@ impl Written {
     fn tag(&mut self, tag: &str, block: bool, rest: &str) {
         let (name, closes) = name(tag);
         match name.as_str() {
+            "br" if self.one_line() => self.part(),
             "br" => self.out.push_str(if block { "\n\n" } else { "\\\n" }),
             "img" => {
                 if let Some(source) = attribute(tag, "src") {
+                    if let Some(size) = Size::of(tag) {
+                        self.sizes.entry(address(&source)).or_insert(size);
+                    }
                     let alt = attribute(tag, "alt").unwrap_or_default();
                     let alt = alt.replace(['[', ']', '\n'], " ");
                     self.out
@@ -199,21 +279,20 @@ impl Written {
                 }
             }
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                self.apart();
-                if !closes {
+                self.part();
+                if !closes && !self.one_line() {
                     let level = name[1..].parse().unwrap_or(1);
                     self.out.push_str(&"#".repeat(level));
                     self.out.push(' ');
                 }
             }
             "summary" => {
-                if closes {
-                    self.apart();
-                } else {
-                    self.apart();
+                self.part();
+                if !closes {
                     self.out.push_str("\u{25B8} ");
                 }
             }
+            "pre" if self.in_line => self.part(),
             "pre" if !closes => {
                 self.apart();
                 // Longer than any run within, which would else end the block.
@@ -227,12 +306,10 @@ impl Written {
                 self.out.push('\n');
                 self.fence = Some(fence);
             }
-            "pre" => {
-                if let Some(fence) = self.fence.take() {
-                    self.apart();
-                    self.out.push_str(&fence);
-                    self.apart();
-                }
+            "pre" => self.end_fence(),
+            "li" if !closes && self.one_line() => {
+                self.part();
+                self.out.push_str("\u{2022} ");
             }
             "li" if !closes => {
                 if !self.out.is_empty() && !self.out.ends_with('\n') {
@@ -241,18 +318,19 @@ impl Written {
                 self.out.push_str("- ");
             }
             "tr" => {
-                self.apart();
+                self.part();
                 self.cell = false;
             }
             "td" | "th" if !closes => {
                 if self.cell {
-                    self.out.push_str("\u{2003}|\u{2003}");
+                    let edge = if self.in_line { "\\|" } else { "|" };
+                    self.out.push_str(&format!("\u{2003}{edge}\u{2003}"));
                 }
                 self.cell = true;
             }
             "p" | "div" | "section" | "article" | "details" | "table" | "ul" | "ol" | "dl"
             | "dt" | "dd" | "blockquote" | "figure" | "figcaption" | "header" | "footer"
-            | "nav" | "aside" | "hr" => self.apart(),
+            | "nav" | "aside" | "hr" => self.part(),
             _ => {}
         }
     }
@@ -261,13 +339,27 @@ impl Written {
 /// `body` with its raw HTML as Markdown. Comments, scripts and styles go with their words.
 #[must_use]
 pub fn readable(body: &str) -> Cow<'_, str> {
+    read(body).words
+}
+
+/// The same with what Markdown has no words for.
+#[must_use]
+pub fn read(body: &str) -> Read<'_> {
     let found = raw(body);
     if found.is_empty() {
-        return Cow::Borrowed(body);
+        return Read {
+            words: Cow::Borrowed(body),
+            sizes: HashMap::new(),
+            headless: false,
+        };
     }
     let mut written = Written::default();
     let mut from = 0;
-    for (range, block) in found {
+    for piece in found {
+        let Raw {
+            range, block, deep, ..
+        } = piece;
+        written.in_line = piece.cell;
         if range.end <= from {
             continue;
         }
@@ -295,7 +387,9 @@ pub fn readable(body: &str) -> Cow<'_, str> {
                     at = closed(body, at, &element);
                     continue;
                 }
-                written.tag(tag, block, &body[at..]);
+                if !written.table_tag(&element, closes, tag, deep) {
+                    written.tag(tag, block, &body[at..]);
+                }
                 continue;
             }
             let next = text
@@ -319,8 +413,14 @@ pub fn readable(body: &str) -> Cow<'_, str> {
         }
         from = at;
     }
+    written.in_line = false;
     written.out.push_str(&body[from.min(body.len())..]);
-    Cow::Owned(written.out)
+    written.end_table();
+    Read {
+        words: Cow::Owned(written.out),
+        sizes: written.sizes,
+        headless: written.headless,
+    }
 }
 
 /// `markdown` without what a reader of it is not shown: each piece of the source that no drawn
@@ -590,6 +690,123 @@ mod tests {
             apart.starts_with("[a][] (http://a.invalid) and more"),
             "{apart}"
         );
+    }
+
+    #[test]
+    fn a_table_is_written_as_one_with_its_pictures() {
+        let shot = |name: &str| {
+            let at = format!("https://example.invalid/{name}.png");
+            format!("<a href=\"{at}\"><img src=\"{at}\" width=\"180\" alt=\"{name}\"></a>")
+        };
+        let body = format!(
+            "## Screens\n\n<table>\n<tr><th></th><th>App</th><th>Phone</th></tr>\n<tr><td \
+             valign=\"top\"><b>Before</b></td><td>{}</td><td>{}<br><sub>0% | 1</sub></td></tr>\n\
+             </table>\n\nAfter it.",
+            shot("a"),
+            shot("b")
+        );
+        let [a, b] = ["a", "b"].map(|name| {
+            let at = format!("https://example.invalid/{name}.png");
+            format!("[![{name}]({at})]({at})")
+        });
+        let read = super::read(&body);
+        assert_eq!(
+            read.words,
+            format!(
+                "## Screens\n\n|  | App | Phone |\n|---|---|---|\n| Before | {a} | {b} 0% \\| 1 \
+                 |\n\n\nAfter it."
+            )
+        );
+        assert!(!read.headless);
+        let size = read.sizes["https://example.invalid/a.png"];
+        assert!((size.wide([900.0, 300.0]) - 180.0).abs() < 0.01);
+        // A height alone tells the width too, and what says neither has its own.
+        for (tag, wide) in [
+            ("<img src=a height=\"50px\">", Some(100.0)),
+            ("<img src=a width=\"100%\" height=50>", Some(100.0)),
+            ("<img src=a width=\"100%\">", None),
+        ] {
+            let found = super::read(tag).sizes.get("a").copied();
+            assert_eq!(found.map(|size| size.wide([400.0, 200.0])), wide, "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_table_loses_none_of_its_words() {
+        for (body, expected, headless) in [
+            (
+                "<table><caption>Said</caption><tr><td rowspan=2>one<td colspan=\"2\">two\
+                 <tr><td>-<td><ul><li>a</li><li>b</li></ul></table>last",
+                "Said\n\n| one | two |  |\n|---|---|---|\n|  | - | \u{2022} a \u{2022} b |\n\nlast",
+                true,
+            ),
+            // Markdown in a cell, a table in one, and a link that its cell does not end.
+            (
+                "<table><tr><th>\n\n**one**\ntwo\n\n</th><th><table><tr><td>in</td><td>side</td>\
+                 </tr></table></th><th><a href=\"b\">three</th></tr></table></a>",
+                "| **one** two | in\u{2003}\\|\u{2003}side | [three](b) |\n|---|---|---|\n\n",
+                false,
+            ),
+            // More than a line holds is written row by row.
+            (
+                "<table><tr><td>\n\n- one\n- two\n\n</td><td>side</td></tr></table>",
+                "- one\n- two\n\nside\n\n",
+                false,
+            ),
+            // Code ends where its cell does.
+            (
+                "<table><tr><td>Fix</td><td>\n\n```ts\nnew\n```\n\n</td><td><pre>old</pre></td>\
+                 <td>a</td><td>b</td></tr></table>\n\nAfter.",
+                "Fix\n\n```ts\nnew\n```\n\n```\nold\n\n```\n\na\u{2003}|\u{2003}b\n\nAfter.",
+                false,
+            ),
+            // A table in a cell of one of Markdown makes no more cells of it.
+            (
+                "| a |\n|---|\n| <table><tr><td>in</td><td>side</td></tr></table> |\n",
+                "| a |\n|---|\n| in\u{2003}\\|\u{2003}side  |\n",
+                false,
+            ),
+            // One that does not end.
+            (
+                "<table><tr><td>one</td></tr>\n\nMore.",
+                "| one |\n|---|\n\nMore.",
+                true,
+            ),
+            // HTML in a cell of a Markdown table stays in its line.
+            (
+                "| a |\n|---|\n| one<br>two <ul><li>three</li></ul> |\n",
+                "| a |\n|---|\n| one two \u{2022} three  |\n",
+                false,
+            ),
+        ] {
+            let read = super::read(body);
+            let words = read.words.replace("\n\n\n", "\n\n");
+            assert_eq!(words.trim(), expected.trim(), "{body}");
+            assert_eq!(read.headless, headless, "{body}");
+        }
+        // The marks of a quote or a list are not lost to a table.
+        let quoted = readable("> <table><tr><td>one</td><td>two</td></tr></table>");
+        assert!(quoted.contains("one\u{2003}|\u{2003}two"), "{quoted}");
+        assert_eq!(readable("<pre>a"), "```\na\n\n");
+    }
+
+    #[test]
+    fn a_few_letters_make_no_large_table() {
+        let wide = "<tr><td colspan=127>w<td>x";
+        for body in [
+            format!("<table>{}</table>", wide.repeat(2_000)),
+            format!("<table>{}</table>\n\n", wide.repeat(70)).repeat(30),
+            format!("<table><tr>{}</table>", "<td colspan=128>x".repeat(4_000)),
+            format!(
+                "<table><tr><td colspan=128>w{}</table>",
+                "<tr><td>x".repeat(6_000)
+            ),
+        ] {
+            let words = readable(&body);
+            assert!(words.len() < body.len() + 60_000, "{}", words.len());
+            let count = |text: &str| text.matches('x').count();
+            assert_eq!(count(&words), count(&body), "no word is lost");
+        }
     }
 
     #[test]

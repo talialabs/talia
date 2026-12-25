@@ -100,6 +100,10 @@ pub enum Source {
     /// Nothing to get: answers, with no bytes, only if the server can be had now and is the one of
     /// this session. Asked before another program is given an address of the server's.
     Reach,
+    /// A video or a sound of the server's by the path it gave, for the system's player: the bytes are
+    /// a [`Played`](crate::media_relay::Played) with an address on this machine, and no bytes of the
+    /// file are got yet.
+    Played(String),
     /// It is here already.
     File(Arc<[u8]>),
 }

@@ -14,17 +14,15 @@ impl Fonts {
     /// The system's fonts and the given files, which go by the names in them.
     #[must_use]
     pub fn new(files: impl IntoIterator<Item = Arc<[u8]>>) -> Self {
-        Self::from_files(true, files)
+        Self::from_files(true, files).0
     }
 
     /// Only the given files, so that a page has the same measures on every machine.
     #[must_use]
     pub fn only(files: impl IntoIterator<Item = Arc<[u8]>>) -> Self {
-        let mut fonts = Self::from_files(false, files);
-        let collection = &mut fonts.0.collection;
-        let names: Vec<String> = collection.family_names().map(str::to_owned).collect();
-        let first = names.iter().find_map(|name| collection.family_id(name));
+        let (mut fonts, first) = Self::from_files(false, files);
         for generic in fontique::GenericFamily::all() {
+            let collection = &mut fonts.0.collection;
             collection.set_generic_families(*generic, first.into_iter());
         }
         fonts
@@ -53,20 +51,27 @@ impl Fonts {
         self
     }
 
-    fn from_files(system_fonts: bool, files: impl IntoIterator<Item = Arc<[u8]>>) -> Self {
+    /// Also the family of the first file.
+    fn from_files(
+        system_fonts: bool,
+        files: impl IntoIterator<Item = Arc<[u8]>>,
+    ) -> (Self, Option<fontique::FamilyId>) {
         let mut collection = Collection::new(CollectionOptions {
             shared: true,
             system_fonts,
         });
+        let mut first = None;
         for file in files {
-            collection.register_fonts(Blob::new(Arc::new(file)), None);
+            let families = collection.register_fonts(Blob::new(Arc::new(file)), None);
+            first = first.or_else(|| families.first().map(|(family, _)| *family));
         }
         // A list's dots and triangles.
         collection.register_fonts(Blob::new(Arc::new(BULLET_FONT)), None);
-        Self(FontContext {
+        let fonts = Self(FontContext {
             collection,
             source_cache: SourceCache::new_shared(),
-        })
+        });
+        (fonts, first)
     }
 
     pub(crate) fn context(&self) -> FontContext {

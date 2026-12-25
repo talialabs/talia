@@ -55,6 +55,13 @@ pub fn click(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// Opens this page of the settings. What puts the device's settings back stands on General alone.
+fn to_page(runtime: &mut Runtime<App>, page: Page) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(page);
+    settle(runtime);
+}
+
 /// Takes the first or last of an open list with the keyboard, as a long one scrolls.
 fn take(runtime: &mut Runtime<App>, end: Key) {
     runtime.key(KeyEvent::from(end));
@@ -532,6 +539,7 @@ fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
 #[test]
 fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
     let (_home, mut runtime) = alone();
+    to_page(&mut runtime, Page::General);
     let tell = |runtime: &mut Runtime<App>, checks: bool| {
         let mut settings = main_of(runtime).server_config().settings().clone();
         settings["textGenerationModelSelection"] = text_generation_default();
@@ -593,6 +601,7 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
 #[test]
 fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
     let (_home, mut runtime) = alone();
+    to_page(&mut runtime, Page::General);
     // The scene chose a look: put it as it starts, and the server's model with it.
     runtime.state.set_appearance(Appearance::System);
     let mut settings = main_of(&runtime).server_config().settings().clone();
@@ -708,6 +717,7 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     assert!(black_chrome(main_of(&runtime).device()));
 
     // It is one of the lines that "Restore device defaults" names and takes back.
+    to_page(&mut runtime, Page::General);
     click(&mut runtime, "restore-defaults");
     let said = format!("{:?}", runtime.elements());
     let listed = said
@@ -721,6 +731,7 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     settle(&mut runtime);
 
     // Every other choice takes it back.
+    to_page(&mut runtime, Page::Appearance);
     click(&mut runtime, "theme-dark");
     assert!(!runtime.state.black_chrome());
     assert!(!black_chrome(main_of(&runtime).device()));
@@ -772,6 +783,7 @@ fn a_style_is_chosen_by_its_picture_and_restored_with_the_rest() {
     click(&mut runtime, "style-flat");
     assert_eq!(style(main_of(&runtime).device()), Style::Flat);
     assert_ne!(runtime.state.look(false).raised, standard);
+    to_page(&mut runtime, Page::General);
     click(&mut runtime, "restore-defaults");
     let said = format!("{:?}", runtime.elements());
     let listed = said
@@ -929,18 +941,18 @@ fn a_wide_html_preview_reaches_past_the_messages_and_goes_back() {
     let folder = home.path().to_path_buf();
     let mut runtime = scene_with(folder, "html-page", SIZE, || scenes::NOW);
     settle(&mut runtime);
-    let page = width(&runtime, "page-light");
+    let page = width(&runtime, "own-page");
     let messages = width(&runtime, "composer");
     runtime.state.set_look("htmlPreviewWidth", json!("full"));
     settle(&mut runtime);
-    let wide = width(&runtime, "page-light");
+    let wide = width(&runtime, "own-page");
     // With the details' column beside it there is not much more room than that.
     assert!(wide > page + 40.0, "{wide} {page}");
     // The messages and the field stay as wide as they were.
     assert!((width(&runtime, "composer") - messages).abs() < 1.0);
     runtime.state.set_look("htmlPreviewWidth", json!("chat"));
     settle(&mut runtime);
-    assert!((width(&runtime, "page-light") - page).abs() < 1.0);
+    assert!((width(&runtime, "own-page") - page).abs() < 1.0);
 }
 
 #[test]

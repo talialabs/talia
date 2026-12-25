@@ -14,7 +14,7 @@ use talia_native_client::places::files::Upload;
 use talia_native_client::review::Record;
 use talia_native_client::shell::groups::groups;
 use talia_native_client::spread::{self, Balancing, Candidate, Resources};
-use talia_native_client::tabs::Direction;
+use talia_native_client::threads::is_access_above;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 
@@ -89,6 +89,8 @@ pub(super) struct Route {
     carried_base: Option<String>,
     /// The choice was made for the send that goes out now.
     cleared: bool,
+    /// The machine that was chosen is still being asked for a folder; it goes there after that.
+    pub(super) preparing: bool,
     /// A send that waits for the machine to be chosen.
     pub(super) wanted: Option<Wanted>,
 }
@@ -100,6 +102,9 @@ pub(super) struct Wanted {
     then: Option<Then>,
     /// What the field held when it was pressed.
     words: String,
+    /// The access it showed then, or that was picked since: the thread gets no more than that,
+    /// whichever machine it starts on.
+    pub(super) access: Option<&'static str>,
     /// Pressed while the words were still being said, which held the choice of a machine: it
     /// waits for the choice and is not refused for want of one.
     spoken: bool,
@@ -109,10 +114,22 @@ pub(super) struct Wanted {
 #[derive(Clone, Debug)]
 pub struct Choice {
     pub environment: String,
+    /// Empty where a thread without a project can run and none has yet.
     pub project: String,
     pub label: String,
     pub connected: bool,
     pub current: bool,
+}
+
+/// Why a new thread goes to another machine.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Goes {
+    /// That one is chosen by load.
+    ByLoad,
+    /// It was chosen by hand, for the same project.
+    ByHand,
+    /// For another project.
+    Elsewhere,
 }
 
 /// What is shown and decided about the machine of the open new thread.
@@ -129,6 +146,8 @@ pub struct Facts {
     pub pending: bool,
     /// No machine can be chosen, and asking one failed.
     pub failed: bool,
+    /// The machine it goes to is being asked for a folder.
+    pub preparing: bool,
     /// Attached files or other things that only this machine has keep the thread here.
     pub held: bool,
 }
@@ -137,6 +156,9 @@ impl Facts {
     /// The words of the button that opens the list (`autoEnvironmentLabel`).
     #[must_use]
     pub fn label(&self) -> String {
+        if self.preparing {
+            return "Preparing machine\u{2026}".to_owned();
+        }
         if !self.auto {
             let current = self.machines.iter().find(|one| one.current);
             return current.map(|one| one.label.clone()).unwrap_or_default();
@@ -229,13 +251,8 @@ impl App {
         })
     }
 
-    /// The machines that have this project of the shown server, by name; only itself where there
-    /// is no other, and none for a thread without a project.
-    fn machines_with(&self, project: &str) -> Vec<Choice> {
-        self.machines_with_that_of(self.shown_server(), project)
-    }
-
-    /// The same for a project of any server.
+    /// The machines that have this project of this server, by name; only itself where there is no
+    /// other, and none for the folder of threads without a project.
     pub(super) fn machines_with_that_of(&self, shown: &str, project: &str) -> Vec<Choice> {
         let screen = self.server_screen(shown);
         if screen.and_then(|main| main.project(project).map(|one| main.is_scratch(&one)))
@@ -348,9 +365,14 @@ impl App {
     pub fn spread_facts(&self) -> Option<Facts> {
         let main = self.main()?;
         let draft = main.new_draft()?;
-        let machines = self.machines_with(&draft.row.project_id);
+        let scratch = main.draft_is_scratch();
+        let machines = if scratch {
+            self.machines_without_project()
+        } else {
+            self.machines_with_that_of(self.shown_server(), &draft.row.project_id)
+        };
         let chosen = self.balancing();
-        let offered = chosen.enabled && machines.len() > 1;
+        let offered = chosen.enabled && machines.len() > 1 && !scratch;
         let route = &draft.route;
         let held = main.holds_the_draft_here();
         let own_base = { draft.base.as_ref() }
@@ -390,6 +412,7 @@ impl App {
             needs,
             pending,
             failed,
+            preparing: route.preparing,
             held,
         })
     }
@@ -511,6 +534,10 @@ impl App {
         let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return false;
         };
+        // It goes to the machine that was chosen by hand.
+        if draft.route.preparing {
+            return false;
+        }
         let id = draft.row.id.clone();
         let has_refs = draft.refs.is_some();
         let since = draft.route.wanted.as_ref().and_then(|wanted| wanted.at);
@@ -585,7 +612,7 @@ impl App {
                 changed = true;
             }
             if !target.current {
-                self.move_draft(&id, &target, true, tx);
+                self.move_draft(&id, &target, Goes::ByLoad, tx);
                 // What it does next waits for the branches of the other machine.
                 return true;
             }
@@ -608,6 +635,13 @@ impl App {
             };
             if wanted.words != main.draft_words() {
                 main.notify(Notice::warning("Your message changed, so it wasn't sent."));
+                return true;
+            }
+            if !main.keep_access_within(wanted.access) {
+                main.notify(Notice::warning("Not sent").text(
+                    "This machine would give the agent more access than was shown. \
+                     Choose an access, then send again.",
+                ));
                 return true;
             }
             if let Some(draft) = main.open_draft_mut() {
@@ -642,6 +676,7 @@ impl App {
             return;
         };
         let id = id.row.id.clone();
+        self.stop_moving_draft();
         self.change_balancing(|chosen| {
             chosen.manual.remove(&id);
         });
@@ -682,6 +717,10 @@ impl App {
         if !target.current && !main.may_lift(&id) {
             return;
         }
+        self.stop_moving_draft();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
         let Some(draft) = main.open_draft_mut() else {
             return;
         };
@@ -690,44 +729,97 @@ impl App {
             ..Route::default()
         };
         self.change_balancing(|chosen| chosen.hold(&id));
-        if !target.current {
-            self.move_draft(&id, &target, false, tx);
+        if target.project.is_empty() {
+            self.go_without_project_on(target.environment, tx);
+        } else if !target.current {
+            self.move_draft(&id, &target, Goes::ByHand, tx);
         }
     }
 
-    /// Takes the open new thread to the same project of another machine, `by_load` or by hand.
-    fn move_draft(&mut self, id: &str, target: &Choice, by_load: bool, tx: &mut Tx) {
+    /// Another project for the open new thread, of whichever server (`selectProject`). What is
+    /// written goes along; without that the project's own empty new thread is opened.
+    pub(crate) fn choose_project_on(&mut self, server: &str, project: &str, tx: &mut Tx) {
+        let here = server == self.shown_server();
+        self.stop_moving_draft();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.threads.menu = None;
+        // The list had the keyboard, and the thread may have to stay.
+        composer::focus(main, tx);
+        if here {
+            main.choose_project(project);
+            composer::focus(main, tx);
+            return;
+        }
+        self.take_draft_to(server, project, Goes::Elsewhere, tx);
+    }
+
+    /// The open new thread goes on in a project of another server.
+    pub(super) fn take_draft_to(&mut self, server: &str, project: &str, goes: Goes, tx: &mut Tx) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
+            return;
+        };
+        let (id, holds) = (draft.row.id.clone(), main.holds_content(draft));
+        let taken = || {
+            let there = self.server_screen(server);
+            there.is_some_and(|there| there.empty_draft(project, None).is_some())
+        };
+        if !holds && taken() {
+            self.open_there(server, tx, |main| main.new_thread_in(project));
+            composer::focus_shown(self, tx);
+            return;
+        }
+        let target = Choice {
+            environment: server.to_owned(),
+            project: project.to_owned(),
+            label: String::new(),
+            connected: true,
+            current: false,
+        };
+        self.move_draft(&id, &target, goes, tx);
+    }
+
+    /// Takes the open new thread to a project of another machine.
+    fn move_draft(&mut self, id: &str, target: &Choice, goes: Goes, tx: &mut Tx) {
         // Without the project there it stays here, with its words.
         let there = self.machines.parked(&target.environment);
         if there.is_none_or(|there| there.project(&target.project).is_none()) {
             return;
         }
-        let from = self.fronted().to_owned();
         let Some(main) = self.main_mut() else {
             return;
         };
-        let alone = main.is_only_tab_of(id);
-        let side = self.side_on_window(&from, &target.environment);
-        let Some(main) = self.main_mut() else {
+        let Some(mut carried) = main.lift_draft(id, goes == Goes::ByLoad) else {
             return;
         };
-        let Some(carried) = main.lift_draft(id, by_load) else {
-            return;
-        };
-        self.switch_machine(&target.environment, tx);
-        // One layout holds the tabs of all servers in the web app, and the draft's own tab goes on
-        // showing it. Here the server that has no other tab gives its place on the window, also
-        // where that tab shows again what the draft was opened instead of: it is there when the
-        // server comes back.
-        if alone && self.fronted() != from {
-            self.take_off(&from, tx);
+        if goes == Goes::Elsewhere {
+            // Where it was to work was said of the project it leaves.
+            let placed = &mut carried.placed;
+            (placed.mode, placed.base, placed.from_origin) = (None, None, None);
+            placed.route.balanced = None;
         }
-        let Some(main) = self.main_mut() else {
+        self.there(&target.environment, |main| {
+            main.land_draft(&target.project, carried);
+        });
+        let Some(main) = self.main() else {
             return;
         };
-        main.land_draft(&target.project, carried, side.filter(|_| alone));
         composer::focus(main, tx);
         tx.wake_at_unix_key(WAKE, self.time());
+    }
+}
+
+impl Main {
+    /// An access picked while a send waits is what that send goes out with.
+    pub(crate) fn waiting_send_has_access(&mut self, thread: &str, access: &'static str) {
+        let draft = self.threads.draft_mut(thread);
+        if let Some(wanted) = draft.and_then(|draft| draft.route.wanted.as_mut()) {
+            wanted.access = Some(access);
+        }
     }
 }
 
@@ -756,12 +848,24 @@ impl Main {
             || self.with_thread_context(None, &self.draft_words()).is_some()
     }
 
+    /// The machine that was chosen for the new thread is not ready: it is not sent, and says why
+    /// (`readPendingEnvironmentChange`).
+    pub(super) fn machine_is_preparing(&mut self) -> bool {
+        let preparing = self.new_draft().is_some_and(|draft| draft.route.preparing);
+        if preparing {
+            let notice = Notice::info("Preparing machine");
+            self.notify(notice.text("Send the message once the new thread is there."));
+        }
+        preparing
+    }
+
     /// Whether a send of the new thread goes now: else it waits until the machine is looked at.
     pub(super) fn machine_settled(&mut self, queue: bool, then: Option<Then>) -> bool {
         if !self.spread.on {
             return true;
         }
         let words = self.draft_words();
+        let access = self.access();
         let Some(draft) = self.open_draft_mut() else {
             return true;
         };
@@ -777,9 +881,28 @@ impl Main {
             queue,
             then,
             words,
+            access,
             spoken: false,
         });
         false
+    }
+
+    /// The new thread gets at most the access that was shown when it was sent: the machine it came
+    /// to may have a wider one, or have been given one meanwhile. A narrower one counts. False
+    /// where the provider has none that is narrow enough.
+    fn keep_access_within(&mut self, shown: Option<&'static str>) -> bool {
+        let Some(id) = self.new_draft().map(|draft| draft.row.id.clone()) else {
+            return true;
+        };
+        // Until this machine has told its settings nothing starts here.
+        let Some(shown) = shown.filter(|_| self.knows_access(&id)) else {
+            return true;
+        };
+        let above = |main: &Self| main.access().is_some_and(|now| is_access_above(now, shown));
+        if above(self) {
+            self.field.chosen.entry(id).or_default().access = Some(shown);
+        }
+        !above(self)
     }
 
     /// The send that waits now was pressed while the words were being said.
@@ -821,6 +944,8 @@ impl Main {
 /// A new thread on its way to another machine.
 pub(super) struct Carried {
     pub(super) id: String,
+    /// The tab it had.
+    pub(super) tab: Option<String>,
     pub(super) words: rune::TextEdit,
     pub(super) placed: Placed,
     pub(super) model: Option<ModelSelection>,
@@ -867,16 +992,11 @@ impl Main {
         }
         self.leave_checkout(id);
         self.finish_recording_of(id);
-        let instead_of = self.new_draft().and_then(|draft| draft.instead_of.clone());
+        // Its tab goes on with it, as the web app's does.
+        let tab = self.tab_of(id).map(|tab| tab.id.clone());
         let shown = self.selection().map(std::borrow::Cow::into_owned);
-        // Before the server has told its settings nobody has said the access.
-        let told = self.server_config().value()["settings"].is_object();
-        let row_access = self.thread_row().map(|row| crate::field::mode(row.access));
         // First of all that goes: without it nothing is taken from here.
         let mut placed = self.remove_draft(id)?;
-        if told {
-            placed.brought.access = row_access;
-        }
         // What the words link to goes with them, and is read before anything here is forgotten.
         let text = self.draft_words();
         let mut records = self.context_records(&text);
@@ -891,17 +1011,13 @@ impl Main {
         // The other machine is sent each file anew: this one's copy goes.
         self.release_sent_anew(&files);
         let chosen = self.field.chosen.remove(id);
-        if let Some((tab, content)) = instead_of {
-            self.give_tab_back(id, &tab, content);
-        }
-        self.close_thread_tab(id, |main| {
-            main.new_tab();
-            main.leave_thread();
-        });
+        self.hide_companions(id);
+        self.leave_thread();
         self.drafts.remove(id);
         self.forget_unsent(id);
+        // Only an access that was picked goes along; else it is the other machine's own.
         let (mut model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
-        placed.brought.model = None;
+        placed.brought = None;
         // Nobody chose that machine, and a send that waits starts there at once: it runs with what
         // was shown here, also with the options that went without saying.
         if by_load && let Some(mut shown) = shown.filter(|one| !one.model.is_empty()) {
@@ -910,11 +1026,12 @@ impl Main {
             if model.is_some() {
                 model = Some(shown);
             } else {
-                placed.brought.model = Some(shown);
+                placed.brought = Some(shown);
             }
         }
         Some(Carried {
             id: id.to_owned(),
+            tab,
             words,
             placed,
             model,
@@ -927,9 +1044,10 @@ impl Main {
     }
 
     /// Puts it on this server's screen, as a new thread of this project.
-    fn land_draft(&mut self, project: &str, carried: Carried, beside: Option<Direction>) {
+    fn land_draft(&mut self, project: &str, carried: Carried) {
         let Carried {
             id,
+            tab,
             words,
             mut placed,
             model,
@@ -941,7 +1059,7 @@ impl Main {
         } = carried;
         placed.route.carried_base = placed.base.as_ref().map(|base| base.name.clone());
         let chosen_several = placed.several.take();
-        if !self.adopt_draft(project, &id, placed, beside) {
+        if !self.adopt_draft(project, &id, placed, tab.as_deref()) {
             return;
         }
         self.draft = words;

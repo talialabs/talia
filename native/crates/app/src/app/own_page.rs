@@ -1,8 +1,8 @@
-//! The pages an agent showed, drawn on this computer (`crate::page`) instead of by the server: which
-//! are open, what of them is painted, and what a person does to them.
+//! The pages an agent showed, drawn on this computer (`crate::page`): which are open, what of them is
+//! painted, and what a person does to them.
 //!
-//! One worker draws all pages of a server. A page it cannot draw as a browser does, or that brought
-//! it down twice, is the server's picture again (`super::html`), for as long as the app runs.
+//! One worker draws all pages of a server. A page that brought it down twice is not opened again
+//! until the person asks for that. No browser is started for one, here or on the server.
 //!
 //! A page is a column of strips ([`STRIP`] of the screen's rows each). Only those on the screen and
 //! next to it are painted, and the strips of the last few pages are kept when they leave it.
@@ -14,11 +14,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rune::{KeyEvent, Pixels, WakeKey, Waker};
+use talia_native_client::NOT_REACHED;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::browser;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
-use talia_native_page::{Held, Input, Look, Mouse, Scroller, Size, Told};
+use talia_native_page::{Held, Input, Keys, Look, Mouse, Scroller, Size, Told};
 
 use super::browser::{Pressed, page_key};
 use super::html::Spot;
@@ -45,7 +46,7 @@ const HINT: Millis = 400;
 const TURNING: Millis = 150;
 /// A page that brought the worker down so often is not opened again.
 const STRIKES: u32 = 2;
-/// After so many workers in a row that ended with nothing to do, pages are the server's.
+/// After so many workers in a row that ended with nothing to do, none is started any more.
 const LOSSES: u32 = 3;
 /// Longer than any page the server takes.
 const LONGEST: usize = 32 * 1024 * 1024;
@@ -53,12 +54,12 @@ const LONGEST: usize = 32 * 1024 * 1024;
 /// A page as one spot shows it.
 pub type Key = (Spot, String);
 
-/// Why a page is the server's to draw.
+/// Why a page is not shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Refused {
-    /// The worker cannot draw it, or did not live through it.
-    Unfit,
-    /// Its text could not be had: trying again may help.
+pub enum Failed {
+    /// There is nothing in it, the worker did not live through it, or there is no worker.
+    Undrawn,
+    /// Its text could not be had.
     Unread,
 }
 
@@ -94,6 +95,8 @@ pub struct Shown {
     held: Range<u32>,
     pub cursor: String,
     typing: bool,
+    /// Which keys it has a use for elsewhere too.
+    pub takes_keys: Keys,
     hint: Option<Hint>,
     /// The mouse in the page's CSS pixels, and the buttons that are down.
     mouse: Mouse,
@@ -119,6 +122,7 @@ impl Shown {
             held: 0..0,
             cursor: String::new(),
             typing: false,
+            takes_keys: Keys::None,
             hint: None,
             mouse: Mouse::default(),
             pressed: None,
@@ -126,6 +130,12 @@ impl Shown {
             is_slow: false,
             used: 0,
         }
+    }
+
+    /// How wide the page is laid out, in CSS pixels.
+    #[must_use]
+    pub fn width(&self) -> Option<f32> {
+        self.size.map(|size| size.width)
     }
 
     /// The whole page's width and height in points, once they are known.
@@ -217,8 +227,11 @@ pub struct State {
     /// What the pages say, as the server has them, and those that were asked for.
     texts: HashMap<String, Arc<str>>,
     asking: HashSet<String>,
-    /// The pages the server draws after all.
-    refused: HashMap<String, Refused>,
+    failed: HashMap<String, Failed>,
+    /// No worker can be started, or none lives.
+    is_broken: bool,
+    /// What the worker said of pages that it does not show as a browser does.
+    lacks: HashMap<String, String>,
     /// How often the worker was lost over a page.
     strikes: HashMap<String, u32>,
     /// How often it was lost over none since one last painted something.
@@ -247,7 +260,9 @@ impl Default for State {
             pages: HashMap::new(),
             texts: HashMap::new(),
             asking: HashSet::new(),
-            refused: HashMap::new(),
+            failed: HashMap::new(),
+            is_broken: false,
+            lacks: HashMap::new(),
             strikes: HashMap::new(),
             losses: 0,
             heights: HashMap::new(),
@@ -271,10 +286,17 @@ fn whole(width: f32) -> u32 {
 }
 
 impl State {
-    /// Whether this page is drawn here.
+    /// Why this page is not shown.
     #[must_use]
-    pub fn draws(&self, attachment: &str) -> bool {
-        self.on && !self.refused.contains_key(attachment)
+    pub fn failed(&self, attachment: &str) -> Option<Failed> {
+        let is_broken = self.is_broken.then_some(Failed::Undrawn);
+        self.failed.get(attachment).copied().or(is_broken)
+    }
+
+    /// What of this page is not shown as in a browser.
+    #[must_use]
+    pub fn lacks(&self, attachment: &str) -> Option<&str> {
+        self.lacks.get(attachment).map(String::as_str)
     }
 
     #[must_use]
@@ -301,11 +323,12 @@ impl State {
         found.map(|(key, _)| key.clone())
     }
 
-    /// Forgets that a page's text could not be had.
+    /// Forgets that a page could not be shown.
     pub(super) fn try_again(&mut self, attachment: &str) {
-        if self.refused.get(attachment) == Some(&Refused::Unread) {
-            self.refused.remove(attachment);
-        }
+        self.failed.remove(attachment);
+        self.strikes.remove(attachment);
+        self.is_broken = false;
+        self.losses = 0;
     }
 
     /// Closes a page in the worker. What was painted of it stays.
@@ -317,6 +340,7 @@ impl State {
         one.scrollers.clear();
         one.hint = None;
         one.typing = false;
+        one.takes_keys = Keys::None;
         if let Some(page) = one.number.take() {
             self.ask(Ask::Close { page });
         }
@@ -375,6 +399,7 @@ impl State {
             one.scrollers.clear();
             one.hint = None;
             one.typing = false;
+            one.takes_keys = Keys::None;
         }
     }
 }
@@ -392,6 +417,8 @@ impl Main {
     pub(crate) fn draw_pages_here(&mut self) {
         self.html.own.on = true;
         self.html.version += 1;
+        // Those that are laid out already say nothing more by themselves.
+        self.tend_own_pages();
     }
 
     pub(crate) fn set_page_waker(&mut self, waker: Option<Waker>) {
@@ -488,7 +515,7 @@ impl Main {
     /// Takes a page one step on: its text, then the worker, then the strips.
     fn tend_own_page(&mut self, key: &Key) {
         let own = &mut self.html.own;
-        if self.aside || !own.draws(&key.1) {
+        if self.aside || !own.on || own.failed(&key.1).is_some() {
             return;
         }
         let text = own.texts.get(&key.1).cloned();
@@ -546,7 +573,7 @@ impl Main {
         self.html.version += u64::from(let_go);
     }
 
-    /// Whether there is a worker now. Without one all pages are the server's.
+    /// Whether there is a worker now.
     fn start_page_worker(&mut self) -> bool {
         let own = &mut self.html.own;
         // A page needs it now, though none may be on the screen yet: its rest begins anew.
@@ -558,9 +585,10 @@ impl Main {
         let program = program.or_else(|| host::this_program(own.began).ok());
         let started = program
             .and_then(|program| Worker::start(&program, own.patience, own.waker.clone()).ok());
-        own.on = started.is_some();
         own.worker = started;
         if own.worker.is_none() {
+            own.stop();
+            own.is_broken = true;
             self.html.version += 1;
         }
         self.html.own.worker.is_some()
@@ -575,7 +603,13 @@ impl Main {
             return;
         }
         let name = key.1.clone();
+        // The connection broke: the page is asked for again once there is another one. The file comes
+        // by itself, so that may fail while there is a connection, and is said.
         self.call(attached::ask(&key.1), move |main, answer| {
+            if matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
+                main.html.own.asking.remove(&name);
+                return;
+            }
             let answer = answer.ok();
             let address = answer.as_ref().and_then(attached::address);
             let Some(address) = address.map(str::to_owned) else {
@@ -601,7 +635,7 @@ impl Main {
         let own = &mut self.html.own;
         own.asking.remove(attachment);
         let Some(text) = text else {
-            self.refuse_own_page(attachment, Refused::Unread);
+            self.refuse_own_page(attachment, Failed::Unread);
             return;
         };
         own.texts.insert(attachment.to_owned(), text.into());
@@ -630,10 +664,10 @@ impl Main {
             })
     }
 
-    /// From now on the server draws this page.
-    fn refuse_own_page(&mut self, attachment: &str, why: Refused) {
+    /// This page is not shown until the person asks for it again.
+    fn refuse_own_page(&mut self, attachment: &str, why: Failed) {
         let own = &mut self.html.own;
-        own.refused.insert(attachment.to_owned(), why);
+        own.failed.insert(attachment.to_owned(), why);
         own.texts.remove(attachment);
         let same = |key: &&Key| key.1 == attachment;
         let keys: Vec<Key> = own.pages.keys().filter(same).cloned().collect();
@@ -644,14 +678,20 @@ impl Main {
         self.html.version += 1;
     }
 
-    /// Goes on with the pages that waited for a connection.
+    /// There is a connection again: what could not be loaded is asked for once more.
+    pub(super) fn own_pages_reconnected(&mut self) {
+        let own = &mut self.html.own;
+        let before = own.failed.len();
+        own.failed.retain(|_, why| *why != Failed::Unread);
+        self.html.version += u64::from(own.failed.len() != before);
+    }
+
+    /// Goes on with the pages that waited: for a connection, for another worker, or for this
+    /// computer to draw at all.
     pub(super) fn tend_own_pages(&mut self) {
-        let own = &self.html.own;
-        let waits = |(key, one): &(&Key, &Shown)| {
-            let is_wanted = one.wanted.is_some() || !one.visible.is_empty();
-            is_wanted && !own.texts.contains_key(&key.1)
-        };
-        let waiting = own.pages.iter().filter(waits);
+        let waits = |one: &Shown| one.wanted.is_some() || !one.visible.is_empty();
+        let pages = self.html.own.pages.iter();
+        let waiting = pages.filter(|(_, one)| waits(one));
         let keys: Vec<Key> = waiting.map(|(key, _)| key.clone()).collect();
         for key in keys {
             self.tend_own_page(&key);
@@ -679,6 +719,7 @@ impl Main {
             Said::Laid { page, .. }
             | Said::Drawn { page, .. }
             | Said::Told { page, .. }
+            | Said::Lacks { page, .. }
             | Said::Refused { page, .. } => *page,
         };
         // One that was closed in the meantime.
@@ -724,7 +765,11 @@ impl Main {
                 self.tend_own_page(&key);
             }
             Said::Told { told, .. } => self.own_page_told(&key, told, now),
-            Said::Refused { .. } => self.refuse_own_page(&key.1, Refused::Unfit),
+            Said::Lacks { why, .. } => {
+                own.lacks.insert(key.1, why);
+                self.html.version += 1;
+            }
+            Said::Refused { .. } => self.refuse_own_page(&key.1, Failed::Undrawn),
         }
     }
 
@@ -740,6 +785,7 @@ impl Main {
                 }
             }
             Told::Typing(typing) => one.typing = typing,
+            Told::Keys(takes) => one.takes_keys = takes,
             Told::Hint(words) => {
                 let was_shown = one.hint.as_ref().is_some_and(|hint| hint.shown.is_some());
                 let at = (one.mouse.x, one.mouse.y);
@@ -789,7 +835,7 @@ impl Main {
         own.stop();
         self.html.version += 1;
         if own.losses >= LOSSES {
-            own.on = false;
+            own.is_broken = true;
             return;
         }
         let mut given_up = Vec::new();
@@ -801,17 +847,9 @@ impl Main {
             }
         }
         for name in given_up {
-            self.refuse_own_page(&name, Refused::Unfit);
+            self.refuse_own_page(&name, Failed::Undrawn);
         }
-        let waits = |one: &Shown| !one.visible.is_empty() || one.wanted.is_some();
-        let pages = self.html.own.pages.iter();
-        let keys: Vec<Key> = pages
-            .filter(|(_, one)| waits(one))
-            .map(|(key, _)| key.clone())
-            .collect();
-        for key in keys {
-            self.tend_own_page(&key);
-        }
+        self.tend_own_pages();
     }
 
     /// Does what time brings: words under a resting mouse, words for a page that takes long, and
@@ -958,7 +996,8 @@ impl Main {
     }
 
     /// A key while a page has the keyboard. What a page has no use for is the app's: only in a
-    /// field for text it gets everything.
+    /// field for text it gets everything, what is no shortcut when it listens for keys, and for a
+    /// slider those that move it.
     pub fn own_page_key(
         &mut self,
         key: &Key,
@@ -970,6 +1009,8 @@ impl Main {
             return Pressed::No;
         };
         let mods = event.mods;
+        let is_plain = !mods.cmd && !mods.ctrl && !mods.alt && !mods.logo;
+        let is_heard = one.takes_keys == Keys::All && is_plain;
         let is_for_page = match &event.key {
             rune::Key::Escape => {
                 let typing = one.typing;
@@ -979,12 +1020,22 @@ impl Main {
                 };
             }
             rune::Key::Enter => true,
-            rune::Key::Text(text) => text == " " && !mods.cmd || one.typing,
+            rune::Key::Text(text) => text == " " && !mods.cmd || is_heard || one.typing,
             rune::Key::Command(letter) => {
                 matches!(letter.to_ascii_lowercase(), 'c' | 'a') && !mods.shift && !mods.alt
                     || one.typing
             }
-            _ => one.typing,
+            // From one part of the app to the next.
+            rune::Key::Tab => one.typing,
+            rune::Key::Left
+            | rune::Key::Right
+            | rune::Key::Up
+            | rune::Key::Down
+            | rune::Key::Home
+            | rune::Key::End
+            | rune::Key::PageUp
+            | rune::Key::PageDown => one.typing || one.takes_keys != Keys::None && is_plain,
+            _ => one.typing || is_heard,
         };
         if !is_for_page {
             return Pressed::No;

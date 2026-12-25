@@ -1,5 +1,5 @@
 # After every push to `main`: its build folders, compiled, for all runs that build something close to it (scripts/ci-warm).
-# Nobody waits for it, and nothing is tested here: that is task.yml.
+# Nobody waits for it, and nothing is tested here: that is ci.yml.
 name: Warm
 
 on:
@@ -22,13 +22,13 @@ env:
 
 jobs:
   warm:
-    # The one that command.yml and task.yml use, and as old as the shared machine.
+    # The one that ci.yml uses, and as old as the shared machine.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        area: [native, native-check, server, server-check]
+        area: [native, native-check, native-small, server, server-check]
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -39,27 +39,24 @@ jobs:
       - if: matrix.area == 'native'
         working-directory: native
         run: |
-          # Not --workspace: cargo turns on other features of the dependencies for each choice of crates, and then compiles
-          # the dependencies and all of ours anew. So the very choices that people make.
+          # The very commands of ci.yml: for another choice of crates cargo turns on other features of the dependencies, and then
+          # compiles them and all of ours anew.
           cargo build --locked -p talia-native --bin talia-native
-          cargo test --locked --no-run -p talia-native
-          cargo test --locked --no-run -p talia-native-client
-          if [ -d crates/parts ]; then cargo test --locked --no-run -p talia-native-parts; fi
+          cargo test --locked --no-run -p talia-native -p talia-native-client --lib --test it
+      - if: matrix.area == 'native-small'
+        working-directory: native
+        run: cargo test --locked --no-run --workspace --exclude talia-native --exclude talia-native-client
       - if: matrix.area == 'native-check'
         working-directory: native
-        run: |
-          cargo clippy --locked --all-targets
-          cargo clippy --locked --all-targets -p talia-native
-          cargo clippy --locked --all-targets -p talia-native -p talia-native-client
-          cargo check --locked --all-targets -p talia-native
+        # Only what the lint job runs, to the letter: other arguments for clippy make it check all of our crates again, and another
+        # choice of crates makes the folder bigger, for which every pull request waits.
+        run: cargo clippy --all-targets --locked -- -D warnings
       - if: matrix.area == 'server'
         run: |
           cargo build --locked -p talia-server --bins
           cargo test --locked --no-run --workspace -q
       - if: matrix.area == 'server-check'
-        run: |
-          cargo clippy --locked --workspace --all-targets -q
-          cargo check --locked --workspace --all-targets -q
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: |
           scripts/ci-warm pack ${{ matrix.area }} "$RUNNER_TEMP/out"
           echo "NAME=$(scripts/ci-warm name ${{ matrix.area }})" >> "$GITHUB_ENV"

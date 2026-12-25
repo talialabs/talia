@@ -11,7 +11,7 @@ use talia_native_client::thread::Queued;
 use talia_native_client::{Action, Event};
 
 use crate::diff_comments::{comment, says};
-use crate::requests::{change, resolve};
+use crate::requests::{ANSWER, change, resolve};
 use crate::window::{actions, main_of};
 use crate::{beside, enter, scene, settle};
 
@@ -42,11 +42,10 @@ fn draft(runtime: &Runtime<App>) -> String {
     beside::talk(runtime, talia_native::app::Main::draft_words)
 }
 
-/// The comment is kept: its card and the tray show it, the person is told, the field is as it was.
+/// The comment is kept: its card shows it, the person is told, the field is as it was.
 fn assert_kept(runtime: &Runtime<App>, field: &str) {
     assert_eq!(draft(runtime), field);
     assert!(says(runtime, "Why 900?"), "the card stays");
-    assert!(says(runtime, "1 comment added to the composer"));
     assert!(says(runtime, "Added to your message"));
 }
 
@@ -69,7 +68,8 @@ fn sends_the_record(runtime: &mut Runtime<App>) {
 fn a_comment_made_while_a_question_waits_outlives_a_choice() {
     let mut runtime = with_diff("question");
     comment(&mut runtime, "Why 900?");
-    assert_kept(&runtime, "");
+    // The question has a field of its own, and the message takes the comment at once.
+    assert!(draft(&runtime).contains(CHIP), "{}", draft(&runtime));
 
     talk_do(&mut runtime, |main| {
         main.pick("200 m", 0);
@@ -86,7 +86,7 @@ fn a_comment_made_while_a_question_waits_outlives_a_choice() {
 fn a_typed_answer_is_sent_without_the_comment_which_stays_for_the_message() {
     let mut runtime = with_diff("question");
     comment(&mut runtime, "Why 900?");
-    runtime.click("message");
+    runtime.click(ANSWER);
     enter(&mut runtime, "700");
     settle(&mut runtime);
     main_do(&mut runtime, |main| {
@@ -195,8 +195,7 @@ fn a_task_of_a_pull_request_waits_for_the_message_while_a_question_waits() {
     ask(&mut runtime);
     runtime.click("pull-card-fix");
     settle(&mut runtime);
-    assert_eq!(draft(&runtime), "");
-    assert!(says(&runtime, "Added to your message"));
+    assert_eq!(main_of(&runtime).answer_field.text, "");
     let words = answered(&mut runtime);
     assert!(words.contains("Fix the actionable findings"), "{words}");
     assert!(words.contains(CHIP), "{words}");
@@ -206,8 +205,7 @@ fn a_task_of_a_pull_request_waits_for_the_message_while_a_question_waits() {
 fn a_side_chat_added_while_a_question_waits_goes_to_the_message() {
     let mut runtime = scene("question");
     main_do(&mut runtime, |main| main.add_to_chat("t2"));
-    assert_eq!(draft(&runtime), "");
-    assert!(says(&runtime, "Added to your message"));
+    assert_eq!(main_of(&runtime).answer_field.text, "");
     let words = answered(&mut runtime);
     assert!(words.contains("](t3-context://"), "{words}");
 }
@@ -256,7 +254,7 @@ fn a_message_that_comes_back_while_a_question_waits_is_not_put_into_the_answer()
     let mut runtime = scene("question");
     let text = "[#52](t3-context://v1/review-comment/pr-52) as said".to_owned();
     main_do(&mut runtime, |main| main.heard(not_sent("t1", &text)));
-    assert_eq!(draft(&runtime), "");
+    assert_eq!(main_of(&runtime).answer_field.text, "");
     assert_eq!(answered(&mut runtime), text);
 }
 
@@ -302,7 +300,6 @@ fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
     runtime.update(|app, _| diff_scenes::opened(app));
     settle(&mut runtime);
     comment(&mut runtime, "Why 900?");
-    assert_kept(&runtime, "");
     let words = answered(&mut runtime);
     assert!(words.starts_with("sent before"), "{words}");
     assert!(words.contains(CHIP), "{words}");

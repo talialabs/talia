@@ -196,7 +196,8 @@ impl Catalog {
 
     /// The model a message goes to when `selection` is chosen
     /// (`resolveAppModelSelectionForInstance`): the listed one it names, else the provider's
-    /// usual one, which has none of the options of the one that is gone. A program that finds its
+    /// usual one, with the options of the one that is gone, as far as it has them
+    /// (`deriveEffectiveComposerModelState`). A program that finds its
     /// models while it runs may miss one for a while, so there it stays; and a provider that is
     /// off, or has no list yet, replaces nothing. `own`: it is what a started thread runs on, which
     /// stays also when a person has hidden it since.
@@ -231,12 +232,42 @@ impl Catalog {
             );
         match &provider.usual {
             Some(usual) if !stays => Cow::Owned(ModelSelection {
-                instance_id: selection.instance_id.clone(),
                 model: usual.clone(),
-                options: Vec::new(),
+                ..selection.clone()
             }),
             _ => Cow::Borrowed(selection),
         }
+    }
+
+    /// The same where another account takes the place of the one it names: the same model if that
+    /// one lists it, else its usual one. The options are of the model and of the account that is
+    /// still told of, so they go along only with the same model of one that is turned off
+    /// (`deriveEffectiveComposerModelState`). None where that account has no model.
+    #[must_use]
+    pub fn moved(&self, selection: &ModelSelection, instance: &str) -> Option<ModelSelection> {
+        let to = self.any(instance)?;
+        let found = resolve(to, selection.model.trim());
+        let found = found.filter(|model| !to.hidden.contains(&model.slug));
+        let same = found.is_some() && self.of_one_program(&selection.instance_id, instance);
+        Some(ModelSelection {
+            instance_id: instance.to_owned(),
+            model: found
+                .map(|model| &model.slug)
+                .or(to.usual.as_ref())?
+                .clone(),
+            options: if same {
+                selection.options.clone()
+            } else {
+                Vec::new()
+            },
+        })
+    }
+
+    /// Whether the server tells of both accounts, and they are of the same program.
+    #[must_use]
+    pub fn of_one_program(&self, one: &str, other: &str) -> bool {
+        let driver = |instance: &str| self.any(instance).map(|one| &one.driver);
+        driver(one).is_some() && driver(one) == driver(other)
     }
 
     /// Whether a new thread can start here on the model this selection names, and on no other in
@@ -503,8 +534,17 @@ pub fn bars(one: &Trait, current: &Value) -> Option<(usize, usize)> {
 
 /// The level above the chosen one, or below with `down`, going round (`getReasoningTraitStep`).
 #[must_use]
-pub fn step(selection: &ModelSelection, one: &Trait, down: bool) -> Option<Value> {
-    let current = &chosen(selection, one)?.value;
+pub fn step(
+    selection: &ModelSelection,
+    one: &Trait,
+    from: Option<&Value>,
+    down: bool,
+) -> Option<Value> {
+    let listed = |value: &&Value| one.choices.iter().any(|choice| choice.value == **value);
+    let current = match from.filter(listed) {
+        Some(from) => from,
+        None => &chosen(selection, one)?.value,
+    };
     let mut ordered: Vec<&Value> = one.choices.iter().map(|choice| &choice.value).collect();
     if down {
         ordered.reverse();
@@ -633,7 +673,7 @@ mod tests {
     }
 
     #[test]
-    fn a_model_that_is_gone_is_replaced_by_one_of_the_list_without_its_options() {
+    fn a_model_that_is_gone_is_replaced_by_one_of_the_list() {
         let models = json!([
             {"slug": "a", "name": "A"}, {"slug": "b", "name": "B", "aliases": ["bee"]},
             {"slug": "c", "name": "C"}, {"slug": "mine", "name": "Mine", "isCustom": true}]);
@@ -657,17 +697,30 @@ mod tests {
         assert_eq!(taken("claude", "b", true), is("b", 1));
         assert_eq!(taken("claude", "bee", true), is("b", 1));
         // The first in the person's order.
-        assert_eq!(taken("claude", "gone", true), is("c", 0));
+        assert_eq!(taken("claude", "gone", true), is("c", 1));
         // A hidden model stays where a thread runs on it, and one's own is never hidden.
         assert_eq!(taken("claude", "a", true), is("a", 1));
-        assert_eq!(taken("claude", "a", false), is("c", 0));
+        assert_eq!(taken("claude", "a", false), is("c", 1));
         assert_eq!(taken("claude", "mine", false), is("mine", 1));
         // A program that finds its models while it runs may miss one for a while.
         assert_eq!(taken("codex", "gone", true), is("gone", 1));
-        assert_eq!(taken("codex", "lost", true), is("a", 0));
+        assert_eq!(taken("codex", "lost", true), is("a", 1));
         for instance in ["empty", "off", "unknown"] {
             assert_eq!(taken(instance, "gone", true), is("gone", 1), "{instance}");
         }
+        // Another account in the place of the named one.
+        let moved = |from: &str, model: &str, to: &str| {
+            let chosen = on(from, model, &json!([{"id": "effort", "value": "low"}]));
+            let moved = catalog.moved(&chosen, to)?;
+            assert_eq!(moved.instance_id, to);
+            Some((moved.model, moved.options.len()))
+        };
+        assert_eq!(moved("off", "bee", "claude"), Some(is("b", 1)));
+        assert_eq!(moved("off", "a", "claude"), Some(is("c", 0)));
+        assert_eq!(moved("unknown", "b", "claude"), Some(is("b", 0)));
+        assert_eq!(moved("unknown", "gone", "codex"), Some(is("a", 0)));
+        assert_eq!(moved("off", "b", "codex"), Some(is("b", 0)));
+        assert_eq!(moved("off", "b", "empty"), None);
     }
 
     #[test]

@@ -202,9 +202,10 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     (
+        // Done in [`press`]: it starts on the server that is this computer's.
         "chat.newWithoutProject",
         Reach::List,
-        commands::new_without_project,
+        |_, _| false,
     ),
     ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
@@ -332,10 +333,6 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
-        if main.settings_page().is_some() {
-            main.close_settings();
-            return true;
-        }
         let there = main.can_go(true);
         if there {
             main.go(true);
@@ -543,7 +540,8 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.tokens", Reach::List, |main, tx| {
         commands::usage_metric(main, tx, Metric::Tokens)
     }),
-    ("view.reopenClosed", Reach::List, tabs_view::reopen),
+    // Done in [`press`]: the tab may be of another server.
+    ("view.reopenClosed", Reach::List, |_, _| false),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
@@ -707,6 +705,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return true;
     }
     let several = app.several_servers();
+    let records = app.recording(tx).is_some();
     // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
     let claimed = app.main().is_some_and(|main| !main.welcome_shown())
         && (app
@@ -717,7 +716,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         let Some(main) = app.main_mut() else {
             return false;
         };
-        if main.records(tx) {
+        if records {
         } else if main.shortcut_of(event, tx, true).as_deref() == Some("thread.undo") {
             let free = main.reaches("thread.undo", Reach::List) && main.menu() != Some(Menu::Model);
             if free && (tx.key_repeat() || app.undo_newest()) {
@@ -729,20 +728,26 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     let by_list = several || app.lists_groups() || app.lists_folders();
     // Behind the welcome no command runs: nothing of what it would change is seen.
-    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
+    if app.main().is_none_or(Main::welcome_shown) {
         return false;
-    };
+    }
     // A key that is being recorded is nothing else.
-    if first && main.records(tx) {
+    if first && records {
         if tx.key_repeat() {
             return true;
         }
         if let Some(name) = name(&event.key) {
             let code = tx.physical_key().map(|code| format!("{code:?}"));
-            main.record_key(stroke(&name, code.as_deref(), event, tx));
+            let stroke = stroke(&name, code.as_deref(), event, tx);
+            if let Some(main) = app.recording(tx) {
+                main.record_key(stroke);
+            }
         }
         return true;
     }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
     let command = main.shortcut(event, tx);
     // The sheet of shortcuts is a dialog: its own keys close it, and no other command runs.
     if main.shortcuts.sheet {
@@ -785,11 +790,29 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
+    if command == "navigation.back"
+        && main.settings_page().is_some()
+        && main.reaches(&command, Reach::Everywhere)
+    {
+        if !tx.key_repeat() {
+            app.back_in_settings();
+        }
+        return true;
+    }
     if command == "chat.new" && main.reaches(&command, Reach::List) {
         if !tx.key_repeat() {
             app.new_thread_asked(tx);
         }
         return true;
+    }
+    if command == "chat.newWithoutProject" && main.reaches(&command, Reach::List) {
+        if !tx.key_repeat() {
+            app.new_without_project(tx);
+        }
+        return true;
+    }
+    if command == "view.reopenClosed" && main.reaches(&command, Reach::List) {
+        return tx.key_repeat() || tabs_view::reopen(app, tx);
     }
     if command == "themeEditor.toggle" {
         if !tx.key_repeat() {
@@ -806,7 +829,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return !asked;
     }
-    if name == "thread.pin" && app.pin_highlighted_machine(tx) {
+    if name == "thread.pin" && (app.pin_highlighted_machine(tx) || app.pin_lit_project(tx)) {
         return true;
     }
     let Some(main) = app.main_mut() else {
@@ -896,6 +919,23 @@ fn taken_from_program(command: &str, terminal: bool) -> bool {
                 || command.starts_with("thread.jump."))
 }
 
+impl App {
+    /// The server whose page of the settings is waiting for the keys of a binding.
+    pub(crate) fn recording(&mut self, tx: &Tx) -> Option<&mut Main> {
+        let main = self.main()?;
+        if main.settings_page() != Some(SettingsPage::Keybindings)
+            || tx.focused() != Some(settings::CAPTURE)
+        {
+            return None;
+        }
+        let subject = match main.settings_about().map(str::to_owned) {
+            Some(machine) => self.server_mut(&machine),
+            None => self.main_mut(),
+        };
+        subject.filter(|main| main.binding_edit().is_some_and(|edit| edit.recording))
+    }
+}
+
 impl Main {
     /// On the page or in the annotation's panel over it, the dictation keys are the annotation's,
     /// as in the web app, and the keyboard goes to the comment. Asked of the pane that has the
@@ -907,13 +947,6 @@ impl Main {
         tx.focus_in(self.pane_key(), browser_mark_view::FIELD, false);
         self.press_field_dictation(Field::Mark);
         true
-    }
-
-    /// Whether the settings are waiting for the keys of a binding.
-    pub(crate) fn records(&self, tx: &Tx) -> bool {
-        self.own_settings_page() == Some(SettingsPage::Keybindings)
-            && self.binding_edit().is_some_and(|edit| edit.recording)
-            && tx.focused() == Some(settings::CAPTURE)
     }
 
     /// The sheet of every shortcut is over the window.
@@ -996,7 +1029,6 @@ impl Main {
             && self.pictures().is_empty()
             && self.files().is_empty()
             && self.editing_queued().is_none()
-            && self.question().is_none()
             && !self.thread_id().is_some_and(coming)
     }
 
@@ -1065,7 +1097,8 @@ impl Main {
                 let field = name == "composer.dictation" && self.speaking_field().is_some();
                 let beside =
                     || name == "thread.copyReference" && self.pull_beside_reference().is_some();
-                list && (field || self.page().is_none() || beside())
+                // The tab in front may be of a server that is not there: no key is for another one.
+                list && self.has_focus() && (field || self.page().is_none() || beside())
             }
         }
     }

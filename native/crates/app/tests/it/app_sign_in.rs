@@ -208,7 +208,7 @@ fn a_connection_lost_while_waiting_is_said() {
 #[test]
 fn leaving_the_page_puts_the_card_back_and_a_saved_session_is_still_read() {
     let mut runtime = waiting();
-    press(&mut runtime, "nav-general");
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "nav-source-control");
     answer(
         &mut runtime,

@@ -14,7 +14,9 @@ workspace = true
 
 [dependencies]
 anyrender.workspace = true
+anyrender_svg.workspace = true
 anyrender_vello_cpu.workspace = true
+base64.workspace = true
 blitz-dom.workspace = true
 blitz-html.workspace = true
 blitz-paint.workspace = true
@@ -25,11 +27,13 @@ data-url.workspace = true
 fontique.workspace = true
 keyboard-types.workspace = true
 kurbo.workspace = true
+parley.workspace = true
+peniko.workspace = true
+png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+skrifa.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-peniko.workspace = true
-png.workspace = true
 rune-text-fonts.workspace = true

@@ -7,7 +7,7 @@ use talia_native_client::timeline::turn_fold::{Ending, History, Trouble, TurnEnd
 use crate::app::App;
 use crate::look::{BODY, Look, TINY, TINY_MEDIUM};
 use crate::rows::{Shown, chevron, toggle};
-use crate::{composer, diff_stat, failed, icons, navigate_view, readable_error_view};
+use crate::{ask, diff_stat, failed, icons, navigate_view, pane_view, readable_error_view};
 
 pub(crate) fn view(
     shown: &Shown,
@@ -75,6 +75,15 @@ pub(crate) fn view(
                 .child(diff_stat::view(look, added, removed))
         }));
     let under = match end.ending {
+        // It was not the user: its server went away, or the provider ended it.
+        Ending::Stopped if end.interrupted.is_some() => end.interrupted.as_deref().map(|why| {
+            let kept = if diff.is_some() {
+                ". Changes so far are kept."
+            } else {
+                ""
+            };
+            (format!("Run interrupted: {why}{kept}"), look.muted)
+        }),
         Ending::Stopped if diff.is_some() => Some((
             "Stopped by you. Changes so far are kept.".to_owned(),
             look.muted,
@@ -184,6 +193,7 @@ pub(crate) fn status(look: &Look, history: &History) -> Option<El> {
                     .fill(ink.alpha(0.1))
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
+                            main.show_approval_of(&key);
                             main.go_to_row(&key);
                             navigate_view::show(main, tx);
                         }
@@ -193,11 +203,11 @@ pub(crate) fn status(look: &Look, history: &History) -> Option<El> {
         Trouble::Question(_) => {
             let chip = chip.on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.show_question();
-                    composer::focus(main, tx);
+                    main.show_waiting();
+                    pane_view::focus(main, tx, ask::ANSWER);
                 }
             });
-            (chip, "Answer in the message field")
+            (chip, "Answer over the message field")
         }
         _ => return Some(chip),
     };

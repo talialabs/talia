@@ -111,9 +111,20 @@ pub fn defaults(config: &Value, project: &str, root: &str, has_threads: bool) ->
         mode,
         from_origin: *settings.get("newWorktreesStartFromOrigin") != json!(false),
         access: access.unwrap_or("full-access").to_owned(),
-        model: serde_json::from_value(settings.get("defaultModelSelection").clone()).ok(),
+        model: configured_model(config, project),
         first_model: first_model(config),
     }
+}
+
+/// The model that is configured for a project.
+#[must_use]
+pub fn configured_model(config: &Value, project: &str) -> Option<ModelSelection> {
+    let server = &config["settings"];
+    let settings = Settings {
+        server,
+        project: &server["projectSettingsOverrides"][project],
+    };
+    serde_json::from_value(settings.get("defaultModelSelection").clone()).ok()
 }
 
 /// Whether `folder` is directly inside `root`.
@@ -302,6 +313,19 @@ impl Workspace {
         }
         value
     }
+}
+
+/// Whether an agent may do more with `mode` than with `ceiling` (`isRuntimeModeAbove`). One that
+/// is not known counts as the widest.
+#[must_use]
+pub fn is_access_above(mode: &str, ceiling: &str) -> bool {
+    let rank = |mode| match mode {
+        "approval-required" => 0,
+        "auto-accept-edits" => 1,
+        "auto" => 2,
+        _ => 3,
+    };
+    rank(mode) > rank(ceiling)
 }
 
 /// A new thread with its first message.

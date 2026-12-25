@@ -93,7 +93,10 @@ fn measure(look: &Look, key: &Key, dark: bool, zoomed: Option<(f32, u32)>) -> El
         dark,
         variables: look.page.to_string(),
     };
-    el().key(format!("look-{}-{dark}", look.stamp))
+    // Drawn larger the page keeps its place's width, so another zoom is another element: one that is
+    // new says how wide it is.
+    let percent = zoomed.map_or(100, |(_, zoom)| zoom);
+    el().key(format!("look-{}-{dark}-{percent}", look.stamp))
         .absolute(0.0, 0.0)
         .w_full()
         .h(1.0)

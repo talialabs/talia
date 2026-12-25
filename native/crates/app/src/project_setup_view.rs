@@ -25,7 +25,7 @@ use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::preferences_view::{around, differs, listed};
+use crate::preferences_view::{around, differs, listed, switch_of};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset, setting,
     setting_noted, switch,
@@ -69,7 +69,7 @@ fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
         .child(row().key("intro-buttons").gap(8.0).children(controls))
 }
 
-/// The projects of every paired server, the shown one's first.
+/// The projects of every paired server, by name, each with its machine and its folder.
 fn chooser(look: &Look, app: &App, main: &Main) -> El {
     let several = app.several_servers();
     let mut listed = Vec::new();
@@ -80,6 +80,8 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
         let found = rules::listed(projects.map(|one| &**one)).into_iter();
         listed.extend(found.map(|one| (server, screen, here, label.clone(), one)));
     }
+    // Of one name the shown machine's is first.
+    listed.sort_by_cached_key(|(.., one)| (one.title.to_lowercase(), one.title.clone()));
     let add = |variant| {
         button(
             look,
@@ -129,27 +131,33 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 ),
             };
             let server = server.to_owned();
+            let archived = one.archived.then(|| "Archived".to_owned());
+            let place = [archived, label, Some(one.path)].into_iter().flatten();
+            let place = place.collect::<Vec<_>>().join(" · ");
             row()
                 .key(key)
                 .role("button")
                 .focusable(true)
                 .label(spoken)
-                .help(one.path.clone())
+                .help(place.clone())
                 .h(36.0)
                 .px(12.0)
                 .gap(9.0)
                 .items_center()
                 .hover_fill(look.hover)
                 .child(icon::of(look, screen, &one.project, 16.0))
-                .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
+                .child(
+                    text(one.title)
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .truncate(),
+                )
                 .child(
                     col()
                         .grow(1.0)
-                        .min_w(0.0)
-                        .child(text(one.path).font(TINY).color(look.faint).truncate()),
+                        .min_w(64.0)
+                        .child(text(place).font(TINY).color(look.muted).truncate()),
                 )
-                .children(label.map(|label| text(label).font(TINY).color(look.muted)))
-                .children((one.archived).then(|| text("Archived").font(TINY).color(look.muted)))
                 .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
                 .on_press(move |app: &mut App| app.open_project_page_on(&server, &project))
         });
@@ -448,12 +456,14 @@ fn choose(
 /// A switch of the project's.
 fn toggle(
     look: &Look,
+    main: &Main,
     project: &str,
     (key, name, label): (&'static str, &'static str, &'static str),
     on: bool,
 ) -> El {
     let project = project.to_owned();
-    switch(look, on)
+    let (switch, on) = switch_of(look, main, key, on);
+    switch
         .key(key)
         .label(label)
         .help(name)
@@ -691,6 +701,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 row_of(rules::AUTO_PULL, "automatic pull"),
                 vec![toggle(
                     look,
+                    main,
                     project,
                     (
                         rules::AUTO_PULL,
@@ -709,6 +720,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             row_of(rules::BROWSER, "browser access"),
             vec![toggle(
                 look,
+                main,
                 project,
                 (
                     rules::BROWSER,

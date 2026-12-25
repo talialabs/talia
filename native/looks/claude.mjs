@@ -6,7 +6,7 @@ import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { THREADS } from "./turns.mjs";
+import { MEDIA, THREADS } from "./turns.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -29,7 +29,7 @@ const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 if (flag("--output-format") === "json" && flag("--json-schema")) {
   let asked = "";
   for await (const chunk of process.stdin) asked += chunk;
-  const thread = THREADS.find(({ prompt }) => asked.includes(prompt));
+  const thread = [MEDIA, ...THREADS].find(({ prompt }) => asked.includes(prompt));
   const schema = JSON.parse(flag("--json-schema"));
   const output = {};
   for (const name of Object.keys(schema.properties ?? {})) output[name] = thread?.title ?? "Harbour work";
@@ -112,7 +112,7 @@ function finish(result, error) {
 }
 
 async function turn(prompt) {
-  const script = THREADS.find((thread) => thread.prompt === prompt);
+  const script = [MEDIA, ...THREADS].find((thread) => thread.prompt === prompt);
   await beat();
   system("session_state_changed", { state: "running" });
   if (!initialized) {

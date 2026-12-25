@@ -3,6 +3,7 @@
 
 use rune::Runtime;
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native_client::snapshot::linux::Backend;
 
 use crate::{scene, settle};
@@ -62,6 +63,34 @@ fn gnome_s_first_step_installs_the_extension_and_a_first_set_up_given_up_turns_i
     assert!(!there(&runtime, "snap-shot-setup"));
     let status = said(&runtime, "snap-shot-status");
     assert!(status.contains("Turn this on"), "{status}");
+}
+
+/// The set-up lies over the window: Escape ends it as "Finish later" does, and leaves the settings.
+#[test]
+fn escape_ends_the_set_up_and_not_the_settings() {
+    let mut runtime = scene("snapshot-settings-linux-gnome");
+    settle(&mut runtime);
+    assert!(there(&runtime, "snap-shot-setup"));
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert!(!there(&runtime, "snap-shot-setup"));
+    let status = said(&runtime, "snap-shot-status");
+    assert!(status.contains("Turn this on"), "{status}");
+}
+
+/// It is its page's: another page of the settings is not covered by it.
+#[test]
+fn the_set_up_stays_on_its_page() {
+    let mut runtime = scene("snapshot-settings-linux-gnome");
+    settle(&mut runtime);
+    let open = |runtime: &mut Runtime<App>, page: Page| {
+        runtime.update(|app, _| app.main_mut().expect("main").open_settings(page));
+        settle(runtime);
+    };
+    open(&mut runtime, Page::Providers);
+    assert!(!there(&runtime, "snap-shot-setup"));
+    open(&mut runtime, Page::SnapShots);
+    assert!(there(&runtime, "snap-shot-setup"));
 }
 
 #[test]

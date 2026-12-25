@@ -296,50 +296,20 @@ rmdir "$folder/talia.app/Contents/CodeResources"
 ln -s "$image" "$folder/talia.app/Contents/CodeResources"
 ! check || wrong "a link passes"
 
-# good-cut, which says whether a cut may be signed, is tried by cut/good-cut-test: here it says yes or no.
-mkdir -p "$top/copy/native/scripts/cut" "$top/copy/scripts"
-cp "$here/sign-mac" "$here/mac-app.entitlements" "$top/copy/native/scripts/"
-cp -R "$here/../../scripts/release" "$top/copy/scripts/"
-cat >"$top/copy/native/scripts/cut/good-cut" <<'S'
-#!/usr/bin/env bash
-echo "good-cut $1" >>"$STATE/calls"
-[ ! -f "$STATE/bad cut" ] || { echo "good-cut: the last complete run is not green" >&2; exit 1; }
-cp "$STATE/talia-mac-app-arm64.zip" "$2/"; echo 0123abc
-S
-chmod +x "$top/copy/native/scripts/cut/good-cut"
-real=$here
-here=$top/copy/native/scripts
-cut=".github/workflows/cut.yml push talialabs/talia cut"
-begin "a cut that may be signed" Accepted
-echo "$cut " >"$STATE/run"
-ends 0 7 Somebody
-called 1 "good-cut 7"
-whole
-begin "a cut that may not be signed" Accepted
-echo "$cut success" >"$STATE/run"
-: >"$STATE/bad cut"
-ends 1 7 Somebody
-says "the last complete run is not green"
-says "the cut 7 may not be signed"
-called 0 "codesign"
-[ -z "$(ls -A signed)" ] || wrong "something is left over"
-# Neither what is asked of a Release run nor a cut's name lets another run through.
+# No other run gets through, also none of the versions, which GitHub signs.
 while read -r other; do
   begin "another run: $other" Accepted
   echo "$other" >"$STATE/run"
   ends 1 7 Somebody
   says "is not a Release run on main"
   called 0 "codesign"
-  called 0 "good-cut"
 done <<'S'
 .github/workflows/release.yml workflow_dispatch talialabs/talia cut success
 .github/workflows/release.yml workflow_dispatch somebody/talia main success
 .github/workflows/release.yml push talialabs/talia main success
 .github/workflows/release.yml workflow_dispatch talialabs/talia main failure
-.github/workflows/cut.yml.yml push talialabs/talia cut success
-.github/workflows/quick.yml push talialabs/talia cut success
+.github/workflows/version.yml schedule talialabs/talia main success
 S
-here=$real
 
 begin "wrong arguments" Accepted
 ends 2

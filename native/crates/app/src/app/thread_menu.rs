@@ -153,7 +153,8 @@ impl Main {
     #[must_use]
     pub fn thread_of_tab(&self, tab: &str) -> Option<&str> {
         let tabs = &self.tab_pane()?.tabs;
-        let thread = match &tabs.iter().find(|one| one.id == tab)?.content {
+        let tab = { tabs.iter() }.find(|one| one.id == tab && self.is_mine(one))?;
+        let thread = match &tab.content {
             Content::Chat(Target::Thread(thread)) => thread.thread.as_str(),
             Content::Chat(Target::Draft(draft)) => draft.as_str(),
             _ => return None,
@@ -265,6 +266,9 @@ impl Main {
         if !{ self.view.shell.projects.iter() }.any(|one| one.id == project) {
             self.notify(Notice::error("Could not create thread"));
             return;
+        }
+        if !self.writing_in_settings() && self.settings_page().is_some() {
+            self.close_settings();
         }
         if self.pane_of(thread).is_some() {
             self.go_to(thread);

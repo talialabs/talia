@@ -207,7 +207,12 @@ fn a_provider_is_read_with_its_folders() {
         "workspaceSnapshots": [{"cwd": "/repo", "slashCommands": [], "skills": [
             {"name": "local", "path": "/repo/s", "enabled": true, "scope": "project"}]}],
     }]});
-    let provided = scanned(&answer, "claudeAgent").expect("the provider");
+    let there = scanned(&answer, "claudeAgent", "/repo").expect("the folder");
+    assert_eq!(there.skills[0].name, "local");
+    // One that was not looked into has what the configuration says of the provider.
+    assert_eq!(scanned(&answer, "claudeAgent", "/other"), None);
+    assert_eq!(scanned(&answer, "codex", "/repo"), None);
+    let provided = provided(&answer["providers"][0]);
     let (there, scanned_folder) = provided.in_folder("/repo");
     assert!(scanned_folder);
     assert_eq!(there.skills[0].source(), "Project");

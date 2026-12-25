@@ -65,7 +65,12 @@ impl Left for El {
                     };
                     // The field of the list's own pane, which need not be the one in front.
                     let key = opener.as_deref().unwrap_or(composer::FIELD);
-                    pane_view::focus_now(main, tx, key, true);
+                    // The rows of the thread's card have such keys; it may float beside the panes.
+                    if key.starts_with("card-") {
+                        pane_view::focus_card_now(main, tx, key, true);
+                    } else {
+                        pane_view::focus_now(main, tx, key, true);
+                    }
                 });
             }
         })

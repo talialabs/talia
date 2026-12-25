@@ -1,6 +1,8 @@
 //! "Restore device defaults": the button, and the question before anything is put back
 //! (`RestoreDeviceDefaultsButton`, `ConfirmDialogHost`).
 
+use std::fmt::Write as _;
+
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 
@@ -55,7 +57,11 @@ pub(crate) fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
         return;
     };
     let look = &app.look(dark);
-    let said = format!("This will reset: {}.", asked.lines.join(", "));
+    let mut said = format!("This will reset: {}.", asked.lines.join(", "));
+    if !asked.on.is_empty() {
+        let on = crate::preferences_view::listed(&asked.on);
+        let _ = write!(said, " Settings of the environments are reset on {on}.");
+    }
     let card = col()
         .key("restore-question")
         .role("alertdialog")

@@ -226,7 +226,7 @@ fn escape_after_the_name_of_a_typed_variable_sends_its_value() {
     let sent = calls_made(&runtime);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
     assert_eq!(calls_made(&runtime), sent + 1);
     let payload = actions(&runtime).iter().rev().find_map(|one| match one {
         Action::Call { call, .. } => Some(call.payload.clone()),
@@ -1006,13 +1006,13 @@ fn escape_in_what_the_server_runs_saves_nothing() {
 }
 
 #[test]
-fn escape_in_a_providers_name_saves_it_and_closes_the_settings() {
+fn escape_in_a_providers_name_saves_it_and_goes_back_to_the_list() {
     let mut runtime = tall("providers-second");
     let sent = calls_made(&runtime);
     type_in(&mut runtime, "provider-name", "Lamp room");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
     assert_eq!(calls_made(&runtime), sent + 1);
     let saved = actions(&runtime).iter().rev().find_map(|one| match one {
         Action::Call { call, .. } => Some(call.payload.to_string()),

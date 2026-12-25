@@ -272,6 +272,18 @@ pub(crate) fn recognition(look: &Look, main: &Main) -> Vec<El> {
     rows
 }
 
+/// "Show words while dictating".
+pub(crate) fn live(look: &Look, main: &Main) -> El {
+    toggle(
+        look,
+        "voice-live-words",
+        "Show words while dictating",
+        "Show words in the composer as you speak with a streaming model.",
+        main.voice_device().live_words,
+        |app| app.choose_voice_device(|device| device.live_words = !device.live_words),
+    )
+}
+
 /// "Clean up transcripts": the person's word for it.
 pub(crate) fn cleanup(look: &Look, main: &Main) -> El {
     toggle(

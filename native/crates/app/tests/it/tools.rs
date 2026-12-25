@@ -572,7 +572,6 @@ fn what_could_not_be_started_is_listed_and_removed_from_its_row() {
     let words = said(&runtime);
     for wanted in [
         "Needs attention",
-        "3 MCP servers need attention",
         "tracker: Claude needs a sign-in",
         "buoys: Failed to start in Claude",
         "plugin:maps:tiles: Failed to start in Codex",
@@ -582,6 +581,12 @@ fn what_could_not_be_started_is_listed_and_removed_from_its_row() {
     ] {
         assert!(words.contains(wanted), "{wanted}\n{words}");
     }
+
+    // The list of pages says it too, and leads here.
+    click(&mut runtime, "settings-back");
+    let words = said(&runtime);
+    assert!(words.contains("3 MCP servers need attention"), "{words}");
+    click(&mut runtime, "nav-mcp-failing");
 
     // An agent's own: the agents here stop loading it, and nothing of its file is touched.
     click(&mut runtime, &format!("{TILES}/actions/failed-remove"));

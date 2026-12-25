@@ -67,6 +67,8 @@ struct Listening {
     from: f32,
     now: Millis,
     failed: bool,
+    /// Whether something else is heard since ([`crate::clips`]).
+    turn: u64,
 }
 
 /// What a chip shows of its player.
@@ -233,6 +235,7 @@ impl Main {
             from: 0.0,
             now: 0,
             failed: false,
+            turn: 0,
         })
     }
 
@@ -305,6 +308,7 @@ impl Main {
         if let Some(player) = &mut one.player {
             player.play();
             one.playing = true;
+            one.turn = crate::clips::begin();
         }
     }
 
@@ -366,6 +370,11 @@ impl Main {
         let Some(player) = &mut one.player else {
             return false;
         };
+        if !crate::clips::is_heard(one.turn) {
+            player.pause();
+            one.playing = false;
+            return true;
+        }
         match player.ended() {
             Some(done) => {
                 one.playing = false;

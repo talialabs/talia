@@ -108,7 +108,6 @@ mod linked;
 mod links;
 mod list_keys;
 mod list_motion;
-mod live_html;
 mod live_words;
 mod local_env;
 mod logo;
@@ -154,6 +153,7 @@ mod pasted;
 mod pasted_files;
 mod pdf;
 mod places;
+mod players;
 mod preferences;
 mod pressure;
 mod proactive;
@@ -300,6 +300,50 @@ fn scene(name: &str) -> Runtime<App> {
 /// A scene whose clock the test moves.
 fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
     scene_in(name, SIZE, clock)
+}
+
+thread_local! {
+    /// How long after the scene's noon it is, in milliseconds.
+    static LATER: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// The clock of a scene in which the time goes on with [`double_press::wait`] and [`later`].
+fn goes_on() -> i64 {
+    scenes::NOW + LATER.get() as i64
+}
+
+fn later(seconds: f64) {
+    LATER.set(LATER.get() + seconds * 1_000.0);
+}
+
+/// The thread is a subagent's: its tab has no message field and no pill, and what it asks stands
+/// on cards in the conversation.
+fn runs_under(runtime: &mut Runtime<App>, thread: &str, above: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let shell = std::sync::Arc::make_mut(&mut view.shell);
+    let row = { shell.threads.iter_mut() }.find(|row| row.id == thread);
+    let row = std::sync::Arc::make_mut(row.expect("its line"));
+    row.runs_under = Some(above.to_owned());
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+/// The open thread is one, so that what it asks can be scrolled under something.
+fn asks_on_cards(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main().expect("the main screen");
+    let open = main.thread_id().expect("a thread").to_owned();
+    let mut rows = main.view.shell.threads.iter();
+    let above = rows.find(|row| row.id != open).expect("another thread");
+    let above = above.id.clone();
+    runs_under(runtime, &open, &above);
+}
+
+/// What asks over the message field has stood there for a moment, and hears the pointer
+/// (`pill_view::once_still`).
+fn stands(runtime: &mut Runtime<App>) {
+    runtime.frame(1.0);
+    settle(runtime);
 }
 
 /// A folder of its own for each scene: what one keeps (a theme, a width) no other finds. It is

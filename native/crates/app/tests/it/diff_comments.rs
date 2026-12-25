@@ -4,13 +4,14 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native::diff_scenes;
+use talia_native::{dictation_scenes, diff_scenes};
 use talia_native_client::Action;
+use talia_native_client::dictation::{Ask, Heard};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 
 use crate::environments_page::lost_on_removal;
-use crate::window::actions;
+use crate::window::{actions, main_of};
 use crate::{beside, enter, scene, settle};
 
 const LINE: &str = "const LIMIT: u32 = 900;";
@@ -112,7 +113,6 @@ fn a_comment_on_a_line_is_shown_under_it_and_goes_with_the_message() {
     assert_eq!(draft(&runtime), format!("{LINK} "));
     assert!(!says(&runtime, "Comment on lines +2"));
     assert!(says(&runtime, "Why 900?"));
-    assert!(says(&runtime, "1 comment added to the composer"));
     // The field shows the chip, not the link.
     assert_eq!(shown_draft(&runtime), "signal.rs L2 ");
 
@@ -142,7 +142,6 @@ fn a_comment_on_a_line_is_shown_under_it_and_goes_with_the_message() {
     // message.
     assert!(runtime.find(card).is_none());
     assert!(says(&runtime, "Why 900?"));
-    assert!(!says(&runtime, "1 comment added to the composer"));
 }
 
 /// A page stands in the place of the conversation, whose changes stay beside it.
@@ -163,26 +162,69 @@ fn a_comment_beside_a_page_goes_to_the_thread_of_the_changes() {
 }
 
 #[test]
-fn the_bin_and_undo_take_a_comment_out_and_keep_reviewing_does_not() {
+fn the_bin_takes_a_comment_out_and_nothing_covers_the_lines() {
     let mut runtime = scene("diff");
     comment(&mut runtime, "one");
+    assert!(!says(&runtime, "Keep reviewing"));
     click(&mut runtime, "comment-delete:review-comment_comment-1");
     assert_eq!(draft(&runtime), "");
     assert!(!says(&runtime, "one"));
-    assert!(!says(&runtime, "1 comment added to the composer"));
+}
 
-    comment(&mut runtime, "two");
-    comment(&mut runtime, "three");
-    assert!(says(&runtime, "2 comments added to the composer"));
-    click(&mut runtime, "comment-undo");
+fn told(runtime: &mut Runtime<App>, words: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::told(main, Heard::Transcript(words.to_owned()));
+    settle(runtime);
+}
+
+fn written(runtime: &Runtime<App>) -> Option<String> {
+    let writing = main_of(runtime).writing_line_comment();
+    writing.map(|one| one.text.text.to_string())
+}
+
+#[test]
+fn a_comment_is_spoken_and_done_waits_for_the_words() {
+    let mut runtime = scene("diff");
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    plus(&mut runtime, LINE);
+    click(&mut runtime, "dictate:diff-comment");
+    // Escape drops what is being said, and not the comment.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(written(&runtime).as_deref(), Some(""));
+    told(&mut runtime, "Too late.");
+    assert_eq!(written(&runtime).as_deref(), Some(""));
+
+    click(&mut runtime, "dictate:diff-comment");
+    click(&mut runtime, "comment-done");
     assert_eq!(draft(&runtime), "");
-    assert!(!says(&runtime, "two"));
-
-    comment(&mut runtime, "four");
-    click(&mut runtime, "comment-keep");
-    assert!(!says(&runtime, "1 comment added to the composer"));
-    assert!(says(&runtime, "four"));
+    told(&mut runtime, "Why 900?");
+    assert_eq!(written(&runtime), None);
+    assert!(says(&runtime, "Why 900?"));
     assert!(draft(&runtime).contains("](t3-context://v1/review-comment/"));
+}
+
+/// The box leaves the screen: the microphone closes, and the words wait in the comment.
+#[test]
+fn a_comment_that_leaves_the_screen_keeps_what_was_said() {
+    let mut runtime = scene("diff");
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    plus(&mut runtime, LINE);
+    click(&mut runtime, "dictate:diff-comment");
+    click(&mut runtime, "diff-all");
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    let asks = dictation_scenes::asked(main_of(&runtime));
+    assert!(asks.iter().any(|ask| matches!(ask, Ask::Finish { .. })));
+    told(&mut runtime, "Why 900?");
+    assert_eq!(written(&runtime).as_deref(), Some("Why 900?"));
+    assert!(says(&runtime, "Your words are in the comment"));
 }
 
 #[test]
@@ -276,7 +318,6 @@ fn a_chip_that_is_typed_away_takes_its_card() {
     });
     settle(&mut runtime);
     assert!(!says(&runtime, "Why 900?"));
-    assert!(!says(&runtime, "1 comment added to the composer"));
 }
 
 /// A press on the chip that the message field begins with.
@@ -296,7 +337,6 @@ fn press_first_chip(runtime: &mut Runtime<App>) {
 fn a_press_on_a_comments_chip_shows_the_comment_and_its_lines() {
     let mut runtime = scene("diff");
     comment(&mut runtime, "Why 900?");
-    click(&mut runtime, "comment-keep");
     assert!(runtime.find("comment-peek").is_none());
     press_first_chip(&mut runtime);
     assert!(runtime.find("comment-peek").is_some());
@@ -457,7 +497,6 @@ fn an_empty_comment_box_holds_no_quit_up() {
 fn a_press_on_an_empty_place_of_a_comments_card_keeps_it_open() {
     let mut runtime = scene("diff");
     comment(&mut runtime, "Why 900?");
-    click(&mut runtime, "comment-keep");
     press_first_chip(&mut runtime);
     let card = { runtime.elements().into_iter() }
         .find(|one| one.key.as_deref() == Some("comment-peek"))

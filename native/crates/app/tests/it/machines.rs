@@ -128,7 +128,9 @@ fn two_servers_are_switched_between_and_removed() {
     // Back, to what was left there.
     runtime.click("environments");
     runtime.click(&format!("environment:{id_a}"));
-    assert_eq!(open(&runtime), Some("one"));
+    until(&mut runtime, "the first server again", |runtime| {
+        open(runtime) == Some("one")
+    });
     assert_eq!(draft(&runtime), "half written");
     assert!(runtime.state.machines.parked(&id_b).is_some());
     assert_eq!(store.load().expect("a session").environment_id, id_a);
@@ -147,7 +149,9 @@ fn two_servers_are_switched_between_and_removed() {
     });
     runtime.click("environments");
     runtime.click(&format!("environment:{id_a}"));
-    assert_eq!(open(&runtime), Some("one"));
+    until(&mut runtime, "the first server again", |runtime| {
+        open(runtime) == Some("one")
+    });
 
     // It is forgotten only after the question.
     runtime.click("environments");
@@ -725,6 +729,9 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     // It comes back at another address and is given its place.
     let server = tokio.block_on(Server::start(&home, 0));
     assert_ne!(server.origin, was);
+    // It hears the pointer once it has stood there for a moment.
+    runtime.frame(FRAME);
+    runtime.frame(1.0);
     runtime.click("pair-again");
     runtime.click("link");
     enter(&mut runtime, &server.pairing_url);

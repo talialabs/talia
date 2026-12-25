@@ -100,6 +100,8 @@ struct Reading {
     /// What came for a piece that is not heard yet.
     ready: Option<(usize, Result<Recording, String>)>,
     paused: bool,
+    /// Whether something else is heard since ([`crate::clips`]).
+    turn: u64,
 }
 
 #[derive(Default)]
@@ -376,6 +378,7 @@ impl Main {
             asked: None,
             ready: None,
             paused: false,
+            turn: crate::clips::begin(),
         });
         match wording {
             Some(number) => {
@@ -569,6 +572,7 @@ impl Main {
             return;
         };
         reading.paused = false;
+        reading.turn = crate::clips::begin();
         if let Some(playing) = &mut reading.playing {
             playing.play();
         }
@@ -762,8 +766,12 @@ impl Main {
             self.stop_reading();
             return true;
         }
+        let silenced = !reading.paused && !crate::clips::is_heard(reading.turn);
+        if silenced {
+            self.pause_reading();
+        }
         let Some(reading) = &mut self.read_aloud.reading else {
-            return false;
+            return silenced;
         };
         let Some(ended) = reading.playing.as_mut().and_then(|playing| playing.ended()) else {
             return self.follow_voice(now, tx);

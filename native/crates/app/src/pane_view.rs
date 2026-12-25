@@ -399,7 +399,7 @@ pub(crate) fn loses_focus(app: &App) -> bool {
 }
 
 fn is_split(app: &App) -> bool {
-    app.side_by_side() || app.main().is_some_and(|main| main.panes().len() > 1)
+    app.main().is_some_and(Main::splits)
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which
@@ -606,7 +606,17 @@ fn own_in(of: &Of, el: &mut El) {
     if typed {
         let cold = &mut *el.cold;
         if let Some(focus) = cold.focus.get_mut_if_some() {
-            own_all!(of, focus, set_value, step, key_up, key, key_preview);
+            own_all!(
+                of,
+                focus,
+                focus_lost,
+                set_value,
+                step,
+                step_limit,
+                key_up,
+                key,
+                key_preview,
+            );
         }
         if let Some(input) = &mut cold.input {
             if let Some(access) = input.access.take() {

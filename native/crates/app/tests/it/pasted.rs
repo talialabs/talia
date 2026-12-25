@@ -410,14 +410,41 @@ fn an_answer_in_a_side_chat_waits_for_its_key() {
 #[test]
 fn an_answer_does_not_go_without_its_key() {
     let mut runtime = saving("question");
-    click(&mut runtime, "message");
+    let answer = |runtime: &Runtime<App>| main_of(runtime).answer_field.text.to_string();
+    let index = |runtime: &Runtime<App>| main_of(runtime).ask().expect("a question").index;
+    click(&mut runtime, "pill-answer");
     type_in(&mut runtime, "use this ");
     paste(&mut runtime, &invented());
+    crate::stands(&mut runtime);
     click(&mut runtime, "answer");
     main_mut(&mut runtime).advance();
     settle(&mut runtime);
     assert_eq!(gone(&runtime), Vec::<String>::new());
-    assert_eq!(written(&runtime), "use this ");
+    assert_eq!(answer(&runtime), "use this ");
+    assert_eq!(written(&runtime), "");
+    assert_eq!(index(&runtime), 0);
+    // Once it is saved, the answer goes with its reference.
+    click(&mut runtime, "secure");
+    saved(&mut runtime, 1);
+    assert!(answer(&runtime).contains(&file(1)), "{}", answer(&runtime));
+    main_mut(&mut runtime).advance();
+    settle(&mut runtime);
+    assert_eq!(index(&runtime), 1);
+}
+
+/// Answered on another device, the key waits with the message, where the words go too.
+#[test]
+fn a_key_of_an_answer_that_is_not_asked_for_waits_with_the_message() {
+    let mut runtime = saving("question");
+    click(&mut runtime, "pill-answer");
+    type_in(&mut runtime, "use this ");
+    paste(&mut runtime, &invented());
+    crate::requests::change(&mut runtime, "limit", crate::requests::resolve);
+    assert_eq!(written(&runtime).trim(), "use this");
+    assert!(runtime.find("secure").is_some());
+    click(&mut runtime, "message");
+    enter_key(&mut runtime);
+    assert_eq!(gone(&runtime), Vec::<String>::new());
 }
 
 #[test]

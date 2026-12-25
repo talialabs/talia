@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
+use talia_native::app::changes::Scope;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
@@ -332,14 +334,28 @@ fn the_context_is_compacted_from_its_button_once_there_is_something_to_compact()
     runtime.click("compact");
     until(
         &mut runtime,
-        "the working line of a compaction",
+        "the line of a compaction under way",
         |runtime| {
             let mut shown = runtime.elements().into_iter();
             shown.any(|one| {
-                one.text
-                    .is_some_and(|words| words.starts_with("Compacting for"))
+                one.role == "separator" && one.label.as_deref() == Some("Compacting context")
             })
         },
+    );
+    // Its line is the only one that says so.
+    let shown = runtime.elements();
+    let works = |one: &&str| one.starts_with("Compacting for") || one.starts_with("Working for");
+    assert_eq!(
+        shown
+            .iter()
+            .filter_map(|one| one.text.as_deref())
+            .find(works),
+        None
+    );
+    assert!(
+        !shown
+            .iter()
+            .any(|one| one.text.as_deref() == Some("/compact"))
     );
     assert_eq!(
         unavailable(&runtime),
@@ -676,20 +692,50 @@ fn commands(runtime: &Runtime<App>) -> Vec<(String, serde_json::Value)> {
         .collect()
 }
 
+/// The pill says one notice at a time: the others stand in it once it is open.
+pub(crate) fn reached(runtime: &mut Runtime<App>, key: &str) {
+    crate::stands(runtime);
+    if runtime.find(key).is_none() {
+        runtime.click("pill-line");
+        crate::stands(runtime);
+    }
+    assert!(runtime.find(key).is_some(), "no {key}");
+}
+
+fn press_in_pill(runtime: &mut Runtime<App>, key: &str) {
+    reached(runtime, key);
+    runtime.click(key);
+    settle(runtime);
+}
+
+#[test]
+fn the_files_a_turn_changed_open_its_diff_from_the_pill() {
+    let mut runtime = scene("pill-changed");
+    press_in_pill(&mut runtime, "pill-files");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.diff_scope(), Scope::Turn(None));
+    let is_diff = |main: &mut Main| main.surface() == Some(&Surface::Diff);
+    let mut panes = main.panes().into_iter();
+    assert!(panes.any(|pane| main.in_pane(pane, is_diff) == Some(true)));
+
+    // A turn that runs has no diff yet: not that of the one before it.
+    let mut runtime = scene("pill-work-open");
+    press_in_pill(&mut runtime, "pill-files");
+    assert_ne!(main_of(&runtime).diff_scope(), Scope::Turn(None));
+}
+
 #[test]
 fn the_lines_over_the_field_do_what_they_offer() {
     let mut runtime = scene("banners");
     let last = |runtime: &Runtime<App>| commands(runtime).pop().expect("a command");
 
-    runtime.click("force-stop");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "force-stop");
     let (kind, payload) = last(&runtime);
     assert_eq!(kind, "orchestration.forceStopThread");
     assert_eq!(payload, json!({"threadId": "t1", "runId": "r1"}));
     // Not twice while it is on its way.
     let sent = commands(&runtime).len();
-    runtime.click("force-stop");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "force-stop");
     assert_eq!(commands(&runtime).len(), sent);
 
     // Claude's goals are cleared, not resumed.
@@ -705,24 +751,17 @@ fn the_lines_over_the_field_do_what_they_offer() {
 
     // Something is not committed, so it asks before it switches.
     let sent = commands(&runtime).len();
-    runtime.click("restore-branch");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "restore-branch");
     assert_eq!(commands(&runtime).len(), sent);
-    runtime.click("cancel-switch");
-    settle(&mut runtime);
-    runtime.click("restore-branch");
-    settle(&mut runtime);
-    // Not until a double click would be over.
-    runtime.frame(1.0);
-    runtime.click("confirm-switch");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "cancel-switch");
+    press_in_pill(&mut runtime, "restore-branch");
+    press_in_pill(&mut runtime, "confirm-switch");
     let switched = actions(&runtime).last();
     assert!(
         matches!(switched, Some(Action::Switch { branch, .. }) if branch == "fix/fog-horn"),
         "{switched:?}"
     );
-    runtime.click("dismiss-branch");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "dismiss-branch");
     assert!(runtime.find("branch-line").is_none());
 }
 
@@ -781,6 +820,7 @@ fn a_refused_change_beside_a_line_is_said() {
 #[test]
 fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
     let mut runtime = scene("limited");
+    crate::stands(&mut runtime);
     runtime.click("limit-resume");
     settle(&mut runtime);
     let (kind, payload) = commands(&runtime).pop().expect("a command");
@@ -788,6 +828,7 @@ fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
     let recovery =
         json!({"runId": "r1", "resetAt": "2026-12-21T14:05:00.000Z", "autoResume": true});
     assert_eq!(payload["limitRecovery"], recovery);
+    crate::stands(&mut runtime);
     runtime.click("dismiss-limit");
     settle(&mut runtime);
     assert!(runtime.find("limit-line").is_none());
@@ -828,6 +869,7 @@ fn a_workspaces_limit_gives_the_words_for_the_admin() {
     let board = rune::clipboard::memory();
     runtime.use_clipboard(&board);
     runtime.update(|_, _| ());
+    crate::stands(&mut runtime);
     runtime.click("limit-admin");
     settle(&mut runtime);
     let words = board.text().expect("copied");
@@ -873,10 +915,15 @@ fn the_server_takes_resuming_at_a_usage_limits_reset() {
     until(&mut runtime, "the notice of the limit", |runtime| {
         title(runtime).as_deref() == Some("Usage limit reached")
     });
+    // It hears the pointer once it has stood there for a moment.
+    runtime.frame(FRAME);
+    runtime.frame(1.0);
     runtime.click("limit-resume");
     until(&mut runtime, "the time it resumes", |runtime| {
         title(runtime).is_some_and(|title| title.starts_with("Resumes "))
     });
+    runtime.frame(FRAME);
+    runtime.frame(1.0);
     runtime.click("limit-resume");
     until(&mut runtime, "the notice as it was", |runtime| {
         title(runtime).as_deref() == Some("Usage limit reached")
@@ -971,7 +1018,7 @@ fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
     );
 
     let mut runtime = scene("banners");
-    assert!(runtime.find("branch-line").is_some());
+    reached(&mut runtime, "branch-line");
     // What was followed last is still the checkout of the thread that was open before.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");

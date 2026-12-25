@@ -534,7 +534,7 @@ impl Main {
         let payload = if due.is_empty() {
             json!({"limitsOnly": true, "fresh": !automatic})
         } else {
-            json!({"fresh": true})
+            json!({"fresh": true, "workspaceSnapshotsOnDemand": true})
         };
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
         self.call(call, move |main, answer| {

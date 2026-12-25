@@ -243,12 +243,17 @@ pub fn page(app: &mut App, dark: bool, picked: Option<(&str, Value)>) {
     let Some(main) = app.main_mut() else {
         return;
     };
-    main.set_config(&config());
     main.open_page(Page::Workflows);
-    main.set_workflows(&[list()]);
+    listed(main);
     if let Some((run, detail)) = picked {
         pick(main, run, &detail);
     }
+}
+
+/// What the page lists.
+pub fn listed(main: &mut Main) {
+    main.set_config(&config());
+    main.set_workflows(&[list()]);
 }
 
 fn pick(main: &mut Main, run: &str, detail: &Value) {

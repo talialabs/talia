@@ -11,8 +11,10 @@ use crate::app::handoff::Dialog;
 use crate::app::second_machine::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
-use crate::composer;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::notices_over_view::Said;
+use crate::pill_view::once_still;
+use crate::{composer, icons};
 
 type Press = Box<dyn Fn(&mut Main)>;
 type Pressed = Box<dyn Fn(&mut App, &mut Tx)>;
@@ -373,19 +375,20 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
     )
 }
 
-/// Over the message field: a move that waits, is under way, is done or failed.
-pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
+/// In the pill over the message field: a move that waits, is under way, is done or failed.
+pub(crate) fn banner(app: &App, look: &Look, main: &Main) -> Option<Said> {
     if let Some(machine) = main.asking_to_move() {
         let words = format!("Asking {machine}…");
-        return Some(
-            col()
-                .key("handoff-banner")
-                .role("status")
-                .label(words.clone())
-                .px(14.0)
-                .py(8.0)
-                .child(text(words).font(SMALL_MEDIUM).color(look.title).wrap()),
-        );
+        return Some(Said {
+            key: "handoff-banner",
+            sign: &icons::SERVER,
+            ink: look.muted,
+            title: words,
+            more: None,
+            body: None,
+            ends: Vec::new(),
+            alert: false,
+        });
     }
     if let Some(banner) = adopt_banner(look, main) {
         return Some(banner);
@@ -403,7 +406,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
         Button::new(words)
             .variant(ButtonVariant::Ghost)
             .disabled(off)
-            .on_press(move |app: &mut App, tx: &mut Tx| press(app, tx))
+            .on_press(once_still(move |app: &mut App, tx: &mut Tx| press(app, tx)))
             .build(&look.kit)
             .key(key)
     };
@@ -473,33 +476,20 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
         _ => {}
     }
     let ink = if failed { look.failed } else { look.muted };
-    let written = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(
-            text(title.clone())
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .wrap(),
-        )
-        .children(about.map(|about| said(about, ink)));
-    Some(
-        row()
-            .key("handoff-banner")
-            .role("group")
-            .label(title)
-            .px(14.0)
-            .py(8.0)
-            .gap(10.0)
-            .items_center()
-            .child(written)
-            .children(buttons),
-    )
+    Some(Said {
+        key: "handoff-banner",
+        sign: &icons::SERVER,
+        ink,
+        title,
+        more: about,
+        body: None,
+        ends: buttons,
+        alert: failed,
+    })
 }
 
 /// A thread that came over a limited link, with the way to take it over.
-fn adopt_banner(look: &Look, main: &Main) -> Option<El> {
+fn adopt_banner(look: &Look, main: &Main) -> Option<Said> {
     let origin = main.adoptable()?;
     let thread = main.thread_id()?.to_owned();
     let title = "This thread was moved here over a limited link";
@@ -512,28 +502,20 @@ fn adopt_banner(look: &Look, main: &Main) -> Option<El> {
         .disabled(main.adopting(&thread))
         .on_press({
             let thread = thread.clone();
-            move |app: &mut App| act(app, |main| main.adopt(&thread))
+            once_still(move |app: &mut App, _| act(app, |main| main.adopt(&thread)))
         })
         .build(&look.kit)
         .key(format!("handoff-adopt:{thread}"));
-    let written = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text(title).font(SMALL_MEDIUM).color(look.title).wrap())
-        .child(said(about, look.muted));
-    Some(
-        row()
-            .key("handoff-banner")
-            .role("group")
-            .label(title)
-            .px(14.0)
-            .py(8.0)
-            .gap(10.0)
-            .items_center()
-            .child(written)
-            .child(button),
-    )
+    Some(Said {
+        key: "handoff-banner",
+        sign: &icons::SERVER,
+        ink: look.waiting,
+        title: title.to_owned(),
+        more: Some(about),
+        body: None,
+        ends: vec![button],
+        alert: true,
+    })
 }
 
 /// What the notice says, and what it says below that.

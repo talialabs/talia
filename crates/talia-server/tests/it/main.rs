@@ -17,6 +17,7 @@ mod legacy;
 mod login_path;
 mod memory;
 mod named_commands;
+mod one_no_project;
 mod pairing;
 mod server;
 mod service;

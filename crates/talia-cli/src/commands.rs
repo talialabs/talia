@@ -568,7 +568,7 @@ const REPORT: Spec = Spec {
         ),
         leaf(
             "agents",
-            "Say whether agents have a tool to file reports with, or switch it. It is off until you switch it on.",
+            "Say whether agents have a tool to file reports with, or switch it. It is on until you switch it off.",
             &[],
             &[
                 BASE_DIR,

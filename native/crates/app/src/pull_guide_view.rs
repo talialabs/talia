@@ -81,7 +81,7 @@ fn said(words: impl Into<String>, color: rune::Color) -> El {
 fn go(app: &mut App, tx: &mut Tx, to: usize) {
     let Some(main) = app.main_mut() else { return };
     main.choose_pull_stop(to);
-    if main.panes().len() == 1 {
+    if !main.splits() {
         tx.scroll_to_y(BODY, 0.0);
     } else {
         tx.scroll_into_view_in(main.pane_key(), TOP);

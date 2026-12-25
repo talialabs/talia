@@ -378,6 +378,27 @@ impl LayoutPassState<'_> {
                     return output;
                 }
 
+                if element_data.is_range_input() {
+                    let style = node.layout_style();
+                    let shrinks = style.size().width.into_raw().uses_percentage();
+                    let mut output = compute_leaf_layout(
+                        inputs,
+                        &style,
+                        resolve_calc_value,
+                        |_known_size, available_space| taffy::Size {
+                            width: match available_space.width {
+                                AvailableSpace::MinContent if shrinks => 0.0,
+                                _ => 129.0,
+                            },
+                            height: 16.0,
+                        },
+                    );
+                    // It stands on the line without the margin below it.
+                    output.baselines.first = Some(output.size.height);
+                    output.baselines.last = output.baselines.first;
+                    return output;
+                }
+
                 if *element_data.name.local == *"input" {
                     match element_data.attr(local_name!("type")) {
                         // if the input type is hidden, hide it
