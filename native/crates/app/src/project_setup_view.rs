@@ -498,7 +498,8 @@ fn organize_rows(look: &Look, app: &App, main: &Main, project: &wire::Project) -
         .key("archive-project");
     let pin_about = "Pinned projects come first in project pickers.";
     // Only where they do not agree, and not while they are being told.
-    let mixed = pinned && !busy && copies.iter().any(|one| !one.pinned);
+    let holds = |server: &str| { copies.iter() }.any(|one| one.server == server && one.pinned);
+    let mixed = pinned && !busy && !copies.iter().all(|one| holds(&one.server));
     let note = mixed.then(|| {
         let mut on: Vec<String> = Vec::new();
         for one in copies.iter().filter(|one| one.pinned) {
