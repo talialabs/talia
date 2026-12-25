@@ -31,6 +31,8 @@ defaults:
 
 env:
   TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
 
 jobs:
   rehearse:
