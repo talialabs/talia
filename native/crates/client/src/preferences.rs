@@ -1712,16 +1712,33 @@ pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
     entry_of(settings, project).is_some_and(|entry| entry.contains_key(head(key)))
 }
 
+/// What the row of `key` stands for within its setting; nothing where that is the whole setting.
+/// The writing style has the person's own words under it (`settingField`).
+fn fields_of(key: &str) -> Vec<&str> {
+    match key.split_once('.') {
+        Some((_, "mode")) if head(key) == head(INSTRUCTIONS.key) => {
+            vec!["mode", "customInstructions"]
+        }
+        Some((_, field)) => vec![field],
+        None => Vec::new(),
+    }
+}
+
 /// The projects that have their own value of `key`. Of a key that is one field of a setting, those
 /// where this field differs (`overrideChangesField`).
 #[must_use]
 pub fn overriders<'a>(settings: &'a Value, key: &str) -> Vec<&'a str> {
     let entries = settings["projectSettingsOverrides"].as_object();
     let entries = entries.into_iter().flatten();
-    let is_field = head(key) != key;
+    let (all, fields) = (&settings[head(key)], fields_of(key));
+    let differs = |own: &Value| {
+        fields.is_empty()
+            || fields
+                .iter()
+                .any(|field| own.get(*field) != all.get(*field))
+    };
     entries
-        .filter(|(_, entry)| entry.get(head(key)).is_some())
-        .filter(|(_, entry)| !is_field || read(entry, key) != read(settings, key))
+        .filter(|(_, entry)| entry.get(head(key)).is_some_and(differs))
         .map(|(project, _)| project.as_str())
         .collect()
 }
@@ -1731,12 +1748,18 @@ pub fn overriders<'a>(settings: &'a Value, key: &str) -> Vec<&'a str> {
 #[must_use]
 pub fn take_over(settings: &Value, project: &str, key: &str) -> Value {
     let of = head(key);
-    let kept = key.split_once('.').and_then(|(_, field)| {
-        let mut own = entry_of(settings, project)?.get(of)?.clone();
-        let all = settings.get(of)?;
-        own.as_object_mut()?
-            .insert(field.to_owned(), all.get(field)?.clone());
-        (own != *all).then_some(own)
+    let fields = fields_of(key);
+    let own = entry_of(settings, project).and_then(|entry| entry.get(of)?.as_object());
+    let kept = own.filter(|_| !fields.is_empty()).and_then(|own| {
+        let mut own = own.clone();
+        let all = settings.get(of)?.as_object()?;
+        for field in fields {
+            match all.get(field) {
+                Some(value) => own.insert(field.to_owned(), value.clone()),
+                None => own.remove(field),
+            };
+        }
+        (own != *all).then_some(Value::Object(own))
     });
     project_patch(settings, project, of, kept)
 }
@@ -2003,6 +2026,16 @@ mod tests {
         assert_eq!(sent("a", follow), style("custom", true));
         // Nothing else is its own.
         assert_eq!(sent("b", mode), Value::Null);
+
+        // The person's own words belong to the mode.
+        let custom = |mode: &str, words: &str| json!({"sourceControlWritingStyle": {"mode": mode, "customInstructions": words}});
+        for all in [custom("custom", "A"), custom("auto", "")] {
+            let mut settings = all;
+            settings["projectSettingsOverrides"] = json!({"a": custom("custom", "B")});
+            assert_eq!(overriders(&settings, mode), ["a"]);
+            let sent = take_over(&settings, "a", mode);
+            assert_eq!(sent["patch"]["projectSettingsOverrides"]["a"], Value::Null);
+        }
     }
 
     #[test]

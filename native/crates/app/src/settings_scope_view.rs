@@ -578,7 +578,8 @@ pub(crate) fn away(look: &Look, app: &App, main: &Main, page: Page) -> Option<El
     let id = main.settings_about().or(app.machines.current.as_deref())?;
     // What is being written stays in sight until the machine is back.
     let about = subject(app, main);
-    if !app.is_away(id) || about.writing_in_settings() || about.has_typed_settings() {
+    let writes = about.writing_in_settings() || about.has_typed_settings();
+    if !app.is_away(id) || writes || about.has_typed_voice() {
         return None;
     }
     let machine = app

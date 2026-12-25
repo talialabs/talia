@@ -1,6 +1,7 @@
 //! Settings, limits, accounts and the servers this app knows.
 
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
@@ -635,7 +636,9 @@ fn a_search_beside_an_open_page_keeps_the_keyboard_and_leads_back() {
 /// what they typed meanwhile is searched for.
 #[test]
 fn a_search_beside_a_form_asks_before_the_form_goes() {
-    let mut runtime = crate::scene_in("source-control", (1720.0, 900.0), || scenes::NOW);
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let clock = || scenes::NOW + PASSED.load(Ordering::SeqCst);
+    let mut runtime = crate::scene_in("source-control", (1720.0, 900.0), clock);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.toggle_tracker_form(Target::Add("linear".to_owned()));
@@ -650,6 +653,14 @@ fn a_search_beside_a_form_asks_before_the_form_goes() {
     assert!(main_of(&runtime).tracker_form().is_some());
     assert_eq!(page_of(&runtime), Some(Page::SourceControl));
     assert_eq!(main_of(&runtime).notices_said().len(), 1);
+    // A question that has only now come up takes no answer yet.
+    for _ in 0..2 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        PASSED.fetch_add(5_000, Ordering::SeqCst);
+    }
+    settle(&mut runtime);
     let button = { runtime.elements().into_iter() }
         .find(|one| one.role == "button" && one.accessible_name.as_deref() == Some("Leave"));
     runtime.click(&button.expect("the answer").path);

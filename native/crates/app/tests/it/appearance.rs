@@ -539,6 +539,7 @@ fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
 #[test]
 fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
     let (_home, mut runtime) = alone();
+    to_page(&mut runtime, Page::General);
     let tell = |runtime: &mut Runtime<App>, checks: bool| {
         let mut settings = main_of(runtime).server_config().settings().clone();
         settings["textGenerationModelSelection"] = text_generation_default();
@@ -600,6 +601,7 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
 #[test]
 fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
     let (_home, mut runtime) = alone();
+    to_page(&mut runtime, Page::General);
     // The scene chose a look: put it as it starts, and the server's model with it.
     runtime.state.set_appearance(Appearance::System);
     let mut settings = main_of(&runtime).server_config().settings().clone();
