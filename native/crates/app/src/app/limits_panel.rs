@@ -41,7 +41,9 @@ impl Main {
             &row.provider
         };
         let config = self.server_config().value();
-        if !started || limits::goes_on_with(config, own, &chosen.instance_id) {
+        // One that the machine no longer has limits nothing.
+        let gone = !self.catalog().knows(own);
+        if !started || gone || limits::goes_on_with(config, own, &chosen.instance_id) {
             let chosen = chosen.into_owned();
             return Some((chosen.instance_id, Some(chosen.model)));
         }

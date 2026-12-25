@@ -12,7 +12,7 @@ use talia_native_client::client::Action;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
-use talia_native_client::{Call, Refusal, commands, commits, many};
+use talia_native_client::{Call, Refusal, account, commands, commits, many, spread};
 
 use crate::app::notices::Notice;
 use crate::app::{Main, attached_words};
@@ -394,15 +394,51 @@ impl Main {
     }
 
     /// What is chosen, else what the thread runs on. In the place of a model that its account no
-    /// longer lists stands the one that takes over, which the next message then goes to.
+    /// longer lists stands the one that takes over, which the next message then goes to; and so
+    /// with an account that the machine no longer has, or that is turned off.
     pub(crate) fn selection_of<'a>(&'a self, row: &'a ThreadRow) -> Cow<'a, ModelSelection> {
         let chosen = self.field.chosen.get(&row.id);
         let model = chosen.and_then(|one| one.model.as_ref());
         let model = model.unwrap_or(&row.selection);
+        if let Some(moved) = self.moved(row, model) {
+            return Cow::Owned(moved);
+        }
         let own = model.instance_id == row.selection.instance_id
             && model.model == row.selection.model
             && self.view.shell.thread(&row.id).is_some();
         self.catalog().taken(model, own)
+    }
+
+    /// What takes the place of the `wanted` model where its account cannot be used. None where it
+    /// can, or where nothing may take its place: the server then says so.
+    fn moved(&self, row: &ThreadRow, wanted: &ModelSelection) -> Option<ModelSelection> {
+        let config = self.server_config().value();
+        let project = &row.project_id;
+        if wanted.instance_id.is_empty() || spread::offers(config, project, &wanted.instance_id) {
+            return None;
+        }
+        let own = &row.selection;
+        let opened = self.thread().filter(|thread| thread.id == row.id);
+        let begun = self.view.shell.thread(&row.id).is_some()
+            && (row.run.requested.is_some()
+                || opened.is_some_and(|thread| !thread.items.is_empty()));
+        let begun = begun.then(|| account::Begun {
+            own: &own.instance_id,
+            driver: opened.and_then(|thread| thread.origins.driver.as_deref()),
+        });
+        let usual = talia_native_client::threads::configured_model(config, project);
+        let usual = usual.as_ref().map_or("", |one| one.instance_id.as_str());
+        let accounts = [&wanted.instance_id, &own.instance_id, usual];
+        let to = account::taken(config, project, &accounts, begun)?;
+        if to == own.instance_id {
+            return Some(self.catalog().taken(own, begun.is_some()).into_owned());
+        }
+        // A pick for an account that is gone says nothing any more; the thread's own model does.
+        let catalog = self.catalog();
+        let known = catalog
+            .moved(wanted, to)
+            .filter(|_| catalog.of_one_program(&wanted.instance_id, to));
+        known.or_else(|| catalog.moved(own, to))
     }
 
     /// The same as it is sent: with its options as the model takes them now.
@@ -436,8 +472,7 @@ impl Main {
         if let Some(several) = self.several_of(&row.id) {
             return many::access(self.server_config().value(), several, wanted).1;
         }
-        let model = chosen.and_then(|one| one.model.as_ref());
-        let instance = &model.unwrap_or(&row.selection).instance_id;
+        let instance = &self.selection_of(row).instance_id;
         match self.catalog().provider(instance) {
             Some(provider) if !provider.modes.contains(&wanted) => {
                 provider.modes.first().copied().unwrap_or(wanted)

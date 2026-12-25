@@ -1794,7 +1794,11 @@ impl ThreadFold {
 
     /// Of an answer whose session is not known, the server decides.
     fn origins(&self) -> forks::Origins {
+        let instance = &self.record.provider_instance_id;
+        let session = self.sessions.iter();
+        let session = { session }.rfind(|one| one.provider_instance_id == *instance);
         let mut origins = forks::Origins {
+            driver: session.map(|one| one.driver.clone()),
             transfers: self.transfers.clone(),
             merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
             sessions: self.lineage_sessions(),

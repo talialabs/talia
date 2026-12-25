@@ -10,6 +10,7 @@
 
 pub mod about_licenses;
 pub mod access;
+pub mod account;
 pub mod acp_registry;
 pub mod activity;
 pub mod alerts;

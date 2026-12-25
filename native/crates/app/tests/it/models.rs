@@ -9,6 +9,8 @@ use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
 use talia_native::{SIZE, host_with};
+use talia_native_client::forks::Origins;
+use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
@@ -186,6 +188,12 @@ fn given(runtime: &Runtime<App>) -> Vec<(u64, String)> {
 
 /// The open thread runs on `model` from place `sequence` of the server's events on.
 fn runs_on(runtime: &mut Runtime<App>, model: &str, sequence: i64) {
+    runs_with(runtime, sequence, |selection| {
+        selection.model = model.to_owned();
+    });
+}
+
+fn runs_with(runtime: &mut Runtime<App>, sequence: i64, with: impl FnOnce(&mut ModelSelection)) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let id = main.thread_id().expect("a thread").to_owned();
@@ -194,7 +202,7 @@ fn runs_on(runtime: &mut Runtime<App>, model: &str, sequence: i64) {
         shell.sequence = Some(sequence);
         let row = { shell.threads.iter_mut() }.find(|row| row.id == id);
         let row = std::sync::Arc::make_mut(row.expect("its row"));
-        row.selection.model = model.to_owned();
+        with(&mut row.selection);
         main.show_at_once(view);
     });
     settle(runtime);
@@ -294,6 +302,11 @@ fn a_pick_whose_answer_was_lost_with_the_connection_gives_way_to_the_thread() {
 
 /// Sends a message, and says which model goes with it.
 fn sent_model(runtime: &mut Runtime<App>) -> Option<String> {
+    let model = sent_selection(runtime)?;
+    Some(model["model"].as_str().expect("a model").to_owned())
+}
+
+fn sent_selection(runtime: &mut Runtime<App>) -> Option<Value> {
     press(runtime, "message");
     type_in(runtime, "Go on.");
     stroke(runtime, KeyEvent::from(Key::Enter));
@@ -304,8 +317,7 @@ fn sent_model(runtime: &mut Runtime<App>) -> Option<String> {
         Action::Send { message, .. } => Some(message.model.clone()),
         _ => None,
     });
-    let model = sent.next().expect("a message")?;
-    Some(model["model"].as_str().expect("a model").to_owned())
+    sent.next().expect("a message")
 }
 
 #[test]
@@ -318,6 +330,70 @@ fn a_thread_whose_model_is_gone_shows_and_sends_one_of_the_list() {
     assert_eq!(button, "Model: Opus 5.5");
     assert!(given(&runtime).is_empty(), "looking changes nothing");
     assert_eq!(sent_model(&mut runtime), Some("claude-opus-5-5".into()));
+}
+
+/// As refurnish, whose stored options go with whatever model is shown.
+#[test]
+fn the_model_in_the_place_of_one_that_is_gone_keeps_the_effort() {
+    let mut runtime = scene("model-provider-missing");
+    runs_with(&mut runtime, 60, |selection| {
+        selection.model = "claude-opus-3".into();
+        let effort = json!([{"id": "effort", "value": "high"}, {"id": "lost", "value": true}]);
+        selection.options = serde_json::from_value(effort).expect("options");
+    });
+    assert_eq!(
+        sent_selection(&mut runtime),
+        Some(
+            json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5",
+            "options": [{"id": "effort", "value": "high"}]})
+        )
+    );
+}
+
+/// The open thread is on an account that the machine no longer has, whose program was `driver`.
+fn on_a_gone_account(runtime: &mut Runtime<App>, model: &str, driver: Option<&str>) {
+    runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_mut().expect("a thread");
+        let origins = Origins {
+            driver: driver.map(str::to_owned),
+            ..Origins::default()
+        };
+        std::sync::Arc::make_mut(thread).origins = std::sync::Arc::new(origins);
+        main.show_at_once(view);
+    });
+    runs_with(runtime, 60, |selection| {
+        selection.instance_id = "claude_work".into();
+        selection.model = model.to_owned();
+    });
+}
+
+#[test]
+fn a_thread_whose_account_is_gone_goes_on_with_another_of_its_program() {
+    for (own, taken) in [
+        ("claude-sonnet-5-5", "claude-sonnet-5-5"),
+        ("claude-opus-3", "claude-opus-5-5"),
+    ] {
+        let mut runtime = scene("model-favourites");
+        on_a_gone_account(&mut runtime, own, Some("claudeAgent"));
+        assert_eq!(model(&runtime), ("claudeAgent".into(), taken.into()));
+        assert!(given(&runtime).is_empty(), "looking changes nothing");
+        let sent = sent_selection(&mut runtime).expect("a model");
+        assert_eq!(sent, json!({"instanceId": "claudeAgent", "model": taken}));
+    }
+}
+
+/// Its history is not given to another program unasked.
+#[test]
+fn a_thread_of_a_program_without_an_account_changes_to_none() {
+    for driver in [None, Some("grok")] {
+        let mut runtime = scene("model-favourites");
+        on_a_gone_account(&mut runtime, "claude-sonnet-5-5", driver);
+        let own = ("claude_work".into(), "claude-sonnet-5-5".into());
+        assert_eq!(model(&runtime), own);
+    }
 }
 
 #[test]
