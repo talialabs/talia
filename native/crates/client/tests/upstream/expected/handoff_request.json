@@ -219,5 +219,107 @@
    null,
    null
   ]
+ ],
+ "there": [
+  {
+   "id": "tides",
+   "environmentId": "c",
+   "title": "tides",
+   "workspaceRoot": "/work/tides",
+   "repositoryIdentity": {
+    "canonicalKey": "harbour/tides"
+   }
+  },
+  {
+   "id": "notes",
+   "environmentId": "c",
+   "title": "notes",
+   "workspaceRoot": "/work/notes",
+   "repositoryIdentity": null
+  },
+  {
+   "id": "charts",
+   "environmentId": "c",
+   "title": "charts",
+   "workspaceRoot": "/work/charts",
+   "repositoryIdentity": {
+    "canonicalKey": "harbour/charts"
+   }
+  },
+  {
+   "id": "chart-copy",
+   "environmentId": "c",
+   "title": "chart-copy",
+   "workspaceRoot": "/work/chart-copy",
+   "repositoryIdentity": {
+    "canonicalKey": "harbour/charts"
+   }
+  }
+ ],
+ "projects": [
+  "{\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"notes\"}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"unknown\"}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"unknown\"}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":\"tides\"}}",
+  "{\"key\":\"harbour/tides\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/tides\",\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":\"tides\"}}",
+  "{\"key\":\"harbour/tides\",\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":\"tides\"}}",
+  "{\"key\":\"harbour/tides\",\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"unknown\"}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"unknown\"}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/tides\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/charts\",\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"unknown\"}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"unknown\"}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/charts\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/new\",\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"tides\",\"notes\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"notes\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"notes\"}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":\"unknown\"}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"unknown\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":\"unknown\"}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":true,\"shown\":{\"offered\":[\"notes\",\"unknown\",\"tides\",\"charts\",\"chart-copy\"],\"project\":null}}",
+  "{\"key\":\"harbour/new\",\"projectChoices\":[{\"id\":\"notes\",\"title\":\"notes\",\"workspaceRoot\":\"/work/notes\"},{\"id\":\"unknown\",\"title\":\"unknown\",\"workspaceRoot\":\"/work/unknown\"}],\"picked\":\"elsewhere\",\"known\":false,\"shown\":{\"offered\":[\"notes\",\"unknown\"],\"project\":null}}"
  ]
 }

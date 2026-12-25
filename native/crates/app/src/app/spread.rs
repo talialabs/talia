@@ -226,7 +226,7 @@ impl App {
 
     /// Every server's screen, with its environment, the one with the keyboard first, also while
     /// another one is drawn.
-    fn all_screens(&self) -> impl Iterator<Item = (&str, &Main)> {
+    pub(super) fn all_screens(&self) -> impl Iterator<Item = (&str, &Main)> {
         let shown = self.machines.current.as_deref().zip(self.front_main());
         shown.into_iter().chain(self.machines.every_parked_by_id())
     }
