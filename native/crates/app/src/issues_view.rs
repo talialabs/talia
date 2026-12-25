@@ -1235,6 +1235,18 @@ fn linked(look: &Look, main: &Main, opened: &Opened) -> [El; 2] {
     )
 }
 
+/// The states the issue can go to: one press moves it there.
+fn moves(look: &Look, main: &Main, id: &str, detail: &Detail) -> [El; 2] {
+    let rows = detail.moves().into_iter().map(|next| {
+        let (of, name) = (id.to_owned(), next.name.clone());
+        let (sign, color) = state_sign(look, next);
+        let sign = icon(sign, 14.0).color(color);
+        led_entry(look, format!("move:{name}"), &next.name, None, Some(sign))
+            .on_press(move |app: &mut App| act(app, |main| main.move_issue(&of, &name)))
+    });
+    dropdown(look, main, "issue-state", "Issue state", rows.collect())
+}
+
 fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
     let of = id.to_owned();
     let signed = |key: String, words: &str, sign: &'static Icon, color: Color| {
@@ -1261,17 +1273,6 @@ fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
         });
     })];
     if let Some(detail) = &opened.detail {
-        // Each state with its sign, set apart: one press moves the issue there.
-        let moves = detail.moves();
-        rows.extend((!moves.is_empty()).then(|| rule("issue-rule-moves")));
-        for next in moves {
-            let (of, name) = (id.to_owned(), next.name.clone());
-            let (sign, color) = state_sign(look, next);
-            rows.push(
-                signed(format!("move:{name}"), &next.name, sign, color)
-                    .on_press(move |app: &mut App| act(app, |main| main.move_issue(&of, &name))),
-            );
-        }
         rows.push(rule("issue-rule-host"));
         let entry_words = format!(
             "Open {} on {}",
@@ -1341,6 +1342,7 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .then(|| composer(look, main, id, opened, detail)),
         );
     match menu {
+        Some(Dropdown::State) => column = column.children(moves(look, main, id, detail)),
         Some(Dropdown::Actions) => column = column.children(actions(look, main, id, opened)),
         Some(Dropdown::Linked) => column = column.children(linked(look, main, opened)),
         Some(Dropdown::Picker(part)) if main.picking_issue() == Some(id) => {
@@ -1458,25 +1460,33 @@ fn header(
                 )
                 .child(icon(&icons::EXTERNAL, 12.0).color(color)),
         );
-    // Open reads without a badge; a tracker's own open states, such as "In Review", still say which.
-    let plain = entry.state.category == "open" && entry.state.name.eq_ignore_ascii_case("open");
-    let badge = (!plain).then(|| {
-        row()
-            .key("issue-state")
-            .h(20.0)
-            .px(6.0)
-            .gap(4.0)
-            .radius(6.0)
-            .items_center()
-            .fill(color.alpha(0.12))
-            .label(entry.state.name.clone())
-            .child(icon(sign, 12.0).color(color))
-            .child(
-                text(entry.state.name.clone())
-                    .font(TINY_MEDIUM)
-                    .color(color),
-            )
-    });
+    // One press on the state offers the ones it can go to.
+    let badge = row()
+        .key("issue-state")
+        .h(26.0)
+        .px(8.0)
+        .gap(5.0)
+        .radius(7.0)
+        .items_center()
+        .child(icon(sign, 13.0).color(color))
+        .child(
+            text(entry.state.name.clone())
+                .font(TINY_MEDIUM)
+                .color(look.text),
+        );
+    let named = format!("Issue state, {}", entry.state.name);
+    let badge = if detail.moves().is_empty() {
+        badge.role("img").label(named)
+    } else {
+        let button = badge
+            .role("button")
+            .focusable(true)
+            .label(named)
+            .border(1.0, look.line)
+            .hover_fill(look.hover)
+            .child(chevron(look));
+        dropper(main, "issue-state", button, Dropdown::State)
+    };
     let count = opened.threads.as_ref().map_or(0, Vec::len);
     let threads = (count > 0).then(|| {
         let words = if count == 1 {
@@ -1527,7 +1537,7 @@ fn header(
                 .gap(4.0)
                 .items_center()
                 .child(crumbs.grow(1.0))
-                .children(badge)
+                .child(badge)
                 .children(threads)
                 .children(link)
                 .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
@@ -2205,30 +2215,44 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
 }
 
 fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail) -> El {
+    // Its room is always there; what stands in it is the field once it is written in.
+    let card = |inside: El| {
+        col()
+            .key("issue-compose")
+            .px(12.0)
+            .pt(6.0)
+            .pb(12.0)
+            .child(inside)
+    };
     if !main.issues.writing(id) {
         let of = id.to_owned();
-        let open = el()
-            .key("issue-comment")
-            .role("button")
-            .focusable(true)
-            .label("Add a comment")
-            .help("Add a comment")
-            .size(32.0, 32.0)
-            .radius(16.0)
-            .center()
-            .fill(look.raised)
-            .box_shadow(look.raised_shadow)
-            .hover_fill(look.hover)
-            .child(icon(&icons::COMMENT, 14.0).color(look.muted))
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                focus_after(app, tx, COMMENT, |main| main.write_comment(&of));
-            });
-        return row()
-            .key("issue-compose")
-            .justify_end()
-            .px(16.0)
-            .py(10.0)
-            .child(open);
+        let written = main.issues.draft(id).trim();
+        let words = if written.is_empty() {
+            let why = detail.comment_blocked().unwrap_or("Leave a comment");
+            text(why).color(look.muted)
+        } else {
+            text(written.lines().next().unwrap_or_default().to_owned())
+                .color(look.text)
+                .truncate()
+        };
+        return card(
+            col()
+                .key("issue-comment")
+                .role("button")
+                .focusable(true)
+                .label("Add a comment")
+                .cursor(rune::Cursor::Text)
+                .min_h(64.0)
+                .px(12.0)
+                .py(10.0)
+                .radius(12.0)
+                .fill(look.raised)
+                .border(1.0, look.line)
+                .child(words.font(SMALL))
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    focus_after(app, tx, COMMENT, |main| main.write_comment(&of));
+                }),
+        );
     }
     let blocked = detail.comment_blocked();
     let locked = blocked.is_some() || opened.posting;
@@ -2237,7 +2261,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .label("Add a comment")
         .placeholder(blocked.unwrap_or("Leave a comment"))
         .width(None)
-        .auto_grow(3, 10)
+        .auto_grow(2, 10)
         // Return is a new line; with the command key it posts, as in the web app.
         .return_inserts_newline(true)
         .disabled(locked)
@@ -2276,18 +2300,20 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .shortcut(SUBMIT_KEYS)
         .show_shortcut()
         .disabled(locked || empty)
-        // It stands where the button that opened the box was.
+        // It stands where the box was pressed that the field came for.
         .on_press(keys::meant(|app: &mut App, _: &mut Tx| {
             act(app, Main::post_comment)
         }))
         .build(&look.kit)
         .key("issue-send");
-    col()
+    let form = col()
         .key("issue-composer")
         .role("form")
         .label("Add a comment")
-        .padding(12.0)
+        .px(12.0)
+        .py(10.0)
         .gap(8.0)
+        .radius(12.0)
         .fill(look.raised)
         .border(1.0, look.line)
         .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
@@ -2297,20 +2323,6 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             act(app, Main::stop_writing);
             true
         })
-        .child(
-            row()
-                .items_center()
-                .child(
-                    text("Add a comment")
-                        .font(SMALL_MEDIUM)
-                        .color(look.title)
-                        .grow(1.0),
-                )
-                .child(
-                    tool(look, "issue-comment-close", &icons::CLOSE, "Close")
-                        .on_press(|app: &mut App| act(app, Main::stop_writing)),
-                ),
-        )
         .child(field)
         .child(
             row()
@@ -2319,5 +2331,6 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
                 .children(audience)
                 .child(el().grow(1.0))
                 .child(send),
-        )
+        );
+    card(form)
 }

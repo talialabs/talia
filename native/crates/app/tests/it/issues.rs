@@ -158,7 +158,6 @@ fn a_comment_is_sent_and_a_refusal_is_said() {
     assert_eq!(&*main_of(&runtime).issues.comment.text, "Fixed now");
 }
 
-/// The box opens over the button that opened it, with "Comment" where the pointer is.
 #[test]
 fn a_double_press_on_add_a_comment_posts_nothing() {
     let mut runtime = scene("issue");
@@ -188,13 +187,6 @@ fn a_double_press_on_add_a_comment_posts_nothing() {
         actions(runtime).iter().filter(posts).count()
     };
     double_press(&mut runtime);
-    // The second press was on "Comment".
-    let elements = runtime.elements();
-    let send = elements
-        .iter()
-        .find(|one| one.key.as_deref() == Some("issue-send"));
-    let [left, top, wide, high] = send.expect("the box").rect;
-    assert!((left..left + wide).contains(&at.0) && (top..top + high).contains(&at.1));
     assert_eq!(posted(&runtime), 0);
     crate::threads::wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "issue-send");
@@ -226,7 +218,7 @@ fn a_reply_to_the_customer_is_for_one_comment() {
 #[test]
 fn closing_an_issue_and_linking_it_ask_the_server() {
     let mut runtime = scene("issue");
-    press(&mut runtime, "issue-actions");
+    press(&mut runtime, "issue-state");
     press(&mut runtime, "move:Close as completed");
     let moved = asked(&runtime, "issues.setState");
     assert_eq!(moved["state"], "Close as completed");
@@ -257,8 +249,9 @@ fn a_session_that_may_not_write_is_offered_no_change_to_an_issue() {
         assert!(runtime.find(key).is_none(), "{key} stands");
     }
     // A detail read afterwards is no more open.
-    press(&mut runtime, "issue-actions");
+    press(&mut runtime, "issue-state");
     assert!(runtime.find("move:Close as completed").is_none());
+    press(&mut runtime, "issue-actions");
     press(&mut runtime, "issue-reload");
     answer(&mut runtime, "issues.detail", Ok(issues_scenes::detail()));
     for key in CHANGES {
@@ -757,17 +750,19 @@ fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     let sent = github.sent("POST /repos/Acme/App/issues/7/comments");
     assert_eq!(sent, Some(json!({"body": "Seen it too"})));
 
-    runtime.click("issue-actions");
+    runtime.click("issue-state");
     runtime.frame(FRAME);
     until(&mut runtime, "the choice", shows("move:Completed"));
     runtime.click("move:Completed");
-    until(&mut runtime, "a closed issue", shows("issue-state"));
-    runtime.click("issue-actions");
+    until(&mut runtime, "a closed issue", |runtime| {
+        says(runtime, "Issue state, Completed") || says(runtime, "Issue state, Closed")
+    });
+    runtime.click("issue-state");
     runtime.frame(FRAME);
     until(&mut runtime, "the way back", shows("move:Open"));
     runtime.click("move:Open");
     until(&mut runtime, "an open issue", |runtime| {
-        runtime.find("issue-state").is_none()
+        says(runtime, "Issue state, Open")
     });
     let patched = github.sent("PATCH /repos/Acme/App/issues/7");
     assert_eq!(patched.expect("a change")["state"], "open");

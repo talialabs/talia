@@ -27,7 +27,9 @@ pub enum Dropdown {
     Sort,
     Filters,
     Tracker,
-    /// What can be done with the shown issue.
+    /// The states the shown issue can go to.
+    State,
+    /// What else can be done with it.
     Actions,
     /// The threads it is linked to.
     Linked,
@@ -320,6 +322,12 @@ impl State {
     #[must_use]
     pub fn writing(&self, id: &str) -> bool {
         self.writing.as_deref() == Some(id)
+    }
+
+    /// The comment on this issue that was begun and put away.
+    #[must_use]
+    pub fn draft(&self, id: &str) -> &str {
+        self.drafts.get(id).map_or("", String::as_str)
     }
 
     #[must_use]
