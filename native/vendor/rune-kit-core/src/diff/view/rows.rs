@@ -146,11 +146,6 @@ impl View {
         let base_gutter = opaque_over(l.gutter_fill(c.kind, lit), bg);
         let gutter_fill = if is_cursor { crate::over(l.hover, base_gutter) } else { base_gutter };
         let digits = st.digits(f);
-        let copy = match c.kind {
-            LineKind::Context => true,
-            LineKind::Added => st.copy_side() == Side::New,
-            LineKind::Removed => st.copy_side() == Side::Old,
-        };
         let hover_side = if c.kind == LineKind::Removed { Side::Old } else { Side::New };
         // The marker, numbers and "+" hold to the viewport's left edge while the code scrolls
         // sideways under them, on the gutter's own opaque fill.
@@ -184,7 +179,8 @@ impl View {
                 .label(self.cell_label(&c))
                 .child(gutter)
                 .child(
-                    self.code_or_field(st, f, &c, copy, hover_side, st.keys[i].format_buf().as_str(), hl, fill)
+                    // Marked text takes removed and added lines alike, as in a browser.
+                    self.code_or_field(st, f, &c, true, hover_side, st.keys[i].format_buf().as_str(), hl, fill)
                         .key("code"),
                 ),
         );

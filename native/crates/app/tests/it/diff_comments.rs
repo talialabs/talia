@@ -3,12 +3,13 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
 use talia_native::{dictation_scenes, diff_scenes};
-use talia_native_client::Action;
-use talia_native_client::dictation::{Ask, Heard};
+use talia_native_client::dictation::{Ask, Chosen, Heard, Offer};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
+use talia_native_client::{Action, Event};
 
 use crate::environments_page::lost_on_removal;
 use crate::window::{actions, main_of};
@@ -204,6 +205,41 @@ fn a_comment_is_spoken_and_done_waits_for_the_words() {
     assert_eq!(written(&runtime), None);
     assert!(says(&runtime, "Why 900?"));
     assert!(draft(&runtime).contains("](t3-context://v1/review-comment/"));
+}
+
+/// The server has no speech model: the microphone leads to where one is downloaded, and what is
+/// written waits in the box.
+#[test]
+fn without_a_model_the_microphone_of_a_comment_leads_to_the_settings() {
+    let mut runtime = scene("diff");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let microphone = dictation_scenes::microphone();
+    main.dictation
+        .set_up(Some(microphone), true, Chosen::Nothing);
+    main.set_config(&dictation_scenes::config());
+    let number = { dictation_scenes::asked(main).iter().rev() }
+        .find_map(|ask| match ask {
+            Ask::Offer { number, .. } => Some(*number),
+            _ => None,
+        })
+        .expect("asked");
+    let offer = Offer {
+        no_model: true,
+        ..Offer::default()
+    };
+    let heard = Heard::Offer(Ok(offer));
+    main.heard(Event::Voice { number, heard });
+    settle(&mut runtime);
+    plus(&mut runtime, LINE);
+    enter_field(&mut runtime, "Why");
+    assert!(says(&runtime, "Set up voice input"));
+    click(&mut runtime, "dictate:diff-comment");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Voice));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    settle(&mut runtime);
+    assert_eq!(written(&runtime).as_deref(), Some("Why"));
+    assert!(runtime.find("dictate:diff-comment").is_some());
 }
 
 /// The box leaves the screen: the microphone closes, and the words wait in the comment.
