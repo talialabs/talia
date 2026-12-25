@@ -310,14 +310,14 @@ impl Main {
         copy::repository(identity)?;
         let selection = self.selection();
         let providers = server_settings::providers(self.server_config());
-        let provider = selection.and_then(|chosen| {
+        let provider = selection.as_ref().and_then(|chosen| {
             let mut all = providers.iter();
             all.find(|one| one.instance == chosen.instance_id)
         });
         let context = PromptContext {
             repository: Some(identity),
             provider: provider.map(|one| one.driver.as_str()),
-            model: selection.map(|one| one.model.as_str()),
+            model: selection.as_ref().map(|one| one.model.as_str()),
         };
         copy::prompt_link(&self.origin, &words, context)
     }

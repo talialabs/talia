@@ -383,6 +383,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-tokens", |app| {
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
+    ("usage-pointed", usage_scenes::pointed),
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
@@ -1525,6 +1526,7 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         author: Default::default(),
         fresh: false,
         script: None,
+        switch: None,
     };
     item(id, run, Status::Done, kind)
 }
@@ -2067,6 +2069,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
             author: Default::default(),
             fresh: false,
             script: None,
+            switch: None,
         };
         item(id, run, Status::Done, kind)
     };

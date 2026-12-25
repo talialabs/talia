@@ -55,6 +55,7 @@ fn user(id: &str, run: &str) -> Arc<Item> {
         author: crate::events::Author::You,
         fresh: false,
         script: None,
+        switch: None,
     };
     item(id, run, Status::Done, kind)
 }

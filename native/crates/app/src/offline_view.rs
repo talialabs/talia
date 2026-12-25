@@ -15,6 +15,24 @@ pub(crate) fn banner(look: &Look, main: &Main) -> Option<El> {
         look.muted
     };
     let line = |words: String| text(words).font(TINY).color(look.muted).wrap_anywhere();
+    // Given up for a reason that needs the user, that reason is the line; the server's own words
+    // are under the pointer (`ConnectionDiagnosisHeadline`).
+    let (beside, headline, reason) = if said.blocked && said.trouble.is_none() {
+        let all: Vec<String> = [said.headline, said.reason].into_iter().flatten().collect();
+        let why = all.first().map(|first| {
+            text(first.as_str())
+                .key("connection-why")
+                .font(TINY)
+                .color(look.muted)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate()
+                .help(all.join("\n"))
+        });
+        (why, None, None)
+    } else {
+        (None, said.headline, said.reason)
+    };
     let retry = if said.blocked {
         "Reconnect"
     } else {
@@ -53,22 +71,32 @@ pub(crate) fn banner(look: &Look, main: &Main) -> Option<El> {
             .gap(4.0)
             .child(
                 row()
+                    .flex_wrap()
                     .gap(8.0)
                     .items_center()
-                    .child(icon(&icons::CLOUD, 16.0).color(ink))
                     .child(
-                        text(said.title)
-                            .font(SMALL_MEDIUM)
-                            .color(look.text)
+                        // In a narrow pane the buttons go below the words.
+                        row()
+                            .gap(8.0)
+                            .items_center()
                             .grow(1.0)
-                            .truncate(),
+                            .min_w(200.0)
+                            .child(icon(&icons::CLOUD, 16.0).color(ink))
+                            .child({
+                                let title = text(said.title).font(SMALL_MEDIUM).color(look.text);
+                                match beside {
+                                    Some(_) => title.min_w(0.0).truncate(),
+                                    None => title.grow(1.0).truncate(),
+                                }
+                            })
+                            .children(beside),
                     )
                     .children(pair)
                     .child(retry),
             )
             .children(said.countdown.map(line))
-            .children(said.headline.map(line))
-            .children(said.reason.map(line))
+            .children(headline.map(line))
+            .children(reason.map(line))
             .children(said.trouble.map(|trouble| {
                 col()
                     .key("trouble")

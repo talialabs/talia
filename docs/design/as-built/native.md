@@ -86,10 +86,16 @@ What `native/` does with a thread. The layout of the workspace is in
   it: nobody has tried.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
-  makes. `native/vendor/rune-host` is Rune's crate with that one condition
-  repaired, put in its place by `[patch]`; its README says when to delete it.
+  makes. `native/vendor/rune-host` is Rune's crate with that condition
+  repaired (and libXau's buffer, below), put in its place by `[patch]`; its README says when to delete it.
   That a covered window rests was seen on the Mac and on X. That an uncovered
   one draws at once, in the new fonts, was seen on X only: the Mac half is open.
+- On Linux a start without `XAUTHORITY` could die after about 200 ms (`malloc_consolidate():
+  unaligned fastbin chunk detected`, 27 of 100 in one container). The accessibility bus only
+  changed the timing. libXau keeps the name `$HOME/.Xauthority` in one buffer without a lock, and
+  Rune's main thread and its GPU prewarm connect to X at the same moment. `main` now puts that name
+  into the environment before the first thread, and libXau uses no buffer
+  (`native/vendor/rune-host/src/platform/xauthority.rs`). What the app starts inherits the variable.
 
 ## Keys and the menu bar
 
@@ -644,8 +650,18 @@ task).
   gives its words back and is said to be unknown; so is a message whose last
   step had gone. A read whose answer changes something (before a deletion,
   before a branch is checked out) is asked once.
-- The access and model chosen in the field stay chosen until the thread's row
-  has them.
+- The access chosen in the field goes with the next message and stays chosen until
+  the thread's row has it. A model or effort of the thread's own account is the
+  thread's at once (`thread.model-selection.set`, `field.rs`: `Save`), so every
+  window sees it; the choice then gives way to the row once the list is as far as the
+  answer's place, and a change made in another window shows. One that was not saved is
+  said and goes with the next message, as does a model of another account. Every
+  message names its model, as the web app's do: a queued one that names none would
+  run on what is chosen after it.
+- A thread's model that its account no longer lists is replaced by the account's default
+  (`Catalog::taken`), without the old one's options: shown, and sent with the next message.
+  Codex, OpenCode and the others that find their models while they run keep it, and so does an
+  account that is off or lists nothing.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
@@ -954,7 +970,9 @@ Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
 - "No archived threads" only of an answer: while it is asked and after a failed
   asking the page says that instead, as the web app does.
 - Search, unarchive, delete, and a right-click menu with the last two. A row
-  does not open its thread: the web app shows an archived thread nowhere.
+  does not open its thread, as in the web app. A link does (`open_linked`,
+  `open_forked`): what is not in the list is asked of the server with
+  `orchestration.getThreadLinkMetadata`, and only what it does not know is gone.
 - A successful unarchive says nothing and has no undo, as in the web app. A
   refusal is a message, and a lost answer is said as unknown.
 - Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
@@ -1698,6 +1716,8 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
 `client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 `app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+The chart's box follows the pointer (`tip_at`, the web's `positionTooltip`); its height is
+counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
@@ -1752,6 +1772,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   elsewhere it starts on the machine it was written for, if that one may be
   taken: to move it would take the keyboard from whoever works beside it. One
   whose new thread is in no pane any more is let go, and says so.
+- A new thread that load moves runs with what was shown before the move: its
+  model with every option, and its access (`threads::Brought`). A machine is
+  taken for it only if it has the account and the model; the web app looks at the
+  account alone and starts with another model where that one is missing. After
+  "Run on" by hand the other machine says its own model, unless one was picked,
+  and the access stays, as in the web app (`seedDraftModelSelection`).
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -2368,6 +2394,23 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
 - A file, a diff, a terminal or another surface is a tab like any other here.
 - Not built: what only the web's scrolling workspaces have (the bottom edge, the double
   click on an edge, hints), rows of another server.
+
+## Earlier messages with Up and Down
+
+`client/src/prompt_history.rs` (what comes back, and the steps) and
+`app/src/app/recall.rs`: Up in the empty message field brings the thread's last
+message back, further Up the ones before it, Down the other way. At the oldest one
+that is here Up loads one page of older turns and goes on when it is there. Missing:
+a side chat's field, and the blocks of context that old versions of the web app
+wrote into a message's words: those come back as the conversation shows them.
+
+## Escape in a field of the settings
+
+It saves what was typed and closes the settings, as in the web app: `close_settings`
+sends it (`Main::commit_typed`), since a field that is taken down with the keyboard in
+it is never told that it was left. Fields of days take it back and stay. Unlike the web
+app, so do how many skipped runs are kept (the rest is deleted) and what a server runs (a
+provider's binary, launch arguments and ACP agent, a local command and its arguments).
 
 ## A side chat's field
 
@@ -3172,6 +3215,20 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - Missing: the "+" of the rail and the entries that set a provider up, models
   found in a workspace, the numbers beside the rows, telling apart two equal
   initials.
+
+- No line is marked when the list opens or its tab changes, so Return changes nothing; an
+  arrow, a search or the pointer marks one, and the pointer takes its mark with it.
+- A level that works by a word in the prompt (Ultrathink) is in no list, and one that was
+  saved counts as the default (`Choice::typed`).
+- The effort button (`effort_button.rs`) adds "Fast" or "Ultrafast" and a sign for Ultracode; its
+  hint says all of it. Its words are refurnish's: "Normal" for a model at its usual speed that has
+  no level, "Options" for one that has only options of other kinds.
+- A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
+- Under a message that went to another model, account or effort stands from what to what
+  (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
+  into that line too; here it keeps its own row. A thread of another machine does not show it.
+- Missing: the options last used with a model, which the web app gives a newly picked one, and
+  the button's "Ultrathink" while the word stands in the prompt.
 
 ### One message to several models
 

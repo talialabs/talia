@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
 use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
 
-use super::{Field, back_to, edited, for_all, input_events, locked, policy, section};
+use super::{Field, back_to, edited, for_all, locked, policy, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
@@ -203,7 +203,6 @@ pub(super) fn stepper(
         })
         .build(&look.kit)
         .key(format!("interval-{}", interval as usize));
-    let input = input_events(input, field);
     let unit = if main.upkeep_field(field).text.trim() == "1" {
         "second"
     } else {

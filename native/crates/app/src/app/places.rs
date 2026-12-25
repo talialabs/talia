@@ -714,6 +714,15 @@ impl Main {
         mentions.rows.clear();
     }
 
+    /// The app wrote the message itself: nothing in it is being typed.
+    pub(super) fn close_suggestions(&mut self) {
+        let text = self.draft.text.to_string();
+        let mentions = &mut self.places.mentions;
+        mentions.seen = text;
+        (mentions.open, mentions.dismissed) = (None, None);
+        mentions.rows.clear();
+    }
+
     /// Writes what the row stands for into the field.
     pub fn choose_suggestion(&mut self, id: &str, tx: &mut Tx) {
         let mentions = &self.places.mentions;

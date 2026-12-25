@@ -398,6 +398,7 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
             author: Author::You,
             fresh: false,
             script: None,
+            switch: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -545,6 +546,7 @@ fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
             author: Author::You,
             fresh: false,
             script: None,
+            switch: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -982,6 +984,7 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
             author: Author::You,
             fresh: false,
             script: None,
+            switch: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();

@@ -85,6 +85,13 @@ pub enum Pick {
     Metric,
 }
 
+/// Where the pointer is in a chart, and how wide the chart is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pointer {
+    pub at: [f32; 2],
+    pub width: f32,
+}
+
 #[derive(Debug)]
 pub struct State {
     pub metric: Metric,
@@ -92,8 +99,10 @@ pub struct State {
     days: u16,
     /// The column of the chart under the pointer.
     pub hovered: Option<usize>,
+    pub pointer: Pointer,
     /// And of the chart of one model.
     pub model_hovered: Option<usize>,
+    pub model_pointer: Pointer,
     picked: Option<Picked>,
     /// The providers left out of the page, in their fixed order.
     hidden: Vec<Provider>,
@@ -159,7 +168,9 @@ impl Default for State {
             breakdown: Breakdown::default(),
             days: 30,
             hovered: None,
+            pointer: Pointer::default(),
             model_hovered: None,
+            model_pointer: Pointer::default(),
             picked: None,
             hidden: Vec::new(),
             filtering: false,

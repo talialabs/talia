@@ -230,6 +230,8 @@ pub enum Kind {
         fresh: bool,
         /// Whether it is a workflow's script, where the server says.
         script: Option<bool>,
+        /// It went to another model or effort than the message before it.
+        switch: Option<Box<crate::wire::ModelSwitch>>,
     },
     /// Markdown.
     Assistant {
@@ -464,6 +466,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 author,
                 fresh: item.fresh_context == Some(true),
                 script: item.workflow_script,
+                switch: item.model_switch.take().map(Box::new),
             })
         }
         "assistant_message" => Some(Kind::Assistant {
