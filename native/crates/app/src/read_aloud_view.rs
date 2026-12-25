@@ -370,7 +370,7 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
     let control = row().gap(6.0).items_center().children(controls);
     let about = "Read completed replies with the play button beside Copy. Hosted providers \
                  receive the response text through the selected environment.";
-    setting_noted(look, "Speech provider", about, wrong, None, vec![control])
+    setting_noted(look, "Speech provider", about, wrong, None, vec![control]).key("reader-row")
 }
 
 /// The model and the voice, of what the provider offers.
@@ -402,7 +402,7 @@ fn choices(look: &Look, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
         let company = keyed(current.provider).map_or("", Keyed::name);
         let about = format!("The {company} model that reads replies aloud.");
         let select = select.build(&look.kit, layers);
-        rows.push(setting(look, "Model", &about, None, vec![select]));
+        rows.push(setting(look, "Model", &about, None, vec![select]).key("reader-model-row"));
         model.map_or_else(Vec::new, |model| {
             { model.voices.iter() }
                 .map(|voice| (voice.clone(), model.voice_name(voice).to_owned()))
@@ -425,7 +425,7 @@ fn choices(look: &Look, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
     });
     let select = select.build(&look.kit, layers);
     let about = "An empty value uses the provider’s default voice.";
-    rows.push(setting(look, "Voice", about, None, vec![select]));
+    rows.push(setting(look, "Voice", about, None, vec![select]).key("reader-voice-row"));
     rows
 }
 
@@ -489,8 +489,8 @@ fn playing(look: &Look, main: &Main, layers: &mut Vec<El>) -> [El; 3] {
     let said = main.preview_error().unwrap_or(sample);
     let about = "Read the prose and inline identifiers without narrating fenced code blocks.";
     [
-        setting(look, "Speed", "Playback speed.", None, vec![speed]),
-        setting(look, "Skip code blocks", about, None, vec![code]),
-        setting(look, "Preview", said, None, vec![preview]),
+        setting(look, "Speed", "Playback speed.", None, vec![speed]).key("reader-speed-row"),
+        setting(look, "Skip code blocks", about, None, vec![code]).key("reader-code-row"),
+        setting(look, "Preview", said, None, vec![preview]).key("reader-preview-row"),
     ]
 }

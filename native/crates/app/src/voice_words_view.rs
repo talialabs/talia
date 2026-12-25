@@ -231,14 +231,15 @@ pub(crate) fn recognition(look: &Look, main: &Main) -> Vec<El> {
     let spoken = spoken.and_then(|offer| offer.spoken.as_ref());
     let mut rows = Vec::new();
     if way == Some(Way::Server) && spoken.is_some_and(|spoken| spoken.translates) {
-        rows.push(toggle(
+        let row = toggle(
             look,
             "voice-translate",
             "Translate to English",
             "Speak any language and get English text.",
             device.translate,
             |app| app.choose_voice_device(|device| device.translate = !device.translate),
-        ));
+        );
+        rows.push(row.key("voice-translate-row"));
     }
     let filtering = "Silence filtering";
     let silence = switch(look, device.silence_filtering)

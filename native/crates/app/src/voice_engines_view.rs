@@ -158,7 +158,7 @@ fn unload_after(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Ve
         now,
     );
     let about = "Release the model’s memory on the environment after it sits idle.";
-    setting(look, "Unload model", about, None, vec![control])
+    setting(look, "Unload model", about, None, vec![control]).key("speech-unload-row")
 }
 
 fn memory(look: &Look, main: &Main, state: &str) -> El {
@@ -172,7 +172,7 @@ fn memory(look: &Look, main: &Main, state: &str) -> El {
     let unload = button(look, "speech-unload-now", "Unload now", off, |main| {
         main.change_speech_model(ModelChange::Unload, "");
     });
-    setting(look, "Model memory", about, None, vec![unload])
+    setting(look, "Model memory", about, None, vec![unload]).key("speech-memory-row")
 }
 
 /// The switches and choices of the engine of `main`, on a page of `page`. None until it has said.
