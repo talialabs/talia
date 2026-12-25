@@ -166,11 +166,14 @@ impl Main {
 
     /// An answer to [`Main::make_peer_code`].
     pub(super) fn peer_code_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
+        let Some(answer) = self.errand_code_answered(number, answer) else {
+            return;
+        };
         let Some((server, item)) = self.handoff_link.minting.remove(&number) else {
             return;
         };
         let code = match answer {
-            Ok(Reply::Code(code)) => Ok(code),
+            Ok(Reply::PeerCode { code, .. }) => Ok(code),
             Ok(_) => Err(handoff_link::UNAVAILABLE),
             Err(refusal) => Err(handoff_link::code_failure(&refusal)),
         };

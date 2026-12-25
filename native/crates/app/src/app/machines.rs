@@ -1059,6 +1059,8 @@ impl Main {
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
+        // Among it can be a code that has to be ended.
+        self.link_errands.take_over(&mut old.link_errands);
         self.take_over_keyboard(&mut old);
         // A recording that still runs ends here, so that its words come with the rest.
         old.close_microphones();

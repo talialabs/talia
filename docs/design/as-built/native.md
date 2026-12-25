@@ -5642,6 +5642,19 @@ points on, else the list. The choice of the list is not kept over a start.
   code itself where its session on the other machine may, and gets one through a third machine:
   here the person brings it, as on that page. Of several addresses the first is taken, as only that
   one is shown.
+- **Several machines at once** (`app/link_several.rs`): here the app makes the codes itself, after one
+  dialog that lists every machine, the direction and the access. "Link" takes the plan that was
+  drawn with it; each link is held against that plan before its code is asked for and again before
+  the code is used, and a machine with another name or address since gets none. A code is in the
+  answer of the server that made it until the window's next look and then in one
+  `peerLinks.link`; only its id is kept, to end it when the link fails or the dialog goes. A code
+  whose request got no answer has no id here and ends by its own time, five minutes. After a run
+  the lists of links are asked for again, and until then nothing can be picked: a link made without
+  an answer is not made twice. Unlike the web app a machine that cannot make codes for links, or
+  whose session is not known yet, is said so before the press.
+- With one machine picked and a plus dropped on it, or on a group, `Graph::link_action` says which
+  dialog it is, as `fleetLinkAction` does. Machines known only from links need a code each and are
+  offered one by one.
 
 ## The report box
 

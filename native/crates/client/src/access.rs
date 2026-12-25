@@ -492,6 +492,11 @@ pub enum Reply {
     RevokedOthers(u64),
     /// An approval code: one use, and as short-lived as a pairing link.
     Code(Secret),
+    /// The code of an [`Ask::PeerCode`], and the id that ends it.
+    PeerCode {
+        id: String,
+        code: Secret,
+    },
 }
 
 /// A link just made, with its code.
@@ -574,7 +579,10 @@ impl Ask {
                 if answer["purpose"] != "peer-link" || answer["access"] != access.as_str() {
                     return None;
                 }
-                Reply::Code(Secret::new(words(answer, "credential")?))
+                Reply::PeerCode {
+                    id: words(answer, "id")?,
+                    code: Secret::new(words(answer, "credential")?),
+                }
             }
         })
     }

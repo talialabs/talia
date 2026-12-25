@@ -98,6 +98,8 @@ fn secret() -> TextEdit {
 pub struct Question {
     pub environment_id: String,
     pub label: String,
+    /// The name this server lists it by, as moves of threads do.
+    pub listed: String,
     /// The machine that links there, where the page does not say it.
     pub from: Option<String>,
     /// When its card came up, by the window's clock.
@@ -260,6 +262,7 @@ impl Main {
         self.handoff.link.question = Some(Question {
             environment_id: link.environment_id.clone(),
             label,
+            listed: link.label.clone(),
             from,
             shown: None,
         });

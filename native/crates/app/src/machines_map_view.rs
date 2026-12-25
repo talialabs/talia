@@ -13,8 +13,8 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_client::machines_map::{
-    Around, Arrow, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase, Place, Rect,
-    RouteState, Stack, StackKind, StackShape, around, moves::search, stacks,
+    Action, Around, Arrow, CLIENT, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase,
+    Place, Rect, RouteState, Stack, StackKind, StackShape, around, moves::search, stacks,
 };
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
@@ -286,7 +286,13 @@ impl Drawn<'_> {
 
     /// The plus is over this machine: letting it go asks about a link to it.
     fn goes_to(&self, node: &str) -> bool {
-        matches!(&self.pulled, Some((_, Over::Machine(to))) if to == node)
+        matches!(&self.pulled, Some((_, Over::Machine(to) | Over::Stack(to))) if to == node)
+    }
+
+    /// What letting go of the plus of `source` there starts.
+    fn starts(&self, source: &str, target: &str) -> Option<Action> {
+        let picked = &self.app.machines.map.picked;
+        { self.graph }.link_action(self.stacks, picked, source, Some(target))
     }
 
     fn line_lit(&self, id: &str) -> bool {
@@ -456,7 +462,21 @@ impl Drawn<'_> {
     /// What can be chosen on the map, at its place.
     fn part(&self, key: String, rect: Rect, focus: Focus, name: String) -> El {
         let look = self.look;
-        let under = matches!(&focus, Focus::Node(id) if self.goes_to(id));
+        let under = matches!(&focus, Focus::Node(id) | Focus::Stack(id) if self.goes_to(id));
+        // A machine drawn on its own can be picked for a link to several.
+        let pick = match &focus {
+            Focus::Node(id) if id != CLIENT => Some(id.clone()),
+            _ => None,
+        };
+        let picked = pick
+            .as_ref()
+            .is_some_and(|id| self.app.machines.map.picked.contains(id));
+        let name = if picked {
+            format!("{name}, selected")
+        } else {
+            name
+        };
+        let (by_space, by_press) = (pick.clone(), pick);
         let chosen = self.chosen(&focus);
         let edge = look.link;
         let (over, held, pressed) = (focus.clone(), focus.clone(), focus);
@@ -480,8 +500,35 @@ impl Drawn<'_> {
                     app.reveal_on_map(&frame, rect);
                 }
             })
-            .on_press(move |app: &mut App| app.choose_on_map(pressed.clone()));
-        if chosen || under {
+            .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                let plain = !(event.mods.ctrl || event.mods.alt || event.mods.cmd);
+                match &by_space {
+                    Some(id) if plain && event.key == Key::Text(" ".to_owned()) => {
+                        if !tx.key_repeat() {
+                            app.pick_on_map(id);
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            })
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let mods = tx.mods();
+                match &by_press {
+                    Some(id) if mods.shift || mods.cmd || mods.ctrl => app.pick_on_map(id),
+                    _ => app.choose_on_map(pressed.clone()),
+                }
+            });
+        let one = one.children(picked.then(|| {
+            el().key("map-picked")
+                .absolute(-7.0, -7.0)
+                .size(16.0, 16.0)
+                .radius(8.0)
+                .center()
+                .fill(edge)
+                .child(icon(&icons::CHECK, 11.0).color(look.panel))
+        }));
+        if chosen || under || picked {
             one.border(2.0, edge)
         } else {
             one.border(1.0, look.line)
@@ -491,9 +538,7 @@ impl Drawn<'_> {
     fn node(&self, node: &Node, rect: Rect) -> El {
         let lit = match &self.pulled {
             // The others cannot be linked to.
-            Some((source, _)) => {
-                *source == node.id || self.graph.link_offer(source, &node.id).is_some()
-            }
+            Some((source, _)) => *source == node.id || self.starts(source, &node.id).is_some(),
             None => self.node_lit(&node.id) && self.found(&node.id),
         };
         let key = format!("map-node:{}", node.id);
@@ -560,7 +605,7 @@ impl Drawn<'_> {
                         app.reveal_on_map(&seen, place);
                     }
                 })
-                .on_press(move |app: &mut App| app.link_on_map(&pressed, None))
+                .on_press(move |app: &mut App| app.link_from_map(&pressed, None))
                 .on_drag(
                     move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
                         Hold::Down => app.grab_plus(&frame, &pulled),
@@ -576,7 +621,7 @@ impl Drawn<'_> {
     fn pull(&self) -> Option<El> {
         let look = self.look;
         let (source, over) = self.pulled.as_ref()?;
-        let to = self.app.machines.map.pull.as_ref()?.at?;
+        let to = self.app.machines.map.pull.as_ref()?.on_map(self.frame)?;
         let from = plus(self.frame, source)?;
         let ink = look.link;
         let d = format!(
@@ -607,16 +652,26 @@ impl Drawn<'_> {
             });
         let own = self.label(source);
         let words = match over {
-            Over::Machine(target) => {
-                let renews = self.graph.link_offer(source, target);
-                let verb = if renews.is_some_and(|one| one.renews) {
-                    "Renew the link from"
-                } else {
-                    "Link"
-                };
-                format!("{verb} {own} to {}…", self.label(target))
-            }
-            Over::Stack => "Open this group to link to one of its machines".to_owned(),
+            Over::Machine(target) | Over::Stack(target) => match self.starts(source, target) {
+                Some(Action::Several(nodes)) => {
+                    format!(
+                        "Link {own} to {}…",
+                        count(nodes.len(), "machine", "machines")
+                    )
+                }
+                Some(Action::NeedCodes(nodes)) => {
+                    format!("{} machines each need a pairing code", nodes.len())
+                }
+                Some(Action::One(Some((to, offer)))) => {
+                    let verb = if offer.renews {
+                        "Renew the link from"
+                    } else {
+                        "Link"
+                    };
+                    format!("{verb} {own} to {}…", self.label(&to))
+                }
+                Some(Action::One(None)) | None => "Cannot link to this".to_owned(),
+            },
             Over::Nothing => "Drop on a machine to link".to_owned(),
         };
         // Beside the pointer, on the side with more room: it says who is linked to whom, and is
@@ -1232,7 +1287,12 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         matches: matches.as_ref().map(|all| all.iter().cloned().collect()),
         focus,
         lit: focus.map(|one| around(&graph, &stacks, one)),
-        pulled: pull.map(|one| (one.source.as_str(), over(&graph, &stacks, &frame, one))),
+        pulled: pull.map(|one| {
+            (
+                one.source.as_str(),
+                over(&graph, &stacks, &state.picked, &frame, one),
+            )
+        }),
     };
     let lines = Rc::new(Lines::new(layout));
     let ground = Rc::clone(&lines);
@@ -1265,6 +1325,12 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         let scale = pt(view.scale);
         ((x - pt(view.x)) / scale, (y - pt(view.y)) / scale)
     };
+    let boxed = state.boxed.as_ref().and_then(|one| one.rect).map(|rect| {
+        at(rect, el())
+            .key("map-box")
+            .fill(look.link.alpha(0.12))
+            .border(1.0, look.link)
+    });
     let [dragged, pinched, keyed] = [(); 3].map(|()| Rc::clone(&frame));
     let canvas = el()
         .key("map-canvas")
@@ -1290,6 +1356,10 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
             app.point_at_line(link);
         })
         .on_background_press(move |app: &mut App, tx: &mut Tx| {
+            // With Shift the ground begins a box.
+            if tx.mods().shift {
+                return;
+            }
             let link = tx.press_point().and_then(|at| {
                 let (x, y) = on_map(at.x, at.y);
                 ground.at(x, y, app.machines.map.pointed.as_ref())
@@ -1299,6 +1369,9 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         })
         .on_drag(
             move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
+                Hold::Down if drag.press_mods().shift => app.grab_box(&dragged),
+                Hold::Move if drag.press_mods().shift => app.pull_box(&dragged, drag),
+                Hold::Up if drag.press_mods().shift => app.drop_box(&dragged, drag),
                 Hold::Down => app.grab_map(&dragged),
                 Hold::Move => app.drag_map(&dragged, [drag.dx, drag.dy]),
                 Hold::Up => app.let_go_of_map(&dragged, drag.cancelled()),
@@ -1314,7 +1387,8 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
             true
         })
         .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| keys(app, event, &keyed))
-        .child(scene);
+        .child(scene)
+        .children(boxed);
     // One for each machine that can be asked: it is asked when it can be, and the others are not.
     let asks = app.link_hosts(main).into_iter().map(|id| {
         el().key(format!("map-asks:{id}"))
@@ -1332,7 +1406,15 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .on_unmount(|app: &mut App, _: &mut Tx| app.leave_map());
     look.card_face(card)
         .child(asks)
-        .child(tools(look, app, &frame, matches.as_ref().map(Vec::len)))
+        .child(tools(
+            look,
+            app,
+            &graph,
+            &frame,
+            matches.as_ref().map(Vec::len),
+        ))
+        .children(state.help.then(|| how_to(look, app)))
+        .children(need_codes(look, app, &graph))
         .child(canvas)
         .child(under(look, &graph, &frame))
         .child(
@@ -1371,7 +1453,7 @@ fn cleared(field: &mut TextEdit, event: &KeyEvent) -> bool {
 }
 
 /// Over the map: finding a machine, and how many have that name.
-fn tools(look: &Look, app: &App, frame: &Rc<Frame>, found: Option<usize>) -> El {
+fn tools(look: &Look, app: &App, graph: &Graph, frame: &Rc<Frame>, found: Option<usize>) -> El {
     let to = Rc::clone(frame);
     let field = TextInput::new(&app.machines.map.find)
         .label("Find a machine on the map")
@@ -1399,6 +1481,7 @@ fn tools(look: &Look, app: &App, frame: &Rc<Frame>, found: Option<usize>) -> El 
         .py(6.0)
         .gap(12.0)
         .items_center()
+        .flex_wrap()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(el().key("map-find-place").w(192.0).child(field))
         .children(found.map(|words| {
@@ -1408,25 +1491,142 @@ fn tools(look: &Look, app: &App, frame: &Rc<Frame>, found: Option<usize>) -> El 
                 .font(FINE)
                 .color(look.muted)
         }))
+        .child(el().key("map-tools-gap").grow(1.0))
+        .children(picked(look, app, graph))
+        .children((!app.link_sources().is_empty()).then(|| {
+            button(look, "map-link-several", "Link several…", |app, _| {
+                app.link_several_on_map();
+            })
+            .help(SEVERAL)
+        }))
+        .child(
+            tool(look, "map-help", &icons::HELP, "How to use the map")
+                .expanded(app.machines.map.help)
+                .on_press(|app: &mut App| app.machines.map.help = !app.machines.map.help),
+        )
+}
+
+const SEVERAL: &str = "Shift-click or Shift-drag to select several";
+
+/// How many machines are picked for a link to several.
+fn picked(look: &Look, app: &App, graph: &Graph) -> Option<El> {
+    let picked = &app.machines.map.picked;
+    let count = graph
+        .nodes
+        .iter()
+        .filter(|one| picked.contains(&one.id))
+        .count();
+    (count > 0).then(|| {
+        row()
+            .key("map-picked-count")
+            .gap(4.0)
+            .items_center()
+            .child(
+                text(format!("{count} selected"))
+                    .role("status")
+                    .font(FINE)
+                    .color(look.text),
+            )
+            .child(button(look, "map-pick-none", "Clear", |app, _| {
+                app.machines.map.picked.clear();
+            }))
+    })
+}
+
+/// The help for the map.
+fn how_to(look: &Look, app: &App) -> El {
+    let mut lines = vec!["Select a machine to manage it."];
+    if !app.link_sources().is_empty() {
+        lines.push("Drag a plus onto a machine to link them.");
+        lines.push(SEVERAL);
+    }
+    lines.push("A link reaches one machine and stops there.");
+    col()
+        .key("map-how-to")
+        .role("group")
+        .label("How to use the map")
+        .px(12.0)
+        .py(8.0)
+        .gap(4.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .children(
+            lines
+                .into_iter()
+                .map(|words| note(look, format!("• {words}"))),
+        )
+}
+
+/// Several machines were meant and this app has a session on none of them: each needs a code, and
+/// is linked by itself.
+fn need_codes(look: &Look, app: &App, graph: &Graph) -> Option<El> {
+    let (source, machines) = app.machines.map.need_codes.as_ref()?;
+    graph.node(source)?;
+    let nodes: Vec<&Node> = machines.iter().filter_map(|id| graph.node(id)).collect();
+    let words = match nodes.len() {
+        0 => return None,
+        1 => "1 machine needs a pairing code".to_owned(),
+        some => format!("{some} machines each need a pairing code"),
+    };
+    let one = |node: &Node| {
+        let (from, to) = (source.clone(), node.id.clone());
+        let key = format!("map-with-code:{}", node.id);
+        button(
+            look,
+            &key,
+            &format!("Link {}…", node.label),
+            move |app, _| {
+                app.machines.map.need_codes = None;
+                app.link_on_map(&from, Some(&to));
+            },
+        )
+    };
+    Some(
+        col()
+            .key("map-need-codes")
+            .role("status")
+            .px(12.0)
+            .py(8.0)
+            .gap(8.0)
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .child(note(look, words).grow(1.0))
+                    .child(
+                        tool(look, "map-need-codes-close", &icons::CLOSE, "Dismiss")
+                            .on_press(|app: &mut App| app.machines.map.need_codes = None),
+                    ),
+            )
+            .child(
+                row()
+                    .key("map-with-codes")
+                    .gap(6.0)
+                    .flex_wrap()
+                    .children(nodes.into_iter().map(one)),
+            ),
+    )
+}
+
+/// A small button that shows a sign.
+fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
+    el().key(key.to_owned())
+        .role("button")
+        .label(words.to_owned())
+        .help(words.to_owned())
+        .focusable(true)
+        .press_on_return()
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(sign, 14.0).color(look.muted))
 }
 
 /// Under the map: what its lines mean, and its size.
 fn under(look: &Look, graph: &Graph, frame: &Rc<Frame>) -> El {
-    let tool = |key: &str, sign: &'static Icon, words: &str| {
-        el().key(key.to_owned())
-            .role("button")
-            .label(words.to_owned())
-            .help(words.to_owned())
-            .focusable(true)
-            .press_on_return()
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
-            .child(icon(sign, 14.0).color(look.muted))
-    };
     let (out, larger) = (Rc::clone(frame), Rc::clone(frame));
-    let whole = tool("map-fit", &icons::MAXIMIZE, "Fit the map to view");
+    let whole = tool(look, "map-fit", &icons::MAXIMIZE, "Fit the map to view");
     let whole = if frame.moved {
         whole.on_press(|app: &mut App| app.fit_map())
     } else {
@@ -1443,11 +1643,11 @@ fn under(look: &Look, graph: &Graph, frame: &Rc<Frame>) -> El {
             row()
                 .gap(2.0)
                 .child(
-                    tool("map-smaller", &icons::MINUS, "Zoom out")
+                    tool(look, "map-smaller", &icons::MINUS, "Zoom out")
                         .on_press(move |app: &mut App| app.zoom_map(&out, SMALLER, None)),
                 )
                 .child(
-                    tool("map-larger", &icons::PLUS, "Zoom in")
+                    tool(look, "map-larger", &icons::PLUS, "Zoom in")
                         .on_press(move |app: &mut App| app.zoom_map(&larger, LARGER, None)),
                 )
                 .child(whole),
@@ -1744,7 +1944,7 @@ fn node_details(drawn: &Drawn, main: &Main, node: &Node) -> El {
             let add = app.links_from(main, &node.id).then(|| {
                 let id = node.id.clone();
                 button(look, "map-link-add", "Link", move |app, _| {
-                    app.link_on_map(&id, None);
+                    app.link_from_map(&id, None);
                 })
                 .label(format!("Link {} to another machine", node.label))
             });

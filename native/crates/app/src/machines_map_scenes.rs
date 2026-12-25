@@ -7,6 +7,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::machines_map::{Focus, Place, node_id};
 
 use crate::app::App;
+use crate::app::link_several::{Failure, Outcome};
 use crate::app::settings::Page;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
@@ -23,6 +24,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-map-pull", |app| pull(app, false)),
     ("machines-map-pull-dark", |app| pull(app, true)),
     ("machines-map-linking", linking),
+    ("machines-map-picked", picked),
+    ("machines-map-several", |app| several(app, false)),
+    ("machines-map-several-dark", |app| several(app, true)),
+    ("machines-map-several-came", came),
     ("machines-map-forget", |app| {
         chosen(app, "env-tower");
         forget(app);
@@ -124,8 +129,8 @@ fn pull(app: &mut App, dark: bool) {
         return;
     };
     let at = Place {
-        x: to.x + to.width / 2.0,
-        y: to.y + to.height / 2.0,
+        x: (to.x + to.width / 2.0) * frame.view.scale + frame.view.x,
+        y: (to.y + to.height / 2.0) * frame.view.scale + frame.view.y,
     };
     app.grab_plus(&frame, &tower);
     if let Some(pull) = &mut app.machines.map.pull {
@@ -148,6 +153,82 @@ fn forget(app: &mut App) {
     let edge = { graph.links.iter() }.find(|one| one.from == from && one.to == to);
     if let Some(edge) = edge {
         app.ask_forget_on_map(edge);
+    }
+}
+
+/// "Desk", "Tower" and two more that link to nothing yet, all able to make codes.
+fn four(app: &mut App, dark: bool) {
+    let more = [("env-attic", "Attic"), ("env-porch", "Porch")];
+    let screens = more.map(|(id, name)| {
+        let mut main = spread_scenes::tower(app, dark);
+        main.environment = name.into();
+        (id, name, main)
+    });
+    map(app, dark);
+    app.machines.known.truncate(2);
+    for (id, name, main) in screens {
+        let origin = format!("https://{id}.example.ts.net");
+        app.machines.known.push(saved(id, name, &origin));
+        app.machines.hold_screen(id, main);
+        answered(app, id, name, &[]);
+    }
+    for id in ["env-desk", "env-tower", "env-attic", "env-porch"] {
+        if let Some(main) = app.screen_of_mut(id) {
+            let mut config = main.server_config().value().clone();
+            config["environment"]["capabilities"]["peerLinkPairingCodes"] = json!(true);
+            main.set_config(&config);
+            main.handoff.may_link = Some(true);
+        }
+    }
+}
+
+/// Two machines are picked on the map, and how to use it is open.
+fn picked(app: &mut App) {
+    four(app, false);
+    app.pick_on_map(&node_id("env-attic"));
+    app.pick_on_map(&node_id("env-porch"));
+    app.machines.map.help = true;
+}
+
+/// The dialog that links "Tower" to both.
+fn several(app: &mut App, dark: bool) {
+    four(app, dark);
+    app.pick_on_map(&node_id("env-attic"));
+    app.pick_on_map(&node_id("env-porch"));
+    app.machines.map.chosen = Some(Focus::Node(node_id("env-tower")));
+    app.link_several_on_map();
+    lists(app);
+}
+
+/// Answers what the dialog asked of the machines' links.
+fn lists(app: &mut App) {
+    let of_tower = [linked(
+        "env-desk",
+        "Desk",
+        "approval-required",
+        "reachable",
+        SOON,
+    )];
+    for id in ["env-desk", "env-tower", "env-attic", "env-porch"] {
+        let links: &[Value] = if id == "env-tower" { &of_tower } else { &[] };
+        if let Some(main) = app.screen_of_mut(id) {
+            scenes::answer_call(main, "peerLinks.list", json!({"links": links}));
+        }
+    }
+    app.tend_link_several();
+}
+
+/// One was linked both ways, and the other could not be reached.
+fn came(app: &mut App) {
+    several(app, false);
+    let porch = Outcome::Failed(Failure {
+        what: "Could not link",
+        why: Some("Porch did not answer at its address.".to_owned()),
+    });
+    if let Some(open) = &mut app.link_several.dialog {
+        let attic = Outcome::Linked(Some(Ok(())));
+        open.outcomes.insert("env-attic".to_owned(), attic);
+        open.outcomes.insert("env-porch".to_owned(), porch);
     }
 }
 
