@@ -154,7 +154,7 @@ fn page(app: &mut App, dark: bool, drawn: Drawn) {
 fn refuse(main: &mut Main, method: &str, why: &str) {
     if let Some(number) = asked(main, method) {
         let refusal = Refusal {
-            tag: "PreviewSessionLookupError".to_owned(),
+            tag: "AssetWorkspaceAssetNotFoundError".to_owned(),
             text: why.to_owned(),
         };
         main.heard(Event::Answered {
