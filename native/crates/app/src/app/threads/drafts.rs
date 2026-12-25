@@ -132,7 +132,7 @@ impl Main {
         has_content(words, self.attachments(thread))
     }
 
-    pub(super) fn holds_content(&self, draft: &Draft) -> bool {
+    pub(in crate::app) fn holds_content(&self, draft: &Draft) -> bool {
         draft.launching.is_some() || self.holds_words(&draft.row.id)
     }
 
