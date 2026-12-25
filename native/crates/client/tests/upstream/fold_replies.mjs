@@ -71,6 +71,8 @@ const CASES = {
   "two messages, the reply to the first is long": [command, said("Part one."), steer, command, said(LONG), steer, command, said("Part three.")],
   "a message sent in before any work": [steer, command, said("Part one."), command, said("Part two.")],
   "a message sent in after the answer": [command, said(LONG), steer, command],
+  "no work, a message sent in": [said("Part one."), steer, said("Part two.")],
+  "no work, a long reply, a message sent in": [said(LONG), steer, said("Part two.")],
   "an async reply in the middle": [command, aside, command, said("Part two.")],
   "a reply before an answered question": [command, said("Which bed do you mean?"), answered, command, said(LONG)],
   "a reply, its question's tool, the answer": [command, said("Which bed do you mean?"), tool("AskUserQuestion"), answered, command, said(LONG)],
