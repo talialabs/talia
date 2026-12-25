@@ -35,11 +35,14 @@ fn near(point: Point) -> Point {
 
 /// Where a line to a point that is too far may end as well.
 fn on_the_way(from: Option<Point>, to: Point) -> Point {
-    let is_far = |point: Point| point.x.abs().max(point.y.abs()) > FAR;
+    let far = |point: Point| point.x.abs().max(point.y.abs());
     match from {
-        Some(from) if is_far(to) && !is_far(from) && to.is_finite() => {
+        // One at the edge was moved there itself, and has lost its direction.
+        Some(from) if far(to) > FAR && far(from) < FAR * 0.99 && to.is_finite() => {
             let way = to - from;
-            from + way * (FAR / way.x.abs().max(way.y.abs()))
+            // How much of the way there is to the edge, to the side and up or down.
+            let part = |from: f64, way: f64| (FAR.copysign(way) - from) / way;
+            from + way * part(from.x, way.x).min(part(from.y, way.y))
         }
         _ => near(to),
     }

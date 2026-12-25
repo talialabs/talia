@@ -21,8 +21,7 @@ use super::text::{Baseline, Font};
 const MOST_DASHES: f64 = 100_000.0;
 /// The most a shadow is blurred, which is what Chromium does at most.
 const MOST_BLUR: f64 = 1_064.0;
-/// Together with a canvas and the blur it is within the 65535 pixels a painter counts to.
-const FARTHEST_SHADOW: f64 = 40_000.0;
+const FARTHEST_SHADOW: f64 = 100_000.0;
 /// How many clips lie in one another.
 const MOST_CLIPS: usize = 256;
 /// So far from its beginning a pattern's pixels are still told apart.

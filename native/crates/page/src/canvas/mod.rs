@@ -232,15 +232,28 @@ impl Canvas {
             return;
         };
         let edge = f64::from(blur) * 1.5 + 2.0;
-        let reach = bounds.union((bounds + offset).inflate(edge, edge));
-        self.mix(blend, reach, |scene, state| {
-            let (x, y) = (offset.x as f32, offset.y as f32);
-            let effect = FilterEffect::drop_shadow(x, y, blur / 2.0, color);
-            let filter = Some(Arc::new(Filter::single(effect, EVERYWHERE)));
-            let (rule, still) = (Fill::NonZero, Affine::IDENTITY);
-            scene.push_layer(rule, BlendMode::default(), 1.0, still, &reach, filter, None);
-            draw(scene, state);
-            scene.pop_layer();
+        let shade = (bounds + offset).inflate(edge, edge);
+        let is_seen = shade.overlaps(self.bounds());
+        self.mix(blend, bounds.union(shade), |scene, state| {
+            let mut drawn = Scene::new();
+            draw(&mut drawn, state);
+            if is_seen {
+                // The painter's own shadow filter keeps all that lies between a thing and its
+                // shadow, and scripts put them ten thousand pixels apart to have only the shadow.
+                let filter = Filter::single(FilterEffect::blur(blur / 2.0), EVERYWHERE);
+                let filter = (blur > 0.0).then(|| Arc::new(filter));
+                let (rule, still) = (Fill::NonZero, Affine::IDENTITY);
+                let (over, alpha) = (BlendMode::default(), color.components[3]);
+                let inside = BlendMode::new(Mix::Normal, Compose::SrcIn);
+                scene.push_layer(rule, over, alpha, still, &shade, filter, None);
+                drawn.replay(scene, Affine::translate(offset));
+                scene.push_layer(rule, inside, 1.0, still, &shade, None, None);
+                let color = color.with_alpha(1.0);
+                scene.fill(rule, still, color, None, &shade, AntiAliasing::Enabled);
+                scene.pop_layer();
+                scene.pop_layer();
+            }
+            scene.append_scene(drawn, Affine::IDENTITY);
         });
     }
 
