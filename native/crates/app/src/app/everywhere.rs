@@ -19,6 +19,7 @@ use super::notices::Notice;
 use super::settings::Page;
 use super::settings_scope::Remembered;
 use super::shortcuts::settings::SharedBinding;
+use super::upkeep::changes_a_run;
 use super::{App, Main, Screen};
 
 /// The pages whose settings are those of all servers, unless one is picked. The other pages of a
@@ -106,6 +107,7 @@ impl App {
     pub(super) fn tend_everywhere(&mut self) -> bool {
         let mut changed = self.hand_out_settings();
         changed |= self.tend_device_hosts();
+        changed |= self.tend_cleanup();
         changed |= self.say_refused_settings();
         changed | self.compare_settings()
     }
@@ -329,8 +331,9 @@ impl Main {
             let number = self.hold_project_entry(project, &payload);
             (project.to_owned(), number)
         });
-        // The next rule is made from this one, also before the answer.
-        let rule = project.is_none() && matches!(change, Change::Rule { .. });
+        // The next rule is made from this one, also before the answer, and until then nothing is
+        // deleted by the rules before it.
+        let rule = project.is_none() && changes_a_run(&payload);
         let rule = rule.then(|| self.hold_upkeep(&payload));
         let sent = payload.clone();
         self.everywhere.saving += 1;
