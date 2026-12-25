@@ -200,28 +200,36 @@ fn arrow(tip: Arrow, long: f64, wide: f64) -> String {
     )
 }
 
-/// The outline of a card in dashes, which borders do not have.
-fn dashed_edge(width: f32, height: f32, radius: f32, ink: Color, dash: &'static [f32]) -> El {
-    let (w, h, r) = (width - 1.0, height - 1.0, radius);
+/// The outline of a box in dashes, which borders do not have.
+pub(crate) fn dashed(
+    [width, height]: [f32; 2],
+    radius: f32,
+    thick: f32,
+    ink: Color,
+    dash: &'static [f32],
+) -> Shape {
+    let (w, h, r, half) = (width - thick, height - thick, radius, thick / 2.0);
     let d = format!(
-        "M{r} 0.5H{}A{r} {r} 0 0 1 {w} {r}V{}A{r} {r} 0 0 1 {} {h}H{r}A{r} {r} 0 0 1 0.5 {}V{r}A{r} {r} 0 0 1 {r} 0.5Z",
+        "M{r} {half}H{}A{r} {r} 0 0 1 {w} {r}V{}A{r} {r} 0 0 1 {} {h}H{r}A{r} {r} 0 0 1 {half} {}V{r}A{r} {r} 0 0 1 {r} {half}Z",
         w - r,
         h - r,
         w - r,
         h - r,
     );
+    let line = Stroke {
+        d,
+        width: thick,
+        ink,
+        dash,
+    };
+    stroke(Shape::new(), &line)
+}
+
+fn dashed_edge(width: f32, height: f32, radius: f32, ink: Color, dash: &'static [f32]) -> El {
     el().absolute(0.0, 0.0)
         .w(width)
         .h(height)
-        .shape_with(move |_, _| {
-            let line = Stroke {
-                d: d.clone(),
-                width: 1.0,
-                ink,
-                dash,
-            };
-            stroke(Shape::new(), &line)
-        })
+        .shape_with(move |_, _| dashed([width, height], radius, 1.0, ink, dash))
 }
 
 /// Five rising bars, filled as far as the link allows.

@@ -3238,6 +3238,8 @@ or "New thread" leaves the settings (`App::leave_settings_for`); while a form of
   threads (1024 without them) the list stands at the left of the page, without the states.
 - The arrow, Escape and Back go one step back (`State::trail`, else `Page::parent`), from the list out of the settings;
   the cross leaves from anywhere.
+- Where the settings close under the keyboard, `let_settings_go` lets go of it first: else Rune hands it to the nearest
+  button (its focus rescue), and `away` no longer gives it to the message field.
 - The search draws the found rows themselves: the page is drawn whole and its row `setting-<id>` taken out (`taken`), for
   the pages in `ROWS`; what waits for something that only its page asks for is a line that leads there (`stands_alone`).
   Every shortcut of the Keybindings page is found as `keybinding-<command>` and leads to its line.

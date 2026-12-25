@@ -1132,7 +1132,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(app, look, main))
-        .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
@@ -1154,6 +1153,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children((!covered).then(settings_page::away))
         .children(settings.into_iter().flatten())
         .child(hears_every_press())
+        // Wider than the list it belongs to, which stays in use beside the settings.
+        .children(
+            find_view::scope_menu(app, main, dark)
+                .filter(|_| !settings_page::covers_threads(main, width)),
+        )
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(removing)

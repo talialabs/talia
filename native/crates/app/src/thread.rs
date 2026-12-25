@@ -17,8 +17,8 @@ use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
 use crate::rows::{self, Shown};
 use crate::{
-    browser_float_view, composer, find_view, icons, missing_folder_view, navigate_view, pane_view,
-    pill_view, setup_card, subagent, tabs_view,
+    browser_float_view, composer, find_view, icons, machines_map_view, missing_folder_view,
+    navigate_view, pane_view, pill_view, setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -87,7 +87,8 @@ pub(crate) fn view(
                     look,
                     main,
                     app.downloads.is_some(),
-                )),
+                ))
+                .children(main.files_over_pane().then(|| drop_cover(look))),
             main,
         ))
 }
@@ -127,11 +128,55 @@ fn takes_files(panel: El, main: &Main) -> El {
     {
         return panel;
     }
-    panel.on_drop_files(|app: &mut App, paths, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.attach_files(paths);
-        }
-    })
+    panel
+        .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.hold_files_over_pane(false);
+                main.attach_files(paths);
+            }
+        })
+        // Also over the message field, which takes them itself.
+        .on_drop_hover_within(|app: &mut App, over, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.hold_files_over_pane(over);
+            }
+        })
+}
+
+/// What a thread says while files are held over it (`WorkspaceFileDropOverlay`). It takes no press
+/// and no drop itself.
+fn drop_cover(look: &Look) -> El {
+    let ink = look.kit.c.bg_accent;
+    let words = row()
+        .role("status")
+        .gap(8.0)
+        .items_center()
+        .px(16.0)
+        .py(10.0)
+        .radius(20.0)
+        .fill(look.panel.alpha(0.95))
+        .border(1.0, ink.alpha(0.25))
+        .box_shadow(look.raised_shadow)
+        .child(icon(&icons::ATTACH, 16.0).color(ink))
+        .child(text("Drop files to attach").font(SMALL).color(look.text));
+    let frame = col()
+        .key("file-drop")
+        .w_full()
+        .grow(1.0)
+        .center()
+        .radius(16.0)
+        .fill(ink.alpha(0.035))
+        .shape_with(move |size, _| {
+            machines_map_view::dashed(size, 16.0, 2.0, ink.alpha(0.6), &[6.0, 4.0])
+        })
+        .child(words);
+    col()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .padding(8.0)
+        .inert()
+        .child(frame)
 }
 
 fn entry_at(app: &App, pane: PaneId, index: usize) -> Option<&Entry> {

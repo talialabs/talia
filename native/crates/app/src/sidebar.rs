@@ -347,7 +347,7 @@ pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
                     .main()
                     .is_some_and(|main| main.settings_page().is_some())
                 {
-                    app.back_in_settings();
+                    app.back_in_settings(tx);
                     return;
                 }
                 if let Some(main) = app.main_mut() {
