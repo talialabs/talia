@@ -775,3 +775,26 @@ fn a_file_follows_the_setting_word_wrap() {
     settle(&mut runtime);
     assert!(shows(&runtime, "Enable word wrap"));
 }
+
+/// In a side pane as it opens the tree stands beside the file, and its edge moves by the keys.
+#[test]
+fn the_tree_stands_beside_the_file_and_is_made_wider() {
+    let mut runtime = reading();
+    let rect = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [file, tree] = ["file-preview", "file-explorer-pane"].map(|key| rect(&runtime, key));
+    assert!(
+        file[2] >= 250.0 && file[0] + file[2] <= tree[0] + 1.0,
+        "{file:?} {tree:?}"
+    );
+    assert!((file[1] - tree[1]).abs() < 1.0, "{file:?} {tree:?}");
+    runtime.update(|_, tx| tx.focus("file-explorer-edge", true));
+    settle(&mut runtime);
+    press(&mut runtime, Key::Home);
+    assert!((rect(&runtime, "file-explorer-pane")[2] - 160.0).abs() < 1.0);
+    press(&mut runtime, Key::Left);
+    assert!((rect(&runtime, "file-explorer-pane")[2] - 176.0).abs() < 1.0);
+}

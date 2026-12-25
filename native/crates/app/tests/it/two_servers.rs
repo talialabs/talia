@@ -830,6 +830,29 @@ fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
     assert!(read(&runtime), "its rows are gone");
 }
 
+/// What fills the window hides the other server's conversation; shown again, it is where it was.
+#[test]
+fn a_conversation_beside_one_that_fills_the_window_keeps_its_place() {
+    let mut runtime = crate::scene("two-servers-turns");
+    keyboard_to(&mut runtime, "env-tower");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(3);
+        talia_native::navigate_view::show(main, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(runtime.state.main().expect("one").current_turn(), Some(3));
+    keyboard_to(&mut runtime, "env-desk");
+    runtime.click("panel-toggle");
+    settle(&mut runtime);
+    for _ in 0..2 {
+        runtime.click("panel-fill");
+        settle(&mut runtime);
+    }
+    keyboard_to(&mut runtime, "env-tower");
+    assert_eq!(runtime.state.main().expect("one").current_turn(), Some(3));
+}
+
 /// A menu that is open when the keyboard goes to the other server is not there again when it
 /// comes back.
 #[test]

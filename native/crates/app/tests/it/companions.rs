@@ -602,3 +602,90 @@ fn what_stands_beside_has_a_width_in_each_thread_or_one_for_all() {
     let now = beside_width(&runtime);
     assert!(same(now, wide), "{now} {wide}");
 }
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn columns(runtime: &Runtime<App>) -> usize {
+    main_of(runtime).pane_columns().len()
+}
+
+/// Empty, the side pane offers what can be opened there, each with its letter; what is chosen takes
+/// its place, and the conversation is in sight all along.
+#[test]
+fn the_side_pane_opens_empty_and_its_letters_open_something_there() {
+    let letter = |letter: &str| KeyEvent::from(Key::Text(letter.to_owned()));
+    for (key, surface) in [("d", "diff"), ("f", "files")] {
+        let mut runtime = scene("tools");
+        click(&mut runtime, "panel-toggle");
+        assert_eq!(columns(&runtime), 2);
+        for offered in ["t", "f", "d", "s"] {
+            let row = format!("open:{offered}");
+            assert!(runtime.find(&row).is_some(), "{offered}");
+        }
+        assert!(beside::tabs(&runtime).is_empty());
+        runtime.key(letter(key));
+        settle(&mut runtime);
+        assert_eq!(beside::shown(&runtime), [surface]);
+        assert!(runtime.find("open:t").is_none());
+        assert_eq!(columns(&runtime), 2);
+        assert!(runtime.find("message").is_some(), "the conversation");
+    }
+    // The button that opened it puts it away.
+    let mut runtime = scene("tools");
+    click(&mut runtime, "panel-toggle");
+    click(&mut runtime, "panel-toggle");
+    assert_eq!(columns(&runtime), 1);
+    assert!(runtime.find("open:t").is_none());
+}
+
+/// The pointer finds them where they were: whatever stands beside, and when it fills the window.
+#[test]
+fn the_buttons_of_the_corner_stay_where_they_are() {
+    let mut runtime = scene("tools");
+    let places = |runtime: &Runtime<App>| {
+        ["details-toggle", "terminal-toggle", "panel-toggle"].map(|key| rect(runtime, key))
+    };
+    let closed = places(&runtime);
+    assert!(runtime.find("panel-fill").is_none());
+    click(&mut runtime, "panel-toggle");
+    assert_eq!(places(&runtime), closed);
+    click(&mut runtime, "panel-fill");
+    assert!(main_of(&runtime).is_filled());
+    assert_eq!(places(&runtime)[1..], closed[1..]);
+    click(&mut runtime, "panel-fill");
+    assert!(!main_of(&runtime).is_filled());
+    assert_eq!(places(&runtime), closed);
+}
+
+/// Another tab of the thread is behind the conversation in its pane: a file still opens beside it.
+#[test]
+fn a_file_opens_beside_the_conversation_of_a_thread_with_another_tab() {
+    let mut runtime = scene("tools");
+    surface(&mut runtime, Surface::Diff);
+    beside::lay_over_conversation(&mut runtime, "diff");
+    beside::open_conversation(&mut runtime);
+    assert_eq!(columns(&runtime), 1);
+    surface(&mut runtime, file("src/chart.rs"));
+    assert_eq!(columns(&runtime), 2);
+    assert!(runtime.find("message").is_some(), "the conversation");
+    assert_eq!(beside::shown(&runtime), [file("src/chart.rs").id()]);
+}
+
+/// A terminal chosen in the side pane belongs there: it goes and comes with it and not with those
+/// below the conversation.
+#[test]
+fn a_terminal_of_the_side_pane_goes_and_comes_with_it() {
+    let mut runtime = scene("tools");
+    click(&mut runtime, "panel-toggle");
+    click(&mut runtime, "open:t");
+    let id = held(&runtime).expect("a terminal");
+    assert_eq!(columns(&runtime), 2);
+    click(&mut runtime, "panel-toggle");
+    assert_eq!(shown(&runtime).len(), 1);
+    click(&mut runtime, "panel-toggle");
+    assert_eq!(columns(&runtime), 2);
+    assert_eq!(shown(&runtime)[1].1, Some(id));
+}

@@ -549,10 +549,9 @@ fn a_long_span_name_wraps_in_its_column() {
     assert!(out.is_empty(), "{out:?}");
 }
 
-/// Where no card stands beside the conversation its button lies in the window's corner, and a full
-/// strip leaves it that: "+" is not under it.
+/// A full strip leaves the buttons in the window's corner their room: "+" is not under them.
 #[test]
-fn the_new_tab_button_of_a_full_strip_is_not_under_the_cards_button() {
+fn the_new_tab_button_of_a_full_strip_is_not_under_the_corners_buttons() {
     // Narrow, the smallest window, and wide with the card put away.
     for width in [800.0, 640.0, 1200.0] {
         let mut runtime = crate::scene_in("many-tabs", (width, 640.0), || scenes::NOW);
@@ -567,8 +566,8 @@ fn the_new_tab_button_of_a_full_strip_is_not_under_the_cards_button() {
             let found = all.iter().find(|one| one.key.as_deref() == Some(key));
             found.unwrap_or_else(|| panic!("no {key} at {width}")).rect
         };
-        let [add, card] = [rect("new-tab"), rect("details-toggle")];
-        assert!(!over(add, card), "{width}: {add:?} is under {card:?}");
+        let [add, corner] = [rect("new-tab"), rect("corner-buttons")];
+        assert!(!over(add, corner), "{width}: {add:?} is under {corner:?}");
     }
 }
 

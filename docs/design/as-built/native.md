@@ -2279,7 +2279,7 @@ is drawn for each pane, `top` says which of them has the window's corner.
   nothing while a page covers them.
 
 Surfaces as tabs (`app/src/app/companions.rs`, `app/src/app/right.rs`, `app/src/surfaces.rs`).
-There is no right panel. A pane whose shown tab is a terminal, diff, file, tree, pull
+There is no panel beside the panes: "the side pane" is the pane right of a conversation. A pane whose shown tab is a terminal, diff, file, tree, pull
 request, issue, page, device, side chat or the linked items is a pane on that thread that
 draws this instead of the conversation: `Main::held()` and `surface()` say which,
 `thread_id()` is its thread, `pane_of(thread)` stays the pane with the conversation.
@@ -2305,8 +2305,19 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   keyboard and never open what the user put away.
 - A file opened from the tree is a preview: the next one takes its tab, and a double click
   keeps it. The Files tab gives a file its place.
-- ⌥⌘B hides and shows all that stands beside the conversation, or opens the diff, the files
-  or a new tab where nothing ever was; ⌘D and ⌘L do so for the diff and the linked items.
+- `corner_view.rs`: the window's top right corner has the buttons of the thread's details, its
+  terminals (⌘J) and its side pane, and beside an open one the button that makes it fill the window.
+  The window places them, not a pane, so they stay where they are; `room` is what the last strip of tabs
+  leaves them. They act for the thread with the keyboard, else for the only conversation there is.
+- Empty, the side pane is a tab like any other (`Content::panel_launcher`, `Main::empty_panel_of`) that
+  offers what can be opened there, each with its letter (B T F D M S). What is chosen takes its place. It is
+  no pane of its thread, so it goes when the thread does and does not come back. "+" of a side pane adds
+  the same list. A terminal chosen there belongs to the side pane (`PutAway::in_panel`) and is
+  hidden and shown with it, not with ⌘J.
+- What opens in the side pane leaves the conversation in sight, also where another tab of the thread
+  stands in the conversation's own pane (`State::keep_talk_in_sight`).
+- ⌥⌘B hides and shows all that stands beside the conversation, or opens it empty where nothing ever
+  was (Settings, Layout, can say diff, files or browser instead); ⌘D and ⌘L do so for the diff and the linked items.
   What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
 - When another thread takes the conversation's place, all of it goes away with it and comes
   back with it (`State::follow`, the web's `followLayoutCompanions`), also after a restart
@@ -2791,8 +2802,11 @@ thread and the width of the list stay.
   new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
 - The details card is one for the window: that of the server with the keyboard. It stands beside only
   while the whole window has one column (`card_inline`, set for every server in `lib.rs` `view`); else it
-  floats, and `leave_front` closes it. The last server's upper right pane keeps room for its button
-  (`card_corner`).
+  floats, and `leave_front` closes it. The last server's upper right pane keeps room for the buttons of the
+  corner (`corner_room`).
+- What fills the window is one for all servers (`one_row::set_fills`), and the others are told of it at once
+  (`App::settle_tabs` after a key or a press): a conversation of another server goes out of sight and comes
+  back where it was read.
 - `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
   when no pane is worked for.
 - A server that is away has its panes from the local copy, with the banner over the field; one
@@ -3112,6 +3126,9 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
+- The tree stands beside the file from 360 points on (`browse_view::SIDE`), under one head for both; its
+  edge is dragged or moved with the arrow keys, and its width is kept on this device
+  (`t3code.fileExplorerWidth`). In a narrower pane it covers the file.
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
 - Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
   editor's line numbers. The record is the diff
@@ -4269,6 +4286,8 @@ are picked in the page's header. Details are in
   `navigate_view.rs` over `app/navigate.rs`, one state for each pane. What the web
   app computes for them is `client/src/navigate.rs`, compared with its code under
   Node (`client/tests/upstream/navigate.mjs`).
+- The conversation and its field keep 48 points on each side in a pane of 360 and more, 24 in a narrower one
+  (`Main::lane_pad`, set as the pane is drawn), so the overview's marks are seen beside a side pane too.
 - An overlay finds its anchor by one exact key, which must be the pane's own:
   they are placed by a line above and one below the conversation.
 - `scroll_key_to` reaches a row that is not mounted. `Runtime::click` first lands
