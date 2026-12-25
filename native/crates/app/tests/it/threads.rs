@@ -1755,6 +1755,8 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     until(&mut runtime, "the side chat beside", |runtime| {
         runtime.find("side-field-thread-aside").is_some() && runtime.find("approve").is_some()
     });
+    // It is asked there now, and not in the pill.
+    settle(&mut runtime);
     runtime.click("approve");
     until(&mut runtime, "the answer to be heard", |runtime| {
         !marked(runtime)

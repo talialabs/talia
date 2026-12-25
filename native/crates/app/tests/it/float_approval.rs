@@ -375,7 +375,7 @@ fn a_pull_request_s_size_keeps_a_press_from_what_is_under_it() {
 /// The thread with approvals under a floating preview that still connects. The scene's screen is
 /// made anew, so the chat is told its size here, which a window that stays does by itself.
 fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
-    let mut runtime = scene_in("thread-find-approvals", size, clock);
+    let mut runtime = scene_in("tools", size, clock);
     rest(&mut runtime);
     runtime.update(|app, _| {
         scenes::float_connecting(app, device);
