@@ -589,7 +589,12 @@ impl Main {
     /// What the search of the settings finds here, the best first.
     #[must_use]
     pub fn found_settings(&self) -> Vec<&'static preferences::Item> {
-        let mut found = preferences::search(&self.preferences.search.text);
+        self.settings_for(&self.preferences.search.text)
+    }
+
+    /// The settings this server has that fit `words`, which may be typed on another's screen.
+    pub(crate) fn settings_for(&self, words: &str) -> Vec<&'static preferences::Item> {
+        let mut found = preferences::search(words);
         // As the list of pages: secrets only for a server that has secret providers turned on.
         if !self.offers_secrets() {
             found.retain(|item| item.page != "secrets");
@@ -608,6 +613,13 @@ impl Main {
             return;
         };
         if page != Page::Home && self.preferences.searching() {
+            if self.writing_in_settings() {
+                // The page would go with what is written on it.
+                let words = self.preferences.search.text.clone();
+                self.clear_search();
+                self.ask_to_search(page, words);
+                return;
+            }
             self.search_from(page);
         } else if page == Page::Home && self.preferences.search.text.is_empty() {
             self.leave_search();

@@ -235,8 +235,9 @@ fn arrived(app: &mut App, page: Page, tx: &mut Tx) {
         tx.focus("settings-search", false);
         return;
     }
-    let kept = |key: &str| key == "settings-search" || key.starts_with("nav-");
-    if wide && tx.focused().is_some_and(kept) {
+    // The search's own editor has it, which has another key.
+    let of_list = tx.focus_within("settings-search") || tx.focus_within("settings-list");
+    if wide && of_list {
         return;
     }
     let row = before.filter(|before| page == Page::Home && before.parent() == Some(Page::Home));
@@ -361,7 +362,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         owned_by(about, drawn)
     };
     let body = if searching {
-        settings_list_view::results(look, app, subject, |page| stand(page, &mut layer))
+        settings_list_view::results(look, app, main, subject, |page| stand(page, &mut layer))
     } else if shown == Page::Home {
         settings_list_view::pages(look, app, main, None, dark)
     } else {

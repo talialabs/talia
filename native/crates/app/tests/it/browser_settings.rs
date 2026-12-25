@@ -189,7 +189,7 @@ fn what_does_nothing_yet_is_not_shown() {
     }
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
-        main.open_settings(Page::Home);
+        main.open_settings(talia_native::app::settings::Page::Home);
         main.preferences.search.replace_text("recording");
     });
     settle(&mut runtime);

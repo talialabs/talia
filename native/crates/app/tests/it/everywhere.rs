@@ -1166,3 +1166,18 @@ fn delete_now_leaves_out_a_server_that_is_away_and_takes_it_back() {
     assert!(words(&runtime).contains("Tower: Last run"));
     assert!(follows(&mut runtime) > before);
 }
+
+/// The words of the search are typed on this server's screen, and what they find is the picked one's.
+#[test]
+fn what_a_search_found_is_changed_on_the_picked_server() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    change(&mut runtime, |main| {
+        main.open_settings(Page::Home);
+        main.preferences.search.replace_text("agent browser access");
+    });
+    pick(&mut runtime, TOWER);
+    click(&mut runtime, "set-agent-browser-access");
+    assert!(to_desk(&runtime).is_empty());
+    assert_eq!(to_tower(&mut runtime).len(), 1);
+}

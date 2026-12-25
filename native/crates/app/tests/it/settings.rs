@@ -612,3 +612,20 @@ fn a_new_thread_gets_its_model_when_the_providers_are_known() {
     settle(&mut runtime);
     assert!(!model(&runtime).is_empty());
 }
+
+/// Beside its list a page is wide enough for the search, which begins on the page.
+#[test]
+fn a_search_beside_an_open_page_keeps_the_keyboard_and_leads_back() {
+    let mut runtime = crate::scene_in("settings-general", (1720.0, 900.0), || scenes::NOW);
+    runtime.click("settings-search");
+    for letter in ["d", "i", "f", "f"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        settle(&mut runtime);
+    }
+    assert_eq!(searched(&runtime), "diff");
+    assert!(in_the_search(&mut runtime));
+    assert!(runtime.find("setting-diff-layout").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::General));
+}

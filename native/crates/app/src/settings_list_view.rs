@@ -373,10 +373,10 @@ struct Found {
 }
 
 /// What the search has found, the pages in the order of their best.
-fn grouped(app: &App, main: &Main) -> Vec<Found> {
+fn grouped(app: &App, main: &Main, subject: &Main) -> Vec<Found> {
     let mut all: Vec<Found> = Vec::new();
-    for item in main.found_settings() {
-        let Some(page) = page_with(item).filter(|page| offered(app, main, *page)) else {
+    for item in subject.settings_for(&main.preferences.search.text) {
+        let Some(page) = page_with(item).filter(|page| offered(app, subject, *page)) else {
             continue;
         };
         match all.iter_mut().find(|one| one.page == page) {
@@ -390,9 +390,16 @@ fn grouped(app: &App, main: &Main) -> Vec<Found> {
     all
 }
 
-/// What was found, under the names of its pages. `draw` draws a page as it stands on its own.
-pub(crate) fn results(look: &Look, app: &App, main: &Main, mut draw: impl FnMut(Page) -> El) -> El {
-    let groups = grouped(app, main);
+/// What was found, under the names of its pages. The words are typed in `main`, and the pages are
+/// those of `subject`, which may be another machine. `draw` draws a page as it stands on its own.
+pub(crate) fn results(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    subject: &Main,
+    mut draw: impl FnMut(Page) -> El,
+) -> El {
+    let groups = grouped(app, main, subject);
     let count: usize = groups.iter().map(|one| one.items.len()).sum();
     let said = match count {
         0 => "No settings found".to_owned(),

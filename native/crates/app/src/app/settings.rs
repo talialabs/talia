@@ -362,6 +362,8 @@ impl Main {
             self.cancel_binding();
         }
         match self.settings.page.replace(page) {
+            // For another machine or project the results stay, and the way back from them.
+            Some(Page::Home) if page == Page::Home => {}
             _ if page == Page::Home => self.settings.trail.clear(),
             Some(before) if before != page => self.settings.trail.push(before),
             _ => {}

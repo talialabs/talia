@@ -892,6 +892,15 @@ impl Main {
         self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
     }
 
+    /// The same before what is typed in the search of the settings takes the place of `page`.
+    pub(super) fn ask_to_search(&mut self, page: super::settings::Page, words: String) {
+        self.ask_to_leave("to search the settings", move |main, _| {
+            main.drop_written();
+            main.preferences.search.replace_text(&words);
+            main.search_from(page);
+        });
+    }
+
     fn ask_to_leave(&mut self, to: &str, then: impl FnOnce(&mut Main, &mut Tx) + 'static) {
         let place = self.being_written_anywhere().unwrap_or("Settings");
         let title = format!("Leave {place} {to}?");
