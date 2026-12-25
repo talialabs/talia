@@ -298,6 +298,10 @@ impl Main {
     /// The conversation is drawn anew, by a server that is shown again: it goes to where the
     /// reader left it. False when that was its end.
     pub(super) fn return_to_place(&mut self) -> bool {
+        // What a search, or a press, has asked for goes before it.
+        if self.find.jump.is_some() || self.find.target.is_some() || self.goes_somewhere() {
+            return true;
+        }
         let left = self.thread_id().and_then(|thread| self.readings.of(thread));
         self.navigate.place = left.map(<[_]>::to_vec);
         self.navigate.sought = 0;
