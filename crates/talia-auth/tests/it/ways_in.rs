@@ -219,22 +219,6 @@ async fn no_secret_reaches_the_log_or_a_refusal() {
     }
 }
 
-/// What talia leaves out says so, and changes nothing.
-#[tokio::test]
-async fn what_is_left_out_is_refused() {
-    let server = Server::unscripted().await;
-    let who = server.sign_in().await;
-    let cookie = [("cookie", who.cookie.as_str())];
-    let path = "/api/auth/connect-devices/approve";
-    let body = json!({ "pairingLinkId": "x" });
-    let stranger = server.send(post(path, &body, &[])).await;
-    assert_eq!(stranger.status, 401);
-    let answer = server.send(post(path, &body, &cookie)).await;
-    assert_eq!(answer.status, 500);
-    let reason = "connect_device_approve_failed";
-    assert!(answer.body.contains(reason), "{}", answer.body);
-}
-
 /// What a route is refused with says what is needed, and the older permission
 /// that covers it.
 #[tokio::test]

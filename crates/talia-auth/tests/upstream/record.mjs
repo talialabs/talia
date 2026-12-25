@@ -370,6 +370,14 @@ const makeTools = (running, config, steps) => {
       }));
       return new URLSearchParams(new URL(url).hash.slice(1)).get("token");
     },
+    /** What a device that the account service vouches for gets. */
+    connectCode: (key, ask, note) =>
+      step("connect-code", { key, ask, note }, async () => {
+        const made = await auth((service) =>
+          service.issueConnectCredential({ proofKeyThumbprint: key, requireApproval: ask }),
+        );
+        return { credential: made.credential, expiresAt: DateTime.formatIso(made.expiresAt) };
+      }),
     advance: (ms) => {
       state.now += ms;
       steps.push({ kind: "advance", ms });
@@ -450,6 +458,8 @@ const makeTools = (running, config, steps) => {
       );
       steps.push({ kind: "restart" });
     },
+    /** The last id a recorded step made. */
+    lastId: () => steps.findLast((one) => one.uuids?.length > 0).uuids.at(-1),
     contracts,
   };
 };

@@ -12,7 +12,7 @@ use axum::http::{HeaderValue, Request};
 use rusqlite::types::{Value as Sql, ValueRef};
 use serde_json::{Map, Value, json};
 use talia_app::{RpcRequest, RpcSink, SinkClosed};
-use talia_auth::Connection;
+use talia_auth::{ConnectDevice, Connection};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::support::{START, Server};
@@ -223,6 +223,16 @@ async fn replay(name: &str) {
                     ));
                 }
             }
+            "connect-code" => {
+                let device = ConnectDevice {
+                    key: step["key"].as_str().unwrap(),
+                    label: "T3 Connect",
+                    ask: step["ask"].as_bool().unwrap(),
+                };
+                let made = server.connect.connect_code(device).await.unwrap();
+                assert_eq!(made.credential, step["credential"], "{at}");
+                assert_eq!(json!(made.expires_at), step["expiresAt"], "{at}");
+            }
             "rows" => copy_rows(&server, &step["rows"]).await,
             "restart" => server = server.restart().await,
             "connected" => {
@@ -306,6 +316,7 @@ cases! {
     bearer_tokens: "bearer-tokens",
     browser_session_replaced: "browser-session-replaced",
     client_metadata: "client-metadata",
+    connect_devices: "connect-devices",
     dpop_bound_codes: "dpop-bound-codes",
     dpop_exchange: "dpop-exchange",
     dpop_renewal: "dpop-renewal",

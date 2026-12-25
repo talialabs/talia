@@ -451,13 +451,23 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             if let Some(os) = request.client_os {
                 client.os = Some(os.into());
             }
-            auth.write(move |core, tx| {
-                let code = request.subject_token.as_str();
-                let requested = requested.as_deref();
-                let issued = core.pair_token(tx, code, client, requested, proof.as_ref())?;
-                Ok((issued, core.now()))
-            })
-            .await
+            let asking = client.clone();
+            let issued = auth
+                .write(move |core, tx| {
+                    let code = request.subject_token.as_str();
+                    let requested = requested.as_deref();
+                    let issued = core.pair_token(tx, code, client, requested, proof.as_ref())?;
+                    Ok((issued, core.now()))
+                })
+                .await;
+            // Of its own: what was refused has written nothing.
+            if let Err(AuthError::Waiting(link)) = &issued {
+                let link = link.clone();
+                auth.write(move |core, tx| core.device_waits(tx, &link, &asking))
+                    .await
+                    .map_err(|error| service.refuse(&error, FAILED))?;
+            }
+            issued
         };
         let refused = |error: AuthError| {
             if renewal {
@@ -675,18 +685,28 @@ async fn revoke_others(service: Arc<Service>, parts: Parts, _: axum::body::Body)
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ApproveDeviceRequest {
-    #[serde(rename = "pairingLinkId")]
-    _pairing_link_id: TrimmedNonEmptyString,
+    pairing_link_id: TrimmedNonEmptyString,
 }
 
-/// Lets in a device that waits with its key. None can wait here without cloud
-/// accounts, so this only refuses.
+#[derive(Serialize)]
+struct Approved {
+    approved: bool,
+}
+
+/// Lets in a device that waits with its key.
 async fn approve_device(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    const FAILED: &str = "connect_device_approve_failed";
     let session = service.check(&parts).await?;
-    let _: ApproveDeviceRequest = read_json(&parts, body, MAX_BODY).await?;
+    let request: ApproveDeviceRequest = read_json(&parts, body, MAX_BODY).await?;
     service.require(&session, Scope::AccessWrite)?;
-    Err(service.refuse(&AuthError::Unsupported, "connect_device_approve_failed"))
+    let approved = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.approve_device(tx, request.pairing_link_id.as_str()))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    Ok(answer::ok(&Approved { approved }))
 }
 
 #[derive(Deserialize)]
