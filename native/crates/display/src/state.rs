@@ -23,7 +23,8 @@ const LONGEST: i32 = 16_384;
 /// Memory of the program's that pictures lie in.
 #[derive(Debug)]
 pub(crate) struct Pool {
-    pub(crate) file: File,
+    /// None where nothing is shown.
+    pub(crate) file: Option<File>,
     pub(crate) size: Mutex<i32>,
 }
 
@@ -63,6 +64,9 @@ impl Buffer {
         let Some(part) = within(part, self.width, self.height) else {
             return Ok(());
         };
+        let Some(file) = &self.pool.file else {
+            return Ok(());
+        };
         let [x, y, width, height] = part.map(|side| usize::try_from(side).unwrap_or(0));
         let place = |side: i32| usize::try_from(side).unwrap_or(0);
         let (stride, across) = (place(self.stride), place(self.width) * 4);
@@ -70,9 +74,7 @@ impl Buffer {
             let from = place(self.offset) + row * stride + x * 4;
             let at = row * across + x * 4;
             let into = &mut to.bgra[at..at + width * 4];
-            self.pool
-                .file
-                .read_exact_at(into, u64::try_from(from).unwrap_or(0))?;
+            file.read_exact_at(into, u64::try_from(from).unwrap_or(0))?;
             if self.format == wl_shm::Format::Xrgb8888 {
                 for pixel in into.as_chunks_mut::<4>().0 {
                     pixel[3] = u8::MAX;
@@ -142,6 +144,9 @@ impl Surface {
 }
 
 pub(crate) struct State {
+    /// Not on the display of the helpers. There nothing is kept that a program sends without end:
+    /// pictures, files and what is copied.
+    pub(crate) shows: bool,
     pub(crate) handle: DisplayHandle,
     pub(crate) size: Size,
     pub(crate) heard: Arc<dyn Fn(Heard) + Send + Sync>,
@@ -165,6 +170,7 @@ impl State {
         heard: Arc<dyn Fn(Heard) + Send + Sync>,
     ) -> Self {
         Self {
+            shows: true,
             handle,
             size: sound(size),
             heard,
@@ -331,6 +337,9 @@ impl State {
     /// What a surface says of itself. It counts from the commit on.
     pub(crate) fn say(&mut self, surface: &wl_surface::WlSurface, said: wl_surface::Request) {
         use wl_surface::Request;
+        if !self.shows {
+            return;
+        }
         let Some(pending) = self.pending(surface) else {
             return;
         };
@@ -355,7 +364,9 @@ impl State {
     }
 
     pub(crate) fn call_back(&mut self, callback: wl_callback::WlCallback) {
-        self.callbacks.push(callback);
+        if self.shows {
+            self.callbacks.push(callback);
+        }
     }
 
     pub(crate) fn set_geometry(&mut self, id: &ObjectId, part: Part) {

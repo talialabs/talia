@@ -338,6 +338,9 @@ impl State {
 
     /// The program has something to be copied; its text is asked for.
     pub(crate) fn copied(&mut self, source: &wl_data_source::WlDataSource) {
+        if !self.shows {
+            return;
+        }
         if let Some(before) = self.seat.source.replace(source.clone())
             && before != *source
         {

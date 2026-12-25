@@ -153,10 +153,10 @@ binds!(wl_shm::WlShm, |_, shm| {
     shm.format(wl_shm::Format::Argb8888);
     shm.format(wl_shm::Format::Xrgb8888);
 });
-answers!(wl_shm::WlShm, (), |_, _, request, (), init| {
+answers!(wl_shm::WlShm, (), |state, _, request, (), init| {
     if let wl_shm::Request::CreatePool { id, fd, size } = request {
         let pool = Pool {
-            file: File::from(fd),
+            file: state.shows.then(|| File::from(fd)),
             size: Mutex::new(size),
         };
         init.init(id, Arc::new(pool));

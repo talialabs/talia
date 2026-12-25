@@ -193,6 +193,7 @@ fn help(listens: &ListeningSocket, ends: &UnixStream) -> io::Result<()> {
         scale: 1,
     };
     let mut state = State::new(handle.clone(), size, Arc::new(|_| {}));
+    state.shows = false;
     loop {
         while let Some(stream) = listens.accept()? {
             handle.insert_client(stream, Arc::new(()))?;
