@@ -3,7 +3,8 @@
 //!
 //! The web app asks the thread itself (`resolveThreadRouteRenderState`): it closes one that its own
 //! stream says was deleted or archived, and any other stays readable, with its field and what is
-//! typed there.
+//! typed there. A tab that is not in front has let its conversation go; it stays while something
+//! is written or attached there, to which nothing else would lead.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -31,10 +32,15 @@ impl Main {
         });
         let (away, here): (Vec<_>, Vec<_>) = { shown.into_iter().flatten() }.partition(|one| one.1);
         let away: HashSet<String> = away.into_iter().map(|(id, _)| id).collect();
+        let mut here: Vec<String> = here.into_iter().map(|(id, _)| id).collect();
+        if whole {
+            let written = self.open_chats().into_iter();
+            here.extend(written.filter(|id| !away.contains(id) && self.holds_words(id)));
+        }
 
         let mut kept = std::mem::take(&mut self.threads.unlisted);
         if whole {
-            for (id, _) in here {
+            for id in here {
                 let left = !kept.iter().any(|row| row.id == id)
                     && !self.is_deleting(&id)
                     && !self.is_archiving(&id);

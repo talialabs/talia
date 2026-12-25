@@ -250,18 +250,18 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
     assert!(main_of(&runtime).new_draft().is_some());
 }
 
-/// The server comes back with a whole list that lacks the open thread, whose stream it refuses.
+/// The server comes back with a whole list that lacks one thread, whose stream it refuses.
 fn older_list(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
-        let main = app.main_mut().unwrap();
+        let main = app.main_mut().expect("the screen");
         let mut view = main.view.clone();
         let mut shell = (*view.shell).clone();
         shell.threads.retain(|row: &Arc<ThreadRow>| row.id != "t1");
         shell.lists += 1;
         view.shell = shell.into();
-        let mut thread = (**view.thread.as_ref().unwrap()).clone();
-        thread.problem = Some("This thread is no longer available.".to_owned());
-        view.thread = Some(thread.into());
+        if let Some(thread) = view.thread.as_mut().filter(|thread| thread.id == "t1") {
+            Arc::make_mut(thread).problem = Some("This thread is no longer available.".to_owned());
+        }
         main.show_at_once(view);
     });
     settle(runtime);
@@ -303,6 +303,29 @@ fn an_open_thread_that_an_older_list_lacks_stays_readable_with_what_was_typed() 
     settle(&mut runtime);
     assert_eq!(tabs(&runtime).len(), before.len() - 1);
     assert_ne!(main_of(&runtime).thread_id(), Some("t1"));
+}
+
+#[test]
+fn a_tab_behind_another_stays_only_while_something_is_written_there() {
+    for written in [true, false] {
+        let mut runtime = scene("tabs");
+        if written {
+            runtime.click("message");
+            crate::enter_text(&mut runtime, "Light the lamp");
+        }
+        runtime.update(|app, _| app.main_mut().unwrap().open_row("t3"));
+        settle(&mut runtime);
+        let before = tabs(&runtime).len();
+        older_list(&mut runtime);
+        assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+        assert_eq!(tabs(&runtime).len(), before - usize::from(!written));
+        if written {
+            runtime.update(|app, _| app.main_mut().unwrap().open_row("t1"));
+            settle(&mut runtime);
+            assert_eq!(main_of(&runtime).draft.text, "Light the lamp");
+            assert!(runtime.find("message").is_some());
+        }
+    }
 }
 
 #[test]

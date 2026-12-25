@@ -739,6 +739,18 @@ impl Main {
         pane.is_some_and(|pane| pane.tabs.iter().any(|tab| tab.content.key() == chat.key()))
     }
 
+    /// The threads of this server that have a tab, in any pane.
+    pub(super) fn open_chats(&self) -> Vec<String> {
+        let layout = self.tabs.layout.iter();
+        let tabs = layout.flat_map(|layout| layout.tabs());
+        tabs.filter(|tab| self.is_mine(tab))
+            .filter_map(|tab| match &tab.content {
+                Content::Chat(Target::Thread(thread)) => Some(thread.thread.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// In any pane.
     pub(super) fn has_a_tab(&self, thread: &str) -> bool {
         let chat = self.chat(thread);

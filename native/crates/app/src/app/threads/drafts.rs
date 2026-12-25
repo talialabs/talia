@@ -114,7 +114,7 @@ impl Main {
         pictures + self.attached_files().get(thread).map_or(0, Vec::len)
     }
 
-    fn holds_words(&self, thread: &str) -> bool {
+    pub(super) fn holds_words(&self, thread: &str) -> bool {
         has_content(&self.own_words(thread), self.attachments(thread))
     }
 

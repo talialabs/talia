@@ -83,6 +83,7 @@ impl State {
     /// The new threads of a screen this one takes the place of.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
+        self.unlisted = old.unlisted;
         // This screen's connections are counted from the start.
         for draft in &mut self.drafts {
             draft.read_for = None;
