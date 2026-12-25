@@ -50,8 +50,9 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
         Scroll::Place(left) => {
+            // With the whole way to its list: a row that is not mounted is found by no other scope.
+            let row = format!("{timeline}/rows/{}", left.key);
             tx.release_stick_bottom(timeline);
-            let row = format!("{}/{}", main.pane_key(), left.key);
             tx.scroll_to_anchor(ScrollAnchor::new(row, left.local_offset));
         }
         Scroll::Top(row) => {
