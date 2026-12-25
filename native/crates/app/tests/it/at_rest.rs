@@ -25,6 +25,17 @@ fn step(runtime: &mut Runtime<App>) -> Result<bool, &'static str> {
     }
 }
 
+/// The scene once what comes into it has come: the pill over the message field fades in, for a
+/// fifth of a second and never again. A sign goes on after that.
+fn arrived(name: &str) -> Runtime<App> {
+    crate::still::forget();
+    let mut runtime = scene(name);
+    for _ in 0..5 {
+        runtime.frame(0.1);
+    }
+    runtime
+}
+
 /// How many of the next thirty steps a sign moves in.
 fn moves(runtime: &mut Runtime<App>) -> Result<usize, &'static str> {
     let steps: Result<Vec<bool>, _> = (0..30).map(|_| step(runtime)).collect();
@@ -34,8 +45,7 @@ fn moves(runtime: &mut Runtime<App>) -> Result<usize, &'static str> {
 #[test]
 fn a_sign_of_work_is_drawn_alone_and_rests_while_the_user_is_in_another_app() {
     for name in ["marks", "short-list"] {
-        crate::still::forget();
-        let mut runtime = scene(name);
+        let mut runtime = arrived(name);
         assert_eq!(moves(&mut runtime), Ok(30), "{name}");
         runtime.window_focus(false);
         settle(&mut runtime);
@@ -52,8 +62,7 @@ fn a_sign_of_work_is_drawn_alone_and_rests_while_the_user_is_in_another_app() {
 fn no_screen_needs_whole_frames_for_a_sign() {
     let mut found = Vec::new();
     for (name, _) in scenes::ALL {
-        crate::still::forget();
-        let mut runtime = scene(name);
+        let mut runtime = arrived(name);
         step(&mut runtime).ok();
         if let Err(why) = step(&mut runtime) {
             found.push(format!("{name}: {why}"));
