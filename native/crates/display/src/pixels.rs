@@ -23,6 +23,21 @@ impl Picture {
         }
     }
 
+    /// The same with `to` pixels where there were `from`, each the nearest one.
+    pub(crate) fn sized(&self, from: i32, to: i32) -> Self {
+        let whole = |side: i32| u32::try_from(side).unwrap_or(1).max(1);
+        let (from, to) = (whole(from), whole(to));
+        let mut sized = Self::new(self.width * to / from, self.height * to / from);
+        for y in 0..sized.height {
+            for x in 0..sized.width {
+                let one = self.row(y * from / to, x * from / to, x * from / to + 1);
+                let at = sized.row(y, x, x + 1);
+                sized.bgra[at].copy_from_slice(&self.bgra[one]);
+            }
+        }
+        sized
+    }
+
     fn row(&self, y: u32, from: u32, to: u32) -> std::ops::Range<usize> {
         let start = y as usize * self.width as usize;
         (start + from as usize) * 4..(start + to as usize) * 4
@@ -42,8 +57,8 @@ impl Picture {
             let inner = |at: u32, corner: i32| clamp(i64::from(at) - i64::from(corner), u32::MAX);
             let from = over.row(inner(row, y), inner(left, x), inner(right, x));
             let to = self.row(row, left, right);
-            let pixels = over.bgra[from].chunks_exact(4);
-            for (under, pixel) in self.bgra[to].chunks_exact_mut(4).zip(pixels) {
+            let pixels = over.bgra[from].as_chunks::<4>().0;
+            for (under, pixel) in self.bgra[to].as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
                 let through = 255 - u32::from(pixel[3]);
                 if through == 0 {
                     under.copy_from_slice(pixel);
