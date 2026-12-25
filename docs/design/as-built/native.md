@@ -3036,7 +3036,9 @@ thread and the width of the list stay.
   (read, not mapped) and shows them as the browser tab's.
 - Up to 2.50 (Ubuntu 22.04) the process that runs the page ends when it finds no display, though it
   shows nothing on one. It gets one apart, by a name in `XDG_RUNTIME_DIR` (`talia-web-<n>`), from which
-  nothing reaches the window. 2.52 never asks.
+  nothing reaches the window. 2.52 never asks. That display keeps nothing it is sent, but `wayland-backend`
+  keeps files that come with requests that take none, until the sender leaves: a page that has broken out
+  of WebKit could use up the app's files that way. Accepted: the way out is a process for that display.
 - GTK takes whole pixels to a point: at 1.5 it draws at 2, and the picture is made smaller.
 - A key goes by its place on a US keyboard, whatever the person's is; a sign that has none there gets a
   key made for it in a new map (`keys.rs`). Rune repeats a held key, the program does not.

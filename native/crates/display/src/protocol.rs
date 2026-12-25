@@ -464,8 +464,10 @@ answers!(
 answers!(
     wl_data_source::WlDataSource,
     Names,
-    |_, _, request, names, _| {
-        if let wl_data_source::Request::Offer { mime_type } = request {
+    |state, _, request, names, _| {
+        if let wl_data_source::Request::Offer { mime_type } = request
+            && state.shows
+        {
             lock(names).push(mime_type);
         }
     }
