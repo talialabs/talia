@@ -29,11 +29,11 @@ fn the_rest_of_such_a_page_is_shown() {
     ] {
         let html = format!(
             "<!doctype html><html><body><p>before</p>{part}\
-             <h1>x</h1><script>document.querySelector('h1').textContent = 'after'</script></body></html>"
+             <h1 id=h>x</h1><script>document.querySelector('h1').textContent = 'after'</script></body></html>"
         );
         let mut page = open_anyway(&html, 400.0).expect(part);
         assert!(page.lacks().is_some(), "{part}");
-        assert_eq!(words(&mut page, "h1"), "after", "{part}");
+        assert_eq!(words(&mut page, "h"), "after", "{part}");
         let [_, _, wide, tall] = place(&mut page, what);
         assert!(wide > 0.0 && tall > 0.0, "{part}: {wide} {tall}");
     }
