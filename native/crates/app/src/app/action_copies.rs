@@ -16,9 +16,10 @@ use super::{App, Main};
 use crate::preferences_view::listed;
 
 pub(crate) const KEY: &str = "defaultProjectScripts";
-pub(super) const NOT_SAVED: &str = "Action not saved";
 const NOT_READY: &str = "It is not connected, or its settings have not arrived yet.";
 const CHANGED: &str = "The actions there were changed just now. Open the project again.";
+const CHANGED_HERE: &str =
+    "The list they were to get was changed just now, or its machine is not connected.";
 const GONE: &str = "The project is no longer there.";
 
 /// A change of the list, as every machine makes it in its own.
@@ -32,9 +33,20 @@ pub(crate) enum ActionChange {
     Remove(Value),
     /// The whole list, in place of the one that was shown to the person.
     Replace {
+        /// The project on the machine whose list it is.
+        from: String,
         before: Vec<Value>,
         after: Vec<Value>,
     },
+}
+
+impl ActionChange {
+    fn subject(&self) -> &'static str {
+        match self {
+            ActionChange::Replace { .. } => "Actions",
+            _ => "Action",
+        }
+    }
 }
 
 /// The project on another machine.
@@ -49,6 +61,8 @@ pub(crate) struct There {
     away: bool,
     /// It has the same actions.
     same: bool,
+    /// It was sent this machine's list, and its answer is not known.
+    given: bool,
 }
 
 impl There {
@@ -56,9 +70,9 @@ impl There {
         self.server == other.server && self.project == other.project
     }
 
-    /// It is there, with other actions.
+    /// It is there, with other actions, and nothing was done about that.
     fn differs(&self) -> bool {
-        !self.away && !self.same
+        !self.away && !self.same && !self.given
     }
 }
 
@@ -87,15 +101,18 @@ impl App {
             };
             for (copy, change) in std::mem::take(&mut main.action_copies.outbox) {
                 changed = true;
-                if let Some(there) = self.server_mut(&copy.server) {
+                let holds = self.server_screen(&server);
+                let holds = holds.is_some_and(|main| main.still_gives(&change));
+                let title = format!("{} not saved on {}", change.subject(), copy.machine);
+                let why = if holds { NOT_READY } else { CHANGED_HERE };
+                if let Some(there) = self.server_mut(&copy.server).filter(|_| holds) {
                     there.take_action(&copy.project, change);
                 } else if let Some(main) = self.main_mut() {
-                    let title = format!("{NOT_SAVED} on {}", copy.machine);
-                    main.notify(Notice::error(title).text(NOT_READY));
+                    main.notify(Notice::error(title).text(why));
                 }
             }
-            changed |= self.look_at_question(&server);
             changed |= self.look_at_actions(&server);
+            changed |= self.look_at_question(&server);
         }
         changed
     }
@@ -136,6 +153,7 @@ impl App {
                 others.push(There {
                     away: !there.takes_settings(),
                     same: theirs == mine,
+                    given: false,
                     server: one.server,
                     project: one.project,
                     machine: one.machine,
@@ -263,10 +281,7 @@ impl Main {
 
     /// Makes a change here that was made on the page of another machine.
     fn take_action(&mut self, project: &str, change: ActionChange) {
-        let subject = match change {
-            ActionChange::Replace { .. } => "Actions",
-            _ => "Action",
-        };
+        let subject = change.subject();
         if !self.takes_settings() {
             self.refuse_shared(format!("{subject} not saved"), NOT_READY);
             return;
@@ -286,7 +301,9 @@ impl Main {
                 let id = before["id"].as_str().unwrap_or_default();
                 Some(actions::without(&written, id))
             }
-            ActionChange::Replace { before, after } if written == before => Some(after),
+            ActionChange::Replace { before, after, .. } if self.keeps(project, &before) => {
+                Some(after)
+            }
             _ => None,
         };
         let Some(list) = list else {

@@ -13,19 +13,20 @@ use crate::app::action_copies::There;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::listed;
-use crate::sign_in_view::over_window;
+use crate::sign_in_view::form_over_window;
 
 const WIDTH: f32 = 480.0;
 
 /// What of a saved action is told in words, or changes nothing of what runs. The rest is shown as
 /// it is saved.
-const TOLD: [&str; 8] = [
+const TOLD: [&str; 9] = [
     "id",
     "name",
     "command",
     "icon",
     "runOnWorktreeCreate",
     "runOnSettle",
+    "stopOnSettle",
     "previewUrl",
     "autoOpenPreview",
 ];
@@ -42,7 +43,8 @@ pub(super) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) ->
     };
     let problem = if question.stale {
         Some(format!(
-            "The actions on {own} were changed just now. Close this and look at them again."
+            "The actions on {own} were changed just now, or it is not connected. Close this and \
+             look at them again."
         ))
     } else if machines.is_empty() {
         Some("No machine is left that can get these actions now.".to_owned())
@@ -102,10 +104,10 @@ pub(super) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) ->
     let left = { left.into_iter() }
         .filter(|(_, _, names)| !names.is_empty())
         .map(|(key, why, names)| words(key, format!("{why}: {}.", listed(&names))));
-    let yes = if holds {
-        format!("Replace on {}", listed(&machines))
-    } else {
-        "Replace".to_owned()
+    let yes = match &machines[..] {
+        _ if !holds => "Replace".to_owned(),
+        [_] | [_, _] => format!("Replace on {}", listed(&machines)),
+        _ => format!("Replace on {} machines", machines.len()),
     };
     let buttons = row()
         .key("same-actions-buttons")
@@ -150,7 +152,8 @@ pub(super) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) ->
         .children(lists)
         .children(left)
         .child(buttons);
-    Some(over_window(
+    // The second press of a double click beside it does not close it.
+    Some(form_over_window(
         look,
         "Replace the actions on other machines",
         WIDTH.min(window.0 - 32.0),
@@ -191,13 +194,31 @@ fn answer(
 /// What this machine has and `list` has not.
 fn lost(look: &Look, there: &There, list: &[Value]) -> El {
     let gone = there.list.iter().filter(|one| !list.contains(one));
+    let gone: Vec<&Value> = gone.collect();
+    // These would look the same above and here.
+    let bare = |one: &Value| {
+        let mut one = one.clone();
+        if let Some(fields) = one.as_object_mut() {
+            fields.remove("icon");
+            fields.remove("id");
+        }
+        one
+    };
+    let alike = { gone.iter() }.any(|one| list.iter().any(|other| bare(other) == bare(one)));
+    let alike = alike.then(|| {
+        text("Where an action is in both lists, only its icon or its inner name is another.")
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+    });
     part(
         look,
         format!("same-actions-lost-{}", there.server),
         &format!("{} loses", there.machine),
-        &gone.collect::<Vec<_>>(),
+        &gone,
         "Nothing: these are all in the other list.",
     )
+    .children(alike)
 }
 
 fn part(look: &Look, key: String, title: &str, actions: &[&Value], none: &str) -> El {
@@ -229,13 +250,17 @@ fn one(look: &Look, saved: &Value) -> El {
         format!("{opens} {}", visible(url))
     });
     let on = |name: &str| saved[name] == true;
+    let waits = on("runOnWorktreeCreate") && saved["async"] == false;
     let when = [
         on("runOnWorktreeCreate").then_some("Runs by itself in every new worktree"),
+        waits.then_some("The agent waits until it has finished"),
         on("runOnSettle").then_some("Runs by itself when a thread is settled"),
+        on("stopOnSettle").then_some("Is stopped when a thread is settled"),
     ];
     let more = when.into_iter().flatten().map(str::to_owned).chain(more);
     let rest = saved.as_object().into_iter().flatten();
-    let rest = rest.filter(|(name, value)| !TOLD.contains(&name.as_str()) && **value != false);
+    let rest =
+        rest.filter(|(name, _)| !TOLD.contains(&name.as_str()) && !(waits && *name == "async"));
     let more = more.chain(rest.map(|(name, value)| visible(&format!("{name}: {value}"))));
     col()
         .gap(2.0)

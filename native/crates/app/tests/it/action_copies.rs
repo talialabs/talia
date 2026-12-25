@@ -475,8 +475,13 @@ fn a_list_that_changed_under_the_question_is_not_replaced() {
 #[test]
 fn a_list_that_changed_after_the_answer_is_not_replaced() {
     let (mut runtime, _) = asked();
-    runtime.click("replace-actions");
-    tower(&mut runtime, |main| give(main, "rm -r all"));
+    // A click would send it at once.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.replace_actions();
+        let main = app.scripted_aside("env-tower").expect("the tower");
+        give(main, "rm -r all");
+    });
     settle(&mut runtime);
     assert!(tower(&mut runtime, sent).is_empty());
     assert_eq!(titles(&runtime), ["Actions not saved on Tower"]);
@@ -506,10 +511,7 @@ fn nothing_is_given_once_the_own_list_changed() {
     let (mut runtime, _) = asked();
     desk(&mut runtime, |main| give(main, "make check"));
     settle(&mut runtime);
-    assert!(shows(
-        &runtime,
-        "The actions on Desk were changed just now."
-    ));
+    assert!(shows(&runtime, "The actions on Desk were changed just now"));
     runtime.click("replace-actions");
     settle(&mut runtime);
     assert!(tower(&mut runtime, sent).is_empty());
@@ -529,4 +531,93 @@ fn an_action_that_cannot_be_read_is_shown_as_it_is() {
     press(&mut runtime, "same-actions-open");
     assert!(shows(&runtime, "make lamp"));
     assert!(shows(&runtime, "runOnPush: true"));
+}
+
+/// The same, between the yes and the sending.
+#[test]
+fn nothing_is_given_once_the_own_list_changed_after_the_answer() {
+    let (mut runtime, _) = asked();
+    // A click would send it at once.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.replace_actions();
+        give(main, "make check");
+    });
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
+    assert_eq!(titles(&runtime), ["Actions not saved on Tower"]);
+}
+
+/// Its list may have been changed from elsewhere, which cannot be known here.
+#[test]
+fn nothing_is_given_from_a_machine_that_was_away() {
+    let (mut runtime, _) = asked();
+    for state in [
+        Connection::Connecting { failures: 3 },
+        Connection::Connected { failures: 0 },
+    ] {
+        desk(&mut runtime, |main| main.view.connection = state);
+        settle(&mut runtime);
+    }
+    assert!(runtime.find("same-actions-problem").is_some());
+    runtime.click("replace-actions");
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
+}
+
+/// The own server may refuse the list that the page shows already.
+#[test]
+fn a_list_that_is_not_saved_yet_is_not_given() {
+    let (mut runtime, _) = page();
+    open(&mut runtime, Main::new_page_action);
+    write(&mut runtime, "Build", "make all");
+    desk(&mut runtime, takes);
+    settle(&mut runtime);
+    let given = tower(&mut runtime, sent).len();
+    tower(&mut runtime, refuses);
+    settle(&mut runtime);
+    press(&mut runtime, "inherit-defaultProjectScripts");
+    tower(&mut runtime, |main| give(main, "rm -r out"));
+    settle(&mut runtime);
+    press(&mut runtime, "same-actions-open");
+    assert!(runtime.find("same-actions").is_none(), "not answered");
+    assert_eq!(tower(&mut runtime, sent).len(), given);
+}
+
+/// It may refuse the list: until it has answered, a change of an action that both have is not for
+/// it.
+#[test]
+fn a_machine_that_was_given_the_list_does_not_count_as_having_it() {
+    let (mut runtime, id) = asked();
+    runtime.click("replace-actions");
+    settle(&mut runtime);
+    assert!(runtime.find("page-actions-differ").is_none());
+    press(&mut runtime, "edit-page-action-0");
+    assert!(shows(&runtime, "Saved on Desk only."));
+    press(&mut runtime, "cancel-action");
+    tower(&mut runtime, refuses);
+    settle(&mut runtime);
+    assert_eq!(titles(&runtime), ["Actions not saved on Tower"]);
+    assert!(runtime.find("page-actions-differ").is_some());
+    let there = format!("tower-{id}");
+    let given = tower(&mut runtime, |main| commands(main, &there));
+    assert_eq!(given, ["make test"], "and no more");
+}
+
+/// Two that look alike by name and command are not the same.
+#[test]
+fn what_an_action_does_by_itself_is_said() {
+    let (mut runtime, _) = page();
+    desk(&mut runtime, |main| {
+        let mut config = main.server_config().value().clone();
+        let mut action = test_action("make test");
+        action["runOnWorktreeCreate"] = json!(true);
+        action["async"] = json!(false);
+        config["settings"]["defaultProjectScripts"] = json!([action]);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "same-actions-open");
+    assert!(shows(&runtime, "Runs by itself in every new worktree"));
+    assert!(shows(&runtime, "The agent waits until it has finished"));
 }

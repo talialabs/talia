@@ -18,7 +18,7 @@ pub(crate) struct Question {
     /// The machines that would get it, each with its own list. One that changes it, or is not
     /// there for a moment, goes from here and does not come back.
     pub(crate) targets: Vec<There>,
-    /// The list of the page's machine is another one by now: nothing is given.
+    /// The list of the page's machine is another one by now, or may be: nothing is given.
     pub(crate) stale: bool,
     /// When it came up on the screen.
     pub(crate) asked: Option<f64>,
@@ -42,12 +42,12 @@ impl App {
         };
         let open = main.settings_page() == Some(Page::Projects) && { main.project_page() }
             .is_some_and(|(_, one)| one.id == question.project);
-        let stale = question.stale || !main.has_list(&question.project, &question.list);
+        let stale = question.stale || !main.keeps(&question.project, &question.list);
         let still = |one: &&There| {
             let there = self.server_screen(&one.server);
-            there.is_some_and(|there| {
-                there.takes_settings() && there.has_list(&one.project, &one.list)
-            })
+            // Of several copies on a machine another one may stand for it by now.
+            main.action_others().iter().any(|other| other.is(one))
+                && there.is_some_and(|there| there.keeps(&one.project, &one.list))
         };
         let targets: Vec<There> = question.targets.iter().filter(still).cloned().collect();
         let changed = !open || stale != question.stale || targets.len() != question.targets.len();
@@ -67,14 +67,32 @@ impl App {
 }
 
 impl Main {
-    fn has_list(&self, project: &str, list: &[Value]) -> bool {
-        self.actions_written(project)
-            .is_some_and(|written| written == list)
+    /// Whether the actions here are known to be those of the server: it is there, and has answered
+    /// every change of a project.
+    pub(crate) fn knows_actions(&self) -> bool {
+        self.takes_settings()
+            && self.server_config().loaded()
+            && !self.places.saving_actions
+            && !self.project_entries_on_their_way()
+    }
+
+    /// Whether this is the project's list here, for certain.
+    pub(super) fn keeps(&self, project: &str, list: &[Value]) -> bool {
+        let written = || self.actions_written(project);
+        self.knows_actions() && written().is_some_and(|written| written == list)
+    }
+
+    /// Whether a change of this machine's page that was not delivered yet is still to be made.
+    pub(super) fn still_gives(&self, change: &ActionChange) -> bool {
+        match change {
+            ActionChange::Replace { from, after, .. } => self.keeps(from, after),
+            _ => true,
+        }
     }
 
     /// Asks whether the machines with another list are to have this one's.
     pub(crate) fn ask_same_actions(&mut self) {
-        if self.places.saving_actions || !self.server_config().loaded() {
+        if !self.knows_actions() {
             return;
         }
         let others = self.action_others().iter();
@@ -129,18 +147,20 @@ impl Main {
     }
 
     /// The yes: has the machines of the question take the list it shows.
-    pub(crate) fn replace_actions(&mut self) {
+    pub fn replace_actions(&mut self) {
         let state = &mut self.action_copies;
         let Some(question) = state.question.take_if(|question| question.holds()) else {
             return;
         };
         for there in question.targets {
-            // Until it has answered nobody is asked about it again.
+            // Until it has answered nobody is asked about it again. It does not count as having
+            // the same list: it may refuse it.
             let others = state.others.iter_mut();
             for one in others.filter(|one| one.is(&there)) {
-                one.same = true;
+                one.given = true;
             }
             let change = ActionChange::Replace {
+                from: question.project.clone(),
                 before: there.list.clone(),
                 after: question.list.clone(),
             };
