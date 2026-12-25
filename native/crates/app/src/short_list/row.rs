@@ -101,7 +101,7 @@ pub(crate) fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> 
         kind,
         chosen: false,
         hint: None,
-        draft: main.unsent_mark(thread),
+        draft: main.unsent_mark(thread, !listed.there),
         deleting: false,
         held: false,
         field: None,
@@ -174,7 +174,7 @@ pub(super) fn thread(
         kind,
         chosen: !listed.there && shown.thread_id() == Some(thread.id.as_str()),
         hint: hints.of(&listed.server, &thread.id),
-        draft: main.unsent_mark(&thread.id),
+        draft: main.unsent_mark(&thread.id, !listed.there),
         deleting: main.is_deleting(&thread.id),
         held: { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id),
