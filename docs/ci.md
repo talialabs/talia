@@ -6,7 +6,7 @@ The machine on which talia is written does only quick checks; all others run on 
 | who | how | what |
 | --- | --- | ---- |
 | somebody who is still writing | `scripts/heavy cargo test ...` | that one command, `command.yml`, also with uncommitted work |
-| a finished change of high risk (AGENTS.md) | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
+| every finished change of code (AGENTS.md) | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
 | the newest commit of `main` | by itself, every four hours, counted from the start of the last one, when there is something new | everything; what is red is repaired beside the other work. It stops no merge and no version |
 | the newest commit of `main` | by itself, every two hours, when there is something new for the app | a new version (`version.yml`, docs/design/as-built/versions.md) |
 
@@ -73,3 +73,5 @@ One test again: `scripts/heavy cargo nextest run -p <crate> <name>`.
 On the shared machine, each a command of its own (`bin/red --help`): `red-again <run>` asks the red tests alone once more, `red-since <run>`
 finds the merge that made them red by asking them on each merge since the last green run, `take-out <run>` reverts that merge, and
 `red-run <run>` does all of it with the solver between them. They push commits to `ci-again/**`; `again.yml` and `scripts/ci-again` run there.
+What that does not settle, and a commit of `main` that `warm.yml` cannot compile, goes to `fix-main`: a Claude fixer in a worktree of its own, one at a time, that lands
+its repair as everybody does. `take-out` is switched off since December 25 (`run/take-out.off`).
