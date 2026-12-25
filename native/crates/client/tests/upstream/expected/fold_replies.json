@@ -123,6 +123,18 @@
    "Worked for 17s",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "Worked for 17s",
@@ -252,6 +264,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideAll": [
    "u0",
    "u3",
    "Worked for 17s",
@@ -392,6 +416,18 @@
    "u3",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "Worked for 17s",
@@ -521,6 +557,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideAll": [
    "u0",
    "u3",
    "Worked for 17s",
@@ -670,6 +718,20 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 20s",
    "a2",
@@ -830,6 +892,20 @@
    "u4",
    "a6"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "a3",
+   "u4",
+   "a6"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "a3",
+   "u4",
+   "a6"
+  ],
   "pressed": [
    "u0",
    "Worked for 20s",
@@ -961,6 +1037,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideAll": [
    "u0",
    "u3",
    "Worked for 17s",
@@ -1102,6 +1190,18 @@
    "u3",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "Worked for 17s",
@@ -1231,6 +1331,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideAll": [
    "u0",
    "u3",
    "Worked for 17s",
@@ -1371,6 +1483,18 @@
    "u3",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "Worked for 17s",
@@ -1506,6 +1630,18 @@
    "u3",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "Worked for 17s",
@@ -1635,6 +1771,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideAll": [
    "u0",
    "u3",
    "Worked for 17s",
@@ -1775,6 +1923,18 @@
    "u3",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "Worked for 17s",
@@ -1906,6 +2066,18 @@
   "rows": [
    "u0",
    "Worked for 17s",
+   "a2",
+   "u3",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
    "a2",
    "u3",
    "a5"
@@ -2056,6 +2228,20 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 20s",
    "a2",
@@ -2221,6 +2407,20 @@
    "u4",
    "a6"
   ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideAll": [
+   "u0",
+   "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
   "pressed": [
    "u0",
    "Worked for 20s",
@@ -2369,6 +2569,18 @@
   "rows": [
    "u0",
    "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideAll": [
+   "u0",
    "a2",
    "u4",
    "a6"
@@ -2526,6 +2738,18 @@
    "Worked for 20s",
    "a6"
   ],
+  "hideSuccessful": [
+   "u0",
+   "u4",
+   "Worked for 20s",
+   "a6"
+  ],
+  "hideAll": [
+   "u0",
+   "u4",
+   "Worked for 20s",
+   "a6"
+  ],
   "pressed": [
    "u0",
    "Worked for 20s",
@@ -2677,6 +2901,20 @@
   "rows": [
    "u0",
    "Worked for 20s",
+   "a2",
+   "u3",
+   "u4",
+   "a6"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3",
+   "u4",
+   "a6"
+  ],
+  "hideAll": [
+   "u0",
    "a2",
    "u3",
    "u4",
@@ -2863,6 +3101,20 @@
    }
   ],
   "rows": [
+   "u0",
+   "u3",
+   "u6",
+   "Worked for 26s",
+   "a8"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "u6",
+   "Worked for 26s",
+   "a8"
+  ],
+  "hideAll": [
    "u0",
    "u3",
    "u6",
@@ -3059,6 +3311,22 @@
    "u6",
    "a8"
   ],
+  "hideSuccessful": [
+   "u0",
+   "u3",
+   "Worked for 26s",
+   "a5",
+   "u6",
+   "a8"
+  ],
+  "hideAll": [
+   "u0",
+   "u3",
+   "Worked for 26s",
+   "a5",
+   "u6",
+   "a8"
+  ],
   "pressed": [
    "u0",
    "Worked for 26s",
@@ -3196,6 +3464,18 @@
    "Worked for 17s",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "u1",
+   "Worked for 17s",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "u1",
+   "Worked for 17s",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "u1",
@@ -3314,6 +3594,16 @@
    "a2",
    "u3"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u3"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "u3"
+  ],
   "pressed": [
    "u0",
    "Worked for 14s",
@@ -3415,6 +3705,18 @@
    "Worked for 11s",
    "a3"
   ],
+  "hideSuccessful": [
+   "u0",
+   "u2",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideAll": [
+   "u0",
+   "u2",
+   "Worked for 11s",
+   "a3"
+  ],
   "pressed": [
    "u0",
    "Worked for 11s",
@@ -3510,6 +3812,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "a1",
+   "u2",
+   "a3"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a1",
+   "u2",
+   "a3"
+  ],
+  "hideAll": [
    "u0",
    "a1",
    "u2",
@@ -3625,6 +3939,16 @@
   "rows": [
    "u0",
    "Worked for 14s",
+   "a2",
+   "a4"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "a4"
+  ],
+  "hideAll": [
+   "u0",
    "a2",
    "a4"
   ],
@@ -3769,6 +4093,18 @@
   "rows": [
    "u0",
    "Worked for 17s",
+   "a2",
+   "c3",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "c3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
    "a2",
    "c3",
    "a5"
@@ -3935,6 +4271,18 @@
    "c4",
    "a6"
   ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "c4",
+   "a6"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "c4",
+   "a6"
+  ],
   "pressed": [
    "u0",
    "Worked for 20s",
@@ -4076,6 +4424,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 17s",
+   "c3",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 17s",
+   "c3",
+   "a5"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 17s",
    "c3",
@@ -4227,6 +4587,18 @@
    "c3",
    "a5"
   ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 17s",
+   "c3",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
+   "Worked for 17s",
+   "c3",
+   "a5"
+  ],
   "pressed": [
    "u0",
    "Worked for 17s",
@@ -4323,6 +4695,16 @@
   "rows": [
    "u0",
    "Worked for 11s",
+   "a2",
+   "a3"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "a3"
+  ],
+  "hideAll": [
+   "u0",
    "a2",
    "a3"
   ],
@@ -4433,6 +4815,18 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 14s",
+   "a2",
+   "a4"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 14s",
+   "a2",
+   "a4"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 14s",
    "a2",
@@ -4565,6 +4959,16 @@
   "rows": [
    "u0",
    "Worked for 17s",
+   "a2",
+   "a5"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "a5"
+  ],
+  "hideAll": [
+   "u0",
    "a2",
    "a5"
   ],
@@ -4746,6 +5150,16 @@
    "Worked for 26s",
    "a8"
   ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 26s",
+   "a8"
+  ],
+  "hideAll": [
+   "u0",
+   "Worked for 26s",
+   "a8"
+  ],
   "pressed": [
    "u0",
    "Worked for 26s",
@@ -4863,6 +5277,16 @@
    "Worked for 14s",
    "a4"
   ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 14s",
+   "a4"
+  ],
+  "hideAll": [
+   "u0",
+   "Worked for 14s",
+   "a4"
+  ],
   "pressed": [
    "u0",
    "Worked for 14s",
@@ -4972,6 +5396,16 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 14s",
+   "a4"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 14s",
+   "a4"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 14s",
    "a4"
@@ -5090,6 +5524,18 @@
    "a2",
    "a4"
   ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 14s",
+   "a2",
+   "a4"
+  ],
+  "hideAll": [
+   "u0",
+   "Worked for 14s",
+   "a2",
+   "a4"
+  ],
   "pressed": [
    "u0",
    "Worked for 14s",
@@ -5184,6 +5630,16 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 11s",
    "a3"
@@ -5284,6 +5740,16 @@
    "Worked for 11s",
    "a3"
   ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideAll": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
   "pressed": [
    "u0",
    "Worked for 11s",
@@ -5376,6 +5842,16 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 11s",
    "a3"
@@ -5476,12 +5952,308 @@
    "Worked for 11s",
    "a3"
   ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideAll": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
   "pressed": [
    "u0",
    "Worked for 11s",
    "c1",
    "a2",
    "a3"
+  ]
+ },
+ {
+  "name": "a long reply and an empty one before it",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:20.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u0",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:02.000Z",
+    "updatedAt": "2026-12-21T09:00:02.000Z",
+    "messageId": "u0",
+    "type": "user_message",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:03.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "type": "command_execution",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a2",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 2,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:06.000Z",
+    "completedAt": "2026-12-21T09:00:08.000Z",
+    "updatedAt": "2026-12-21T09:00:08.000Z",
+    "messageId": "a2",
+    "type": "assistant_message",
+    "text": "The north bed gets the tomatoes and the south bed gets the beans, because the north bed keeps its warmth longer into the evening and the beans do not mind the shade of the old wall.",
+    "streaming": false
+   },
+   {
+    "id": "a3",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 3,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:11.000Z",
+    "updatedAt": "2026-12-21T09:00:11.000Z",
+    "messageId": "a3",
+    "type": "assistant_message",
+    "text": " \n",
+    "streaming": false
+   },
+   {
+    "id": "u4",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:12.000Z",
+    "completedAt": "2026-12-21T09:00:14.000Z",
+    "updatedAt": "2026-12-21T09:00:14.000Z",
+    "messageId": "u4",
+    "type": "user_message",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "steer",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c5",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 5,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:15.000Z",
+    "completedAt": "2026-12-21T09:00:17.000Z",
+    "updatedAt": "2026-12-21T09:00:17.000Z",
+    "type": "command_execution",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a6",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 6,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:18.000Z",
+    "completedAt": "2026-12-21T09:00:20.000Z",
+    "updatedAt": "2026-12-21T09:00:20.000Z",
+    "messageId": "a6",
+    "type": "assistant_message",
+    "text": "Part two.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u0",
+   "Worked for 20s",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "u4",
+   "a6"
+  ],
+  "pressed": [
+   "u0",
+   "Worked for 20s",
+   "c1",
+   "a2",
+   "u4",
+   "c5",
+   "a6"
+  ]
+ },
+ {
+  "name": "a longer answer, an empty one and a sign-off",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:14.000Z"
+   }
+  ],
+  "attempts": [],
+  "items": [
+   {
+    "id": "u0",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:02.000Z",
+    "updatedAt": "2026-12-21T09:00:02.000Z",
+    "messageId": "u0",
+    "type": "user_message",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 1,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:03.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "type": "command_execution",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a2",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 2,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:06.000Z",
+    "completedAt": "2026-12-21T09:00:08.000Z",
+    "updatedAt": "2026-12-21T09:00:08.000Z",
+    "messageId": "a2",
+    "type": "assistant_message",
+    "text": "The north bed gets the tomatoes and the south bed gets the beans, because the north bed keeps its warmth longer into the evening and the beans do not mind the shade of the old wall.",
+    "streaming": false
+   },
+   {
+    "id": "a3",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 3,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:11.000Z",
+    "updatedAt": "2026-12-21T09:00:11.000Z",
+    "messageId": "a3",
+    "type": "assistant_message",
+    "text": "",
+    "streaming": false
+   },
+   {
+    "id": "a4",
+    "threadId": "t",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:12.000Z",
+    "completedAt": "2026-12-21T09:00:14.000Z",
+    "updatedAt": "2026-12-21T09:00:14.000Z",
+    "messageId": "a4",
+    "type": "assistant_message",
+    "text": "Both beds are done.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u0",
+   "Worked for 14s",
+   "a2",
+   "a4"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "a2",
+   "a4"
+  ],
+  "hideAll": [
+   "u0",
+   "a2",
+   "a4"
+  ],
+  "pressed": [
+   "u0",
+   "Worked for 14s",
+   "c1",
+   "a2",
+   "a4"
   ]
  },
  {
@@ -5568,6 +6340,16 @@
    }
   ],
   "rows": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideSuccessful": [
+   "u0",
+   "Worked for 11s",
+   "a3"
+  ],
+  "hideAll": [
    "u0",
    "Worked for 11s",
    "a3"

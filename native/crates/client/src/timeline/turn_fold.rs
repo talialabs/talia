@@ -482,6 +482,17 @@ pub fn elsewhere(thread: &ThreadView) -> HashMap<&str, Option<&str>> {
     found
 }
 
+/// Gives each of `items` the run of the turn it stands in ([`elsewhere`]).
+pub(super) fn stand(items: &mut [Arc<Item>], elsewhere: &HashMap<&str, Option<&str>>) {
+    for item in items {
+        if let Some(run) = elsewhere.get(item.id.as_str())
+            && item.run.as_deref() != *run
+        {
+            Arc::make_mut(item).run = run.map(str::to_owned);
+        }
+    }
+}
+
 /// The run of the turn that `item` stands in ([`elsewhere`]).
 #[must_use]
 #[expect(clippy::implicit_hasher, reason = "there is one map")]
@@ -703,6 +714,11 @@ fn tool_name(item: &Item) -> Option<&str> {
 
 fn said<'a>(stamps: &Stamps, index: usize, item: &'a Item) -> Said<'a> {
     match &item.kind {
+        // An empty reply says nothing (`isBlankSettledReply`).
+        Kind::Assistant {
+            text,
+            streaming: false,
+        } if text.trim().is_empty() => Said::Reasoning,
         Kind::Assistant { text, .. } => {
             let at = stamp(stamps, item);
             match at.aside {
@@ -1294,15 +1310,24 @@ pub(super) fn rows(
             .map(|(at, item)| (item.id.as_str(), at))
             .collect();
         let mut kept = HashSet::new();
-        for turn in &found.turns {
-            let entries = told(turn, |at| said(&thread.stamps, at, &shown[at]));
-            retained(&entries, &mut kept, all);
+        let hides = shown.len() != thread.items.len();
+        // The way of `refurnish` goes by the whole turn alone.
+        if all || !hides {
+            for turn in &found.turns {
+                let entries = told(turn, |at| said(&thread.stamps, at, &shown[at]));
+                retained(&entries, &mut kept, all);
+            }
         }
-        if shown.len() != thread.items.len() {
-            let whole = turns(&thread.items, &thread.stamps, separate.as_ref());
+        if hides {
+            let mut items = thread.items.to_vec();
+            if !all {
+                items = super::without_delegation_rows(items);
+                stand(&mut items, &elsewhere(thread));
+            }
+            let whole = turns(&items, &thread.stamps, separate.as_ref());
             for turn in &whole.turns {
                 let entries = told(turn, |at| {
-                    let item = &thread.items[at];
+                    let item = &items[at];
                     let known = index.get(item.id.as_str()).copied();
                     said(&thread.stamps, known.unwrap_or(usize::MAX), item)
                 });
@@ -1679,12 +1704,17 @@ mod tests {
             let view = thread(case);
             let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
             let mut open: HashSet<String> = groups.collect();
-            for word in ["rows", "pressed"] {
+            for (word, calls) in [
+                ("rows", Calls::All),
+                ("hideSuccessful", Calls::HideSuccessful),
+                ("hideAll", Calls::HideAll),
+                ("pressed", Calls::All),
+            ] {
                 if word == "pressed" {
                     open.insert(key_of("r1"));
                 }
                 let folds = Folds::Turns;
-                let rows = rows_folded(&view, &open, false, &HashSet::new(), Calls::All, folds);
+                let rows = rows_folded(&view, &open, false, &HashSet::new(), calls, folds);
                 let told: Vec<&str> = { rows.iter() }
                     .filter_map(|row| match row {
                         Row::Fold { label, .. } => Some(label.as_str()),

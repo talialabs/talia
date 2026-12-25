@@ -94,6 +94,8 @@ const CASES = {
   "a longer narration before a sign-off": [command, said(NARRATION), DONE],
   "an answer hardly longer than the last": [command, said(LONG), said(long(140))],
   "a last reply with a list": [command, said(LONG), said("- the north bed\n- the south bed")],
+  "a long reply and an empty one before it": [command, said(LONG), said(" \n"), steer, command, said("Part two.")],
+  "a longer answer, an empty one and a sign-off": [command, said(LONG), said(""), DONE],
   "a last reply with a table": [command, said(LONG), said("| bed | plant |\n| --- | --- |")],
 };
 
@@ -183,14 +185,14 @@ export { initializeGT } from "gt-react";
       optimisticMessages: [],
       attempts: [],
     });
-    const rows = (expanded) =>
+    const rows = (expanded, toolCallVisibility = "showAll") =>
       deriveMessagesTimelineRows({
         timelineEntries,
         latestRun: { runId: "r1", status: "completed", startedAt: at(0), completedAt: end },
         isWorking: false,
         turnDiffSummaries: [],
         supportsConversationRollback: false,
-        toolCallVisibility: "showAll",
+        toolCallVisibility,
         expandedRunIds: new Set(expanded ? ["r1"] : []),
         expandedWorkGroupIds: new Set(items.map((one) => `work-group:${one.id}`)),
       }).flatMap((row) => {
@@ -205,7 +207,17 @@ export { initializeGT } from "gt-react";
             return [];
         }
       });
-    return { name, runs: [run], attempts: [], items, rows: rows(false), pressed: rows(true) };
+    return {
+      name,
+      runs: [run],
+      attempts: [],
+      items,
+      rows: rows(false),
+      // With "Tool calls in chat" on something else.
+      hideSuccessful: rows(false, "hideSuccessful"),
+      hideAll: rows(false, "hideAll"),
+      pressed: rows(true),
+    };
   });
   writeFileSync(join(import.meta.dirname, "expected/fold_replies.json"), `${JSON.stringify(cases, null, 1)}\n`);
 });
