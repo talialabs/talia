@@ -497,7 +497,7 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
             },
         ),
     );
-    buttons.extend(head::open_in(look, main, path));
+    buttons.push(head::open_in(look, main, path));
     if !(stacked && main.browsing.as_deref() == Some(path)) {
         buttons.extend(file::buttons(app, main, path, dark));
     }

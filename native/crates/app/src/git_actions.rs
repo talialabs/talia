@@ -8,7 +8,6 @@ pub mod repositories;
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, TextArea};
 use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
-use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
 use talia_native_parts::checkbox::Checkbox;
 
@@ -57,7 +56,7 @@ fn chooser(look: &Look, main: &Main, key: &str) -> El {
         .on_press(toggle_editors)
 }
 
-/// The row of the environment. Where the server has editors, its name opens their list, and at its
+/// The row of the environment. Where the thread has a folder, its name opens the list of editors, and at its
 /// end stand the preferred one's button and what opens the list too.
 pub fn environment(look: &Look, main: &Main, line: El) -> El {
     if !opens(main) {
@@ -97,11 +96,13 @@ fn open_preferred(app: &mut App) {
     }
 }
 
-/// "Open in …" is there for the open thread's folder. For a folder of another computer also where
-/// its server has no editor, and where it says why it cannot be opened.
+/// What the list says where there is nothing to open with (`OpenInPicker`).
+pub(crate) const NO_EDITORS: &str = "No installed editors found";
+
+/// "Open in …" is there for the open thread's folder, also where there is no editor for it: the
+/// list says so.
 pub fn opens(main: &Main) -> bool {
-    let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
-    folder && (main.folder_reach() != Reach::Here || !main.editors().is_empty())
+    main.thread_row().is_some_and(|row| !row.cwd.is_empty())
 }
 
 /// The row of its own that "Open in" has where it does not stand beside the environment: a press
@@ -184,9 +185,10 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
         };
         line("open-preferred".to_owned(), words, true, None)
     });
-    let all = main
-        .folder_editors()
-        .into_iter()
+    let installed = main.folder_editors();
+    let unreachable = main.folder_unreachable();
+    let none = installed.is_empty() && unreachable.is_none();
+    let all = { installed.into_iter() }
         .map(|(id, name)| line(format!("open-in:{id}"), name.to_owned(), false, Some(id)));
     Some(
         col()
@@ -209,10 +211,8 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
                     .child(text("Open in…").font(TINY).color(look.muted)),
             )
             .children(all)
-            .children(
-                main.folder_unreachable()
-                    .map(|why| note(look, "open-unreachable", why)),
-            )
+            .children(none.then(|| note(look, "open-none", NO_EDITORS.to_owned())))
+            .children(unreachable.map(|why| note(look, "open-unreachable", why)))
             .children(main.folder_hint().map(|hint| note(look, "open-hint", hint)))
             .closes(|app: &mut App| {
                 if let Some(main) = app.main_mut() {

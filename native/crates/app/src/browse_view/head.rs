@@ -5,13 +5,12 @@
 use rune::{Color, El, Tx, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Placement};
 use talia_native_client::browse::{self as calls, Entry};
-use talia_native_client::remote_open::Reach;
 
 use super::{button, clear_filter, file_sign, list_key};
 use crate::app::browse::head::{self, Contents, Head, Shows};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{git_actions, icons, pane_view};
 
 /// How wide a step may be (`max-w-40`).
 const STEP: f32 = 160.0;
@@ -159,12 +158,9 @@ pub(crate) fn steps(look: &Look, main: &Main, path: &str, stacked: bool) -> El {
 }
 
 /// "Open in …" and, beside it, the list of the editors. Those of this computer for a file of
-/// another one, where the list also says why there are none.
-pub(super) fn open_in(look: &Look, main: &Main, path: &str) -> Option<El> {
+/// another one. Where there are none, the list says so.
+pub(super) fn open_in(look: &Look, main: &Main, path: &str) -> El {
     let preferred = main.folder_preferred();
-    if preferred.is_none() && main.folder_reach() == Reach::Here {
-        return None;
-    }
     let words = "Open file in preferred editor";
     let first = button(look, "file-open", words, &icons::EXTERNAL);
     let first = match preferred {
@@ -195,20 +191,18 @@ pub(super) fn open_in(look: &Look, main: &Main, path: &str) -> Option<El> {
         with(app, |main| main.toggle_file_head(&file, Shows::Editors));
     });
     let key = format!("{EDITORS}:{}", main.pane_key());
-    Some(
-        row()
-            .key("file-open-in")
-            .role("group")
-            .label("Open in editor")
-            .items_center()
-            .child(first)
-            .child(
-                Menu::new(key)
-                    .trigger(choose)
-                    .open(open)
-                    .build_trigger(&look.kit),
-            ),
-    )
+    row()
+        .key("file-open-in")
+        .role("group")
+        .label("Open in editor")
+        .items_center()
+        .child(first)
+        .child(
+            Menu::new(key)
+                .trigger(choose)
+                .open(open)
+                .build_trigger(&look.kit),
+        )
 }
 
 /// The list that is open in the head of a file.
@@ -237,7 +231,10 @@ fn editors(main: &Main, head: &Head) -> Menu {
         .placement(Placement::BottomEnd)
         .group_label("Open in…");
     let preferred = main.folder_preferred().map(|(id, _)| id);
-    for (id, name) in main.folder_editors() {
+    let installed = main.folder_editors();
+    let unreachable = main.folder_unreachable();
+    let none = installed.is_empty() && unreachable.is_none();
+    for (id, name) in installed {
         let file = head.file.clone();
         menu = menu.item(
             MenuItem::new(name)
@@ -250,7 +247,10 @@ fn editors(main: &Main, head: &Head) -> Menu {
                 }),
         );
     }
-    let said = { main.folder_unreachable().into_iter() }.chain(main.folder_hint());
+    let none = none.then(|| git_actions::NO_EDITORS.to_owned());
+    let said = { none.into_iter() }
+        .chain(unreachable)
+        .chain(main.folder_hint());
     for words in said {
         menu = menu.item(MenuItem::new(words).disabled(true));
     }

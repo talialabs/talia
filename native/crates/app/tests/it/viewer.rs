@@ -76,12 +76,12 @@ fn a_threads_pictures_are_gone_through_and_the_viewer_closes_on_escape() {
         [
             "screenshot image 1",
             "screenshot image 2",
-            "curves.png",
-            "harbour.png"
+            "The two curves",
+            "The harbour"
         ]
     );
     assert_eq!(at(&runtime), 2);
-    assert!(says(&runtime, "curves.png (3/4)"));
+    assert!(says(&runtime, "The two curves (3/4)"));
     assert!(says(&runtime, "Next media"));
 
     runtime.key(KeyEvent::from(Key::Right));
@@ -307,7 +307,10 @@ fn a_side_chats_pictures_are_its_own() {
     let names: Vec<&str> = { viewer.entries.iter() }
         .map(|one| one.name.as_str())
         .collect();
-    assert_eq!((names, viewer.at), (vec!["before.png", "curves.png"], 1));
+    assert_eq!(
+        (names, viewer.at),
+        (vec!["before.png", "The two curves"], 1)
+    );
 }
 
 #[test]
