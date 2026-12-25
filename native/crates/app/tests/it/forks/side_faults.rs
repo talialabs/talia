@@ -15,7 +15,7 @@ use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, beside, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle, stands};
 
 pub(crate) const ASIDE: &str = "thread-aside";
 
@@ -440,6 +440,102 @@ fn an_approval_is_decided_once_in_whichever_pane() {
     let decides = actions(&runtime).iter();
     let decides = decides.filter(|action| matches!(action, Action::Decide { .. }));
     assert_eq!(decides.count(), 1);
+}
+
+fn decides(runtime: &Runtime<App>) -> usize {
+    let decides = actions(runtime).iter();
+    let decides = decides.filter(|action| matches!(action, Action::Decide { .. }));
+    decides.count()
+}
+
+/// Another tab lies over the side chat: what it asks is in the pill.
+fn put_away(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::Diff);
+    });
+    settle(runtime);
+}
+
+/// Approved in the panel, which closes before the server has said anything: the pill shows the
+/// same request, and takes no second decision until the first is said not to have arrived.
+#[test]
+fn an_approval_decided_in_a_panel_that_closed_is_not_decided_again_in_the_pill() {
+    let may = item(
+        "may",
+        "approval_request",
+        json!({"requestId": "may", "requestKind": "command", "prompt": "make"}),
+    );
+    let mut runtime = side_scene("tools");
+    asks_below(
+        &mut runtime,
+        &[may],
+        &json!([request("may", "command", "pending")]),
+    );
+    press(&mut runtime, "approve");
+    assert_eq!(decides(&runtime), 1);
+
+    put_away(&mut runtime);
+    assert_eq!(in_pills(&mut runtime), ["may"]);
+    let presses = |runtime: &mut Runtime<App>, key: &str| {
+        stands(runtime);
+        press(runtime, key);
+    };
+    for key in ["decline", "approve"] {
+        presses(&mut runtime, key);
+    }
+    assert_eq!(decides(&runtime), 1, "it was decided");
+
+    heard(
+        &mut runtime,
+        Event::NotAnswered {
+            thread: ASIDE.to_owned(),
+            request: "may".to_owned(),
+            feedback: None,
+            reason: "The server said no.".to_owned(),
+            maybe_arrived: false,
+        },
+    );
+    assert!(says(&runtime, "The server said no."));
+    presses(&mut runtime, "decline");
+    assert_eq!(decides(&runtime), 2, "the first did not arrive");
+}
+
+/// The question of a thread under this one stands in the pill with the name of who asks and the
+/// way there, and its answer goes to that thread.
+#[test]
+fn a_question_from_below_says_whose_it_is_and_is_answered_there() {
+    let mut runtime = side_scene("tools");
+    let question = asked(&[("colour", ["Red", "Blue"])]);
+    asks_below(&mut runtime, &[question], &waits());
+    put_away(&mut runtime);
+    assert_eq!(in_pills(&mut runtime), ["ask"]);
+    let labels: Vec<String> = { runtime.elements().into_iter() }
+        .filter_map(|one| one.label)
+        .collect();
+    for label in ["Question from An aside", "Open question: An aside"] {
+        assert!(labels.iter().any(|one| one == label), "{label}: {labels:?}");
+    }
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        // The panel is a pane of its own, with the keyboard.
+        let talk = main.talk_pane();
+        let answered = main.in_pane(talk, |main| {
+            main.pick("Blue", 0);
+            main.advance();
+        });
+        answered.expect("the conversation");
+    });
+    settle(&mut runtime);
+    let sent: Vec<_> = { actions(&runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Answer {
+                thread, request, ..
+            } => Some((thread.as_str(), request.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [(ASIDE, "ask")]);
 }
 
 /// The deletes that were asked for.

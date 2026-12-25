@@ -350,7 +350,7 @@ impl Main {
         // The words would be the reason of an answer that is already on its way: they stay.
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
-            && self.cards.get(request).is_some_and(|card| card.responding)
+            && self.is_decided(request)
         {
             self.notice = Some("The answer to the approval is still on its way.".into());
             return true;

@@ -176,6 +176,7 @@ impl Main {
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }
             Kind::Approval(approval) if approval.waiting.pending => {
+                aside.decided = self.is_decided(&approval.request);
                 aside.card = (self.cards.get(&approval.request))
                     .cloned()
                     .unwrap_or_default();

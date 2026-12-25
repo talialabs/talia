@@ -212,8 +212,8 @@ impl Main {
 
     /// What to say of a request that has gone, if it was answered here.
     fn answered_here(&self, request: &str) -> Option<&'static str> {
-        if let Some(card) = self.cards.get(request).filter(|card| card.responding) {
-            return Some(verdict(card.decided, true).0);
+        if let Some(decision) = self.decided.get(request) {
+            return Some(verdict(Some(*decision), true).0);
         }
         let ask = self.asks.get(request).filter(|ask| ask.responding)?;
         Some(match ask.dismissed {
