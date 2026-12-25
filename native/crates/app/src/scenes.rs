@@ -1759,7 +1759,7 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     }
 }
 
-/// `#` in the message field: the project's pull requests, then the threads.
+/// `#` in the message field: the project's pull requests.
 fn references(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else {

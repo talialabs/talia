@@ -1581,16 +1581,19 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 - Selected terminal output ("Add to chat", with the terminal), comments on lines
   of a file (with Shift and a line number the comment being written reaches to
   that line), a file or folder from the tree.
-- Another thread: offered by `@` and `#`, "Add to message" on its row, or
+- Another thread: offered by `@`, "Add to message" on its row, or
   dragged from the list into the message (also a settled one). Where the server
-  links other machines, `@` and `#` also offer the threads of those this app is
+  links other machines, `@` also offers the threads of those this app is
   connected to.
 - A thread of another server dragged into the message goes as a chip where this
   server links that one, else as a file with its transcript (`thread_drop.rs`,
   `thread_file.rs`; `thread_file.mjs`). The message waits for the file.
-- `@` offers the provider's models first (`model_mentions.mjs`), then threads,
-  machines (paired ones and those this server links), files and projects.
-- `#` offers the project's pull requests (`places/pulls.rs`), then threads.
+- `@` offers threads first, then machines (paired ones and those this server links), the
+  provider's models (`model_mentions.mjs`), projects and files; `#` offers the project's pull
+  requests alone (`places/pulls.rs`).
+- The list is the upper part of the field's card (`mentions.rs`): as wide, on its edge, whose
+  corners are square meanwhile. One line a row, no headings and no line of keys, as in refurnish;
+  the chosen row shows words that do not fit under its label.
 - A thread in these lists says "Thread", "Thread on <machine>" or "Side chat" and no age, and
   commands and skills have no sign, as in refurnish. The chosen row is brought into sight
   whenever it or the rows change (`mentions.rs`), so an answer that comes late hides nothing.
@@ -5002,14 +5005,14 @@ words. Our items have no node, so its filter for the root node is not there.
 Exists (`app/missing_folder.rs`, `missing_folder_view.rs`, `client/src/missing_folder.rs`): when the latest run failed with
 the server's "This thread's workspace folder no longer exists…" and the thread still names that folder, the server is asked
 once (`filesystem.getMetadata`), and once more on a new connection. While the folder is gone, "Workspace folder missing" with
-its path and "Check again" stands over the field, in place of the failed run's strip. The words stay in the field: nothing is
+its whole path and "Check again" stands in a box at the end of the conversation, as in refurnish, and the failed run's strip
+over the field is gone. The words stay in the field: nothing is
 sent, retried, gone on with, compacted or sent now from the queue. A server that may not be asked holds nothing back.
 
 - The other ways out, where the thread can be moved (`Main::may_change_folder`): "Change project folder", or "Choose folder" for a
   thread in a worktree or without a project, opens the folder browser of "Add project" as a step of its own
   (`Step::Workspace`); "Continue without project" asks in the dialog of "Move to project" (`Move.scratch`). Both send
   `threads.moveWorkspace`. The strip goes by itself: the run then speaks of a folder that is not the thread's.
-- Different: the path has a line of its own above the three buttons, which wrap; the web app folds two of them into a menu.
 - Missing: a thread shown beside another (side chat, subagent) has no banner and can still be sent to. "Resume" and "Clear" of
   the goal line and an embedded app's message are sent too.
 - Different: `/fork` and `/clear` wait for the folder like any message, and with a question open the round Send button is off
