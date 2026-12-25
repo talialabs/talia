@@ -62,6 +62,12 @@ fn sent(runtime: &Runtime<App>) -> usize {
 #[test]
 fn what_is_typed_for_a_thread_that_went_elsewhere_reaches_no_other() {
     let mut runtime = scene("tabs");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_to_side("t3");
+        main.open_row("t1");
+    });
+    settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
     runtime.click("message");
     type_in(&mut runtime, "for the first");
@@ -157,8 +163,8 @@ fn the_question_of_the_thread_that_comes_takes_no_key() {
     let next = if first == "t3" { "t4" } else { "t3" };
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.open_in_tab(next);
-        main.open_in_tab(&first);
+        main.open_to_side(next);
+        main.open_row(&first);
     });
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
@@ -339,8 +345,8 @@ fn beside_a_running_turn() -> Runtime<App> {
     let next = if first == "t3" { "t4" } else { "t3" };
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.open_in_tab(next);
-        main.open_in_tab(&first);
+        main.open_to_side(next);
+        main.open_row(&first);
     });
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));

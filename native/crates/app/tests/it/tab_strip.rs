@@ -69,6 +69,9 @@ fn show(runtime: &mut Runtime<App>, thread: &str) {
     act(runtime, |main| main.show_tab(&id));
 }
 
+/// The last tab of the row.
+const LAST: &str = "file:src/harbour/lamp_9.rs";
+
 #[test]
 fn the_shown_tab_and_the_plus_stay_in_sight() {
     let mut runtime = scene("many-tabs");
@@ -94,7 +97,9 @@ fn the_shown_tab_and_the_plus_stay_in_sight() {
     act(&mut runtime, |main| main.step_tab(true));
     in_sight(&runtime);
     // Another one is opened, also a page and a new tab, and they are closed again.
-    act(&mut runtime, |main| main.open_in_tab("t4"));
+    act(&mut runtime, |main| {
+        main.open_surface(talia_native::app::right::Surface::Diff)
+    });
     in_sight(&runtime);
     act(&mut runtime, |main| {
         main.open_page(talia_native::app::pages::Page::Issues)
@@ -116,7 +121,7 @@ fn the_shown_tab_and_the_plus_stay_in_sight() {
 #[test]
 fn a_pane_that_gets_narrower_keeps_its_shown_tab_in_sight() {
     let mut runtime = scene("many-tabs");
-    show(&mut runtime, "m6");
+    show(&mut runtime, "file:src/harbour/lamp_6.rs");
     act(&mut runtime, |main| {
         main.open_beside("t4", talia_native_client::tabs::Direction::Right);
     });
@@ -214,14 +219,15 @@ fn a_wheel_over_the_row_and_beside_it_goes_along_it() {
 fn a_tab_is_dragged_to_its_place_in_a_scrolled_row() {
     let mut runtime = scene("many-tabs");
     assert_eq!(ends(&runtime), [true, false]);
-    let from = on_tab(&runtime, "m9");
-    let to = within(tab(&runtime, "m8").2, 0.2, 0.5);
+    let from = on_tab(&runtime, LAST);
+    let to = within(tab(&runtime, "file:src/harbour/lamp_8.rs").2, 0.2, 0.5);
     drag(&mut runtime, from, to);
     let after = order(&runtime);
-    assert!(after.ends_with("m6 m7 m9* m8!"), "{after}");
+    let end = "lamp_7.rs file:src/harbour/lamp_9.rs* file:src/harbour/lamp_8.rs!";
+    assert!(after.ends_with(end), "{after}");
     in_sight(&runtime);
     // Held at the start, the row comes along, and the tab goes where it is then.
-    let from = on_tab(&runtime, "m9");
+    let from = on_tab(&runtime, LAST);
     let row = rect(&runtime, "/tabs").expect("the row");
     let to = [row[0] + 60.0, row[1] + 18.0];
     let at_start = [row[0] + 4.0, row[1] + 18.0];
@@ -232,13 +238,14 @@ fn a_tab_is_dragged_to_its_place_in_a_scrolled_row() {
     }
     let far = start(&runtime);
     assert!(far >= row[0] - 1.0, "{far} {row:?}");
-    let to = within(tab(&runtime, "m1").2, 0.2, 0.5);
+    let to = within(tab(&runtime, "file:src/harbour/lamp_1.rs").2, 0.2, 0.5);
     runtime.pointer_move(to[0], to[1]);
     settle(&mut runtime);
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
     let after = order(&runtime);
-    assert!(after.contains("| t3 m9* m1 m2 "), "{after}");
+    let start = "| t3 file:src/harbour/lamp_9.rs* file:src/harbour/lamp_1.rs ";
+    assert!(after.contains(start), "{after}");
     in_sight(&runtime);
 }
 

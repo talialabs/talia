@@ -3,8 +3,8 @@
 //!
 //! The web app asks the thread itself (`resolveThreadRouteRenderState`): it closes one that its own
 //! stream says was deleted or archived, and any other stays readable, with its field and what is
-//! typed there. A tab that is not in front has let its conversation go; it stays while something
-//! is written or attached there, to which nothing else would lead.
+//! typed there. One that is not on the screen has let its conversation go; its row is kept while
+//! something is written or attached there, so that one can go back to it.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -34,8 +34,10 @@ impl Main {
         let away: HashSet<String> = away.into_iter().map(|(id, _)| id).collect();
         let mut here: Vec<String> = here.into_iter().map(|(id, _)| id).collect();
         if whole {
-            let written = self.open_chats().into_iter();
-            here.extend(written.filter(|id| !away.contains(id) && self.holds_words(id)));
+            let left = before.threads.iter().map(|row| &row.id);
+            let left = left.filter(|id| self.view.shell.thread(id).is_none());
+            let written = left.filter(|id| !away.contains(*id) && self.holds_words(id));
+            here.extend(written.cloned());
         }
 
         let mut kept = std::mem::take(&mut self.threads.unlisted);
@@ -47,7 +49,10 @@ impl Main {
                 kept.extend(before.thread(&id).filter(|_| left).cloned());
             }
         }
-        kept.retain(|row| self.view.shell.thread(&row.id).is_none() && self.has_a_tab(&row.id));
+        kept.retain(|row| {
+            let id = &row.id;
+            self.view.shell.thread(id).is_none() && (self.has_a_tab(id) || self.holds_words(id))
+        });
         let gone = kept.extract_if(.., |row| away.contains(&row.id)).collect();
         self.threads.unlisted = kept;
         gone

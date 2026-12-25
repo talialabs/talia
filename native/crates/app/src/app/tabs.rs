@@ -13,7 +13,7 @@ use serde_json::json;
 use talia_native_client::shell::{ShellView, ThreadRow};
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Pane,
-    Tab, Target, ThreadRef, Where, server_of,
+    Tab, Target, ThreadRef, Where,
 };
 use talia_native_client::thread::agent;
 use talia_native_client::work;
@@ -196,7 +196,10 @@ impl Main {
         let layout = self.with_ids(|_, ids| {
             let mut layout = before.clone().unwrap_or_else(|| Layout::new(ids));
             let was = layout.clone();
-            companions.measure(&was);
+            // Sizes that are to be given anew are not what the person left.
+            if !companions.2 {
+                companions.measure(&was);
+            }
             // Where the change is made is the pane that is worked for.
             if let Some(here) = here {
                 focus(&mut layout, &here, ids);
@@ -486,7 +489,10 @@ impl Main {
         self.rearrange_with(|_, layout, ids| change(layout, ids));
     }
 
-    pub(super) fn rearrange_with(&mut self, change: impl FnOnce(&mut companions::State, &mut Layout, Ids)) {
+    pub(super) fn rearrange_with(
+        &mut self,
+        change: impl FnOnce(&mut companions::State, &mut Layout, Ids),
+    ) {
         self.close_tab_menu();
         self.close_page();
         self.leading(|main| {
@@ -539,14 +545,8 @@ impl Main {
         beside.panel_shares.clear();
         (beside.share, beside.panel_share) = (None, None);
         self.give_row();
-        self.arrange_with(|companions, _, _| companions.2 = true);
-        // Measured before that, at what they were under the old one.
-        let beside = &mut self.tabs.companions.0;
-        beside.panel_shares.clear();
-        (beside.share, beside.panel_share) = (None, None);
-        if self.give_row() {
-            self.keep_tabs();
-        }
+        self.tabs.companions.2 = true;
+        self.arrange_with(|_, _, _| {});
     }
 
     pub(super) fn companions(&self) -> &companions::State {
@@ -704,18 +704,6 @@ impl Main {
         let chat = self.chat(thread);
         let pane = self.layout_pane();
         pane.is_some_and(|pane| pane.tabs.iter().any(|tab| tab.content.key() == chat.key()))
-    }
-
-    /// The threads of this server that have a tab, in any pane.
-    pub(super) fn open_chats(&self) -> Vec<String> {
-        let layout = self.tabs.layout.iter();
-        let tabs = layout.flat_map(|layout| layout.tabs());
-        tabs.filter(|tab| self.is_mine(tab))
-            .filter_map(|tab| match &tab.content {
-                Content::Chat(Target::Thread(thread)) => Some(thread.thread.clone()),
-                _ => None,
-            })
-            .collect()
     }
 
     /// In any pane.
@@ -952,7 +940,13 @@ impl Main {
             .map(|tab| &tab.content);
         let named: HashSet<String> = { tabs.chain(self.tabs.closed.contents()) }
             .filter_map(of)
-            .chain(beside.sides.values().flat_map(|side| side.contents()).filter_map(of))
+            .chain(
+                beside
+                    .sides
+                    .values()
+                    .flat_map(|side| side.contents())
+                    .filter_map(of),
+            )
             .collect();
         beside.names.retain(|surface, _| named.contains(surface));
         self.tabs.companions.0 = beside;
@@ -1487,7 +1481,10 @@ impl Main {
         }
         self.rearrange(|layout, ids| {
             let blank = layout.workspace().is_blank();
-            match (&content, content.thread().map(|of| layout.side_of(of).is_some())) {
+            match (
+                &content,
+                content.thread().map(|of| layout.side_of(of).is_some()),
+            ) {
                 // A side of its own again, unless nothing else is open.
                 (Content::Chat(_), _) if blank => layout.show_thread(content, ids),
                 (Content::Chat(_), _) => layout.open_side(content, Direction::Right, ids),

@@ -126,6 +126,51 @@ fn a_new_tab_becomes_the_page_or_goes_to_it() {
     assert_eq!(tabs(&runtime).concat().len(), count);
 }
 
+/// From a thread's new tab the lists begin with its project, each thread has its own, and from the
+/// list of threads they are of all projects.
+#[test]
+fn a_page_of_a_thread_begins_with_its_project() {
+    let mut runtime = scene("tools");
+    let project = |runtime: &Runtime<App>, thread: &str| {
+        let row = main_of(runtime).view.shell.thread(thread);
+        row.expect("a thread").project_id.clone()
+    };
+    let (first, second) = (project(&runtime, "t1"), project(&runtime, "t2"));
+    assert_ne!(first, second);
+    let pulls = |runtime: &Runtime<App>| main_of(runtime).pulls.filter().project_id.clone();
+    let hidden = |runtime: &Runtime<App>, project: &str| {
+        let main = main_of(runtime);
+        main.issues.filter().hidden.contains(project)
+    };
+    command(&mut runtime, 't', false);
+    press(&mut runtime, "start-page:Pull requests");
+    assert_eq!(pulls(&runtime).as_ref(), Some(&first));
+    command(&mut runtime, 't', false);
+    press(&mut runtime, "start-page:Issues");
+    assert!(!hidden(&runtime, &first) && hidden(&runtime, &second));
+    change(&mut runtime, |main| main.open_row("t2"));
+    command(&mut runtime, 't', false);
+    press(&mut runtime, "start-page:Pull requests");
+    assert_eq!(pulls(&runtime).as_ref(), Some(&second));
+    // All are chosen in the one thread, and the other one's stays as it was.
+    change(&mut runtime, |main| main.set_pull_project(None));
+    change(&mut runtime, |main| main.open_row("t1"));
+    change(&mut runtime, |main| {
+        let pane = main.tab_pane().expect("tabs");
+        let tab = { pane.tabs.iter() }.find(|tab| main.tab_name(tab).title == "Pull requests");
+        let tab = tab.expect("its page").id.clone();
+        main.show_tab(&tab);
+    });
+    assert_eq!(pulls(&runtime).as_ref(), Some(&first));
+    change(&mut runtime, |main| main.open_row("t2"));
+    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+    assert_eq!(pulls(&runtime), None);
+    // The entry of the list shows all, also of a thread that has the page already.
+    change(&mut runtime, |main| main.open_thread("t1"));
+    press(&mut runtime, "open-pulls");
+    assert_eq!(pulls(&runtime), None);
+}
+
 /// Closes the tab that is shown, as its cross does.
 fn close_page_tab(runtime: &mut Runtime<App>) {
     change(runtime, |main| {

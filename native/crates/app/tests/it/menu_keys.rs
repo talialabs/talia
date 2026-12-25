@@ -770,7 +770,12 @@ fn the_filter_by_project_takes_the_arrows() {
 
 #[test]
 fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
-    let mut runtime = scene("tabs");
+    // Of a side that has no thread yet: that of a thread offers its windows.
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.new_pane(talia_native_client::tabs::Direction::Right);
+    });
     crate::beside::new_tab(&mut runtime);
     on(&runtime, "new-tab-list");
     // An archived project has no row, and no stop; "No project" has both.

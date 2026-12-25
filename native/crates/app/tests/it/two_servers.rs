@@ -1198,7 +1198,7 @@ fn a_page_is_one_tab_of_the_server_it_was_opened_on_last() {
 }
 
 /// The row of tabs, its panes and what stands beside a thread are the window's: a thread of
-/// another server is opened among them, and its tab leads back to where it was.
+/// another server is opened beside them, and its tab leads back to where it was.
 #[test]
 fn one_row_has_the_threads_of_both() {
     let mut two = Two::new();
@@ -1217,8 +1217,8 @@ fn one_row_has_the_threads_of_both() {
             .expect("a tab")
             .id
             .clone();
-        main.keep_tab(&tab);
-        main.split_tab(&tab, Direction::Right);
+        // A side with nothing in it yet, which has the keyboard.
+        main.new_pane(Direction::Right);
         tab
     });
     settle(&mut two.runtime);
@@ -1254,25 +1254,6 @@ fn one_row_has_the_threads_of_both() {
     two.end();
 }
 
-/// The first server's thread in a tab beside that of the second, and both threads kept.
-fn in_one_pane() -> Two {
-    let mut two = Two::new();
-    let keep = |main: &mut Main| {
-        let tab = { main.layout().and_then(Layout::tab) }.map(|tab| tab.id.clone());
-        main.keep_tab(&tab.expect("a tab"));
-    };
-    two.change(B, keep);
-    until(&mut two.runtime, "the row", |runtime| {
-        runtime.find("one/card").is_some()
-    });
-    two.runtime.click("one/card");
-    two.until("the thread of the first", |two| {
-        two.front() == A && two.find(A, "message").is_some()
-    });
-    two.change(A, keep);
-    two
-}
-
 /// The tab of the other server's thread is pressed, or comes forward when the one before it is
 /// closed: it is gone to, and no tab is made for its thread on the server that was left.
 #[test]
@@ -1284,7 +1265,7 @@ fn going_to_a_tab_of_the_other_server_makes_none_on_the_one_that_is_left() {
             .collect()
     };
     for closes in [false, true] {
-        let mut two = in_one_pane();
+        let mut two = Two::side_by_side();
         let before = tabs(&two);
         let of = |at: usize| {
             let mut of_server = before
@@ -1356,7 +1337,7 @@ fn a_press_takes_the_keyboard_from_the_tab_of_a_server_that_is_not_there() {
 /// a person is typing in, not in its place.
 #[test]
 fn what_opens_out_of_sight_takes_no_place_and_no_keyboard() {
-    let mut two = in_one_pane();
+    let mut two = Two::side_by_side();
     two.click(A, "message");
     two.types("on");
     let there = two.ids[B].clone();
@@ -1374,7 +1355,7 @@ fn what_opens_out_of_sight_takes_no_place_and_no_keyboard() {
     two.types("e");
     assert_eq!((two.front(), &*two.draft(A)), (A, "one"));
     assert_eq!(two.of(A).and_then(Main::thread_id), Some("one"));
-    assert_eq!(tabs(&two), before + 1);
+    assert_eq!(tabs(&two), before);
     two.end();
 }
 
@@ -1382,7 +1363,7 @@ fn what_opens_out_of_sight_takes_no_place_and_no_keyboard() {
 /// thread of the other server that comes in its place.
 #[test]
 fn a_thread_that_goes_gives_its_keys_to_no_thread_of_another_server() {
-    let mut two = in_one_pane();
+    let mut two = Two::side_by_side();
     two.click(A, "message");
     two.types("for one");
     let server_session = &two.sessions[A];

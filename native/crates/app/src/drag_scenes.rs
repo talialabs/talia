@@ -68,7 +68,9 @@ fn side(app: &mut App, dark: bool) {
 
 fn tabs(main: &Main) -> Vec<String> {
     let tabs = main.tab_pane().map(|pane| &pane.tabs);
-    { tabs.into_iter().flatten() }.map(|tab| tab.id.clone()).collect()
+    { tabs.into_iter().flatten() }
+        .map(|tab| tab.id.clone())
+        .collect()
 }
 
 fn place_of(main: &Main, thread: &str) -> Option<String> {

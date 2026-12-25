@@ -16,7 +16,7 @@ use talia_native::page::wire::Ask;
 use talia_native::scenes;
 use talia_native_client::attached::Source;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::tabs::Direction;
+use talia_native_client::tabs::Where;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use talia_native_page::{Input, Keys, Look, Mouse, Size};
 
@@ -498,7 +498,7 @@ fn a_page_ends_with_its_pane() {
         let tab = main.tab_pane().and_then(|pane| pane.shown());
         let tab = tab.expect("a tab").id.clone();
         // It has the keyboard then, and nothing of the page.
-        main.split_tab(&tab, Direction::Right);
+        main.move_windows(std::slice::from_ref(&tab), Where::Panel);
         main.close_tab(&tab);
     });
     settle(&mut runtime);

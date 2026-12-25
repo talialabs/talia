@@ -80,7 +80,9 @@ impl Main {
         }
         // Which projects are shown is of the page's tab here.
         if self.page_tab(Page::Pulls).is_some() {
-            filter.project_id.clone_from(&self.pulls.filter().project_id);
+            filter
+                .project_id
+                .clone_from(&self.pulls.filter().project_id);
         }
         if filter == self.pulls.filter().normalized() {
             return;

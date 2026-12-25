@@ -599,7 +599,7 @@ fn a_new_thread_that_moves_leaves_the_other_tabs_of_its_server() {
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
         let draft = main.thread_id().expect("a new thread").to_owned();
-        main.open_in_tab(&other);
+        main.open_to_side(&other);
         main.open_thread(&draft);
     });
     settle(&mut runtime);

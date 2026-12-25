@@ -71,7 +71,11 @@ fn drawer(layout: &Layout, thread: &ThreadRef) -> Vec<(String, Where)> {
 impl State {
     /// The side panel's share where nobody has moved its edge, and that of what is below.
     fn usual_shares(&self) -> (f64, f64) {
-        let of = |kind| self.1.drawn_share(kind).unwrap_or_else(|| companion_share(kind));
+        let of = |kind| {
+            self.1
+                .drawn_share(kind)
+                .unwrap_or_else(|| companion_share(kind))
+        };
         (of(Companion::Panel), of(Companion::Terminal))
     }
 
@@ -163,10 +167,11 @@ impl State {
     /// The surfaces of a thread that are put away.
     fn away(&self, thread: &ThreadRef) -> impl Iterator<Item = &str> {
         let side = self.0.sides.get(&thread.key()).into_iter();
-        side.flat_map(|side| side.contents()).filter_map(|one| match one {
-            Content::Surface { surface, .. } => Some(surface.as_str()),
-            _ => None,
-        })
+        side.flat_map(|side| side.contents())
+            .filter_map(|one| match one {
+                Content::Surface { surface, .. } => Some(surface.as_str()),
+                _ => None,
+            })
     }
 
     fn is_away(&self, thread: &ThreadRef, surface: &str) -> bool {
@@ -255,10 +260,14 @@ impl State {
         if is_terminal(surface) {
             // Another one goes where those are: beside the one with the keyboard, or below.
             let stands = |tab: &str| layout.stands(tab);
-            let focused = layout.tab().filter(|tab| tab.content.thread() == Some(thread));
+            let focused = layout
+                .tab()
+                .filter(|tab| tab.content.thread() == Some(thread));
             let focused = focused.filter(|tab| surface_of(tab).is_some_and(is_terminal));
             let focused = focused.and_then(|tab| stands(&tab.id));
-            let below = { drawer(layout, thread) }.iter().any(|(_, at)| *at == Where::Below);
+            let below = { drawer(layout, thread) }
+                .iter()
+                .any(|(_, at)| *at == Where::Below);
             to = focused.unwrap_or(if below { Where::Below } else { to });
         }
         let at = match to {
@@ -313,13 +322,25 @@ impl State {
             return;
         }
         let terminal = is_terminal(surface);
-        let to = if terminal { Where::Tabs } else { self.usual(surface) };
+        let to = if terminal {
+            Where::Tabs
+        } else {
+            self.usual(surface)
+        };
         let here = layout.side_of(thread).is_some();
         let others = drawer(layout, thread);
         let after = match to {
-            Where::Panel => layout.panel_of(thread).and_then(|panel| panel.active.clone()),
+            Where::Panel => layout
+                .panel_of(thread)
+                .and_then(|panel| panel.active.clone()),
             // After its other terminals, or behind the conversation, where ⌘J takes it from.
-            _ => { others.last().filter(|_| terminal).map(|(tab, _)| tab.clone()) }.or_else(|| {
+            _ => {
+                others
+                    .last()
+                    .filter(|_| terminal)
+                    .map(|(tab, _)| tab.clone())
+            }
+            .or_else(|| {
                 let chat = layout.chat_of(thread, None)?;
                 Some(layout.tab_at(chat).id.clone())
             }),
@@ -478,13 +499,17 @@ impl Main {
         let key = |terminal: &String| content(&of, &format!("terminal:{terminal}")).key();
         let shown = |terminal: &&String| {
             self.layout().is_some_and(|layout| {
-                layout.visible().any(|tab| tab.content.key() == key(terminal))
+                layout
+                    .visible()
+                    .any(|tab| tab.content.key() == key(terminal))
             })
         };
         let side = self.companions().0.sides.get(&of.key());
         let front = |terminal: &&String| {
             side.is_some_and(|side| {
-                [&side.below, &side.tabs].iter().any(|one| one.front == Some(key(terminal)))
+                [&side.below, &side.tabs]
+                    .iter()
+                    .any(|one| one.front == Some(key(terminal)))
             })
         };
         { all.iter().find(shown) }
@@ -642,9 +667,8 @@ impl Main {
         }
         self.arrange_companions(|companions, layout, ids| {
             let all = drawer(layout, &thread);
-            let under = |(tab, stands): &(String, Where)| {
-                (*stands == Where::Below).then(|| tab.clone())
-            };
+            let under =
+                |(tab, stands): &(String, Where)| (*stands == Where::Below).then(|| tab.clone());
             let below: Vec<String> = all.iter().filter_map(under).collect();
             let Some(chat) = layout.chat_of(&thread, None) else {
                 return;
@@ -675,8 +699,14 @@ impl Main {
     pub(super) fn panel_thread(&self) -> Option<ThreadRef> {
         let own = self.thread_id().map(|id| self.thread_ref(id));
         own.or_else(|| {
-            let place = self.layout()?.panes_shown().find(|pane| pane.id == self.place());
-            place?.thread().filter(|of| of.environment == self.tabs.environment).cloned()
+            let place = self
+                .layout()?
+                .panes_shown()
+                .find(|pane| pane.id == self.place());
+            place?
+                .thread()
+                .filter(|of| of.environment == self.tabs.environment)
+                .cloned()
         })
     }
 
@@ -725,16 +755,16 @@ impl Main {
 
     /// The pane is the side panel: what "+" adds there is one of its tabs.
     pub(crate) fn is_side_pane(&self) -> bool {
-        self.layout().is_some_and(|layout| layout.is_panel(self.place()))
+        self.layout()
+            .is_some_and(|layout| layout.is_panel(self.place()))
     }
 
     /// What stands beside the conversation has the keyboard in a window where the web app lays it
     /// over the conversation as a sheet: Escape is for it.
     #[must_use]
     pub(crate) fn panel_covers(&self) -> bool {
-        self.is_sheet_wide()
-            && { self.panel_tab().map(|tab| &tab.id) }
-                .is_some_and(|side| self.focused_tab().is_some_and(|tab| tab.id == *side))
+        self.is_sheet_wide() && { self.panel_tab().map(|tab| &tab.id) }
+            .is_some_and(|side| self.focused_tab().is_some_and(|tab| tab.id == *side))
     }
 
     /// ⌥⌘B: the side panel goes away, or comes back as it was left (`toggleThreadSidePane`). False
@@ -889,7 +919,11 @@ impl Main {
 
     /// The tab of the open thread's side that it had in front when it left the screen.
     pub(super) fn front_left(&self, thread: &str) -> Option<String> {
-        let side = self.companions().0.sides.get(&self.thread_ref(thread).key())?;
+        let side = self
+            .companions()
+            .0
+            .sides
+            .get(&self.thread_ref(thread).key())?;
         side.tabs.front.clone()
     }
 

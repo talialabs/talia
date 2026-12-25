@@ -173,34 +173,35 @@ fn the_last_tab_of_a_pane_takes_the_pane_along() {
     key(&mut runtime, Key::Command('w'), false, false);
     assert_eq!(main_of(&runtime).panes(), [left]);
     assert!(has_focus(&runtime, left));
-    // Its pane is gone, so it comes back as a tab of the one that is left.
+    // It comes back beside the one that is left, which stays.
     key(&mut runtime, Key::Command('t'), false, true);
-    assert_eq!(main_of(&runtime).panes(), [left]);
-    assert_eq!(threads(&runtime), [Some("t3")]);
-    assert_eq!(main_of(&runtime).tab_pane().expect("tabs").tabs.len(), 2);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+    assert_eq!(threads(&runtime), [Some("t1"), Some("t3")]);
 }
 
 #[test]
-fn a_tab_is_put_beside_and_below_from_its_menu() {
-    for (entry, beside) in [
-        ("Split right", true),
-        ("Split down", false),
-        ("Move to a new column", true),
-    ] {
+fn an_empty_side_is_put_beside_and_below_from_the_menu_of_a_conversation() {
+    for (entry, beside) in [("Split right", true), ("Split down", false)] {
         let mut runtime = scene("tabs");
         let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+        let before = main_of(&runtime).tab_pane().expect("tabs").tabs.len();
         tab_menu(&mut runtime, entry);
         assert_eq!(main_of(&runtime).panes().len(), 2, "{entry}");
-        let moved = pane_of(&runtime, &thread);
-        assert_eq!(main_of(&runtime).pane(), moved, "{entry}");
-        let panes = main_of(&runtime).panes();
-        let stayed = panes
-            .into_iter()
-            .find(|pane| *pane != moved)
-            .expect("the other");
+        let stayed = pane_of(&runtime, &thread);
+        let new = main_of(&runtime).pane();
+        assert_ne!(new, stayed, "{entry}");
         let [x, y, ..] = rect(&runtime, &inside(&runtime, stayed, "message"));
-        let [to, down, ..] = rect(&runtime, &inside(&runtime, moved, "message"));
+        let [to, down, ..] = rect(&runtime, &inside(&runtime, new, "new-tab-list"));
         assert_eq!((to > x, down > y), (beside, !beside), "{entry}");
+        // A thread chosen in the list comes there, and the first keeps its tabs.
+        runtime.click("t3/card");
+        settle(&mut runtime);
+        assert_eq!(pane_of(&runtime, "t3"), new, "{entry}");
+        assert_eq!(main_of(&runtime).panes().len(), 2, "{entry}");
+        let count = main_of(&runtime).with_pane(stayed, |main| {
+            main.tab_pane().map_or(0, |pane| pane.tabs.len())
+        });
+        assert_eq!(count, Some(before), "{entry}");
     }
 }
 

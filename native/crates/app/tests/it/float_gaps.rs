@@ -91,7 +91,7 @@ fn pill() -> Runtime<App> {
     let threads: Vec<_> = threads.map(|one| one.id.clone()).collect();
     for thread in &threads {
         let main = runtime.state.main_mut().expect("the main screen");
-        main.open_in_tab(thread);
+        main.open_row(thread);
         settle(&mut runtime);
     }
     let (_, second) = crate::dictation::two_threads(&runtime);

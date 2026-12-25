@@ -729,7 +729,7 @@ fn asked_to_beside_another() -> Runtime<App> {
     let mut runtime = asked_to();
     // Gone to one after the other, so that the card comes to the screen anew with its thread.
     for thread in ["t3", "t1"] {
-        runtime.update(|app, _| app.main_mut().expect("the main screen").open_in_tab(thread));
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_row(thread));
         settle(&mut runtime);
     }
     runtime.update(|_, tx| tx.blur());

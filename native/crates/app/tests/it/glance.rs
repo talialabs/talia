@@ -519,7 +519,7 @@ fn a_draft_behind_a_new_tab_is_left_when_discarded() {
     let mut runtime = drafted();
     open(&mut runtime, PAINT);
     let id = main(&runtime).thread_id().expect("a draft").to_owned();
-    change(&mut runtime, |main| main.open_in_tab(&id));
+    change(&mut runtime, |main| main.open_row(&id));
     change(&mut runtime, Main::new_tab);
     let of = main(&runtime).thread_id().map(str::to_owned);
     change(&mut runtime, |main| main.discard_draft(&id));

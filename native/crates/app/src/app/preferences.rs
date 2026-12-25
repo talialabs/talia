@@ -515,7 +515,8 @@ impl Main {
             self.sync_card();
         }
         if widths {
-            self.arrange_companions(|companions, _, _| companions.2 = true);
+            self.tabs.companions.2 = true;
+            self.arrange_companions(|_, _, _| {});
         }
     }
 

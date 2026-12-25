@@ -386,7 +386,7 @@ fn both_threads_and_what_is_written_in_each_are_there_after_a_restart() {
         shows(runtime, "one") || shows(runtime, "two")
     });
     let main = main_mut(&mut runtime);
-    main.open_in_tab("one");
+    main.open_row("one");
     main.open_beside("two", Direction::Right);
     main.draft.insert("for the second");
     let left = main.pane_of("one").expect("a pane");

@@ -2,9 +2,9 @@
 //! it: where it opens, and that it goes and comes with its thread.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
-use talia_native::app::App;
 use talia_native::app::changes::Scope;
 use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
 
 use crate::pulls::press;
 use crate::window::main_of;
@@ -196,49 +196,35 @@ fn what_the_user_put_away_stays_away() {
 }
 
 #[test]
-fn two_panes_show_a_file_each_and_a_diff_of_their_own() {
+fn beside_two_threads_the_panel_is_of_the_one_that_is_worked_in() {
     let mut runtime = scene("beside-streaming");
     let threads: Vec<_> = shown(&runtime).into_iter().map(|(id, _)| id).collect();
     for thread in &threads {
         open(&mut runtime, thread);
         surface(&mut runtime, file(&format!("{thread}.rs")));
+        assert_eq!(beside::shown(&runtime), [format!("file:{thread}.rs")]);
+        assert_eq!(column(&runtime), (2, 3));
     }
-    let main = main_of(&runtime);
-    let of = |main: &talia_native::app::Main| {
-        let held = main.held()?;
-        let file = main.opened_file(&format!("{}.rs", held.thread));
-        Some((held.thread.clone(), held.surface.id(), file.is_some()))
-    };
-    let panes = main.panes().into_iter();
-    let files: Vec<_> = { panes.filter_map(|pane| main.with_pane(pane, of)) }
-        .flatten()
-        .collect();
-    assert_eq!(files.len(), 2, "{files:?}");
-    for thread in &threads {
-        let its = (thread.clone(), format!("file:{thread}.rs"), true);
-        assert!(files.contains(&its), "{files:?}");
-    }
-    // The same for a diff: a scope that is chosen in one is not the other's.
+    // A press in the other conversation brings what is its own.
     for thread in &threads {
         open(&mut runtime, thread);
+        assert_eq!(beside::shown(&runtime), [format!("file:{thread}.rs")]);
+        let main = main_of(&runtime);
+        assert_eq!(main.thread_id(), Some(thread.as_str()));
+        let both = shown(&runtime).into_iter().map(|(id, _)| id);
+        let both: std::collections::BTreeSet<_> = both.collect();
+        assert_eq!(both.len(), 2, "{both:?}");
         surface(&mut runtime, Surface::Diff);
     }
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.choose_scope(Scope::Turn(Some(1)));
-    });
-    settle(&mut runtime);
-    let main = main_of(&runtime);
-    let of = |main: &talia_native::app::Main| {
-        let held = main.held()?;
-        (held.surface == Surface::Diff).then(|| main.diff_scope())
-    };
-    let panes = main.panes().into_iter();
-    let scopes: Vec<_> = { panes.filter_map(|pane| main.with_pane(pane, of)) }
-        .flatten()
-        .collect();
-    assert_eq!(scopes.len(), 2);
-    assert_ne!(scopes[0], scopes[1]);
+    // A scope that is chosen for one is not the other's.
+    main_do(&mut runtime, |main| main.choose_scope(Scope::Turn(Some(1))));
+    let chosen = main_of(&runtime).diff_scope();
+    open(&mut runtime, &threads[0]);
+    main_do(&mut runtime, |main| main.open_surface(Surface::Diff));
+    assert_ne!(main_of(&runtime).diff_scope(), chosen);
+    open(&mut runtime, &threads[1]);
+    main_do(&mut runtime, |main| main.open_surface(Surface::Diff));
+    assert_eq!(main_of(&runtime).diff_scope(), chosen);
 }
 
 #[test]
@@ -322,9 +308,9 @@ fn a_terminal_beside_another_thread_leaves_that_one_alone() {
     assert_eq!(main_of(&runtime).pane_columns().len(), 2);
 }
 
-/// As in the web app: only the tab that was closed goes.
+/// Its shell goes on.
 #[test]
-fn a_terminal_stays_when_the_tab_of_its_thread_is_closed() {
+fn a_terminal_goes_with_the_conversation_that_is_closed_and_comes_back() {
     let mut runtime = scene("tools");
     let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
     let id = terminal(&mut runtime);
@@ -335,14 +321,12 @@ fn a_terminal_stays_when_the_tab_of_its_thread_is_closed() {
         main.close_tab(&tab.flatten().expect("the thread's tab"));
     });
     settle(&mut runtime);
-    let alone = (thread.clone(), Some(id));
-    assert_eq!(shown(&runtime), std::slice::from_ref(&alone));
     assert!(runtime.find("close-confirm").is_none());
-    // A thread can be opened from there: it takes a tab, not the terminal's place.
-    open(&mut runtime, "t2");
-    let main = main_of(&runtime);
-    assert_eq!(main.thread_id(), Some("t2"));
-    assert_eq!(main.held_terminal(), None);
+    assert_eq!(main_of(&runtime).panes().len(), 1);
+    assert_eq!(held(&runtime), None);
+    open(&mut runtime, &thread);
+    let both = [(thread.clone(), None), (thread, Some(id))];
+    assert_eq!(shown(&runtime), both);
 }
 
 /// The key is heard in the field of the conversation, whose pane is worked for while it is done.
@@ -412,12 +396,9 @@ fn main_do(runtime: &mut Runtime<App>, run: impl Fn(&mut talia_native::app::Main
 #[test]
 fn a_thread_chosen_with_a_page_in_front_brings_its_own_and_the_other_ones_go() {
     type Way = fn(&mut Runtime<App>, &str);
-    let ways: [(&str, Way); 5] = [
+    let ways: [(&str, Way); 4] = [
         ("the list", |runtime, thread| {
             main_do(runtime, |main| main.open_row(thread));
-        }),
-        ("a tab that stays", |runtime, thread| {
-            main_do(runtime, |main| main.open_in_tab(thread));
         }),
         ("a notification", |runtime, thread| {
             main_do(runtime, |main| main.open_told(thread));
@@ -468,11 +449,11 @@ fn the_ways_back_from_a_page_bring_what_stood_beside_the_thread() {
     press(&mut runtime, "open-issues");
     // Meanwhile the thread's own stay beside the page.
     assert_eq!(beside::shown(&runtime), ["diff"]);
-    main_do(&mut runtime, |main| main.open_in_tab("t2"));
+    main_do(&mut runtime, |main| main.open_row("t2"));
     press(&mut runtime, "open-issues");
     press(&mut runtime, "page-back");
     stands(&runtime, "t2", &drawer);
-    main_do(&mut runtime, |main| main.open_in_tab("t1"));
+    main_do(&mut runtime, |main| main.open_row("t1"));
     press(&mut runtime, "open-issues");
     press(&mut runtime, "page-back");
     stands(&runtime, "t1", &drawer);
@@ -688,4 +669,60 @@ fn a_terminal_of_the_side_pane_goes_and_comes_with_it() {
     click(&mut runtime, "panel-toggle");
     assert_eq!(columns(&runtime), 2);
     assert_eq!(shown(&runtime)[1].1, Some(id));
+}
+
+/// From a tab to the panel and back by what is on the tab and on top of the panel: it is the same
+/// terminal all along, and both can be there at once.
+#[test]
+fn a_window_goes_to_the_side_panel_and_back_as_it_is() {
+    let mut runtime = scene("tools");
+    beside::new_tab(&mut runtime);
+    click(&mut runtime, "open:t");
+    let id = held(&runtime).expect("a terminal");
+    assert_eq!(columns(&runtime), 1);
+    click(&mut runtime, "to-panel");
+    assert_eq!(columns(&runtime), 2);
+    assert_eq!(held(&runtime).as_ref(), Some(&id));
+    assert!(runtime.find("message").is_some(), "the conversation");
+    // Another one in a tab leaves it there.
+    runtime.click("message");
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    click(&mut runtime, "open:f");
+    assert_eq!(beside::shown(&runtime), ["files"]);
+    assert_eq!(columns(&runtime), 2);
+    click(&mut runtime, "to-tab");
+    assert_eq!(columns(&runtime), 1);
+    assert_eq!(held(&runtime), Some(id));
+    assert!(runtime.find("close-confirm").is_none());
+}
+
+/// Shift is for the other place, with a letter as with a click, and so is the small button.
+#[test]
+fn a_new_tab_opens_things_in_the_side_panel_with_shift() {
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    let mut runtime = scene("tools");
+    beside::new_tab(&mut runtime);
+    let key = Key::Text("F".to_owned());
+    runtime.key(KeyEvent { key, mods: shift });
+    settle(&mut runtime);
+    assert_eq!(beside::shown(&runtime), ["files"]);
+    assert_eq!(columns(&runtime), 2);
+    assert!(runtime.find("message").is_some(), "the conversation");
+    // From the panel it is a tab.
+    main_do(&mut runtime, Main::add_tab);
+    let key = Key::Text("D".to_owned());
+    runtime.key(KeyEvent { key, mods: shift });
+    settle(&mut runtime);
+    assert_eq!(column(&runtime), (0, 2));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    // And with the button at the end of a row.
+    let mut runtime = scene("tools");
+    beside::new_tab(&mut runtime);
+    click(&mut runtime, "open:d/other-place");
+    assert_eq!(beside::shown(&runtime), ["diff"]);
+    assert_eq!(columns(&runtime), 2);
 }

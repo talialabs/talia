@@ -648,7 +648,7 @@ impl Main {
 }
 
 /// The end of a press is looked for ([`Main::follow_press`]).
-pub(super) const PRESSED: &str = "panel-press";
+pub(super) const PRESSED: rune::WakeKey = rune::WakeKey::new(262);
 
 /// The keyboard goes to what is in front now, after a server without it was given it by something
 /// that a person did on another one.

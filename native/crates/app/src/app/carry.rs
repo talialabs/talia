@@ -321,7 +321,10 @@ impl Main {
     /// A page from the foot of the list, for the thread it is let go at.
     pub fn carry_page(&mut self, page: Page) {
         if let Some(kind) = page.kind() {
-            self.carry(Load::New(super::pages::every_project(kind), self.place.clone()));
+            self.carry(Load::New(
+                super::pages::every_project(kind),
+                self.place.clone(),
+            ));
         }
     }
 
@@ -484,11 +487,13 @@ impl Main {
     /// A thread, or an empty side, is on its way, and no window of a thread.
     pub(crate) fn carries_side(&self) -> bool {
         let tab = self.carried_tab();
-        tab.is_some_and(|tab| match (&tab.content, self.carried().map(|one| &one.load)) {
-            (Content::Chat(_), _) => true,
-            (content, Some(Load::New(..))) => content.is_launcher(),
-            _ => false,
-        })
+        tab.is_some_and(
+            |tab| match (&tab.content, self.carried().map(|one| &one.load)) {
+                (Content::Chat(_), _) => true,
+                (content, Some(Load::New(..))) => content.is_launcher(),
+                _ => false,
+            },
+        )
     }
 
     pub(crate) fn is_panel_place(&self, pane: &str) -> bool {

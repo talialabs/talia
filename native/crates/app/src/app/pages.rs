@@ -157,6 +157,13 @@ impl Main {
     /// front.
     pub(super) fn show_page_tab(&mut self, page: Page, chosen: Option<Content>) {
         let Some(kind) = page.kind() else { return };
+        self.take_row();
+        let in_sight = self.page_tab(page).map(|(tab, _)| tab);
+        let in_sight = in_sight.filter(|_| chosen.is_none() && self.shows_page(page));
+        if let Some(tab) = in_sight {
+            self.show_tab(&tab);
+            return;
+        }
         let of = { chosen.as_ref() }.and_then(|one| one.thread().cloned());
         let of = of.filter(|of| self.has_thread(&of.thread));
         let content = chosen.clone().unwrap_or_else(|| every_project(kind));
@@ -176,12 +183,7 @@ impl Main {
 
     /// Goes to the page's tab of this thread, or opens it with `content`, in the place of
     /// `launcher` if there is one.
-    fn open_page_in(
-        &mut self,
-        of: Option<ThreadRef>,
-        content: Content,
-        launcher: Option<&str>,
-    ) {
+    fn open_page_in(&mut self, of: Option<ThreadRef>, content: Content, launcher: Option<&str>) {
         self.take_row();
         // A page is of this server, and so is the thread it is a tab of.
         let mine = |main: &Self| {
@@ -265,7 +267,9 @@ impl Main {
             let mut all = chosen.iter();
             { all.find(|(one, _)| one == name) }.map(|(_, value)| value.clone())
         };
-        let own = self.project_of_page(content).filter(|_| value(ALL).is_none());
+        let own = self
+            .project_of_page(content)
+            .filter(|_| value(ALL).is_none());
         match page {
             Page::Pulls => {
                 let mut filter = self.pulls.filter().clone();

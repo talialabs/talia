@@ -471,22 +471,24 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                 continue;
             }
             let id = tab.id.clone();
-            menu = menu.item(
-                MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                    act_there(app, tx, |main| main.move_windows(&[id.clone()], to));
-                }),
-            );
+            menu = menu.item(MenuItem::new(words).on_select_tx(
+                move |app: &mut App, tx: &mut Tx| {
+                    act_there(app, tx, |main| {
+                        main.move_windows(std::slice::from_ref(&id), to)
+                    });
+                },
+            ));
         }
     } else {
         for (side, words) in [
             (Direction::Right, "Split right"),
             (Direction::Down, "Split down"),
         ] {
-            menu = menu.item(
-                MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            menu = menu.item(MenuItem::new(words).on_select_tx(
+                move |app: &mut App, tx: &mut Tx| {
                     act_there(app, tx, |main| main.new_pane(side));
-                }),
-            );
+                },
+            ));
         }
     }
     let pane = main.layout_pane_of(&tab.id);
@@ -807,10 +809,11 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let list = listed(NewTab::Whole, keys)
         .py(24.0)
         .child(
-            row()
-                .px(10.0)
-                .pb(4.0)
-                .child(text("Choose a thread in the list, or start one in").font(TINY).color(look.muted)),
+            row().px(10.0).pb(4.0).child(
+                text("Choose a thread in the list, or start one in")
+                    .font(TINY)
+                    .color(look.muted),
+            ),
         )
         .children(projects)
         .children(none)

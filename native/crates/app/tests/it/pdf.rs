@@ -14,7 +14,7 @@ use talia_native::pdf::wire::{Ask, Said};
 use talia_native::pdf_scenes::{MANUAL, made, made_sized};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
-use talia_native_client::tabs::Direction;
+use talia_native_client::tabs::Where;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -574,7 +574,7 @@ fn split_off(runtime: &mut Runtime<App>) {
         let main = app.main_mut().expect("the main screen");
         let tab = main.tab_pane().and_then(|pane| pane.shown());
         let tab = tab.expect("a tab").id.clone();
-        main.split_tab(&tab, Direction::Right);
+        main.move_windows(std::slice::from_ref(&tab), Where::Panel);
     });
     settle(runtime);
 }
