@@ -71,6 +71,8 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
         };
         // What it says beside this one.
         let many = main.over_notices(app.now).len() > 1 || main.work_face(app.now).is_some();
+        // Asked before its body goes into the opened pill, which can be closed again too.
+        let turns = many || front.as_ref().is_some_and(Said::has_more);
         let more = open.then(|| {
             let whole = front.as_mut().and_then(|said| said.whole(look));
             more(app, look, main, face, whole, room(look, main))
@@ -84,7 +86,7 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
             .children(more)
             .child(match (face.about, &mut front) {
                 (About::Notice(_), Some(said)) => {
-                    notice(look, main, said, face, open, many, app.now)
+                    notice(look, main, said, face, open, turns, app.now)
                 }
                 _ => closed(look, main, face, open, app.now),
             });
@@ -284,7 +286,7 @@ fn notice(
     said: &mut Said,
     face: &Face,
     open: bool,
-    many: bool,
+    turns: bool,
     now: Millis,
 ) -> El {
     let about = face.about;
@@ -292,7 +294,7 @@ fn notice(
         .since
         .map(|since| counted(look, elapsed_seconds(now - since)));
     let label = if open { "Hide details" } else { "Show details" };
-    let turn = (said.has_more() || many).then(|| {
+    let turn = turns.then(|| {
         presses(el().key("pill-line"))
             .label(label)
             .help(label)

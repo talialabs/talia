@@ -1329,6 +1329,7 @@ fn a_real_server_says_why_a_clone_failed() {
             .expect("git");
         assert!(done.success());
     }
+    crate::stands(&mut runtime);
     runtime.click("retry-clone");
     until(&mut runtime, "the second try", |runtime| {
         main_of(runtime).open_clone().is_none() && runtime.find("clone-banner").is_none()

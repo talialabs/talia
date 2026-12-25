@@ -96,6 +96,7 @@ pub(crate) fn all_said(runtime: &Runtime<App>) -> String {
 fn the_notice_leads_to_a_sign_in_that_takes_the_code() {
     let mut runtime = scene("signed-out");
     assert!(runtime.find("signed-out").is_some());
+    crate::stands(&mut runtime);
     click(&mut runtime, "signed-out-set-up");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
     let stream = followed(&runtime, "claudeAgent");

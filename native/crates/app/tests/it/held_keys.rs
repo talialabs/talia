@@ -148,6 +148,7 @@ fn commands(runtime: &Runtime<App>) -> usize {
 #[test]
 fn a_second_key_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     let before = commands(&runtime);
     asks_and_says_no(
         &mut runtime,
@@ -161,6 +162,7 @@ fn a_second_key_does_not_switch_the_branch() {
 #[test]
 fn a_double_click_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     let switched = |runtime: &Runtime<App>| {
         actions(runtime)
             .iter()
@@ -186,6 +188,7 @@ fn a_double_click_does_not_switch_the_branch() {
 #[test]
 fn a_fresh_return_switches_the_branch_at_once() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     tab_to(&mut runtime, "restore-branch");
     stroke(&mut runtime, SPACE, false);
     tab_to(&mut runtime, "confirm-switch");

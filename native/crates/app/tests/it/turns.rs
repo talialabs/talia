@@ -693,7 +693,7 @@ fn commands(runtime: &Runtime<App>) -> Vec<(String, serde_json::Value)> {
 }
 
 /// The pill says one notice at a time: the others stand in it once it is open.
-fn reached(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn reached(runtime: &mut Runtime<App>, key: &str) {
     crate::stands(runtime);
     if runtime.find(key).is_none() {
         runtime.click("pill-line");
@@ -869,6 +869,7 @@ fn a_workspaces_limit_gives_the_words_for_the_admin() {
     let board = rune::clipboard::memory();
     runtime.use_clipboard(&board);
     runtime.update(|_, _| ());
+    crate::stands(&mut runtime);
     runtime.click("limit-admin");
     settle(&mut runtime);
     let words = board.text().expect("copied");
