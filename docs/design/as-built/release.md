@@ -58,7 +58,7 @@ published: no Mac could update an app that names another team or none.
 
 1. A dry run on `main` for the version and commit, and its run id.
 2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it takes only a run of this
-   workflow that was started by hand on this repository's `main` (or an hourly cut under the conditions in cut.md), fetches the zip and its sum from it,
+   workflow that was started by hand on this repository's `main`, fetches the zip and its sum from it,
    compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), makes the `.dmg` from the
    signed app and signs that too. All of it then stands in `signed/run-<run id>` and stays there. The `.dmg` is
    submitted to Apple, once: that makes a ticket for the app in it as well. With the tickets stapled to both, the
