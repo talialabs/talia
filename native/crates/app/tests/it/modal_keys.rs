@@ -431,6 +431,21 @@ fn under_the_warnings_of_a_turn_the_thread_is_neither_settled_nor_pinned() {
     }
 }
 
+/// In a narrow window only the pane with the keyboard is drawn: what is open in the other one holds
+/// back no key.
+#[test]
+fn warnings_that_are_no_longer_on_the_screen_hold_back_no_key() {
+    let mut runtime = scene_in("events-running", (700.0, 800.0), || scenes::NOW);
+    runtime.click("turn-warnings");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).is_listed_over());
+    let rules = json!([rule("diff.toggle", "f8", false, false, false)]);
+    bound(&mut runtime, &rules);
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    assert!(runtime.find("turn-warnings-list").is_none());
+    assert!(!main_of(&runtime).is_listed_over());
+}
+
 /// Rune closes the window, and with it the app, for a ⌘W that nobody took.
 #[test]
 fn the_key_that_closes_a_tab_is_never_left_to_the_window() {

@@ -86,14 +86,13 @@ const NO_LIST: &str = "This computer gives talia no list of microphones.";
 const ROW: f32 = 36.0;
 
 /// Takes a row to another of the `count` places. Escape puts it back.
-fn grip(look: &Look, key: &str, name: &str, index: usize, count: usize) -> El {
+fn grip(look: &Look, key: &str, index: usize, count: usize) -> El {
     let dragged = key.to_owned();
     el().key(format!("microphone-grip:{key}"))
         .size(16.0, 28.0)
         .center()
-        .role("button")
-        .label(format!("Reorder {name}"))
-        .help("Drag to reorder")
+        // The buttons beside it do the same for a reader, as in the web app.
+        .a11y_hidden()
         .cursor(Cursor::Grab)
         .child(icon(&icons::GRIP, 14.0).color(look.muted))
         .on_drag(
@@ -193,7 +192,6 @@ fn order_list(look: &Look, main: &Main) -> El {
                 ),
                 None => el().w(28.0),
             });
-        let label = name.clone();
         let line = row()
             .key(format!("microphone-row:{key}"))
             .role("listitem")
@@ -217,7 +215,7 @@ fn order_list(look: &Look, main: &Main) -> El {
                     .wrap(),
             )
             .children(mark.map(|(words, color)| text(words).font(TINY).color(color).nowrap()))
-            .child(grip(look, &key, &label, at, count))
+            .child(grip(look, &key, at, count))
             .child(buttons);
         if dragged.is_some_and(|(one, _)| one == key) {
             line.radius(8.0).fill(look.hover)

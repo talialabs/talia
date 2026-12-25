@@ -6,7 +6,6 @@ use talia_native_parts::popover;
 
 use crate::app::{App, Main};
 use crate::keys::{BESIDE, HOVERS, LAYERS};
-use crate::warnings_view;
 
 /// The dialog in front, as last drawn. Rune holds the keyboard in every element that is modal, so
 /// every dialog is one.
@@ -45,12 +44,8 @@ pub(crate) const PALETTE_PLACE: &str = "presses";
 /// Tells every server on the window what is in front of it.
 pub(crate) fn seen(app: &App, drawn: &El) {
     let front = of(drawn);
+    let listed = app.lists_in_rows > 0 || lists(drawn);
     let Some(main) = app.main() else { return };
-    // The rows of a conversation are drawn after this, with the list that one of them can open.
-    let listed = lists(drawn)
-        || app
-            .on_screen(main)
-            .any(|(_, main)| warnings_view::is_open(main));
     let tell = |main: &Main| {
         main.front.set(front);
         main.listed_over.set(listed);

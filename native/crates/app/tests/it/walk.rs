@@ -179,15 +179,12 @@ fn open_already(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
 /// Whether it is the grip of a block of the details card, which is dragged, or picked up by Space
 /// or Enter: a click does nothing, as in the web app (`ThreadDetailsBlocks.tsx`). It shows only while
 /// the pointer is on the card, so where the pointer was there already not even that changes. The
-/// grip of a queued message only drags too, and that of a microphone, which has buttons beside it that
-/// move it up and down (`MicrophoneOrderList.tsx`).
+/// grip of a queued message only drags too.
 fn only_drags(element: &ElementInfo) -> bool {
-    let key = element.key.as_deref().unwrap_or_default();
-    key.starts_with("microphone-grip:")
-        || key == "grip"
-            && ["/block-", "/queue-rows/"]
-                .iter()
-                .any(|place| element.path.contains(place))
+    element.key.as_deref() == Some("grip")
+        && ["/block-", "/queue-rows/"]
+            .iter()
+            .any(|place| element.path.contains(place))
 }
 
 /// Whether it is a part of a bar of the limits whose card is open already, by the pointer that
