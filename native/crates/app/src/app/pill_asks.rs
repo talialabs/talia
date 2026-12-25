@@ -70,12 +70,15 @@ impl Main {
         let mut all: Vec<Waits> = self.approvals().map(|of| approval(of, None)).collect();
         let own = self.question();
         all.extend(own.map(|of| one(About::Asked, &of.request, None, of.waiting.reply)));
-        let below = self.child_approvals().into_iter();
+        // What the panel beside the thread asks is answered there.
+        let beside = |thread: &str| self.side_shown() == Some(thread);
+        let below = { self.child_approvals().into_iter() }.filter(|(thread, _)| !beside(thread));
         all.extend(below.filter_map(|(thread, item)| match &item.kind {
             Kind::Approval(of) => Some(approval(of, Some(thread))),
             _ => None,
         }));
-        let below = self.child_questions().into_iter();
+        let below = { self.child_questions().into_iter() }
+            .filter(|(thread, _)| !self.is_asked_elsewhere(thread));
         all.extend(
             below
                 .map(|(thread, of)| one(About::Asked, &of.request, Some(thread), of.waiting.reply)),
@@ -98,10 +101,11 @@ impl Main {
         })
     }
 
-    /// Whether the pill asks for a thread under the open one.
+    /// Whether the pill asks for this thread under the open one.
     #[must_use]
-    pub fn pill_asks_below(&self) -> bool {
-        self.pill_waits().iter().any(|one| one.child.is_some())
+    pub fn pill_asks_of(&self, thread: &str) -> bool {
+        let waits = self.pill_waits();
+        waits.iter().any(|one| one.child.as_deref() == Some(thread))
     }
 
     /// Whose the shown request is, where it is another thread's.
@@ -242,6 +246,18 @@ impl Main {
         };
         self.settle_requests();
         self.open_ask();
+    }
+
+    /// Opens the question of a row in the pill: of this thread, or for a subagent that takes no
+    /// messages of the one above it, which asks in its place.
+    pub(crate) fn go_to_ask(&mut self, request: &str) {
+        if !self.has_pill() {
+            let above = { self.thread_row() }.and_then(|row| row.runs_under.clone());
+            if let Some(above) = above {
+                self.open_thread(&above);
+            }
+        }
+        self.show_ask(request);
     }
 
     /// To the request after the shown one, or `back` to that before it, going round.

@@ -320,10 +320,9 @@ impl Main {
 
     #[must_use]
     pub fn pill_is_open(&self, about: About) -> bool {
-        let turned =
-            self.pill.turned.as_ref().is_some_and(|(thread, of)| {
-                Some(thread.as_str()) == self.thread_id() && of.is_as(about)
-            });
+        let turned = self.pill.turned.as_ref().is_some_and(|(thread, of)| {
+            Some(thread.as_str()) == self.thread_id() && of.is_as(about)
+        });
         turned != self.pill_opens(about)
     }
 
@@ -384,6 +383,9 @@ impl Main {
             self.pill.looked = Some(self.time_noted());
         }
         self.pill.turned = thread.filter(|_| turned).map(|thread| (thread, about));
+        if about == About::Asked && !self.pill_is_open(about) {
+            self.finish_answer_dictation();
+        }
     }
 
     /// When the pill next says something else, but for its time.

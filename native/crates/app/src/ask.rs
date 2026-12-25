@@ -531,7 +531,6 @@ fn returned(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut()
         && main.question_settled(None, clock, wait)
     {
-        main.pill.typed_on = true;
         main.advance();
     }
 }

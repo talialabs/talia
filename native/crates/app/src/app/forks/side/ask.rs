@@ -275,7 +275,10 @@ impl Main {
         let Some((asked, ask, question, answer)) = self.side_asked(thread) else {
             return;
         };
-        if ask.responding || requests::answer_of(question, &answer).is_none() {
+        if ask.responding
+            || self.pill_answers_it(&asked.request)
+            || requests::answer_of(question, &answer).is_none()
+        {
             return;
         }
         if let Some(why) = self.keys_block_at(&Place::side(thread)) {
@@ -346,17 +349,25 @@ impl Main {
         self.refold_side();
     }
 
+    /// An answer to `request` was sent from a side chat's own field.
+    pub(crate) fn side_answers_it(&self, request: &str) -> bool {
+        let mut asks = { self.forks.side.chats.values() }.filter_map(|chat| chat.ask.as_ref());
+        asks.any(|ask| ask.request == request && ask.responding)
+    }
+
     /// Takes the question away without an answer.
     pub fn side_dismiss(&mut self, thread: &str) {
         if self.side_deleting(thread) {
             return;
         }
-        let Some(ask) = self.side_ask_mut(thread) else {
+        let sent = { self.side_asked(thread) }
+            .is_some_and(|(asked, ..)| self.pill_answers_it(&asked.request));
+        let Some(ask) = self
+            .side_ask_mut(thread)
+            .filter(|ask| !sent && !ask.responding)
+        else {
             return;
         };
-        if ask.responding {
-            return;
-        }
         ask.responding = true;
         ask.error = None;
         ask.advance_at = None;

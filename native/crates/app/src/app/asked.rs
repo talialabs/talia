@@ -362,6 +362,20 @@ impl Main {
         }
     }
 
+    /// This pane's field is for the answer to `request`.
+    pub(super) fn is_asking(&self, request: &str) -> bool {
+        self.asking.as_deref() == Some(request)
+    }
+
+    pub(super) fn knows_ask(&self, request: &str) -> bool {
+        self.asks.contains_key(request)
+    }
+
+    /// An answer to `request` was sent from the pill.
+    pub(super) fn pill_answers_it(&self, request: &str) -> bool {
+        self.asks.get(request).is_some_and(|ask| ask.responding)
+    }
+
     /// The words of the answer to the question that `request` is at, in the field or not.
     pub(super) fn answer_words(&self, request: &str) -> String {
         if self.asking.as_deref() == Some(request) {
@@ -443,6 +457,7 @@ impl Main {
             return;
         };
         if ask.responding
+            || self.side_answers_it(&asked.request)
             || self.dictating_answer()
             || requests::answer_of(question, &answer).is_none()
         {
@@ -482,9 +497,12 @@ impl Main {
     }
 
     pub fn previous(&mut self) {
-        // The field stays while a key in it is saved.
-        let saving = { self.answer_place() }.is_some_and(|place| self.is_saving_at(&place));
-        if self.dictating_answer() || saving {
+        if self.dictating_answer() {
+            return;
+        }
+        // A key that waits is for this question's answer.
+        if let Some(why) = self.answer_place().and_then(|at| self.keys_block_at(&at)) {
+            self.notify(Notice::error(why));
             return;
         }
         self.advance_at = None;
@@ -502,6 +520,9 @@ impl Main {
         let Some((asked, ask, _)) = self.asks().filter(|(_, ask, _)| !ask.responding) else {
             return;
         };
+        if self.side_answers_it(&asked.request) {
+            return;
+        }
         let (thread, request) = (ask.thread.clone(), asked.request.clone());
         // What is being dictated for it goes with it.
         if self.dictating_answer() {
@@ -606,7 +627,10 @@ impl Main {
         }
         // Questions that went while they were not in the pill.
         let gone: Vec<String> = { self.asks.iter() }
-            .filter(|(request, ask)| ask.thread == thread && !self.may_ask(request, &ask.thread))
+            .filter(|(request, ask)| {
+                (ask.thread == thread || self.is_asked_here(&ask.thread))
+                    && !self.may_ask(request, &ask.thread)
+            })
             .map(|(request, _)| request.clone())
             .collect();
         for request in gone {
@@ -630,6 +654,8 @@ impl Main {
     /// The question leaves the pill: another one takes its place, or it was answered, here or
     /// somewhere else.
     pub(super) fn leave_question(&mut self) {
+        // Nothing would say that the microphone is open: the words come to where the answer is.
+        self.finish_answer_dictation();
         self.store_field();
         self.answer_field.replace_text("");
         let Some(request) = self.asking.take() else {
@@ -638,7 +664,8 @@ impl Main {
         let Some(ask) = self.asks.get(&request) else {
             return;
         };
-        if ask.responding || !self.may_ask(&request, &ask.thread) {
+        // One that was sent stays known while it waits, so that it is not sent a second time.
+        if !self.may_ask(&request, &ask.thread) {
             self.half_answered |= self.forget_ask(&request);
         }
     }
