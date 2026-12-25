@@ -7,6 +7,7 @@ use talia_native_client::places::{Kind, Row, Sign, State};
 use crate::agent_sign;
 use crate::app::places::Suggestions;
 use crate::app::{App, Main};
+use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::pane_view;

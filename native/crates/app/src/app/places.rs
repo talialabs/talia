@@ -526,9 +526,8 @@ impl Main {
         self.follow_open();
         // And one that stands in the conversation.
         if learned {
-            if self.held().is_some() {
-                self.refold();
-            }
+            // The side chats on the screen, also where the pane that asked has no conversation.
+            self.refold_side();
             self.each_pane(Self::refold);
         }
     }
