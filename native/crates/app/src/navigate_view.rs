@@ -3,7 +3,8 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, Mods, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row, text,
+    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Tx, col, el,
+    icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -48,6 +49,11 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
     let timeline = main.scroll_key();
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
+        Scroll::Place(left) => {
+            tx.release_stick_bottom(timeline);
+            let row = format!("{}/{}", main.pane_key(), left.key);
+            tx.scroll_to_anchor(ScrollAnchor::new(row, left.local_offset));
+        }
         Scroll::Top(row) => {
             tx.release_stick_bottom(timeline);
             tx.scroll_key_to(row, TARGET_OFFSET);
