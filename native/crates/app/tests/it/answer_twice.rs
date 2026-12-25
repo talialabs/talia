@@ -7,13 +7,14 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::pill::About;
 use talia_native::composer::FIELD;
 use talia_native::{SIZE, scenes};
 use talia_native_client::Action;
 use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::answer_covered::{aside, wait_here};
-use crate::answer_keys::{done, scroll_away, send, stroke};
+use crate::answer_keys::{done, send, stroke};
 use crate::forks::side_faults::{ASIDE, asked as asked_aside, hear, waits};
 use crate::panes::main_mut;
 use crate::requests::{ANSWER, change, open_question, resolve};
@@ -480,7 +481,12 @@ fn an_approval_out_of_sight_is_not_answered_by_the_button_that_has_the_keyboard(
         let mut runtime = scene("approval");
         runtime.frame(1.0);
         hold(&mut runtime, "approve");
-        scroll_away(&mut runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.turn_pill(About::Approval);
+        });
+        settle(&mut runtime);
+        runtime.frame(1.0);
         stroke(&mut runtime, code, false);
         assert!(done(&runtime).is_empty(), "{:?}", done(&runtime));
     }

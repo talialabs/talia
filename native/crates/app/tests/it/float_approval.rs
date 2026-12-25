@@ -334,8 +334,8 @@ fn a_sidebar_row_s_card_keeps_a_press_from_the_row_under_it() {
     }
     assert!(through == 0 && made > 0, "{lines}");
     let mut runtime = thread((1280.0, 800.0)).expect("the thread's card");
-    let at = blank_over(&runtime, "thread-card-card", None).expect("over something");
-    leaves(&mut runtime, "thread-card-card", at);
+    let at = scrolled_under(&mut runtime, "thread-card-card", "subagent");
+    leaves(&mut runtime, "thread-card-card", at.expect("over a row"));
 }
 
 #[test]

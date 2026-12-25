@@ -245,7 +245,7 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
     };
     assert!(main(&runtime).is_empty());
 
-    press(&mut runtime, "message");
+    press(&mut runtime, "pill-answer");
     assert_eq!(badge(&runtime, "choice:0").as_deref(), Some(first));
     assert_eq!(badge(&runtime, "side-choice:0"), None);
     alt(&mut runtime, "1");

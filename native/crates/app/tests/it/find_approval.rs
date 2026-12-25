@@ -80,8 +80,13 @@ fn press(runtime: &mut Runtime<App>, x: f32, y: f32) -> Vec<String> {
 
 /// The scene, rolled to the end of the transcript.
 fn at_the_end(size: (f32, f32)) -> Runtime<App> {
+    rolled(size, crate::asks_on_cards)
+}
+
+fn rolled(size: (f32, f32), change: impl Fn(&mut Runtime<App>)) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, || scenes::NOW);
-    crate::asks_on_cards(&mut runtime);
+    change(&mut runtime);
+    settle(&mut runtime);
     for _ in 0..3 {
         runtime.wheel(size.0 / 2.0, size.1 / 2.0, -100_000.0);
         settle(&mut runtime);
@@ -143,7 +148,7 @@ fn a_press_on_the_find_bar_does_not_allow_what_is_under_it() {
 /// The bar keeps the presses on its empty places, and its own controls still take theirs.
 #[test]
 fn the_find_bar_s_field_arrows_and_close_take_a_pointer() {
-    let mut runtime = at_the_end((1280.0, 800.0));
+    let mut runtime = rolled((1280.0, 800.0), |_| ());
     let middle = |runtime: &Runtime<App>, key: &str| {
         let all = runtime.elements();
         let found = all.iter().find(|one| one.key.as_deref() == Some(key));

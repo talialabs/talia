@@ -153,6 +153,8 @@ fn half_an_answer_goes_to_the_message_when_a_choice_is_clicked() {
     press(&mut runtime, "t1/card");
     change(&mut runtime, "limit", |_| {});
     assert_eq!(answer(&runtime), "");
+    // The message was being written a moment ago, on this clock, and what asks waits closed.
+    open_question(&mut runtime);
     press(&mut runtime, "answer");
     assert!(matches!(
         actions(&runtime).last(),
@@ -212,10 +214,10 @@ fn half_an_answer_comes_back_once_when_its_question_is_gone_from_the_thread() {
     assert_eq!(written(&runtime), "Also\n\n800 m");
 }
 
-/// Half an answer goes under the queued message's words, as in the web app, and the edit is kept
-/// when that message starts.
+/// Half an answer goes into the message, not into the queued one that is being edited, whose edit
+/// ends when it starts, as in the web app.
 #[test]
-fn half_an_answer_over_an_edit_of_a_queued_message_loses_neither() {
+fn half_an_answer_over_an_edit_of_a_queued_message_goes_to_the_message() {
     let mut runtime = scene("cite");
     queue(&mut runtime, "t1", &[("r1", "first")]);
     with_main(&mut runtime, |main| main.edit_queued("r1"));
@@ -224,11 +226,12 @@ fn half_an_answer_over_an_edit_of_a_queued_message_loses_neither() {
     open_question(&mut runtime);
     answers(&mut runtime, "800 m");
     press(&mut runtime, "choice:0");
+    assert_eq!(written(&runtime), "first!");
     // The message starts from somewhere else.
     queue(&mut runtime, "t1", &[]);
     assert_eq!(main_of(&runtime).editing_queued(), None);
     change(&mut runtime, "limit", resolve);
-    assert_eq!(written(&runtime), "first!\n\n800 m");
+    assert_eq!(written(&runtime), "800 m");
 }
 
 /// Nothing is said, and nothing changes, where nothing was typed.

@@ -261,6 +261,9 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
     let at = rows(&runtime).iter().position(|row| row == "publish");
     let at = at.expect("the approval's row");
     let seen = |runtime: &Runtime<App>| main_of(runtime).navigate.seen.clone();
+    // Closed, the pill leaves the conversation its place.
+    runtime.update(|app, _| app.main_mut().expect("main").turn_pill(About::Approval));
+    settle(&mut runtime);
     for _ in 0..20 {
         if !seen(&runtime).contains(&at) {
             break;

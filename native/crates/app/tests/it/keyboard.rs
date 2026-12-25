@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::pill::About;
 use talia_native::app::settings::Page;
 use talia_native::composer::FIELD;
 use talia_native::{SIZE, host_with, scenes};
@@ -791,42 +792,24 @@ fn return_and_escape_answer_no_approval_under_a_menu() {
     assert_eq!(answers(&runtime), []);
 }
 
-/// A card scrolled out of sight takes no key; once it is back and has stood, it does.
+/// While the pill is closed nobody sees what a key would answer; open again it has to have stood.
 #[test]
 fn return_and_escape_answer_no_approval_out_of_sight() {
     let mut runtime = asked_to();
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let mut view = main.view.clone();
-        let thread = view.thread.as_deref().cloned().expect("a thread");
-        let said = Arc::clone(&thread.items[0]);
-        let more = (0..60).map(|n| {
-            let mut one = (*said).clone();
-            one.id = format!("said-{n}");
-            Arc::new(one)
+    let turn = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.turn_pill(About::Approval);
+            tx.blur();
         });
-        let items: Vec<_> = more.chain(thread.items.iter().cloned()).collect();
-        view.thread = Some(Arc::new(ThreadView {
-            items: items.into(),
-            ..thread
-        }));
-        main.show_at_once(view);
-    });
-    settle(&mut runtime);
-    let (x, y) = (SIZE.0 / 2.0, SIZE.1 / 2.0);
-    for _ in 0..3 {
-        runtime.wheel(x, y, 100_000.0);
-        settle(&mut runtime);
-    }
-    runtime.frame(1.0);
+        settle(runtime);
+        runtime.frame(1.0);
+    };
+    turn(&mut runtime);
     press(&mut runtime, Key::Enter, Mods::default());
     press(&mut runtime, Key::Escape, Mods::default());
     assert_eq!(answers(&runtime), []);
-    for _ in 0..3 {
-        runtime.wheel(x, y, -100_000.0);
-        settle(&mut runtime);
-    }
-    runtime.frame(1.0);
+    turn(&mut runtime);
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(answers(&runtime), [Decision::Accept]);
 }

@@ -712,11 +712,15 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     // app); switched off, none of them takes the keyboard.
     let mut stops = Vec::new();
     if !off {
-        let there = [
+        let more = ("more", others.is_some());
+        let mut there = [
+            ("", false),
             ("decline", decline.is_some()),
             ("approve", primary.is_some()),
-            ("more", others.is_some()),
+            ("", false),
         ];
+        // In the pill it is the last, on a card the first.
+        there[if drawn.in_pill { 3 } else { 0 }] = more;
         stops.extend(there.iter().filter(|one| one.1).map(|one| one.0));
     }
     // Names this card alone: the same buttons can stand in another pane, or on a card above.
@@ -756,9 +760,9 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
                     .gap(8.0)
                     .shrink()
                     .min_w(0.0)
+                    .children(others)
                     .children(decline)
-                    .children(primary)
-                    .children(others),
+                    .children(primary),
             ),
     )
 }

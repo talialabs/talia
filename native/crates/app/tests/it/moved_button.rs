@@ -95,11 +95,8 @@ const WAYS: &[Way] = &[
             settle(&mut runtime);
             runtime
         },
-        |runtime| {
-            only_approvals(runtime, "delete");
-            // That it is answered is said for a moment.
-            wait(runtime, 1.25);
-        },
+        // Not from here, so that nothing is said between the two.
+        |runtime| only_approvals(runtime, "delete"),
         APPROVALS,
     ),
     (

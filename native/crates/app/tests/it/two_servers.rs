@@ -636,7 +636,7 @@ fn a_key_that_stops_or_answers_does_it_only_where_the_keyboard_is() {
     two.runtime.frame(1.0);
     let blue = r#"They said: {"Which colour?":"Blue"}"#;
     for (at, other) in [(A, Some(B)), (B, None)] {
-        two.click(at, "message");
+        two.click(at, "pill-answer");
         two.runtime.key(KeyEvent {
             key: Key::Text("2".to_owned()),
             mods: Mods {
