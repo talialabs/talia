@@ -668,7 +668,9 @@ fn written(
         .collect();
     let key = format!("sent:{}:{index}", item.id);
     let room = main.seen().room(beside, &item.id) * BUBBLE - 2.0 * BUBBLE_SIDE;
-    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside, room);
+    let folder = main.picture_folder(beside);
+    let folder = folder.as_deref();
+    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside, folder, room);
     let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
     let written = tables::markdown(marked, false)
         .key(key.clone())
@@ -695,11 +697,19 @@ fn written(
         None => written,
     };
     let chips = Rc::new(chips);
-    let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
+    let written = links_view::wire_with(look, main, &item.id, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
-    let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
+    let written = media::inline(
+        look,
+        written,
+        &item.id,
+        markdown,
+        main.seen(),
+        beside,
+        folder,
+    );
     let written = match lined {
-        Some(lined) => lined.written(look, written, main.seen(), &item.id, beside),
+        Some(lined) => lined.written(look, written, main.seen(), &item.id, beside, folder),
         None => written,
     };
     let written = code_blocks_view::frames(

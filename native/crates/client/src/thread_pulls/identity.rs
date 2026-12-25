@@ -53,7 +53,7 @@ impl Identity {
         }
     }
 
-    fn forge(&self) -> &str {
+    pub fn forge(&self) -> &str {
         self.provider.as_deref().unwrap_or("unknown")
     }
 

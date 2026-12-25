@@ -7,6 +7,7 @@ use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, ro
 use rune_kit::{ButtonVariant, ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
 use talia_native_client::settings::Provider;
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::agent_sign;
 use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text, is_run};
@@ -148,16 +149,12 @@ fn sign(
     name: String,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
-    el().key(key)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name.clone())
+    IconButton::new(sign, name.clone())
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .build(look.paint())
+        .key(key)
         .help(name)
-        .hover_fill(look.hover)
-        .child(icon(sign, 13.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
@@ -785,27 +782,23 @@ fn variable_row(
         } else {
             &icons::LOCK_OPEN
         };
-        let lock = el()
-            .key(format!("provider-var-sensitive-{id}"))
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .role("button")
-            .focusable(true)
-            .checked(sensitive)
-            .label(format!("Mark environment variable {called} as sensitive"))
-            .help(words)
-            .child(icon(sign, 13.0).color(look.muted));
-        if saved_secret {
-            // Still hovered and focused, so that the reason is read.
-            lock.aria_disabled(true).opacity(0.5)
-        } else {
-            lock.hover_fill(look.hover).on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.toggle_sensitive(id);
-                }
-            })
-        }
+        // One that is saved is still hovered and focused, so that the reason is read.
+        IconButton::new(
+            sign,
+            format!("Mark environment variable {called} as sensitive"),
+        )
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .unavailable(saved_secret)
+        .build(look.paint())
+        .key(format!("provider-var-sensitive-{id}"))
+        .checked(sensitive)
+        .help(words)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_sensitive(id);
+            }
+        })
     });
     let remove = sign(
         look,

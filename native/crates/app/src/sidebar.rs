@@ -75,6 +75,8 @@ pub(crate) const CARD: f32 = 78.0;
 pub(crate) const PITCH: f32 = 83.0;
 /// The part of that space above the card.
 pub(crate) const CARD_TOP: f32 = 4.0;
+/// Beside the cards.
+const INSET: f32 = 8.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
@@ -126,7 +128,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             let headings = app_tidy::headings(main, &all, &order);
             main.headings_seen(headings, app.time());
         }
-        main.list_seen(order, shape, app.time()) && list_motion::may_move(app)
+        main.list_seen(order, shape, app.time())
+            && (list_motion::may_move(app)
+                || short_on && app.drags_in_short() && list_motion::may_glide(app))
     };
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
@@ -253,14 +257,21 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .children(second)
         .child(short.unwrap_or_else(|| {
             app.rows
-                .viewport(moved(col().key("thread-list")))
+                .viewport(moved(col().key("thread-list")), [INSET, 0.0])
+                // Where none of its rows takes what is dragged: over a shelf.
+                .on_payload_hover(|app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+                    app.carry_over(hover.point().is_some(), tx);
+                })
+                // Else the window would take it, and open the thread beside the others.
+                .on_payload_drop_as(|_: &mut App, _: &ThreadDrag, _, _: &mut Tx| {})
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
-                .px(8.0)
+                .px(INSET)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
+                .scroll_drag_auto_scroll(short_list::edges())
                 .child(el().key(LIST_TOP).h(0.0))
                 .children(written)
                 .child(list)
@@ -592,6 +603,7 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
     let heights: Vec<f32> = { parts.iter() }
         .flat_map(|part| part.heights.iter().copied())
         .collect();
+    let len = heights.len();
     // Shelves that are all closed have headings alone: a reader is told of no empty list.
     let list = { parts.iter() }.any(|part| !part.heading && part.len() > 0);
     let (keyed, drawn) = (placed.clone(), placed.clone());
@@ -612,13 +624,13 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
         // As in a browser: a list that stands at its top shows what arrives above its first row.
         .scroll_anchor_off_top()
         .virtual_rows(
-            heights.len(),
+            len,
             PITCH,
             move |_: &App, index| keyed.key(index).into(),
             broadcast_view::rows(build),
         )
         .virtual_row_estimates(move |_: &App, index| heights.get(index).copied());
-    sight::watched(key, all)
+    sight::watched(key, placed.within(len, all))
 }
 
 /// `hidden`: how many the list leaves out, which a last row offers to show.
@@ -789,6 +801,7 @@ fn cards(
                     title,
                     snoozable,
                     held,
+                    carried: false,
                     second: two.then(|| {
                         folder_lines(look, &layout, main, (server, thread), &marks, false)
                     }),
@@ -818,6 +831,7 @@ fn cards(
                     title,
                     snoozable,
                     held,
+                    carried: false,
                     second: Some(folder_lines(
                         look,
                         &layout,
@@ -880,7 +894,11 @@ fn cards(
                     app.now,
                     title,
                     &layout,
-                    Buttons { snoozable, held },
+                    Buttons {
+                        snoozable,
+                        held,
+                        carried: false,
+                    },
                 );
                 let card = marked(card);
                 // The card being dragged is fainter where it was.
@@ -986,7 +1004,8 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str, below: bool) -> El {
     let (over_server, over_thread) = (Arc::clone(server), thread.to_owned());
     let (server, thread) = (Arc::clone(server), thread.to_owned());
     place
-        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+            app.carry_over(hover.point().is_some(), tx);
             let over = hover.point().map(|point| Over {
                 server: &over_server,
                 thread: &over_thread,
@@ -1020,7 +1039,8 @@ pub(crate) fn takes_place(place: El, marker: Marker) -> El {
         y,
     };
     place
-        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+            app.carry_over(hover.point().is_some(), tx);
             app.aim_row(hover.point().map(|point| over(point.y)));
         })
         .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
@@ -1240,6 +1260,7 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
 }
 
 /// What a row that is dragged carries: the thread it stands for, and its server.
+#[derive(Clone)]
 pub(crate) struct ThreadDrag {
     pub(crate) server: Arc<str>,
     pub(crate) thread: String,
@@ -1291,7 +1312,8 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> 
     };
     let (of, id) = one();
     let dark = look.kit.dark;
-    let row = draggable(row, carried).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
+    let row =
+        draggable(row, carried, dark).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
     let (of, id) = one();
     let row = row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();
@@ -1335,20 +1357,32 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> 
 /// The row that hangs on the pointer (`ThreadContextDragGhost`): on a ground of its own, so that it
 /// is read over a conversation, and askew once it has left the list.
 fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
-    let main = app.server_screen(server);
     if app.main().is_some_and(short_rules::on) {
         return short_list::lifted(app, server, thread, dark);
     }
-    let Some((main, thread)) = main.and_then(|main| Some((main, main.view.shell.thread(thread)?)))
-    else {
-        return el();
-    };
+    let look = app.look(dark);
+    let out = app.any_on_window(Main::has_thread_out);
+    carried_row(app, server, thread, dark).map_or_else(el, |drawn| {
+        drawn
+            .key("lifted")
+            .w_full()
+            .fill(look.raised)
+            .border(1.0, look.line)
+            .box_shadow(look.raised_shadow)
+            .rotate(if out { (-2.0_f32).to_radians() } else { 0.0 })
+    })
+}
+
+/// A row of the cards as it is drawn in the list, without what a pointer does to it.
+pub(crate) fn carried_row(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> Option<El> {
+    let main = app.server_screen(server)?;
+    let thread = main.view.shell.thread(thread)?;
     let look = app.look(dark);
     let row = Row {
         thread,
         server,
         shown: glance::shown(thread, Link::of(&main.view.connection)),
-        chosen: false,
+        chosen: **server == *app.shown_server() && main.thread_id() == Some(thread.id.as_str()),
         hint: None,
         draft: false,
     };
@@ -1367,6 +1401,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             title: None,
             snoozable: false,
             held: false,
+            carried: true,
             second: Some(folder_lines(
                 look,
                 &layout,
@@ -1385,6 +1420,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
         let buttons = Buttons {
             snoozable: false,
             held: false,
+            carried: true,
         };
         card(
             look,
@@ -1399,25 +1435,18 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             buttons,
         )
     };
-    let out = app.any_on_window(Main::has_thread_out);
-    drawn
-        .key("lifted")
-        .w_full()
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .rotate(if out { (-2.0_f32).to_radians() } else { 0.0 })
+    Some(drawn)
 }
 
 /// A row or a heading that can be taken to another place.
-pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
+pub(crate) fn draggable(row: El, carried: ThreadDrag, dark: bool) -> El {
     row.drag_payload(carried)
         .drag_threshold(DISTANCE)
         .click_slop(DISTANCE)
-        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
+        .on_payload_drag_start(move |app: &mut App, payload, tx: &mut Tx| {
             app.close_thread_card();
             if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
-                app.lift_row(row);
+                app.lift_row(row, dark, tx);
             }
         })
         .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag())
@@ -1474,6 +1503,8 @@ struct Buttons {
     snoozable: bool,
     /// They stay without the pointer.
     held: bool,
+    /// The row is on the pointer, and has none.
+    carried: bool,
 }
 
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
@@ -1487,7 +1518,11 @@ fn card(
     now: Millis,
     field: Option<El>,
     layout: &Layout,
-    Buttons { snoozable, held }: Buttons,
+    Buttons {
+        snoozable,
+        held,
+        carried,
+    }: Buttons,
 ) -> El {
     let Row {
         thread,
@@ -1537,13 +1572,14 @@ fn card(
         match hint {
             Some(keys) if ends => jump_hint(look, corner, keys),
             _ if held && ends => corner.opacity(0.0),
+            _ if carried => corner,
             _ if ends => list::under(corner),
             _ => corner,
         }
     };
     // Over the first line, and as much of it as they need, under the pointer and while the
     // keyboard is in the row, which a press of the pointer alone does not count as.
-    let buttons = (when != DELETING).then(|| {
+    let buttons = (when != DELETING && !carried).then(|| {
         let buttons = row()
             .absolute(0.0, 0.0)
             .w_full()

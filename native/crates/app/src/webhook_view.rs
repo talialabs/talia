@@ -1,10 +1,11 @@
 //! What the dialog of a scheduled task shows when a webhook is its schedule, and the question
 //! before its address is replaced.
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::{ButtonVariant, SelectOption};
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::{MAX_FILTERS, Op};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
@@ -252,16 +253,11 @@ fn filters(look: &Look, editor: &Editor, layer: &mut Vec<El>) -> El {
                 }
             },
         );
-        let remove = el()
+        let remove = IconButton::new(&icons::CLOSE, format!("Remove filter {number}"))
+            .size(Square::Sm)
+            .icon_size(12.0)
+            .build(look.paint())
             .key(format!("task-form-remove-filter-{key}"))
-            .size(28.0, 28.0)
-            .radius(7.0)
-            .center()
-            .role("button")
-            .focusable(true)
-            .label(format!("Remove filter {number}"))
-            .hover_fill(look.hover)
-            .child(icon(&icons::CLOSE, 12.0).color(look.muted))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.remove_task_filter(key);

@@ -17,7 +17,7 @@ use crate::{FRAME, scene, settle};
 const PITCH: f32 = 83.0;
 
 /// A server tells of a change, as the window hears it.
-fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
+pub(crate) fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -27,13 +27,13 @@ fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
     });
 }
 
-fn put(shell: &mut ShellView, id: &str, section: Section) {
+pub(crate) fn put(shell: &mut ShellView, id: &str, section: Section) {
     let row = { shell.threads.iter_mut() }.find(|row| row.id == id);
     Arc::make_mut(row.expect("the thread")).section = section;
 }
 
 /// It goes to the top.
-fn pin(shell: &mut ShellView, id: &str) {
+pub(crate) fn pin(shell: &mut ShellView, id: &str) {
     let at = shell.threads.iter().position(|row| row.id == id);
     let mut row = shell.threads.remove(at.expect("the thread"));
     Arc::make_mut(&mut row).pinned = true;

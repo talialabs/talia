@@ -472,6 +472,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-math", |app| links_scenes::math(app, false)),
     ("links-paths", |app| links_scenes::paths(app, false)),
     ("links-paths-dark", |app| links_scenes::paths(app, true)),
+    ("links-aside", |app| links_scenes::aside(app, false)),
     ("links-forges", |app| links_scenes::forges(app, false)),
     ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {

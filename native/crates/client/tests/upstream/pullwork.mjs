@@ -98,6 +98,7 @@ ${cut(logic, [
           draft: input.isDraft, checks },
         fix: fix.prompt,
         resolve,
+        resolveNew: logicModule.buildResolveConflictsPrompt({ ...input, inThisThread: false }),
         record: {
           contextId: id(comment), label: label(comment), sectionId: comment.sectionId,
           sectionTitle: comment.sectionTitle, filePath: comment.filePath,

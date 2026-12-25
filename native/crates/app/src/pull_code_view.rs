@@ -16,9 +16,8 @@ use crate::diff_tree::{self, Of};
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::left::Left as _;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
-use crate::small_menu_view::pull_number;
 
 const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
@@ -85,6 +84,7 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
+        .children(crate::pull_head_view::head(app, look, main, tab))
         .children(crate::git_actions::pull::pushed(look, main))
         .child(tabs(
             look,
@@ -178,38 +178,6 @@ fn note_sign(look: &Look, key: &str, which: &'static rune::Icon, words: String) 
             });
         })
         .child(icon(which, 13.0).color(look.waiting))
-}
-
-fn title(look: &Look, detail: &Detail, number: u64) -> El {
-    row()
-        .key("pull-code-title")
-        .px(12.0)
-        .py(6.0)
-        .gap(8.0)
-        .items_center()
-        .child(pull_number(
-            text(format!("#{number}"))
-                .key("pull-code-number")
-                .font(TITLE)
-                .color(look.muted),
-            number,
-            &detail.url,
-            &detail.provider,
-        ))
-        .child(
-            text(detail.title.clone())
-                .font(TITLE)
-                .color(look.title)
-                .truncate()
-                .min_w(0.0)
-                .grow(1.0),
-        )
-        .child(link(
-            look,
-            "pull-code-refresh",
-            "Refresh".to_owned(),
-            Main::refresh_pull_code,
-        ))
 }
 
 fn scope_words(commits: &[Commit], chosen: Option<&str>) -> String {
@@ -957,12 +925,7 @@ fn footer(look: &Look, tab: &Code) -> Option<El> {
 
 fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> El {
     let look = app.look(dark);
-    let number = main.shown_pull().map_or(0, |shown| shown.number);
-    let body = col()
-        .key("pull-code")
-        .grow(1.0)
-        .min_h(0.0)
-        .child(title(look, detail, number));
+    let body = col().key("pull-code").grow(1.0).min_h(0.0);
     let Some(tab) = main.pull_code() else {
         let failed = main.pull_page().and_then(|page: &Page| page.error.clone());
         return body.child(match failed {

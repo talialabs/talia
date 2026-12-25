@@ -53,11 +53,11 @@ fn a_read_of_more_comments_that_fails_says_so_and_can_be_asked_again() {
 
 #[test]
 fn the_timeline_is_where_it_was_left_when_the_tab_comes_back() {
-    let mut runtime = scene_in("pull-timeline", (SIZE.0, 280.0), || scenes::NOW);
+    let mut runtime = scene_in("pull-timeline", (SIZE.0, 480.0), || scenes::NOW);
     settle(&mut runtime);
     let row = "commit:1111111aaaa";
     let at = runtime.find(row).expect("a row");
-    runtime.wheel(at.0 + 10.0, 232.0, -120.0);
+    runtime.wheel(at.0 + 10.0, 420.0, -120.0);
     settle(&mut runtime);
     let left = runtime.find(row).expect("the row").1;
     assert!(left < at.1, "it scrolled");
@@ -66,4 +66,32 @@ fn the_timeline_is_where_it_was_left_when_the_tab_comes_back() {
     settle(&mut runtime);
     let back = runtime.find(row).expect("the row").1;
     assert!((back - left).abs() < 1.0, "{back} {left}");
+}
+
+#[test]
+fn the_timeline_comes_back_as_it_was_left_under_a_short_header() {
+    let mut runtime = scene_in("pull-timeline", (SIZE.0, 420.0), || scenes::NOW);
+    settle(&mut runtime);
+    let row = "commit:1111111aaaa";
+    let high = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(row));
+        one.expect("the row").rect[1]
+    };
+    let x = runtime.find("pull-timeline-scroll").expect("the rows").0;
+    runtime.wheel(x, 360.0, -240.0);
+    settle(&mut runtime);
+    assert!(runtime.find("pull-short").is_some(), "it is short");
+    let left = high(&runtime);
+    press(&mut runtime, "pull-tab-summary");
+    assert!(runtime.find("pull-short").is_none());
+    press(&mut runtime, "pull-tab-timeline");
+    settle(&mut runtime);
+    assert!(runtime.find("pull-short").is_some(), "it is short again");
+    let back = high(&runtime);
+    assert!((back - left).abs() < 1.0, "{back} {left}");
+    // Scrolled to the top it is whole, as ever.
+    runtime.wheel(x, 360.0, 900.0);
+    settle(&mut runtime);
+    assert!(runtime.find("pull-short").is_none());
 }

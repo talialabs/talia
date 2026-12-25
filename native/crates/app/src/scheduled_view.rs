@@ -1,10 +1,11 @@
 //! The "Scheduled tasks" page of the settings: the server's tasks, and what can be done with one.
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::scheduled::{self, Run, Schedule, Task};
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::scheduled::Listed;
 use crate::app::{App, Main};
@@ -345,20 +346,11 @@ fn enabled(look: &Look, task: &Task, at: &On, busy: bool) -> El {
 /// "Deliveries" instead.
 fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, on: &On, busy: bool) -> El {
     let id = task.id.clone();
-    let mut trigger = el()
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(format!("Actions for {}", task.title))
+    let trigger = IconButton::new(&icons::DOTS, format!("Actions for {}", task.title))
+        .size(Square::Sm)
+        .icon_size(16.0)
         .disabled(busy)
-        .child(icon(&icons::DOTS, 16.0).color(look.muted));
-    trigger = if busy {
-        trigger.opacity(0.5)
-    } else {
-        trigger.hover_fill(look.hover)
-    };
+        .build(look.paint());
     let mut menu = Menu::new(format!("task-menu-{}", on.key))
         .label(format!("Actions for {}", task.title))
         .trigger(trigger)

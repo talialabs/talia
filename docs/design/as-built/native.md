@@ -312,11 +312,22 @@ the message's `context` a record for every attachment, named in the words or not
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
 app's rules, its answers recorded by `tests/upstream/code_path.mjs`). Unlike the web app: it is
-the code in the colour of a link, not a chip with an icon and the file's name alone; a press does
-not search the folder for a bare name that is not there; a folder stays plain code, since the file
-pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
+the code in the colour of a link, not a chip with an icon and the file's name alone; a folder stays
+plain code, since the file pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
 where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
 `notes.md:12` or a name with its folder.
+
+## A file that is not where its link says
+
+An answer often names a file by its name alone, or from a folder inside the project. A press looks
+for it before it opens anything, in the web app's order: the thread's folder, the server's other
+projects, where the agent's commands went, its subagents' worktrees (`client/src/file_by_name.rs`,
+answers recorded by `tests/upstream/file_by_name.mjs`; `app/src/app/link_seek.rs` asks). What the
+user opens meanwhile stays. The link's menu searches when it opens, and an entry taken before the
+answer is here is of the path as it is written. A path in inline code is
+looked for too; one that leaves the folder with `..` never is. A chip in a message of the user opens
+as written. Unlike the web app, a link in a side chat or subagent begins at the open thread's folder,
+and its own, where that is another, is the first of its agent's folders.
 
 ## A sent message's words
 
@@ -1381,8 +1392,8 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 
 - "Ask a question" and "Explain this PR" write into the thread beside the page,
   else into a new thread of the project; nothing is sent.
-- "Check out" opens a new thread's checkout dialog with the address in it, which
-  asks for the folder or a worktree. The web app has the two in a menu.
+- "Check out" is a button of the page's header with a list: in a separate worktree
+  or in this repository, and on which machine.
 - "Add to chat" under a remark of the conversation, a review of the Timeline and
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
@@ -3928,13 +3939,20 @@ Missing or not tried:
   whole, a cleanup policy goes over the stored rules). A project's setting goes to the servers that
   have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
   save a shared setting has to call `share`, with the project it is for.
-- **The name and the pin of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`) go to every machine that
-  has it, from its page, the palette, the folders and the filter alike, and to none while one of them is away or keeps no
-  pins: that one is named. One that refuses is named and the others keep the change (upstream stops at
-  the first). The page says before where a change goes, and afterwards where the name or the pin is not the same. Unlike
-  upstream a name goes only to the same folder of the repository, one on each machine: another folder is a project with a
-  name of its own. Icon and archive are still changed on one machine, which the page names (upstream: on all). A machine
-  that was never reached has no list here, so nothing can be said of it.
+- **The name, the icon, the pin and the archiving of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`)
+  go to every machine that has it, from its page, the palette, the folders and the filter alike, and to none while one of
+  them is away or (pin, archive) cannot keep it: that one is named. One that refuses is named and the others keep the
+  change (upstream stops at the first). The page says before where a change goes, and afterwards where it is not the
+  same. Unlike upstream a name and an icon go only to the same folder of the repository, one on each machine: another
+  folder is a project with a name of its own. Pin and archive go to all that the lists show as one project; the archive
+  row names the other folders, and only the copies it named when it was pressed are archived or taken back. A machine that was never reached has no list here, so nothing can be said of it.
+- An archive is a mark (`archivedAt`) and deletes nothing. A project counts as archived when every copy is; where they
+  differ the row has both buttons. Adding the folder of an archived project again brings it back on that machine alone,
+  as upstream.
+- A picture as the icon is a path in the project's folder. A machine without that file shows its automatic icon
+  (`ProjectFaviconResolver`). A picture from outside the folder (only from this machine's own file dialog) is a path of
+  one disk, so it is set on that machine alone and the dialog says so (upstream has no such choice with several
+  machines). One picked there that is inside the folder is saved by its place in it.
 - **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
   as upstream's: another folder is another project. The project's page names the machines that are not connected and so
   left out.

@@ -646,7 +646,7 @@ fn what_is_written_beside_lines_is_added_for_the_agent_with_them() {
 #[test]
 fn a_field_scrolled_back_into_the_diff_does_not_take_the_words_from_another() {
     // So low that the review under the diff leaves the diff a few lines.
-    let mut runtime = scene_in("pull-lines", (SIZE.0, 560.0), || scenes::NOW);
+    let mut runtime = scene_in("pull-lines", (SIZE.0, 650.0), || scenes::NOW);
     let words = |runtime: &Runtime<App>| {
         let main = main_of(runtime);
         let line = main

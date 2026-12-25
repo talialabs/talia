@@ -11,7 +11,6 @@ pub(crate) use pictures::drawn;
 use rune::{Pixels, TextEdit};
 use serde_json::Value;
 use talia_native_client::everywhere::Change;
-use talia_native_client::places::projects;
 use talia_native_client::project_setup::{self as rules, Defaults, Entry};
 use talia_native_client::{Call, settings, starts, wire};
 
@@ -33,10 +32,6 @@ pub struct State {
     files: Option<files::Files>,
     places: folders::Places,
     adding: Option<folders::Adding>,
-    /// An icon was sent and not answered.
-    giving: bool,
-    /// An archive was sent and not answered.
-    organizing: bool,
     pub(super) copies: super::project_copies::State,
     /// The scripts of the page's `t3.json` are listed, to import one.
     importing: bool,
@@ -140,36 +135,6 @@ impl Main {
         if self.project_setup.importing {
             self.project_setup.told = self.actions_reach(true, true);
             self.read_offered(true);
-        }
-    }
-
-    #[must_use]
-    pub fn organizing_project(&self) -> bool {
-        self.project_setup.organizing || self.pinning_project()
-    }
-
-    /// Puts the project away on this server, or takes that back.
-    pub fn archive_project(&mut self, project: &str, on: bool) {
-        self.project_setup.organizing = true;
-        let call = projects::organize(&self.new_id("command"), project, "archived", on);
-        self.call(call, move |main, answer| {
-            main.project_setup.organizing = false;
-            if let Err(refusal) = answer {
-                let title = if on {
-                    "Failed to archive project"
-                } else {
-                    "Failed to unarchive project"
-                };
-                main.notify(Notice::error(title).text(refusal.text));
-            }
-        });
-    }
-
-    /// Adding an archived project's folder again brings the project back.
-    pub(super) fn bring_project_back(&mut self, project: &str) {
-        let mut projects = self.view.shell.projects.iter();
-        if projects.any(|one| one.id == project && one.archived) {
-            self.archive_project(project, false);
         }
     }
 

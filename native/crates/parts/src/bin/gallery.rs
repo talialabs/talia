@@ -18,7 +18,7 @@ use rune::{App as Host, AppSpec, Color, Cx, El, Icon, Tx, col, el, row, text};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
-use talia_native_parts::list::{Line, Rows};
+use talia_native_parts::list::{Line, Moves, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::surface::Surface;
@@ -242,7 +242,12 @@ fn thread_row(paint: Paint<'_>, id: &str, words: &[String; 3], sizes: Sizes) -> 
 fn threads(page: &Gallery) -> El {
     let sizes = page.sizes;
     let lines = { page.rows.iter() }.map(|row| Line::new(row.as_str(), sizes.pitch));
-    let moves = page.list.place(lines, page.news.asked(&Place::List));
+    let how = if page.news.asked(&Place::List) {
+        Moves::Near
+    } else {
+        Moves::Lands
+    };
+    let moves = page.list.place(lines, how);
     let ids = page.rows.clone();
     let (keyed, drawn) = (page.list.from(0), page.list.from(0));
     let rows = col()
@@ -276,6 +281,7 @@ fn threads(page: &Gallery) -> El {
             })
             .child(el().key("top").h(0.0))
             .child(rows),
+        [8.0; 2],
     )
 }
 

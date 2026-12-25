@@ -59,7 +59,7 @@ pub fn form(path: &str) -> Form {
 /// Where the file is: a path from the thread's folder is below it.
 #[must_use]
 pub fn absolute(cwd: &str, path: &str) -> String {
-    if path.starts_with('/') || path.starts_with('~') {
+    if crate::code_path::is_absolute(path) || path.starts_with('~') {
         return path.to_owned();
     }
     format!("{}/{path}", cwd.trim_end_matches('/'))

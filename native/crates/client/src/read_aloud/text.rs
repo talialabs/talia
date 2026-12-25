@@ -273,8 +273,8 @@ fn file(href: &str) -> Option<Run> {
     Some(run)
 }
 
-/// [`file`] of a path inline code names. A bare `Makefile:3` is a file here, where a link of one
-/// word is not.
+/// [`file`] of a path inline code names. A bare `Makefile` is a file here, where a link of one
+/// word without a line is not.
 fn in_code(path: &str) -> Option<Run> {
     if path.contains('/') {
         file(path)
@@ -337,7 +337,10 @@ fn names_the_file(label: &str, href: &str) -> bool {
         _ => label,
     };
     let label = label.trim_end_matches('/');
-    !label.is_empty() && (target.path == label || target.path.ends_with(&format!("/{label}")))
+    // A path is said as a file also where the link has a `..` in it.
+    let written = file_link::written(href);
+    let is = |path: &str| path == label || path.ends_with(&format!("/{label}"));
+    !label.is_empty() && (is(&target.path) || written.is_some_and(|path| is(&path)))
 }
 
 fn percent_decoded(words: &str) -> String {

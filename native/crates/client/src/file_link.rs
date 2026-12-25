@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::client::Call;
+use crate::code_path;
 
 /// What a link opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +62,29 @@ pub fn parent_suffixes(paths: &[String]) -> BTreeMap<String, String> {
     suffixes
 }
 
+/// The path a link is written with, where it begins at the thread's folder and stays in it: such a
+/// file may be elsewhere ([`crate::file_by_name`]).
+#[must_use]
+pub fn written(href: &str) -> Option<String> {
+    let href = href.trim();
+    if href.starts_with(['#', '/']) || has_scheme(href) {
+        return None;
+    }
+    let path = &href[..href.find(['#', '?']).unwrap_or(href.len())];
+    let decoded = decode(path);
+    let path = position(&decoded).0;
+    (!code_path::is_absolute(path) && !leaves(path)).then(|| path.to_owned())
+}
+
+/// A path of the host as one from the folder `cwd`, where it is in it.
+#[must_use]
+pub fn from_folder<'a>(path: &'a str, cwd: &str) -> &'a str {
+    path.strip_prefix(cwd.trim_end_matches('/'))
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|rest| !cwd.is_empty() && !leaves(rest))
+        .unwrap_or(path)
+}
+
 /// The file a link names, if it names one. `cwd` is the thread's folder.
 #[must_use]
 pub fn target(href: &str, cwd: &str) -> Option<Target> {
@@ -86,19 +110,37 @@ pub fn target(href: &str, cwd: &str) -> Option<Target> {
             .ok()
     });
     let name = path.rsplit('/').next().unwrap_or_default();
-    // A folder has no name at its end, and a bare word is no file.
-    if name.is_empty() || !(path.contains('/') || name.contains('.')) {
+    // A folder has no name at its end, and a bare word is no file but for a line of `Makefile`.
+    let known = || line.is_some() && code_path::parse(href).is_some();
+    if name.is_empty() || !(path.contains('/') || name.contains('.') || known()) {
         return None;
     }
-    let inside = path
-        .strip_prefix(cwd.trim_end_matches('/'))
-        .and_then(|rest| rest.strip_prefix('/'))
-        .filter(|rest| !cwd.is_empty() && !leaves(rest));
-    let path = inside.unwrap_or(path);
     Some(Target {
-        path: path.strip_prefix("./").unwrap_or(path).to_owned(),
+        path: settled(from_folder(path, cwd)),
         line: line.filter(|line| *line > 0),
     })
+}
+
+/// A path from a folder without its `.` and `..`, where it stays in the folder.
+fn settled(path: &str) -> String {
+    let path = path.strip_prefix("./").unwrap_or(path);
+    let dots = |part: &str| matches!(part, "." | "..");
+    let to_folder = path.rsplit('/').next().is_some_and(dots);
+    let rooted = path.starts_with('~') || code_path::is_absolute(path);
+    if rooted || to_folder || !path.split('/').any(dots) || leaves(path) {
+        return path.to_owned();
+    }
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
 }
 
 /// Whether a path from a folder climbs out of it with `..`.
@@ -226,6 +268,23 @@ mod tests {
     }
 
     #[test]
+    fn a_link_from_the_folder_says_its_path_as_it_is_written() {
+        let path = |href: &str| written(href);
+        assert_eq!(path("lamp.rs:4").as_deref(), Some("lamp.rs"));
+        assert_eq!(path("./a%20b.rs#L4").as_deref(), Some("./a b.rs"));
+        for none in [
+            "/etc/hosts",
+            "file:///etc/hosts",
+            "https://example.com/a.rs",
+            "C:/a.rs",
+            "../a.rs",
+            "a/../../b.rs",
+        ] {
+            assert_eq!(path(none), None, "{none}");
+        }
+    }
+
+    #[test]
     fn a_link_to_a_file_is_told_from_one_to_a_page() {
         let at = |path: &str, line| Some((path.to_owned(), line));
         assert_eq!(read_as("src/signal.rs"), at("src/signal.rs", None));
@@ -238,6 +297,10 @@ mod tests {
         assert_eq!(read_as("/work/app/Makefile:3"), at("Makefile", Some(3)));
         assert_eq!(read_as("file:///work/app/a%20b.txt"), at("a b.txt", None));
         assert_eq!(read_as("/etc/hosts"), at("/etc/hosts", None));
+        assert_eq!(read_as("Makefile:12"), at("Makefile", Some(12)));
+        assert_eq!(read_as("a/../c.ts"), at("c.ts", None));
+        assert_eq!(read_as("src/a/../../c.ts:3"), at("c.ts", Some(3)));
+        assert_eq!(read_as("a/../../x.ts"), at("a/../../x.ts", None));
         for none in [
             "https://example.com/a.rs",
             "mailto:a@b.c",
@@ -245,6 +308,8 @@ mod tests {
             "//host/x",
             "docs/",
             "word",
+            "word:12",
+            "localhost:3000",
         ] {
             assert_eq!(read_as(none), None, "{none}");
         }
