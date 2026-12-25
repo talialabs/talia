@@ -201,9 +201,9 @@ pub(crate) mod restart {
     use talia_native_client::{Session, Store};
 
     use super::*;
+    use crate::enter;
     use crate::server::{now, until};
     use crate::workflows::{editing, write_more};
-    use crate::{FRAME, enter};
 
     /// An app whose watcher writes down what it was told, and "gone" when the app let go of it.
     pub(crate) const WATCHES: &str = "home=$(dirname \"$0\")\nread -r order\n\
@@ -423,8 +423,9 @@ pub(crate) mod restart {
             if is_apart {
                 // The same for a version that runs and cannot write that down.
                 runtime.update(|app, _| app.stays_unproven());
-                runtime.frame(FRAME);
-                assert!(says(&runtime, ".talia-desktop.update cannot be written to"));
+                until(&mut runtime, "the other words", |runtime| {
+                    says(runtime, ".talia-desktop.update cannot be written to")
+                });
             }
         }
     }
