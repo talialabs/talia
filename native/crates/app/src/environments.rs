@@ -1,5 +1,5 @@
-//! The paired servers: how each is reached, the sign at the foot of the sidebar that one is not, and
-//! the question before one is removed. What is done to them is in the settings (`environments_page`).
+//! The paired servers: how each is reached, the line in the sidebar that one is not, and the
+//! question before one is removed. What is done to them is in the settings (`environments_page`).
 
 use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
@@ -9,44 +9,47 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
-use crate::release_view::foot_button;
 use crate::{icons, keys, sidebar};
 
-/// The key of the sign that a server is not reached.
-const LOST: &str = "environments-lost";
-
-/// At the foot of the sidebar while a server that is not shown cannot be reached: which, and the way
-/// to the page where something can be done about it. The shown one has its banner.
+/// Over the foot of the sidebar while a server that is not on the window cannot be reached: which,
+/// and the way to the page where something can be done about it. One on the window has its banner.
 pub(crate) fn lost(app: &App, look: &Look) -> Option<El> {
     let names: Vec<&str> = { app.machines.every_parked_by_id() }
-        .filter(|(_, main)| away(&main.view.connection))
+        .filter(|(_, main)| main.aside && main.is_lost())
         .map(|(_, main)| main.environment.as_str())
         .collect();
     if names.is_empty() {
         return None;
     }
     let words = format!("Not connected: {}", names.join(", "));
-    Some(
-        foot_button(look, LOST)
-            .label(words.as_str())
-            .help(words.as_str())
-            .press_on_return()
-            .child(icon(&icons::SERVER, 16.0).color(look.failed))
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_settings(Page::Environments);
-                }
-            }),
-    )
-}
-
-/// Not reached, and more than a moment's break: the second attempt failed too, or none helps.
-fn away(connection: &Connection) -> bool {
-    match connection {
-        Connection::Connecting { failures } | Connection::Waiting { failures, .. } => *failures > 1,
-        Connection::Blocked { .. } => true,
-        Connection::Connected { .. } => false,
-    }
+    let line = row()
+        .key("environments-lost")
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .label(words.as_str())
+        .help(words.as_str())
+        .h(32.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::SERVER, 16.0).color(look.failed))
+        .child(
+            text(words)
+                .font(TINY)
+                .color(look.muted)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Environments);
+            }
+        });
+    Some(col().key("environments-lost-line").px(8.0).child(line))
 }
 
 /// How the connection to a saved server stands, where it has a screen. `main` is the shown one.

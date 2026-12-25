@@ -25,6 +25,9 @@ pub struct State {
     since: Option<Millis>,
     /// When the next attempt comes.
     retry_at: Option<Millis>,
+    /// Not reached for more than a moment: a second attempt failed too, or none helps. Until it is
+    /// connected, as each look at the window begins the attempts anew.
+    lost: bool,
     /// Why the last attempt failed, for while the next one is under way.
     reason: Option<String>,
     /// The connection changed, and the next tick says when: to the next attempt from then.
@@ -121,10 +124,19 @@ impl Main {
                 offline.since = None;
                 offline.reason = None;
                 offline.changed = None;
+                offline.lost = false;
             }
-            Connection::Waiting { reason, .. } => offline.reason = Some(reason.clone()),
-            Connection::Connecting { .. } | Connection::Blocked { .. } => {}
+            Connection::Waiting { reason, failures } => {
+                offline.reason = Some(reason.clone());
+                offline.lost |= *failures > 1;
+            }
+            Connection::Connecting { .. } => {}
+            Connection::Blocked { .. } => offline.lost = true,
         }
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.offline.lost
     }
 
     /// The time, for the grace and the countdown.

@@ -455,6 +455,7 @@ fn every_button_of_a_row_is_reached_and_pressed_by_keyboard() {
         hit(&mut runtime, with.clone());
         assert!(runtime.find("remove-confirm").is_none(), "{with:?}");
 
+        tab_to(&mut runtime, "machine-show:laptop");
         tab_to(&mut runtime, "add-another");
         hit(&mut runtime, with.clone());
         assert!(

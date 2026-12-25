@@ -530,7 +530,7 @@ pub struct Main {
     pub search: TextEdit,
     pub sidebar_hidden: bool,
     /// Its server is not the one shown: only its rows are on the screen.
-    pub(crate) aside: bool,
+    pub aside: bool,
     /// Whether other servers are on the window beside it.
     pub(crate) beside: beside::Beside,
     /// A link gave another thread the keyboard: [`crate::pane_view::note_link`] has not looked yet.

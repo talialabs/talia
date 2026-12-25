@@ -73,7 +73,8 @@ pub(crate) fn environments(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-/// The pairing screen, for another server that is then shown.
+/// The pairing screen, for another server that is then shown. "Add environment" of the settings, which
+/// goes back to them, is tried in `environments_page`.
 pub(crate) fn pair_another(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| app.add_machine());
     settle(runtime);
@@ -1161,7 +1162,8 @@ fn going_back_to_a_server_keeps_its_project_filter() {
     tokio.block_on(two.kill());
 }
 
-/// A short break is not told, a second failed attempt is, and trying again does not take it away.
+/// A short break is not told, a second failed attempt is, and until it is connected nothing takes
+/// that away: each look at the window begins the attempts anew.
 #[test]
 fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settings() {
     let mut runtime = scene("environments");
@@ -1177,7 +1179,9 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
     let mut stands = |connection: Connection| {
         runtime.update(move |app, _| {
             let main = app.scripted_aside("laptop").expect("put aside");
-            main.view.connection = connection;
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
         });
         settle(&mut runtime);
         let all = runtime.elements();
@@ -1194,7 +1198,20 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
     assert_eq!(stands(waiting(1)), None);
     let words = Some("Not connected: Laptop".to_owned());
     assert_eq!(stands(waiting(2)), words);
-    assert_eq!(stands(Connection::Connecting { failures: 2 }), words);
+    assert_eq!(stands(Connection::Connecting { failures: 0 }), words);
+    assert_eq!(stands(waiting(1)), words);
+    assert_eq!(stands(Connection::Connected { failures: 0 }), None);
+    let blocked = Connection::Blocked {
+        reason: "no".to_owned(),
+        pair_again: true,
+    };
+    assert_eq!(stands(blocked), words);
+    // One on the window says it itself.
+    runtime.update(|app, _| app.scripted_aside("laptop").expect("there").aside = false);
+    settle(&mut runtime);
+    assert!(runtime.find("environments-lost").is_none());
+    runtime.update(|app, _| app.scripted_aside("laptop").expect("there").aside = true);
+    settle(&mut runtime);
     runtime.click("environments-lost");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Environments));

@@ -68,6 +68,7 @@ impl App {
             run_on
                 .or_else(|| key.strip_prefix("usage-machine-"))
                 .or_else(|| key.strip_prefix("machine-pin:"))
+                .or_else(|| key.strip_prefix("machine-show:"))
         }) else {
             return false;
         };

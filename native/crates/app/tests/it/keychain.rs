@@ -178,6 +178,7 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     let listed = runtime.state.machines.known[0].clone();
     let id = &listed.environment_id;
     assert!(runtime.find(&format!("machine:{id}")).is_some());
+    assert!(runtime.find("save-again-here").is_some());
     // The notice names it.
     let named = format!("“{}” was not saved", listed.label);
     assert_eq!(said(&runtime).map(|(title, _)| title), Some(named));

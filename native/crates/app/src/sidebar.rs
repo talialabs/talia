@@ -39,6 +39,7 @@ use crate::app::{App, Main, Screen};
 use crate::broadcast_view;
 use crate::composer;
 use crate::drafts_view;
+use crate::environments;
 use crate::find_view;
 use crate::folders_view;
 use crate::glance_card_view;
@@ -252,6 +253,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         }))
         .children(updates_view::sidebar(look, main))
         .children(low_limits_view::view(app, look, main))
+        .children(environments::lost(app, look))
         .child(
             pages_view::footer(app, look, main)
                 .key("footer")
