@@ -936,6 +936,22 @@ fn another_server_closes_the_microphone_before_this_one_is_put_aside() {
     }
 }
 
+/// "Show words while dictating" turned off: only the final words come into the field.
+#[test]
+fn words_are_not_shown_while_they_come_when_that_is_off() {
+    let (mut runtime, _) = ready();
+    runtime.update(|app, _| app.choose_voice_device(|device| device.live_words = false));
+    runtime.click("message");
+    click(&mut runtime, "dictate");
+    let partial = Heard::Partial {
+        committed: "Use the".to_owned(),
+        tentative: String::new(),
+    };
+    heard(&mut runtime, partial);
+    assert!(main_of(&runtime).live_words().is_none());
+    assert!(drawn(&runtime, "dictation-preview").is_none());
+}
+
 #[test]
 fn words_for_a_message_never_answer_a_question_that_came_meanwhile() {
     for send in [false, true] {

@@ -564,8 +564,8 @@ pub struct Main {
     closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
-    /// The user has put the details card away.
-    pub details_hidden: bool,
+    /// The threads whose details card the user has put away, or brought back (false).
+    details_put: HashMap<String, bool>,
     /// The thread whose card was opened over the window, where it has no place beside.
     pub(crate) card_floating: Option<String>,
     /// As last drawn: the card has a place beside the conversation.
@@ -1873,11 +1873,9 @@ impl Main {
             wakes.at(crate::terminal_view::WAKE, due);
         });
         self.close_loose_file_pages();
-        let (ran, due) = self.rest_tick(now);
-        wakes.at(live_html::REST_WAKE, due);
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
-        changed | ran | synced | turned
+        changed | synced | turned
     }
 }
 
@@ -1927,7 +1925,7 @@ impl Main {
             save_again: false,
             update_asked: false,
             environment: String::new(),
-            details_hidden: false,
+            details_put: HashMap::new(),
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
             corner_room: std::cell::Cell::new(0.0),
@@ -2329,9 +2327,9 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written();
-            main.ask_pages();
             main.tend_own_pages();
             if !was {
+                main.own_pages_reconnected();
                 main.voice_reconnected();
                 main.project_page_reconnected();
                 main.load_shown_pull();

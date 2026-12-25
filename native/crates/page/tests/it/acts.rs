@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use talia_native_page::{Held, Input, Keys, Mouse, Page, Painter, Size, Told};
 
-use crate::{LAMPS, open, page, place};
+use crate::{LAMPS, open, page, place, words};
 
 fn at(x: f64, y: f64) -> Mouse {
     #[expect(clippy::cast_possible_truncation, reason = "a place on a page")]
@@ -52,10 +52,6 @@ fn press(page: &mut Page, key: &str, text: Option<&str>, held: Held) {
         };
         page.input(key, Duration::from_millis(40));
     }
-}
-
-fn words(page: &mut Page, id: &str) -> String {
-    page.text(id).expect("it is there")
 }
 
 #[test]

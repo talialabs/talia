@@ -333,10 +333,6 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
-        if main.settings_page().is_some() {
-            main.close_settings();
-            return true;
-        }
         let there = main.can_go(true);
         if there {
             main.go(true);
@@ -791,6 +787,15 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
+    }
+    if command == "navigation.back"
+        && main.settings_page().is_some()
+        && main.reaches(&command, Reach::Everywhere)
+    {
+        if !tx.key_repeat() {
+            app.back_in_settings();
+        }
+        return true;
     }
     if command == "chat.new" && main.reaches(&command, Reach::List) {
         if !tx.key_repeat() {

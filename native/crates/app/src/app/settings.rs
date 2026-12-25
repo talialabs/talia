@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::limits::{self, Details, Reading};
+use talia_native_client::preferences;
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
@@ -16,6 +17,8 @@ use super::{App, Main};
 /// A section of the settings page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    /// The list of the pages, which the search is in.
+    Home,
     General,
     Appearance,
     Layout,
@@ -49,14 +52,12 @@ pub enum Page {
     Links,
 }
 
-/// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[];
-
 impl Page {
     /// The page's name in an element's key.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
+            Self::Home => "home",
             Self::General => "general",
             Self::Appearance => "appearance",
             Self::Layout => "layout",
@@ -90,6 +91,7 @@ impl Page {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Home => "Settings",
             Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Layout => "Layout",
@@ -120,10 +122,15 @@ impl Page {
         }
     }
 
-    /// Whether the page is in the list.
+    /// Where the way back leads from a page that nobody came to from another one
+    /// (`SETTINGS_DETAIL_PAGE_PARENTS`). None from the list: that way leaves the settings.
     #[must_use]
-    pub fn built(self) -> bool {
-        !NOT_BUILT.contains(&self)
+    pub fn parent(self) -> Option<Self> {
+        match self {
+            Self::Home => None,
+            Self::Diagnostics => Some(Self::Maintenance),
+            _ => Some(Self::Home),
+        }
     }
 }
 
@@ -166,6 +173,18 @@ pub struct State {
     reading: Reading,
     /// The section of the settings page that is shown, while it is open.
     page: Option<Page>,
+    /// The page that was last seen on the window, until the settings are seen gone.
+    pub(crate) step: Option<Page>,
+    /// What is searched for in the open menu of for whom the settings are, and the line of it that
+    /// the arrows stand on.
+    pub(crate) scope_query: rune::TextEdit,
+    pub(crate) scope_lit: Option<String>,
+    /// The setting whose list of the projects with a value of their own is open, by its key.
+    overriders: Option<String>,
+    /// The keyboard goes to the search once the list is there.
+    pub(crate) to_search: bool,
+    /// The pages the way back leads to, the last one first in line. It starts at the list.
+    trail: Vec<Page>,
     /// The machine the page is about, where that is not this one (`app/settings_machine.rs`).
     about: Option<String>,
     /// Something is being written on that machine's page.
@@ -300,10 +319,34 @@ impl Main {
 
     /// The page stays, and what the search led to: it is drawn from another machine now.
     pub(super) fn aim_settings_at(&mut self, page: Page, about: Option<String>) {
-        let (marked, wide) = (self.take_marked(), self.preferences.search_wide);
+        let marked = self.take_marked();
         self.open_settings_about(page, about);
         self.keep_marked(marked);
-        self.preferences.search_wide = wide;
+    }
+
+    /// One step back: to the page before, else to what this one is a part of, and from the list
+    /// out of the settings (`goBack` in `_chat.settings.tsx`).
+    pub fn back_in_settings(&mut self) {
+        let Some(page) = self.settings.page else {
+            return;
+        };
+        let mut trail = std::mem::take(&mut self.settings.trail);
+        let Some(to) = trail.pop().or(page.parent()) else {
+            self.close_settings();
+            return;
+        };
+        self.open_settings(to);
+        self.settings.trail = if to == Page::Home { Vec::new() } else { trail };
+    }
+
+    /// The search was begun on `page`, which the way back from what it finds leads to.
+    pub(super) fn search_from(&mut self, page: Page) {
+        self.open_settings(Page::Home);
+        self.settings.trail = vec![page];
+    }
+
+    pub(super) fn searched_from_page(&self) -> bool {
+        !self.settings.trail.is_empty()
     }
 
     /// Whether something on the open page is typed and not saved, or a list or dialog of it is
@@ -325,8 +368,17 @@ impl Main {
         if page != Page::Keybindings || about.is_some() {
             self.cancel_binding();
         }
-        self.preferences.search_wide = false;
-        self.settings.page = Some(page);
+        // An action's form is a part of its project's page.
+        if page != Page::Projects && self.action_form.as_ref().is_some_and(|form| form.on_page) {
+            self.action_form = None;
+        }
+        match self.settings.page.replace(page) {
+            // For another machine or project the results stay, and the way back from them.
+            Some(Page::Home) if page == Page::Home => {}
+            _ if page == Page::Home => self.settings.trail.clear(),
+            Some(before) if before != page => self.settings.trail.push(before),
+            _ => {}
+        }
         self.settings.about = about;
         self.settings.about_written = false;
         self.settings.to_thread = false;
@@ -334,6 +386,7 @@ impl Main {
             self.layout_editor = super::layout_page::Editor::default();
         }
         self.settings.choosing = None;
+        self.settings.overriders = None;
         self.settings.problem = None;
         self.settings.snapshot_refusal = None;
         // A folded section is met folded.
@@ -379,6 +432,7 @@ impl Main {
         self.cancel_binding();
         self.everywhere.forget();
         self.settings.page = None;
+        self.settings.trail.clear();
         self.settings.about = None;
         self.settings.about_written = false;
         self.settings.snapshot_refusal = None;
@@ -410,6 +464,27 @@ impl Main {
 
     pub fn close_choice(&mut self) {
         self.settings.choosing = None;
+    }
+
+    /// Whether the projects that have their own value of a setting are listed under it.
+    pub(crate) fn lists_overriders(&self, key: &str) -> bool {
+        self.settings.overriders.as_deref() == Some(key)
+    }
+
+    pub(crate) fn toggle_overriders(&mut self, key: &str) {
+        let open = !self.lists_overriders(key);
+        self.settings.overriders = open.then(|| key.to_owned());
+    }
+
+    /// Every project listed takes over a setting again that it had for itself. Only on this server,
+    /// whose projects were listed.
+    pub(crate) fn clear_overriders(&mut self, key: &str) {
+        let settings = self.held_settings().into_owned();
+        self.settings.overriders = None;
+        for project in preferences::overriders(&settings, key) {
+            let payload = preferences::take_over(&self.machine_settings(), project, key);
+            self.send_project_entry(project, payload);
+        }
     }
 
     #[must_use]

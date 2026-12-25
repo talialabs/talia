@@ -79,6 +79,7 @@ impl Tools {
             Ok(page) => page,
             Err(why) => return Some(json!({ "file": file, "refused": why.to_string() })),
         };
+        let lacks = page.lacks().map(ToString::to_string);
         let laid_out = since(start);
         let (wide, tall) = page.pixels();
         #[expect(
@@ -146,7 +147,7 @@ impl Tools {
             .collect();
         std::fs::write(format!("{out}.json"), json!(places).to_string()).ok()?;
         Some(json!({
-            "file": file, "bytes": html.len(), "height": page.height(), "laid": laid_out,
+            "file": file, "lacks": lacks, "bytes": html.len(), "height": page.height(), "laid": laid_out,
             "opened": opened, "whole": whole, "move": moves[moves.len() / 2],
             "worst": moves[moves.len() - 1], "redraw": redraws.last(),
             "redraws": redraws.len(), "scrollers": page.scrollers().len(), "memory": memory(),

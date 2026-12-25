@@ -209,6 +209,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "Thread details",
         Put::Forget(vec![items::SHOWN, items::ORDER]),
     );
+    list.device("Open thread details by default", preferences::DETAILS_OPEN);
     list.device("Default diff file state", "diffFilesCollapsed");
     list.device("Diff whitespace changes", "diffIgnoreWhitespace");
     list.device("Diff layout", "diffLayout");

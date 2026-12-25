@@ -425,7 +425,7 @@ export function guardRun<A, E, R>(run: Effect.Effect<A, E, R>): Effect.Effect<A,
   const { sched } = session;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stall = Effect.callback<never, Error>((resume) => {
-    // Counted in ticks, not read from a clock: scripts/heavy may freeze the process for a while.
+    // Counted in ticks, not read from a clock: the process may get no processor for a while.
     let last = -1;
     let ticks = 0;
     const fail = (why: string) => {

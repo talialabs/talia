@@ -15,6 +15,7 @@ use talia_native_client::details_card::{
     self, OPERATE, PREVIEW, TERMINAL, automations, forwarded_url, items,
 };
 use talia_native_client::places::actions::address;
+use talia_native_client::preferences::DETAILS_OPEN;
 use talia_native_client::pull_review;
 use talia_native_client::scheduled::{self, Task};
 use talia_native_client::time::Millis;
@@ -144,7 +145,23 @@ impl Main {
     /// Nobody sees the card, so nothing is asked for it.
     #[must_use]
     pub(crate) fn card_hidden(&self) -> bool {
-        self.details_hidden && !self.card_floats()
+        self.details_hidden() && !self.card_floats()
+    }
+
+    /// The card has no place beside the open thread: the person put it away there, or it starts
+    /// that way.
+    #[must_use]
+    pub fn details_hidden(&self) -> bool {
+        let chosen = self.details_put.get(self.thread_id().unwrap_or_default());
+        chosen
+            .copied()
+            .unwrap_or_else(|| !self.device().on(DETAILS_OPEN))
+    }
+
+    /// Puts the card of the open thread away, or brings it back.
+    pub fn hide_details(&mut self, hidden: bool) {
+        let thread = self.thread_id().unwrap_or_default().to_owned();
+        self.details_put.insert(thread, hidden);
     }
 
     /// The button and the key: beside the conversation the card is put away and brought back,
@@ -156,7 +173,7 @@ impl Main {
         };
         self.in_pane(pane, |main| {
             if main.card_inline.get() {
-                main.details_hidden = !main.details_hidden;
+                main.hide_details(!main.details_hidden());
             } else {
                 let open = main.card_floats();
                 main.card_floating = main.thread_id().filter(|_| !open).map(str::to_owned);

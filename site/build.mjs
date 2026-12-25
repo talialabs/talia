@@ -28,7 +28,7 @@ const add = (file, content = readFileSync(join(src, file))) => {
 for (const file of ["archivo.woff2", "page.js"]) add(file);
 // Under one name each: the worker puts those of the newest version in their place.
 mkdirSync(join(out, "app"), { recursive: true });
-for (const look of ["light", "dark", "light-narrow", "dark-narrow"]) copyFileSync(join(src, `app/${look}.webp`), join(out, `app/${look}.webp`));
+for (const look of ["light", "dark", "light-large", "dark-large", "light-narrow", "dark-narrow"]) copyFileSync(join(src, `app/${look}.webp`), join(out, `app/${look}.webp`));
 add("style.css", fill(read("style.css")));
 copyFileSync(join(src, "archivo-LICENSE.txt"), join(out, "a/archivo-LICENSE.txt"));
 

@@ -363,6 +363,7 @@ impl App {
 
     /// Opens a thread of any server in a pane beside the one with the keyboard.
     pub(crate) fn open_to_the_side(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        self.leave_settings_for();
         let went = self.there(server, |main| {
             main.close_page();
             main.open_beside(thread, Direction::Right);
