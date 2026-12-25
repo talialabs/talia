@@ -3,7 +3,6 @@
 use rune::{El, col, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 
-use crate::app::usage::Metric;
 use crate::app::usage_many::{Status, Together};
 use crate::app::{App, Main, pins};
 use crate::icons;
@@ -20,12 +19,9 @@ pub fn filter(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>
         [one] => one.1.clone(),
         several => format!("{} environments", several.len()),
     };
-    // Limits are those of the providers: a scan of transcripts says nothing about them.
-    let status = main.usage.metric != Metric::Limits;
-    let trouble = status
-        && chosen
-            .iter()
-            .any(|one| matches!(one.3, Status::Unavailable | Status::UpdateRequired));
+    let trouble = chosen
+        .iter()
+        .any(|one| matches!(one.3, Status::Unavailable | Status::UpdateRequired));
     let trigger = row()
         .key("usage-machines-trigger")
         .h(28.0)
@@ -64,14 +60,12 @@ pub fn filter(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>
             menu = menu.separator_keyed("usage-machines-pinned");
         }
         let id = id.clone();
-        let mut item = MenuItem::new(label.as_str())
+        let item = MenuItem::new(label.as_str())
             .key(format!("usage-machine-{id}"))
             .checked(*on)
             .close_on_select(false)
-            .lead(pin(look, format!("usage-pin-{id}"), &id, label, *pinned));
-        if status {
-            item = item.shortcut(state.words());
-        }
+            .lead(pin(look, format!("usage-pin-{id}"), &id, label, *pinned))
+            .shortcut(state.words());
         menu = menu.item(item.on_select(move |app: &mut App| app.toggle_usage_machine(&id)));
     }
     // The prices are those of the chosen environments.

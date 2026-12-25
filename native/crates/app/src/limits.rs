@@ -5,7 +5,6 @@ use talia_native_client::limits::{self, Group, Row, Tone};
 use talia_native_client::time::Millis;
 
 use crate::app::settings::Page;
-use crate::app::usage::Metric;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
@@ -240,12 +239,11 @@ fn access(look: &Look, main: &Main) -> El {
     row().items_center().child(name).children(set_up)
 }
 
-/// The usage page with the limits shown, as a press on a row of the card opens it.
+/// The usage page, which begins with the limits, as a press on a row of the card opens it.
 pub(crate) fn open_limits(app: &mut App) {
     let now = app.time();
     if let Some(main) = app.main_mut() {
         main.open_usage(now);
-        main.show_usage_metric(Metric::Limits, now);
     }
 }
 
