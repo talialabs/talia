@@ -28,7 +28,8 @@ hundred pages of agents next to each other.
   that stand on the line with their text.
 - Sliders (`node/range.rs`): `<input type=range>` with the mouse and the keys, `input` and `change`.
 - The pointer (`events/driver.rs`): an event that says it goes over an element or out of it knows the
-  other one (`related_node_id`), and `preventDefault` on `pointermove` leaves `mousemove` be.
+  other one (`related_node_id`), the document is entered and left as well, elements are left from the
+  inside out, and `preventDefault` on `pointermove` leaves `mousemove` be.
 - `accent-color`, which the style engine does not know: it is kept as a custom property
   (`color.rs`).
 - An `<img>` that a script makes loads its picture before it is put into the page, and once.

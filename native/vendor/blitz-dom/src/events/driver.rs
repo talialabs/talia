@@ -81,12 +81,14 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         timestamp: Timestamp,
     ) {
         let doc = self.doc.inner();
-        let mut old_chain = prev_hover_node_id
-            .map(|id| doc.node_chain(id))
-            .unwrap_or_default();
-        let mut new_chain = hover_node_id
-            .map(|id| doc.node_chain(id))
-            .unwrap_or_default();
+        // The document itself is entered and left as well.
+        let chain = |id| {
+            let mut chain = doc.node_chain(id);
+            chain.push(doc.root_node().id);
+            chain
+        };
+        let mut old_chain = prev_hover_node_id.map(chain).unwrap_or_default();
+        let mut new_chain = hover_node_id.map(chain).unwrap_or_default();
         old_chain.reverse();
         new_chain.reverse();
 
@@ -111,11 +113,12 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 self.dispatch_input_event(target, DomEventData::MouseOut(event.clone()), timestamp);
             }
 
-            // Send an mouseleave event to all old elements on the chain
+            // Send an mouseleave event to all old elements on the chain, the innermost first
             for node_id in old_chain
                 .get(first_difference_index..)
                 .unwrap_or(&[])
                 .iter()
+                .rev()
             {
                 self.dispatch_input_event(
                     *node_id,
