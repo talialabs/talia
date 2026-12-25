@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The tests of the native app's own, from programs that another machine built (ci.yml):
-#   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n> [words...]
+#   scripts/ci-native-tests <folder with it, lib, client-it, client-lib, talia-native> <i/n | rest> [words...]
 # Part i of the tests of `it` whose names contain one of the words (`all`: every test; `quick`: all but the slow ones), the slow ones (scripts/ci-slow-tests)
-# dealt out by their time. Part 1 also runs all the other tests and a trial of the program itself.
+# dealt out by their time. `rest`: all the other tests and a trial of the program itself.
 set -uo pipefail
 programs=$(cd "$1" && pwd); part=$2; shift 2
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -11,10 +11,11 @@ failed=0
 # Some tests start the app's own program, by the path it was built at.
 mkdir -p "$root/native/target/debug" && cp "$programs/talia-native" "$root/native/target/debug/"
 app() { (cd "$root/native/crates/app" && CARGO_MANIFEST_DIR="$PWD" "$@"); }
-i=${part%/*} n=${part#*/}
-if [ "$i" = 1 ]; then
+if [ "$part" = rest ]; then
   (cd "$root/native/crates/client" && CARGO_MANIFEST_DIR="$PWD" "$programs/client-lib") || failed=1
-  (cd "$root/native/crates/client" && CARGO_MANIFEST_DIR="$PWD" "$programs/client-it") || failed=1
+  # It waits 200 seconds by the clock.
+  skip=(); [ "$*" = all ] || skip=(--skip first_run::review_a_long_first_start_is_not_killed)
+  (cd "$root/native/crates/client" && CARGO_MANIFEST_DIR="$PWD" "$programs/client-it" "${skip[@]}") || failed=1
   app "$programs/lib" || failed=1
   # The trial: the program itself starts and draws, and works with a real server (the tests that are named so).
   for scene in light dark settings; do
@@ -22,9 +23,11 @@ if [ "$i" = 1 ]; then
       echo "error: the app did not draw the scene $scene"; failed=1
     fi
   done
-  [ "$*" = all ] || app "$programs/it" real_rows:: server:: || failed=1
+  # `all` and `quick` have these in their parts.
+  [[ ${1:-} = all || ${1:-} = quick ]] || app "$programs/it" real_rows:: server:: || failed=1
+  exit $failed
 fi
-[ $# -gt 0 ] || exit $failed
+i=${part%/*} n=${part#*/}
 app "$programs/it" --list --format terse > "$programs/said" || { echo "error: no whole list of the app's tests"; exit 1; }
 sed -n 's/: test$//p' "$programs/said" > "$programs/every"
 if [ "$*" = all ]; then cp "$programs/every" "$programs/all"
