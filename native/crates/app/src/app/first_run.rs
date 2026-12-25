@@ -379,7 +379,7 @@ impl Main {
     /// What a welcome asks for as it opens: the agents as they are now, and the folders where
     /// they are what it is opened for, or were picked from before.
     fn welcome_opened(&mut self) {
-        let refresh = Call::read("server.refreshProviders", json!({}));
+        let refresh = Call::read("server.refreshProviders", json!({"omitProviders": true}));
         // A state that stays old is put right by "Check again".
         self.call(refresh, |_, _| ());
         if let Some(welcome) = self.welcome_mut()
