@@ -778,7 +778,7 @@ impl Main {
             Reach::Here => self.open_path(&folder, editor, "Unable to open"),
             Reach::Over(host) => {
                 if let Some(editor) = editor.or_else(|| Some(self.folder_preferred()?.0)) {
-                    self.open_over_ssh(&host, &folder, editor);
+                    self.open_over_ssh(&host, &folder, editor, false);
                 }
             }
             Reach::Nowhere => {}

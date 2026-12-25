@@ -182,10 +182,11 @@ impl Main {
     }
 
     /// Opens the file in an editor chosen from the list, which "Open in …" takes from then on.
-    pub fn open_file_in(&mut self, file: &str, editor: &str, name: &str) {
+    pub fn open_file_in(&mut self, file: &str, editor: &'static str, name: &str) {
         self.browse.head = None;
-        self.used_editor(editor);
-        self.open_outside(file, editor, false, format!("Could not open in {name}"));
+        if let Some(full) = self.absolute(file) {
+            self.open_file_there(full, editor, format!("Could not open in {name}"));
+        }
     }
 
     /// The path of a file is drawn, `wide` points across. True when it was another file's, or had

@@ -48,7 +48,7 @@ fn pictured(runtime: &mut Runtime<App>, label: &str) {
 }
 
 /// The same for the picture the viewer shows, by its size.
-fn opened(runtime: &mut Runtime<App>, size: (u32, u32)) {
+pub(crate) fn opened(runtime: &mut Runtime<App>, size: (u32, u32)) {
     let start = std::time::Instant::now();
     let here = |runtime: &Runtime<App>| {
         let tile = main_of(runtime).viewer().expect("a viewer").tile();

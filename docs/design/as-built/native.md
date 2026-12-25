@@ -3337,6 +3337,10 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   else asks a foreign server.
 - A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
   is copied as the picture that is on the screen and saved as its SVG.
+- "Open in …" over an open file follows the thread's folder (`app/open_in.rs`): a file of another
+  computer opens in an editor of this one over SSH, and where there is no way there the button is
+  dim and its list says "No SSH route to …". The menu of a link still opens it on the host, as the
+  web app does.
 - The viewer looks as refurnish's: the name with "(1/3)", "Add to chat" or "Draw on image" and
   "Close" over the picture, a round arrow at each side. Copying, saving, the path and the file
   viewer are in the menu of a right press (`MediaActions`). Its pictures are the whole thread's;

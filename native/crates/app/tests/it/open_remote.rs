@@ -20,7 +20,11 @@ type Started = Rc<RefCell<Vec<(&'static str, Vec<OsString>)>>>;
 /// The open thread's folder on "Tower", a machine that says it is reached at `targets`, with Zed
 /// and VS Code on this computer.
 fn on_tower(targets: &Value) -> (Runtime<App>, Started) {
-    let mut runtime = scene("git");
+    of_tower("git", targets)
+}
+
+fn of_tower(shown: &str, targets: &Value) -> (Runtime<App>, Started) {
+    let mut runtime = scene(shown);
     let started = Started::default();
     let kept = started.clone();
     let launch = move |program, arguments| {
@@ -113,5 +117,27 @@ fn a_host_name_that_ssh_would_take_for_an_option_is_given_to_nothing() {
     press(&mut runtime, "open-in:vscode");
     assert!(started.borrow().is_empty());
     assert!(says(&runtime, "is not a name that can be given to ssh"));
+    assert!(!server_asked(&runtime));
+}
+
+#[test]
+fn a_file_of_another_computer_is_opened_the_same_way() {
+    let targets = json!([{"host": "tower.example.test", "username": "keeper"}]);
+    let (mut runtime, started) = of_tower("file-open", &targets);
+    press(&mut runtime, "file-open");
+    let link = link(&started);
+    assert!(
+        link.starts_with("vscode://vscode-remote/ssh-remote+keeper%40tower.example.test/work/"),
+        "{link}"
+    );
+    assert!(link.ends_with(":1:1"), "{link}");
+    assert!(!server_asked(&runtime));
+
+    // With no way there the button does nothing, and the list says why.
+    let (mut runtime, started) = of_tower("file-open", &json!([]));
+    assert!(runtime.find("file-open").is_some());
+    press(&mut runtime, "file-open-choose");
+    assert!(says(&runtime, "No SSH route to Tower"));
+    assert!(started.borrow().is_empty());
     assert!(!server_asked(&runtime));
 }

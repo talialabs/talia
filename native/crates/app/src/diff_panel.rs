@@ -22,8 +22,6 @@ use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 
-/// Narrower than this a file is named without its folders (`@max-lg`).
-const NAMES_ONLY: f32 = 512.0;
 const ROW: f32 = 32.0;
 /// Narrower than this the header of two pickers has no layout switch (`@max-[30rem]`).
 const CRAMPED: f32 = 480.0;
@@ -629,12 +627,6 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             .py(8.0)
             .child(text(words).font(TINY).color(look.waiting).wrap())
     });
-    let beside = if main.changes.tree {
-        diff_tree::width(main, wide)
-    } else {
-        0.0
-    };
-    let narrow = wide - beside < NAMES_ONLY;
     let pane = main.pane();
     let thread: Rc<str> = main.thread_id().unwrap_or_default().into();
     let [read, change, drawn, hidden] = std::array::from_fn(|_| Rc::clone(&thread));
@@ -656,7 +648,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             let file = main.diff_files().get(index);
             let header = file.map_or_else(el, |file| {
                 let opens = main.changed_opens(&file.entry.path);
-                on_ground(look, name(look, index, file, narrow, opens))
+                on_ground(look, name(look, index, file, opens))
             });
             broadcast_view::shown(app, header)
         })
@@ -759,13 +751,8 @@ pub(crate) fn on_ground(look: &Look, header: El) -> El {
 }
 
 /// The line a file is listed with, which opens and closes it.
-fn name(look: &Look, index: usize, file: &File, narrow: bool, opens: bool) -> El {
+fn name(look: &Look, index: usize, file: &File, opens: bool) -> El {
     let entry = &file.entry;
-    let shown = if narrow {
-        entry.path.rsplit('/').next().unwrap_or(&entry.path)
-    } else {
-        &entry.path
-    };
     let (which, ink) = status(look, entry);
     let open = if file.open { "Collapse" } else { "Expand" };
     let chevron = if file.open {
@@ -789,7 +776,7 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool, opens: bool) -> El
             ))
     });
     // The name opens the file: in a tab, or in the editor for a repository elsewhere.
-    let shown = text(shown.to_owned())
+    let shown = text(entry.path.clone())
         .font(SMALL)
         .color(look.text)
         .truncate_head()
