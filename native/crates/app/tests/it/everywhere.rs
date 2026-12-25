@@ -969,3 +969,106 @@ fn a_project_that_is_not_there_does_not_become_all_projects() {
     };
     assert_eq!(shown.as_deref(), Some(id));
 }
+
+const RUN: &str = "server.runStorageCleanup";
+
+fn runs(runtime: &mut Runtime<App>) -> (usize, usize) {
+    let here = desk(runtime, |main| asked(main, RUN).len());
+    (here, tower(runtime, |main| asked(main, RUN).len()))
+}
+
+fn ran(removed: u64, failed: Option<&str>) -> Value {
+    let entries: Vec<Value> = { failed.into_iter() }
+        .map(|why| json!({"kind": "logs", "outcome": "failed", "reason": why}))
+        .collect();
+    json!({
+        "finishedAt": "2026-07-08T11:56:30.000Z", "bytesFreed": 0, "omittedCount": 0,
+        "counts": {"removed": removed, "kept": 0, "failed": entries.len()}, "entries": entries,
+    })
+}
+
+/// About all servers it cleaned the shown one alone.
+#[test]
+fn delete_now_asks_for_every_server_and_says_what_came_of_each() {
+    let mut runtime = scene("settings-everywhere-maintenance");
+    settle(&mut runtime);
+    let said = words(&runtime);
+    assert!(said.contains("Desk: Last run"), "{said}");
+    assert!(said.contains("Tower: Last run"), "{said}");
+    assert!(said.contains("Desk: 1 removed, 0 kept · Tower: 2 removed, 0 kept"));
+    click(&mut runtime, "delete-now");
+    let said = words(&runtime);
+    assert!(said.contains("Delete now on Desk and Tower?"), "{said}");
+    // By the rule of the tower alone.
+    let merged = "Worktrees whose pull request is merged";
+    assert_eq!(said.matches(merged).count(), 1, "{said}");
+    crate::double_press::wait(&mut runtime, 1.0);
+    click(&mut runtime, "delete-now-confirm");
+    assert_eq!(runs(&mut runtime), (1, 1));
+    assert!(words(&runtime).contains("Deleting…"));
+    desk(&mut runtime, |main| answer(main, RUN, Ok(ran(3, None))));
+    settle(&mut runtime);
+    // Not again while one is at it.
+    click(&mut runtime, "delete-now");
+    assert!(runtime.find("delete-now-question").is_none());
+    tower(&mut runtime, |main| {
+        answer(main, RUN, Ok(ran(0, Some("The disk is read only."))));
+    });
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    let one = |title: &str, text: &str| (title.to_owned(), Some(text.to_owned()));
+    assert!(
+        said.contains(&one("Cleanup finished on Desk", "3 removed, 0 kept")),
+        "{said:?}"
+    );
+    assert!(
+        said.contains(&one("Cleanup failed on Tower", "The disk is read only.")),
+        "{said:?}"
+    );
+}
+
+/// What was not said in the question is not deleted, on any of them.
+#[test]
+fn delete_now_asks_again_when_the_rules_of_another_server_change() {
+    let mut runtime = scene("settings-everywhere-maintenance");
+    settle(&mut runtime);
+    let logs = |days: u64| {
+        move |main: &mut Main| {
+            let mut config = main.server_config().value().clone();
+            config["settings"]["storageCleanup"]["logsAfterDays"] = json!(days);
+            main.set_config(&config);
+        }
+    };
+    click(&mut runtime, "delete-now");
+    crate::double_press::wait(&mut runtime, 1.0);
+    tower(&mut runtime, logs(7));
+    again(&mut runtime);
+    click(&mut runtime, "delete-now-confirm");
+    assert_eq!(runs(&mut runtime), (0, 0));
+    assert!(words(&runtime).contains("The rules changed while you were asked."));
+
+    // Changed after the word was given and before it was sent there.
+    crate::double_press::wait(&mut runtime, 1.0);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the desk")
+            .confirm_delete_now(1e9, 0.5);
+        logs(1)(app.scripted_aside(TOWER).expect("the tower"));
+    });
+    settle(&mut runtime);
+    assert_eq!(runs(&mut runtime), (1, 0));
+    let said = notices(&runtime);
+    assert_eq!(said[0].0, "Could not run cleanup on Tower", "{said:?}");
+}
+
+#[test]
+fn delete_now_for_a_picked_server_cleans_that_one() {
+    let mut runtime = scene("settings-everywhere-maintenance");
+    settle(&mut runtime);
+    pick(&mut runtime, TOWER);
+    click(&mut runtime, "delete-now");
+    assert!(words(&runtime).contains("Delete now on Tower?"));
+    crate::double_press::wait(&mut runtime, 1.0);
+    click(&mut runtime, "delete-now-confirm");
+    assert_eq!(runs(&mut runtime), (0, 1));
+}

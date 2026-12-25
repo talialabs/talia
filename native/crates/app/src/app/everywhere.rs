@@ -103,6 +103,7 @@ impl App {
     pub(super) fn tend_everywhere(&mut self) -> bool {
         let mut changed = self.hand_out_settings();
         changed |= self.tend_device_hosts();
+        changed |= self.tend_cleanup();
         changed |= self.say_refused_settings();
         changed | self.compare_settings()
     }
