@@ -1084,10 +1084,7 @@ fn fold_of(
         }
         let stays = Some(at) == last_compaction
             || (!all
-                && match &item.kind {
-                    Kind::Error(_) | Kind::Compaction { .. } => true,
-                    _ => false,
-                })
+                && matches!(item.kind, Kind::Error(_) | Kind::Compaction { .. }))
             || matches!(
                 item.kind,
                 Kind::Fork { .. } | Kind::Secret(_)

@@ -1702,7 +1702,7 @@ mod tests {
         let mut thread = thread(items, &runs);
         // The server says that the second message was not sent into a turn.
         let at = times::stamp(&thread.stamps, &thread.items[3]);
-        thread.stamps = Arc::new(HashMap::from([("again".into(), at)]));
+        thread.stamps = Arc::new(Stamps::from([("again".into(), at)]));
         let expected = ["ask", "Worked for 2s", "answer", "again", "done"];
         assert_eq!(by_turn(&thread, &[]), expected);
         assert_eq!(shown(&thread, &[]), expected);
