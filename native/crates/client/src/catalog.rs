@@ -534,8 +534,17 @@ pub fn bars(one: &Trait, current: &Value) -> Option<(usize, usize)> {
 
 /// The level above the chosen one, or below with `down`, going round (`getReasoningTraitStep`).
 #[must_use]
-pub fn step(selection: &ModelSelection, one: &Trait, down: bool) -> Option<Value> {
-    let current = &chosen(selection, one)?.value;
+pub fn step(
+    selection: &ModelSelection,
+    one: &Trait,
+    from: Option<&Value>,
+    down: bool,
+) -> Option<Value> {
+    let listed = |value: &&Value| one.choices.iter().any(|choice| choice.value == **value);
+    let current = match from.filter(listed) {
+        Some(from) => from,
+        None => &chosen(selection, one)?.value,
+    };
     let mut ordered: Vec<&Value> = one.choices.iter().map(|choice| &choice.value).collect();
     if down {
         ordered.reverse();

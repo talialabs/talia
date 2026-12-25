@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
+use talia_native_client::effort_button::{self, Typed};
 use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
@@ -629,6 +630,18 @@ impl Main {
         let Some(mut chosen) = self.menu_selection().map(Cow::into_owned) else {
             return;
         };
+        let side = self.menu_of().map(str::to_owned);
+        let model = self.catalog().shown(&chosen).model;
+        let typed = model.and_then(|model| {
+            let words = self.words_in(side.as_deref());
+            effort_button::typed(model, &words)
+        });
+        // The words would go on setting the level that is chosen here.
+        match typed.filter(|(one, _)| one.id == id) {
+            Some((_, Typed::Body)) => return,
+            Some((_, Typed::Prefix(prefix))) => self.cut_before(side.as_deref(), prefix),
+            None => {}
+        }
         catalog::set(&mut chosen, id, value);
         if let Some(options) = many::complete(self.server_config().value(), &chosen) {
             chosen.options = options;
