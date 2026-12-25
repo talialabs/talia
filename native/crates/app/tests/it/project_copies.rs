@@ -374,6 +374,9 @@ fn a_picture_from_outside_the_project_stays_on_its_machine() {
     assert!(shows(&runtime, "This picture is used on Desk only."));
     assert!(shows(&runtime, "Another icon on Tower."));
     assert!(runtime.find("icon-everywhere").is_none());
+    assert!(!shows(&runtime, "Not connected: Tower."));
+    leave(&mut runtime);
+    assert!(shows(&runtime, "Not connected: Tower."));
 }
 
 #[test]

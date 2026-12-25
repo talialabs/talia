@@ -276,18 +276,24 @@ fn others(app: &App, copies: &[Copied]) -> Vec<String> {
     names
 }
 
-/// `about`, and where else a change of the row goes, or which machines keep it from being made.
-fn also_on(about: &str, app: &App, copies: &[Copied]) -> String {
-    let there = others(app, copies);
-    if there.is_empty() {
-        return about.to_owned();
-    }
+/// The machines of these copies that are not connected, each once.
+fn away_of(copies: &[Copied]) -> Vec<String> {
     let mut away: Vec<String> = Vec::new();
     for one in copies.iter().filter(|one| one.away) {
         if !away.contains(&one.machine) {
             away.push(one.machine.clone());
         }
     }
+    away
+}
+
+/// `about`, and where else a change of the row goes, or which machines keep it from being made.
+fn also_on(about: &str, app: &App, copies: &[Copied]) -> String {
+    let there = others(app, copies);
+    if there.is_empty() {
+        return about.to_owned();
+    }
+    let away = away_of(copies);
     let there = listed(&there);
     match &away[..] {
         [] => format!("{about} Also changed on {there}."),
@@ -466,12 +472,23 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
     } else {
         let about = also_on(&format!("{words}."), app, &copies);
         match project.favicon_path.as_deref().map(is_outside) {
-            Some(true) => format!(
-                "{}. This picture is used on {} only. An icon chosen instead also goes to {}.",
-                icon_words(project),
-                copies[0].machine,
-                listed(&others(app, &copies))
-            ),
+            Some(true) => {
+                let own = &copies[0].machine;
+                let there = listed(&others(app, &copies));
+                let about = format!(
+                    "{}. This picture is used on {own} only. An icon chosen instead also goes to \
+                     {there}.",
+                    icon_words(project)
+                );
+                match &away_of(&copies)[..] {
+                    [] => about,
+                    away => format!(
+                        "{about} Not connected: {}. Meanwhile only a picture from outside the \
+                         project can be chosen.",
+                        listed(away)
+                    ),
+                }
+            }
             Some(false) => {
                 format!("{about} Each shows the file of its own folder, if it is there.")
             }
