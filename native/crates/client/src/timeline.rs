@@ -587,10 +587,15 @@ pub fn rows_folded(
             own.and_then(|run| Some(run.completed? - run.started?))
                 .or_else(|| turns.whole(first.run.as_deref()?))
         };
+        // Its server may have gone away instead.
+        let stopped = run.is_some_and(|run| {
+            turn_fold::stopped_by_user(&thread.items, Some(&run.id))
+                .unwrap_or(run.stop_asked || run.status == RunStatus::Interrupted)
+        });
         segment_rows(
             &mut rows,
             segment,
-            run,
+            (run, stopped),
             latest,
             continued,
             // "Zen" has nothing to fold.
@@ -1060,7 +1065,7 @@ pub fn meta_last(rows: &mut Vec<Row>, thread: &ThreadView) {
 fn segment_rows(
     rows: &mut Vec<Row>,
     segment: &[Arc<Item>],
-    run: Option<&RunTimes>,
+    (run, stopped): (Option<&RunTimes>, bool),
     latest: Option<&RunTimes>,
     continued: bool,
     (open, asking, unfolded): (&HashSet<String>, &HashSet<String>, bool),
@@ -1134,11 +1139,6 @@ fn segment_rows(
     }
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
-    // Its server may have gone away instead.
-    let stopped = run.is_some_and(|run| {
-        turn_fold::stopped_by_user(segment, Some(&run.id))
-            .unwrap_or(run.stop_asked || run.status == RunStatus::Interrupted)
-    });
     let label = fold_label(took, stopped, continued);
     let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
     rows.extend(segment[..woke].iter().cloned().map(Row::Item));

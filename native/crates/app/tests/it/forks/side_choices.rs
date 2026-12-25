@@ -133,11 +133,13 @@ fn a_running_commands_output_grows_in_the_side_pane() {
             })
     };
     assert_eq!(followed(&runtime), None);
-    let toggle = |runtime: &mut rune::Runtime<App>| {
-        runtime.update(|app, _| app.main_mut().expect("the main screen").toggle("run-it"));
+    let toggle = |runtime: &mut rune::Runtime<App>, key: &str| {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").toggle(key));
         settle(runtime);
     };
-    toggle(&mut runtime);
+    // The line of what it does right now, and the command in it.
+    toggle(&mut runtime, "group:run-it");
+    toggle(&mut runtime, "run-it");
     let number = followed(&runtime).expect("the output is followed");
 
     let says = |runtime: &mut rune::Runtime<App>, kind: &str, text: &str| {
@@ -170,7 +172,7 @@ fn a_running_commands_output_grows_in_the_side_pane() {
     assert_eq!(printed(&runtime).trim_end(), "one\ntwo");
 
     // Closed, it is let go.
-    toggle(&mut runtime);
+    toggle(&mut runtime, "run-it");
     let ended = actions(&runtime)
         .iter()
         .any(|action| matches!(action, Action::Unfollow { number: one } if *one == number));
