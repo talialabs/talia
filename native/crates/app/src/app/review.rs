@@ -1,5 +1,5 @@
 //! Comments on lines of the diff or of a file, which go with the message (`AnnotatableCodeView`,
-//! `DiffReviewTray`, `FilePreviewPanel`). The message points at each with a chip; the record goes
+//! `FilePreviewPanel`). The message points at each with a chip; the record goes
 //! beside the words.
 
 use std::collections::HashMap;
@@ -11,7 +11,8 @@ use serde_json::Value;
 use talia_native_client::review::{self, Change, Excerpt, Hunk, Record, Section, Spot};
 
 use super::Main;
-use super::changes::Scope;
+use super::changes::{File, Phase, Scope};
+use super::comment_help::Field;
 use super::quotes;
 use super::right::Surface;
 
@@ -24,8 +25,6 @@ pub struct State {
     records: HashMap<String, Vec<Record>>,
     /// The comments that are being written: each stays while its tab is away.
     writing: HashMap<Place, Writing>,
-    /// Those added since the tray was last closed, by thread.
-    added: HashMap<String, Vec<String>>,
 }
 
 /// Where a comment is written: the thread, and the id of its section, which is of a file or of the
@@ -69,6 +68,17 @@ fn hunks(patch: &FileDiff) -> Vec<Hunk> {
                 .collect(),
         })
         .collect()
+}
+
+/// Whether the patch has the line.
+fn shows(patch: &FileDiff, at: Spot) -> bool {
+    patch.hunks.iter().any(|hunk| {
+        let (line, start, count) = match at {
+            Spot::Old(line) => (line, hunk.old_start, hunk.old_count),
+            Spot::New(line) => (line, hunk.new_start, hunk.new_count),
+        };
+        line >= start && line - start < count
+    })
 }
 
 fn spot(at: LineRef) -> Spot {
@@ -129,6 +139,39 @@ impl Main {
     #[must_use]
     pub fn writing_line_comment(&self) -> Option<&Writing> {
         self.review.writing.get(&self.writing_key()?)
+    }
+
+    /// The same where its box is on the screen: a folded file takes it away, changes without its
+    /// line, and what stands in the place of a file's lines.
+    pub(super) fn written_in_sight(&self) -> Option<Place> {
+        let writing = self.writing_line_comment()?;
+        let path = &writing.path;
+        let drawn = match self.surface()? {
+            Surface::File(_) => {
+                self.editing(path).is_some()
+                    && self.browsing.as_ref() != Some(path)
+                    && !self.renders_markdown(path)
+                    && !self.renders_page(path)
+                    && !self.renders_table(path)
+            }
+            Surface::Diff => {
+                let end = writing.excerpt.end;
+                !matches!(self.diff_phase(), None | Some(Phase::Failed(_))) && {
+                    self.diff_files().iter()
+                }
+                .find(|file| file.entry.path == *path && file.open)
+                .and_then(File::patch)
+                .is_some_and(|patch| shows(patch, end))
+            }
+            _ => false,
+        };
+        self.writing_key().filter(|_| drawn)
+    }
+
+    /// The comment written there, as the file and the lines.
+    pub(super) fn written_at(&self, place: &Place) -> Option<String> {
+        let writing = self.review.writing.get(place)?;
+        Some(format!("{} {}", writing.path, writing.range_label()))
     }
 
     /// The last line, counted from zero, of the comment that is being written on this file.
@@ -273,6 +316,7 @@ impl Main {
     }
 
     pub fn cancel_line_comment(&mut self) {
+        self.cancel_field_dictation(Field::Note);
         if let Some(place) = self.writing_key() {
             self.review.writing.remove(&place);
         }
@@ -281,15 +325,19 @@ impl Main {
 
     /// "Done", or "Quote", which also takes the lines with nothing said about them.
     pub fn add_line_comment(&mut self, quote: bool) {
-        let Some(writing) = self.writing_line_comment() else {
+        if let Some(place) = self.writing_key() {
+            self.add_comment_at(place, quote);
+        }
+    }
+
+    /// The same for the comment written there, which need not be on the screen any more.
+    pub(super) fn add_comment_at(&mut self, place: Place, quote: bool) {
+        let Some(writing) = self.review.writing.get(&place) else {
             return;
         };
         if !quote && writing.text.text.trim().is_empty() {
             return;
         }
-        let Some(place) = self.writing_key() else {
-            return;
-        };
         let Some(writing) = self.review.writing.remove(&place) else {
             return;
         };
@@ -307,11 +355,6 @@ impl Main {
             main.in_own_draft(|draft| insert_chip(draft, &record));
             main.say_kept_aside();
         });
-        // The diff's tray counts the diff's own.
-        if !writing.on_file() {
-            let added = self.review.added.entry(thread.clone()).or_default();
-            added.push(record.context_id.clone());
-        }
         let records = self.review.records.entry(thread).or_default();
         records.push(record);
         self.mark_line_comments();
@@ -447,7 +490,7 @@ impl Main {
         Some((self.line_comment(id)?, *at))
     }
 
-    /// The bin of a comment's card, and "Undo".
+    /// The bin of a comment's card.
     pub fn delete_line_comment(&mut self, id: &str) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
@@ -467,36 +510,6 @@ impl Main {
             }
         });
         self.mark_line_comments();
-    }
-
-    /// Those the tray speaks of.
-    fn tray(&self) -> Vec<String> {
-        let added = self.thread_id().and_then(|id| self.review.added.get(id));
-        { added.into_iter().flatten() }
-            .filter(|id| self.line_comment(id).is_some())
-            .cloned()
-            .collect()
-    }
-
-    /// How many comments the tray says were added.
-    #[must_use]
-    pub fn added_line_comments(&self) -> usize {
-        self.tray().len()
-    }
-
-    /// "Undo" of the tray.
-    pub fn undo_line_comments(&mut self) {
-        for id in self.tray() {
-            self.delete_line_comment(&id);
-        }
-        self.keep_reviewing();
-    }
-
-    /// "Keep reviewing".
-    pub fn keep_reviewing(&mut self) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.review.added.remove(&thread);
-        }
     }
 
     /// Puts each comment on the shown changes under its last line, wherever its lines are now.

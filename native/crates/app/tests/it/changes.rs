@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use rune::clipboard::{self, MemoryClipboard};
 use rune::{Env, Key, KeyEvent, Runtime};
+use rune_kit::diff::{LineRange, LineRef, Side};
 use serde_json::{Value, json};
 use talia_native::app::changes::{Phase, Scope};
 use talia_native::app::right::Surface;
@@ -782,6 +783,77 @@ fn selected_lines_are_copied_with_the_keys_and_the_menu() {
     runtime.click_by_role("menuitem", "Copy");
     settle(&mut runtime);
     assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
+}
+
+fn copy(runtime: &mut Runtime<App>) {
+    let mut keys = KeyEvent::from(Key::Command('c'));
+    keys.mods.cmd = true;
+    runtime.key(keys);
+    settle(runtime);
+}
+
+#[test]
+fn marked_words_are_copied_and_not_the_lines_chosen_before() {
+    let mut runtime = scene("diff");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let number = |runtime: &Runtime<App>, words: &str| {
+        let line = line_of(runtime, words);
+        runtime
+            .find(&format!("{line}/gutter/nn"))
+            .expect("a number")
+    };
+    let limit = "const LIMIT: u32 = 900;";
+    let (x, y) = number(&runtime, limit);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+
+    let silent = "        _ => Signal::Silent,";
+    let words = format!("{}/code/text", line_of(&runtime, silent));
+    runtime.update(|_, tx| tx.select_all_text(words));
+    settle(&mut runtime);
+    let marked = runtime.selected_text().expect("marked words");
+    assert!(marked.contains("Signal::Silent"), "{marked}");
+    copy(&mut runtime);
+    assert_eq!(copied(&board), Some(marked));
+
+    // A press on a number takes the mark away: the lines again.
+    let (x, y) = number(&runtime, silent);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    copy(&mut runtime);
+    assert_eq!(copied(&board).as_deref(), Some(silent));
+}
+
+#[test]
+fn chosen_lines_are_copied_with_the_removed_ones() {
+    let old = "The signal starts after two readings of fog.";
+    let new = "The signal starts with the first reading of fog and stops after two clear ones.";
+    let lines = |runtime: &mut Runtime<App>, split: bool, from: Side| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            if main.changes.split != split {
+                main.toggle_split();
+            }
+            let file = { main.diff_files().iter() }.position(|one| one.entry.path == "README.md");
+            let lines = LineRange {
+                file: file.expect("the file"),
+                start: LineRef::new(from, 1),
+                end: LineRef::new(Side::New, 3),
+            };
+            main.diff_mut().view.set_selection(Some(lines));
+        });
+        main_of(runtime).diff().view.selected_text()
+    };
+    let mut runtime = scene("diff");
+    let both = Some(format!("# Lighthouse\n\n{old}\n{new}"));
+    assert_eq!(lines(&mut runtime, false, Side::New), both);
+    assert_eq!(lines(&mut runtime, true, Side::Old), both);
+    // Side by side only the new side is chosen.
+    let one = Some(format!("# Lighthouse\n\n{new}"));
+    assert_eq!(lines(&mut runtime, true, Side::New), one);
 }
 
 #[test]

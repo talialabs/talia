@@ -479,6 +479,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if keys::letter(event) != Some('c') || !(mods.cmd || mods.ctrl) || mods.shift || mods.alt {
         return false;
     }
+    // Marked words are copied by themselves, also where lines were chosen before them.
+    if tx.text_selection().is_some() {
+        return false;
+    }
     // Lines of the diff that are selected, while nothing else has taken the key.
     let Some(lines) = main.diff().view.selected_text() else {
         return false;
