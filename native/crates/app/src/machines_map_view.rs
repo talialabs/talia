@@ -13,8 +13,8 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_client::machines_map::{
-    Action, Around, Arrow, CLIENT, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase, Place, Rect,
-    RouteState, Stack, StackKind, StackShape, around, moves::search, stacks,
+    Action, Around, Arrow, CLIENT, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase,
+    Place, Rect, RouteState, Stack, StackKind, StackShape, around, moves::search, stacks,
 };
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
@@ -460,8 +460,14 @@ impl Drawn<'_> {
             Focus::Node(id) if id != CLIENT => Some(id.clone()),
             _ => None,
         };
-        let picked = pick.as_ref().is_some_and(|id| self.app.machines.map.picked.contains(id));
-        let name = if picked { format!("{name}, selected") } else { name };
+        let picked = pick
+            .as_ref()
+            .is_some_and(|id| self.app.machines.map.picked.contains(id));
+        let name = if picked {
+            format!("{name}, selected")
+        } else {
+            name
+        };
         let (by_space, by_press) = (pick.clone(), pick);
         let chosen = self.chosen(&focus);
         let edge = look.link;
@@ -524,9 +530,7 @@ impl Drawn<'_> {
     fn node(&self, node: &Node, rect: Rect) -> El {
         let lit = match &self.pulled {
             // The others cannot be linked to.
-            Some((source, _)) => {
-                *source == node.id || self.starts(source, &node.id).is_some()
-            }
+            Some((source, _)) => *source == node.id || self.starts(source, &node.id).is_some(),
             None => self.node_lit(&node.id) && self.found(&node.id),
         };
         let key = format!("map-node:{}", node.id);
@@ -642,7 +646,10 @@ impl Drawn<'_> {
         let words = match over {
             Over::Machine(target) | Over::Stack(target) => match self.starts(source, target) {
                 Some(Action::Several(nodes)) => {
-                    format!("Link {own} to {}…", count(nodes.len(), "machine", "machines"))
+                    format!(
+                        "Link {own} to {}…",
+                        count(nodes.len(), "machine", "machines")
+                    )
                 }
                 Some(Action::NeedCodes(nodes)) => {
                     format!("{} machines each need a pairing code", nodes.len())
@@ -1272,7 +1279,12 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         matches: matches.as_ref().map(|all| all.iter().cloned().collect()),
         focus,
         lit: focus.map(|one| around(&graph, &stacks, one)),
-        pulled: pull.map(|one| (one.source.as_str(), over(&graph, &stacks, &state.picked, &frame, one))),
+        pulled: pull.map(|one| {
+            (
+                one.source.as_str(),
+                over(&graph, &stacks, &state.picked, &frame, one),
+            )
+        }),
     };
     let lines = Rc::new(Lines::new(layout));
     let ground = Rc::clone(&lines);
@@ -1386,7 +1398,13 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .on_unmount(|app: &mut App, _: &mut Tx| app.leave_map());
     look.card_face(card)
         .child(asks)
-        .child(tools(look, app, &graph, &frame, matches.as_ref().map(Vec::len)))
+        .child(tools(
+            look,
+            app,
+            &graph,
+            &frame,
+            matches.as_ref().map(Vec::len),
+        ))
         .children(state.help.then(|| how_to(look, app)))
         .children(need_codes(look, app, &graph))
         .child(canvas)
@@ -1427,13 +1445,7 @@ fn cleared(field: &mut TextEdit, event: &KeyEvent) -> bool {
 }
 
 /// Over the map: finding a machine, and how many have that name.
-fn tools(
-    look: &Look,
-    app: &App,
-    graph: &Graph,
-    frame: &Rc<Frame>,
-    found: Option<usize>,
-) -> El {
+fn tools(look: &Look, app: &App, graph: &Graph, frame: &Rc<Frame>, found: Option<usize>) -> El {
     let to = Rc::clone(frame);
     let field = TextInput::new(&app.machines.map.find)
         .label("Find a machine on the map")
@@ -1490,7 +1502,11 @@ const SEVERAL: &str = "Shift-click or Shift-drag to select several";
 /// How many machines are picked for a link to several.
 fn picked(look: &Look, app: &App, graph: &Graph) -> Option<El> {
     let picked = &app.machines.map.picked;
-    let count = graph.nodes.iter().filter(|one| picked.contains(&one.id)).count();
+    let count = graph
+        .nodes
+        .iter()
+        .filter(|one| picked.contains(&one.id))
+        .count();
     (count > 0).then(|| {
         row()
             .key("map-picked-count")
@@ -1524,7 +1540,11 @@ fn how_to(look: &Look, app: &App) -> El {
         .py(8.0)
         .gap(4.0)
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-        .children(lines.into_iter().map(|words| note(look, format!("• {words}"))))
+        .children(
+            lines
+                .into_iter()
+                .map(|words| note(look, format!("• {words}"))),
+        )
 }
 
 /// Several machines were meant and this app has a session on none of them: each needs a code, and
@@ -1541,10 +1561,15 @@ fn need_codes(look: &Look, app: &App, graph: &Graph) -> Option<El> {
     let one = |node: &Node| {
         let (from, to) = (source.clone(), node.id.clone());
         let key = format!("map-with-code:{}", node.id);
-        button(look, &key, &format!("Link {}…", node.label), move |app, _| {
-            app.machines.map.need_codes = None;
-            app.link_on_map(&from, Some(&to));
-        })
+        button(
+            look,
+            &key,
+            &format!("Link {}…", node.label),
+            move |app, _| {
+                app.machines.map.need_codes = None;
+                app.link_on_map(&from, Some(&to));
+            },
+        )
     };
     Some(
         col()

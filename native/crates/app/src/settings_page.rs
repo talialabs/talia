@@ -378,7 +378,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                 look,
                 main,
                 "linked-environments",
-                crate::linking_view::page(look, main, app.now),
+                crate::linking_view::page(look, app, main),
             ))
             .children(
                 crate::spread_view::settings(app, look, layer)

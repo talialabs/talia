@@ -66,7 +66,7 @@ fn known(id: &str, label: &str) -> Machine {
 }
 
 /// The other machine: connected, with the same projects and no threads.
-fn tower(app: &mut App, dark: bool) -> Box<Main> {
+pub(crate) fn tower(app: &mut App, dark: bool) -> Box<Main> {
     scenes::tools(app, dark);
     let screen = std::mem::replace(&mut app.screen, crate::app::Screen::Pairing(Box::default()));
     let crate::app::Screen::Main(mut main) = screen else {

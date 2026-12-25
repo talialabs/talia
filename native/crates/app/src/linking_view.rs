@@ -24,7 +24,12 @@ fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
     }
 }
 
-pub fn page(look: &Look, main: &Main, now: i64) -> El {
+pub fn page(look: &Look, app: &App, main: &Main) -> El {
+    let now = app.now;
+    // The page is drawn from the server it is about.
+    let server = app.shown_server();
+    // One other machine is linked by itself.
+    let several = app.machines.known.len() > 2;
     let note = |words: &str| text(words.to_owned()).font(SMALL).color(look.muted).wrap();
     let may = main.may_link();
     let add = || {

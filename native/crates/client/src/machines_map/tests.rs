@@ -82,7 +82,12 @@ fn the_links_that_are_offered_are_the_web_apps() {
         }
         let folded = stacks(&graph, &BTreeSet::new());
         for one in case["actions"].as_array().expect("actions") {
-            let picked = one[1].as_array().expect("machines").iter().map(text).collect();
+            let picked = one[1]
+                .as_array()
+                .expect("machines")
+                .iter()
+                .map(text)
+                .collect();
             let action = graph.link_action(&folded, &picked, &text(&one[0]), one[2].as_str());
             several += usize::from(matches!(action, Some(Action::Several(_))));
             let sorted = |mut ids: Vec<String>| {
@@ -104,7 +109,10 @@ fn the_links_that_are_offered_are_the_web_apps() {
         back += told.len();
         assert_eq!(json!(told), case["back"], "{name}");
     }
-    assert!(offered > 100 && back > 10 && several > 100, "{offered} {back} {several}");
+    assert!(
+        offered > 100 && back > 10 && several > 100,
+        "{offered} {back} {several}"
+    );
 }
 
 #[test]

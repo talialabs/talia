@@ -160,7 +160,10 @@ impl App {
                 self.link_on_map(source, to.as_ref().map(|(id, _)| id.as_str()));
             }
             Some(Action::Several(nodes)) => {
-                let ids = nodes.iter().map(|one| environment(one).to_owned()).collect();
+                let ids = nodes
+                    .iter()
+                    .map(|one| environment(one).to_owned())
+                    .collect();
                 self.link_several(environment(source), ids, true);
             }
             Some(Action::NeedCodes(nodes)) => {
@@ -176,7 +179,9 @@ impl App {
             Some(Focus::Node(id)) => Some(environment(id)),
             _ => None,
         };
-        let chosen = sources.iter().find(|one| Some(one.environment_id.as_str()) == chosen);
+        let chosen = sources
+            .iter()
+            .find(|one| Some(one.environment_id.as_str()) == chosen);
         let Some(from) = chosen.or(sources.first()) else {
             return;
         };
@@ -231,7 +236,10 @@ impl App {
             width: over.width / view.scale,
             height: over.height / view.scale,
         };
-        self.machines.map.picked.extend(in_box(&frame.layout, &over));
+        self.machines
+            .map
+            .picked
+            .extend(in_box(&frame.layout, &over));
     }
 
     /// The server whose dialog or question the map has opened.
@@ -333,9 +341,9 @@ pub(crate) fn over(
             false => Over::Nothing,
         };
     }
-    let on = stacks.iter().find(|one| {
-        (frame.layout.stacks.get(&one.id)).is_some_and(|shape| inside(&shape.face))
-    });
+    let on = stacks
+        .iter()
+        .find(|one| (frame.layout.stacks.get(&one.id)).is_some_and(|shape| inside(&shape.face)));
     match on.filter(|one| starts(&one.id)) {
         Some(stack) => Over::Stack(stack.id.clone()),
         None => Over::Nothing,

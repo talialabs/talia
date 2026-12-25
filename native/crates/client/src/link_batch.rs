@@ -137,7 +137,9 @@ mod tests {
             machine: Machine {
                 environment_id: words("environmentId"),
                 label: words("label"),
-                urls: urls.filter_map(|url| url.as_str().map(Into::into)).collect(),
+                urls: urls
+                    .filter_map(|url| url.as_str().map(Into::into))
+                    .collect(),
             },
             connected: one["connected"] == true,
             may: one["writable"].as_bool(),
@@ -159,10 +161,9 @@ mod tests {
 
     #[test]
     fn what_can_be_linked_at_once_is_the_web_apps() {
-        let all: Value = serde_json::from_str(include_str!(
-            "../tests/upstream/expected/link_batch.json"
-        ))
-        .expect("the recording");
+        let all: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/link_batch.json"))
+                .expect("the recording");
         let there = all["there"].as_array().expect("cases");
         for one in there {
             let told = blocked(&links(&one["links"]), &known(&one["machine"]));

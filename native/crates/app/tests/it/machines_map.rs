@@ -10,19 +10,19 @@ use talia_native_client::client::Event;
 use crate::threads::wait_out_a_double_click;
 use crate::{scene, scene_in, settle};
 
-fn named(runtime: &Runtime<App>, key: &str) -> Vec<ElementInfo> {
+pub(crate) fn named(runtime: &Runtime<App>, key: &str) -> Vec<ElementInfo> {
     let all = runtime.elements().into_iter();
     all.filter(|one| !one.exiting && one.key.as_deref().is_some_and(|k| k.starts_with(key)))
         .collect()
 }
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let all = runtime.elements();
     all.iter()
         .any(|one| !one.exiting && one.text.as_deref().is_some_and(|text| text.contains(words)))
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
     settle(runtime);
 }
@@ -111,7 +111,7 @@ fn a_narrow_page_has_the_list_and_a_wide_one_both() {
     assert_eq!(named(&narrow, "saved-environments").len(), 1);
 }
 
-fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+pub(crate) fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     named(runtime, key).first().expect(key).rect
 }
 
@@ -227,7 +227,11 @@ fn a_machine_is_found_by_its_name() {
 }
 
 /// What the server of a machine was asked, with the numbers of the requests.
-fn asked(runtime: &mut Runtime<App>, environment: &str, method: &str) -> Vec<(u64, Value)> {
+pub(crate) fn asked(
+    runtime: &mut Runtime<App>,
+    environment: &str,
+    method: &str,
+) -> Vec<(u64, Value)> {
     let main = runtime.state.screen_of_mut(environment).expect("a server");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -249,7 +253,7 @@ fn nothing_sent(runtime: &mut Runtime<App>) {
     }
 }
 
-fn answer(runtime: &mut Runtime<App>, environment: &str, number: u64, answer: Value) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, environment: &str, number: u64, answer: Value) {
     let environment = environment.to_owned();
     runtime.update(move |app, _| {
         let main = app.screen_of_mut(&environment).expect("a server");
@@ -269,7 +273,7 @@ fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
     settle(runtime);
 }
 
-fn middle([x, y, width, height]: [f32; 4]) -> (f32, f32) {
+pub(crate) fn middle([x, y, width, height]: [f32; 4]) -> (f32, f32) {
     (x + width / 2.0, y + height / 2.0)
 }
 
@@ -292,7 +296,7 @@ fn let_go(runtime: &mut Runtime<App>, over: &str) {
     settle(runtime);
 }
 
-fn title(runtime: &Runtime<App>, key: &str) -> String {
+pub(crate) fn title(runtime: &Runtime<App>, key: &str) -> String {
     let all = named(runtime, key).into_iter();
     let dialog = { all }.find(|one| one.key.as_deref() == Some(key));
     let dialog = dialog.expect(key);
@@ -326,18 +330,31 @@ fn a_plus_goes_to_what_is_under_the_pointer_when_the_map_moves_too() {
     let shed = "map-node:env:env-shed";
     pull(&mut runtime, "env-tower", shed);
     let (x, y) = middle(rect(&runtime, shed));
-    // The map grows around another place while the pointer holds still.
-    let desk = rect(&runtime, "map-node:env:env-desk");
-    runtime.magnify_event(MagnifyEvent::new(1.0).at(desk[0], desk[1]).wheel(true));
+    // The map grows, and the machine goes away from its nearer edge, while the pointer holds still.
+    let [_, over, _, high] = rect(&runtime, "map-canvas");
+    let edge = if y - over < high / 2.0 {
+        over
+    } else {
+        over + high
+    };
+    let grown = MagnifyEvent::new(0.9).at(x, edge).wheel(true);
+    runtime.magnify_event(grown);
     settle(&mut runtime);
     let [left, top, width, height] = rect(&runtime, shed);
     let on = (left..=left + width).contains(&x) && (top..=top + height).contains(&y);
     assert!(!on, "the machine has to be somewhere else now");
+    assert!(
+        !says(&runtime, "Link Tower to Shed…"),
+        "it is not under the pointer"
+    );
+    // It goes on to where the machine is now.
+    let (x, y) = middle([left, top, width, height]);
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    assert!(says(&runtime, "Link Tower to Shed…"));
     runtime.pointer_up(x, y);
     settle(&mut runtime);
-    let dialogs = named(&runtime, "link-dialog").into_iter();
-    let names: Vec<_> = dialogs.filter_map(|one| one.accessible_name).collect();
-    assert!(!names.iter().any(|one| one.contains("Shed")), "{names:?}");
+    assert_eq!(title(&runtime, "link-dialog"), "Link Tower to Shed");
     nothing_sent(&mut runtime);
 }
 

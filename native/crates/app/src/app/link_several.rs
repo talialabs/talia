@@ -493,7 +493,13 @@ impl App {
     }
 
     /// Whether a link of the plan may still be made as it was agreed to.
-    fn as_planned(&self, dialog: &Dialog, plan: &Plan, row: usize, back: bool) -> Result<(), Failure> {
+    fn as_planned(
+        &self,
+        dialog: &Dialog,
+        plan: &Plan,
+        row: usize,
+        back: bool,
+    ) -> Result<(), Failure> {
         let (machine, _) = &plan.to[row];
         let name = &plan.from.label;
         let Some(from) = self.known_for_link(&plan.from.environment_id) else {
@@ -644,7 +650,7 @@ impl App {
 
     /// What the servers answered, what never will be, and what comes next. True when something
     /// changed.
-    pub(super) fn tend_link_several(&mut self) -> bool {
+    pub(crate) fn tend_link_several(&mut self) -> bool {
         let page = self.main().and_then(Main::settings_page);
         let mut changed = false;
         if { self.link_several.dialog.as_ref() }.is_some_and(|one| Some(one.page) != page) {
@@ -720,9 +726,11 @@ impl App {
             dialog.lists.remove(&dialog.from);
             dialog.run = None;
             // What failed stays picked, so that "Link" tries only that again.
-            let failed = dialog.outcomes.iter().filter_map(|(id, one)| {
-                matches!(one, Outcome::Failed(_)).then(|| id.clone())
-            });
+            let failed = dialog
+                .outcomes
+                .iter()
+                .filter(|(_, one)| matches!(one, Outcome::Failed(_)))
+                .map(|(id, _)| id.clone());
             dialog.picked = failed.collect();
             changed = true;
         }
@@ -730,7 +738,10 @@ impl App {
 
     /// The links of the machines that matter here are asked for once.
     fn ask_link_lists(&mut self) -> bool {
-        let Some(dialog) = { &self.link_several.dialog }.as_ref().filter(|one| !one.busy()) else {
+        let Some(dialog) = { &self.link_several.dialog }
+            .as_ref()
+            .filter(|one| !one.busy())
+        else {
             return false;
         };
         let number = dialog.number;

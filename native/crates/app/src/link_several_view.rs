@@ -69,7 +69,9 @@ pub(crate) fn dialog(look: &Look, app: &App) -> Option<El> {
         let one = |id: String, label: &str| {
             let on = id == open.from;
             let key = format!("several-from:{id}");
-            choice(look, &key, label, on, busy, move |app| app.link_several_from(&id))
+            choice(look, &key, label, on, busy, move |app| {
+                app.link_several_from(&id)
+            })
         };
         col()
             .key("several-sources")
@@ -82,7 +84,9 @@ pub(crate) fn dialog(look: &Look, app: &App) -> Option<El> {
                 ),
             )
     });
-    let can_all = rows.iter().any(|one| one.blocked.is_none() && !linked(open, one));
+    let can_all = rows
+        .iter()
+        .any(|one| one.blocked.is_none() && !linked(open, one));
     let heading = row()
         .key("several-heading")
         .items_center()
@@ -206,8 +210,7 @@ fn line(look: &Look, open: &Dialog, from: &str, one: &Row) -> El {
         } else {
             format!("{from} to {label}")
         };
-        said(format!("{direction} · {access} · {to}"), look.text)
-            .key(format!("several-goes:{id}"))
+        said(format!("{direction} · {access} · {to}"), look.text).key(format!("several-goes:{id}"))
     });
     col()
         .key(format!("several:{id}"))
@@ -221,7 +224,7 @@ fn line(look: &Look, open: &Dialog, from: &str, one: &Row) -> El {
                 .wrap()
                 .disabled(off)
                 .on_toggle(move |app: &mut App| app.pick_for_link(&pick))
-                .build(look.paint())
+                .build(&look.kit)
                 .key(format!("several-pick:{id}")),
         )
         .children(goes)
@@ -304,7 +307,7 @@ fn back(look: &Look, open: &Dialog, from: &str, rows: &[Row]) -> Option<El> {
                     .on_toggle(|app: &mut App| {
                         app.edit_link_several(|open| open.back = !open.back);
                     })
-                    .build(look.paint())
+                    .build(&look.kit)
                     .key("several-back"),
             )
             .child(said(
@@ -363,7 +366,8 @@ fn buttons(
         Some(plan) => format!("Link {}", machines(plan.to.len())),
         None => "Link".to_owned(),
     };
-    let left = ended && !busy && plan.is_none() && app.link_rows().iter().all(|one| linked(open, one));
+    let left =
+        ended && !busy && plan.is_none() && app.link_rows().iter().all(|one| linked(open, one));
     let link = (!left).then(|| {
         let off = plan.is_none();
         Button::new(words)

@@ -54,7 +54,10 @@ impl Graph {
             .filter(|one| one.kind != Kind::Client && one.id != source)
             .collect();
         let ids = || nodes.iter().map(|one| one.id.clone()).collect();
-        if nodes.iter().any(|one| matches!(one.kind, Kind::Saved { .. })) {
+        if nodes
+            .iter()
+            .any(|one| matches!(one.kind, Kind::Saved { .. }))
+        {
             return Some(Action::Several(ids()));
         }
         match nodes.as_slice() {
