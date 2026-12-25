@@ -3,6 +3,7 @@ mod outbox;
 mod places;
 mod reactors;
 mod rpc;
+mod stops;
 mod support;
 mod texts;
 mod with_log;

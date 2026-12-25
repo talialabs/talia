@@ -11,6 +11,7 @@ use talia_kernel::testing::{CountingUuids, FakeReads, FakeSink, UpsertOverlay};
 use talia_kernel::*;
 use talia_model::*;
 use talia_prims::ManualClock;
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use crate::outbox::FakeOutbox;
@@ -103,12 +104,52 @@ pub fn output(value: i64) -> EventBody {
 
 pub type Setup = Box<dyn Fn(&mut Registry) + Send + Sync>;
 
+/// The fake's answers, each after a permit of `gate`, which it gives back.
+struct GatedReads {
+    inner: FakeReads,
+    gate: Arc<Semaphore>,
+}
+
+#[async_trait]
+impl Reads for GatedReads {
+    async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        let _permit = self.gate.acquire().await.expect("open");
+        self.inner.find_thread(thread_id).await
+    }
+    async fn thread_records(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        let _permit = self.gate.acquire().await.expect("open");
+        self.inner.thread_records(thread_id, fields, filter).await
+    }
+    async fn turn_item(
+        &self,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
+    ) -> Result<Option<TurnItem>, ReadError> {
+        self.inner.turn_item(thread_id, item_id).await
+    }
+    async fn app_owned_children(&self, thread_id: &ThreadId) -> Result<Vec<ThreadId>, ReadError> {
+        self.inner.app_owned_children(thread_id).await
+    }
+    async fn live_nested_threads(
+        &self,
+        thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        self.inner.live_nested_threads(thread_id).await
+    }
+}
+
 /// The services the engine needs, and whatever a test adds.
 struct Rest {
     clock: ManualClock,
     sink: Arc<dyn EventSink>,
     outbox: FakeOutbox,
     reads: FakeReads,
+    reading: Arc<Semaphore>,
     setup: Setup,
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
 }
@@ -124,7 +165,10 @@ impl Feature for Rest {
         }));
         app.provides::<dyn EventSink>(self.sink.clone());
         app.provides::<dyn Outbox>(Arc::new(self.outbox.clone()));
-        app.provides::<dyn Reads>(Arc::new(self.reads.clone()));
+        app.provides::<dyn Reads>(Arc::new(GatedReads {
+            inner: self.reads.clone(),
+            gate: self.reading.clone(),
+        }));
         app.provides::<dyn Overlay>(Arc::new(UpsertOverlay));
         *self.dispatcher.lock().expect("dispatcher") = Some(app.needs());
         (self.setup)(app);
@@ -142,6 +186,8 @@ pub struct Server {
 pub struct Build {
     pub sink: Arc<dyn EventSink>,
     pub reads: FakeReads,
+    /// Without a permit in it, reads of threads wait.
+    pub reading: Arc<Semaphore>,
 }
 
 impl Default for Build {
@@ -149,6 +195,7 @@ impl Default for Build {
         Self {
             sink: Arc::new(FakeSink::default()),
             reads: FakeReads::default(),
+            reading: Arc::new(Semaphore::new(1)),
         }
     }
 }
@@ -179,6 +226,7 @@ impl Build {
             clock: clock.clone(),
             sink: self.sink,
             reads: self.reads,
+            reading: self.reading,
             setup: Box::new(setup),
             dispatcher: Mutex::default(),
         };
