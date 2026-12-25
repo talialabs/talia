@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 use crate::limits::{self, Kind, Pace, Window};
 use crate::time::{Millis, millis};
 
+pub mod panel;
+
 /// Has the server read the limits again.
 pub const REFRESH: &str = "server.refreshProviders";
 
@@ -38,8 +40,12 @@ pub struct Segment {
     pub driver: String,
     /// What the user or the source calls the account.
     pub name: Option<String>,
-    /// Of the account's e-mail address, which is not shown.
+    /// Of the account's e-mail address.
     pub initials: Option<String>,
+    /// The address itself, which is shown only once it is asked for. Empty where none is known.
+    pub email: String,
+    /// Which login it is: the [`Offer::login`] of its reset credits.
+    pub login: String,
     pub accent: Option<String>,
     pub plan: Option<String>,
     /// The environments it is signed in on, or else the source that reports it.
@@ -904,6 +910,8 @@ fn pool_window(
                 driver: driver.to_owned(),
                 name: account.name.clone(),
                 initials: initials(&account.email),
+                email: account.email.trim().to_owned(),
+                login: account.login.clone(),
                 accent: account.accent.clone(),
                 plan: account.plan.clone(),
                 place: if account.places.is_empty() {
@@ -1451,6 +1459,60 @@ fn expiry(value: &Value, word: &str, now: Millis) -> String {
     })
 }
 
+/// One way to use a login's banked credits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub summary: String,
+    /// What using it does.
+    pub about: String,
+    /// What the button says.
+    pub action: &'static str,
+    /// What the server is sent.
+    pub input: Value,
+}
+
+/// What `credits` offer to use now, sent as `input` (`resetCreditChoices`).
+fn choices(credits: &Value, input: &Value, now: Millis) -> Vec<Choice> {
+    if let Some(options) = credits["options"].as_array()
+        && input["instanceId"].is_string()
+    {
+        let usable = options.iter().filter_map(|one| {
+            let count = one["availableCount"].as_u64().unwrap_or(0);
+            if count == 0 || text(one, "creditId").is_empty() {
+                return None;
+            }
+            let mut sent = input.clone();
+            sent["creditId"] = one["creditId"].clone();
+            let label = text(one, "label");
+            let until = expiry(&one["expiresAt"], "expires", now);
+            Some(Choice {
+                summary: format!("{label} · {count} left{until}"),
+                about: format!(
+                    "{label}: {} This cannot be undone.",
+                    text(one, "description")
+                ),
+                action: "Use",
+                input: sent,
+            })
+        });
+        return usable.collect();
+    }
+    let count = credits["availableCount"].as_u64().unwrap_or(0);
+    if count == 0 {
+        return Vec::new();
+    }
+    let word = if count == 1 { "credit" } else { "credits" };
+    let until = expiry(&credits["nextExpiresAt"], "next expires", now);
+    vec![Choice {
+        summary: format!("{count} reset {word} banked{until}"),
+        about: "This redeems one credit on your account and clears the current rate-limit \
+                windows. It cannot be undone."
+            .to_owned(),
+        action: "Use reset",
+        input: input.clone(),
+    }]
+}
+
 /// The reset credits of the logins that are shown, in their order.
 #[must_use]
 pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> {
@@ -1459,8 +1521,7 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
         let Some((credits, (machine, input))) = &account.redeem else {
             continue;
         };
-        let count = credits["availableCount"].as_u64().unwrap_or(0);
-        if count == 0 {
+        if credits["availableCount"].as_u64().unwrap_or(0) == 0 {
             continue;
         }
         let mut who = whose(&account);
@@ -1471,54 +1532,22 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
         {
             who = format!("{who} · on {}", place.label);
         }
-        let mut add = |summary: String, about: String, action: &'static str, input: Value| {
-            if !{ found.iter() }.any(|seen| seen.input == input && seen.machine == *machine) {
-                found.push(Offer {
-                    driver: account.driver.clone(),
-                    login: account.login.clone(),
-                    who: who.clone(),
-                    summary,
-                    about,
-                    action,
-                    input,
-                    machine: machine.clone(),
-                });
+        for choice in choices(credits, input, now) {
+            let sent = &choice.input;
+            if { found.iter() }.any(|seen| seen.input == *sent && seen.machine == *machine) {
+                continue;
             }
-        };
-        if let Some(options) = credits["options"].as_array()
-            && input["instanceId"].is_string()
-        {
-            for one in options {
-                let count = one["availableCount"].as_u64().unwrap_or(0);
-                if count == 0 || text(one, "creditId").is_empty() {
-                    continue;
-                }
-                let mut sent = input.clone();
-                sent["creditId"] = one["creditId"].clone();
-                let label = text(one, "label");
-                let until = expiry(&one["expiresAt"], "expires", now);
-                add(
-                    format!("{label} · {count} left{until}"),
-                    format!(
-                        "{label}: {} This cannot be undone.",
-                        text(one, "description")
-                    ),
-                    "Use",
-                    sent,
-                );
-            }
-            continue;
+            found.push(Offer {
+                driver: account.driver.clone(),
+                login: account.login.clone(),
+                who: who.clone(),
+                summary: choice.summary,
+                about: choice.about,
+                action: choice.action,
+                input: choice.input,
+                machine: machine.clone(),
+            });
         }
-        let word = if count == 1 { "credit" } else { "credits" };
-        let until = expiry(&credits["nextExpiresAt"], "next expires", now);
-        add(
-            format!("{count} reset {word} banked{until}"),
-            "This redeems one credit on your account and clears the current rate-limit \
-             windows. It cannot be undone."
-                .to_owned(),
-            "Use reset",
-            input.clone(),
-        );
     }
     // Two logins that read alike are told apart by their instance.
     let alike: Vec<bool> = { found.iter() }

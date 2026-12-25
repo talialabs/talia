@@ -213,7 +213,7 @@ impl Main {
         }
         // `/side` beats an open question, which would send the words to the thread.
         let free = !self.rewinding() && self.editing_queued().is_none();
-        if free && self.side_command() {
+        if free && (self.side_command() || self.limits_command()) {
             return;
         }
         if self.asking.is_some() {
@@ -254,6 +254,9 @@ impl Main {
         }
         if let Some(why) = self.keys_block() {
             self.notify(Notice::error(why));
+            return true;
+        }
+        if self.limits_command() {
             return true;
         }
         let text = self.message_to_send();

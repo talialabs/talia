@@ -148,6 +148,8 @@ pub struct State {
     limits_refreshing: bool,
     /// Before this the page asks for no limits by itself.
     limits_rest: Millis,
+    /// The open pop-up of one login's part of a bar.
+    pub(super) segment: super::usage_segment::State,
 }
 
 impl Default for State {
@@ -189,6 +191,7 @@ impl Default for State {
             limits_now: 0,
             limits_refreshing: false,
             limits_rest: 0,
+            segment: super::usage_segment::State::default(),
         }
     }
 }
@@ -312,6 +315,7 @@ impl State {
 impl Main {
     pub fn open_usage(&mut self, now: Millis) {
         self.forget_credit_question();
+        self.close_segment();
         self.open_page(Page::Usage);
         self.usage.hovered = None;
         self.usage.save_problem = None;
@@ -449,6 +453,7 @@ impl Main {
             self.look_at_limits(now);
         }
         self.usage.metric = metric;
+        self.close_segment();
         self.forget_credit_question();
         self.keep_usage_view();
     }
