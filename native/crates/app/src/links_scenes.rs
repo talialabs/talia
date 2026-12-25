@@ -67,6 +67,30 @@ pub(crate) fn icons(app: &mut App, dark: bool) {
     main.follow_links_now();
 }
 
+/// A thread's title with what Markdown and formulas are written with.
+const BRACKETS: &str = "[Lamp] Keep (again) \\ the $5 oil_can [2]";
+
+const GONE: &str = r"Go on from [\[Buoys\] a \(lost\) \$5 title](t3-thread://v1/nowhere).";
+
+const BRACKETED: &str = r"It goes on in [\[Lamp\] an \(old\) title](t3-thread://v1/t4).";
+
+/// Links to threads as an agent is given them, whose titles have brackets.
+pub(crate) fn brackets(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let items = vec![user("ask", "r0", GONE), answer("said", "r0", BRACKETED)];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    for thread in &mut shell.threads {
+        if thread.id == "t4" {
+            Arc::make_mut(thread).title = BRACKETS.to_owned();
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.follow_links_now();
+    issues_scenes::answer(main, "orchestration.getThreadLinkMetadata", Ok(json!({})));
+}
+
 const FOLDED: &str = "The fix is in [lamp.rs](src/lamp.rs:12) and the pictures in \
 [dusk.png](notes/dusk.png) and [chart.html](notes/chart.html).
 

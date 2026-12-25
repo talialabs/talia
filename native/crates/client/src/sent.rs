@@ -123,9 +123,10 @@ fn escape(out: &mut String, name: &str) {
             c,
             '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '~' | '&' | '$'
         ) {
-            out.push('\\');
+            crate::links::literal(out, c);
+        } else {
+            out.push(c);
         }
-        out.push(c);
     }
 }
 
