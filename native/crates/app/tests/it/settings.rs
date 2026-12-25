@@ -7,6 +7,7 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::app::trackers::Target;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::settings::{Appearance, defaults, providers};
 use talia_native_client::{Action, Event, Store};
@@ -628,4 +629,43 @@ fn a_search_beside_an_open_page_keeps_the_keyboard_and_leads_back() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert_eq!(page_of(&runtime), Some(Page::General));
+}
+
+/// What is written on a page is not lost to the search beside it: the person is asked once, and
+/// what they typed meanwhile is searched for.
+#[test]
+fn a_search_beside_a_form_asks_before_the_form_goes() {
+    let mut runtime = crate::scene_in("source-control", (1720.0, 900.0), || scenes::NOW);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_tracker_form(Target::Add("linear".to_owned()));
+    });
+    settle(&mut runtime);
+    runtime.click("settings-search");
+    for letter in ["d", "i", "f", "f"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        settle(&mut runtime);
+    }
+    assert_eq!(searched(&runtime), "diff");
+    assert!(main_of(&runtime).tracker_form().is_some());
+    assert_eq!(page_of(&runtime), Some(Page::SourceControl));
+    assert_eq!(main_of(&runtime).notices_said().len(), 1);
+    let button = { runtime.elements().into_iter() }
+        .find(|one| one.role == "button" && one.accessible_name.as_deref() == Some("Leave"));
+    runtime.click(&button.expect("the answer").path);
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::Home));
+    assert!(runtime.find("setting-diff-layout").is_some());
+}
+
+/// The key of Back does nothing to the page under a dialog.
+#[test]
+fn back_leaves_the_page_under_a_dialog() {
+    let mut runtime = scene("settings-providers");
+    runtime.click("add-provider");
+    settle(&mut runtime);
+    runtime.key(command('['));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).adding_provider().is_some());
+    assert_eq!(page_of(&runtime), Some(Page::Providers));
 }

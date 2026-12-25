@@ -892,12 +892,20 @@ impl Main {
         self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
     }
 
-    /// The same before what is typed in the search of the settings takes the place of `page`.
-    pub(super) fn ask_to_search(&mut self, page: super::settings::Page, words: String) {
-        self.ask_to_leave("to search the settings", move |main, _| {
-            main.drop_written();
-            main.preferences.search.replace_text(&words);
-            main.search_from(page);
+    /// The same before what the search of the settings finds takes the place of the page. The words
+    /// stay in the field meanwhile, and more may be typed.
+    pub(super) fn ask_to_search(&mut self) {
+        let asked = self.outside.question;
+        if asked.is_some_and(|id| self.notices.stack.get_mut(id).is_some()) {
+            return;
+        }
+        self.ask_to_leave("to search the settings", |main, _| {
+            let page = main.settings_page();
+            if let Some(page) = page.filter(|page| *page != super::settings::Page::Home)
+                && main.preferences.searching()
+            {
+                main.search_from(page);
+            }
         });
     }
 

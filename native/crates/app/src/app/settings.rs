@@ -361,6 +361,10 @@ impl Main {
         if page != Page::Keybindings || about.is_some() {
             self.cancel_binding();
         }
+        // An action's form is a part of its project's page.
+        if page != Page::Projects && self.action_form.as_ref().is_some_and(|form| form.on_page) {
+            self.action_form = None;
+        }
         match self.settings.page.replace(page) {
             // For another machine or project the results stay, and the way back from them.
             Some(Page::Home) if page == Page::Home => {}

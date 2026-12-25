@@ -615,9 +615,7 @@ impl Main {
         if page != Page::Home && self.preferences.searching() {
             if self.writing_in_settings() {
                 // The page would go with what is written on it.
-                let words = self.preferences.search.text.clone();
-                self.clear_search();
-                self.ask_to_search(page, words);
+                self.ask_to_search();
                 return;
             }
             self.search_from(page);

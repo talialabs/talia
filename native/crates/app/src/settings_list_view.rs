@@ -10,6 +10,7 @@ use talia_native_client::settings::{self, Appearance};
 
 use crate::app::preferences::page_with;
 use crate::app::settings::Page;
+use crate::app::settings_scope::has_picker;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY};
@@ -375,8 +376,19 @@ struct Found {
 /// What the search has found, the pages in the order of their best.
 fn grouped(app: &App, main: &Main, subject: &Main) -> Vec<Found> {
     let mut all: Vec<Found> = Vec::new();
-    for item in subject.settings_for(&main.preferences.search.text) {
-        let Some(page) = page_with(item).filter(|page| offered(app, subject, *page)) else {
+    let words = &main.preferences.search.text;
+    // The other pages are the shown server's.
+    let of = |page: Page| if has_picker(page) { subject } else { main };
+    let found = |server: &Main| server.settings_for(words);
+    let both = [found(subject), found(main)];
+    let mut items: Vec<&'static Item> = Vec::new();
+    for item in both.into_iter().flatten() {
+        if !items.iter().any(|one| one.id == item.id) {
+            items.push(item);
+        }
+    }
+    for item in items {
+        let Some(page) = page_with(item).filter(|page| offered(app, of(*page), *page)) else {
             continue;
         };
         match all.iter_mut().find(|one| one.page == page) {

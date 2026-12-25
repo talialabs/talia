@@ -789,7 +789,10 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
-    if command == "navigation.back" && main.settings_page().is_some() {
+    if command == "navigation.back"
+        && main.settings_page().is_some()
+        && main.reaches(&command, Reach::Everywhere)
+    {
         if !tx.key_repeat() {
             app.back_in_settings();
         }
