@@ -1,11 +1,13 @@
 // Writes expected/pull_list.json: what the redesigned web app's own code makes of made-up pull
 // requests: the search field's qualifiers, a change in the filters menu, the shown groups, and
-// the stacks folded in them and those that the links of the threads keep.
+// the stacks folded in them and those that the links of the threads keep. The groups are shaped by
+// refurnish (`refurnish.mjs`), which puts what needs the viewer first and says why.
 // Needs `. scripts/upstream-env.sh`, then `node pull_list.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { read as refurnished } from "./refurnish.mjs";
 
 const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
 const read = (path) =>
@@ -26,14 +28,16 @@ const cut = (source, name) => {
   const close = whole ? rest.match(/^\}$/m) : end;
   return rest.slice(0, close.index + close[0].length).replace(/^export /, "") + "\n";
 };
-const pick = (path, names) => {
-  const source = read(path);
+const pick = (path, names, from = read) => {
+  const source = from(path);
   return names.map((name) => cut(source, name)).join("\n");
 };
 
 const WEBDIR = "apps/web/src/components/pullRequest";
 const logic = [
-  "const msg = (text) => text;",
+  "const msg = (text, ...said) =>",
+  "  typeof text === 'string' ? text : String.raw({ raw: text }, ...said.map((one) => Object.values(one)[0]));",
+  "const resolve = (text) => text;",
   "const mSource = (text) => text;",
   "const pullRequestSurfaceId = (entry) => entry.url;",
   "const pullRequestListEntryId = (entry) => entry.url;",
@@ -51,7 +55,6 @@ const logic = [
   pick("packages/contracts/src/pullRequest.ts", ["resolvePullRequestAuthorFilter"]),
   pick(`${WEBDIR}/pullRequestList.logic.ts`, [
     "pullRequestViewerKey",
-    "GROUP_LABELS",
     "normalize",
     "pullRequestEntryViewer",
     "isAuthoredByViewer",
@@ -70,12 +73,24 @@ const logic = [
     "sortPullRequestGroups",
     "clusterPullRequestStacks",
   ]),
+  pick(
+    `${WEBDIR}/pullRequestList.logic.ts`,
+    ["GROUP_LABELS", "NEED_ORDER", "pullRequestNeed", "pullRequestNeedOf", "shapePullRequestGroups",
+      "flatGroup", "comparePullRequestsByRecency"],
+    refurnished,
+  ),
+  pick(
+    `${WEBDIR}/pullRequestPresentation.tsx`,
+    ["pullRequestNeedReason", "pullRequestStateSentence"],
+    refurnished,
+  ),
+  "export { shapePullRequestGroups, pullRequestNeed, pullRequestStateSentence, resolve };",
   pick(`${WEBDIR}/pullRequestListGroups.logic.ts`, ["pullRequestGroups"]),
   pick(`${WEBDIR}/PullRequestStackGroup.tsx`, ["layerRank", "CHAIN_LIMIT", "chainLinks"]),
   pick("packages/client-runtime/src/pullRequestStack.ts", ["savedPullRequestStack"]),
   pick(`${WEBDIR}/pullRequestStackSnapshot.ts`, ["pullRequestStackView"]),
   "export { savedPullRequestStack, pullRequestStackView };",
-  "export { pullRequestGroups, sortPullRequestGroups };",
+  "export { pullRequestGroups };",
   "export { clusterPullRequestStacks, layerRank, chainLinks };",
 ].join("\n");
 
@@ -101,7 +116,10 @@ writeFileSync(join(folder, "logic.ts"), `${latin}\n${logic}`);
 writeFileSync(join(folder, "query.ts"), read("packages/client-runtime/src/pullRequestQuery.ts"));
 const {
   pullRequestGroups,
-  sortPullRequestGroups,
+  shapePullRequestGroups,
+  pullRequestNeed,
+  pullRequestStateSentence,
+  resolve,
   clusterPullRequestStacks,
   layerRank,
   chainLinks,
@@ -288,21 +306,22 @@ const run = (filter, typedRaw, { searched, partitions }) => {
     reviewing: wanted ? asked : undefined,
     partitionsWanted: wanted,
   }).groups;
-  const sort = filter.sort ?? "ready";
-  const shown = sortPullRequestGroups(
-    grouped,
-    sort,
-    typed.text,
-    (entry) => entry.additions + entry.deletions > 0,
+  const shown = shapePullRequestGroups(grouped, {
+    sort: filter.sort ?? "ready",
+    searchText: typed.text,
+    hasMeasuredSize: (entry) => entry.additions + entry.deletions > 0,
     involvement,
-  );
+    viewers: VIEWERS,
+  });
   lists.push({
     filter: { involvement, state: "open", ...filter },
     typed: typedRaw,
     searched,
     partitions: wanted ? { authored: [...own, extra], reviewing: asked } : null,
     known: known.map((entry) => entry.number),
-    groups: shown.map((group) => [group.key, group.entries.map((entry) => entry.number)]),
+    groups: shown.map((group) => [
+      group.key, group.label, group.entries.map((entry) => entry.number),
+    ]),
   });
 };
 for (const filter of FILTERS) {
@@ -318,6 +337,29 @@ for (const filter of FILTERS) {
 for (const sort of SORTS) {
   run({ sort }, "", { searched: false, partitions: true });
   run({ sort, involvement: "authored" }, "lamp", { searched: true, partitions: false });
+}
+
+// Every way a pull request can stand, as the viewer's own and as another's, and the sentence for it.
+const standing = [];
+for (const state of ["open", "merged", "closed"]) {
+  for (const isDraft of [false, true]) {
+    for (const mergeability of ["mergeable", "conflicting", "unknown"]) {
+      for (const reviewDecision of [undefined, "approved", "changes-requested", "review-required"]) {
+        for (const checksState of [undefined, "passing", "failing", "pending"]) {
+          for (const [author, viewerReviewRequested] of [["mira", false], ["ada", false], ["ada", true]]) {
+            const one = { state, isDraft, mergeability, reviewDecision, checksState,
+              author: { login: author }, viewerReviewRequested, baseBranch: "main" };
+            const need = pullRequestNeed(one, "mira");
+            standing.push({
+              row: one,
+              need: need?.kind ?? null,
+              sentence: pullRequestStateSentence(one, need, resolve),
+            });
+          }
+        }
+      }
+    }
+  }
 }
 
 // Lists with layers of stacks among their rows, and how the web app folds them.
@@ -430,6 +472,6 @@ const views = ["none", null, 1].flatMap((answered) =>
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("expected/pull_list.json", import.meta.url),
-  `${JSON.stringify({ rows: ROWS, providers: PROVIDERS, viewers: VIEWERS, parses, changes, lists, stacks, saved, views })}\n`,
+  `${JSON.stringify({ rows: ROWS, providers: PROVIDERS, viewers: VIEWERS, parses, changes, lists, stacks, saved, views, standing })}\n`,
 );
-console.log(parses.length, changes.length, lists.length, stacks.length, saved.length, views.length);
+console.log(parses.length, changes.length, lists.length, stacks.length, saved.length, views.length, standing.length);

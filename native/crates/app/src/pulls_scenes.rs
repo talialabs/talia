@@ -209,6 +209,20 @@ pub fn page(app: &mut App, dark: bool) {
     }
 }
 
+/// The page with one's own #42 in no stack, so that its row can merge it.
+pub fn ready(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Pulls);
+    answer_with(main, |involvement| {
+        let mut listing = listing(involvement);
+        for row in listing["entries"].as_array_mut().into_iter().flatten() {
+            row["stack"] = Value::Null;
+        }
+        listing
+    });
+}
+
 /// The page with a stack folded into one row, or with its layers under it.
 pub fn stack(app: &mut App, unfolded: bool, dark: bool) {
     scenes::tools(app, dark);

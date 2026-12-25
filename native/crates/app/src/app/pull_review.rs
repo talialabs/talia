@@ -15,6 +15,7 @@ use super::Main;
 use super::notices::Notice;
 use super::pages::Page;
 
+mod row_merge;
 mod sweep;
 
 /// The host's work on an action can take a while.
@@ -36,6 +37,8 @@ pub struct State {
     may_operate: Option<bool>,
     session_asked: bool,
     session_failed: bool,
+    /// The row whose "Merge" asks to be pressed again, and since when.
+    merge_asked: Option<(String, Millis)>,
     /// A drag over "Close", and the batches it started.
     sweeps: sweep::Sweeps,
 }

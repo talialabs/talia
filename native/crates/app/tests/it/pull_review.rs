@@ -142,6 +142,32 @@ fn a_quick_merge_reads_it_first_and_names_the_head_it_read() {
 }
 
 #[test]
+fn a_row_that_is_ready_merges_on_a_second_press_and_the_others_open() {
+    let mut runtime = timed_scene("pulls-ready");
+    let need = |number: u64| format!("pull-need:github.com:Harbour/Lighthouse#{number}");
+    let sent = |runtime: &Runtime<App>| asked(runtime, "pullRequests.detail").len();
+    press(&mut runtime, &need(42));
+    assert_eq!(sent(&runtime), 0);
+    assert!(says(&runtime, "Confirm merge #42?"));
+    // The question ends by itself, and the next press asks again.
+    pass(&mut runtime, 3_001);
+    assert!(says(&runtime, "Merge #42") && !says(&runtime, "Confirm merge"));
+    press(&mut runtime, &need(42));
+    pass(&mut runtime, 1_000);
+    press(&mut runtime, &need(42));
+    assert_eq!(sent(&runtime), 1);
+    assert!(main_of(&runtime).pulls.chosen().is_none());
+
+    // With Shift held the row's quick actions are there instead.
+    speed(&mut runtime, true);
+    assert!(runtime.find(&need(44)).is_none());
+    speed(&mut runtime, false);
+    press(&mut runtime, &need(44));
+    let chosen = main_of(&runtime).pulls.chosen().map(|one| one.number);
+    assert_eq!(chosen, Some(44));
+}
+
+#[test]
 fn a_stack_is_not_merged_from_its_row() {
     let mut runtime = scene("pulls-quick");
     press(&mut runtime, &button("merge", 44));

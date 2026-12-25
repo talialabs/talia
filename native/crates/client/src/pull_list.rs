@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::Call;
 use crate::find::fold;
 use crate::lenient;
+use crate::pull_need::shaped;
 use crate::pull_query::{Filters, Parsed, bounded, combine, holds_words};
 use crate::saved_views::ViewFilter;
 use crate::store::Store;
@@ -322,7 +323,7 @@ impl Entry {
             .filter(|viewer| !viewer.is_empty())
     }
 
-    fn authored_by(&self, viewers: &BTreeMap<String, String>) -> bool {
+    pub(crate) fn authored_by(&self, viewers: &BTreeMap<String, String>) -> bool {
         let login = self.author.as_ref().map(|author| author.login.trim());
         self.viewer_of(viewers)
             .is_some_and(|viewer| login.is_some_and(|login| login.to_lowercase() == viewer))
@@ -473,9 +474,23 @@ pub fn rank(entries: &mut [Entry], query: &str) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKey {
+    /// What needs the viewer.
+    Needs,
     Authored,
     ReviewRequested,
     Others,
+}
+
+impl GroupKey {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Needs => "Needs you",
+            Self::Authored => "Authored",
+            Self::ReviewRequested => "Review requested",
+            Self::Others => "Others",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -487,14 +502,9 @@ pub struct Group {
 }
 
 fn named(key: GroupKey, entries: Vec<Entry>) -> Group {
-    let label = match key {
-        GroupKey::Authored => "Authored",
-        GroupKey::ReviewRequested => "Review requested",
-        GroupKey::Others => "Others",
-    };
     Group {
         key,
-        label,
+        label: key.label(),
         entries,
     }
 }
@@ -557,7 +567,7 @@ pub fn groups(filter: &Filter, typed: &Parsed, answers: &Answers<'_>) -> Vec<Gro
     } else {
         by_involvement(entries, viewers)
     };
-    sorted(groups, filter, &typed.text)
+    shaped(groups, filter, &typed.text, viewers)
 }
 
 fn by_involvement(entries: Vec<Entry>, viewers: &BTreeMap<String, String>) -> Vec<Group> {
@@ -620,7 +630,7 @@ fn size(entry: &Entry) -> u64 {
     entry.additions + entry.deletions
 }
 
-fn sorted(mut groups: Vec<Group>, filter: &Filter, text: &str) -> Vec<Group> {
+pub(crate) fn sorted(mut groups: Vec<Group>, filter: &Filter, text: &str) -> Vec<Group> {
     let searching = !text.trim().is_empty();
     for group in &mut groups {
         let entries = &mut group.entries;
@@ -635,7 +645,7 @@ fn sorted(mut groups: Vec<Group>, filter: &Filter, text: &str) -> Vec<Group> {
                 let authored = match group.key {
                     GroupKey::Authored => Some(true),
                     GroupKey::ReviewRequested => Some(false),
-                    GroupKey::Others => match filter.involvement {
+                    GroupKey::Needs | GroupKey::Others => match filter.involvement {
                         Involvement::All => None,
                         involvement => Some(involvement == Involvement::Authored),
                     },
@@ -808,19 +818,20 @@ mod tests {
                     .map(|(own, asked)| (own.as_slice(), asked.as_slice())),
                 searched: one["searched"] == true,
             };
-            let shown: Vec<(String, Vec<u64>)> = groups(&filter, &typed, &answers)
+            let shown: Vec<(String, String, Vec<u64>)> = groups(&filter, &typed, &answers)
                 .into_iter()
                 .map(|group| {
                     let key = match group.key {
+                        GroupKey::Needs => "needs",
                         GroupKey::Authored => "authored",
                         GroupKey::ReviewRequested => "reviewRequested",
                         GroupKey::Others => "others",
                     };
                     let numbers = group.entries.iter().map(|entry| entry.number).collect();
-                    (key.to_owned(), numbers)
+                    (key.to_owned(), group.label.to_owned(), numbers)
                 })
                 .collect();
-            let said: Vec<(String, Vec<u64>)> = read(&one["groups"]);
+            let said: Vec<(String, String, Vec<u64>)> = read(&one["groups"]);
             assert_eq!(shown, said, "{} {}", one["filter"], one["typed"]);
         }
     }

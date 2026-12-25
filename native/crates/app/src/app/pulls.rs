@@ -12,6 +12,7 @@ use talia_native_client::pull_list::{
     MAX_PAGE, PAGE, Sort, Stats,
 };
 use talia_native_client::pull_list_rest::asks_for_settings;
+use talia_native_client::pull_need::Need;
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
@@ -271,6 +272,12 @@ impl State {
     #[must_use]
     pub fn listing(&self) -> Option<&Listing> {
         self.active().data.as_ref()
+    }
+
+    /// Why this row needs the viewer.
+    #[must_use]
+    pub fn need_of(&self, entry: &Entry) -> Option<Need> {
+        entry.standing(&self.listing()?.viewers).need()
     }
 
     #[must_use]
