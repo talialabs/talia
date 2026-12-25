@@ -34,6 +34,9 @@ pub struct Catalog {
 pub struct Shown<'a> {
     pub words: Cow<'a, str>,
     pub model: Option<&'a Model>,
+    /// The program finds its models while it runs, and does not have this one now
+    /// (`appendUnavailableDynamicModelSelection`).
+    pub unavailable: bool,
 }
 
 /// The programs that find their models while they run (`RUNTIME_MODEL_CATALOG_DRIVERS`).
@@ -299,9 +302,19 @@ impl Catalog {
             return Shown {
                 words: Cow::Borrowed(&model.short),
                 model: Some(model),
+                unavailable: false,
             };
         }
         let driver = provider.map_or("", |one| one.driver.as_str());
+        let follows = matches!(
+            (driver, slug),
+            ("antigravity", "antigravity-default") | ("acpRegistry", "default")
+        );
+        let hides = |one: &Provider| one.hidden.iter().any(|hidden| hidden == slug);
+        let unavailable = RUNTIME.contains(&driver)
+            && !slug.is_empty()
+            && !follows
+            && !provider.is_some_and(hides);
         let locked = self.locked.contains(instance);
         let words = if slug.is_empty() || (driver, slug) == ("antigravity", "antigravity-default") {
             "Choose model".to_owned()
@@ -317,8 +330,89 @@ impl Catalog {
         Shown {
             words: Cow::Owned(words),
             model: None,
+            unavailable,
         }
     }
+
+    /// The options that were chosen for a model that is unavailable now, as the model's own, each
+    /// with the one choice that is known of it (`buildUnavailableModelOptionDescriptors`). None
+    /// where there are none, or the program keeps none.
+    #[must_use]
+    pub fn saved(&self, selection: &ModelSelection) -> Option<Model> {
+        let shown = self.shown(selection);
+        let driver = &self.any(&selection.instance_id)?.driver;
+        if !shown.unavailable || driver == "antigravity" {
+            return None;
+        }
+        let kept = { selection.options.iter() }
+            .filter(|option| option.id != "agent" || option.value != "plan");
+        let traits: Vec<Trait> = kept.map(saved_trait).collect();
+        (!traits.is_empty()).then(|| Model {
+            slug: selection.model.clone(),
+            name: selection.model.clone(),
+            short: shown.words.into_owned(),
+            aliases: Vec::new(),
+            traits,
+        })
+    }
+
+    /// Whether the message field has a list of options for this selection.
+    #[must_use]
+    pub fn has_options(&self, selection: &ModelSelection) -> bool {
+        match self.shown(selection).model {
+            Some(model) => !model.traits.is_empty(),
+            None => self.saved(selection).is_some(),
+        }
+    }
+}
+
+/// An option of which only the choice that was made is known.
+fn saved_trait(option: &crate::wire::OptionValue) -> Trait {
+    let value = &option.value;
+    let choice = |value: Value, label: &str| Choice {
+        value,
+        label: label.to_owned(),
+        is_default: false,
+        typed: false,
+    };
+    let choices = match value {
+        Value::Bool(_) => vec![choice(true.into(), "On"), choice(false.into(), "Off")],
+        _ => vec![choice(value.clone(), value.as_str().unwrap_or_default())],
+    };
+    Trait {
+        label: saved_label(&option.id),
+        select: !value.is_boolean(),
+        reasoning: false,
+        steps: Vec::new(),
+        current: Some(value.clone()),
+        id: option.id.clone(),
+        choices,
+    }
+}
+
+/// The name of an option that no list tells of (`savedOptionLabel`).
+fn saved_label(id: &str) -> String {
+    match id {
+        "agent" => return "Agent".to_owned(),
+        "effort" => return "Effort".to_owned(),
+        "reasoningEffort" => return "Reasoning effort".to_owned(),
+        "variant" => return "Reasoning".to_owned(),
+        _ => {}
+    }
+    let mut label = String::new();
+    let mut before = None;
+    for letter in id.chars() {
+        let part = |one: char| one.is_ascii_lowercase() || one.is_ascii_digit();
+        if letter.is_ascii_uppercase() && before.is_some_and(part) {
+            label.push(' ');
+        }
+        match before {
+            None => label.extend(letter.to_uppercase()),
+            Some(_) => label.push(letter),
+        }
+        before = Some(letter);
+    }
+    label
 }
 
 /// The models a person has hidden, their own ones never among them, and the one taken where the

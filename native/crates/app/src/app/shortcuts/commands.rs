@@ -86,8 +86,7 @@ pub(super) fn model_menu(main: &mut Main) -> bool {
 /// `composer.effort`: the list of the model's options.
 pub(super) fn effort_menu(main: &mut Main) -> bool {
     let selection = main.selection();
-    let model = selection.and_then(|selection| main.catalog().shown(&selection).model);
-    let there = model.is_some_and(|model| !model.traits.is_empty());
+    let there = selection.is_some_and(|selection| main.catalog().has_options(&selection));
     if there {
         main.open_menu(Menu::Options);
     }
