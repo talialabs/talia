@@ -1067,6 +1067,16 @@ impl App {
         }
     }
 
+    /// "Reconnect" on the row of a machine that turned the app away: it is not tried again by
+    /// itself.
+    pub(crate) fn reconnect_machine(&mut self, id: &str) {
+        if self.is_front_machine(id) {
+            self.retry_connection();
+        } else if let Some(main) = self.server_mut(id) {
+            main.act(Action::RetryNow);
+        }
+    }
+
     /// The banner's "Pair again": for this computer the app does it itself.
     pub fn pair_again(&mut self, tx: &mut rune::Tx) {
         match &self.here.supervisor {
