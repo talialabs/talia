@@ -10,21 +10,20 @@ use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
-fn sign(sign: Sign) -> &'static Icon {
-    match sign {
+fn sign(sign: Sign) -> Option<&'static Icon> {
+    Some(match sign {
         Sign::File => &icons::FILE,
         Sign::Folder => &icons::FOLDER,
         Sign::Thread => &icons::THREADS,
         Sign::Machine => &icons::SERVER,
         // A model has its provider's logo, which is drawn apart.
         Sign::Model | Sign::Claude => &icons::AGENT,
-        Sign::Secret => &icons::KEY,
-        Sign::Command => &icons::TERMINAL,
-        Sign::Skill => &icons::TOOL,
+        Sign::None => return None,
         Sign::Pull(State::Merged) => &icons::MERGE,
         Sign::Pull(_) => &icons::PULL_REQUEST,
-    }
+    })
 }
 
 /// What the list is, for a screen reader and over an empty one.
@@ -62,6 +61,16 @@ fn state(state: State) -> (&'static str, bool) {
         State::Closed => ("Closed", false),
         State::Merged => ("Merged", false),
     }
+}
+
+/// The key of the row with this id.
+pub(crate) fn row_key(id: &str) -> String {
+    format!("suggestion:{id}")
+}
+
+/// The key of what scrolls. With the pane: another can have a list of the same rows.
+pub(crate) fn list_key(main: &Main) -> String {
+    pane_view::way_back(main, "suggestions-list")
 }
 
 /// The list's width where there is room for it.
@@ -104,7 +113,7 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
             Sign::Pull(at) => Some(state(at)),
             _ => None,
         };
-        let code = shown.kind == Kind::Slash && one.sign != Sign::Skill;
+        let code = shown.kind == Kind::Slash && one.prefix.is_empty();
         let font = if code || stands.is_some() {
             SMALL.mono()
         } else {
@@ -123,13 +132,12 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
                         .truncate(),
                 ),
         );
-        let second = [&one.description, &one.below];
-        let words = words.children(
-            second
-                .into_iter()
-                .filter(|line| !line.is_empty())
-                .map(|line| text(line.clone()).font(TINY).color(look.muted).truncate()),
-        );
+        let words = words.children((!one.description.is_empty()).then(|| {
+            text(one.description.clone())
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+        }));
         let ink = match one.sign {
             Sign::Claude => look.claude,
             _ if active => look.text,
@@ -145,7 +153,7 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
             claude.then(|| agent_sign::logo(look, "claudeAgent", 15.0).color(ink))
         });
         let line = row()
-            .key(format!("suggestion:{}", one.id))
+            .key(row_key(&one.id))
             .role("option")
             .label(match stands {
                 Some((words, _)) => format!("{label} {} {words}", one.description),
@@ -158,7 +166,7 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(own.unwrap_or_else(|| icon(sign(one.sign), 15.0).color(ink)))
+            .children(own.or_else(|| Some(icon(sign(one.sign)?, 15.0).color(ink))))
             .child(words)
             .children(
                 (!one.metadata.is_empty())
@@ -202,7 +210,7 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
             )
     } else {
         col()
-            .key("suggestions-list")
+            .key(list_key(main))
             .max_h(336.0)
             .shrink()
             .min_h(0.0)

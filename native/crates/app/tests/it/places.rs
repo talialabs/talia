@@ -1347,3 +1347,38 @@ fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
     let elements = runtime.elements();
     assert!(elements.iter().any(|one| one.text.as_deref() == Some(keys)));
 }
+
+/// Whether the row is inside what the list shows of itself.
+fn in_sight(runtime: &Runtime<App>, row: &str) -> bool {
+    let elements = runtime.elements();
+    let of = |wanted: &dyn Fn(&str) -> bool| {
+        let mut found = elements.iter();
+        found.find(|one| one.key.as_deref().is_some_and(wanted))
+    };
+    let list = of(&|key| key.starts_with("suggestions-list")).expect("the list");
+    let row = of(&|key| key == row).expect("the row");
+    let ([_, top, _, high], [_, y, _, h]) = (list.rect, row.rect);
+    y >= top - 0.5 && y + h <= top + high + 0.5
+}
+
+#[test]
+fn the_arrows_keep_the_chosen_row_in_sight() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "@zz");
+    let paths: Vec<String> = (0..20).map(|at| format!("zz/{at}.rs")).collect();
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    found(&mut runtime, &paths);
+    found(&mut runtime, &paths);
+    let row = |at: usize| format!("suggestion:path:zz/{at}.rs");
+    assert!(in_sight(&runtime, &row(0)) && !in_sight(&runtime, &row(19)));
+    press(&mut runtime, Key::Up);
+    assert!(in_sight(&runtime, &row(19)));
+    for at in 0..20 {
+        press(&mut runtime, Key::Down);
+        assert!(in_sight(&runtime, &row(at)), "row {at}");
+    }
+    // Other words begin at the top.
+    type_in(&mut runtime, "/");
+    found(&mut runtime, &paths);
+    assert!(in_sight(&runtime, &row(0)));
+}

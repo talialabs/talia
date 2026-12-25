@@ -2250,6 +2250,7 @@ impl Main {
             self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
+            self.scan_unanswered();
             self.handoff.connections += 1;
             // What was asked before there was a connection failed, and is asked again.
             self.each_pane(|main| {

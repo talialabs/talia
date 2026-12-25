@@ -23,7 +23,7 @@ use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
-use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
+use crate::{attachments, choose, composer, icons, mentions, pane_view, pasted_view, thread};
 
 mod agent;
 mod ask;
@@ -223,6 +223,11 @@ fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> 
             choose::line(look, main, Some(thread), true, false)
                 .key("side-line")
                 .mx(INSET),
+        )
+        .children(
+            main.suggestions_in(Some(thread)).map(|shown| {
+                mentions::view(look, main, &shown, pane_view::way_back(main, WRITTEN))
+            }),
         )
         .on_key(choose::key)
 }
@@ -522,13 +527,16 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 .is_some_and(|main| main.open_mention(link) || main.open_attached(&opened, link))
         })
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            composer::paste(app, event, &pasted)
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            app.main_mut()
+                .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
+                || composer::paste(app, event, &pasted)
         })
-        .on_input_selection(move |app: &mut App, _: &mut Tx| {
+        .on_input_selection(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
             }
+            composer::follow_lists(app, Some(&typed), tx);
         })
         // Delete takes out the chip behind the caret, which stays where it is.
         .on_change(move |app: &mut App, _: &mut Tx| {
@@ -598,6 +606,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         })
         .flex_wrap()
         .justify_end()
+        // The lists of `@` and `/` stand over it.
+        .child(
+            el().key(pane_view::way_back(main, WRITTEN))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full(),
+        )
         .child(
             col()
                 .grow(1.0)
@@ -644,6 +659,9 @@ fn attach(look: &Look, thread: &str) -> El {
             });
         })
 }
+
+/// What has the size of that, by the pane.
+const WRITTEN: &str = "side-written";
 
 /// The key of what holds a side chat's field. The server is in it: a copy of a server has the same
 /// ids, and both can be on the window.

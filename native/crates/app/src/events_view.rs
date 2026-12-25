@@ -67,7 +67,10 @@ impl Main {
                 told.held = self.open.contains(&held_key(&item.id));
                 told.told = self.open.contains(&annotation_card::fold_key(&item.id));
                 told.files = self.open.contains(&media::files_key(&item.id));
-                if let (true, Kind::User { text, context, .. }) = (told.held, &item.kind) {
+                // Its skills are chips once the provider's are known, so its row is drawn anew then.
+                if let Kind::User { text, context, .. } = &item.kind
+                    && (told.held || text.contains('$'))
+                {
                     let skill = |name: &str| self.called(name);
                     let known = sent::Known {
                         cwd: "",
@@ -77,10 +80,12 @@ impl Main {
                     told.named = (words.skills.into_iter())
                         .filter_map(|name| Some((self.called(&name)?, name)))
                         .collect();
-                    let held = events::held(context).into_iter();
-                    let names = held.filter_map(|held| held.skill);
-                    let named = told.named.iter().map(|(_, name)| name.clone());
-                    told.skills = self.skill_abouts(names.chain(named));
+                    if told.held {
+                        let held = events::held(context).into_iter();
+                        let names = held.filter_map(|held| held.skill);
+                        let named = told.named.iter().map(|(_, name)| name.clone());
+                        told.skills = self.skill_abouts(names.chain(named));
+                    }
                 }
                 match author {
                     Author::Agent(sender) => {

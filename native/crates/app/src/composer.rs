@@ -327,8 +327,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .child(drag_view::field(look, main, card))
 }
 
-/// The field's text or caret changed.
-fn typed(app: &mut App, _: &mut Tx) {
+/// The text or the caret of the message field changed, or that of the side chat `side`: its lists
+/// follow, with what the app knows of the other machines now.
+pub(crate) fn follow_lists(app: &mut App, side: Option<&str>, tx: &mut Tx) {
     let now = app.time();
     let paired: Vec<(String, String)> = (app.machines.known.iter())
         .map(|one| (one.environment_id.clone(), one.label.clone()))
@@ -339,6 +340,15 @@ fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
         main.places.mentions.elsewhere = elsewhere;
+        if main.typed_in(side, now) {
+            tx.scroll_to_y(mentions::list_key(main), 0.0);
+        }
+    }
+}
+
+/// The field's text or caret changed.
+fn typed(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
         main.recall_typed();
@@ -346,8 +356,8 @@ fn typed(app: &mut App, _: &mut Tx) {
         if let Some(thread) = main.thread_id().map(str::to_owned) {
             main.follow_chips(&thread);
         }
-        main.typed(now);
     }
+    follow_lists(app, None, tx);
 }
 
 /// What is typed or pasted while nothing has the keyboard, such as after a press on the
@@ -454,7 +464,7 @@ fn at_end(
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(event, tx)
+        && (main.suggestion_key(None, event, tx)
             || crate::ways_view::key(main, event)
             || crate::new_thread::field_key(main, event, tx))
     {

@@ -10,7 +10,6 @@ use super::settings_chat;
 use rune::{Image, Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
-use talia_native_client::changes::commits;
 use talia_native_client::forks::aside;
 use talia_native_client::handoff;
 use talia_native_client::palette;
@@ -30,15 +29,14 @@ use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
-use super::Main;
 use super::adding::Then;
 use super::attached_words;
 use super::conversation::decode;
 use super::moving;
+use super::{Main, PaneId};
 use crate::composer::FIELD;
 use crate::field::Menu;
-use crate::model_picker_view;
-use crate::pane_view;
+use crate::{mentions, model_picker_view, pane_view};
 
 /// How long the linked machines' names are taken as they were read.
 const NAMES_LAST: Millis = 10_000;
@@ -131,6 +129,9 @@ pub(crate) struct Mentions {
     /// The trigger whose list is open, and the thread it was typed in.
     open: Option<Trigger>,
     thread: Option<String>,
+    /// That is a side chat, or another thread read beside this one, and the pane its field is in;
+    /// none for the message field.
+    beside: Option<(String, PaneId)>,
     /// Escape closed the list of this one.
     dismissed: Option<(Kind, usize)>,
     /// The field's text when it was last looked at: the caret moving alone opens nothing.
@@ -177,6 +178,8 @@ impl Listed {
 struct Scan {
     asked: Millis,
     under_way: bool,
+    /// There was no answer, so it is asked again with the next connection.
+    failed: bool,
     provided: Option<Provided>,
 }
 
@@ -192,44 +195,78 @@ pub struct Suggestions<'a> {
 }
 
 impl Main {
-    /// The text of the field changed, or its caret moved.
-    pub fn typed(&mut self, now: Millis) {
-        let text = self.draft.text.to_string();
-        let candidate = detect(&text, self.draft.focus);
+    /// The field the lists are for.
+    fn listed_field(&self) -> Option<&TextEdit> {
+        match &self.places.mentions.beside {
+            Some((side, _)) => self.side_chat(side).map(|chat| &chat.field),
+            None => Some(&self.draft),
+        }
+    }
+
+    /// The thread that is written to in it.
+    fn listed_row(&self) -> Option<&ThreadRow> {
+        match &self.places.mentions.beside {
+            Some((side, _)) => self.view.shell.thread(side).map(|row| &**row),
+            None => self.thread_row(),
+        }
+    }
+
+    /// The text of the field changed, or its caret moved. True when other words are looked for, so
+    /// that the list stands at its top again.
+    pub fn typed(&mut self, now: Millis) -> bool {
+        self.typed_in(None, now)
+    }
+
+    /// The same for the message field, or for that of the side chat `side`.
+    pub(crate) fn typed_in(&mut self, side: Option<&str>, now: Millis) -> bool {
+        let thread = side.or(self.thread_id()).map(str::to_owned);
+        let pane = self.pane();
+        let mentions = &mut self.places.mentions;
+        if mentions.thread != thread {
+            // What was closed in another field says nothing of this one.
+            (mentions.open, mentions.dismissed) = (None, None);
+            mentions.highlighted = None;
+        }
+        mentions.thread = thread;
+        mentions.beside = side.map(|side| (side.to_owned(), pane));
+        let Some(field) = self.listed_field() else {
+            return false;
+        };
+        let text = field.text.to_string();
+        let candidate = detect(&text, field.focus);
         let key = candidate.as_ref().map(|one| (one.kind, one.start));
+        // An answer of the user to a question is taken as it is written.
+        let answering = match side {
+            Some(side) => self.side_words_aside(side).is_some(),
+            None => self.ask().is_some(),
+        };
         let mentions = &mut self.places.mentions;
         let edited = mentions.seen != text;
         mentions.seen = text;
         if key.is_none() || key != mentions.dismissed {
             mentions.dismissed = None;
         }
-        // An answer of the user to a question is taken as it is written.
         let open_key = mentions.open.as_ref().map(|one| (one.kind, one.start));
-        let next = if mentions.dismissed.is_some() || self.asking_a_question() {
+        let next = if mentions.dismissed.is_some() || answering {
             None
         } else if edited || open_key == key {
             candidate
         } else {
             None
         };
-        let mentions = &mut self.places.mentions;
-        if next.as_ref().map(|one| (&one.kind, &one.query))
-            != mentions.open.as_ref().map(|one| (&one.kind, &one.query))
-        {
+        let words = |one: &Trigger| (one.kind, one.query.clone());
+        let others = next.as_ref().map(words) != mentions.open.as_ref().map(words);
+        if others {
             mentions.highlighted = None;
         }
         if next.is_none() {
             mentions.rows.clear();
         }
         mentions.open = next;
-        self.places.mentions.thread = self.thread_id().map(str::to_owned);
-        self.places.mentions.now = now;
+        mentions.now = now;
         self.fetch(now);
         self.list();
-    }
-
-    fn asking_a_question(&self) -> bool {
-        self.ask().is_some()
+        others
     }
 
     /// Asks for what the open list needs and does not have.
@@ -254,7 +291,7 @@ impl Main {
         let Some(open) = &self.places.mentions.open else {
             return;
         };
-        let Some((cwd, instance)) = self.scanned_for() else {
+        let Some((cwd, instance)) = self.listed_row().and_then(|row| self.scanned_for(row)) else {
             return;
         };
         if open.kind == Kind::Path {
@@ -275,10 +312,9 @@ impl Main {
         self.scan_folder((instance, cwd), now);
     }
 
-    /// The open thread's folder and the provider its next turn goes to.
-    fn scanned_for(&self) -> Option<(String, String)> {
-        let row = self.thread_row()?;
-        let model = self.selection()?;
+    /// The thread's folder and the provider its next turn goes to.
+    fn scanned_for(&self, row: &ThreadRow) -> Option<(String, String)> {
+        let model = self.selection_of(row);
         let cwd = Some(row.cwd.clone()).filter(|cwd| !cwd.is_empty())?;
         Some((cwd, model.instance_id.clone()))
     }
@@ -286,15 +322,29 @@ impl Main {
     /// A sent message names what may be a skill of the thread's folder, so the folder's list is
     /// asked for, as the web app asks when it opens a thread.
     pub(crate) fn want_skills(&mut self, now: Millis) {
-        if let Some((cwd, instance)) = self.scanned_for() {
+        if let Some((cwd, instance)) = self.thread_row().and_then(|row| self.scanned_for(row)) {
             self.scan_folder((instance, cwd), now);
+        }
+    }
+
+    /// The server is there again: the folders it was asked to look into while it was not are asked
+    /// for now.
+    pub(super) fn scan_unanswered(&mut self) {
+        let scans = self.places.mentions.scans.iter();
+        let failed: Vec<_> = scans
+            .filter(|(_, scan)| scan.failed)
+            .map(|(key, _)| key.clone())
+            .collect();
+        let now = self.ways.now;
+        for key in failed {
+            self.scan_folder(key, now);
         }
     }
 
     fn scan_folder(&mut self, key: (String, String), now: Millis) {
         let scans = &mut self.places.mentions.scans;
         let old = scans.get(&key);
-        if old.is_some_and(|one| one.under_way || now - one.asked < SCAN_LASTS) {
+        if old.is_some_and(|one| one.under_way || !one.failed && now - one.asked < SCAN_LASTS) {
             return;
         }
         let provided = scans.remove(&key).and_then(|one| one.provided);
@@ -303,6 +353,7 @@ impl Main {
             Scan {
                 asked: now,
                 under_way: true,
+                failed: false,
                 provided,
             },
         );
@@ -312,10 +363,10 @@ impl Main {
         });
     }
 
-    /// The project of the open thread, and its repository as its forge names it: none where its
+    /// The project of the thread that is written to, and its repository as its forge names it: none where its
     /// pull requests cannot be listed.
     fn pull_scope(&self) -> Option<(String, String)> {
-        let row = self.thread_row()?;
+        let row = self.listed_row()?;
         let mut projects = self.view.shell.projects.iter();
         let project = projects.find(|one| one.id == row.project_id)?;
         let repository = pulls::repository(project.repository_identity.as_ref()?)?;
@@ -414,17 +465,27 @@ impl Main {
     }
 
     fn scanned(&mut self, key: (String, String), answer: Result<Value, Refusal>) {
+        let mut learned = false;
         if let Some(scan) = self.places.mentions.scans.get_mut(&key) {
             scan.under_way = false;
+            scan.failed = answer.is_err();
             if let Ok(answer) = answer
                 && let Some(provided) = places::scanned(&answer, &key.0)
             {
+                learned = scan.provided.as_ref() != Some(&provided);
                 scan.provided = Some(provided);
             }
         }
         // A `$skill` that was written before the provider's skills were known.
         self.chips_for_links();
+        if let Some((side, _)) = self.places.mentions.beside.clone() {
+            self.chips_in_side(&side);
+        }
         self.list();
+        // And one that stands in the conversation.
+        if learned {
+            self.each_pane(Self::refold);
+        }
     }
 
     /// Makes the rows of the open list again.
@@ -436,8 +497,9 @@ impl Main {
     fn rows_now(&self) -> Option<Vec<Row>> {
         let mentions = &self.places.mentions;
         let open = mentions.open.as_ref()?;
-        let thread = self.thread_row()?;
-        let instance = &self.selection()?.instance_id;
+        let side = mentions.beside.as_ref().map(|(side, _)| side.as_str());
+        let (thread, field) = (self.listed_row()?, self.listed_field()?);
+        let instance = &self.selection_of(thread).instance_id;
         let provider = self.catalog().provider(instance);
         let scan = mentions.scans.get(&(instance.clone(), thread.cwd.clone()));
         let provided = scan
@@ -457,14 +519,17 @@ impl Main {
             })
             .collect();
         let found = &mentions.found;
-        let said = self.thread().is_some_and(|thread| {
-            let mut items = thread.items.iter();
-            items.any(|item| matches!(item.kind, ItemKind::User { .. }))
-        });
-        let alone = self.draft.text[open.end.min(self.draft.text.len())..]
+        let said = match side {
+            Some(side) => self.side_written(side),
+            None => self.thread().is_some_and(|thread| {
+                let mut items = thread.items.iter();
+                items.any(|item| matches!(item.kind, ItemKind::User { .. }))
+            }),
+        };
+        let alone = field.text[open.end.min(field.text.len())..]
             .trim()
             .is_empty()
-            && self.pictures().is_empty();
+            && self.pictures_for(&thread.id).is_empty();
         // Those of a linked machine are offered only while this server offers its links.
         let offers = self.links_offered();
         let linked: Vec<(&str, &[Arc<ThreadRow>])> = (mentions.linked.iter())
@@ -522,12 +587,8 @@ impl Main {
                 id: &other.id,
                 title: &other.title,
                 machine: environment.map(|environment| (environment, called(environment))),
-                description: if other.project.is_empty() {
-                    "Thread".to_owned()
-                } else {
-                    other.project.clone()
-                },
-                age: commits::ago(other.at, mentions.now),
+                // Of the listed ones only the thread's own side chats are such.
+                own_side_chat: environment.is_none() && other.kin.side_chat,
             })
             .collect();
         let machines: Vec<Machine<'_>> = match open.kind {
@@ -546,22 +607,29 @@ impl Main {
             Kind::Path => self.catalog().list.mentioned(&open.query),
             _ => Vec::new(),
         };
+        // What acts on the open thread or its field is offered in that field alone.
+        let own = side.is_none();
         let offer = Offer {
             abilities,
             driver: provided.map_or("", |one| one.driver.as_str()),
             provider: provider.map_or("Provider", |one| one.name.as_str()),
-            at_start: trigger::at_prompt_start(&self.draft.text, open),
+            at_start: trigger::at_prompt_start(&field.text, open),
             compact: said && alone,
-            hide_clear: self.fresh_offered(),
-            clear: self.fresh_offered()
+            hide_clear: if own {
+                self.fresh_offered()
+            } else {
+                said && self.can_start_fresh()
+            },
+            clear: own
+                && self.fresh_offered()
                 && self.approvals().next().is_none()
                 && self.question().is_none()
                 && self.editing_queued().is_none(),
-            fork: alone && self.latest_fork().is_some(),
-            limits: self.limits_offered(),
-            side: self.side_commands(),
+            fork: own && alone && self.latest_fork().is_some(),
+            limits: own && self.limits_offered(),
+            side: own.then(|| self.side_commands()).flatten(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
-            secret: self.can_store_keys(),
+            secret: own && self.can_store_keys(),
             models: &models,
             projects: &projects,
             // What another folder's search found is not offered.
@@ -577,8 +645,12 @@ impl Main {
     /// A skill of the thread's provider, in its folder.
     #[must_use]
     pub fn skill_named(&self, name: &str) -> Option<&Skill> {
-        let thread = self.thread_row()?;
-        let instance = &self.selection()?.instance_id;
+        self.skill_of(self.thread_row()?, name)
+    }
+
+    /// The same for another thread, such as a side chat.
+    pub(crate) fn skill_of(&self, thread: &ThreadRow, name: &str) -> Option<&Skill> {
+        let instance = &self.selection_of(thread).instance_id;
         let scan = (self.places.mentions.scans).get(&(instance.clone(), thread.cwd.clone()));
         let provided = scan
             .and_then(|scan| scan.provided.as_ref())
@@ -587,17 +659,31 @@ impl Main {
         skills.iter().find(|skill| skill.name == name)
     }
 
-    /// The open list: only while the field has the keyboard and still holds its trigger.
+    /// The open list of the message field: only while that has the keyboard and still holds its
+    /// trigger.
     #[must_use]
     pub fn suggestions(&self) -> Option<Suggestions<'_>> {
+        self.suggestions_in(None)
+    }
+
+    /// The same of the field of the side chat `side` in this pane.
+    #[must_use]
+    pub(crate) fn suggestions_in(&self, side: Option<&str>) -> Option<Suggestions<'_>> {
         let mentions = &self.places.mentions;
         let open = mentions.open.as_ref()?;
-        let now = detect(&self.draft.text, self.draft.focus)?;
-        let elsewhere = mentions.thread.as_deref() != self.thread_id();
-        if elsewhere || !self.draft.focused || (now.kind, now.start) != (open.kind, open.start) {
+        let here = side.map(|side| (side, self.pane()));
+        let of = mentions.beside.as_ref();
+        if of.map(|(side, pane)| (side.as_str(), *pane)) != here
+            || mentions.thread.as_deref() != side.or(self.thread_id())
+        {
             return None;
         }
-        let cwd = self.thread_row().map_or("", |row| row.cwd.as_str());
+        let field = self.listed_field()?;
+        let now = detect(&field.text, field.focus)?;
+        if !field.focused || (now.kind, now.start) != (open.kind, open.start) {
+            return None;
+        }
+        let cwd = self.listed_row().map_or("", |row| row.cwd.as_str());
         let loading = match open.kind {
             Kind::Path => {
                 mentions.searching
@@ -659,13 +745,14 @@ impl Main {
         }
     }
 
-    /// The keys an open list takes from the field. True when it took this one.
-    pub fn suggestion_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    /// The keys an open list takes from the message field, or that of the side chat `side`. True
+    /// when it took this one.
+    pub fn suggestion_key(&mut self, side: Option<&str>, event: &KeyEvent, tx: &mut Tx) -> bool {
         let mods = event.mods;
         if mods.cmd || mods.alt || mods.shift {
             return false;
         }
-        let Some(shown) = self.suggestions() else {
+        let Some(shown) = self.suggestions_in(side) else {
             return false;
         };
         let (count, active) = (shown.rows.len(), shown.active);
@@ -677,8 +764,14 @@ impl Main {
             Key::Down | Key::Up if count > 0 => {
                 let step = if event.key == Key::Down { 1 } else { count - 1 };
                 let next = (active + step) % count;
+                let list = mentions::list_key(self);
                 let mentions = &mut self.places.mentions;
                 mentions.highlighted = mentions.rows.get(next).map(|row| row.id.clone());
+                // The row Return takes is always in sight; over the first stands its heading.
+                match &mentions.highlighted {
+                    Some(id) if next > 0 => tx.scroll_into_view_in(list, mentions::row_key(id)),
+                    _ => tx.scroll_to_y(list, 0.0),
+                }
                 true
             }
             Key::Enter | Key::Tab if count > 0 => {
@@ -702,7 +795,9 @@ impl Main {
     pub(crate) fn field_takes_tab(&self, back: bool) -> bool {
         let field = self.help_focused_field();
         let help = field.and_then(|field| self.help_list(field));
-        let listed = self.suggestions().is_some_and(|list| !list.rows.is_empty())
+        let beside = self.places.mentions.beside.as_ref();
+        let listed = self.suggestions_in(beside.map(|(side, _)| side.as_str()));
+        let listed = listed.is_some_and(|list| !list.rows.is_empty())
             || help.is_some_and(|list| !list.rows.is_empty());
         let offered = self.draft.focused && self.prompt_suggestion().is_some();
         !back && (listed || offered)
@@ -730,13 +825,18 @@ impl Main {
             return;
         };
         let pick = row.pick.clone();
+        let side = mentions.beside.as_ref().map(|(side, _)| side.clone());
         // One that cannot be used says why, and stays.
-        if self.side_barred(&pick) {
+        if side.is_none() && self.side_barred(&pick) {
             return;
         }
-        let Some(now) = detect(&self.draft.text, self.draft.focus) else {
+        let Some(field) = self.listed_field() else {
             return;
         };
+        let Some(now) = detect(&field.text, field.focus) else {
+            return;
+        };
+        let (text, caret) = places::apply(&field.text, &now, &pick);
         // A file that answered other words than those in the field now is not written.
         if matches!(pick, Pick::Path(_))
             && row_is_found(row)
@@ -760,14 +860,24 @@ impl Main {
         if let Pick::Pull(pull) = &pick {
             self.keep_records(vec![pulls::chip(pull).1]);
         }
-        let (text, caret) = places::apply(&self.draft.text, &now, &pick);
+        let field = match &side {
+            Some(side) => self.side_field(side),
+            None => Some(&mut self.draft),
+        };
+        let Some(field) = field else {
+            return;
+        };
         // Only the word changes: the chips beside it stay.
         let after = text.len() - caret;
-        let end = self.draft.text.len() - after;
-        self.draft.set_selection(now.start, end);
-        self.draft.insert(&text[now.start..caret]);
-        self.chips_for_links();
-        let seen = self.draft.text.to_string();
+        let end = field.text.len() - after;
+        field.set_selection(now.start, end);
+        field.insert(&text[now.start..caret]);
+        match &side {
+            Some(side) => self.chips_in_side(side),
+            None => self.chips_for_links(),
+        }
+        let seen = { self.listed_field() }.map(|field| field.text.to_string());
+        let seen = seen.unwrap_or_default();
         let mentions = &mut self.places.mentions;
         mentions.seen = seen;
         mentions.open = None;
@@ -783,13 +893,15 @@ impl Main {
             self.open_limits_panel();
         }
         if pick == Pick::Model {
-            if self.menu() != Some(Menu::Model) {
-                self.open_menu(Menu::Model);
+            if self.menu() != Some(Menu::Model) || self.menu_of() != side.as_deref() {
+                self.open_menu_of(side.as_deref(), Menu::Model);
             }
             pane_view::focus(self, tx, model_picker_view::SEARCH);
         } else if pick == Pick::Secret {
             // The key goes where "/secret" was typed.
             self.open_add_secret(Some(now.start));
+        } else if let Some(side) = side {
+            pane_view::focus_now(self, tx, &format!("side-field-{side}"), false);
         } else {
             pane_view::focus_now(self, tx, FIELD, false);
         }
