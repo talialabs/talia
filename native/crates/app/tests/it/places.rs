@@ -1352,16 +1352,22 @@ fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
 #[test]
 fn an_answer_after_another_thread_was_opened_opens_no_list_there() {
     let mut runtime = scene("tools");
+    let here = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let go = |runtime: &mut Runtime<App>, thread: &str| {
+        runtime.update(|app, _| app.main_mut().expect("main").open_thread(thread));
+        settle(runtime);
+    };
+    // The end of `@` is inside this letter.
+    go(&mut runtime, "t4");
+    writing(&mut runtime, "é");
+    go(&mut runtime, &here);
     writing(&mut runtime, "@");
     let number = asked(&runtime, "projects.searchEntries")
         .last()
         .expect("a search")
         .0;
-    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t4"));
-    settle(&mut runtime);
-    writing(&mut runtime, "é");
-    let other = main_of(&runtime).thread_id().map(str::to_owned);
-    assert_eq!(other.as_deref(), Some("t4"));
+    go(&mut runtime, "t4");
+    assert_eq!(draft(&runtime), "é");
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             let answer = Ok(json!({"entries": [{"path": "src/a.rs", "kind": "file"}]}));
