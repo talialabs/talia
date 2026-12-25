@@ -149,7 +149,8 @@ impl Main {
             Some(Surface::Linked {
                 machine, thread, ..
             }) => {
-                { main.linked(machine, thread) }.is_some_and(|read| counts(read.rows(main.pane())))
+                let read = main.linked(machine, thread);
+                read.is_some_and(|read| counts(read.rows(main.pane()))) || alone(main.thread())
             }
             _ => alone(main.thread()),
         };

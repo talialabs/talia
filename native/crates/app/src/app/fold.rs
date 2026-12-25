@@ -172,7 +172,7 @@ impl Main {
     }
 
     /// "Read thread “Lanterns”", for a thread this server has (`threadReadLabel`).
-    pub(super) fn reads(&self, item: &Item) -> Option<String> {
+    pub(in crate::app) fn reads(&self, item: &Item) -> Option<String> {
         let Kind::Tool(tool) = &item.kind else {
             return None;
         };

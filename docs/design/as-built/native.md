@@ -5258,8 +5258,10 @@ the quiet ink and the answer in the ink of the words (`ask::told`); the lines th
 where a file of the answer is kept are left out (`requests::files`), and the open row shows the
 files. In a linked machine's thread only their names are said.
 
-Any `/compact` is the compaction itself, typed or not (`ThreadFold::compaction_runs`): its message is
-not shown, a typed one has its own live line, and one that failed says why on the same line.
+Any `/compact` is the compaction itself, typed or not (`ThreadFold::compaction_runs`). A typed one
+stays a message of the thread (its Retry, the turn it begins, the words of the up arrow), and only its
+row is the line of the compaction (`timeline::compaction_rows`), from the start and without "Working".
+One that failed says why on the same line.
 
 The bar of a subagent that its provider's program runs says the effort and how it does, "Completed in
 12s", from the latest `root_turn` node without a run (`agent::Alone`).

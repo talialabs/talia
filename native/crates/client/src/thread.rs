@@ -2279,18 +2279,15 @@ fn named(item: &Arc<Item>, run: &CompactionRun) -> Option<Arc<Item>> {
     let ahead = under_way && run.reason != Some(resume::Reason::OnReturn);
     let compacting = { run.reason }.map_or("Compacting context", resume::Reason::compacting);
     let kind = match &item.kind {
+        // One that somebody typed is a message still: only its row is another
+        // (`timeline::compaction_rows`).
+        Kind::User { .. } if run.reason.is_none() => return Some(Arc::clone(item)),
         Kind::User { .. } => {
             if run.said {
                 return None;
             }
-            let words = match run.status {
-                RunStatus::Running | RunStatus::Held => compacting,
-                RunStatus::Interrupted => "Context compaction stopped",
-                RunStatus::Failed => "Context compaction failed",
-                RunStatus::Completed | RunStatus::RolledBack => "Context compaction",
-            };
             Kind::Compaction {
-                words: words.to_owned(),
+                words: compact::asked_words(run.status, compacting).to_owned(),
                 failure: None,
                 running: under_way,
                 ahead,
@@ -2317,12 +2314,7 @@ fn named(item: &Arc<Item>, run: &CompactionRun) -> Option<Arc<Item>> {
     };
     let mut item = Item::clone(item);
     if matches!(item.kind, Kind::User { .. }) {
-        item.status = match run.status {
-            RunStatus::Running | RunStatus::Held => Status::Running,
-            RunStatus::Interrupted => Status::Cancelled,
-            RunStatus::Failed => Status::Failed,
-            RunStatus::Completed | RunStatus::RolledBack => Status::Done,
-        };
+        item.status = compact::asked_status(run.status);
     }
     item.kind = kind;
     Some(Arc::new(item))
