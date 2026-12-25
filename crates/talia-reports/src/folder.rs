@@ -50,23 +50,26 @@ impl Folder {
         &self.0
     }
 
-    fn switch(&self) -> PathBuf {
-        self.0.join("agents-may-report")
+    fn switched_off(&self) -> PathBuf {
+        self.0.join("agents-may-not-report")
     }
 
-    /// Whether agents are offered the tool. Off until a person switches it on,
-    /// so that their list of tools stays upstream's.
+    /// Whether agents are offered the tool: always, until a person switches it
+    /// off. What cannot be looked at counts as switched off.
     pub fn offered_to_agents(&self) -> bool {
-        self.switch().is_file()
+        matches!(self.switched_off().try_exists(), Ok(false))
     }
 
     pub fn offer_to_agents(&self, on: bool) -> std::io::Result<()> {
-        if on {
+        if !on {
             self.create()?;
-            return private_file(&self.switch(), OpenOptions::new().create(true).write(true))
-                .map(drop);
+            return private_file(
+                &self.switched_off(),
+                OpenOptions::new().create(true).write(true),
+            )
+            .map(drop);
         }
-        match fs::remove_file(self.switch()) {
+        match fs::remove_file(self.switched_off()) {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }

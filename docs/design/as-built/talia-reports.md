@@ -7,9 +7,9 @@ Reports of faults in talia itself, which upstream does not have. An agent files 
 - `folder.rs`: the files. Only their owner reads them (0600, folder 0700); a file is written whole or not at all, and a link in its place is not followed. The server and the command take turns with a lock. The same fault (kind, place, subject and most words alike) is counted once more instead of kept twice. Agents may file 10 an hour; the folder holds 500.
 - `build.rs`: release and commit from the package's `VERSION`, system and processor.
 
-## Agents see it only when switched on
+## Agents have it until it is switched off
 
-`talia report agents --set on` makes the file `agents-may-report` in the folder. Until then the tool is in no list and cannot be called, so every agent's list is upstream's. `talia-mcp` keeps its definition apart (`data/talia-tools.json`, `OWN`); `DEFINITIONS` stays upstream's. Clients outside a thread and other machines never see it, and work that a link started may not file one: this server does not know the other machine's names.
+`talia report agents --set off` makes the file `agents-may-not-report` in the folder. Then the tool is in no list and cannot be called, and every agent's list is upstream's. `talia-mcp` keeps its definition apart (`data/talia-tools.json`, `OWN`); `DEFINITIONS` stays upstream's. Clients outside a thread and other machines never see it, and work that a link started may not file one: this server does not know the other machine's names.
 
 ## The filter for what is kept
 
@@ -24,6 +24,8 @@ It is no promise: a name nobody told it of stays (`a_name_nobody_told_it_of_stay
 - `clean` finds nothing in it, and no known name of six letters or more is in it, also inside another word;
 - every word is on the list of plain words (`data/words.txt`: 6,500 words: those that talia's and upstream's own writing uses and the dictionary has, read one by one, and their other forms; left out are words that announce a secret or are often a name), a tool's name, or a number of four digits at most, and no two numbers in a row, also not with a dash or a new line between them (a phone, a card);
 - a capital in the middle of a sentence belongs to a name that is known to be harmless (`GitHub`, `Settings`), and at its start to no word that is a first name too (`Mark`).
+
+The body is what the form on GitHub makes (`.github/ISSUE_TEMPLATE/report.yml`), as the agent that repairs issues reads no other (`autofix/`); a test compares the headings and choices. Which app the user looks at is not known, so `Where` is then `Something else` and the place stands under `Anything else`.
 
 The title is `<place>: <first sentence of what happened>`, whole: a sentence that is longer than 100 characters, has fewer than three words or does not end holds the report back; it is never cut. The reporter hears at once whether the report could be public (`canBePublic`) and, if not, why, so that it can be said anew; a rewording that could be public takes the place of one that could not.
 

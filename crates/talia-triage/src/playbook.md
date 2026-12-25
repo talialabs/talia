@@ -76,6 +76,11 @@ patch talia's source on this machine as a fix.
   related issues.
 - Give the version the bug happened on, or say it is unknown.
 - Use a plain, specific title.
+- Write the body as GitHub's form would, with exactly these headings, in this order,
+  each `### ` and followed by an empty line: `Kind` (`Something is wrong` or
+  `Something small is missing`), `Where` (`Mac app`, `Linux app`, `Server`, `Web app`,
+  `Command line` or `Something else`), `Version`, `What happens`, `How to see it`,
+  `Anything else`. An agent repairs issues that have this form, often within the hour.
 - Show the user the complete final issue text and get an explicit yes before posting.
   Never post without it.
 - Note at the end of the issue which model and agent produced it.
