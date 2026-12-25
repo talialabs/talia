@@ -128,6 +128,7 @@ pub(crate) fn run_a_turn(runtime: &mut Runtime<App>) -> bool {
             stop_asked: false,
             limited: false,
             retry_preparation: false,
+            ended: false,
         }]
         .into();
         let id = thread.id.clone();

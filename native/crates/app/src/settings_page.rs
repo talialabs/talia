@@ -273,11 +273,26 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 look, main, window,
             ))
             .chain(scheduled_view::dialogs(look, app, main, window))
-            .chain(schedule_form_view::dialog(look, app, main, window))
-            .chain(crate::deliveries_view::dialog(look, main, window, app.now))
-            .chain(project_setup_view::dialogs(look, main, window))
+            .chain(task_dialogs(look, app, main, window))
+            .chain(project_setup_view::dialogs(
+                look,
+                main,
+                app.shown_server(),
+                window,
+            ))
             .collect()
     });
+    let linking = app.of_machine(about, || crate::linking_view::dialog(app, subject, dark));
+    // The page lists the tasks of every machine, and stays as it is while one of theirs is open.
+    let there = app
+        .task_dialog_there()
+        .filter(|there| page == Page::Scheduled && Some(*there) != about);
+    let there = there.and_then(|there| Some((there, app.screen_of(there)?)));
+    let tasks = there.into_iter().flat_map(|(there, main)| {
+        let drawn = app.drawn_in(there, || task_dialogs(look, app, main, window));
+        drawn.into_iter().map(move |one| own_machine(there, one))
+    });
+    let dialogs: Vec<El> = dialogs.into_iter().chain(tasks).collect();
     let problem = subject.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
             text(words.to_owned())
@@ -302,9 +317,14 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         .modal(false, |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 // Escape leaves an action's form before it leaves the page.
-                if main.page_form().is_some() {
-                    main.action_form = None;
-                } else {
+                let about = main.settings_about().map(str::to_owned);
+                let page = match about {
+                    Some(about) => app.screen_of_mut(&about),
+                    None => Some(main),
+                };
+                if let Some(page) = page.filter(|page| page.page_form().is_some()) {
+                    page.action_form = None;
+                } else if let Some(main) = app.main_mut() {
                     main.close_settings();
                 }
             }
@@ -358,7 +378,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
-            .children(crate::linking_view::dialog(app, main, dark)),
+            .children(linking.map(|dialog| owned_by(about, dialog))),
     )
 }
 
@@ -374,6 +394,13 @@ fn machine_named(look: &Look, app: &App, main: &Main, page: Page) -> Option<El> 
             .min_w(0.0)
             .truncate()
     })
+}
+
+/// The dialogs of a machine's scheduled tasks.
+fn task_dialogs(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El> {
+    let mut dialogs = schedule_form_view::dialog(look, app, main, window);
+    dialogs.extend(crate::deliveries_view::dialog(look, main, window, app.now));
+    dialogs
 }
 
 fn owned_by(machine: Option<&str>, drawn: El) -> El {

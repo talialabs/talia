@@ -69,7 +69,116 @@ fn the_notice_offers_another_provider() {
     let chosen = main_of(&runtime).selection().expect("a model");
     assert_eq!(chosen.instance_id, "codex");
     assert_eq!(chosen.model, "gpt-6-sol");
-    assert!(runtime.find("low-limit").is_none());
+    // Until a message hands the thread over, its own account's limits count.
+    assert_eq!(said(&runtime, "low-limit"), "Claude usage low, 14% left");
+    assert_eq!(said(&runtime, "limits-fold-0"), "Weekly, 59% left");
+}
+
+/// The key of a pane's own, and its element's label.
+fn of_pane(runtime: &Runtime<App>, start: &str) -> Option<(String, String)> {
+    let mut elements = runtime.elements().into_iter();
+    elements.find_map(|one| {
+        let key = one.key.filter(|key| key.starts_with(start))?;
+        Some((key, one.label.unwrap_or_default()))
+    })
+}
+
+fn reads(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| {
+        one.text.as_deref() == Some(words) || one.accessible_name.as_deref() == Some(words)
+    })
+}
+
+#[test]
+fn the_share_of_the_notice_opens_the_limits_of_every_account() {
+    let mut runtime = scene("limits-low");
+    let (share, label) = of_pane(&runtime, "low-share").expect("the share");
+    assert_eq!(label, "14% left, show usage limits");
+    runtime.click(&share);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).low_open());
+    // The address is not written out before it is asked for.
+    assert!(!reads(&runtime, "keeper@example.com"));
+    let (address, _) = of_pane(&runtime, "limits-pop-up").map_or_else(
+        || panic!("no pop-up"),
+        |_| {
+            let elements = runtime.elements().into_iter();
+            let keys = elements.filter_map(|one| one.key);
+            let mut keys = keys.filter(|key| key.contains(":address:"));
+            (keys.next().expect("an address"), ())
+        },
+    );
+    runtime.click(&address);
+    settle(&mut runtime);
+    assert!(reads(&runtime, "keeper@example.com"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).low_open());
+}
+
+#[test]
+fn the_command_shows_the_limits_and_is_not_sent() {
+    let mut runtime = scene("limits");
+    let sends = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| matches!(action, Action::Send { .. }))
+            .count()
+    };
+    let words = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    runtime.click("message");
+    // The space puts the list of commands away, so that this is the message's own Return.
+    enter(&mut runtime, "/usage-limits ");
+    settle(&mut runtime);
+    assert_eq!((sends(&runtime), words(&runtime).as_str()), (0, ""));
+    assert!(of_pane(&runtime, "limits-panel").is_some());
+    assert!(reads(&runtime, "Claude at 46% of the session window"));
+
+    // With more words it is a message, and a message puts the limits away.
+    enter(&mut runtime, "/usage-limits please");
+    settle(&mut runtime);
+    assert_eq!(sends(&runtime), 1);
+    assert!(of_pane(&runtime, "limits-panel").is_none());
+}
+
+#[test]
+fn the_command_is_no_answer_to_a_question() {
+    // By Return and by the question's own button.
+    for button in [false, true] {
+        let mut runtime = scene("question");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&talia_native::settings_scenes::config(46));
+        });
+        runtime.click("message");
+        crate::enter_text(&mut runtime, "/usage-limits ");
+        let before = actions(&runtime).len();
+        if button {
+            runtime.click("answer");
+        } else {
+            runtime.key(KeyEvent::from(Key::Enter));
+        }
+        settle(&mut runtime);
+        assert!(of_pane(&runtime, "limits-panel").is_some(), "{button}");
+        let mut since = actions(&runtime)[before..].iter();
+        assert!(!since.any(|one| matches!(one, Action::Answer { .. } | Action::Send { .. })));
+        assert!(main_of(&runtime).question().is_some());
+    }
+}
+
+#[test]
+fn the_command_is_in_the_list_and_a_button_puts_the_limits_away() {
+    let mut runtime = scene("limits");
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "/usage");
+    runtime.click("suggestion:command:usage-limits");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "");
+    let (dismiss, label) = of_pane(&runtime, "limits-panel-dismiss").expect("the panel");
+    assert_eq!(label, "Dismiss usage limits");
+    runtime.click(&dismiss);
+    settle(&mut runtime);
+    assert!(of_pane(&runtime, "limits-panel").is_none());
 }
 
 fn page_of(runtime: &Runtime<App>) -> Option<Page> {

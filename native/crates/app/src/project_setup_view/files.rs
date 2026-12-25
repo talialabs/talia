@@ -6,11 +6,12 @@ use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 
 use crate::app::notices::Notice;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::broadcast_view;
 use crate::dialogs;
 use crate::file_icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::pane_view::own_machine;
 use crate::sign_in_view::{button, over_window};
 
 const WIDTH: f32 = 520.0;
@@ -28,17 +29,14 @@ const FILE_MANAGER: &str = if cfg!(target_os = "macos") {
 };
 
 fn query_lens(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.icon_files_mut() {
-            Some(files) => &mut files.query,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.icon_files_mut().map(|files| &mut files.query))
 }
 
-pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+/// `server`: whose project it is. The rows are built later than the rest, when the one on the
+/// window is the app's again.
+pub(crate) fn dialog(look: &Look, main: &Main, server: &str, window: (f32, f32)) -> Option<El> {
     let files = main.icon_files()?;
+    let (named, listed) = (server.to_owned(), server.to_owned());
     let search = TextInput::new(&files.query)
         .label("Search image files")
         .placeholder("Search image files…")
@@ -80,13 +78,13 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         .virtual_rows(
             found.len().min(SHOWN),
             ROW,
-            |app: &App, index| {
-                let files = app.main().and_then(Main::icon_files);
+            move |app: &App, index| {
+                let files = app.server_screen(&named).and_then(Main::icon_files);
                 let path = files.and_then(|files| files.path(index));
                 format!("icon-file-{}", path.unwrap_or_default()).into()
             },
-            broadcast_view::rows(move |app: &App, index| match app.main() {
-                Some(main) => file_row(app.look(dark), main, index),
+            broadcast_view::rows(move |app: &App, index| match app.server_screen(&listed) {
+                Some(main) => own_machine(&listed, file_row(app.look(dark), main, index)),
                 None => el(),
             }),
         )

@@ -157,6 +157,7 @@ mod layout_editor_view;
 mod layout_page_view;
 mod left;
 pub mod limits;
+mod limits_panel_view;
 mod link_card;
 mod link_menu_view;
 mod link_scenes;
@@ -381,6 +382,7 @@ mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
 pub mod usage_scenes;
+mod usage_segment_view;
 mod usage_sources_view;
 pub mod usage_view;
 pub mod viewer_scenes;
@@ -873,7 +875,10 @@ fn hears_every_press() -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     broadcast_view::frame(app);
-    let drawn = drawn(app, cx);
+    let drawn = {
+        let _once = app.kept_list.steady();
+        drawn(app, cx)
+    };
     front::seen(app, &drawn);
     broadcast_view::shown(app, drawn)
 }
@@ -1004,6 +1009,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
+            limits_panel_view::pop_up(app, main, dark, cx.window_size().0, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }
@@ -1011,13 +1017,14 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     details_card_view::menu(app, main, dark, cx.window_size(), &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
-    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    code_blocks_view::layers(app, main, dark, &mut menus);
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
     short_list::top::menu(app, main, dark, &mut menus);
     small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
+    browse_view::head_menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
     // The card's own menu, whose press is of the pane the card is of.
@@ -1036,7 +1043,18 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     rename_view::dialog(app, dark, &mut questions);
     pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
-    actions::question(app, main, dark, &mut questions);
+    // The page of a project may be about another server.
+    let about = main.settings_about();
+    let subject = about.map_or(Some(&**main), |about| app.screen_of(about));
+    let of_page = |drawn: El| match about {
+        Some(about) => pane_view::own_machine(about, drawn),
+        None => drawn,
+    };
+    if let Some(subject) = subject {
+        let mut asked = Vec::new();
+        app.of_machine(about, || actions::question(app, subject, dark, &mut asked));
+        questions.extend(asked.into_iter().map(of_page));
+    }
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);
     mcp_sign_in_card::dialog(app, main, dark, &mut questions);
@@ -1047,6 +1065,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(everything_view::window(app, dark));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
+    let removing = subject
+        .and_then(|main| app.of_machine(about, || project_menu::dialog(look, app, main)))
+        .map(of_page);
     let window = drag_view::takes_rows(row());
     // News of the threads move their list, and nothing the pointer may be over.
     let window = app.news.places.window(window);
@@ -1091,7 +1112,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
-        .children(viewer_view::view(look, main))
+        .children(viewer_view::view(look, main, cx.window_size()))
         .children(diff_comments::peek(look, main))
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
@@ -1119,7 +1140,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
-        .children(project_menu::dialog(look, app, main))
+        .children(removing)
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
