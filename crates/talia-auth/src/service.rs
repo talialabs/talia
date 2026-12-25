@@ -9,7 +9,7 @@ use axum::response::Response;
 use rusqlite::Connection;
 use serde_json::Value;
 use talia_app::{BodyDeadline, ClientSession, HookError, Refusals, RpcError, Sender};
-use talia_prims::Random;
+use talia_prims::{DateTimeUtc, Random};
 use talia_store::{Store, WriteTx};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -197,41 +197,75 @@ impl Auth {
 
     /// Completes when the session is revoked or expires. `changes` was
     /// subscribed before this reads the session, so nothing is missed between.
+    ///
+    /// A device whose sessions are short signs in again with its key while its
+    /// socket stays open. The socket then goes on with the newest of these
+    /// sessions, if that has all the rights the socket was opened with, and
+    /// ends when any session it went by is revoked.
     pub(crate) async fn ended(self, id: String, mut changes: UnboundedReceiver<Change>) {
+        let mut chain = vec![id];
         loop {
-            let session = id.clone();
-            let row = match self
-                .read(move |_, conn| rows::session(conn, &session))
-                .await
-            {
-                Ok(row) => row,
+            let sessions = chain.clone();
+            let read = self.read(move |core, conn| going_by(conn, &sessions, core.now()));
+            let left = match read.await {
+                Ok(Some(GoingBy::For(left))) => left,
+                Ok(Some(GoingBy::Another(id))) => {
+                    chain.push(id);
+                    continue;
+                }
+                Ok(None) => return,
                 Err(error) => {
                     tracing::error!(%error, "could not check a session with an open socket");
                     return;
                 }
             };
-            let Some(row) = row.filter(|row| row.revoked_at.is_none()) else {
-                return;
-            };
-            let left = row.expires_at.millis() - self.core.now().millis();
-            let Ok(left) = u64::try_from(left) else {
-                return;
-            };
-            if left == 0 {
-                return;
-            }
-            // Either way the row decides: its expiry may have moved.
+            // Either way the rows decide: an expiry may have moved.
             tokio::select! {
-                () = removed(&mut changes, &id) => {}
-                () = self.core.env.clock.sleep(std::time::Duration::from_millis(left)) => {}
+                () = removed(&mut changes, &chain) => {}
+                () = self.core.env.clock.sleep(left) => {}
             }
         }
     }
 }
 
-async fn removed(changes: &mut UnboundedReceiver<Change>, id: &str) {
+/// What an open socket goes by.
+enum GoingBy {
+    /// Its last session, for so long.
+    For(std::time::Duration),
+    /// A later session of the same key; its last one is over.
+    Another(String),
+}
+
+/// `None` when the socket that went by `sessions`, the first of which opened
+/// it, has to close.
+fn going_by(conn: &Connection, sessions: &[String], now: DateTimeUtc) -> Result<Option<GoingBy>> {
+    let mut rows = Vec::with_capacity(sessions.len());
+    for id in sessions {
+        match rows::session(conn, id)?.filter(|row| row.revoked_at.is_none()) {
+            Some(row) => rows.push(row),
+            None => return Ok(None),
+        }
+    }
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+        return Ok(None);
+    };
+    let left = u64::try_from(last.expires_at.millis() - now.millis()).unwrap_or_default();
+    if left > 0 {
+        let left = std::time::Duration::from_millis(left);
+        return Ok(Some(GoingBy::For(left)));
+    }
+    let next = rows::newest_session_of_key(conn, &first.id)?.filter(|next| {
+        next.id != last.id
+            && next.subject == first.subject
+            && first.scopes.iter().all(|scope| next.scopes.contains(scope))
+            && !sessions.contains(&next.id)
+    });
+    Ok(next.map(|next| GoingBy::Another(next.id)))
+}
+
+async fn removed(changes: &mut UnboundedReceiver<Change>, sessions: &[String]) {
     while let Some(change) = changes.recv().await {
-        if matches!(&change, Change::SessionRemoved(removed) if removed == id) {
+        if matches!(&change, Change::SessionRemoved(id) if sessions.contains(id)) {
             return;
         }
     }

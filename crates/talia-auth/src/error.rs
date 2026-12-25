@@ -27,6 +27,9 @@ pub(crate) enum AuthError {
     Record(#[from] std::io::Error),
     #[error("the credential does not grant the requested scopes")]
     ScopeNotGranted,
+    /// The device has to be approved here first. Holds the id of its code.
+    #[error("the device waits for approval")]
+    Waiting(String),
     #[error("a client cannot revoke its own session")]
     OwnSession,
     #[error(transparent)]
@@ -35,9 +38,6 @@ pub(crate) enum AuthError {
     Starting,
     #[error("the claims of a token could not be written")]
     Claims,
-    /// Something of upstream's that talia leaves out.
-    #[error("not supported")]
-    Unsupported,
 }
 
 impl AuthError {
@@ -59,6 +59,7 @@ impl AuthError {
             Self::Invalid(reason) | Self::Proof(_, reason) => Some(reason),
             Self::Ended(_) => Some("the session has ended"),
             Self::ScopeNotGranted => Some("the credential does not grant the requested scopes"),
+            Self::Waiting(_) => Some("the device waits for approval"),
             _ => None,
         }
     }

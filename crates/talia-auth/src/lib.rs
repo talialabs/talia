@@ -9,6 +9,7 @@ mod answer;
 mod changes;
 mod check;
 mod command_sessions;
+mod connect;
 mod control;
 mod core;
 mod desktop;
@@ -26,6 +27,7 @@ mod token;
 
 pub use check::{Connection, SessionCheck, TicketUse};
 pub use command_sessions::{CommandError, CommandSession, CommandSessions, standard_client_scopes};
+pub use connect::{ConnectCode, ConnectCodes, ConnectDevice, NoConnectCode};
 pub use control::{ListedSession, NewPairingLink, NewSession, PairingLink};
 pub use dpop::checked_twice;
 pub use feature::AuthFeature;

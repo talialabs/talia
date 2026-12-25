@@ -20,23 +20,41 @@ use talia_auth::{TicketUse, checked_twice};
 use talia_prims::DateTimeUtc;
 
 use crate::desktop::app;
-use crate::support::{Server, get_with, post};
+use crate::support::{Answer, Server, get_with, post};
 
 const ORIGIN: &str = "http://127.0.0.1:3773";
 
-struct Phone(SigningKey);
+pub struct Phone(SigningKey);
 
 impl Phone {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self(SigningKey::from_slice(&Sha256::digest("a phone")).unwrap())
     }
 
-    fn proof(&self, server: &Server, id: &str, line: (&str, &str), token: Option<&str>) -> String {
+    fn point(&self) -> (String, String) {
         let point = self.0.verifying_key().to_sec1_point(false);
         let (x, y) = point.as_bytes()[1..].split_at(32);
+        (URL_SAFE_NO_PAD.encode(x), URL_SAFE_NO_PAD.encode(y))
+    }
+
+    /// What the server calls its key (RFC 7638).
+    pub fn thumbprint(&self) -> String {
+        let (x, y) = self.point();
+        let key = format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#);
+        URL_SAFE_NO_PAD.encode(Sha256::digest(key))
+    }
+
+    pub fn proof(
+        &self,
+        server: &Server,
+        id: &str,
+        line: (&str, &str),
+        token: Option<&str>,
+    ) -> String {
+        let (x, y) = self.point();
         let header = json!({ "typ": "dpop+jwt", "alg": "ES256", "jwk": {
             "kty": "EC", "crv": "P-256",
-            "x": URL_SAFE_NO_PAD.encode(x), "y": URL_SAFE_NO_PAD.encode(y),
+            "x": x, "y": y,
         }});
         let now = DateTimeUtc::now(&server.clock).millis() / 1000;
         let (method, path) = line;
@@ -58,6 +76,12 @@ async fn redeemed(server: &Server, proof: Option<String>) -> Value {
 }
 
 async fn exchanged(server: &Server, code: &str, proof: Option<String>) -> Value {
+    let answer = exchange(server, code, proof).await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    serde_json::from_str(&answer.body).unwrap()
+}
+
+pub async fn exchange(server: &Server, code: &str, proof: Option<String>) -> Answer {
     let form = format!(
         "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={code}\
          &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
@@ -68,9 +92,7 @@ async fn exchanged(server: &Server, code: &str, proof: Option<String>) -> Value 
     if let Some(proof) = proof {
         request = request.header("dpop", proof);
     }
-    let answer = server.send(request.body(Body::from(form)).unwrap()).await;
-    assert_eq!(answer.status, 200, "{}", answer.body);
-    serde_json::from_str(&answer.body).unwrap()
+    server.send(request.body(Body::from(form)).unwrap()).await
 }
 
 /// A token bound to the phone's key, from the address the server printed.

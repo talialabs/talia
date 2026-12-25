@@ -4,6 +4,7 @@
 mod agents;
 mod command_sessions;
 mod desktop;
+mod devices;
 mod proofs;
 mod replay;
 mod sockets;

@@ -210,6 +210,18 @@ pub(crate) fn refusal(random: &dyn Random, error: &AuthError, internal: &str) ->
             dpop_failure_reason: Some(failure.wire()),
             ..invalid("invalid_credential")
         },
+        AuthError::Waiting(_) => {
+            let refusal = Refusal {
+                reason: None,
+                ..Refusal::new(
+                    random,
+                    "EnvironmentConnectApprovalPendingError",
+                    "connect_approval_pending",
+                    "",
+                )
+            };
+            return json(StatusCode::FORBIDDEN, &refusal);
+        }
         AuthError::ScopeNotGranted => return invalid_request(random, "scope_not_granted"),
         AuthError::OwnSession => {
             let refusal = Refusal::new(
@@ -220,11 +232,7 @@ pub(crate) fn refusal(random: &dyn Random, error: &AuthError, internal: &str) ->
             );
             return json(StatusCode::FORBIDDEN, &refusal);
         }
-        AuthError::Store(_)
-        | AuthError::Record(_)
-        | AuthError::Starting
-        | AuthError::Claims
-        | AuthError::Unsupported => {
+        AuthError::Store(_) | AuthError::Record(_) | AuthError::Starting | AuthError::Claims => {
             let refusal = Refusal::new(
                 random,
                 "EnvironmentInternalError",
