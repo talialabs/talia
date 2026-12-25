@@ -177,6 +177,19 @@ fn only_drags(element: &ElementInfo) -> bool {
             .any(|place| element.path.contains(place))
 }
 
+/// Whether it is a part of a bar of the limits whose card is open already, by the pointer that
+/// rests on it: a press pins that card, which then stays when the pointer goes, and draws it as it
+/// was.
+fn pins_a_card(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    element
+        .key
+        .as_deref()
+        .is_some_and(|key| key.starts_with("usage-limit-"))
+        && { runtime.accessibility_tree().nodes.into_iter() }.any(|(_, node)| {
+            node.label() == element.accessible_name.as_deref() && node.is_expanded() == Some(true)
+        })
+}
+
 /// Whether it is a step of an open file's path, pressed after another press. A step shows its folder
 /// in the tree and brings the tree up where it is hidden: after an earlier press it is up already,
 /// and the made-up screens have no listing, so no row comes of opening the folder. The first press
@@ -335,6 +348,7 @@ fn walk(
             || open_already(&runtime, &here)
             || only_drags(&here)
             || reveals_again(parent, &here)
+            || pins_a_card(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
         pressed += 1;

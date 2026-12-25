@@ -524,7 +524,11 @@ fn a_player_stands_where_the_answer_has_it_also_while_it_is_said() {
 fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     let mut runtime = scene("viewer");
     pictured(&mut runtime, "640 \u{d7} 360");
+    // A second press within the time of a double click drags, as a double click does not zoom.
     let press = |runtime: &mut Runtime<App>, x: f32, y: f32| {
+        for _ in 0..8 {
+            runtime.frame(0.1);
+        }
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         settle(runtime);
