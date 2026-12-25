@@ -80,8 +80,15 @@ pub(crate) fn pair_another(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-/// "Switch to" of the settings.
+/// Another server's screen, as a press on something of it brings it.
 pub(crate) fn switch_to(runtime: &mut Runtime<App>, id: &str) {
+    let id = id.to_owned();
+    runtime.update(move |app, tx| app.switch_machine(&id, tx));
+    settle(runtime);
+}
+
+/// "Open" of the settings, for a server that has no screen.
+pub(crate) fn open_unopened(runtime: &mut Runtime<App>, id: &str) {
     environments(runtime);
     runtime.click(&format!("machine-show:{id}"));
     settle(runtime);
@@ -204,16 +211,15 @@ fn two_servers_are_switched_between_and_removed() {
 
 /// The sidebar has no list of the servers, and no sign while all is well.
 #[test]
-fn the_settings_switch_between_the_servers_and_the_sidebar_does_not() {
+fn the_settings_have_the_servers_and_the_sidebar_names_none() {
     let mut runtime = scene("environments");
     for key in ["environments", "environments-lost"] {
         assert!(runtime.find(key).is_none(), "{key}");
     }
     environments(&mut runtime);
-    for key in ["machine:workshop", "machine:laptop", "machine-show:laptop"] {
-        assert!(runtime.find(key).is_some(), "{key}");
+    for id in ["workshop", "laptop"] {
+        assert!(runtime.find(&format!("machine:{id}")).is_some(), "{id}");
     }
-    // The shown one is there already.
     assert!(runtime.find("machine-show:workshop").is_none());
 }
 
@@ -1209,6 +1215,36 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
     runtime.click("environments-lost");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Environments));
+    // It has a screen, so there is nothing to open: it is paired again, or tried again.
+    assert!(runtime.find("machine-show:laptop").is_none());
+    assert!(runtime.find("machine-pair:laptop").is_some());
+    assert!(runtime.find("machine-reconnect:laptop").is_none());
+    runtime.update(|app, _| {
+        let main = app.scripted_aside("laptop").expect("put aside");
+        let mut view = main.view.clone();
+        view.connection = Connection::Blocked {
+            reason: "another version".to_owned(),
+            pair_again: false,
+        };
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("machine-pair:laptop").is_none());
+    runtime.click("machine-reconnect:laptop");
+    settle(&mut runtime);
+    let main = runtime.state.machines.parked("laptop").expect("put aside");
+    let Shown::Scripted(asked) = &main.server else {
+        panic!("a scene has no server");
+    };
+    assert!(asked.iter().any(|one| matches!(one, Action::RetryNow)));
+
+    // What is about one machine is reached without going to it.
+    runtime.update(|app, _| app.open_settings_of("laptop", Page::Access));
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.settings_page(), Some(Page::Access));
+    assert_eq!(main.settings_about(), Some("laptop"));
+    assert!(runtime.find("settings-for").is_some());
 }
 
 /// It has its banner there.

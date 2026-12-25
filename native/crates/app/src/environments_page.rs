@@ -16,15 +16,10 @@ use crate::settings_page::{card, heading};
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let this_app = crate::access_extras_view::this_app(look, app);
-    let head = this_app.is_some().then(|| heading(look, "This app"));
     col()
         .key("environments-page")
         .gap(12.0)
-        .children(head)
-        .children(this_app.map(|one| {
-            let one = card(look, vec![one]);
-            around(look, main, "local-environment", one)
-        }))
+        .children(this_app.map(|one| around(look, main, "local-environment", one)))
         .child(around(
             look,
             main,
@@ -149,7 +144,20 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
         );
     let (again, renamed, asked, connected) =
         (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
-    let there = (app.machines.current.as_deref() != Some(id)).then(|| id.to_owned());
+    // One that turned the app away, say for its version, is not tried again by itself.
+    let refused = !connecting
+        && matches!(
+            connection,
+            Some(Connection::Blocked {
+                pair_again: false,
+                ..
+            })
+        );
+    let retried = id.to_owned();
+    // One that was not opened, as the Keychain refused its token: it is asked for once more. Any
+    // other needs no switch: a press on a thread of it is all that it takes, and a page of the
+    // settings about one machine has the picker of it.
+    let there = (!app.has_screen(id)).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
     let asks = (app.machines.removing.as_deref() == Some(id))
         .then(|| environments::confirm(app, look, machine));
@@ -177,10 +185,19 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
             of_row(
                 look,
                 format!("machine-show:{there}"),
-                "Switch to",
-                format!("Switch to {label}"),
+                "Open",
+                format!("Open {label}"),
             )
             .on_press(move |app: &mut App, tx: &mut Tx| app.go_to_machine(&there, tx))
+        }))
+        .children(refused.then(|| {
+            of_row(
+                look,
+                format!("machine-reconnect:{id}"),
+                "Reconnect",
+                format!("Reconnect {label}"),
+            )
+            .on_press(move |app: &mut App| app.reconnect_machine(&retried))
         }))
         .children(pair.then(|| {
             of_row(

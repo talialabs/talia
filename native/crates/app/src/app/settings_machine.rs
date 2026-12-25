@@ -22,6 +22,7 @@ pub(crate) const ONE_MACHINE: &[Page] = &[
     Page::Worktrees,
     Page::Maintenance,
     Page::Diagnostics,
+    Page::Access,
 ];
 
 impl App {
