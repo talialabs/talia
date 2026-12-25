@@ -772,7 +772,8 @@ fn a_file_dropped_on_the_conversation_goes_to_its_message() {
     let rows = shown.iter().find(|one| one.path.ends_with("/timeline"));
     let [x, _, w, _] = rows.expect("the conversation").rect;
     // In the middle of the window's height, which the conversation fills.
-    let over = Some((x + w / 2.0, SIZE.1 / 2.0));
+    let middle = (x + w / 2.0, SIZE.1 / 2.0);
+    let over = Some(middle);
     // As a drag from outside goes: it comes over, then is let go. A step of it waits for the
     // next build, hence a frame before what settles.
     let says = |runtime: &Runtime<App>| runtime.find("file-drop").is_some();
@@ -788,7 +789,7 @@ fn a_file_dropped_on_the_conversation_goes_to_its_message() {
     for (at, said) in [
         ((left + wide / 2.0, top + high / 2.0), true),
         ((100.0, 26.0), false),
-        (over.expect("a place"), true),
+        (middle, true),
     ] {
         runtime.drag_files_to(Some(at));
         runtime.frame(FRAME);

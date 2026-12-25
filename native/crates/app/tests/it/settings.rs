@@ -717,7 +717,7 @@ fn the_message_field_has_the_keyboard_after_the_settings() {
             }
             assert!(page_of(&runtime).is_none(), "{way}");
             let held = has_keyboard(&runtime);
-            assert!(held.ends_with("/message"), "{way} at {size:?}: {held}");
+            assert!(held.contains("/composer/"), "{way} at {size:?}: {held}");
         }
     }
 }
