@@ -1,7 +1,7 @@
 //! The server's keeper with a tunnel that another part of the server has.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -20,7 +20,8 @@ const LOOK: Duration = Duration::from_secs(2);
 /// What the feature needs, and what is asked of it.
 struct Around<'a> {
     bench: &'a Bench,
-    asks: std::sync::Mutex<Option<(Need<Lent>, Need<dyn PublicHost>)>>,
+    lent: OnceLock<Need<Lent>>,
+    public: OnceLock<Need<dyn PublicHost>>,
 }
 
 impl Feature for Around<'_> {
@@ -46,8 +47,8 @@ impl Feature for Around<'_> {
             no_browser: true,
             auto_bootstrap_project_from_cwd: false,
         }));
-        let asks = (app.needs::<Lent>(), app.needs::<dyn PublicHost>());
-        *self.asks.lock().unwrap() = Some(asks);
+        let _ = self.lent.set(app.needs());
+        let _ = self.public.set(app.needs());
     }
 }
 
@@ -60,19 +61,18 @@ struct Server {
 async fn server(bench: &Bench) -> Server {
     let around = Around {
         bench,
-        asks: std::sync::Mutex::default(),
+        lent: OnceLock::new(),
+        public: OnceLock::new(),
     };
     let tunnel = TunnelFeature::default().reading(Arc::clone(&bench.variables));
     let app = assemble(&[&around, &tunnel]).unwrap();
-    let asks = around.asks.lock().unwrap().take();
-    let (lent, public) = asks.unwrap();
     for (_, _, hook) in app.start.iter().filter(|it| it.0 == Phase::Welcome) {
         hook(CancellationToken::new()).await.unwrap();
     }
     Server {
         app,
-        lent: Arc::clone(lent.get()),
-        public: Arc::clone(public.get()),
+        lent: Arc::clone(around.lent.get().unwrap().get()),
+        public: Arc::clone(around.public.get().unwrap().get()),
     }
 }
 
