@@ -52,6 +52,7 @@ fn switches_and_checkboxes_are_the_shared_parts() {
 
 /// How many buttons each file may still make by hand: `file count`. Fewer is never red, so that
 /// changes which never met do not break each other; `scripts/buttons-by-hand` lowers the numbers.
+/// A role out of an `if` counts too; one that comes from further away is not seen.
 const BUTTONS: &str = include_str!("buttons_by_hand.txt");
 
 #[test]
@@ -73,14 +74,15 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
         let name = file.strip_prefix(&folder).expect("a file of the app");
         let name = name.to_string_lossy().replace('\\', "/");
         let (now, before) = (
-            text.matches(".role(\"button\")").count(),
+            text.matches(".role(\"button\")").count() + text.matches("{\"button\"}").count(),
             listed.get(&name).copied().unwrap_or(0),
         );
         if now > before {
             wrong.push(format!(
                 "{name}: {now} buttons by hand, {before} before: take Button or IconButton of \
                  talia_native_parts::button. A whole row or card that is pressed is no such \
-                 button: raise its number in buttons_by_hand.txt"
+                 button: raise its number in buttons_by_hand.txt. A file that was renamed or \
+                 split takes its number with it, there by hand"
             ));
         }
     }

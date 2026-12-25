@@ -14,7 +14,7 @@ for line in LIST.read_text().splitlines():
     name, most = line.rsplit(" ", 1)
     file = APP / "src" / name
     text = "".join(file.read_text().split()) if file.exists() else ""
-    now = min(int(most), text.count('.role("button")'))
+    now = min(int(most), text.count('.role("button")') + text.count('{"button"}'))
     if now:
         lines.append(f"{name} {now}\n")
 LIST.write_text("".join(lines))

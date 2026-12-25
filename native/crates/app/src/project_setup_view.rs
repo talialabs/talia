@@ -18,6 +18,7 @@ use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
 use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::project_copies::{Copied, is_outside};
 use crate::app::settings::Choice;
@@ -185,19 +186,13 @@ fn detail(
 ) -> El {
     let id = project.id.clone();
     let back = row().key("projects-back-row").child(
-        row()
+        Button::new("All projects")
+            .variant(Variant::GhostMuted)
+            .size(Size::Compact)
+            .icon(&icons::CHEVRON_LEFT)
+            .icon_size(12.0)
+            .build(look.paint())
             .key("projects-back")
-            .role("button")
-            .focusable(true)
-            .label("All projects")
-            .h(28.0)
-            .px(8.0)
-            .gap(6.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::CHEVRON_LEFT, 12.0).color(look.muted))
-            .child(text("All projects").font(SMALL).color(look.muted))
             .on_press(App::leave_project_page_on),
     );
     // The folder without a project has no folders or commands of its own.

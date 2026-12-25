@@ -12,7 +12,6 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
-use crate::tools_view::managed;
 
 /// A square button with a drawing; unlit and not to be pressed when `press` is none.
 fn square(
@@ -401,7 +400,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             main.refresh_microphones(now);
         }
     });
-    let refresh = managed(refresh, (!can).then_some(NO_LIST));
+    let refresh = if can { refresh } else { refresh.help(NO_LIST) };
     let said = match main.looked_for_microphones() {
         Some((at, words)) => Some(format!(
             "{words} \u{b7} looked at {}",
