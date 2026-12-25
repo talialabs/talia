@@ -368,6 +368,8 @@ impl Main {
     }
 
     pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
+        // One of them at a time stands in the place of the panes.
+        self.leave_usage();
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         // The page of providers is met at its list; what leads to one opens it after this.

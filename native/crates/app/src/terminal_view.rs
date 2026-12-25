@@ -719,8 +719,8 @@ fn scrollbar(look: &Look, terminal: &str, screen: &Screen, (wide, high): (f32, f
 
 /// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.
 pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
-    // The settings page is in front of the panes.
-    let shown = app.main_mut().filter(|main| main.settings_page().is_none());
+    // The settings, or the usage, are in front of the panes.
+    let shown = app.main_mut().filter(|main| !main.panes_covered());
     let Some(main) = shown else {
         return false;
     };

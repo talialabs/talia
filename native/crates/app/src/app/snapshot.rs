@@ -191,8 +191,8 @@ impl Main {
                 let taken = shot.source["capturedAt"].as_str().filter(|_| animate);
                 self.settings.arrives.taken = taken.map(str::to_owned);
                 let took = self.take_picture(thread, &shot.name, shot.png, Some(shot.source));
-                // The draft is behind Settings, where nothing of it shows.
-                if took && self.settings_page().is_some() {
+                // The draft is behind Settings or the usage, where nothing of it shows.
+                if took && self.panes_covered() {
                     let added = Notice::success("Snapshot added");
                     self.notify(added.text("It is in the draft of the thread you had open."));
                 }

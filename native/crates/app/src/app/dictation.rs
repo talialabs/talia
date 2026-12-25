@@ -734,6 +734,7 @@ impl Main {
         if self.settings_page().is_some() {
             self.close_settings();
         }
+        self.leave_usage();
         if listed {
             self.open_thread(&thread);
         }

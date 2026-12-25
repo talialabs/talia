@@ -60,8 +60,8 @@ const WIDEST: f32 = 1120.0;
 /// The room at both sides of the column.
 const SIDE: f32 = 16.0;
 
-/// The part of the window that the settings take: where it starts and how wide it is.
-fn room(main: &Main, window: f32) -> (f32, f32) {
+/// The part of the window that the settings and the usage take: where it starts and how wide it is.
+pub(crate) fn room(main: &Main, window: f32) -> (f32, f32) {
     if window < STRIPPED {
         return (0.0, window);
     }
@@ -79,9 +79,9 @@ fn is_wide(main: &Main, window: f32) -> bool {
     window >= STRIPPED && room(main, window).1 >= least
 }
 
-/// Whether the settings lie over the list of the threads too.
+/// Whether the settings or the usage lie over the list of the threads too.
 pub(crate) fn covers_threads(main: &Main, window: f32) -> bool {
-    main.settings_page().is_some() && window < STRIPPED
+    main.panes_covered() && window < STRIPPED
 }
 
 /// The row of pages at the sidebar's bottom; `attention` when an MCP server needs some.
@@ -307,6 +307,8 @@ pub(crate) fn away() -> El {
                 return;
             };
             if main.settings.step.take().is_some()
+                // It took their place, and has the keyboard.
+                && !main.covers_panes()
                 && (tx.focused().is_none() || tx.focus_within("settings"))
             {
                 tabs_view::focus(main, tx);

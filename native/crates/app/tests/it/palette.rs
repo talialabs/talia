@@ -346,6 +346,24 @@ fn what_is_chosen_is_not_left_under_the_usage_page() {
 }
 
 #[test]
+fn usage_asks_before_what_is_written_in_the_settings_is_lost() {
+    let mut runtime = scene("tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Scheduled);
+    main.new_task();
+    assert!(main.task_editor().is_some());
+    settle(&mut runtime);
+    chord(&mut runtime);
+    typed(&mut runtime, "usage");
+    press(&mut runtime, Key::Enter);
+    let main = main_of(&runtime);
+    assert!(main.task_editor().is_some());
+    assert!(main.page().is_none());
+    let asked = |(_, title, _): &(_, String, _)| title == "Leave Settings to see the usage?";
+    assert!(main.notices_said().iter().any(asked));
+}
+
+#[test]
 fn a_pointer_at_rest_under_the_list_chooses_nothing() {
     let mut runtime = opened();
     let place = |runtime: &Runtime<App>, key: &str| {

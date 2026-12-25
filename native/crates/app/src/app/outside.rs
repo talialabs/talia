@@ -892,6 +892,14 @@ impl Main {
         self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
     }
 
+    /// The same before the usage takes their place.
+    pub(super) fn ask_to_see_usage(&mut self, now: Millis) {
+        self.ask_to_leave("to see the usage", move |main, _| {
+            main.close_settings();
+            main.open_usage(now);
+        });
+    }
+
     /// The same before what the search of the settings finds takes the place of the page. The words
     /// stay in the field meanwhile, and more may be typed.
     pub(super) fn ask_to_search(&mut self) {

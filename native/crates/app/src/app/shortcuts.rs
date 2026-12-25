@@ -333,6 +333,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
+        if main.leave_usage() {
+            return true;
+        }
         let there = main.can_go(true);
         if there {
             main.go(true);
@@ -340,7 +343,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         there
     }),
     ("navigation.forward", Reach::Everywhere, |main, _| {
-        let there = main.settings_page().is_none() && main.can_go(false);
+        let there = !main.panes_covered() && main.can_go(false);
         if there {
             main.go(false);
         }
@@ -505,8 +508,11 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.limits", Reach::List, |main, tx| {
         commands::usage_metric(main, tx, None)
     }),
+    // The same key leaves it again.
     ("usage.open", Reach::List, |main, _| {
-        main.open_usage(main.shortcuts.now);
+        if !main.leave_usage() {
+            main.open_usage(main.shortcuts.now);
+        }
         true
     }),
     ("usage.period.day", Reach::List, |main, _| {

@@ -697,6 +697,8 @@ impl Main {
         // What waits to be confirmed is asked over the window, and this one has it no longer.
         self.drop_upkeep_questions();
         self.close_page();
+        // The server that comes says who has the keyboard.
+        self.usage.stood = false;
         self.close_issue_menu();
         self.close_pull_menu();
         // A merge that was pressed once is not sent by the first press on the way back.

@@ -102,9 +102,9 @@ fn behind_a_dialog_no_key_stops_the_turn_settles_pins_or_leaves_the_thread() {
     }
 }
 
-/// Drawn as dialogs, but commands work in them: the palette, a page, and the theme editor
+/// Drawn as dialogs, but commands work in them: the palette, and the theme editor
 /// beside the thread.
-const NOT_IN_THE_WAY: [&str; 3] = ["palette", "usage", "theme-editor"];
+const NOT_IN_THE_WAY: [&str; 2] = ["palette", "theme-editor"];
 
 /// Dialogs by their role that are popovers and menus in the web app: they hold back only what waits
 /// for a list, [`WAITS_FOR_LISTS`].

@@ -221,7 +221,7 @@ impl Main {
     }
 
     /// The settings or the usage lie over the panes. Any other page is in one of them.
-    pub(super) fn panes_covered(&self) -> bool {
+    pub(crate) fn panes_covered(&self) -> bool {
         self.covers_panes() || self.settings_page().is_some()
     }
 
