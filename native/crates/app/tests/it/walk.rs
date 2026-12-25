@@ -177,6 +177,16 @@ fn only_drags(element: &ElementInfo) -> bool {
             .any(|place| element.path.contains(place))
 }
 
+/// Whether it is a step of an open file's path, pressed after another press. A step shows its folder
+/// in the tree and brings the tree up where it is hidden: after an earlier press it is up already,
+/// and the made-up screens have no listing, so no row comes of opening the folder. The first press
+/// of each step is walked as any other.
+fn reveals_again(parent: Option<&ElementInfo>, element: &ElementInfo) -> bool {
+    parent.is_some()
+        && element.key.as_deref() == Some("step")
+        && element.path.contains("/file-steps/")
+}
+
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
 /// one too: which of the screens presses it, and after what, differs from run to run.
 fn is_expected(control: &str) -> bool {
@@ -324,6 +334,7 @@ fn walk(
         let expected = chosen(&runtime, &here)
             || open_already(&runtime, &here)
             || only_drags(&here)
+            || reveals_again(parent, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
         pressed += 1;

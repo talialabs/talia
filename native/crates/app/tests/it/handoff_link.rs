@@ -51,6 +51,9 @@ fn two_servers() -> Runtime<App> {
 fn a_move_from_another_server_is_asked_about_without_going_there() {
     let mut runtime = two_servers();
     let here = main_of(&runtime).environment.clone();
+    // The scene names no server for the window, and a press in the question of another one is
+    // lent that server's place: the window has to have its own.
+    runtime.state.name_scripted("env-near");
     let far = runtime.state.scripted_aside("env-far").expect("Far");
     let thread = far.view.shell.threads[0].id.clone();
     far.ask_move(&thread);
