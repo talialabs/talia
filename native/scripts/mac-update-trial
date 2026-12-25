@@ -221,7 +221,7 @@ picture 1-start
 one=$(runs)
 
 put 0.1.0-rehearsal.92 "$dir/92" "Lists scroll again" || error "0.92 was not put there"
-if is 0.1.0-rehearsal.92 "$one" 120; then note "ok      91 replaced itself with 92 in /Applications"; else give_up "91 did not replace itself with 92"; fi
+if is 0.1.0-rehearsal.92 "$one" 120; then note "ok      91 replaced itself with 92 in /Applications"; else give_up "91 did not replace itself with 92: $(grep '^talia: ' "$out/first.err" | tail -1)"; fi
 sleep 6; picture 2-forward
 two=$(runs)
 server_goes_on && note "ok      the server went on" || give_up "the server was touched"
