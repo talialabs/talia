@@ -148,12 +148,13 @@ pub fn ask(attachment: &str) -> Call {
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
 
-/// Asks where the document of an MCP app can be got: the server puts into it what it runs on.
+/// Asks where the document of an MCP app can be got, for the one frame `document` (a UUID): the
+/// server puts into it what it runs on, and its answer has a [`proof`] of that.
 #[must_use]
-pub fn ask_app(attachment: &str) -> Call {
+pub fn ask_app(attachment: &str, document: &str) -> Call {
     let resource = json!({
         "_tag": "attachment", "attachmentId": attachment, "mimeType": "text/html",
-        "disposition": "inline", "renderIntent": "mcp-app",
+        "disposition": "inline", "renderIntent": "mcp-app", "mcpAppDocumentId": document,
     });
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
@@ -162,6 +163,12 @@ pub fn ask_app(attachment: &str) -> Call {
 #[must_use]
 pub fn address(answer: &Value) -> Option<&str> {
     answer["relativeUrl"].as_str()
+}
+
+/// Whether the server binds an app to its document: without that the app hears nobody.
+#[must_use]
+pub fn proof(answer: &Value) -> bool {
+    { answer["mcpAppDocumentProof"].as_str() }.is_some_and(|proof| !proof.trim().is_empty())
 }
 
 /// `formatBytes`: two places under 10, one under 100, none above.

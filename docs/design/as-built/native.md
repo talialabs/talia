@@ -4651,10 +4651,14 @@ runs on the server, and there is no other way: without an engine the row says wh
   `renderIntent: "mcp-app"`), so any server that shows apps in the web does here. `media_relay.rs`
   gives it to the engine alone, with the sandbox of that frame as its policy: its origin is its own.
 - There is no frame around it. `web_engine/app.js` runs first and stands as its parent. What it sends
-  starts with a secret that the app cannot read, so a press, Escape and an unused scroll are the
+  starts with a secret that the app cannot read, then what it is, then JSON (the app may have changed how objects
+  become JSON), so a press, Escape and an unused scroll are the
   script's word. A frame in the app says nothing. What the app hears is one string that is parsed.
-- A second document in the page (the app went elsewhere) closes the app, as in the web.
-- 600 messages or 8 MiB between two looks end an app.
+- A second document in the page (the app went elsewhere) closes the app, as in the web: the script says so,
+  and the engine, as the other document may be one that runs no scripts.
+- 600 messages or 8 MiB between two looks end an app, also of those that are not listened to.
+- A server that names no proof for the document has no bridge in it: the app is not run, and the words are
+  those of the web.
 
 A tool that does not say it only reads, a message and a file to save wait for "Allow" under the
 app, in room the app cannot draw in. While one waits the app keeps its height; a question takes no
@@ -4672,9 +4676,8 @@ after a press in it (a mouse release, Return or Space, one write for one press),
 UTF-8 at most. The app's promise waits for the window's answer. `document.execCommand("copy")` and
 the person's own keys are the engine's, as in the web.
 
-Missing, against the web: no camera, microphone or place whatever the server declared (the app runs
-on the server, so they would be the server's devices); no reading of the clipboard; an app stops
-after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
+Missing, against the web: no camera, microphone or place whatever the server declared; no reading of the clipboard; an app stops
+when its row is gone, and starts afresh; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.
 

@@ -1,5 +1,5 @@
 wait 2500
-run taliaSays("{\"data\":{\"hello\":\"\\u0436 \\\"quoted\\\"\"}}")
+run taliaSays("{\"data\":{\"hello\":\"\\u0436  \\\"quoted\\\"\"}}")
 wait 300
 at 60 30
 press

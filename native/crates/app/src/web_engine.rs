@@ -110,7 +110,7 @@ mod system {
     use std::rc::Rc;
 
     use rune::{El, NativeView, Waker};
-    use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
+    use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebView, WebViewBuilder};
 
     use super::mcp::{Heard, Opened, Said, script};
     use super::{Engine, LEAVES, Lost, Web, folder, is_web};
@@ -132,8 +132,6 @@ mod system {
         copies: bool,
         ground: Cell<[u8; 3]>,
         heard: Rc<RefCell<Heard>>,
-        /// What it is to hear once it is there.
-        early: RefCell<Vec<String>>,
     }
 
     impl std::fmt::Debug for Page {
@@ -167,7 +165,6 @@ mod system {
                     copies: app.copies,
                     ground: Cell::new(app.ground),
                     heard: Rc::default(),
-                    early: RefCell::default(),
                 }),
                 waker: app.waker,
             })
@@ -181,6 +178,8 @@ mod system {
                 let (script, secret) = script(app.copies);
                 *app.heard.borrow_mut() = Heard::new(secret);
                 let heard = Rc::clone(&app.heard);
+                let (left, has_page) = (Rc::clone(&app.heard), Cell::new(false));
+                let wakes = waker.clone();
                 let [red, green, blue] = app.ground.get();
                 return WebViewBuilder::new()
                     .with_url(self.address.borrow().as_str())
@@ -194,6 +193,14 @@ mod system {
                     .with_permission_handler(|_| PermissionResponse::Deny)
                     .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
                     .with_download_started_handler(|_, _| false)
+                    .with_on_page_load_handler(move |event, _| {
+                        if matches!(event, PageLoadEvent::Started) && has_page.replace(true) {
+                            left.borrow_mut().left();
+                            if let Some(waker) = &wakes {
+                                waker();
+                            }
+                        }
+                    })
                     .with_ipc_handler(move |said| {
                         heard.borrow_mut().hear(said.body());
                         if let Some(waker) = &waker {
@@ -261,9 +268,6 @@ mod system {
             let view = self
                 .start()
                 .map_err(|error| Lost::Engine(error.to_string()))?;
-            for script in app.map(|app| app.early.take()).unwrap_or_default() {
-                let _ = view.evaluate_script(&script);
-            }
             *self.view.borrow_mut() = Some(view);
             Ok(true)
         }
@@ -277,8 +281,6 @@ mod system {
         fn hears(&self, script: String) {
             if let Some(view) = &*self.view.borrow() {
                 let _ = view.evaluate_script(&script);
-            } else if let Some(app) = &self.app {
-                app.early.borrow_mut().push(script);
             }
         }
 

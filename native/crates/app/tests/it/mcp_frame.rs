@@ -115,7 +115,7 @@ fn opens(runtime: &mut Runtime<App>, asked: &mut Asked, attachment: &str) -> Rc<
     answer(
         runtime,
         number,
-        json!({ "relativeUrl": "/api/assets/signed/app.html" }),
+        json!({ "relativeUrl": "/api/assets/signed/app.html", "mcpAppDocumentProof": "one" }),
     );
     asked.take(runtime);
     let at = asked.0.iter().position(|action| {
@@ -844,6 +844,22 @@ fn an_app_that_leaves_its_page_is_stopped_and_a_computer_without_an_engine_says_
     main.set_web_engine(None, None);
     press(&mut runtime, "show-app");
     assert!(says(&runtime, talia_native::app::live_html::NO_ENGINE));
+}
+
+#[test]
+fn an_app_of_an_older_server_is_not_run_and_says_what_to_do() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    settle(&mut runtime);
+    let mut asked = Asked::default();
+    let (number, _) = std::iter::from_fn(|| asked.call(&mut runtime, "assets.createUrl"))
+        .find(|(_, payload)| payload["resource"]["renderIntent"] == "mcp-app")
+        .expect("the app is run");
+    let old = json!({ "relativeUrl": "/api/assets/signed/app.html" });
+    answer(&mut runtime, number, old);
+    assert!(says(
+        &runtime,
+        "The harbour app needs a newer talia server on this environment. Update the server to use it."
+    ));
 }
 
 #[test]

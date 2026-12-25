@@ -53,6 +53,10 @@ define_class!(
             return;
           };
           let url_utf8 = absolute_url.UTF8String();
+          // talia: there is none for text with half a sign in it, which a page can send.
+          if js_utf8.is_null() || url_utf8.is_null() {
+            return;
+          }
 
           if let (Ok(url), Ok(js)) = (
             CStr::from_ptr(url_utf8).to_str(),

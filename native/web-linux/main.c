@@ -9,7 +9,8 @@
  * argument is the script that runs before the page's own.
  *
  * With "app" after it the page is an MCP app: "run <script>" and "ground <colour>" come in too, "said <words>" is what its
- * script gives to the message handler "ipc", and it opens nothing.
+ * script gives to the message handler "ipc", "left" says that another document is in the page, and
+ * it opens nothing.
  *
  * What a page may do is what crates/app/src/web_engine.rs says. */
 
@@ -25,6 +26,8 @@ static WebKitWebView *view;
 static GIOChannel *app;
 static int out;
 static gboolean is_app;
+/* As long as an MCP app's longest message, with what stands before it (LONGEST of mcp.rs). */
+#define LONGEST (1024 * 1024 + 64)
 
 static void say(const char *what, const char *with) {
   /* A line is a message: an address has no line breaks, and nothing else is passed on. */
@@ -106,8 +109,17 @@ static void said(WebKitUserContentManager *of, WebKitJavascriptResult *result, g
   JSCValue *value = webkit_javascript_result_get_js_value(result);
   if (!jsc_value_is_string(value)) return;
   char *words = jsc_value_to_string(value);
+  /* Of what is too long only that it came. */
+  if (strlen(words) > LONGEST) words[0] = 0;
   say("said", words);
   g_free(words);
+}
+
+static void loaded(WebKitWebView *of, WebKitLoadEvent event, gpointer data) {
+  static gboolean has_page;
+  if (event != WEBKIT_LOAD_COMMITTED) return;
+  if (has_page) say("left", "");
+  has_page = TRUE;
 }
 
 static GtkWidget *no_window(WebKitWebView *of, WebKitNavigationAction *action, gpointer data) {
@@ -211,6 +223,8 @@ int main(int count, char **words) {
   app = g_io_channel_unix_new(out);
   g_io_channel_set_flags(app, G_IO_FLAG_NONBLOCK, NULL);
   g_io_channel_set_encoding(app, "UTF-8", NULL);
+  /* Else every sign that ends a paragraph would end a line. */
+  g_io_channel_set_line_term(app, "\n", 1);
 
   WebKitWebContext *context = webkit_web_context_new_ephemeral();
   webkit_web_context_set_sandbox_enabled(context, boxed);
@@ -236,6 +250,7 @@ int main(int count, char **words) {
   view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager", content,
                       "settings", settings, NULL);
   g_signal_connect(view, "decide-policy", G_CALLBACK(decide), NULL);
+  if (is_app) g_signal_connect(view, "load-changed", G_CALLBACK(loaded), NULL);
   g_signal_connect(view, "create", G_CALLBACK(no_window), NULL);
   g_signal_connect(view, "permission-request", G_CALLBACK(refuse), NULL);
   g_signal_connect(view, "print", G_CALLBACK(leave_out), NULL);

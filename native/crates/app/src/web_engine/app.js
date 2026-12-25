@@ -3,32 +3,31 @@
 // talia, which decides what it may ask for, and what talia says comes back as from that parent.
 //
 // `say` and the secret are only here: what comes with the secret is this script's word, that a
-// person pressed something above all. A frame inside the app has neither.
+// person pressed something above all. A frame inside the app has neither. The word for what it is
+// stands outside the JSON: the app can put a `toJSON` on every object there is.
 (() => {
   if (window !== window.top) return;
   const ipc = window.webkit.messageHandlers.ipc;
   const send = ipc.postMessage.bind(ipc);
   const { stringify, parse } = JSON;
-  const say = (message) => send("__SECRET__" + stringify(message));
+  const say = (what, more) => send("__SECRET__" + what + " " + stringify(more ?? null));
 
   // The document is new. A second time means that the app went elsewhere.
-  say({ t: "born" });
+  say("born");
 
   // What the server puts into the document speaks first, with the port that it hears its host by
   // (`injectMcpAppDocumentBootstrap`).
   let port;
-  const early = [];
   const host = Object.freeze({
     postMessage(data, _origin, transfer) {
       if (!port && data?.t3 === "t3-mcp-app-document") {
         port = (Array.isArray(transfer) ? transfer : transfer?.transfer)?.[0];
         port.onmessage = (event) => {
-          if (event.data?.closed) say({ t: "closed" });
+          if (event.data?.closed) say("closed");
         };
-        for (const message of early.splice(0)) port.postMessage(message);
         return;
       }
-      say({ t: "app", data });
+      say("app", data);
     },
   });
   Object.defineProperty(window, "parent", { value: host, writable: false, configurable: false });
@@ -43,9 +42,7 @@
         waiting.delete(copied);
         return;
       }
-      const message = { message: data, origin: "http://localhost" };
-      if (port) port.postMessage(message);
-      else early.push(message);
+      port?.postMessage({ message: data, origin: "http://localhost" });
     },
   });
 
@@ -53,10 +50,10 @@
   const press = (event) => {
     if (!event.isTrusted) return;
     // The way out of a full screen, whatever runs in it.
-    if (event.key === "Escape") say({ t: "escape" });
+    if (event.key === "Escape") say("escape");
     if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
     pressed = event.timeStamp;
-    say({ t: "pressed" });
+    say("pressed");
   };
   addEventListener("mouseup", press, true);
   addEventListener("keydown", press, true);
@@ -87,7 +84,7 @@
       };
       const inside = event.composedPath().some(takes);
       setTimeout(() => {
-        if (!inside && !event.defaultPrevented && dy) say({ t: "chain", dy });
+        if (!inside && !event.defaultPrevented && dy) say("chain", dy);
       }, 0);
     },
     { capture: true, passive: true },
@@ -101,7 +98,7 @@
       if ("__COPIES__" !== "1" || performance.now() - pressed > 5000) return reject(denied());
       asked += 1;
       waiting.set(asked, (ok) => (ok ? resolve() : reject(denied())));
-      say({ t: "copy", text, id: asked });
+      say("copy", { text, id: asked });
     });
   const clipboard = Object.freeze({
     writeText: (text) => copy(String(text)),

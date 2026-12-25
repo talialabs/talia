@@ -14,7 +14,7 @@ version moves, copy the crate again and put these changes on it.
 - `src/wkwebview/class/wry_web_view_ui_delegate.rs`: a page that asks for a window while its own is
   not on a screen gets none, where the program ended before.
 - `src/wkwebview/class/wry_web_view_delegate.rs`: a frame that has no address and sends a message is not
-  heard, where the program ended before.
+  heard, nor is a message with half a sign (`"\ud800"`), where the program ended before.
 - What is for Android, Windows and Linux is gone from `src`, and from `Cargo.toml` the examples and
   what only tests need.
 - `Cargo.toml` allows all warnings, as cargo does for a crate from the registry; `rustfmt.toml` keeps

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use talia_native_client::attached::{self, Source};
+use talia_native_client::client::random_uuid;
 use talia_native_client::html::Page;
 use talia_native_client::media_relay::Played;
 
@@ -209,8 +210,17 @@ impl Main {
         let Some(live) = self.html.live.number(number) else {
             return;
         };
-        let call = attached::ask_app(&live.page.attachment);
+        let call = attached::ask_app(&live.page.attachment, &random_uuid());
         self.call(call, move |main, answer| {
+            if answer.as_ref().is_ok_and(|answer| !attached::proof(answer)) {
+                main.end_live(number, |server| {
+                    format!(
+                        "The {server} app needs a newer talia server on this environment. Update \
+                         the server to use it."
+                    )
+                });
+                return;
+            }
             let path = answer.ok().and_then(|answer| {
                 let own = |path: &&str| path.starts_with('/') && !path.starts_with("//");
                 attached::address(&answer).filter(own).map(str::to_owned)

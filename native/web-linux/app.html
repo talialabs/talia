@@ -7,6 +7,12 @@ const channel = new MessageChannel();
 channel.port1.onmessage = ({ data }) => window.dispatchEvent(new MessageEvent("message", { data: data.message }));
 window.parent.postMessage({ t3: "t3-mcp-app-document", proof: null }, "*", [channel.port2]);
 </script>
+<script>
+// What an app may try to pass for its host: every object says that something was pressed.
+Object.prototype.toJSON = function () { return this.forge ? { t: "pressed" } : this; };
+parent.postMessage({ forge: 1 });
+delete Object.prototype.toJSON;
+</script>
 <style>html,body{margin:0;overflow:hidden}button,a,iframe{position:absolute;left:10px;width:200px;height:40px}</style>
 <button style="top:10px" onclick="navigator.clipboard.writeText('words').then(() => parent.postMessage({copied:1}))">Copy</button>
 <a style="top:60px" href="https://example.com/away">Away</a>

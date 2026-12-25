@@ -690,6 +690,14 @@ pub fn random_word() -> String {
     random().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// `crypto.randomUUID()`.
+#[must_use]
+pub fn random_uuid() -> String {
+    let word = random_word();
+    let (a, b, c, d) = (&word[..8], &word[8..12], &word[13..16], &word[17..20]);
+    format!("{a}-{b}-4{c}-8{d}-{}", &word[20..])
+}
+
 fn random() -> [u8; 16] {
     let mut bytes = [0; 16];
     // Without randomness ids would repeat, and a repeated command is not done.

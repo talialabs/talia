@@ -76,6 +76,8 @@ fn calls(message: &Value) -> String {
 pub(crate) struct Heard {
     secret: String,
     waits: VecDeque<Said>,
+    /// What came since the last look, heard or not, and how long it was.
+    came: usize,
     bytes: usize,
     is_flooded: bool,
 }
@@ -89,27 +91,30 @@ impl Heard {
     }
 
     pub(crate) fn hear(&mut self, words: &str) {
-        // A frame within the app, or the app itself past its host.
+        self.came += 1;
+        self.bytes += words.len();
+        if self.came > MOST || self.bytes > MOST_BYTES {
+            self.is_flooded = true;
+            self.waits.clear();
+            return;
+        }
+        // Else a frame within the app, or the app itself past its host.
         let Some(words) = words.strip_prefix(self.secret.as_str()) else {
             return;
         };
         if words.len() > LONGEST {
             return;
         }
-        let Some(said) = serde_json::from_str(words).ok().and_then(said) else {
-            return;
-        };
-        self.bytes += words.len();
-        if self.waits.len() >= MOST || self.bytes > MOST_BYTES {
-            self.is_flooded = true;
-            self.waits.clear();
-            return;
-        }
-        self.waits.push_back(said);
+        self.waits.extend(said(words));
+    }
+
+    /// The engine says that another document is in the page: it need not have the script.
+    pub(crate) fn left(&mut self) {
+        self.waits.push_back(Said::Closed);
     }
 
     pub(crate) fn take(&mut self) -> Vec<Said> {
-        self.bytes = 0;
+        (self.came, self.bytes) = (0, 0);
         self.waits.drain(..).collect()
     }
 
@@ -118,18 +123,20 @@ impl Heard {
     }
 }
 
-fn said(mut value: Value) -> Option<Said> {
-    Some(match value["t"].as_str()? {
+fn said(words: &str) -> Option<Said> {
+    let (what, more) = words.split_once(' ')?;
+    let mut more: Value = serde_json::from_str(more).ok()?;
+    Some(match what {
         "born" => Said::Born,
         "closed" => Said::Closed,
         "pressed" => Said::Pressed,
         "escape" => Said::Escape,
-        "chain" => Said::Chain(value["dy"].as_f64()?.clamp(-10_000.0, 10_000.0)),
+        "chain" => Said::Chain(more.as_f64()?.clamp(-10_000.0, 10_000.0)),
         "copy" => Said::Copy {
-            id: value["id"].as_u64()?,
-            text: value["text"].as_str()?.to_owned(),
+            id: more["id"].as_u64()?,
+            text: more["text"].as_str()?.to_owned(),
         },
-        "app" => Said::App(value["data"].take()),
+        "app" => Said::App(more.take()),
         _ => return None,
     })
 }
@@ -143,15 +150,15 @@ mod tests {
         let (script, secret) = script(true);
         assert!(script.contains(&secret) && !script.contains("__"));
         let mut heard = Heard::new(secret.clone());
-        heard.hear(r#"{"t":"pressed"}"#);
-        heard.hear(r#"wrong {"t":"pressed"}"#);
-        heard.hear(&format!("{secret}no JSON"));
+        heard.hear(r#"pressed null"#);
+        heard.hear(r#"wrong pressed null"#);
+        heard.hear(&format!("{secret}pressed"));
         assert!(heard.take().is_empty());
         for words in [
-            r#"{"t":"born"}"#,
-            r#"{"t":"app","data":{"a":1}}"#,
-            r#"{"t":"chain","dy":-3}"#,
-            r#"{"t":"copy","id":2,"text":"b"}"#,
+            "born null",
+            r#"app {"a":1}"#,
+            "chain -3",
+            r#"copy {"id":2,"text":"b"}"#,
         ] {
             heard.hear(&format!("{secret}{words}"));
         }
@@ -161,8 +168,10 @@ mod tests {
         };
         let app = Said::App(json!({ "a": 1 }));
         assert_eq!(heard.take(), [Said::Born, app, Said::Chain(-3.0), copy]);
+        assert!(!heard.is_flooded());
+        // Also what is not listened to.
         for _ in 0..=MOST {
-            heard.hear(&format!(r#"{secret}{{"t":"pressed"}}"#));
+            heard.hear("from a frame");
         }
         assert!(heard.is_flooded() && heard.take().is_empty());
     }

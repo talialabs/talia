@@ -57,7 +57,6 @@ impl Engine for System {
                 copies: app.copies,
                 ground: Cell::new(app.ground),
                 key: app.key,
-                early: RefCell::default(),
             }),
             waker: app.waker,
         })))
@@ -107,8 +106,6 @@ struct McpApp {
     ground: Cell<[u8; 3]>,
     /// The element that holds it.
     key: String,
-    /// What it is to hear once it is there.
-    early: RefCell<Vec<String>>,
 }
 
 fn ground([red, green, blue]: [u8; 3]) -> String {
@@ -208,9 +205,6 @@ impl Inner {
             runs.say(ground(app.ground.get()));
         }
         runs.say(format!("show {}", self.address.borrow()));
-        for script in { self.app.iter() }.flat_map(|app| app.early.take()) {
-            runs.say(format!("run {script}"));
-        }
         Ok(runs)
     }
 
@@ -244,6 +238,7 @@ impl Told {
         match line.split_once(' ') {
             Some(("link", address)) if is_web(address) => self.links.push(address.to_owned()),
             Some(("said", words)) => self.words.hear(words),
+            Some(("left", _)) => self.words.left(),
             Some(("cursor", name)) => {
                 self.cursor = cursor(name);
                 self.turned = true;
@@ -303,8 +298,6 @@ impl Web for Page {
     fn hears(&self, script: String) {
         if let Some(runs) = &*self.0.runs.borrow() {
             runs.say(format!("run {script}"));
-        } else if let Some(app) = &self.0.app {
-            app.early.borrow_mut().push(script);
         }
     }
 

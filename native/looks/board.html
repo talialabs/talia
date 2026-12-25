@@ -24,6 +24,7 @@ addEventListener('message', ({ data }) => {
   note(`calls a tool: ${tide.result ? tide.result.content[0].text : tide.error.message}`);
   try { localStorage.getItem('x'); note('READS WHAT PAGES KEPT'); } catch { note('keeps nothing here'); }
   try { await fetch('https://example.com/', { mode: 'no-cors' }); note('REACHES A SITE IT DID NOT NAME'); } catch { note('reaches no site it did not name'); }
+  webkit.messageHandlers.ipc.postMessage('\ud800');
   note(window.open('about:blank') ? 'OPENS A WINDOW' : 'opens no window by itself');
   tell({ method: 'ui/notifications/size-changed', params: { height: 300 } });
 })();
