@@ -1698,6 +1698,8 @@ whole layout: the foot of the sidebar, the palette and a new tab go to the one t
 `client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 `app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+The chart's box follows the pointer (`tip_at`, the web's `positionTooltip`); its height is
+counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.

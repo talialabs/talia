@@ -383,6 +383,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-tokens", |app| {
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
+    ("usage-pointed", usage_scenes::pointed),
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
