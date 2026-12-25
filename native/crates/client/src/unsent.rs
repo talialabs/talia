@@ -97,6 +97,8 @@ pub struct New {
     pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
+    /// The model and the access that came along from another machine.
+    pub brought: (Option<Value>, Option<String>),
     /// Of the new threads, the later one has the greater number.
     pub begun: u64,
     /// The group it was begun in.
@@ -441,6 +443,7 @@ impl Shelf {
                 "fromOrigin": new.from_origin,
                 "checkout": new.checkout,
                 "carried": new.carried,
+                "brought": new.brought,
                 "begun": new.begun,
                 "group": new.group,
             });
@@ -552,6 +555,7 @@ impl Shelf {
                 from_origin: new["fromOrigin"].as_bool(),
                 checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
+                brought: serde_json::from_value(new["brought"].clone()).unwrap_or_default(),
                 begun: new["begun"].as_u64().unwrap_or_default(),
                 group: serde_json::from_value(new["group"].clone()).unwrap_or_default(),
             })
@@ -836,6 +840,10 @@ mod tests {
                 from_origin: Some(false),
                 checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
+                brought: (
+                    Some(serde_json::json!({"instanceId": "claudeAgent", "model": "lamp"})),
+                    Some("auto".into()),
+                ),
                 begun: 2,
                 group: None,
             }),

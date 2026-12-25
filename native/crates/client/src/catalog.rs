@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::model_list::ModelList;
 use crate::model_names;
+use crate::thread::agent_model::resolve;
 use crate::threads::{Ref, Refs};
 use crate::wire::ModelSelection;
 
@@ -57,6 +58,10 @@ pub struct Provider {
     pub models: Vec<Model>,
     /// Those the lists no longer offer, which a subagent may have run on.
     pub legacy: Vec<Model>,
+    /// The models a person has hidden, which are for no new choice.
+    hidden: Vec<String>,
+    /// The model taken where the wanted one is in no list: the default, else the first shown.
+    usual: Option<String>,
     /// The access modes it takes.
     pub modes: Vec<&'static str>,
     /// Its commands and skills.
@@ -86,6 +91,8 @@ pub struct Trait {
     pub reasoning: bool,
     /// For the model's reasoning control, the values the effort keys step through; else empty.
     pub steps: Vec<Value>,
+    /// What a list stands at while nothing is chosen, where the server says it.
+    pub current: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,6 +101,9 @@ pub struct Choice {
     pub value: Value,
     pub label: String,
     pub is_default: bool,
+    /// A level that works by a word in the prompt, such as Ultrathink: no list offers it
+    /// (`promptInjectedValues`).
+    pub typed: bool,
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -136,7 +146,10 @@ impl Catalog {
                 locked.push(instance.clone());
             }
             let offered = !off(provider) && !models.is_empty();
+            let (hidden, usual) = preferred(config, provider, &instance);
             let one = Provider {
+                hidden,
+                usual,
                 badge: badge(config, provider),
                 legacy,
                 instance,
@@ -175,14 +188,82 @@ impl Catalog {
             .find(|one| one.slug == selection.model)
     }
 
+    /// Any provider the server tells of, also one that is not offered.
+    pub(crate) fn any(&self, instance: &str) -> Option<&Provider> {
+        let mut every = self.providers.iter().chain(&self.left_out);
+        every.find(|one| one.instance == instance)
+    }
+
+    /// The model a message goes to when `selection` is chosen
+    /// (`resolveAppModelSelectionForInstance`): the listed one it names, else the provider's
+    /// usual one, which has none of the options of the one that is gone. A program that finds its
+    /// models while it runs may miss one for a while, so there it stays; and a provider that is
+    /// off, or has no list yet, replaces nothing. `own`: it is what a started thread runs on, which
+    /// stays also when a person has hidden it since.
+    #[must_use]
+    pub fn taken<'a>(&self, selection: &'a ModelSelection, own: bool) -> Cow<'a, ModelSelection> {
+        let slug = selection.model.trim();
+        let locked = self.locked.contains(&selection.instance_id);
+        let provider = self.any(&selection.instance_id);
+        let Some(provider) = provider.filter(|_| !locked && !slug.is_empty()) else {
+            return Cow::Borrowed(selection);
+        };
+        let hides = |slug: &str| provider.hidden.iter().any(|one| one == slug);
+        let found = resolve(provider, slug);
+        if let Some(model) = found
+            && (own && model.slug == slug || !hides(&model.slug))
+        {
+            if model.slug == selection.model {
+                return Cow::Borrowed(selection);
+            }
+            return Cow::Owned(ModelSelection {
+                model: model.slug.clone(),
+                ..selection.clone()
+            });
+        }
+        let driver = provider.driver.as_str();
+        let stays = found.is_none()
+            && RUNTIME.contains(&driver)
+            && !hides(slug)
+            && !matches!(
+                (driver, slug),
+                ("antigravity", "antigravity-default") | ("acpRegistry", "default")
+            );
+        match &provider.usual {
+            Some(usual) if !stays => Cow::Owned(ModelSelection {
+                instance_id: selection.instance_id.clone(),
+                model: usual.clone(),
+                options: Vec::new(),
+            }),
+            _ => Cow::Borrowed(selection),
+        }
+    }
+
+    /// Whether a new thread can start here on the model this selection names, and on no other in
+    /// its place: the account is offered, and lists the model.
+    #[must_use]
+    pub fn has(&self, selection: &ModelSelection) -> bool {
+        let slug = selection.model.trim();
+        let Some(provider) = self.provider(&selection.instance_id) else {
+            return false;
+        };
+        match resolve(provider, slug) {
+            Some(model) => self.taken(selection, false).model == model.slug,
+            // These follow the session's own model and are in no list.
+            None => matches!(
+                (provider.driver.as_str(), slug),
+                ("antigravity", "antigravity-default") | ("acpRegistry", "default")
+            ),
+        }
+    }
+
     /// The model button's words (`ProviderModelPicker`), also for a provider that is not offered
-    /// and for a model in no list. Where the web app would put a list's default in the place of
-    /// such a model, this names the thread's, which is what gets sent.
+    /// and for a model in no list. What stands in the place of a model that is gone is
+    /// [`Self::taken`]'s to say, before this.
     #[must_use]
     pub fn shown<'a>(&'a self, selection: &ModelSelection) -> Shown<'a> {
         let (instance, slug) = (&selection.instance_id, selection.model.trim());
-        let mut every = self.providers.iter().chain(&self.left_out);
-        let provider = every.find(|one| one.instance == *instance);
+        let provider = self.any(instance);
         if let Some(model) = provider.and_then(|one| one.called(slug)) {
             return Shown {
                 words: Cow::Borrowed(&model.short),
@@ -207,6 +288,35 @@ impl Catalog {
             model: None,
         }
     }
+}
+
+/// The models a person has hidden, their own ones never among them, and the one taken where the
+/// wanted one is gone (`applyInstanceModelPreferences`).
+fn preferred(config: &Value, provider: &Value, instance: &str) -> (Vec<String>, Option<String>) {
+    let kept = &config["settings"]["providerModelPreferences"][instance];
+    let slugs = |key: &str| -> Vec<&str> {
+        let all = list(kept, key).iter();
+        all.filter_map(Value::as_str).collect()
+    };
+    let own = |slug: &str| {
+        let mut models = list(provider, "models").iter();
+        models.any(|one| one["slug"] == slug && one["isCustom"] == json!(true))
+    };
+    let mut hidden = slugs("hiddenModels");
+    hidden.retain(|slug| !own(slug));
+    let order = slugs("modelOrder");
+    let place = |model: &Value| {
+        let place = order.iter().position(|one| model["slug"] == **one);
+        place.unwrap_or(usize::MAX)
+    };
+    let models = list(provider, "models").iter();
+    let mut shown: Vec<&Value> = models
+        .filter(|model| !hidden.iter().any(|one| model["slug"] == **one))
+        .collect();
+    shown.sort_by_key(|model| place(model));
+    let default = { shown.iter() }.find(|model| model["isDefault"] == json!(true));
+    let usual = default.or(shown.first()).map(|model| text(model, "slug"));
+    (hidden.into_iter().map(str::to_owned).collect(), usual)
 }
 
 /// `shouldShowInstanceBadge`: an account with a colour, or one of several of the same program.
@@ -238,6 +348,7 @@ pub(crate) fn told_apart(config: &Value, provider: &Value) -> bool {
 fn model(driver: &str, model: &Value) -> Model {
     let descriptors = list(&model["capabilities"], "optionDescriptors");
     let traits = descriptors.iter().filter_map(|descriptor| {
+        let typed = list(descriptor, "promptInjectedValues");
         let choices: Vec<Choice> = match descriptor["type"].as_str()? {
             "select" => list(descriptor, "options")
                 .iter()
@@ -245,6 +356,7 @@ fn model(driver: &str, model: &Value) -> Model {
                     value: option["id"].clone(),
                     label: text(option, "label"),
                     is_default: option["isDefault"] == json!(true),
+                    typed: typed.contains(&option["id"]),
                 })
                 .collect(),
             "boolean" => {
@@ -254,6 +366,7 @@ fn model(driver: &str, model: &Value) -> Model {
                         value: value.into(),
                         label: label.to_owned(),
                         is_default: value == on,
+                        typed: false,
                     })
                     .into()
             }
@@ -264,6 +377,9 @@ fn model(driver: &str, model: &Value) -> Model {
             select: descriptor["type"] == json!("select"),
             reasoning: descriptor["role"] == json!("reasoning"),
             steps: steps(descriptor, &id, &choices),
+            current: { choices.iter().map(|choice| &choice.value) }
+                .find(|value| **value == descriptor["currentValue"])
+                .cloned(),
             id,
             label: text(descriptor, "label"),
             choices,
@@ -312,8 +428,21 @@ impl Provider {
     }
 }
 
+impl Trait {
+    /// What a list of its choices offers (`selectableProviderOptionChoices`).
+    pub fn offered(&self) -> impl Iterator<Item = &Choice> {
+        self.choices.iter().filter(|choice| !choice.typed)
+    }
+
+    /// Whether it says how hard the model thinks (`isReasoningControl`).
+    #[must_use]
+    pub fn thinks(&self) -> bool {
+        self.select && self.reasoning || REASONING.contains(&self.id.as_str())
+    }
+}
+
 /// `REASONING_EFFORT_OPTION_IDS`.
-const REASONING: &[&str] = &[
+pub(crate) const REASONING: &[&str] = &[
     "reasoningEffort",
     "effort",
     "reasoning",
@@ -331,11 +460,10 @@ fn steps(descriptor: &Value, id: &str, choices: &[Choice]) -> Vec<Value> {
     if descriptor["type"] != "select" || !reasoning {
         return Vec::new();
     }
-    let injected = list(descriptor, "promptInjectedValues");
     let steps: Vec<Value> = choices
         .iter()
+        .filter(|choice| !choice.typed)
         .map(|choice| choice.value.clone())
-        .filter(|value| !injected.contains(value))
         .collect();
     if steps.len() < 2 { Vec::new() } else { steps }
 }
@@ -389,16 +517,36 @@ pub fn step(selection: &ModelSelection, one: &Trait, down: bool) -> Option<Value
         .cloned()
 }
 
-/// The value a trait has: what the selection says, or its default.
+/// The value a trait has: what the selection says, or what it stands at. A level of the prompt
+/// that was once saved counts as the default (`resolveDescriptorChoiceValue`).
 #[must_use]
 pub fn chosen<'a>(selection: &'a ModelSelection, one: &'a Trait) -> Option<&'a Choice> {
     let set = selection.options.iter().find(|option| option.id == one.id);
-    set.and_then(|option| {
-        one.choices
-            .iter()
-            .find(|choice| choice.value == option.value)
-    })
-    .or_else(|| one.choices.iter().find(|choice| choice.is_default))
+    let of = |value: &Value| one.choices.iter().find(|choice| choice.value == *value);
+    let default = || one.choices.iter().find(|choice| choice.is_default);
+    match set.and_then(|option| of(&option.value)) {
+        Some(choice) if choice.typed => default(),
+        Some(choice) => Some(choice),
+        None => one.current.as_ref().and_then(of).or_else(default),
+    }
+}
+
+/// Whether two selections run the same (`draftModelPickMatchesThread`): the order of the options
+/// says nothing, and Fast Mode that is off is as good as unsaid.
+#[must_use]
+pub fn same(one: &ModelSelection, other: &ModelSelection) -> bool {
+    let said = |selection: &ModelSelection| -> Vec<crate::wire::OptionValue> {
+        let off = |option: &&crate::wire::OptionValue| {
+            option.id == "fastMode" && option.value == json!(false)
+        };
+        let all = selection.options.iter().filter(|option| !off(option));
+        all.cloned().collect()
+    };
+    let (ours, theirs) = (said(one), said(other));
+    one.instance_id == other.instance_id
+        && one.model == other.model
+        && ours.len() == theirs.len()
+        && ours.iter().all(|option| theirs.contains(option))
 }
 
 /// The selection with one trait set.
@@ -477,6 +625,86 @@ mod tests {
             json!({"instanceId": "claudeAgent", "model": "opus",
                    "options": [{"id": "effort", "value": "low"}]})
         );
+    }
+
+    fn on(instance: &str, model: &str, options: &Value) -> ModelSelection {
+        let selection = json!({"instanceId": instance, "model": model, "options": options});
+        serde_json::from_value(selection).expect("a selection")
+    }
+
+    #[test]
+    fn a_model_that_is_gone_is_replaced_by_one_of_the_list_without_its_options() {
+        let models = json!([
+            {"slug": "a", "name": "A"}, {"slug": "b", "name": "B", "aliases": ["bee"]},
+            {"slug": "c", "name": "C"}, {"slug": "mine", "name": "Mine", "isCustom": true}]);
+        let config = json!({
+            "providers": [
+                {"instanceId": "claude", "driver": "claudeAgent", "models": models},
+                {"instanceId": "codex", "driver": "codex", "models": models},
+                {"instanceId": "empty", "driver": "claudeAgent", "models": []},
+                {"instanceId": "off", "driver": "claudeAgent", "enabled": false,
+                 "models": models}],
+            "settings": {"providerModelPreferences": {
+                "claude": {"hiddenModels": ["a", "mine"], "modelOrder": ["c"]},
+                "codex": {"hiddenModels": ["lost"], "modelOrder": []}}}});
+        let catalog = Catalog::read(&config);
+        let taken = |instance: &str, model: &str, own: bool| {
+            let chosen = on(instance, model, &json!([{"id": "effort", "value": "low"}]));
+            let taken = catalog.taken(&chosen, own);
+            (taken.model.clone(), taken.options.len())
+        };
+        let is = |model: &str, options: usize| (model.to_owned(), options);
+        assert_eq!(taken("claude", "b", true), is("b", 1));
+        assert_eq!(taken("claude", "bee", true), is("b", 1));
+        // The first in the person's order.
+        assert_eq!(taken("claude", "gone", true), is("c", 0));
+        // A hidden model stays where a thread runs on it, and one's own is never hidden.
+        assert_eq!(taken("claude", "a", true), is("a", 1));
+        assert_eq!(taken("claude", "a", false), is("c", 0));
+        assert_eq!(taken("claude", "mine", false), is("mine", 1));
+        // A program that finds its models while it runs may miss one for a while.
+        assert_eq!(taken("codex", "gone", true), is("gone", 1));
+        assert_eq!(taken("codex", "lost", true), is("a", 0));
+        for instance in ["empty", "off", "unknown"] {
+            assert_eq!(taken(instance, "gone", true), is("gone", 1), "{instance}");
+        }
+    }
+
+    #[test]
+    fn a_level_of_the_prompt_is_not_offered_and_counts_as_the_default() {
+        let config = json!({"providers": [{"instanceId": "one", "driver": "claudeAgent",
+            "models": [{"slug": "m", "name": "M", "capabilities": {"optionDescriptors": [
+                {"id": "effort", "label": "Effort", "type": "select", "currentValue": "low",
+                 "promptInjectedValues": ["ultrathink"], "options": [
+                    {"id": "low", "label": "Low"},
+                    {"id": "high", "label": "High", "isDefault": true},
+                    {"id": "ultrathink", "label": "Ultrathink"}]},
+                {"id": "fastMode", "label": "Fast Mode", "type": "boolean"}]}}]}]});
+        let catalog = Catalog::read(&config);
+        let model = catalog.model(&on("one", "m", &json!([]))).expect("a model");
+        let offered: Vec<&str> = { model.traits[0].offered() }
+            .map(|one| one.label.as_str())
+            .collect();
+        assert_eq!(offered, ["Low", "High"]);
+        let level = |options: Value| {
+            let selection = on("one", "m", &options);
+            chosen(&selection, &model.traits[0]).map(|one| one.label.clone())
+        };
+        assert_eq!(level(json!([])).as_deref(), Some("Low"));
+        let typed = json!([{"id": "effort", "value": "ultrathink"}]);
+        assert_eq!(level(typed.clone()).as_deref(), Some("High"));
+        // It is sent so too, and a pick keeps every option as it stands.
+        let sent = crate::many::dispatched(&config, &on("one", "m", &typed));
+        let whole = json!([{"id": "effort", "value": "high"}, {"id": "fastMode", "value": false}]);
+        assert_eq!(sent, Some(on("one", "m", &whole).options));
+        let picked = crate::many::complete(&config, &on("one", "m", &json!([])));
+        let whole = json!([{"id": "effort", "value": "low"}, {"id": "fastMode", "value": false}]);
+        assert_eq!(picked, Some(on("one", "m", &whole).options));
+        assert!(crate::many::dispatched(&config, &on("one", "gone", &typed)).is_none());
+        assert!(same(&on("one", "m", &json!([])), &{
+            on("one", "m", &json!([{"id": "fastMode", "value": false}]))
+        }));
+        assert!(!same(&on("one", "m", &json!([])), &on("one", "m", &whole)));
     }
 
     #[test]

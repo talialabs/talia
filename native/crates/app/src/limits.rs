@@ -230,7 +230,7 @@ fn access(look: &Look, main: &Main) -> El {
                 if asks {
                     open_limits(app);
                 } else if let Some(main) = app.main_mut()
-                    && let Some(instance) = main.usage_account().map(|(one, _)| one.to_owned())
+                    && let Some(instance) = main.usage_account().map(|(one, _)| one)
                 {
                     main.open_settings(Page::Providers);
                     main.show_provider(&instance);

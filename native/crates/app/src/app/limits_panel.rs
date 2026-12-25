@@ -38,10 +38,9 @@ impl Main {
     /// for the next message counts once the thread can go on with it; else the message is what
     /// hands the thread over (`resolveComposerProviderSelection`).
     #[must_use]
-    pub fn usage_account(&self) -> Option<(&str, Option<&str>)> {
+    pub fn usage_account(&self) -> Option<(String, Option<String>)> {
         let row = self.thread_row()?;
         let chosen = self.selection_of(row);
-        let next = (chosen.instance_id.as_str(), Some(chosen.model.as_str()));
         let started = self.new_draft().is_none()
             && (row.run.requested.is_some()
                 || self.thread().is_some_and(|thread| !thread.items.is_empty()));
@@ -52,10 +51,11 @@ impl Main {
         };
         let config = self.server_config().value();
         if !started || limits::goes_on_with(config, own, &chosen.instance_id) {
-            return Some(next);
+            let chosen = chosen.into_owned();
+            return Some((chosen.instance_id, Some(chosen.model)));
         }
-        let model = (row.selection.instance_id == *own).then_some(row.selection.model.as_str());
-        Some((own, model))
+        let model = (row.selection.instance_id == *own).then(|| row.selection.model.clone());
+        Some((own.clone(), model))
     }
 
     /// What is known of the limits that count for the open thread: of the accounts that its model
@@ -65,7 +65,7 @@ impl Main {
         let config = self.server_config();
         let (instance, model) = self.usage_account().filter(|_| config.loaded())?;
         let model = model.filter(|_| place == Place::Panel);
-        panel::read(config.value(), instance, model, now)
+        panel::read(config.value(), &instance, model.as_deref(), now)
     }
 
     /// Whether there is anything to show of them.
@@ -74,7 +74,7 @@ impl Main {
         let Some((instance, _)) = self.usage_account() else {
             return false;
         };
-        let driver = (self.catalog().provider(instance)).map(|one| one.driver.as_str());
+        let driver = (self.catalog().provider(&instance)).map(|one| one.driver.as_str());
         driver.is_some_and(|driver| panel::offered(self.server_config().value(), driver))
     }
 

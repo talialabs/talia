@@ -169,6 +169,7 @@ mod tests {
                 author: Default::default(),
                 fresh: false,
                 script: None,
+                switch: None,
             },
             message: None,
         };
