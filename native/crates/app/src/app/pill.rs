@@ -73,9 +73,16 @@ impl Main {
         matches!(self.view.connection, Connection::Connected { .. })
     }
 
+    /// The pill says what the turn does, and the conversation leaves it to it. While one looks for
+    /// something in the thread it is there to be found.
+    pub(crate) fn pill_tells(&self) -> bool {
+        let finds =
+            self.navigate.find.is_some() && self.navigate.thread.as_deref() == self.thread_id();
+        !finds && self.has_pill() && self.is_connected()
+    }
+
     /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
-    /// running turn but for those that failed or need the user. While one looks for something in
-    /// the thread they are there to be found.
+    /// running turn but for those that failed or need the user.
     pub(super) fn leave_to_pill(&mut self, rows: &mut Vec<Row>, asking: &HashSet<String>) {
         let run = self.thread().and_then(doing::running);
         let run = run.map(|run| run.id.clone());
@@ -88,9 +95,7 @@ impl Main {
         {
             self.pill.turned = None;
         }
-        let finds =
-            self.navigate.find.is_some() && self.navigate.thread.as_deref() == self.thread_id();
-        if finds || !self.has_pill() || !self.is_connected() {
+        if !self.pill_tells() {
             return;
         }
         let more = run.as_ref().map(|run| format!("agents:{run}"));

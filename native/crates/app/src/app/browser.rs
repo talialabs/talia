@@ -251,10 +251,13 @@ impl Main {
     }
 
     /// What is drawn has changed: a page nobody sees is let go, one that is seen again is
-    /// watched. Cheap when nothing changed.
+    /// watched, and a conversation comes back where it was read. Cheap when nothing changed.
     pub(super) fn follow_drawn_pages(&mut self) {
         self.note_width_followed();
-        self.every_pane(Self::watch_shown_tab);
+        self.every_pane(|main| {
+            main.follow_conversation();
+            main.watch_shown_tab();
+        });
     }
 
     /// Asks for and follows what the panes show now. Cheap when nothing changed.
