@@ -176,7 +176,9 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     let far = runtime.state.scripted_aside("env-far").expect("Far");
     let mut another = far.view.shell.projects[0].as_ref().clone();
     another.id = "another".to_owned();
-    far.view.shell.projects.push(std::sync::Arc::new(another));
+    std::sync::Arc::make_mut(&mut far.view.shell)
+        .projects
+        .push(std::sync::Arc::new(another));
     let project = &far.view.shell.projects[0];
     let words = format!("{} · {}", project.title, project.workspace_root);
     let project = project.id.clone();
