@@ -712,7 +712,7 @@ fn a_linear_link_is_read_when_the_configuration_comes_after_the_answer() {
 }
 
 /// What the server answers a search, or a question whether something is there.
-fn entries(paths: &[&str]) -> Value {
+fn found(paths: &[&str]) -> Value {
     let entries: Vec<Value> = { paths.iter() }
         .map(|path| json!({"path": path, "kind": "file"}))
         .collect();
@@ -759,7 +759,7 @@ fn a_link_with_a_files_name_alone_opens_the_file_where_it_is() {
     answer_last(
         &mut runtime,
         "projects.searchEntries",
-        entries(&["old/signal.rs.md", "src/signal.rs"]),
+        found(&["old/signal.rs.md", "src/signal.rs"]),
     );
     let main = main_of(&runtime);
     assert_eq!(main.surface(), Some(&Surface::File("src/signal.rs".into())));
@@ -780,7 +780,7 @@ fn a_link_to_a_file_that_is_there_is_not_searched_for() {
     answer_last(
         &mut runtime,
         "filesystem.getMetadata",
-        entries(&["/home/keeper/lighthouse/src/signal.rs"]),
+        found(&["/home/keeper/lighthouse/src/signal.rs"]),
     );
     assert!(asked(&runtime, "projects.searchEntries").is_empty());
     let main = main_of(&runtime);
@@ -798,7 +798,7 @@ fn what_is_opened_while_a_file_is_looked_for_stays() {
     answer_last(
         &mut runtime,
         "projects.searchEntries",
-        entries(&["src/signal.rs"]),
+        found(&["src/signal.rs"]),
     );
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
 }
