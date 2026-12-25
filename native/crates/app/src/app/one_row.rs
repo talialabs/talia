@@ -19,7 +19,10 @@ use std::rc::Rc;
 
 use rune::Tx;
 use talia_native_client::Store;
-use talia_native_client::tabs::{Closed, ClosedTabs, Joins, Opened, Pane, Picked, Tab, server_of};
+use talia_native_client::tabs::{
+    Closed, ClosedTabs, Content, Joins, Layout, Opened, Pane, Picked, Tab, Target, ThreadRef,
+    server_of,
+};
 
 use super::carry::Places;
 use super::{App, Main, Screen};
@@ -508,10 +511,35 @@ impl App {
 
     /// For a scene, whose servers are scripted: the panes of one come right of what is there.
     pub(crate) fn lay_out_scripted(&mut self, servers: &[&str]) {
+        let mut closed = Vec::new();
         for id in servers {
             if let Some(main) = self.machines.parked_main(id) {
                 main.beside.joins_beside = true;
+            } else if *id != self.fronted() {
+                closed.push(*id);
             }
+        }
+        self.settle_tabs();
+        let Some(main) = self.main() else {
+            return;
+        };
+        // One that could not be opened has a tab all the same.
+        let row = main.window_row();
+        for id in closed {
+            let ids = &mut |kind: &str| format!("{kind}-{id}");
+            let mut layout = Layout::new(ids);
+            let thread = ThreadRef {
+                environment: id.to_owned(),
+                thread: "thread".to_owned(),
+            };
+            layout.show(Content::Chat(Target::Thread(thread)), ids);
+            let own = Opened {
+                layout: Some(layout),
+                ..Opened::default()
+            };
+            let mut all = row.0.opened.borrow().clone();
+            all.take_in(id, own, Joins::Right, ids);
+            row.put(all);
         }
         self.settle_tabs();
     }

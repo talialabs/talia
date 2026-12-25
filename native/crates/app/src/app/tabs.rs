@@ -177,7 +177,7 @@ impl Main {
         let keeps = self.keeps_keyboard();
         let before = self.tabs.layout.take();
         // What was asked for from elsewhere on the window is done where the keyboard is.
-        let here = Some(self.place.clone()).filter(|_| !self.beside.asked);
+        let here = (!self.beside.asked).then(|| self.place.clone());
         let room = self.columns_room();
         let layout = self.with_ids(|_, ids| {
             let mut layout = before.clone().unwrap_or_else(|| Layout::new(ids));
@@ -546,7 +546,8 @@ impl Main {
     }
 
     /// What is open on the window. None before the server has said what there is.
-    pub(super) fn layout(&self) -> Option<&Layout> {
+    #[must_use]
+    pub fn layout(&self) -> Option<&Layout> {
         let waits = self.tabs.kept || self.tabs.wants;
         self.tabs.layout.as_ref().filter(|_| !waits)
     }

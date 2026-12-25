@@ -10,8 +10,8 @@ use std::cell::RefCell;
 
 use rune::Live;
 use talia_native_client::tabs::{
-    Content, Direction, Dragged, Drop, Edge as Side, Frame, Layout, NoRoom, PaneFrame, Picked,
-    Room, Tab, Target, ThreadRef, under,
+    Content, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, Target, ThreadRef,
+    under,
 };
 
 use super::pages::Page;
