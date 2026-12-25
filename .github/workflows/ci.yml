@@ -109,6 +109,8 @@ jobs:
           wait $server && wait $app
       - run: cargo test -q -p talia-source-rules --test it
       - run: native/scripts/part-values --check
+      # What signs and what numbers a version: required for a merge.
+      - run: native/scripts/sign-mac-test && native/scripts/put-version-test
 
   # The tests of a few crates: built and run on one machine.
   crates:
@@ -417,8 +419,6 @@ jobs:
             .
       - working-directory: native
         run: |
-          scripts/sign-mac-test
-          scripts/put-version-test
           cargo test --locked --workspace --exclude talia-native --exclude talia-native-client
 
   native:

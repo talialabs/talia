@@ -39,26 +39,24 @@ jobs:
       - if: matrix.area == 'native'
         working-directory: native
         run: |
-          # Not --workspace: cargo turns on other features of the dependencies for each choice of crates, and then compiles
-          # the dependencies and all of ours anew. So the very choices that people make.
+          # The very commands of ci.yml: for another choice of crates cargo turns on other features of the dependencies, and then
+          # compiles them and all of ours anew.
           cargo build --locked -p talia-native --bin talia-native
-          cargo test --locked --no-run -p talia-native
-          cargo test --locked --no-run -p talia-native-client
+          cargo test --locked --no-run -p talia-native -p talia-native-client --lib --test it
       - if: matrix.area == 'native-small'
         working-directory: native
         run: cargo test --locked --no-run --workspace --exclude talia-native --exclude talia-native-client
       - if: matrix.area == 'native-check'
         working-directory: native
-        # Only what the lint job runs: every other choice makes the folder bigger, and all of them wait for it to arrive.
-        run: cargo clippy --locked --all-targets
+        # Only what the lint job runs, to the letter: other arguments for clippy make it check all of our crates again, and another
+        # choice of crates makes the folder bigger, for which every pull request waits.
+        run: cargo clippy --all-targets --locked -- -D warnings
       - if: matrix.area == 'server'
         run: |
           cargo build --locked -p talia-server --bins
           cargo test --locked --no-run --workspace -q
       - if: matrix.area == 'server-check'
-        run: |
-          cargo clippy --locked --workspace --all-targets -q
-          cargo check --locked --workspace --all-targets -q
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: |
           scripts/ci-warm pack ${{ matrix.area }} "$RUNNER_TEMP/out"
           echo "NAME=$(scripts/ci-warm name ${{ matrix.area }})" >> "$GITHUB_ENV"

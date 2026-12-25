@@ -14,7 +14,8 @@ area=$2 target=target
 [ "${area%%-*}" != native ] || target=native/target
 # Not the lock file: cargo compiles anew what another version of a dependency touches, and most branches differ a little there.
 name() {
-  { rustc --version; cat rust-toolchain.toml; uname -m; . /etc/os-release; echo "$VERSION_ID"; } | sha256sum | cut -c1-16 | sed "s/^/warm-$area-/"
+  # The number: one more when warm.yml builds something else, or the old folder with all that is no longer needed is carried on.
+  { echo 2; rustc --version; cat rust-toolchain.toml; uname -m; . /etc/os-release; echo "$VERSION_ID"; } | sha256sum | cut -c1-16 | sed "s/^/warm-$area-/"
 }
 case $1 in
   name) name ;;
