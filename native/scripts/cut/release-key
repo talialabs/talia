@@ -20,6 +20,8 @@
 # macOS runs it with bash 3.2: no `<<<` with anything secret, that writes a file.
 set -euo pipefail
 set +x
+# A name that the caller's shell gives to its programs would stay given to them, with the secret in it.
+set +a; unset key word held one
 umask 077
 ulimit -c 0
 repository=talialabs/talia
@@ -28,7 +30,7 @@ request=$HOME/Desktop/talia.certSigningRequest
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
 fail() { echo "release-key: $*" >&2; exit 1; }
 unfinished= left="Nothing secret was left on this Mac."
-trap 'stty echo 2>/dev/null || true; [ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. $left" >&2; exit 130' INT TERM HUP
+trap 'stty echo 2>/dev/null || true; [ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. $left" >&2; exit 130' INT TERM HUP QUIT
 [ "$(uname)" = Darwin ] || fail "this is for a Mac"
 [ -t 0 ] || fail "start it by hand, in a terminal"
 command -v gh >/dev/null || fail "it needs gh, GitHub's program"
@@ -58,7 +60,7 @@ locked() {
   echo "The locks at GitHub are on. What signs is commit ${open:0:10}."
 }
 there() { ask environments/release/secrets '[.secrets[].name] | join(" ")'; }
-send() { gh secret set "$1" --repo "$repository" --env release >/dev/null || fail "GitHub did not take $1"; echo "  $1 is at GitHub"; } # from its input
+send() { gh secret set "$1" --repo "$repository" --env release >/dev/null || fail "GitHub did not take $1. ${left} What had arrived before it says nothing alone: start this again, it sends all of it anew"; echo "  $1 is at GitHub"; } # from its input
 
 request() {
   local key public names
@@ -126,7 +128,7 @@ reuse() {
   local file=$1 login=$2 word held key public certificate='' one i id issuer answer
   [ -f "$file" ] && [ -f "$login" ] || fail "one of the two files is not there"
   left="$file and $login are still on this Mac, and both are secret."
-  read -r -s -p "The password that you gave $(basename "$file") at the export (it is not shown): " word
+  IFS= read -r -s -p "The password that you gave $(basename "$file") at the export (it is not shown): " word
   echo
   held=$(printf '%s\n' "$word" | openssl pkcs12 -in "$file" -nodes -passin stdin 2>/dev/null) || fail "the password is not right, or $file is no .p12. Nothing was sent"
   word=

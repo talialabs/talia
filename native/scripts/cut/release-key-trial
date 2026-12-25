@@ -67,7 +67,8 @@ def run(*given, answers=(), stop_at=None):
     """In a terminal. Answers its code and what stood on the screen."""
     pid, terminal = pty.fork()
     if not pid:
-        os.environ.update(HOME=home, TMPDIR=temp)
+        # As in a shell that gives such names to its programs.
+        os.environ.update(HOME=home, TMPDIR=temp, key="mine", word="mine", held="mine", one="mine", SHELLOPTS="allexport")
         os.execv("/bin/bash", ["/bin/bash", f"{top}/release-key", *given])
     said, answers = b"", list(answers)
     while True:
@@ -169,7 +170,7 @@ check(not os.path.exists(LOGIN), "Apple's key is deleted when that is wanted")
 first = dict(sent)
 
 # reuse: a .p12 as Keychain Access writes one, out of a keychain made here.
-P12, WORD = f"{home}/Downloads/talia.p12", "a word of the owner's $(id) %s"
+P12, WORD = f"{home}/Downloads/talia.p12", " a word of the owner's $(id) %s "
 
 
 def exported(*names, word=WORD, **more):
