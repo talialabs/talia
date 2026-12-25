@@ -1092,6 +1092,7 @@ mod tests {
             author: Author::You,
             fresh: false,
             script: None,
+            switch: None,
         };
         item(id, run, kind)
     }
@@ -1759,6 +1760,7 @@ mod tests {
                 author: Author::You,
                 fresh: false,
                 script: None,
+                switch: None,
             };
             item(id, run, kind)
         };

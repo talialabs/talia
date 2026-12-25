@@ -23,6 +23,7 @@ fn sent(id: &str, run: &str, words: &str, author: Author, context: Value) -> Arc
         author,
         fresh: false,
         script: None,
+        switch: None,
     };
     item(id, run, Status::Done, kind)
 }
