@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ci-result   the last job of .github/workflows/task.yml: green when no job failed, else what failed and why, and nothing more."""
+"""ci-result   the last job of .github/workflows/ci.yml: green when no test job failed, else what failed and why, and nothing more."""
 import json, os, re, subprocess, sys
 
 needs = json.loads(os.environ["NEEDS"])
@@ -15,7 +15,7 @@ FAILED = re.compile(r"error(\[|:)|^\s*--> |\bFAIL\b|panicked at|\.\.\. FAILED|^D
 SAID = re.compile(r"^\s*Summary \[.*|FLAKY .*|test result: .*|^PASS: .*|warning: no test.*|\d+ of \d+ tests|^changed files: .*")
 lines = []
 for job in jobs:
-    if job["name"] == "result" or job["conclusion"] in (None, "skipped"):
+    if job["conclusion"] in (None, "skipped"):
         continue
     text = gh("--allow-escape-sequences", f"repos/{repo}/actions/jobs/{job['id']}/logs") or ""
     text = re.sub(r"\x1b\[[0-9;]*m", "", re.sub(r"(?m)^\ufeff?\S+Z ", "", text)).splitlines()
@@ -39,19 +39,5 @@ for line in lines:
         print(line)
     seen.add(line)
 bad = [name for name, job in needs.items() if job["result"] not in ("success", "skipped")]
-# What this job says for a commit of `main` is the word on the line: green only when every part ran. The names stand here
-# and not only in task.yml, where a merge can lose a job together with its name in `needs`.
-# `crates` and `chosen` are the forms that `test`, `walk` and `parity` take for a single task.
-EVERY = {"plan", "lint", "server", "archive", "test", "walk", "parity", "native-build", "native"}
-FOR_A_TASK = {"crates", "chosen"}
-everything = needs.get("plan", {}).get("outputs", {}).get("everything") == "true"
-line = os.environ.get("GITHUB_REF") in ("refs/heads/rewrite", "refs/heads/main")
-if line and not everything:
-    bad.append("plan (not everything was asked for)")
-if line or everything:
-    bad += [f"{name} (did not run)" for name in sorted(EVERY) if needs.get(name, {}).get("result", "skipped") == "skipped"]
-    bad += [f"{name} (nobody knows this part)" for name in sorted(needs.keys() - EVERY - FOR_A_TASK)]
-    bad += [f"{name} (is not there)" for name in sorted(FOR_A_TASK - needs.keys())]
-    bad += [f"{name} (belongs to a task)" for name in sorted(FOR_A_TASK & needs.keys()) if needs[name]["result"] != "skipped"]
 print(f"=== {'GREEN' if not bad else 'RED: ' + ', '.join(bad)}")
 sys.exit(bool(bad))

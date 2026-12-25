@@ -1,5 +1,5 @@
 //! Cleaning up and finding faults: what is drawn of the pages Worktrees and Maintenance. They hold
-//! for every machine or the one picked in the head (`picker.rs`), and for all projects or one. In a
+//! for every machine or the one picked in the head, and for all projects or one. In a
 //! project, a setting that only all projects share says so instead of taking a change.
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
@@ -21,7 +21,6 @@ use crate::tools_view::managed;
 mod background;
 mod database;
 mod diagnostics;
-pub(crate) mod picker;
 mod providers;
 
 pub(crate) use providers::rows as providers_advanced;

@@ -44,6 +44,18 @@ impl App {
         self.tend_page_machine();
     }
 
+    /// Something was opened from the list of the threads: the settings make room for it. Not what
+    /// is written in them and not saved, before which the person is asked.
+    pub(crate) fn leave_settings_for(&mut self) {
+        let left = self
+            .main_mut()
+            .filter(|main| main.settings_page().is_some() && !main.writing_in_settings());
+        if let Some(main) = left {
+            main.close_settings();
+            self.tend_page_machine();
+        }
+    }
+
     /// Follows what a press on a page about another machine did at that machine's server: it led
     /// to another page, or to one of its threads. For every `poll`, before the rest.
     pub(super) fn follow_page_machine(&mut self, tx: &mut Tx) -> bool {

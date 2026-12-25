@@ -53,12 +53,20 @@ pub(crate) fn page(look: &Look, main: &Main, column: f32, layer: &mut Vec<El>) -
         .filter(|edit| edit.row.is_none())
         .map(|edit| new_line(look, main, edit, &rows, stacked));
     let mut seen: HashMap<String, usize> = HashMap::new();
+    let sought = { main.marked_setting() }
+        .and_then(|id| id.strip_prefix(talia_native_client::preferences::KEYBINDING));
     let lines = found.iter().map(|line| {
         let id = line.id();
         let times = seen.entry(id.clone()).or_default();
         let key = format!("binding-{id}-{times}");
         *times += 1;
-        entry(look, main, layer, line, &rows, stacked).key(key)
+        let drawn = entry(look, main, layer, line, &rows, stacked).key(key);
+        // Its first line, when a search led to it.
+        if *times == 1 && sought == Some(line.command.as_str()) {
+            drawn.fill(look.hover)
+        } else {
+            drawn
+        }
     });
     let table: Vec<El> = (!stacked)
         .then(|| head(look))

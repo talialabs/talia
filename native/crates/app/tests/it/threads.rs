@@ -1163,7 +1163,7 @@ fn news(runtime: &mut Runtime<App>, section: Section) {
     });
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.details_hidden = !main.details_hidden;
+        main.hide_details(!main.details_hidden());
     });
     settle(runtime);
 }

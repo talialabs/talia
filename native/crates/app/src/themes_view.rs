@@ -98,6 +98,14 @@ fn worn_now(main: &Main) -> Worn {
     })
 }
 
+/// What the theme on the screen is called.
+pub(crate) fn worn_name(main: &Main, dark: bool) -> String {
+    let mode = if dark { Mode::Dark } else { Mode::Light };
+    themes::chosen(main.device(), mode)
+        .unwrap_or_else(own_look)
+        .label
+}
+
 /// One theme: its colours, its name, and what can be done with it. `id` is "" for the app's own.
 fn entry(
     look: &Look,
