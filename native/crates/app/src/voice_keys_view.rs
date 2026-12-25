@@ -110,7 +110,7 @@ fn provider_row(
         .children(remove)
 }
 
-fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<El>) {
+pub(crate) fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<El>) {
     let provider = form.provider;
     let environment = main.environment.as_str();
     let (name, company) = (provider.label(), provider.name());
@@ -206,14 +206,11 @@ fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<El>) {
 }
 
 /// None when the server takes no keys.
-pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
+pub fn section(look: &Look, main: &Main) -> Option<El> {
     if !main.voice_takes_keys() {
         return None;
     }
     let keys = &main.voice_offer()?.keys;
-    if let Some(form) = main.key_form() {
-        dialog(look, main, form, layers);
-    }
     let environment = main.environment.as_str();
     let off = Provider::ALL.map(|provider| main.voice_keys_off(provider));
     let rows = Provider::ALL.into_iter().zip(&off).map(|(provider, off)| {

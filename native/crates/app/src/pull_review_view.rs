@@ -9,7 +9,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::issues_view::{chevron, entry};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
-use crate::pulls_view::{ROW, dropdown, dropper};
+use crate::pulls_view::{dropdown, dropper, tall};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -97,12 +97,13 @@ const OUTSIDE: f32 = 80.0;
 /// The buttons stand at a row's right end, no further from it than this: a pointer that went
 /// further left than the rest of the row is taken to have left the list.
 const BUTTONS: f32 = 200.0;
-/// From a row's top to the top of its buttons.
-const ABOVE: f32 = (ROW - BUTTON) / 2.0;
 const BUTTON: f32 = 24.0;
 
 /// "Close", which also closes every row it is dragged over.
 fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry, across: f32) -> El {
+    let height = tall(across);
+    // From a row's top to the top of its buttons.
+    let above = (height - BUTTON) / 2.0;
     let leftmost = (across - BUTTONS).max(BUTTONS);
     let button = if swept {
         button.border(1.0, look.failed).a11y_selected(true)
@@ -129,7 +130,7 @@ fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry, across: f32) 
                     }
                     if drag.data > 0.0 {
                         // From the button where it now is: right also after the list scrolled.
-                        let below = ((ABOVE + drag.y) / ROW).floor() as i64;
+                        let below = ((above + drag.y) / height).floor() as i64;
                         let inside = drag.dx < OUTSIDE && drag.dx > -leftmost;
                         main.sweep_pulls(&key, inside.then_some(below));
                     }

@@ -66,6 +66,17 @@ pub fn read(name: &str, title: Option<&str>, tool_source: &Value) -> Option<Box<
     (heading.is_some() || source.is_some()).then(|| Box::new(Another { heading, source }))
 }
 
+/// The skill that Claude's tool "Skill" was called for, and what it was given
+/// (`claudeSkillInvocation`).
+#[must_use]
+pub(crate) fn skill(tool: &str, input: &Value) -> Option<(String, Option<String>)> {
+    let said = |key: &str| {
+        let words = input[key].as_str()?.trim();
+        (!words.is_empty()).then(|| words.to_owned())
+    };
+    (tool == "Skill").then(|| Some((said("skill")?, said("args"))))?
+}
+
 /// "Used Harbour and Tides integrations": whose tools a line's steps were. None where none says.
 #[must_use]
 pub fn used<'a>(sources: impl Iterator<Item = &'a Source>) -> Option<String> {

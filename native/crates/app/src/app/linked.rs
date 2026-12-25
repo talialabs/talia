@@ -12,7 +12,7 @@ use talia_native_client::linked::{self, Dialled, Failure, Offer, Renamed};
 use talia_native_client::output::Detail;
 use talia_native_client::thread::{Kind, Older, ThreadFold, ThreadView};
 use talia_native_client::time::Millis;
-use talia_native_client::timeline::{Row, rows};
+use talia_native_client::timeline::{Calls, Folds, Row, meta_last, rows_folded};
 use talia_native_client::wire::{HistoryPage, ThreadItem};
 use talia_native_client::{News, Refusal, Session};
 
@@ -396,7 +396,13 @@ impl Main {
             return;
         };
         let view = read.view.as_ref();
-        let rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, false));
+        let folds = Folds::beside(self.device());
+        let rows = view.map_or_else(Vec::new, |view| {
+            let asking = HashSet::new();
+            let mut rows = rows_folded(view, &self.open, false, &asking, Calls::All, folds);
+            meta_last(&mut rows, view);
+            rows
+        });
         let drawn = read.drawn.get(&pane);
         if drawn.is_none_or(|drawn| drawn.rows != rows || drawn.open != self.open) {
             let open = self.open.clone();
@@ -496,7 +502,8 @@ impl Main {
             let (Row::Item(item) | Row::Member(item)) = row else {
                 continue;
             };
-            if matches!(item.kind, Kind::Tool(_)) && self.open.contains(&item.id) {
+            let opens = matches!(item.kind, Kind::Tool(_) | Kind::Reasoning { .. });
+            if opens && self.open.contains(&item.id) {
                 // Asked once more when the step ends.
                 let state = format!("{:?} {:?}", item.status, item.completed);
                 let known = read.steps.get(&item.id);
@@ -544,8 +551,13 @@ impl Main {
     #[must_use]
     pub fn linked_aside(&self, read: &Read, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Item(item) = row
+            && let Kind::ContextHandoff(line) = &item.kind
+        {
+            aside.events.ends = self.handoff_ends(line);
+        }
         if let Row::Item(item) | Row::Member(item) = row
-            && matches!(item.kind, Kind::Tool(_))
+            && matches!(item.kind, Kind::Tool(_) | Kind::Reasoning { .. })
             && self.open.contains(&item.id)
         {
             aside.details = vec![read.steps.get(&item.id).map(|(_, one)| Arc::clone(one))];

@@ -260,7 +260,7 @@ fn member_line(
             .on_secondary_press(crate::small_menu_view::side(&thread))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_related(&thread);
+                    main.open_subagent(&thread);
                 }
             }),
         None => words.aria_disabled(true),
@@ -494,7 +494,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
             .on_secondary_press(crate::small_menu_view::side(&thread))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_related(&thread);
+                    main.open_subagent(&thread);
                 }
             }),
         (None, Some(remote)) => {

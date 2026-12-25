@@ -169,6 +169,7 @@ mod links_view;
 pub mod live_html_view;
 mod logo;
 pub mod look;
+mod low_limits_view;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;
@@ -251,6 +252,7 @@ pub mod pull_list_rest_scenes;
 mod pull_list_rest_view;
 pub mod pull_media_scenes;
 mod pull_media_view;
+mod pull_need_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
@@ -275,6 +277,7 @@ mod raw_audio_scenes;
 mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
+mod readable_error_view;
 mod recent_scenes;
 mod recent_view;
 mod recording_view;
@@ -392,9 +395,11 @@ mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
 mod voice_models_view;
+mod voice_page_view;
 mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
+mod ways_on_scenes;
 mod ways_scenes;
 mod ways_view;
 mod webhook_view;
@@ -536,9 +541,7 @@ fn host_in(
             PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
             PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
             PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
-                if let Some(main) = app.main_mut() {
-                    main.close_microphones();
-                }
+                app.close_microphones();
             }
             _ => {}
         }
@@ -1008,7 +1011,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
             pull_list_rest_view::row_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
-            limits_panel_view::pop_up(app, main, dark, cx.window_size().0, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }

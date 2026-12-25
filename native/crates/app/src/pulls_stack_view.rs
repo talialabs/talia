@@ -9,6 +9,7 @@ use talia_native_client::issues::{ago, ago_millis};
 use talia_native_client::pull_breakdown::{Breakdown, Lines as Count};
 use talia_native_client::pull_list::{Entry, Label};
 use talia_native_client::pull_list_stack::{self, Doubt, Link};
+use talia_native_client::pull_need::Need;
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::Layer;
 use talia_native_client::time::Millis;
@@ -25,7 +26,7 @@ use crate::issues_view::{chevron, entry, scrolls};
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
-use crate::pulls_view::{Lines, act, floating, lines, sized};
+use crate::pulls_view::{Lines, act, floating, lines, sized, when};
 
 const LAYERS_WIDE: f32 = 340.0;
 const CHECKS_WIDE: f32 = 360.0;
@@ -53,6 +54,7 @@ pub(crate) fn standing(
     look: &Look,
     main: &Main,
     one: &Entry,
+    need: Option<Need>,
     place: &str,
     prefix: &str,
 ) -> Option<El> {
@@ -96,6 +98,19 @@ pub(crate) fn standing(
             });
         Some(pane_view::opens(main, &key, button))
     };
+    if let Some(need) = need {
+        let words = need.reason(&one.base_branch);
+        let said = |sign| Some(marked(sign, look.text, &words));
+        return match need {
+            Need::Review => said(Some((&icons::EYE, look.waiting))),
+            Need::Merge => checks(look.text, &words).or_else(|| said(None)),
+            Need::Fix(fix) if fix.checks_failing => checks(look.text, &words),
+            Need::Fix(fix) if fix.changes_requested => {
+                said(Some((&icons::USER_ALERT, look.failed)))
+            }
+            Need::Fix(_) => said(Some((&icons::WARNING, look.waiting))),
+        };
+    }
     if state == Some("failing") {
         checks(look.failed, "Checks failing")
     } else if one.mergeability == "conflicting" {
@@ -380,7 +395,7 @@ pub(crate) fn stack(
     key: &str,
     layers: &[&Entry],
     now: i64,
-    wide: f32,
+    across: f32,
     rows: impl FnOnce() -> Vec<El>,
 ) -> Option<El> {
     let bottom = *layers.first()?;
@@ -415,7 +430,7 @@ pub(crate) fn stack(
         } else {
             format!("#{}: ", worst.number)
         };
-        standing(look, main, worst, "stack:", &prefix)
+        standing(look, main, worst, None, "stack:", &prefix)
     };
     let mut labels: Vec<&Label> = Vec::new();
     for label in layers.iter().flat_map(|one| &one.labels) {
@@ -436,9 +451,9 @@ pub(crate) fn stack(
             marks: size(look, main, layers, Some(key)).into_iter().collect(),
             labels,
             key: key.to_owned(),
-            wide,
+            across,
             state,
-            time: ago(updated.unwrap_or_default(), now),
+            time: when(look, ago(updated.unwrap_or_default(), now)),
         },
     );
     let pressed = key.to_owned();

@@ -215,8 +215,8 @@ pub(super) fn window(
     rows: &mut Vec<Row>,
     thread: &ThreadView,
     run: &str,
-    open: &HashSet<String>,
-    asking: &HashSet<String>,
+    (open, asking): (&HashSet<String>, &HashSet<String>),
+    elsewhere: &HashMap<&str, Option<&str>>,
 ) -> Window {
     // The turn under way begins at the last word, or wake, that did not arrive during a turn.
     let mut seen: HashSet<&str> = HashSet::new();
@@ -230,7 +230,8 @@ pub(super) fn window(
         {
             continue;
         }
-        let again = item.run.as_deref().is_some_and(|run| !seen.insert(run));
+        let run = run_of(item, elsewhere);
+        let again = run.is_some_and(|run| !seen.insert(run));
         let within = match item.kind {
             Kind::User { .. } => steers(&thread.stamps, item, again),
             _ => again,
@@ -427,7 +428,63 @@ fn member(item: &Item) -> bool {
             | Kind::SentMessage(_)
             | Kind::McpSignIn(_)
             | Kind::Wake(_)
+            | Kind::ContextHandoff(_)
     )
+}
+
+/// The items of another turn than the one whose run they name, by their ids, with the run of that
+/// turn. The report of a subagent that goes on later keeps its place and folds with the turn it
+/// stands in (`groupTimelineEntriesByTurn`). The line of a context handoff comes right before the
+/// message whose turn makes it and is of no turn.
+#[must_use]
+pub fn elsewhere(thread: &ThreadView) -> HashMap<&str, Option<&str>> {
+    let mut begins: HashMap<&str, usize> = HashMap::new();
+    let mut boundaries: HashSet<usize> = HashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for (index, item) in thread.items.iter().enumerate() {
+        let again = { item.run.as_deref() }.is_some_and(|run| !seen.insert(run));
+        let boundary = match item.kind {
+            Kind::User { .. } => !steers(&thread.stamps, item, again),
+            Kind::Wake(_) => true,
+            _ => false,
+        };
+        if boundary {
+            boundaries.insert(index);
+            if let Some(run) = item.run.as_deref() {
+                begins.entry(run).or_insert(index);
+            }
+        }
+    }
+    let mut found = HashMap::new();
+    let mut response: Option<Option<&str>> = None;
+    for (index, item) in thread.items.iter().enumerate() {
+        let run = item.run.as_deref();
+        if boundaries.contains(&index) {
+            // A wake that arrives while its turn runs begins nothing.
+            if run.is_none_or(|run| begins.get(run) == Some(&index)) {
+                response = Some(run);
+            }
+            continue;
+        }
+        let early = { run.and_then(|run| begins.get(run)) }.is_some_and(|&at| at > index);
+        if matches!(item.kind, Kind::ContextHandoff(_)) {
+            found.insert(item.id.as_str(), response.flatten());
+        } else if early
+            && member(item)
+            && let Some(response) = response
+        {
+            found.insert(item.id.as_str(), response);
+        }
+    }
+    found
+}
+
+/// The run of the turn that `item` stands in ([`elsewhere`]).
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "there is one map")]
+pub fn run_of<'a>(item: &'a Item, elsewhere: &HashMap<&str, Option<&'a str>>) -> Option<&'a str> {
+    let moved = elsewhere.get(item.id.as_str()).copied();
+    moved.unwrap_or(item.run.as_deref())
 }
 
 /// Which run launched each subagent, by its id and by its thread
@@ -552,7 +609,9 @@ fn turns<'a>(
             }
             if let Some(next) = next {
                 match (turn, &mut pending) {
-                    (Some(&turn), _) => turns[turn].anchor = next,
+                    // With one line for each finished turn it stands where the turn began.
+                    (Some(&turn), _) if separate.is_some() => turns[turn].anchor = next,
+                    (Some(_), _) => {}
                     (None, Some(pending)) => pending.1 = next,
                     (None, None) => {}
                 }
@@ -878,6 +937,13 @@ fn label(ending: Ending, took: Option<Millis>) -> String {
     took.map_or_else(|| short.to_owned(), |took| format!("{long} {took}"))
 }
 
+/// Whether an item says that the user stopped the turn (`RUN_STOPPED_BY_USER_REASON`), and nothing
+/// else did.
+#[must_use]
+pub fn by_user(why: &str) -> bool {
+    why == "Stopped by user"
+}
+
 struct Fold {
     hidden: HashSet<usize>,
     /// Out of sight also when open: the line says them.
@@ -1003,6 +1069,14 @@ fn fold_of(
                 | Kind::Wake(_)
                 | Kind::Unshown
         );
+        // The line says that the user stopped the turn; any other end is said in its place.
+        if interrupt && !all {
+            if !again && matches!(&item.kind, Kind::Stopped(why) if by_user(why)) {
+                hidden.insert(at);
+                closing.insert(at);
+            }
+            continue;
+        }
         let trailing = interrupt || (step && item.status != Status::Running && !work::failed(item));
         let after = reply_at.is_some_and(|reply| position > reply);
         if !compaction(at) && after && !trailing {
@@ -1010,17 +1084,14 @@ fn fold_of(
         }
         let stays = Some(at) == last_compaction
             || (!all
-                && match &item.kind {
-                    Kind::Error(_) | Kind::Compaction { .. } => true,
-                    Kind::Stopped(_) => again,
-                    Kind::Notice { sign_in, .. } => failed && *sign_in,
-                    _ => false,
-                })
+                && matches!(item.kind, Kind::Error(_) | Kind::Compaction { .. }))
             || matches!(
                 item.kind,
                 Kind::Fork { .. } | Kind::Secret(_)
                     | Kind::Handoff(_)
                     | Kind::Link(_)
+                    // One can answer it: "Sign in", "Turn off".
+                    | Kind::Notice { sign_in: true, .. }
             )
             // Else its card under the answer stays.
             || (super::is_created(item) && (all || turn.reply.is_none()))
@@ -1036,11 +1107,12 @@ fn fold_of(
             continue;
         }
         hidden.insert(at);
-        if interrupt && !failed && all {
+        if interrupt && !failed {
             closing.insert(at);
         }
     }
-    let hides_work = hidden.iter().any(|&at| !compaction(at));
+    let hides_work =
+        { hidden.iter() }.any(|&at| !compaction(at) && (all || !closing.contains(&at)));
     // With "Fold each turn's work" a reply still has its line when there was no work to open.
     if !hides_work && (!all || turn.reply.is_none() || calls == Calls::HideAll) {
         return None;
@@ -1130,6 +1202,15 @@ fn fold_of(
             _ => String::new(),
         }
     });
+    // Another thing than the user may have ended it.
+    let mut why = shown.iter().filter_map(|item| match &item.kind {
+        Kind::Stopped(why) if run.is_some() && item.run.as_deref() == run => Some(why),
+        _ => None,
+    });
+    let stopped = match why.next() {
+        Some(first) => by_user(first) || why.any(|why| by_user(why)),
+        None => ending == Ending::Stopped,
+    };
     let key = match run {
         Some(run) => key_of(run),
         None => key_of(&shown[turn.boundary].id),
@@ -1141,12 +1222,16 @@ fn fold_of(
         hidden,
         closing,
         anchor: turn.anchor,
-        label: label(ending, took),
+        // Else what went wrong is told by its own row, and the line is like any other.
+        label: match all {
+            true => label(ending, took),
+            false => super::fold_label(took, stopped, false),
+        },
         key,
         open: is_open,
         diff,
         end: TurnEnd {
-            ending,
+            ending: if all { ending } else { Ending::Worked },
             foldable,
             said: failure.or(notice),
             reset,
@@ -1309,6 +1394,34 @@ pub(super) fn rows(
             rows.push(Row::Item(Arc::clone(&shown[at])));
         }
         rows.extend(cards.remove(&at).into_iter().flatten());
+    }
+    if !all {
+        words_before_lines(rows, &thread.stamps);
+    }
+}
+
+/// What was sent into a turn right after its closed line goes above it, with what began the turn.
+/// Opened, every word stands where it was sent.
+fn words_before_lines(rows: &mut [Row], stamps: &Stamps) {
+    for at in 1..rows.len() {
+        let above = match (&rows[at - 1], &rows[at]) {
+            (
+                Row::Fold {
+                    key,
+                    open: false,
+                    turn: Some(_),
+                    ..
+                },
+                Row::Item(item),
+            ) if matches!(item.kind, Kind::User { .. }) => match &item.run {
+                Some(run) => *key == key_of(run),
+                None => steers(stamps, item, false),
+            },
+            _ => false,
+        };
+        if above {
+            rows.swap(at - 1, at);
+        }
     }
 }
 

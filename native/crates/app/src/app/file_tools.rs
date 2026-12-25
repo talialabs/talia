@@ -23,7 +23,7 @@ use super::moving;
 use super::notices::Notice;
 use super::right::Surface;
 
-pub use edit::{Disk, Editing};
+pub use edit::{Disk, Editing, Room};
 pub use page::{At, Preview};
 pub use quit::{Quitting, Unsaved};
 
@@ -77,6 +77,10 @@ pub struct State {
     compared: RefCell<Option<(String, String, Rc<Difference>)>>,
     /// The byte of an editor's text to scroll to, once.
     reveal: HashMap<Key, usize>,
+    /// The line of an editor the pointer is over, counted from zero, and its pane.
+    over: Option<(String, Key, usize)>,
+    /// How wide the editor of each pane is, and how high each comment in it is.
+    measured: HashMap<String, f32>,
     /// Whether there was a connection when the window last looked.
     online: bool,
 }

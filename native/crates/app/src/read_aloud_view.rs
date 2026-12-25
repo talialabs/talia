@@ -5,14 +5,17 @@ use std::ops::Range;
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
-use rune_kit::{Button, ButtonVariant, Dialog};
-use talia_native_client::read_aloud::{Mark, Provider, SPEEDS, Settings};
+use rune_kit::{Button, ButtonVariant, Dialog, SelectOption};
+use talia_native_client::dictation::Provider as Keyed;
+use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM, TITLE};
-use crate::settings_page::{card, heading, setting, switch};
+use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::settings_page::{app_select, card, heading, setting, setting_noted, switch};
+use crate::voice_keys_view;
+use crate::voice_page_view::key_button;
 
 /// Under an answer: reads it, stops it, or goes on with it. `state` is how far a reading of this
 /// answer is.
@@ -250,39 +253,6 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
     Some(bar)
 }
 
-fn choice(look: &Look, key: String, name: &str, on: bool) -> El {
-    let dot = el()
-        .size(14.0, 14.0)
-        .radius(7.0)
-        .border(1.0, if on { look.text } else { look.line })
-        .center()
-        .children(on.then(|| el().size(7.0, 7.0).radius(3.5).fill(look.text)));
-    row()
-        .key(key)
-        .role("radio")
-        .focusable(true)
-        .label(name.to_owned())
-        .checked(on)
-        .px(16.0)
-        .h(36.0)
-        .gap(10.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(dot)
-        .child(text(name.to_owned()).font(SMALL_MEDIUM).color(look.text))
-}
-
-fn note(look: &Look, words: &str) -> El {
-    text(words.to_owned()).font(SMALL).color(look.muted).wrap()
-}
-
-fn named(look: &Look, words: &str) -> El {
-    text(words.to_owned())
-        .font(TITLE)
-        .color(look.text)
-        .key(format!("reader-{words}"))
-}
-
 /// What is sent away, said before anything is.
 fn consent(look: &Look, main: &Main, provider: Provider, layers: &mut Vec<El>) {
     let name = provider.label();
@@ -320,101 +290,186 @@ fn consent(look: &Look, main: &Main, provider: Provider, layers: &mut Vec<El>) {
         .build(&look.kit, layers);
 }
 
-/// Read aloud's part of the Voice page.
-pub fn settings(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
+/// The company whose key a served voice needs (`CLOUD_SPEECH_PROVIDER_NAMES`).
+fn keyed(provider: Provider) -> Option<Keyed> {
+    match provider {
+        Provider::Off | Provider::System => None,
+        Provider::Xai => Some(Keyed::Xai),
+        Provider::Openrouter => Some(Keyed::Openrouter),
+        Provider::Elevenlabs => Some(Keyed::Elevenlabs),
+    }
+}
+
+/// "Speech provider": who reads, with the key that it needs.
+fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
+    let current = main.read_aloud_settings().provider;
+    let environment = &main.environment;
+    let company = keyed(current);
+    let offer = main.voice_offer();
+    let missing = company.filter(|key| offer.is_some_and(|offer| !offer.keys.contains(key)));
+    let wrong = match (missing, main.read_aloud_catalog()) {
+        (Some(key), _) => Some(format!(
+            "{environment} has no {} API key. Add one with the key button.",
+            key.name()
+        )),
+        (None, Some(Err(why))) => Some(why.clone()),
+        (None, Some(Ok(catalog))) => catalog.error.clone(),
+        (None, None) => None,
+    };
+    let wrong = wrong.filter(|_| current.served()).map(|why| {
+        text(why)
+            .key("reader-unavailable")
+            .font(SMALL)
+            .color(look.failed)
+            .wrap()
+    });
+    let options = Provider::ALL.map(|provider| {
+        let option = SelectOption::new(provider.id(), provider.label());
+        match provider {
+            Provider::Off => option,
+            Provider::System => option.group("On this device"),
+            _ => option.group(format!("Cloud via {environment}")),
+        }
+    });
+    let sign = |provider: &str| match provider {
+        "off" => &icons::VOLUME_OFF,
+        "system" => &icons::VOLUME,
+        _ => &icons::CLOUD,
+    };
+    let muted = look.muted;
+    let words = if current.served() {
+        format!("{} via {environment}", current.label())
+    } else {
+        current.label().to_owned()
+    };
+    let name = ("reader", "Read-aloud provider");
+    let now = Some(current.id());
+    let select = app_select(main, name, options.to_vec(), now, move |app, id, _| {
+        let Some(provider) = Provider::ALL.into_iter().find(|one| one.id() == id) else {
+            return;
+        };
+        if provider == current || !provider.served() {
+            app.choose_reader(provider);
+        } else if let Some(main) = app.main_mut() {
+            main.confirm_reader(Some(provider));
+        }
+    })
+    .current_label(Some(words))
+    .leading(icon(sign(current.id()), 14.0).color(muted))
+    .option_leading(move |one| Some(icon(sign(one.id), 14.0).color(muted)))
+    .build(&look.kit, layers);
+    let key = company.map(|company| {
+        let at = app.shown_server().to_owned();
+        key_button(look, "reader-manage-key", move |app| {
+            app.manage_voice_key(&at, company, false);
+        })
+        .label("Manage read-aloud key")
+    });
+    let controls = key.into_iter().chain([select]).collect::<Vec<_>>();
+    let control = row().gap(6.0).items_center().children(controls);
+    let about = "Read completed replies with the play button beside Copy. Hosted providers \
+                 receive the response text through the selected environment.";
+    setting_noted(look, "Speech provider", about, wrong, None, vec![control]).key("reader-row")
+}
+
+/// The model and the voice, of what the provider offers.
+fn choices(look: &Look, main: &Main, layers: &mut Vec<El>) -> Vec<El> {
+    let current = main.read_aloud_settings();
+    let mut rows = Vec::new();
+    let voices = if current.provider.served() {
+        let catalog = main.read_aloud_catalog();
+        let catalog = catalog.and_then(|answer| answer.as_ref().ok());
+        let Some(catalog) = catalog.filter(|catalog| !catalog.models.is_empty()) else {
+            return rows;
+        };
+        let model = catalog.model(current);
+        let options = catalog.models.iter().map(|one| {
+            let name = if one.name.is_empty() {
+                &one.id
+            } else {
+                &one.name
+            };
+            SelectOption::new(one.id.clone(), name.clone())
+        });
+        let select = app_select(
+            main,
+            ("reader-model", "Read-aloud model"),
+            options.collect(),
+            model.map(|model| model.id.as_str()),
+            |app, id, _| app.choose_read_model(id),
+        );
+        let company = keyed(current.provider).map_or("", Keyed::name);
+        let about = format!("The {company} model that reads replies aloud.");
+        let select = select.build(&look.kit, layers);
+        rows.push(setting(look, "Model", &about, None, vec![select]).key("reader-model-row"));
+        model.map_or_else(Vec::new, |model| {
+            { model.voices.iter() }
+                .map(|voice| (voice.clone(), model.voice_name(voice).to_owned()))
+                .collect()
+        })
+    } else {
+        main.system_voices()
+    };
+    if voices.is_empty() {
+        return rows;
+    }
+    let default = [(String::new(), "Default".to_owned())];
+    let options = { default.into_iter().chain(voices) }
+        .map(|(voice, name)| SelectOption::new(voice, name))
+        .collect();
+    let name = ("reader-voice", "Read-aloud voice");
+    let now = Some(current.voice.as_str());
+    let select = app_select(main, name, options, now, |app, id, _| {
+        app.choose_read_voice(id);
+    });
+    let select = select.build(&look.kit, layers);
+    let about = "An empty value uses the provider’s default voice.";
+    rows.push(setting(look, "Voice", about, None, vec![select]).key("reader-voice-row"));
+    rows
+}
+
+/// Read aloud's part of the Voice page (`ReadAloudSettingsSection`).
+pub fn settings(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
     if let Some(provider) = main.reader_confirming() {
         consent(look, main, provider, layers);
     }
-    let current: Settings = main.read_aloud_settings().clone();
-    let providers = Provider::ALL.into_iter().map(|provider| {
-        let key = format!("reader-{}", provider.id());
-        let on = current.provider == provider;
-        choice(look, key, provider.label(), on).on_press(move |app: &mut App, _: &mut Tx| {
-            if !on && provider.served() {
-                if let Some(main) = app.main_mut() {
-                    main.confirm_reader(Some(provider));
-                }
-            } else {
-                app.choose_reader(provider);
-            }
-        })
-    });
-    let mut parts = vec![
-        heading(look, "Read aloud").key("reader-heading"),
-        card(look, providers.collect()).key("readers"),
-    ];
-    if current.provider == Provider::Off {
-        return col().key("read-aloud").gap(10.0).children(parts);
+    // The page of dictation draws it where there is one.
+    if let Some(form) = main.key_form().filter(|_| !main.has_microphone()) {
+        voice_keys_view::dialog(look, main, form, layers);
     }
-    let mut voices = Vec::new();
-    if current.provider.served() {
-        match main.read_aloud_catalog() {
-            None => parts.push(note(look, "Asking the server…").key("reader-asking")),
-            Some(Err(why)) => parts.push(note(look, why).key("reader-unavailable")),
-            Some(Ok(catalog)) if catalog.error.is_some() => {
-                let why = catalog.error.as_deref().unwrap_or_default();
-                parts.push(note(look, why).key("reader-unavailable"));
-            }
-            Some(Ok(catalog)) => {
-                if let Some(model) = catalog.model(&current) {
-                    if catalog.models.len() > 1 {
-                        let models = catalog.models.iter().map(|one| {
-                            let id = one.id.clone();
-                            let name = if one.name.is_empty() {
-                                &one.id
-                            } else {
-                                &one.name
-                            };
-                            let key = format!("model-{id}");
-                            choice(look, key, name, one.id == model.id).on_press(
-                                move |app: &mut App, _: &mut Tx| app.choose_read_model(&id),
-                            )
-                        });
-                        parts.push(named(look, "Model"));
-                        parts.push(card(look, models.collect()).key("models"));
-                    }
-                    voices = model
-                        .voices
-                        .iter()
-                        .map(|voice| (voice.clone(), model.voice_name(voice).to_owned()))
-                        .collect();
-                }
-            }
-        }
-    } else {
-        voices = main.system_voices();
+    let mut rows = vec![provider_row(look, app, main, layers)];
+    if main.read_aloud_settings().provider != Provider::Off {
+        rows.extend(choices(look, main, layers));
+        rows.extend(playing(look, main, layers));
     }
-    if !voices.is_empty() {
-        let default = [(String::new(), "Default".to_owned())];
-        let rows = default.into_iter().chain(voices).map(|(voice, name)| {
-            let on = current.voice == voice;
-            choice(look, format!("voice-{voice}"), &name, on)
-                .on_press(move |app: &mut App, _: &mut Tx| app.choose_read_voice(&voice))
-        });
-        parts.push(named(look, "Voice"));
-        parts.push(card(look, rows.collect()).key("voices"));
-    }
+    col()
+        .key("read-aloud")
+        .gap(10.0)
+        .child(heading(look, "Read aloud").key("reader-heading"))
+        .child(card(look, rows).key("reader-rows"))
+}
+
+/// How it is read, and a try of it.
+fn playing(look: &Look, main: &Main, layers: &mut Vec<El>) -> [El; 3] {
+    let current = main.read_aloud_settings();
+    let speeds = SPEEDS.map(|speed| SelectOption::new(speed.to_string(), format!("{speed}×")));
+    let speed = app_select(
+        main,
+        ("reader-speed", "Read-aloud speed"),
+        speeds.to_vec(),
+        Some(&current.speed.to_string()),
+        |app, id, _| {
+            if let Ok(speed) = id.parse() {
+                app.set_reading_speed(speed);
+            }
+        },
+    );
+    let speed = speed.build(&look.kit, layers);
     let skip = current.skip_code_blocks;
-    let code = switch(look, !skip)
-        .key("read-code")
-        .label("Read code blocks")
+    let code = switch(look, skip)
+        .key("reader-skip-code")
+        .label("Skip code blocks when reading")
         .on_press(move |app: &mut App, _: &mut Tx| app.set_read_code(skip));
-    let rows = vec![
-        setting(
-            look,
-            "Speed",
-            "How fast an answer is read.",
-            None,
-            vec![speeds(look, current.speed)],
-        ),
-        setting(
-            look,
-            "Read code blocks",
-            "Code is skipped unless this is on.",
-            None,
-            vec![code],
-        ),
-    ];
     let (label, sign) = if main.previewing() {
         ("Stop preview", &icons::STOP)
     } else {
@@ -428,15 +483,13 @@ pub fn settings(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
                 main.press_preview();
             }
         });
-    let mut rows = rows;
-    rows.push(setting(
-        look,
-        "Preview",
-        main.preview_error()
-            .unwrap_or("Play a short sample using the selected speech provider."),
-        None,
-        vec![preview.build(&look.kit).key("reader-preview")],
-    ));
-    parts.push(card(look, rows).key("reader-rows"));
-    col().key("read-aloud").gap(10.0).children(parts)
+    let preview = preview.build(&look.kit).key("reader-preview");
+    let sample = "Play a short sample using the selected speech provider.";
+    let said = main.preview_error().unwrap_or(sample);
+    let about = "Read the prose and inline identifiers without narrating fenced code blocks.";
+    [
+        setting(look, "Speed", "Playback speed.", None, vec![speed]).key("reader-speed-row"),
+        setting(look, "Skip code blocks", about, None, vec![code]).key("reader-code-row"),
+        setting(look, "Preview", said, None, vec![preview]).key("reader-preview-row"),
+    ]
 }

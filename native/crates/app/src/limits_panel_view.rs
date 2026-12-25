@@ -1,45 +1,39 @@
 //! The limits of the thread's provider, account by account: over the message field after
-//! `/usage-limits`, and in the pop-up of the low-usage notice (`ComposerUsageLimits.tsx`).
+//! `/usage-limits` (`ComposerUsageLimits.tsx`).
 
 use rune::{El, Tx, col, el, hex, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Placement, Popover};
+use rune_kit::{Button, ButtonVariant};
 use talia_native_client::limits::{self, Window};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::Choice;
 use talia_native_client::usage::pools::panel::{Account, Report};
 
-use crate::app::limits_panel::Place;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::pane_view::way_back;
 use crate::sign_in_view::redacted;
 use crate::usage_limits_view::{layer, manage, pace_words, provider, share};
 use crate::{icons, usage_chart};
 
-/// Under this much left the panel warns, as the low-usage notice does.
+/// Under this much left the panel warns.
 const LOW: u8 = 25;
 const BAR: f32 = 12.0;
 const TRACK: f32 = 6.0;
 
-/// The accounts of one place, whose keys are told from those of the other and of another pane.
+/// The accounts, whose keys are told from those of another pane.
 struct Shown<'a> {
     look: &'a Look,
     main: &'a Main,
-    place: Place,
     named: String,
     now: Millis,
 }
 
 impl<'a> Shown<'a> {
-    fn new(look: &'a Look, main: &'a Main, place: Place, now: Millis) -> Self {
-        let named = match place {
-            Place::Panel => way_back(main, "limits-panel"),
-            Place::PopUp => way_back(main, "limits-pop-up"),
-        };
+    fn new(look: &'a Look, main: &'a Main, now: Millis) -> Self {
+        let named = way_back(main, "limits-panel");
         Self {
             look,
             main,
-            place,
             named,
             now,
         }
@@ -58,17 +52,17 @@ impl<'a> Shown<'a> {
         let look = self.look;
         let name = |words: &str| text(words).font(TINY_MEDIUM).color(look.text).wrap();
         let label = if one.private {
-            let shown = self.main.limits_address_shown(self.place, &one.id);
+            let shown = self.main.limits_address_shown(&one.id);
             let (face, help) = if shown {
                 (one.label.as_str(), "Click to hide account")
             } else {
                 ("••••••", "Click to reveal account")
             };
-            let (place, id) = (self.place, one.id.clone());
+            let id = one.id.clone();
             let label = "Toggle account label visibility".to_owned();
             let key = format!("{}:address:{at}", self.named);
             redacted(&key, label, help, name(face), move |main| {
-                main.toggle_limits_address(place, &id);
+                main.toggle_limits_address(&id);
             })
         } else {
             name(&one.label)
@@ -172,20 +166,8 @@ impl<'a> Shown<'a> {
                 Button::new(one.action)
                     .variant(ButtonVariant::Outline)
                     .on_press(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.close_low();
-                        }
                         crate::limits::open_limits(app);
-                        let shown = |app: &App, id: &str| {
-                            let mut machines = app.usage_machines().into_iter();
-                            machines.any(|one| one.shown && one.id == id)
-                        };
-                        let mut offers = app.credit_offers().into_iter();
-                        let offer =
-                            offers.find(|one| one.input == input && shown(app, &one.machine));
-                        if let Some(offer) = offer {
-                            app.ask_credit(offer);
-                        }
+                        app.wish_credit(input.clone());
                     })
                     .build(&self.look.kit)
                     .key(format!("{}:credit:{at}:{index}", self.named)),
@@ -196,8 +178,7 @@ impl<'a> Shown<'a> {
         let look = self.look;
         let source = one.source.as_deref().map(|source| {
             // A hub names an account after its file, which may hold the address.
-            let hidden =
-                one.id.contains('@') && !self.main.limits_address_shown(self.place, &one.id);
+            let hidden = one.id.contains('@') && !self.main.limits_address_shown(&one.id);
             let id = if hidden {
                 "••••••"
             } else {
@@ -265,7 +246,7 @@ impl<'a> Shown<'a> {
 pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
     let now = app.now;
     let report = main.limits_panel(now)?;
-    let shown = Shown::new(look, main, Place::Panel, now);
+    let shown = Shown::new(look, main, now);
     let low = report
         .tightest()
         .is_some_and(|(_, window)| limits::left(window) < LOW);
@@ -327,49 +308,4 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
                     .child(col().pr(8.0).gap(12.0).children(shown.accounts(&report))),
             ),
     )
-}
-
-/// The same under the share of the low-usage notice, while a press has it open.
-pub(crate) fn pop_up(app: &App, main: &Main, dark: bool, window: f32, layer: &mut Vec<El>) {
-    if !main.low_open() || main.low_limit(app.now).is_none() {
-        return;
-    }
-    let look = app.look(dark);
-    let shown = Shown::new(look, main, Place::PopUp, app.now);
-    let accounts = main.limits_report(Place::PopUp, app.now).map_or_else(
-        || vec![shown.small("Usage limits are unavailable")],
-        |report| shown.accounts(&report),
-    );
-    let body = col()
-        .gap(12.0)
-        .min_h(0.0)
-        .child(
-            text("Usage limits")
-                .role("heading")
-                .font(SMALL_MEDIUM)
-                .color(look.title),
-        )
-        .child(
-            col()
-                .key(way_back(main, "limits-pop-up-body"))
-                .max_h(384.0)
-                .min_h(0.0)
-                .shrink()
-                .scroll(crate::issues_view::scrolls())
-                .child(col().pr(8.0).gap(12.0).font(SMALL).children(accounts)),
-        );
-    Popover::new(way_back(main, "limits-pop-up"))
-        .anchor_key(way_back(main, crate::limits::SHARE))
-        .label("Usage limits")
-        .placement(Placement::TopStart)
-        .width((window - 32.0).min(512.0))
-        .open(true)
-        .close_on_escape(true)
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_low();
-            }
-        })
-        .child(body)
-        .build_overlay(&look.kit, layer);
 }

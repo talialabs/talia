@@ -23,7 +23,7 @@ pub fn overlay(app: &App, look: &Look, main: &Main) -> Option<El> {
     let panel = col()
         .key("add-dialog")
         .role("dialog")
-        .label("Add project")
+        .label(called(&adding.step))
         .w(WIDTH)
         .max_w_full()
         .radius(14.0)
@@ -64,6 +64,15 @@ pub fn overlay(app: &App, look: &Look, main: &Main) -> Option<El> {
             .hit()
             .child(panel),
     )
+}
+
+/// What the dialog is for.
+fn called(step: &Step) -> &'static str {
+    match step {
+        Step::Workspace { project: true, .. } => "Change project folder",
+        Step::Workspace { .. } => "Choose folder",
+        _ => "Add project",
+    }
 }
 
 /// The machine that a step works on.
@@ -149,6 +158,7 @@ fn head(app: &App, look: &Look, server: &Arc<str>, main: &Main, adding: &Adding)
     let (name, hint) = match adding.step {
         Step::Address => ("Git URL", "Enter Git clone URL"),
         Step::Destination(_) => ("Destination", "Enter path (e.g. ~/projects/my-app)"),
+        Step::Workspace { .. } => ("Folder", "Choose a workspace folder"),
         _ => ("Folder", "Enter path (e.g. ~/projects/my-app)"),
     };
     let edited = Arc::clone(server);
@@ -204,11 +214,11 @@ fn line(look: &Look, key: String, name: String, on: bool) -> El {
     if on { line.fill(look.hover) } else { line }
 }
 
-fn rows() -> El {
+fn rows(step: &Step) -> El {
     col()
         .key("add-rows")
         .role("listbox")
-        .label("Add project")
+        .label(called(step))
         .px(6.0)
         .py(6.0)
 }
@@ -226,7 +236,7 @@ fn machines(app: &App, look: &Look, adding: &Adding, then: Then) -> El {
     let offers = app.adding_offers(then);
     if offers.is_empty() {
         let none = "No connected machine can add a project.";
-        return rows().child(
+        return rows(&adding.step).child(
             col()
                 .key("add-said")
                 .role("status")
@@ -260,7 +270,7 @@ fn machines(app: &App, look: &Look, adding: &Adding, then: Then) -> El {
         // The dialog opens on the first.
         if index == 0 { line.autofocus() } else { line }
     });
-    rows().child(group(look, "Machines")).child(
+    rows(&adding.step).child(group(look, "Machines")).child(
         col()
             .key("add-machines")
             .max_h(320.0)
@@ -273,7 +283,7 @@ fn machines(app: &App, look: &Look, adding: &Adding, then: Then) -> El {
 }
 
 fn body(look: &Look, main: &Main, adding: &Adding) -> El {
-    let body = rows();
+    let body = rows(&adding.step);
     if adding.step == Step::Source {
         let title = group(look, "Sources");
         let sources = crate::starts_view::sources(look, main, adding.highlighted());
@@ -323,7 +333,9 @@ fn body(look: &Look, main: &Main, adding: &Adding) -> El {
     let said = match adding.step {
         Step::Address => Some("Enter a Git clone URL and press Enter to continue."),
         Step::Destination(_) => Some("Choose a destination path and press Enter to clone."),
-        _ if adding.creates() => Some("Press Enter to create this folder and add it as a project."),
+        Step::Folder if adding.creates() => {
+            Some("Press Enter to create this folder and add it as a project.")
+        }
         _ => None,
     };
     let said = said.filter(|_| none).map(|said| {

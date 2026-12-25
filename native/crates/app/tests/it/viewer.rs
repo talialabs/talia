@@ -47,6 +47,24 @@ fn pictured(runtime: &mut Runtime<App>, label: &str) {
     }
 }
 
+/// The same for the picture the viewer shows, by its size.
+pub(crate) fn opened(runtime: &mut Runtime<App>, size: (u32, u32)) {
+    let start = std::time::Instant::now();
+    let here = |runtime: &Runtime<App>| {
+        let tile = main_of(runtime).viewer().expect("a viewer").tile();
+        let full = tile.full.as_ref().map(|full| full.shown.natural);
+        full.map(|(wide, high)| (wide.round(), high.round()))
+    };
+    #[expect(clippy::cast_precision_loss, reason = "small pictures")]
+    let size = (size.0 as f32, size.1 as f32);
+    while here(runtime) != Some(size) {
+        assert!(start.elapsed().as_secs() < 20, "no picture of {size:?}");
+        std::thread::yield_now();
+        runtime.update(|_, _| ());
+        settle(runtime);
+    }
+}
+
 #[test]
 fn a_threads_pictures_are_gone_through_and_the_viewer_closes_on_escape() {
     let mut runtime = scene("viewer");
@@ -64,7 +82,7 @@ fn a_threads_pictures_are_gone_through_and_the_viewer_closes_on_escape() {
     );
     assert_eq!(at(&runtime), 2);
     assert!(says(&runtime, "curves.png (3/4)"));
-    assert!(says(&runtime, "640 \u{d7} 360"));
+    assert!(says(&runtime, "Next media"));
 
     runtime.key(KeyEvent::from(Key::Right));
     main_mut(&mut runtime, serve);
@@ -76,8 +94,10 @@ fn a_threads_pictures_are_gone_through_and_the_viewer_closes_on_escape() {
     runtime.key(KeyEvent::from(Key::Left));
     main_mut(&mut runtime, serve);
     assert_eq!(at(&runtime), 3);
-    click(&mut runtime, "tile-1");
-    assert_eq!(at(&runtime), 1);
+    click(&mut runtime, "picture-after");
+    assert_eq!(at(&runtime), 0);
+    click(&mut runtime, "picture-before");
+    assert_eq!(at(&runtime), 3);
 
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
@@ -388,19 +408,19 @@ fn in_the_middle(runtime: &Runtime<App>, what: &str) {
 
 #[test]
 fn a_large_view_has_its_picture_in_the_middle() {
-    // Named in an answer: one of several, over the tiles of the others.
+    // Named in an answer: one of several.
     let mut runtime = scene("viewer");
-    pictured(&mut runtime, "640 \u{d7} 360");
+    opened(&mut runtime, (640, 360));
     in_the_middle(&runtime, "of an answer");
 
     // Of the message being written: small, wide, larger than the window and tall.
     let sizes = [
-        (64, 64, "64 \u{d7} 64"),
-        (1200, 200, "1,200 \u{d7} 200"),
-        (2000, 1500, "2,000 \u{d7} 1,500"),
-        (200, 2000, "200 \u{d7} 2,000"),
+        (64, 64, "small"),
+        (1200, 200, "wide"),
+        (2000, 1500, "large"),
+        (200, 2000, "tall"),
     ];
-    for (width, height, said) in sizes {
+    for (width, height, what) in sizes {
         let mut runtime = scene("answer-pictures");
         let rgba = vec![128; width as usize * height as usize * 4];
         let png = rune::image::encode_png_rgba8(width, height, &rgba).expect("a PNG");
@@ -411,15 +431,16 @@ fn a_large_view_has_its_picture_in_the_middle() {
             main.open_draft_picture(&thread, 0);
             serve(main);
         });
-        pictured(&mut runtime, said);
-        in_the_middle(&runtime, said);
-        // At its own size, one larger than the room is seen by its middle, and the rest of it is
-        // moved into sight.
+        opened(&mut runtime, (width, height));
+        in_the_middle(&runtime, what);
+        // Enlarged, it is seen by its middle, and the rest of it is moved into sight.
         if width == 2000 {
-            click(&mut runtime, "zoom-actual");
+            let before = rect(&runtime, "picture")[2];
+            runtime.click("viewer-area");
+            settle(&mut runtime);
             let [x, y, w, h] = rect(&runtime, "picture");
             let [left, top, wide, high] = rect(&runtime, "stage-0");
-            assert_eq!([w, h], [2000.0, 1500.0]);
+            assert!((w - 2.0 * before).abs() <= 1.0, "{w} from {before}");
             let off = [
                 x + w / 2.0 - (left + wide / 2.0),
                 y + h / 2.0 - (top + high / 2.0),
@@ -523,7 +544,7 @@ fn a_player_stands_where_the_answer_has_it_also_while_it_is_said() {
 #[test]
 fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     let mut runtime = scene("viewer");
-    pictured(&mut runtime, "640 \u{d7} 360");
+    opened(&mut runtime, (640, 360));
     // A second press within the time of a double click drags, as a double click does not zoom.
     let press = |runtime: &mut Runtime<App>, x: f32, y: f32| {
         for _ in 0..8 {
@@ -538,8 +559,8 @@ fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     assert!(main_of(&runtime).viewer().is_some(), "on the picture");
     let [_, _, closer, _] = rect(&runtime, "picture");
     assert!((closer - 2.0 * w).abs() <= 1.0, "{closer} from {w}");
-    // Again: it fits as before.
-    press(&mut runtime, x + w / 2.0, y + h / 2.0);
+    // Again, and far enough away that it is no double press: it fits as before.
+    press(&mut runtime, x + w / 2.0 + 60.0, y + h / 2.0 + 40.0);
     assert_eq!(rect(&runtime, "picture"), [x, y, w, h]);
     press(&mut runtime, 4.0, y + h / 2.0);
     assert!(main_of(&runtime).viewer().is_none(), "beside the picture");

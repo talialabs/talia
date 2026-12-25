@@ -24,6 +24,7 @@ impl App {
         for main in self.machines.every_parked() {
             main.take_up_choices();
         }
+        self.hidden_limits = self.store.hidden_limits();
         // Another window of this app may have turned SnapShots off, or chosen another key.
         self.sync_snapshot_shortcut();
         true

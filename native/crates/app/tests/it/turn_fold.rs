@@ -139,11 +139,11 @@ fn a_steered_turn_has_one_line_and_with_the_setting_off_one_for_each_message() {
     let mut runtime = scene_with(home.path().to_path_buf(), "one-fold", tall, || scenes::NOW);
     let one = [
         "ask",
+        "turn-fold:r1",
         "drawn",
         "blue",
         "coloured",
         "legend",
-        "turn-fold:r1",
         "done",
     ];
     assert_eq!(rows(&runtime), one);
@@ -159,7 +159,7 @@ fn a_steered_turn_has_one_line_and_with_the_setting_off_one_for_each_message() {
         at("turn-fold:r1") < at("plan") && at("plan") < at("done"),
         "{open:?}"
     );
-    assert!(at("coloured") < at("turn-fold:r1"), "{open:?}");
+    assert!(at("turn-fold:r1") < at("coloured"), "{open:?}");
     runtime.click("turn-fold:r1/fold");
     settle(&mut runtime);
     assert_eq!(rows(&runtime), one);
@@ -186,22 +186,22 @@ fn only_finished_turns_change_with_the_setting() {
     };
     let on = running(&runtime);
     assert!(on.len() > 3);
-    // Those before it say how they ended.
-    for words in [
-        "Worked for",
-        "Stopped at",
-        "Stopped by you.",
-        "Failed after",
+    // Those before it have their line, in the web app's words: one that failed only worked.
+    for (words, times) in [
+        ("Worked for", 2),
+        ("You stopped after", 1),
+        ("Stopped at", 0),
+        ("Failed after", 0),
     ] {
-        assert_eq!(says(&runtime, words), 1, "{words}");
+        assert_eq!(says(&runtime, words), times, "{words}");
     }
-    // The error keeps its row, and what was stopped is told in full under the opened line.
+    // The error keeps its row. That the user stopped a turn is only on its line.
     let has = |runtime: &Runtime<App>, key: &str| rows(runtime).iter().any(|row| row == key);
     assert!(has(&runtime, "broke") && !has(&runtime, "send"));
     assert!(!has(&runtime, "stop"));
     runtime.click("turn-fold:r2/fold");
     settle(&mut runtime);
-    assert!(has(&runtime, "stop") && has(&runtime, "draw"));
+    assert!(!has(&runtime, "stop") && has(&runtime, "draw"));
     keep(&mut runtime, "oneFoldPerTurn", false);
     assert_eq!(running(&runtime), on);
     assert_eq!(says(&runtime, "Stopped at"), 0);

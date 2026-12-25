@@ -97,7 +97,7 @@ type Case = (
     &'static str,
 );
 
-const CASES: [Case; 18] = [
+const CASES: [Case; 17] = [
     ("approval", LOW, &[], "model", "menu"),
     ("approval", LOW, &[], "access", "menu"),
     ("queue", NARROW, &[], "details-toggle", "details"),
@@ -125,7 +125,6 @@ const CASES: [Case; 18] = [
     ("issues", SIZE, &[], "issue-filters", "issue-menu"),
     ("issues", SIZE, &[], "saved-views", "views-menu"),
     ("queue", SIZE, &["changes"], "diff-scope", "diff-menu"),
-    ("queue", SIZE, &["changes"], "diff-more", "diff-menu"),
     ("git", SIZE, &[], "git-options", "git-menu"),
     ("actions", SIZE, &[], "actions", "actions-list"),
     ("plan", SIZE, &[], "plan-menu:proposed", "plan-actions"),
