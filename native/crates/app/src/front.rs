@@ -44,7 +44,7 @@ pub(crate) const PALETTE_PLACE: &str = "presses";
 /// Tells every server on the window what is in front of it.
 pub(crate) fn seen(app: &App, drawn: &El) {
     let front = of(drawn);
-    let listed = lists(drawn);
+    let listed = app.lists_in_rows > 0 || lists(drawn);
     let Some(main) = app.main() else { return };
     let tell = |main: &Main| {
         main.front.set(front);

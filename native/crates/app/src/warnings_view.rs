@@ -132,6 +132,10 @@ pub fn list(look: &Look, main: &Main, beside: Option<&str>, warnings: &[Warning]
     let list = col()
         .key("turn-warnings-list")
         .surface("dialog")
+        .on_mount(|app: &mut App, _: &mut rune::Tx| app.lists_in_rows += 1)
+        .on_unmount(|app: &mut App, _: &mut rune::Tx| {
+            app.lists_in_rows = app.lists_in_rows.saturating_sub(1);
+        })
         .label(heading)
         // Its words have nothing to press: Tab from the button comes to the list.
         .focusable(true)

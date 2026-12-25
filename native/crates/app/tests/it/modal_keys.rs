@@ -406,6 +406,46 @@ fn under_an_open_menu_the_thread_is_neither_settled_nor_pinned() {
     }
 }
 
+/// The list hangs in a row of the conversation, which is drawn later than the window around it.
+#[test]
+fn under_the_warnings_of_a_turn_the_thread_is_neither_settled_nor_pinned() {
+    for screen in ["events-running", "beside-warnings"] {
+        for key in ['s', 'p'] {
+            let mut runtime = scene(screen);
+            let chips = { runtime.elements().into_iter() }.filter(|one| one.role == "button");
+            let mut chips =
+                chips.filter(|one| one.key.as_deref().is_some_and(|key| key == "turn-warnings"));
+            let chip = chips.next().expect("a turn that warns");
+            runtime.try_click(&chip.path).expect("in reach");
+            settle(&mut runtime);
+            assert!(main_of(&runtime).is_listed_over(), "{screen}");
+            let before = actions(&runtime).len();
+            let event = with(Key::Command(key), true, false, true);
+            press(&mut runtime, event.clone());
+            assert_eq!(actions(&runtime).len(), before, "{screen}: {key}");
+            press(&mut runtime, KeyEvent::from(Key::Escape));
+            assert!(!main_of(&runtime).is_listed_over(), "{screen}");
+            press(&mut runtime, event);
+            assert!(actions(&runtime).len() > before, "{screen}: {key}, closed");
+        }
+    }
+}
+
+/// In a narrow window only the pane with the keyboard is drawn: what is open in the other one holds
+/// back no key.
+#[test]
+fn warnings_that_are_no_longer_on_the_screen_hold_back_no_key() {
+    let mut runtime = scene_in("events-running", (700.0, 800.0), || scenes::NOW);
+    runtime.click("turn-warnings");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).is_listed_over());
+    let rules = json!([rule("diff.toggle", "f8", false, false, false)]);
+    bound(&mut runtime, &rules);
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    assert!(runtime.find("turn-warnings-list").is_none());
+    assert!(!main_of(&runtime).is_listed_over());
+}
+
 /// Rune closes the window, and with it the app, for a ⌘W that nobody took.
 #[test]
 fn the_key_that_closes_a_tab_is_never_left_to_the_window() {
