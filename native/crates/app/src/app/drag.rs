@@ -97,6 +97,11 @@ impl Default for State {
 }
 
 impl State {
+    /// The drop the list is shown by. Another has another number.
+    pub(super) fn held_drop(&self) -> Option<u64> {
+        self.held.as_ref().map(|(drop, _)| *drop)
+    }
+
     /// Puts the rows as the held drop leaves them. Without a Working section what runs is among
     /// the active ones.
     pub(super) fn arrange(&self, listed: &mut [(Arc<str>, Arc<ThreadRow>)], shelved: bool) {
