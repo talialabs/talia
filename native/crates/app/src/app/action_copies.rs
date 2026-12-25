@@ -1,6 +1,6 @@
 //! The actions of a project that several machines have (`useProjectScriptSettings.ts`). An action is
-//! a command that runs on the machine it is saved on, so where a change goes stands beside it
-//! before it is made, and it goes nowhere else. From the project's page a new action goes to every
+//! a command that runs on the machine it is saved on, so where a change goes is said before
+//! it is made, and it goes nowhere else. From the project's page a new action goes to every
 //! machine that is there, and a change of one where all have the same list; else it stays on the
 //! machine of the page, as do the form at a thread and the way back to the actions of all projects.
 
@@ -171,7 +171,7 @@ impl Main {
         now
     }
 
-    /// Where a change of the actions is made, for beside its button: `verb` is what is done, as
+    /// Where a change of the actions is made, said before it is made: `verb` is what is done, as
     /// "Saved". None where only one machine is known.
     pub(crate) fn action_goes(
         &self,
@@ -208,7 +208,10 @@ impl Main {
                 !one.away && (adding || one.same) && !targets.iter().any(|to| to.is(one))
             });
             if !late.is_empty() {
-                said += &format!(" Came only now, so left out: {}.", listed(&late));
+                said += &format!(
+                    " Not included when this opened, so left out: {}.",
+                    listed(&late)
+                );
             }
         }
         Some(said)

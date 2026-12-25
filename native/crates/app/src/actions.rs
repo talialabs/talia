@@ -468,7 +468,7 @@ impl Main {
     }
 
     /// Saves what the form says. The form goes when the server has taken it. `targets` are the
-    /// other machines that stood beside the button: not those there are now, which nobody read.
+    /// other machines that the form named: not those there are now, which nobody read.
     pub(crate) fn save_action(&mut self, targets: Vec<There>) {
         let Some(page) = self.current_form().map(|form| form.on_page) else {
             return;

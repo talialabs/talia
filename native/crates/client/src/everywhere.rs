@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::MODES;
 use crate::preferences::{self, Control, Held};
-use crate::project_setup::{MERGE_METHODS, SUBMODULE_MODES};
+use crate::project_setup::{ACCESS, MERGE_METHODS, SUBMODULE_MODES};
 use crate::settings;
 use crate::threads::Mode as Workspace;
 use crate::turns::resume;
@@ -300,8 +300,10 @@ pub fn varied(
                     _ => !same(key, &mine.effective, &other.effective),
                 };
                 let aligns = match project {
-                    Some(_) => mine.own(key) != other.own(key),
-                    None => mixed,
+                    // "Use this everywhere" gives what holds here, not the way back to what holds
+                    // for all projects there, which may be a wider access.
+                    Some(_) if key != ACCESS => mine.own(key) != other.own(key),
+                    _ => mixed,
                 };
                 if mixed || aligns {
                     found.on.push(Elsewhere {

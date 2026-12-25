@@ -11,9 +11,11 @@ use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::everywhere::{self, Change, Other, Varied};
 use talia_native_client::preferences;
+use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::UPDATE;
 use talia_native_client::wire::ModelSelection;
 
+use super::access_copies::is_access;
 use super::device_settings::Tool;
 use super::notices::Notice;
 use super::settings::Page;
@@ -118,7 +120,7 @@ impl App {
     /// Makes each change of the settings on the other connected servers.
     pub(super) fn hand_out_settings(&mut self) -> bool {
         let servers = self.all_servers();
-        let mut changed = false;
+        let mut changed = self.hand_out_access();
         for from in &servers {
             let Some(main) = self.server_mut(from) else {
                 continue;
@@ -154,7 +156,11 @@ impl App {
     }
 
     /// The other servers that can be told, for a project those that have it, with its id there.
-    fn others_with(&self, from: &str, project: Option<&str>) -> Vec<(String, Option<String>)> {
+    pub(super) fn others_with(
+        &self,
+        from: &str,
+        project: Option<&str>,
+    ) -> Vec<(String, Option<String>)> {
         let there = |id: &str| self.server_screen(id).is_some_and(Main::takes_settings);
         match project {
             Some(project) => (self.copies_of(from, project).into_iter())
@@ -197,13 +203,18 @@ impl App {
         };
         // The page may be drawn from another server, which then is the one that is compared.
         let about = main.settings_about().unwrap_or(self.fronted()).to_owned();
-        let Some(subject) = self.server_screen(&about) else {
+        let looked = self.look_at_access(&about);
+        self.compare_with(&about) || looked
+    }
+
+    fn compare_with(&mut self, about: &str) -> bool {
+        let Some(subject) = self.server_screen(about) else {
             return false;
         };
         let compared = subject.shared_project().map(str::to_owned);
         let (others, away, varied) = if subject.shares_settings() {
             let project = subject.shared_project();
-            let others = self.others_with(&about, project);
+            let others = self.others_with(about, project);
             let others: Vec<(&Main, Option<String>)> = others
                 .into_iter()
                 .filter_map(|(id, project)| Some((self.server_screen(&id)?, project)))
@@ -225,7 +236,7 @@ impl App {
                 .collect();
             let varied = everywhere::varied(&subject.machine_settings(), project, &seen);
             let names = seen.iter().map(|one| one.name.to_owned()).collect();
-            let copies = project.map(|project| self.copies_of(&about, project));
+            let copies = project.map(|project| self.copies_of(about, project));
             let away = { copies.unwrap_or_default().into_iter() }
                 .filter(|one| one.server != about)
                 .filter(|one| {
@@ -239,7 +250,7 @@ impl App {
         } else {
             (Vec::new(), Vec::new(), BTreeMap::new())
         };
-        let Some(subject) = self.server_mut(&about) else {
+        let Some(subject) = self.server_mut(about) else {
             return false;
         };
         let state = &mut subject.everywhere;
@@ -275,7 +286,7 @@ impl Main {
     }
 
     /// The project whose own settings the page is about.
-    fn shared_project(&self) -> Option<&str> {
+    pub(super) fn shared_project(&self) -> Option<&str> {
         if self.settings_page() == Some(Page::Projects) {
             return self.project_page().map(|(_, project)| project.id.as_str());
         }
@@ -284,6 +295,10 @@ impl Main {
 
     /// Has the other servers told of a change of `project` that is made here now.
     pub(super) fn share(&mut self, change: Change, project: &str) {
+        if is_access(&change) {
+            self.share_access(change, Some(project.to_owned()));
+            return;
+        }
         if self.shares_settings() {
             let project = Some(project.to_owned());
             self.everywhere.outbox.push((change, project));
@@ -292,6 +307,10 @@ impl Main {
 
     /// The same for a setting that only all projects share, whichever the page is about.
     pub(super) fn share_for_all(&mut self, change: Change) {
+        if is_access(&change) {
+            self.share_access(change, None);
+            return;
+        }
         if self.shares_settings() {
             self.everywhere.outbox.push((change, None));
         }
@@ -463,6 +482,7 @@ impl Main {
             {
                 Change::OwnRules
             }
+            project if key == ACCESS => self.access_as_shown(project),
             project => everywhere::align(&settings, project, key),
         };
         drop(settings);

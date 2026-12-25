@@ -6,6 +6,7 @@ use rune::{El, col, icon, text};
 use rune_kit::SelectOption;
 use serde_json::{Value, json};
 use talia_native_client::catalog::{self, Catalog, MODES, chosen};
+use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::{self, Config, Defaults};
 use talia_native_client::wire::ModelSelection;
 
@@ -14,7 +15,9 @@ use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL};
-use crate::preferences_view::{marked, section, shared, source, switch_of, way_back};
+use crate::preferences_view::{
+    marked, section, shared, source, switch_of, way_back, with_machines,
+};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, setting_noted,
 };
@@ -72,7 +75,10 @@ pub(crate) fn row_of(
         Some(said) => vec![said],
         None => controls,
     };
-    let note = source(look, main, key);
+    let mut note = source(look, main, key);
+    if key == ACCESS {
+        note = with_machines(look, main, note);
+    }
     marked(
         look,
         main,

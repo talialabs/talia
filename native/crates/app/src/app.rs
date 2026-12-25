@@ -4,6 +4,7 @@
 
 pub mod about;
 pub mod access;
+pub(crate) mod access_copies;
 mod access_extras;
 pub mod acp_registry;
 pub(crate) mod action_copies;
@@ -712,6 +713,7 @@ pub struct Main {
     pub generators: text_generators::State,
     pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
+    pub(crate) access_copies: access_copies::State,
     pub(crate) action_copies: action_copies::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -2067,6 +2069,7 @@ impl Main {
             generators: text_generators::State::default(),
             usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
+            access_copies: access_copies::State::default(),
             action_copies: action_copies::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),

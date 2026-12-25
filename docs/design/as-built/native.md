@@ -3915,6 +3915,12 @@ Missing or not tried:
   by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
   other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
   machine that had it already gets it twice.
+- **The default permissions** (`app/access_copies.rs`) are what agents may do without asking, so unlike the other
+  settings, and unlike upstream, their row says which machines get what is picked, and names one that is away. The
+  machines are settled as the page opens: one that comes later is named and gets nothing until it is opened again.
+  A reset of a project goes only to machines where the same holds for all projects; elsewhere the project keeps its own
+  and the machine is named, since what holds there was not shown and may be more. "Use this everywhere" gives a project
+  the shown value, never the way back. "Agent browser access" and the device switches go everywhere as other settings.
 - **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
   and the project are remembered on the shown server's screen until the settings close, also past
   pages without a picker. A page about all is drawn from one server that stands for them: the shown
@@ -3951,7 +3957,7 @@ Missing or not tried:
   change one server.
 - A server that refuses a change, silently drops the key or has not the chosen model or account is
   named in a message; the others keep the change. One that is **not connected** is skipped without a
-  word, as upstream, and nothing is sent later: the difference then stands at the row.
+  word (but for the default permissions and on a project's page), as upstream, and nothing is sent later: the difference then stands at the row.
 - A row whose value is not the same everywhere says where and what it is there, with "Use this
   everywhere" (upstream says "Mixed" and has no button). Of a project it compares what the project has of its own. While a
   change is under way nothing is compared, or every save would flash the line. A row that draws

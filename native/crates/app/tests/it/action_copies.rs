@@ -301,7 +301,7 @@ fn a_machine_that_comes_while_the_form_is_open_gets_no_command() {
     connection(&mut runtime, Connection::Connecting { failures: 3 });
     open(&mut runtime, Main::new_page_action);
     connection(&mut runtime, Connection::Connected { failures: 0 });
-    let late = "Saved on Desk only. Came only now, so left out: Tower.";
+    let late = "Saved on Desk only. Not included when this opened, so left out: Tower.";
     assert!(shows(&runtime, late));
     write(&mut runtime, "Build", "make all");
     desk(&mut runtime, takes);
@@ -346,7 +346,10 @@ fn a_machine_that_comes_while_the_imports_are_open_gets_none() {
         main.view.connection = Connection::Connected { failures: 0 };
     });
     settle(&mut runtime);
-    assert!(shows(&runtime, "Imported on Desk only. Came only now"));
+    assert!(shows(
+        &runtime,
+        "Imported on Desk only. Not included when this opened"
+    ));
     press(&mut runtime, "import-action-0");
     desk(&mut runtime, takes);
     settle(&mut runtime);
