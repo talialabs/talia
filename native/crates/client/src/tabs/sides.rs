@@ -330,10 +330,12 @@ impl Layout {
         self.keep_keyboard(worked.as_ref());
         self.normalize_shown(ids);
         self.bring_back(put, below, ids);
-        if !hold || self.panel().is_some_and(|panel| {
-            let side = panel.thread().and_then(|thread| self.side_of(thread));
-            side.is_none() || panel.tabs.is_empty()
-        }) {
+        if !hold
+            || self.panel().is_some_and(|panel| {
+                let side = panel.thread().and_then(|thread| self.side_of(thread));
+                side.is_none() || panel.tabs.is_empty()
+            })
+        {
             self.follow_work(put, ids);
         }
         self.one_page_of_a_kind();

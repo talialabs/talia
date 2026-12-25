@@ -80,7 +80,8 @@ impl Window {
         }
         // It stays as it is when nothing is done.
         let (settled, put) = (self.layout.clone(), self.put.clone());
-        self.layout.settle(&settled, &mut self.put, 0.33, false, ids);
+        self.layout
+            .settle(&settled, &mut self.put, 0.33, false, ids);
         assert_eq!((&settled, &put), (&self.layout, &self.put));
         self.count = count;
         self.holds();
@@ -421,7 +422,9 @@ fn the_panel_waits_for_the_end_of_a_press() {
     let b = window.id(&talk("b"));
     let mut ids = |kind: &str| format!("{kind}-held");
     window.layout.focus_tab(&b, &mut ids);
-    window.layout.settle(&before, &mut window.put, 0.33, true, &mut ids);
+    window
+        .layout
+        .settle(&before, &mut window.put, 0.33, true, &mut ids);
     assert_eq!(window.shown(), "[a] | [b] || [a:diff]");
     window.act(|_, _, _| ());
     assert_eq!(window.shown(), "[a] | [b]");

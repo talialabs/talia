@@ -766,7 +766,7 @@ impl Main {
     }
 
     /// The tab in front in the side panel gets the keyboard. False when there is none.
-    pub(super) fn focus_side_tab(&mut self) -> bool {
+    pub(crate) fn focus_side_tab(&mut self) -> bool {
         let Some(tab) = self.panel_tab().map(|tab| tab.id.clone()) else {
             return false;
         };
@@ -877,14 +877,14 @@ impl Main {
         layout.stands(tab).filter(|_| window)
     }
 
-    /// The new tab in front goes to the other place, so that what is chosen in it opens there.
-    pub(crate) fn turn_launcher(&mut self) {
-        let Some(tab) = self.shown_launcher().map(str::to_owned) else {
-            return;
-        };
-        if let Some(stands) = self.window_stands(&tab) {
-            self.move_windows(&[tab], other(stands));
-        }
+    /// The new tab in front goes to the other place, so that what is chosen in it opens there. The
+    /// pane it is in then.
+    pub(crate) fn turn_launcher(&mut self) -> Option<PaneId> {
+        let tab = self.shown_launcher()?.to_owned();
+        let stands = self.window_stands(&tab)?;
+        self.move_windows(std::slice::from_ref(&tab), other(stands));
+        let shows = |main: &Self| (main.shown_launcher() == Some(&tab)).then(|| main.pane());
+        self.of_all_panes(shows).into_iter().flatten().next()
     }
 
     /// The tab of the open thread's side that it had in front when it left the screen.

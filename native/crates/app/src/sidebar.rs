@@ -1220,8 +1220,7 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> 
         if !counts(app, &of, &id, tx) {
             return;
         }
-        app.open_there(&of, tx, |main| main.open_in_tab(&id));
-        composer::focus_shown(app, tx);
+        app.open_row_aside(&of, &id, tx);
     });
     // One drag for all: over the list the row moves, over a message field it is added there, and
     // elsewhere it goes into the panes (`drag_view::takes_rows`).

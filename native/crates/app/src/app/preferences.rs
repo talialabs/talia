@@ -487,7 +487,7 @@ impl Main {
         // The widths on the screen are remembered as the switch said until now.
         let widths = key == layout_prefs::SHARED_WIDTH && self.layout().is_some();
         if widths {
-            self.arrange_companions(|companions, layout, _| companions.measure_widths(layout));
+            self.arrange_companions(|_, _, _| {});
         }
         let mut change = Some(change);
         let mut made = None;
@@ -514,7 +514,7 @@ impl Main {
         }
         self.apply_preferences();
         if widths {
-            self.arrange_companions(|companions, layout, _| companions.take_widths(layout));
+            self.arrange_companions(|companions, _, _| companions.2 = true);
         }
     }
 

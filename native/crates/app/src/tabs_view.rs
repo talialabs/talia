@@ -5,7 +5,7 @@ use rune::{
     icon, row, text,
 };
 use rune_kit::{Menu, MenuItem, TextInput};
-use talia_native_client::tabs::{Content, Direction, Tab};
+use talia_native_client::tabs::{Content, Direction, Tab, Where};
 
 use crate::app::companions::Held;
 use crate::app::pages::Page;
@@ -109,8 +109,55 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         .items_end()
         .child(strip_view::row_of(look, main, tabs.collect()))
         .child(drag_view::plus(main, add))
+        .children(out_of_panel(look, main))
         .children(actions);
     Some(strip_view::wheels(drawn))
+}
+
+/// On top of the side panel: what it shows becomes a tab beside the conversation.
+fn out_of_panel(look: &Look, main: &Main) -> Option<El> {
+    if !main.is_side_pane() {
+        return None;
+    }
+    let tab = main.tab_pane()?.active.clone()?;
+    let words = "Move to tab";
+    Some(
+        el().key("to-tab")
+            .role("button")
+            .focusable(true)
+            .press_on_return()
+            .label(words)
+            .help(words)
+            .size(24.0, 24.0)
+            .mb(6.0)
+            .ml(4.0)
+            .radius(8.0)
+            .center()
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let tab = tab.clone();
+                act_there(app, tx, |main| main.move_windows(&[tab], Where::Tabs));
+            })
+            .child(icon(&icons::APP_WINDOW, 14.0).color(look.muted)),
+    )
+}
+
+/// On the shown tab of a window of a thread: it goes to the side panel.
+fn into_panel(look: &Look, tab: &str) -> El {
+    let (id, words) = (tab.to_owned(), "Move to side panel");
+    el().key("to-panel")
+        .role("button")
+        .label(words)
+        .help(words)
+        .size(18.0, 18.0)
+        .radius(4.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let id = id.clone();
+            act_there(app, tx, |main| main.move_windows(&[id], Where::Panel));
+        })
+        .child(icon(&icons::PANEL_RIGHT, 13.0).color(look.muted))
 }
 
 /// What a tab shows before its title.
@@ -158,7 +205,6 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
     let name = of.tab_name(tab);
     let held = of.held_of(tab);
     let preview = held.as_ref().is_some_and(|held| of.is_preview(held));
-    let ghost = tab.is_ghost() || preview;
     let sign = sign(look, of, tab, &name);
     // Its fields are its server's, whichever pane it stands in.
     let server = main.server_of(tab).map(str::to_owned);
@@ -191,7 +237,7 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
         (true, false) | (false, true) => look.muted,
         (false, false) => look.faint,
     };
-    let font: TextStyle = if preview || main.shows_ghost(&tab.id) {
+    let font: TextStyle = if preview {
         SMALL_MEDIUM.italic()
     } else {
         SMALL_MEDIUM
@@ -227,7 +273,12 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
                     .truncate(),
             ),
         }))
-        .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, of, held)));
+        .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, of, held)))
+        .children({
+            let stands = main.window_stands(&tab.id).filter(|_| shown);
+            let moves = stands.is_some_and(|stands| stands != Where::Panel);
+            (moves && !tab.content.is_launcher()).then(|| into_panel(look, &tab.id))
+        });
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     row()
         .key(strip_view::tab_key(&tab.id))
@@ -264,7 +315,7 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
         .help(with_status(
             of,
             held.as_ref(),
-            match (ghost, name.project) {
+            match (preview, name.project) {
                 (true, Some(project)) => {
                     format!("{project} / {}\nDouble-click to keep open", name.title)
                 }
@@ -330,9 +381,8 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
         return menu;
     };
-    let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
+    let [keep, close, others, fill] = std::array::from_fn(|_| tab.id.clone());
     let held = main.held_of(tab);
-    let ghost = tab.is_ghost();
     let preview = held.as_ref().is_some_and(|held| main.is_preview(held));
     let keep = MenuItem::new("Keep open").key("tab-keep").on_select_tx(
         move |app: &mut App, _: &mut Tx| {
@@ -355,7 +405,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                     }),
             );
         }
-        _ if preview && !ghost => {
+        _ if preview => {
             own = true;
             if let Some(keep) = keep.take() {
                 menu = menu.item(keep);
@@ -410,30 +460,37 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     if own {
         menu = menu.separator();
     }
-    // A ghost's is the first of what is done with the tab.
-    if ghost && let Some(keep) = keep.take() {
-        menu = menu.item(keep);
+    // A window goes to where the other ones of its thread are; beside a conversation comes another.
+    if let Some(stands) = main.window_stands(&tab.id) {
+        for (to, words) in [
+            (Where::Panel, "Move to side panel"),
+            (Where::Tabs, "Move to tab"),
+            (Where::Below, "Move below the chat"),
+        ] {
+            if to == stands {
+                continue;
+            }
+            let id = tab.id.clone();
+            menu = menu.item(
+                MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    act_there(app, tx, |main| main.move_windows(&[id.clone()], to));
+                }),
+            );
+        }
+    } else {
+        for (side, words) in [
+            (Direction::Right, "Split right"),
+            (Direction::Down, "Split down"),
+        ] {
+            menu = menu.item(
+                MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    act_there(app, tx, |main| main.new_pane(side));
+                }),
+            );
+        }
     }
-    menu = menu
-        .item(
-            MenuItem::new("Split right").on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.split_tab(&right, Direction::Right));
-            }),
-        )
-        .item(
-            MenuItem::new("Split down").on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.split_tab(&down, Direction::Down));
-            }),
-        );
     let pane = main.layout_pane_of(&tab.id);
     let siblings = pane.is_some_and(|pane| pane.tabs.len() > 1);
-    if siblings || main.splits() {
-        menu = menu.item(MenuItem::new("Move to a new column").on_select_tx(
-            move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.tab_to_column(&column));
-            },
-        ));
-    }
     if main.splits() {
         // The menu is of any tab of the pane, and the one that fills has the keyboard.
         let shown = pane.and_then(|pane| pane.active.as_ref()) == Some(&tab.id);
@@ -550,15 +607,53 @@ const ROWS: (f32, f32) = (440.0, 320.0);
 /// The empty side pane of a thread: only what can be opened there, in the middle.
 fn empty_panel(app: &App, main: &Main, dark: bool) -> Option<El> {
     main.empty_panel_of()?;
-    let (rows, keys) = surfaces::empty_panel(app.look(dark), main)?;
+    let look = app.look(dark);
+    let (rows, mut keys) = surfaces::empty_panel(look, main)?;
+    keys.extend(pages(main).map(|page| vec![page_key(page)]));
     let list = listed(NewTab::Panel, keys)
         .pt(24.0)
         .pb(24.0 + 44.0)
-        .children(rows);
+        .children(rows)
+        .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
+        .children(pages(main).map(|page| page_line(look, main, page)));
     // What is around the list is as high above it as below, and goes where there is no room.
     let around = || el().grow(1.0);
     let body = vec![around(), list, around()];
     Some(under_tabs(app, main, dark, body))
+}
+
+/// The pages of the server that a new tab offers.
+fn pages(main: &Main) -> impl Iterator<Item = Page> {
+    let all = Page::TABS.into_iter();
+    all.filter(|&page| pages_view::available(main, page))
+}
+
+fn page_key(page: Page) -> String {
+    format!("start-page:{}", page.title())
+}
+
+fn page_line(look: &Look, main: &Main, page: Page) -> El {
+    let name = match page {
+        Page::Pulls => "All pull requests",
+        Page::Issues => "All issues",
+        _ => page.title(),
+    };
+    let sign = icon(pages_view::sign(page), 16.0).color(look.muted);
+    let drawn = line(look, page_key(page), name)
+        .child(el().size(16.0, 16.0).center().child(sign))
+        .child(words(look, name))
+        .child(el().grow(1.0));
+    let open = move |app: &mut App, turned: bool, tx: &mut Tx| {
+        act_there(app, tx, |main| {
+            let open = |main: &mut Main| main.open_page_from_launcher(page);
+            surfaces::in_launcher(main, turned, open);
+        });
+    };
+    if main.launcher_thread().is_some() {
+        surfaces::opens(look, main, drawn, None, open)
+    } else {
+        drawn.on_press(move |app: &mut App, tx: &mut Tx| open(app, false, tx))
+    }
 }
 
 /// Which of the two lists a new tab has.
@@ -621,15 +716,25 @@ fn under_tabs(app: &App, main: &Main, dark: bool, body: Vec<El>) -> El {
         )
 }
 
-/// A new tab: the projects a thread can be started in (`NewTabLauncher`).
+/// A new tab: what can be opened of its thread. A side with no thread yet has the projects one can
+/// be started in instead (`NewTabLauncher`).
 pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     if let Some(panel) = empty_panel(app, main, dark) {
         return panel;
     }
     let look = app.look(dark);
-    let room = (wide - 2.0 * COLUMN_PAD).min(ROWS.0);
-    let launcher = surfaces::launcher(look, main, room);
-    let (launcher, cells) = launcher.unzip();
+    if main.launcher_thread().is_some() {
+        let room = (wide - 2.0 * COLUMN_PAD).min(ROWS.0);
+        let (launcher, cells) = surfaces::launcher(look, main, room).unzip();
+        let mut keys = cells.unwrap_or_default();
+        keys.extend(pages(main).map(|page| vec![page_key(page)]));
+        let list = listed(NewTab::Whole, keys)
+            .py(24.0)
+            .children(launcher)
+            .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
+            .children(pages(main).map(|page| page_line(look, main, page)));
+        return under_tabs(app, main, dark, vec![list]);
+    }
     // The folder of the threads without a project is no project of its own: "No project" is.
     let startable: Vec<_> = (main.pickable_projects().into_iter())
         .filter(|project| !main.is_scratch(project))
@@ -640,11 +745,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .map(|project| vec![format!("start:{}", project.id)])
         .collect();
     keys.extend(offers_none.then(|| vec!["start-none".to_owned()]));
-    keys.extend(cells.into_iter().flatten());
-    let pages = Page::TABS
-        .into_iter()
-        .filter(|&page| pages_view::available(main, page));
-    keys.extend((pages.clone()).map(|page| vec![format!("start-page:{}", page.title())]));
+    keys.extend(pages(main).map(|page| vec![page_key(page)]));
     keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
     let projects = startable.into_iter().map(|project| {
@@ -703,43 +804,18 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         )
         .child(words(look, "Add project"))
         .on_press(App::add_project);
-    let pages = pages.map(|page| {
-        let name = match page {
-            Page::Pulls => "All pull requests",
-            Page::Issues => "All issues",
-            _ => page.title(),
-        };
-        line(look, format!("start-page:{}", page.title()), name)
-            .child(
-                el().size(16.0, 16.0)
-                    .center()
-                    .child(icon(pages_view::sign(page), 16.0).color(look.muted)),
-            )
-            .child(words(look, name))
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.open_page_from_launcher(page));
-            })
-    });
     let list = listed(NewTab::Whole, keys)
         .py(24.0)
         .child(
             row()
                 .px(10.0)
                 .pb(4.0)
-                .child(text("Start a thread in").font(TINY).color(look.muted)),
+                .child(text("Choose a thread in the list, or start one in").font(TINY).color(look.muted)),
         )
         .children(projects)
         .children(none)
-        .children(launcher.map(|open| {
-            // Keyed: "No project" comes and goes before it.
-            col()
-                .key("new-tab-launcher")
-                .gap(2.0)
-                .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
-                .child(open)
-        }))
         .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
-        .children(pages)
+        .children(pages(main).map(|page| page_line(look, main, page)))
         .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
         .child(add);
     under_tabs(app, main, dark, vec![list])

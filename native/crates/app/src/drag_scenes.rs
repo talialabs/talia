@@ -1,6 +1,6 @@
 //! Arranging tabs and panes with the mouse: made-up data for its pictures.
 
-use talia_native_client::tabs::{Content, Direction, Drop, Target};
+use talia_native_client::tabs::{Direction, Drop};
 
 use crate::app::carry::Edge;
 use crate::app::{App, Main};
@@ -23,18 +23,19 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("drag-tabs-dark", |app| tab_over_pane(app, true)),
 ];
 
-/// A tab held over the pane of another thread.
+/// Two files of the side panel held over the tabs of their thread.
 fn tab_over_pane(app: &mut App, dark: bool) {
     beside(app, dark, scenes::approval, Some(scenes::streaming));
     let Some(main) = app.main_mut() else { return };
-    main.open_in_tab("t5");
+    main.open_project_file("src/wick.rs", None, true);
+    main.open_project_file("src/lamp.rs", None, true);
     let all = tabs(main);
     let [first, second, ..] = &*all else { return };
     main.pick_tab(first, false);
     main.carry_tab(second);
-    if let Some(pane) = place_of(main, "t3") {
+    if let Some(pane) = place_of(main, "t1") {
         let index = Some(1);
-        main.hold_over([900.0, 24.0], Drop::Into { pane, index });
+        main.hold_over([460.0, 24.0], Drop::Into { pane, index });
     }
 }
 
@@ -54,14 +55,11 @@ fn columns(app: &mut App, dark: bool) {
     main.focus_pane(first);
 }
 
-/// The tab of one thread held over the lower half of another.
+/// A thread of the list held over the lower half of another.
 fn side(app: &mut App, dark: bool) {
     beside(app, dark, scenes::approval, None);
     let Some(main) = app.main_mut() else { return };
-    main.open_in_tab("t5");
-    if let Some(tab) = tabs(main).last() {
-        main.carry_tab(tab);
-    }
+    main.carry_thread("t5");
     if let Some(pane) = place_of(main, "t3") {
         let side = Direction::Down;
         main.hold_over([1000.0, 560.0], Drop::Side { pane, side });
@@ -70,9 +68,7 @@ fn side(app: &mut App, dark: bool) {
 
 fn tabs(main: &Main) -> Vec<String> {
     let tabs = main.tab_pane().map(|pane| &pane.tabs);
-    let chats = { tabs.into_iter().flatten() }
-        .filter(|tab| matches!(tab.content, Content::Chat(Target::Thread(_))));
-    chats.map(|tab| tab.id.clone()).collect()
+    { tabs.into_iter().flatten() }.map(|tab| tab.id.clone()).collect()
 }
 
 fn place_of(main: &Main, thread: &str) -> Option<String> {

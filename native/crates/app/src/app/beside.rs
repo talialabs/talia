@@ -378,6 +378,17 @@ impl App {
         }
     }
 
+    /// The middle button on a row of the list: beside the open thread, or as a click where there is
+    /// none to stand beside.
+    pub(crate) fn open_row_aside(&mut self, server: &str, thread: &str, tx: &mut Tx) {
+        if self.opens_to_the_side(server, thread) {
+            self.open_to_the_side(server, thread, tx);
+        } else {
+            self.open_there(server, tx, |main| main.open_row(thread));
+            crate::composer::focus_shown(self, tx);
+        }
+    }
+
     /// Does something on a server that is connected and shows what came of it, or else what the
     /// server had open last.
     pub(crate) fn show_there(

@@ -481,6 +481,20 @@ impl Main {
             .retain(|pane, _| now.find_pane(pane).is_some());
     }
 
+    /// A thread, or an empty side, is on its way, and no window of a thread.
+    pub(crate) fn carries_side(&self) -> bool {
+        let tab = self.carried_tab();
+        tab.is_some_and(|tab| match (&tab.content, self.carried().map(|one| &one.load)) {
+            (Content::Chat(_), _) => true,
+            (content, Some(Load::New(..))) => content.is_launcher(),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn is_panel_place(&self, pane: &str) -> bool {
+        self.layout().is_some_and(|layout| layout.is_panel(pane))
+    }
+
     /// The tab that is drawn at the pointer.
     #[must_use]
     pub fn carried_tab(&self) -> Option<Tab> {

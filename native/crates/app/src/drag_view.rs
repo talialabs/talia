@@ -523,11 +523,18 @@ fn landing(main: &Main, panes: &[PaneFrame], over: &Drop) -> (&'static Icon, &'s
             let here = { panes.iter() }.any(|one| {
                 one.pane == *pane && one.tabs.iter().any(|(tab, _)| main.is_carried(tab))
             });
-            (
-                &icons::APP_WINDOW,
-                if here { "Move here" } else { "Add as tab" },
-            )
+            let words = if here {
+                "Move here"
+            } else if main.is_panel_place(pane) {
+                "Side panel"
+            } else if main.carries_side() {
+                "Show here"
+            } else {
+                "Add as tab"
+            };
+            (&icons::APP_WINDOW, words)
         }
+        Drop::Edge(_) if !main.carries_side() => (&icons::PANEL_RIGHT, "Side panel"),
         Drop::Edge(_) => (&icons::COLUMNS, "New column"),
         Drop::Side { side, .. } => match side {
             Direction::Left | Direction::Right => (&icons::COLUMNS, "Side by side"),

@@ -97,25 +97,28 @@ fn behavior(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         choices: &[
             (TerminalPlacement::AttachedBelow, "Below the chat"),
             (TerminalPlacement::NewTab, "In a new tab"),
-            (TerminalPlacement::NewColumn, "In a new column"),
+            (TerminalPlacement::NewColumn, "In the side panel"),
         ],
         read: |prefs| prefs.terminal_placement,
         write: |prefs, value| prefs.terminal_placement = value,
     };
     let pane = Behavior {
         id: "layout-side-pane-placement",
-        title: "Side pane",
+        title: "Side panel",
         about: said(
             "rightPanel.toggle",
             "Where {} opens diffs, files, the browser and PRs.",
             "Where the side pane shortcut opens diffs, files, the browser and PRs.",
         ),
         choices: &[
-            (SidePanePlacement::BesideChat, "Beside the chat"),
+            (SidePanePlacement::BesideChat, "In the side panel"),
             (SidePanePlacement::NewTab, "In a new tab"),
-            (SidePanePlacement::NewColumn, "At the end of the strip"),
         ],
-        read: |prefs| prefs.side_pane_placement,
+        read: |prefs| match prefs.side_pane_placement {
+            // There is one side panel.
+            SidePanePlacement::NewColumn => SidePanePlacement::BesideChat,
+            other => other,
+        },
         write: |prefs, value| prefs.side_pane_placement = value,
     };
     let opens = Behavior {

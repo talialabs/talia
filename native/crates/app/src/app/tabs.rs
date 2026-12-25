@@ -160,7 +160,8 @@ impl Main {
             ids: first,
             ..State::default()
         };
-        self.open_in_tab(thread);
+        self.show_tab_of(thread);
+        self.open_row(thread);
     }
 
     /// Changes what is open and what is put away beside the threads, and keeps it. Every change
@@ -1246,6 +1247,13 @@ impl Main {
     #[must_use]
     pub fn empty_panel_of(&self) -> Option<&ThreadRef> {
         self.shown_tab()?.content.empty_panel_of()
+    }
+
+    /// The thread whose windows the shown new tab offers. None in a side that has no thread yet.
+    #[must_use]
+    pub fn launcher_thread(&self) -> Option<&ThreadRef> {
+        let content = &self.shown_tab()?.content;
+        content.thread().filter(|_| content.is_launcher())
     }
 
     /// The new tab that is shown.
