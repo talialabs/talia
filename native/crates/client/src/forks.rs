@@ -22,6 +22,10 @@ pub struct Origins {
     /// The run "Merge back" would hand over.
     pub merge_run: Option<String>,
     pub sessions: lineage::Sessions,
+    /// The program behind the session of the account that the thread is on.
+    pub driver: Option<String>,
+    /// Another program can go on with the conversation.
+    pub hands_over: bool,
 }
 
 /// Where a fork starts: after this run of that thread.
@@ -70,6 +74,7 @@ pub struct Session {
     pub capabilities: Option<Capabilities>,
     #[serde(rename = "providerInstanceId")]
     pub provider_instance_id: String,
+    pub driver: String,
     #[serde(rename = "lastError")]
     pub last_error: Option<String>,
 }
@@ -77,10 +82,17 @@ pub struct Session {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Capabilities {
+    pub sessions: SessionCapabilities,
     pub threads: ThreadCapabilities,
     pub identity: Identity,
     pub context: ContextCapabilities,
     pub turns: TurnCapabilities,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionCapabilities {
+    pub supports_provider_switching_via_handoff: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -143,6 +155,7 @@ mod tests {
             "targetThreadId": "fork"});
         let mine = [answer("copies", "a1"), answer("stuck", "a2")];
         let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+            "thread": {"id": "fork", "providerInstanceId": "gone"},
             "runs": [], "turnItems": mine,
             "visibleTurnItems": [
                 row("inherited", "source", 0, answer("old", "a2")),
@@ -155,8 +168,10 @@ mod tests {
                 {"id": "a2", "updatedAt": "", "providerSessionId": "s2"},
             ],
             "providerSessions": [
-                {"id": "s1", "capabilities": {"context": {"supportsFullThreadHandoff": true}}},
-                {"id": "s2", "capabilities": {"context": {"supportsFullThreadHandoff": false}}},
+                {"id": "s1", "driver": "codex", "providerInstanceId": "gone",
+                 "capabilities": {"context": {"supportsFullThreadHandoff": true}}},
+                {"id": "s2", "driver": "grok", "providerInstanceId": "other",
+                 "capabilities": {"context": {"supportsFullThreadHandoff": false}}},
             ],
         }});
         let mut fold = ThreadFold::new("fork");
@@ -169,6 +184,7 @@ mod tests {
     fn a_fork_starts_where_the_answer_is_from_if_its_agent_can() {
         let mut fold = forked();
         let view = fold.view();
+        assert_eq!(view.origins.driver.as_deref(), Some("codex"));
         let from = |view: &ThreadView, id: &str| {
             let item = view.items.iter().find(|item| item.id == id).unwrap();
             point(view, item).map(|point| (point.thread, point.run))

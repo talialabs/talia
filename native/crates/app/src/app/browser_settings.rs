@@ -61,6 +61,12 @@ impl Main {
         &mut self.browser_settings.draft(field).edit
     }
 
+    pub(super) fn has_typed_browser(&self) -> bool {
+        let state = &self.browser_settings;
+        { [&state.url, &state.width, &state.height].into_iter() }.any(|draft| draft.dirty)
+            || state.profiles.typed()
+    }
+
     pub fn browser_typed(&mut self, field: Field) {
         self.browser_settings.draft(field).dirty = true;
     }

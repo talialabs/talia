@@ -6,6 +6,7 @@ use rune::{
     row, text,
 };
 use rune_kit::TextAreaMetrics;
+use talia_native_client::time::Millis;
 
 use crate::app::dictation::{Dictating, LINE, Phase};
 use crate::app::settings::Page;
@@ -331,7 +332,7 @@ fn status(said: &str) -> El {
 
 /// The line of levels that floats over the composer while the microphone is open and, dimmed,
 /// while the words are written down (`ComposerDictationLevelPill`).
-pub fn level(look: &Look, main: &Main) -> Option<El> {
+pub fn level(look: &Look, main: &Main, now: Millis) -> Option<El> {
     let shown = main.dictating()?;
     if !matches!(shown.phase, Phase::Recording | Phase::Transcribing) {
         return None;
@@ -371,11 +372,17 @@ pub fn level(look: &Look, main: &Main) -> Option<El> {
                 .items_center()
                 .children(bars),
         );
-    // Over "Scroll to end" while that is shown.
-    let up = if main.navigate.away && main.navigate.find.is_none() {
-        52.0
-    } else {
-        8.0
+    // Over the pill or "Scroll to end" while one of them is shown; an open pill has the room.
+    let pill_there = main.pill_face(now);
+    if { pill_there.as_ref() }.is_some_and(|face| main.pill_is_open(face.about)) {
+        return None;
+    }
+    let away = main.navigate.away && main.navigate.find.is_none();
+    let up = match (pill_there.is_some(), away) {
+        // Both are there where the way to the end is not the pill's.
+        (true, true) if !main.pill_leads_to_end() => 92.0,
+        (false, false) => 8.0,
+        _ => 52.0,
     };
     // No height of its own: what is under it stays where it is.
     Some(

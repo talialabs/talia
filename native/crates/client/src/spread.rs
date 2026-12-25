@@ -198,14 +198,17 @@ pub fn offers(config: &Value, project: &str, instance: &str) -> bool {
         return true;
     };
     let one = providers.iter().find(|one| one["instanceId"] == instance);
-    one.is_some_and(|one| {
-        one["availability"] != "unavailable"
-            && if config["settings"].is_object() {
-                enabled(&config["settings"], project, one)
-            } else {
-                one["enabled"] == true
-            }
-    })
+    one.is_some_and(|one| on(config, project, one))
+}
+
+/// Whether this project may use an account of the server's list, as far as the settings go.
+pub(crate) fn on(config: &Value, project: &str, one: &Value) -> bool {
+    one["availability"] != "unavailable"
+        && if config["settings"].is_object() {
+            enabled(&config["settings"], project, one)
+        } else {
+            one["enabled"] == true
+        }
 }
 
 /// The web app's words where a send waits and no machine can be chosen

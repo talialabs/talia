@@ -10,7 +10,7 @@ use talia_native_client::Action;
 use talia_native_client::client::Event;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
-use talia_native_client::tabs::Direction;
+use talia_native_client::tabs::{Direction, Tab};
 
 use crate::attached_words::told;
 use crate::{scene, scene_in, settle};
@@ -390,7 +390,7 @@ fn fields(runtime: &Runtime<App>) -> usize {
         .count()
 }
 
-/// Its tab goes with it: a tab that nothing can be written in was left (finding 320).
+/// Its tab goes with it: one that nothing can be written in was left (finding 320).
 #[test]
 fn a_new_thread_that_moves_beside_another_server_leaves_no_tab_behind() {
     for by_hand in [false, true] {
@@ -408,7 +408,8 @@ fn a_new_thread_that_moves_beside_another_server_leaves_no_tab_behind() {
         assert_eq!(words(&runtime), "sound the horn");
         let read = read(&runtime);
         assert!(!read.contains("Choose a thread."), "{read}");
-        assert_eq!(fields(&runtime), 1, "{read}");
+        // The other field is that of the pane that was there.
+        assert_eq!(fields(&runtime), 2, "{read}");
     }
 }
 
@@ -433,8 +434,10 @@ fn a_new_thread_that_moves_leaves_the_other_tabs_of_its_server() {
     let read = read(&runtime);
     assert!(!read.contains("Choose a thread."), "{read}");
     assert_eq!(fields(&runtime), 2, "{read}");
-    let desk = main_of(&mut runtime.state, "env-desk");
-    assert_eq!(desk.thread_id(), Some(&*thread));
+    let main = runtime.state.main().expect("the main screen");
+    let layout = main.layout().expect("tabs");
+    let is_its = |tab: &Tab| tab.content.key() == format!("chat:env-desk:{thread}");
+    assert!(layout.tabs().any(is_its));
 }
 
 /// "Tower" has a thread, and it is open there.
@@ -493,40 +496,7 @@ fn a_new_thread_that_moves_takes_no_pane_from_the_other_server() {
     }
 }
 
-/// "New thread" that goes to the other server at once leaves both as they were (finding 375).
-#[test]
-fn a_new_thread_that_starts_elsewhere_gives_back_the_tab_it_was_pressed_in() {
-    let mut runtime = scene("spread-beside");
-    let there = open_on_tower(&mut runtime);
-    let desk = main_of(&mut runtime.state, "env-desk");
-    let ids: Vec<String> = { desk.view.shell.threads.iter() }
-        .map(|row| row.id.clone())
-        .collect();
-    let (first, second) = (ids[0].clone(), ids[1].clone());
-    let project = desk.view.shell.projects[0].id.clone();
-    let (one, other) = (first.clone(), second.clone());
-    runtime.update(move |app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.open_thread(&one);
-        main.open_in_tab(&other);
-        main.new_thread_in(&project);
-    });
-    settle(&mut runtime);
-    poll(&mut runtime);
-    loads(&mut runtime, 0.9, 0.1);
-    assert_eq!(shown(&runtime), "Tower");
-    assert_eq!(in_panes(&mut runtime, "env-desk"), [Some(second)]);
-    let desk = main_of(&mut runtime.state, "env-desk");
-    assert_eq!(desk.tabs_open(), 2);
-    let tower = main_of(&mut runtime.state, "env-tower");
-    assert_eq!(tower.tabs_open(), 2, "its own thread and the new one");
-    runtime.update(move |app, _| app.main_mut().expect("Tower").step_tab(true));
-    settle(&mut runtime);
-    assert_eq!(in_panes(&mut runtime, "env-tower"), [Some(there)]);
-}
-
-/// Where that was the only tab of its server, the new thread stands in its place, as in the web
-/// app's one layout for all servers; the tab is there when the server comes back.
+/// The new thread stands in the place of the tab it was pressed in, as in the web app.
 #[test]
 fn a_new_thread_that_starts_elsewhere_stands_where_it_was_pressed() {
     for by_hand in [false, true] {
@@ -535,10 +505,9 @@ fn a_new_thread_that_starts_elsewhere_stands_where_it_was_pressed() {
         let desk = main_of(&mut runtime.state, "env-desk");
         let first = desk.view.shell.threads[0].id.clone();
         let project = desk.view.shell.projects[0].id.clone();
-        let one = first.clone();
         runtime.update(move |app, _| {
             let main = app.main_mut().expect("the main screen");
-            main.open_thread(&one);
+            main.open_thread(&first);
             main.new_thread_in(&project);
         });
         settle(&mut runtime);
@@ -559,38 +528,7 @@ fn a_new_thread_that_starts_elsewhere_stands_where_it_was_pressed() {
             [Some(draft), Some(there)],
             "by hand: {by_hand}"
         );
-        assert_eq!(in_panes(&mut runtime, "env-desk"), [Some(first)]);
-        assert_eq!(main_of(&mut runtime.state, "env-desk").tabs_open(), 1);
     }
-}
-
-/// What stood below the thread is there again with it.
-#[test]
-fn the_tab_given_back_brings_what_stood_beside_its_thread() {
-    let mut runtime = scene("spread-beside");
-    open_on_tower(&mut runtime);
-    let desk = main_of(&mut runtime.state, "env-desk");
-    let first = desk.view.shell.threads[0].id.clone();
-    let project = desk.view.shell.projects[0].id.clone();
-    let one = first.clone();
-    runtime.update(move |app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.open_thread(&one);
-        main.new_terminal();
-    });
-    settle(&mut runtime);
-    let both = [Some(first.clone()), Some(first.clone())];
-    assert_eq!(in_panes(&mut runtime, "env-desk"), both);
-    runtime.update(move |app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.open_thread(&first);
-        main.new_thread_in(&project);
-    });
-    settle(&mut runtime);
-    poll(&mut runtime);
-    loads(&mut runtime, 0.9, 0.1);
-    assert_eq!(shown(&runtime), "Tower");
-    assert_eq!(in_panes(&mut runtime, "env-desk"), both);
 }
 
 /// It stood left of all that the other server shows, and stands there still.
@@ -998,9 +936,9 @@ fn access(runtime: &Runtime<App>) -> &'static str {
     main.access().expect("an access")
 }
 
-/// Nobody chose the machine, so nothing that was shown changes with it.
-#[test]
-fn a_thread_that_load_moves_runs_with_the_model_and_the_access_that_were_shown() {
+/// Nobody chose the machine, so the model that was shown stays. The access is that machine's own,
+/// unless one was `picked`.
+fn moved_by_load(picked: Option<&'static str>) -> Value {
     let mut runtime = scene("spread");
     servers_of_several_models(&mut runtime, None);
     defaults_of_their_own(&mut runtime);
@@ -1009,6 +947,9 @@ fn a_thread_that_load_moves_runs_with_the_model_and_the_access_that_were_shown()
     assert_eq!(shown(&runtime), "Desk");
     assert_eq!(model(&runtime), "claude-sonnet-5-5");
     assert_eq!(access(&runtime), "auto-accept-edits");
+    if let Some(picked) = picked {
+        pick_access(&mut runtime, picked);
+    }
     type_words(&mut runtime, "light the lamp");
     send(&mut runtime);
     loads(&mut runtime, 0.9, 0.1);
@@ -1018,20 +959,88 @@ fn a_thread_that_load_moves_runs_with_the_model_and_the_access_that_were_shown()
     no_commands(&mut runtime, "env-tower");
     let started = asked(&mut runtime, "env-tower", LAUNCH);
     assert_eq!(started.len(), 1, "{:?}", said(&runtime));
-    let started = &started[0].1;
+    let started = started[0].1.clone();
     assert_eq!(started["modelSelection"]["model"], "claude-sonnet-5-5");
-    assert_eq!(started["runtimeMode"], "auto-accept-edits");
+    started
 }
 
-/// As the web app, where that machine then says its own model and the access stays.
 #[test]
-fn a_machine_chosen_by_hand_says_its_own_model() {
+fn a_thread_that_load_moves_keeps_its_model_and_runs_with_that_machines_access() {
+    assert_eq!(moved_by_load(None)["runtimeMode"], "approval-required");
+}
+
+#[test]
+fn a_thread_that_load_moves_keeps_the_access_that_was_picked() {
+    assert_eq!(moved_by_load(Some("auto"))["runtimeMode"], "auto");
+}
+
+fn pick_access(runtime: &mut Runtime<App>, access: &'static str) {
+    runtime.update(move |app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .choose_access(access);
+    });
+    settle(runtime);
+}
+
+/// As the web app, where that machine then says its own model and its own access.
+#[test]
+fn a_machine_chosen_by_hand_says_its_own_model_and_access() {
     let mut runtime = scene("spread");
     servers_of_several_models(&mut runtime, None);
     defaults_of_their_own(&mut runtime);
     run_on_tower(&mut runtime);
     assert_eq!(model(&runtime), "claude-opus-5-5");
-    assert_eq!(access(&runtime), "auto-accept-edits");
+    assert_eq!(access(&runtime), "approval-required");
+}
+
+#[test]
+fn a_picked_access_goes_along_to_a_machine_chosen_by_hand() {
+    let mut runtime = scene("spread");
+    defaults_of_their_own(&mut runtime);
+    pick_access(&mut runtime, "full-access");
+    run_on_tower(&mut runtime);
+    assert_eq!(access(&runtime), "full-access");
+}
+
+/// A press on what was shown already picks nothing (`handleRuntimeModeChange`).
+#[test]
+fn the_shown_access_pressed_again_does_not_go_along() {
+    let mut runtime = scene("spread");
+    defaults_of_their_own(&mut runtime);
+    pick_access(&mut runtime, "auto-accept-edits");
+    run_on_tower(&mut runtime);
+    assert_eq!(access(&runtime), "approval-required");
+}
+
+/// Until then the field says "Full access", which that machine may not allow.
+#[test]
+fn nothing_starts_on_a_machine_that_has_not_told_its_settings() {
+    let mut runtime = scene("spread");
+    defaults_of_their_own(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.choose_model("claudeAgent", "claude-sonnet-5-5");
+        main_of(app, "env-tower").set_config(&Value::Null);
+    });
+    run_on_tower(&mut runtime);
+    refs(&mut runtime, "env-tower");
+    type_words(&mut runtime, "light the lamp");
+    send(&mut runtime);
+    poll(&mut runtime);
+    assert!(asked(&mut runtime, "env-tower", LAUNCH).is_empty());
+    assert_eq!(words(&runtime), "light the lamp");
+    let why = "Not sent. The server has not told its settings yet. \
+               Choose an access to send without them.";
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.notice.as_deref(), Some(why));
+    // What the person picked needs no settings.
+    pick_access(&mut runtime, "auto");
+    send(&mut runtime);
+    poll(&mut runtime);
+    let started = asked(&mut runtime, "env-tower", LAUNCH);
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
+    assert_eq!(started[0].1["runtimeMode"], "auto");
 }
 
 /// A new thread goes on with the account of the thread it was begun from, which only the first

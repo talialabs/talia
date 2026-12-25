@@ -235,7 +235,11 @@ impl App {
             .main()
             .is_some_and(|main| main.settings_about().is_some())
         {
-            self.open_settings_everywhere(Page::Projects);
+            if let Some(main) = self.main_mut() {
+                main.open_settings(Page::Projects);
+            }
+            self.tend_page_machine();
+            self.tend_everywhere();
         }
     }
 
@@ -259,7 +263,8 @@ impl App {
         }
     }
 
-    /// Does something on a server's screen and shows that server.
+    /// Does something on a server's screen and shows that server: what came of it, or else what it
+    /// had open last.
     pub(crate) fn open_there(&mut self, server: &str, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
         if server == self.shown_server() {
             if let Some(main) = self.main_mut() {
@@ -267,16 +272,12 @@ impl App {
             }
             return;
         }
-        self.carry_view(server);
-        let Some(there) = self.machines.parked_main(server) else {
+        self.stop_lending();
+        if !self.has_screen(server) {
             return;
-        };
-        // What was open there the last time is opened first, so that this goes over it.
-        if there.view.shell.loaded {
-            there.resume_tabs();
         }
-        act(there);
-        self.go_to_machine(server, tx);
+        self.leave_for(server);
+        self.show_there(server, Some(tx), act);
         // Unlike what a server merely had open, this was asked for: the filter ends if it hides it.
         self.machines.revealed = None;
     }
@@ -327,7 +328,7 @@ impl App {
             main.close_row_menu();
         }
         for main in self.machines.every_parked() {
-            if main.row_menu().is_some() {
+            if main.row_menu().is_some() || main.tab_menu().is_some() {
                 main.close_row_menu();
             }
         }

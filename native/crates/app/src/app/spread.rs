@@ -14,7 +14,6 @@ use talia_native_client::places::files::Upload;
 use talia_native_client::review::Record;
 use talia_native_client::shell::groups::groups;
 use talia_native_client::spread::{self, Balancing, Candidate, Resources};
-use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
 
@@ -702,30 +701,18 @@ impl App {
         if there.is_none_or(|there| there.project(&target.project).is_none()) {
             return;
         }
-        let from = self.fronted().to_owned();
-        let Some(main) = self.main_mut() else {
-            return;
-        };
-        let alone = main.is_only_tab_of(id);
-        let side = self.side_on_window(&from, &target.environment);
         let Some(main) = self.main_mut() else {
             return;
         };
         let Some(carried) = main.lift_draft(id, by_load) else {
             return;
         };
-        self.switch_machine(&target.environment, tx);
-        // One layout holds the tabs of all servers in the web app, and the draft's own tab goes on
-        // showing it. Here the server that has no other tab gives its place on the window, also
-        // where that tab shows again what the draft was opened instead of: it is there when the
-        // server comes back.
-        if alone && self.fronted() != from {
-            self.take_off(&from, tx);
-        }
-        let Some(main) = self.main_mut() else {
+        self.there(&target.environment, |main| {
+            main.land_draft(&target.project, carried);
+        });
+        let Some(main) = self.main() else {
             return;
         };
-        main.land_draft(&target.project, carried, side.filter(|_| alone));
         composer::focus(main, tx);
         tx.wake_at_unix_key(WAKE, self.time());
     }
@@ -821,6 +808,8 @@ impl Main {
 /// A new thread on its way to another machine.
 pub(super) struct Carried {
     pub(super) id: String,
+    /// The tab it had.
+    pub(super) tab: Option<String>,
     pub(super) words: rune::TextEdit,
     pub(super) placed: Placed,
     pub(super) model: Option<ModelSelection>,
@@ -867,16 +856,11 @@ impl Main {
         }
         self.leave_checkout(id);
         self.finish_recording_of(id);
-        let instead_of = self.new_draft().and_then(|draft| draft.instead_of.clone());
+        // Its tab goes on with it, as the web app's does.
+        let tab = self.tab_of(id).map(|tab| tab.id.clone());
         let shown = self.selection().map(std::borrow::Cow::into_owned);
-        // Before the server has told its settings nobody has said the access.
-        let told = self.server_config().value()["settings"].is_object();
-        let row_access = self.thread_row().map(|row| crate::field::mode(row.access));
         // First of all that goes: without it nothing is taken from here.
         let mut placed = self.remove_draft(id)?;
-        if told {
-            placed.brought.access = row_access;
-        }
         // What the words link to goes with them, and is read before anything here is forgotten.
         let text = self.draft_words();
         let mut records = self.context_records(&text);
@@ -891,17 +875,13 @@ impl Main {
         // The other machine is sent each file anew: this one's copy goes.
         self.release_sent_anew(&files);
         let chosen = self.field.chosen.remove(id);
-        if let Some((tab, content)) = instead_of {
-            self.give_tab_back(id, &tab, content);
-        }
-        self.close_thread_tab(id, |main| {
-            main.new_tab();
-            main.leave_thread();
-        });
+        self.hide_companions(id);
+        self.leave_thread();
         self.drafts.remove(id);
         self.forget_unsent(id);
+        // Only an access that was picked goes along; else it is the other machine's own.
         let (mut model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
-        placed.brought.model = None;
+        placed.brought = None;
         // Nobody chose that machine, and a send that waits starts there at once: it runs with what
         // was shown here, also with the options that went without saying.
         if by_load && let Some(mut shown) = shown.filter(|one| !one.model.is_empty()) {
@@ -910,11 +890,12 @@ impl Main {
             if model.is_some() {
                 model = Some(shown);
             } else {
-                placed.brought.model = Some(shown);
+                placed.brought = Some(shown);
             }
         }
         Some(Carried {
             id: id.to_owned(),
+            tab,
             words,
             placed,
             model,
@@ -927,9 +908,10 @@ impl Main {
     }
 
     /// Puts it on this server's screen, as a new thread of this project.
-    fn land_draft(&mut self, project: &str, carried: Carried, beside: Option<Direction>) {
+    fn land_draft(&mut self, project: &str, carried: Carried) {
         let Carried {
             id,
+            tab,
             words,
             mut placed,
             model,
@@ -941,7 +923,7 @@ impl Main {
         } = carried;
         placed.route.carried_base = placed.base.as_ref().map(|base| base.name.clone());
         let chosen_several = placed.several.take();
-        if !self.adopt_draft(project, &id, placed, beside) {
+        if !self.adopt_draft(project, &id, placed, tab.as_deref()) {
             return;
         }
         self.draft = words;

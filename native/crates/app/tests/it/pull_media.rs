@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use rune::Runtime;
 use serde_json::{Value, json};
+use talia_native::app::viewer::AREA;
 use talia_native::app::{App, Main, Server};
 use talia_native::pull_media_scenes::{ATTACHED, BELOW, HEAD, OPEN, key};
 use talia_native::scenes::NOW;
@@ -12,6 +13,7 @@ use talia_native_client::attached::{File, MOVED, Source};
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::pulls::{asked, press, says};
+use crate::small_menus::{entries, right};
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
 
@@ -82,7 +84,12 @@ fn a_changed_picture_is_asked_of_the_server_at_the_head_and_shown() {
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     assert_eq!(viewer.entry().name, "art/lamp.png");
     // It stands over the page of pull requests as over a thread.
-    until(&mut runtime, "Copy image");
+    // The viewer has it decoded anew, in its whole size, and only then it is there to press.
+    answer(&mut runtime);
+    until(&mut runtime, "art/lamp.png, zoomable image");
+    right(&mut runtime, AREA);
+    let offered = entries(&runtime);
+    assert!(offered.iter().any(|one| one == "Copy image"), "{offered:?}");
     // No thread is shown, so there is no message to add it to.
     assert!(runtime.find("add-to-chat").is_none());
 }
@@ -408,8 +415,8 @@ fn a_picture_scrolled_into_view_beside_is_got_by_its_own_server() {
         (below_of(desk), desk.pull_media.watched())
     };
     assert_eq!(tower(&runtime), (Vec::new(), 0));
-    // The wheel over the right half of the window, which is Tower's, to the end.
-    runtime.wheel(1300.0, 500.0, -100_000.0);
+    // The wheel over the last column of the window, which is Tower's pull request, to the end.
+    runtime.wheel(1450.0, 500.0, -100_000.0);
     settle(&mut runtime);
     let (asked, watched) = tower(&runtime);
     assert_eq!((asked.len(), watched), (1, 1));
@@ -426,7 +433,7 @@ fn a_picture_scrolled_into_view_beside_is_got_by_its_own_server() {
     until(&mut runtime, "Preview The cut");
     assert_eq!(desk(&runtime), (Vec::new(), 0));
     assert_eq!(main_of(&runtime).pull_media.held(), 0);
-    runtime.wheel(1300.0, 500.0, 100_000.0);
+    runtime.wheel(1450.0, 500.0, 100_000.0);
     settle(&mut runtime);
     assert_eq!(tower(&runtime).1, 0, "let go where it was seen");
     assert_eq!(desk(&runtime), (Vec::new(), 0));

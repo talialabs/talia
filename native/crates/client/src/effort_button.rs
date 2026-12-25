@@ -1,7 +1,10 @@
 //! What the button of a model's effort says (`describeComposerEffort`, `buildTraitsTriggerDisplay`):
 //! how hard the model thinks, whether it answers faster, and whether it works in workflows.
 
-use serde_json::json;
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde_json::{Value, json};
 
 use crate::catalog::{self, Model, Trait};
 use crate::thread::agent_model::tier_speed;
@@ -24,6 +27,51 @@ const NORMAL: &str = "Normal";
 /// The button of a model that has only options of other kinds, as refurnish names it.
 const OPTIONS: &str = "Options";
 
+const ULTRATHINK: &str = "Ultrathink";
+
+/// Where a message says "ultrathink", which sets Claude's level in the place of what is chosen
+/// (`readPromptUltrathink`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Typed {
+    /// Only as the `Ultrathink:` before it, of so many bytes. A pick takes that away.
+    Prefix(usize),
+    /// In the text itself: the level cannot be changed.
+    Body,
+}
+
+/// The list of the model that the words of a message rule, and where they do
+/// (`getPromptControlledTraits`): the first one, where it has a level that is typed.
+#[must_use]
+pub fn typed<'a>(model: &'a Model, words: &str) -> Option<(&'a Trait, Typed)> {
+    static WORD: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i-u:\bultrathink\b)").ok());
+    let first = model.traits.iter().find(|one| one.select)?;
+    if !first.choices.iter().any(|choice| choice.typed) {
+        return None;
+    }
+    let word = WORD.as_ref()?;
+    if !word.is_match(words) {
+        return None;
+    }
+    let prefix = before(words);
+    let place = if prefix == 0 || word.is_match(&words[prefix..]) {
+        Typed::Body
+    } else {
+        Typed::Prefix(prefix)
+    };
+    Some((first, place))
+}
+
+/// How many bytes of a message are the `Ultrathink:` before it and the space after that.
+fn before(words: &str) -> usize {
+    static PREFIX: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        let space = r"[\t\n\x0B\x0C\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]";
+        Regex::new(&format!(r"\A(?i-u:Ultrathink):{space}*")).ok()
+    });
+    let found = PREFIX.as_ref().and_then(|prefix| prefix.find(words));
+    found.map_or(0, |found| found.end())
+}
+
 fn switched(one: &Trait, selection: &ModelSelection) -> bool {
     catalog::chosen(selection, one).is_some_and(|choice| choice.value == json!(true))
 }
@@ -42,9 +90,10 @@ fn level(one: &Trait, selection: &ModelSelection) -> Option<String> {
     choice.or_else(|| (one.id == "thinking").then(|| one.label.clone()))
 }
 
-/// None for a model without any of these options. `as_bars`: the levels are drawn, not named.
+/// None for a model without any of these options. `words`: the message in the field. `as_bars`:
+/// the levels are drawn, not named.
 #[must_use]
-pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<Said> {
+pub fn said(model: &Model, selection: &ModelSelection, words: &str, as_bars: bool) -> Option<Said> {
     let is_speed = |one: &Trait| one.select && one.id == "serviceTier";
     let is_switch = |one: &Trait, id: &str| !one.select && one.id == id;
     let told = |one: &&Trait| {
@@ -66,6 +115,9 @@ pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<
         all.find(|one| one.thinks() && one.select == select && !is_speed(one))
     };
     let reasoning = thinks(true).or_else(|| thinks(false));
+
+    let typed = typed(model, words).map(|(one, _)| one);
+    let ultrathink = reasoning.is_some() && reasoning == typed;
 
     let mut fast: Option<String> = None;
     let mut labels: Vec<String> = Vec::new();
@@ -101,7 +153,12 @@ pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<
                 continue;
             }
         }
-        if let Some(label) = level(one, selection).filter(|label| !label.is_empty()) {
+        let label = if typed.is_some() && one.select && Some(*one) == reasoning {
+            Some(ULTRATHINK.to_owned())
+        } else {
+            level(one, selection)
+        };
+        if let Some(label) = label.filter(|label| !label.is_empty()) {
             if one.select && one.thinks() {
                 thought.get_or_insert(labels.len());
             }
@@ -117,9 +174,13 @@ pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<
         labels.extend(usual);
     }
     let bars = reasoning
-        .filter(|_| as_bars)
+        .filter(|_| as_bars && !ultrathink)
         .and_then(|one| catalog::bars(one, &catalog::chosen(selection, one)?.value));
-    let word = { reasoning.filter(|_| bars.is_none()) }.and_then(|one| level(one, selection));
+    let word = match reasoning.filter(|_| bars.is_none()) {
+        Some(_) if ultrathink => Some(ULTRATHINK.to_owned()),
+        Some(one) => level(one, selection),
+        None => None,
+    };
     let mut words: Vec<String> = word.into_iter().chain(fast).collect();
     let mut detail = labels.join(" \u{b7} ");
     if detail.is_empty() {
@@ -134,6 +195,27 @@ pub fn said(model: &Model, selection: &ModelSelection, as_bars: bool) -> Option<
         ultracode,
         detail,
     })
+}
+
+/// The list whose level the keys change, and the level above the one that counts, or below with
+/// `down`. None where the words of the message set it (`getReasoningTraitStep`).
+#[must_use]
+pub fn step<'a>(
+    model: &'a Model,
+    selection: &ModelSelection,
+    words: &str,
+    down: bool,
+) -> Option<(&'a Trait, Value)> {
+    let one = model.traits.iter().find(|one| !one.steps.is_empty())?;
+    let typed = match typed(model, words) {
+        Some((_, Typed::Body)) => return None,
+        Some((ruled, Typed::Prefix(_))) => ruled == one,
+        None => false,
+    };
+    // A typed level keeps its place among the others.
+    let from = typed.then(|| json!("ultrathink"));
+    let value = catalog::step(selection, one, from.as_ref(), down)?;
+    Some((one, value))
 }
 
 #[cfg(test)]
@@ -160,7 +242,25 @@ mod tests {
             )
             .expect("a selection");
             let model = catalog.model(&selection).expect("the model");
-            let words = said(model, &selection, false);
+            let prompt = case["prompt"].as_str().expect("a prompt");
+            let words = said(model, &selection, prompt, false);
+            let place = match typed(model, prompt) {
+                None => "none",
+                Some((_, Typed::Prefix(_))) => "prefix",
+                Some((_, Typed::Body)) => "body",
+            };
+            assert_eq!(place, case["typed"], "{case}");
+            for (down, key) in [(false, "up"), (true, "down")] {
+                let got = step(model, &selection, prompt, down).map(|(one, value)| {
+                    // A step takes the word away that would set the level again.
+                    let from = match typed(model, prompt) {
+                        Some((ruled, Typed::Prefix(prefix))) if ruled == one => prefix,
+                        _ => 0,
+                    };
+                    json!({"value": value, "prompt": &prompt[from..]})
+                });
+                assert_eq!(got.unwrap_or(Value::Null), case[key], "{key} {case}");
+            }
             let got = words.map(|said| {
                 json!({"words": said.words, "ultracode": said.ultracode, "detail": said.detail})
             });

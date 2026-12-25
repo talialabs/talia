@@ -1,17 +1,18 @@
-//! The cards of comments under the lines of the diff and beneath a file, and the diff's tray
-//! (`DiffCommentAnnotation`, `DiffReviewTray`).
+//! The cards of comments under the lines of the diff and of a file (`DiffCommentAnnotation`).
 
-use rune::{Align, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{Align, Cursor, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
 use talia_native_client::review::{self, Record};
 
+use crate::app::comment_help::Field;
+use crate::app::dictation::Press;
+use crate::app::file_tools::Room;
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::prose::Prose as _;
-use crate::{composer, icons, pane_view};
+use crate::{comment_help_view, composer, icons, pane_view};
 
 /// The key of the field a comment is written in.
 pub const FIELD: &str = "diff-comment";
@@ -68,7 +69,7 @@ pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
         .map_or_else(col, |record| kept(look, record))
 }
 
-/// A comment that is in the message, with its bin.
+/// A comment that is in the message: a tinted strip, whose bin shows under the pointer.
 fn kept(look: &Look, record: &Record) -> El {
     let id = record.context_id.clone();
     let delete = row()
@@ -76,9 +77,10 @@ fn kept(look: &Look, record: &Record) -> El {
         .role("button")
         .focusable(true)
         .label("Delete comment")
-        .size(22.0, 22.0)
+        .size(24.0, 24.0)
         .radius(6.0)
         .center()
+        .group_opacity(0.0, 1.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -86,44 +88,97 @@ fn kept(look: &Look, record: &Record) -> El {
             }
         })
         .child(icon(&icons::TRASH, 13.0).color(look.muted));
-    card_of(look)
+    row()
         .key(format!("diff-comment:{}", record.context_id))
+        .hover_group()
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(10.0)
+        .border_sides([0.0, 0.0, 0.0, 2.0], look.link.alpha(0.55))
+        .fill(look.link.alpha(0.05))
         .child(
-            head(look, &record.range_label)
-                .child(col().grow(1.0))
-                .child(delete),
+            el().h(24.0)
+                .center()
+                .child(icon(&icons::COMMENT, 14.0).color(look.link.alpha(0.7))),
         )
-        .child(text(&record.text).font(SMALL).color(look.text).wrap())
+        .child(
+            text(&record.text)
+                .font(SMALL)
+                .color(look.text)
+                .wrap()
+                .min_w(0.0)
+                .grow(1.0)
+                .py(2.0),
+        )
+        .child(delete)
 }
 
-/// What stands beneath a file: its comments, and the one being written. The editor has no room
-/// between its lines, so they are not under them.
-pub(crate) fn of_file(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
-    let look = app.look(dark);
-    let kept: Vec<El> = main
-        .file_comments(path)
-        .into_iter()
-        .map(|record| kept(look, record))
-        .collect();
-    let writing = main.writing_line_comment();
-    if kept.is_empty() && writing.is_none() {
-        return None;
+/// What stands in a room between the lines of a file: a comment, or the one being written.
+pub(crate) fn in_room(look: &Look, main: &Main, room: &Room) -> El {
+    let card = match &room.comment {
+        Some(id) => main.line_comment(id).map(|record| kept(look, record)),
+        None => { main.writing_line_comment() }.map(|writing| field(look, main, writing)),
+    };
+    let key = room.key.clone();
+    // Free of the room's height, so that it says its own.
+    let own = col()
+        .key("measured")
+        .absolute(0.0, 0.0)
+        .w(main.room_width())
+        .on_layout_tx(move |app: &mut App, [_, _, _, height], tx: &mut Tx| {
+            if !{ app.main_mut() }.is_some_and(|main| main.measured(&key, height)) {
+                tx.live_only();
+            }
+        })
+        .children(card);
+    let name = room.comment.as_deref().unwrap_or("new");
+    col()
+        .key(format!("room:{name}"))
+        .w_full()
+        .h_full()
+        .child(own)
+}
+
+/// "+" beside a line of a file, as beside one of the diff.
+pub(crate) fn plus(look: &Look, path: &str, line: usize) -> El {
+    let number = u32::try_from(line + 1).unwrap_or(u32::MAX);
+    let path = path.to_owned();
+    row()
+        .key("comment-line")
+        .role("button")
+        .label(format!("Comment on line {number}"))
+        .size(16.0, 16.0)
+        .center()
+        .radius(4.0)
+        .fill(look.kit.c.info.icon)
+        .cursor(Cursor::Pointer)
+        .child(icon(&icons::PLUS, 12.0).color(look.kit.c.white))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.start_file_comment(&path, number, number);
+                pane_view::focus(main, tx, FIELD);
+            }
+        })
+}
+
+/// "Done", its keys, or "Quote". Pressed while words are recorded, it happens once they are there.
+fn add(app: &mut App, quote: bool) {
+    if let Some(main) = app.main_mut()
+        && let Some(place) = main.writing_key()
+        && !main.field_send_waits(Field::Note, Press::Note { place, quote })
+    {
+        main.add_line_comment(quote);
     }
-    Some(
-        col()
-            .key("file-comments")
-            .max_h(260.0)
-            .scroll(ScrollSpec::default())
-            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-            .children(kept)
-            .children(writing.map(|writing| field(look, main, writing))),
-    )
 }
 
 fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     let place = main.writing_key().unwrap_or_default();
     let range = writing.range_label();
-    let empty = writing.text.text.trim().is_empty();
+    // While it records, the buttons add what will have been said.
+    let held = main.field_is_held(Field::Note);
+    let prepares = main.field_prepares(Field::Note);
+    let empty = writing.text.text.trim().is_empty() && !held;
     let area = TextArea::new(&writing.text)
         .label(format!("Comment on lines {range}"))
         .placeholder("Add a comment…")
@@ -131,11 +186,6 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .auto_grow(2, 8)
         // Return begins a line; with ⌘ or Ctrl it is "Done".
         .return_inserts_newline(true)
-        .on_submit(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.add_line_comment(false);
-            }
-        })
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let escape = event.key == Key::Escape;
             if let Some(main) = app.main_mut().filter(|_| escape) {
@@ -149,27 +199,35 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)
-        })
-        .build(&look.kit)
-        .prose()
-        .key(FIELD);
-    let done = button("Done", ButtonVariant::Contrast, empty)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.add_line_comment(false);
-            }
-        })
+        });
+    let area = comment_help_view::sending_field(look, main, Field::Note, FIELD, area, |app| {
+        add(app, false);
+    });
+    let done = button("Done", ButtonVariant::Contrast, empty || prepares)
+        .on_press(|app: &mut App| add(app, false))
         .build(&look.kit)
         .key("comment-done");
+    let quote = button("Quote", ButtonVariant::Neutral, prepares)
+        .on_press(|app: &mut App| add(app, true))
+        .build(&look.kit)
+        .key("comment-quote");
     let keys = send_keys();
     let foot = row()
         .gap(6.0)
         .items_center()
+        .flex_wrap()
+        .justify_end()
         .child(
             col()
                 .grow(1.0)
                 .child(text(keys).font(TINY).color(look.muted)),
         )
+        .children(comment_help_view::microphone(
+            look,
+            main,
+            Field::Note,
+            FIELD,
+        ))
         .child(action(
             look,
             "comment-cancel",
@@ -177,15 +235,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             ButtonVariant::Ghost,
             Main::cancel_line_comment,
         ))
-        .child(action(
-            look,
-            "comment-quote",
-            "Quote",
-            ButtonVariant::Neutral,
-            |main| {
-                main.add_line_comment(true);
-            },
-        ))
+        .child(quote)
         .child(done);
     card_of(look)
         .key("diff-comment-new")
@@ -336,38 +386,4 @@ pub fn peek(look: &Look, main: &Main) -> Vec<El> {
         .modal_tx(true, close)
         .children(details(look, record));
     vec![scrim, panel]
-}
-
-/// "N comments added to the composer", with "Undo" and "Keep reviewing".
-pub fn tray(look: &Look, main: &Main) -> Option<El> {
-    let count = main.added_line_comments();
-    let words = match count {
-        0 => return None,
-        1 => "1 comment added to the composer".to_owned(),
-        _ => format!("{count} comments added to the composer"),
-    };
-    let buttons = row()
-        .gap(8.0)
-        .child(action(
-            look,
-            "comment-undo",
-            "Undo",
-            ButtonVariant::Neutral,
-            Main::undo_line_comments,
-        ))
-        .child(col().grow(1.0))
-        .child(action(
-            look,
-            "comment-keep",
-            "Keep reviewing",
-            ButtonVariant::Neutral,
-            Main::keep_reviewing,
-        ));
-    Some(
-        card_of(look)
-            .key("diff-tray")
-            .role("status")
-            .child(text(words).font(SMALL).color(look.text).wrap())
-            .child(buttons),
-    )
 }

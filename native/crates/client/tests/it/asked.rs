@@ -34,6 +34,7 @@ fn kind(asked: &Value) -> Kind {
             questions: serde_json::from_value(json!([{"question": words}])).expect("a question"),
             message: false,
             given: Vec::new(),
+            files: Vec::new(),
             waiting,
         }),
         _ => Kind::Secret(Box::new(secret::Request {

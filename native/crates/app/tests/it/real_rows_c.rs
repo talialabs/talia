@@ -121,8 +121,12 @@ fn a_reset_credit_is_used_once_on_a_real_server() {
         runtime.find("usage-grant").is_some()
     });
     runtime.click("usage-grant");
-    until(&mut runtime, "the credit offered", |runtime| {
+    // The credit is known before the question is answered, and its bar is drawn after.
+    until(&mut runtime, "the bar of the credit", |runtime| {
+        let elements = runtime.elements();
+        let mut keys = elements.iter().filter_map(|one| one.key.as_deref());
         !runtime.state.credit_offers().is_empty()
+            && keys.any(|key| key.starts_with("usage-card-codex-"))
     });
     crate::usage_credit::press_credit(&mut runtime, 0);
     until(&mut runtime, "the question of the credit", |runtime| {

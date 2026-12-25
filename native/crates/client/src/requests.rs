@@ -217,6 +217,8 @@ pub struct Asked {
     pub message: bool,
     /// Each question and what was said to it, once it was answered.
     pub given: Vec<(String, String)>,
+    /// The pictures and files of the answers, as the server stores them.
+    pub files: Vec<Value>,
     pub waiting: Waiting,
 }
 
@@ -371,6 +373,30 @@ pub fn hint(question: &Question, answer: &Answer) -> &'static str {
     }
 }
 
+/// The files of all answers of a `questionAnswer`.
+pub(crate) fn files(payload: &Value) -> Vec<Value> {
+    let by_question = payload["attachmentsByQuestionId"].as_object();
+    let all = by_question.into_iter().flat_map(serde_json::Map::values);
+    all.filter_map(Value::as_array).flatten().cloned().collect()
+}
+
+/// An answer without the lines that tell the agent where the server keeps its files
+/// (`appendUserInputAttachmentPaths`): those stand under it by themselves.
+fn without_paths(answer: String, files: &[Value]) -> String {
+    let starts: Vec<String> = (files.iter())
+        .filter_map(|file| {
+            let kind = file["type"].as_str()?;
+            Some(format!("Attached {kind} {}: \"", file["name"]))
+        })
+        .collect();
+    if starts.is_empty() {
+        return answer;
+    }
+    let tells = |line: &str| starts.iter().any(|start| line.starts_with(start.as_str()));
+    let kept: Vec<&str> = answer.lines().filter(|line| !tells(line)).collect();
+    kept.join("\n").trim().to_owned()
+}
+
 /// `question: answer` for each question of a `questionAnswer`.
 pub(crate) fn given(questions: &[Question], payload: &Value) -> Vec<(String, String)> {
     let Some(answers) = payload["answers"].as_object() else {
@@ -395,13 +421,15 @@ pub(crate) fn given(questions: &[Question], payload: &Value) -> Vec<(String, Str
             value => value.as_str().map(label).unwrap_or_default(),
         }
     };
+    let files = |id: &str| payload["attachmentsByQuestionId"][id].as_array();
     answers
         .iter()
         .map(|(id, value)| {
             let question = questions.iter().find(|question| question.id == *id);
             let asked = payload["questionTextById"][id].as_str();
             let asked = asked.or_else(|| question.map(|question| question.question.as_str()));
-            (asked.unwrap_or_default().to_owned(), said(question, value))
+            let said = without_paths(said(question, value), files(id).map_or(&[], Vec::as_slice));
+            (asked.unwrap_or_default().to_owned(), said)
         })
         .collect()
 }

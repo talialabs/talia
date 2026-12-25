@@ -44,6 +44,8 @@ pub struct TurnEnd {
     pub foldable: bool,
     /// Why it failed, under the line.
     pub said: Option<String>,
+    /// What stopped it, where that was not the user.
+    pub interrupted: Option<String>,
     /// When a usage limit ends.
     pub reset: Option<Millis>,
     /// What woke the agent for this turn; the note itself is the first row inside.
@@ -944,6 +946,21 @@ pub fn by_user(why: &str) -> bool {
     why == "Stopped by user"
 }
 
+/// Why a turn was stopped, as its items say.
+fn reasons<'a>(shown: &'a [Arc<Item>], run: Option<&'a str>) -> impl Iterator<Item = &'a str> {
+    shown.iter().filter_map(move |item| match &item.kind {
+        Kind::Stopped(why) if run.is_some() && item.run.as_deref() == run => Some(&**why),
+        _ => None,
+    })
+}
+
+/// Whether it was the user who stopped a turn, or its server, say. None where nothing tells.
+pub(super) fn stopped_by_user(shown: &[Arc<Item>], run: Option<&str>) -> Option<bool> {
+    let mut why = reasons(shown, run).peekable();
+    why.peek()?;
+    Some(why.any(by_user))
+}
+
 struct Fold {
     hidden: HashSet<usize>,
     /// Out of sight also when open: the line says them.
@@ -1202,15 +1219,10 @@ fn fold_of(
             _ => String::new(),
         }
     });
-    // Another thing than the user may have ended it.
-    let mut why = shown.iter().filter_map(|item| match &item.kind {
-        Kind::Stopped(why) if run.is_some() && item.run.as_deref() == run => Some(why),
-        _ => None,
-    });
-    let stopped = match why.next() {
-        Some(first) => by_user(first) || why.any(|why| by_user(why)),
-        None => ending == Ending::Stopped,
-    };
+    let stopped = stopped_by_user(shown, run).unwrap_or(ending == Ending::Stopped);
+    let interrupted = (ending == Ending::Stopped && !stopped)
+        .then(|| { reasons(shown, run) }.last().map(str::to_owned))
+        .flatten();
     let key = match run {
         Some(run) => key_of(run),
         None => key_of(&shown[turn.boundary].id),
@@ -1234,6 +1246,7 @@ fn fold_of(
             ending: if all { ending } else { Ending::Worked },
             foldable,
             said: failure.or(notice),
+            interrupted,
             reset,
             woken,
         },

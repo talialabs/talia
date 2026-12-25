@@ -5,6 +5,8 @@
 
 use talia_native_client::glance;
 use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::thread::ThreadView;
+use talia_native_client::thread::agent::Alone;
 use talia_native_client::thread_groups;
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
@@ -134,17 +136,27 @@ impl Main {
                 )
             })
         };
+        // The bar of a subagent of the agent's own program counts how long that works.
+        let alone = |view: Option<&ThreadView>| {
+            view.is_some_and(|view| {
+                view.alone.as_ref().is_some_and(Alone::is_live) && {
+                    self.view.shell.thread(&view.id)
+                }
+                .is_some_and(|row| row.runs_under.is_some())
+            })
+        };
         let of_pane = |main: &Self| match main.surface() {
             Some(Surface::Linked {
                 machine, thread, ..
             }) => {
-                { main.linked(machine, thread) }.is_some_and(|read| counts(read.rows(main.pane())))
+                let read = main.linked(machine, thread);
+                read.is_some_and(|read| counts(read.rows(main.pane()))) || alone(main.thread())
             }
-            _ => false,
+            _ => alone(main.thread()),
         };
         self.shown_beside().any(|thread| {
             self.side_chat(&thread)
-                .is_some_and(|chat| counts(&chat.rows))
+                .is_some_and(|chat| counts(&chat.rows) || alone(chat.view()))
         }) || self.of_all_panes(of_pane).contains(&true)
     }
 }

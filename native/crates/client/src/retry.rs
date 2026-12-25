@@ -155,6 +155,7 @@ mod tests {
             task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
+            alone: None,
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),
@@ -171,6 +172,7 @@ mod tests {
             loaded: true,
             behind: false,
             problem: None,
+            put_away: false,
             queued: Arc::default(),
             rewind: Default::default(),
         }

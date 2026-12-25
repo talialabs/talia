@@ -6,15 +6,25 @@ use std::rc::Rc;
 
 use rune::TextEdit;
 use serde_json::Value;
-use talia_native_client::Call;
 use talia_native_client::shortcuts::page::{self, Row};
 use talia_native_client::shortcuts::{self, Stroke, When};
+use talia_native_client::{Call, Refusal};
 
 use crate::app::Main;
 use crate::app::notices::Notice;
 
 /// The element that has the keyboard while a binding is recorded.
 pub const CAPTURE: &str = "keybinding-capture";
+
+/// A change of the bindings that the other servers get too: the call, and the words for one that
+/// did not take it.
+#[derive(Clone, Debug)]
+pub(crate) struct SharedBinding {
+    method: &'static str,
+    payload: Value,
+    verb: &'static str,
+    done: &'static str,
+}
 
 /// The lines of the table, with what they were made from.
 struct Made {
@@ -330,30 +340,66 @@ impl Main {
         self.shortcuts.settings.saving = Some(command);
         // What is being changed when the answer comes may be another line.
         let edited = self.binding_edit().map(|edit| edit.row.clone());
+        // The page is about every server, unless one is picked.
+        self.share_binding(SharedBinding {
+            method,
+            payload: payload.clone(),
+            verb,
+            done,
+        });
         self.call(Call::change(method, payload), move |main, answer| {
             main.shortcuts.settings.saving = None;
             match answer {
                 Ok(answer) => {
-                    let event = serde_json::json!({"type": "keybindingsUpdated",
-                        "payload": {"keybindings": answer["keybindings"]}});
-                    // The server says it again to whoever follows its configuration.
-                    if answer["keybindings"].is_array() && answer["overridesOnly"] != true {
-                        main.configured(&event);
-                    }
+                    main.bindings_answered(&answer);
                     if main.binding_edit().map(|edit| edit.row.clone()) == edited {
                         main.cancel_binding();
                     }
                 }
                 Err(refusal) => {
-                    let title = format!("Unable to {verb} keybinding");
-                    let words = if refusal.text.is_empty() {
-                        format!("The keybinding was not {done}.")
-                    } else {
-                        refusal.text.clone()
+                    let title = match main.settings_go_to() {
+                        [] => format!("Unable to {verb} keybinding"),
+                        _ => format!("Unable to {verb} keybinding on {}", main.environment),
                     };
-                    main.notify(Notice::error(title).text(words));
+                    main.notify(Notice::error(title).text(not_done(&refusal, done)));
                 }
             }
         });
+    }
+
+    /// Makes a change of the bindings that was made on the page of another server.
+    pub(crate) fn take_shared_binding(&mut self, change: SharedBinding) {
+        let SharedBinding {
+            method,
+            payload,
+            verb,
+            done,
+        } = change;
+        self.call(
+            Call::change(method, payload),
+            move |main, answer| match answer {
+                Ok(answer) => main.bindings_answered(&answer),
+                Err(refusal) => {
+                    let title = format!("Unable to {verb} keybinding");
+                    main.refuse_shared(title, not_done(&refusal, done));
+                }
+            },
+        );
+    }
+
+    /// The server says it again to whoever follows its configuration.
+    fn bindings_answered(&mut self, answer: &Value) {
+        if answer["keybindings"].is_array() && answer["overridesOnly"] != true {
+            self.configured(&serde_json::json!({"type": "keybindingsUpdated",
+                "payload": {"keybindings": answer["keybindings"]}}));
+        }
+    }
+}
+
+fn not_done(refusal: &Refusal, done: &str) -> String {
+    if refusal.text.is_empty() {
+        format!("The keybinding was not {done}.")
+    } else {
+        refusal.text.clone()
     }
 }

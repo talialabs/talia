@@ -4,6 +4,7 @@ use rune::{El, col, el, row, text};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::{self, Agent, elapsed};
+use talia_native_client::time::Millis;
 
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -132,9 +133,7 @@ fn stop(look: &Look, main: &Main, thread: &str, told: Option<&Agent>) -> Option<
 }
 
 /// What stands under one that takes no messages. The thread it runs under is beside it.
-pub fn read_only(look: &Look, main: &Main, row: &ThreadRow) -> El {
-    let listed = main.catalog().model(&row.selection);
-    let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    let sign = agent_sign::in_line(look, main, &row.provider, 16.0, look.window);
-    subagent::bar(look, model, sign, None)
+pub fn read_only(look: &Look, main: &Main, row: &ThreadRow, now: Millis) -> El {
+    let thread = main.side_chat(&row.id).and_then(|chat| chat.view());
+    subagent::bar(look, main, row, thread, now, None)
 }

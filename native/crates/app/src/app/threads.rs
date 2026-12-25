@@ -9,6 +9,7 @@ pub mod drafts;
 pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
+mod unlisted;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -22,7 +23,6 @@ use talia_native_client::places::files::File;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::spread;
-use talia_native_client::tabs::{Content, Direction};
 use talia_native_client::thread_groups::{Group, Member};
 use talia_native_client::threads::visit::Due;
 use talia_native_client::threads::{
@@ -41,6 +41,8 @@ use super::{Main, folders};
 #[derive(Default)]
 pub struct State {
     drafts: Vec<Draft>,
+    /// Open threads that the last list left out ([`unlisted`]).
+    unlisted: Vec<Arc<ThreadRow>>,
     /// Threads that are being put away together.
     leaving: Vec<String>,
     /// The list that is open beside the message field of a new thread.
@@ -81,6 +83,7 @@ impl State {
     /// The new threads of a screen this one takes the place of.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
+        self.unlisted = old.unlisted;
         // This screen's connections are counted from the start.
         for draft in &mut self.drafts {
             draft.read_for = None;
@@ -93,8 +96,10 @@ pub struct Draft {
     pub row: ThreadRow,
     /// The model of the thread that was open when this one was begun.
     carried: Option<ModelSelection>,
-    /// What came along from another machine, which that of this one does not replace.
-    brought: Brought,
+    /// The model it was shown with on the machine that load moved it from, which that of this one
+    /// does not replace. None after a move by hand: the other machine then says its own
+    /// (`seedDraftModelSelection`). The access is never brought: that is each machine's own.
+    brought: Option<ModelSelection>,
     pub(super) defaults: Defaults,
     /// Where it will work and from what, where the user said; else the settings and git say.
     pub(super) mode: Option<Mode>,
@@ -122,22 +127,10 @@ pub struct Draft {
     pub(super) no_project: bool,
     /// Which machine it is on, where new threads are spread.
     pub(super) route: Route,
-    /// The tab it was given and what that showed: it comes back if this goes to another machine.
-    pub(super) instead_of: Option<(String, Content)>,
     /// Of the new threads, the later one has the greater number.
     begun: u64,
     /// What was last asked of its folder, if anything.
     read_for: Option<Read>,
-}
-
-/// What a new thread was shown with on the machine it comes from.
-#[derive(Clone, Default)]
-pub(super) struct Brought {
-    /// None after a move by hand: the other machine then says its own
-    /// (`seedDraftModelSelection`).
-    pub(super) model: Option<ModelSelection>,
-    /// The web app's draft keeps it through every move.
-    pub(super) access: Option<&'static str>,
 }
 
 /// What the answers about the folder of a new thread are answers to: it is asked again once this is
@@ -223,7 +216,7 @@ impl Draft {
         self.defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
         self.no_project =
             talia_native_client::starts::without_project(config, &project.workspace_root);
-        let model = { self.brought.model.clone() }
+        let model = { self.brought.clone() }
             .or_else(|| self.defaults.model.clone())
             .or_else(|| {
                 let carried = self.carried.clone();
@@ -232,13 +225,14 @@ impl Draft {
             .or_else(|| self.defaults.first_model.clone())
             .unwrap_or_default();
         let group = self.row.group.take();
-        let access = self.brought.access.unwrap_or(&self.defaults.access);
-        self.row = start::draft_row(&self.row.id, project, model, access);
+        self.row = start::draft_row(&self.row.id, project, model, &self.defaults.access);
         self.row.group = group;
         self.hold(self.worktree.clone());
     }
 }
 
+pub(super) const ACCESS_UNKNOWN: &str = "Not sent. The server has not told its settings yet. \
+     Choose an access to send without them.";
 pub(super) const UNKNOWN_LAUNCH: &str = "It is not known whether the thread was started.";
 pub(super) const STARTED_BEFORE: &str =
     "The thread was started. Look at it before you send these words.";
@@ -273,7 +267,8 @@ impl State {
 
     /// The row of a thread the list does not have.
     pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
-        self.find(id).map(|draft| &draft.row)
+        let written = self.find(id).map(|draft| &draft.row);
+        written.or_else(|| Some({ self.unlisted.iter() }.find(|row| row.id == id)?))
     }
 }
 
@@ -285,7 +280,7 @@ pub(super) struct Placed {
     pub(super) from_origin: Option<bool>,
     pub(super) several: Option<Vec<ModelSelection>>,
     pub(super) carried: Option<ModelSelection>,
-    pub(super) brought: Brought,
+    pub(super) brought: Option<ModelSelection>,
 }
 
 impl Main {
@@ -437,13 +432,13 @@ impl Main {
         project: &str,
         id: &str,
         placed: Placed,
-        beside: Option<Direction>,
+        tab: Option<&str>,
     ) -> bool {
         let Some(project) = self.project(project) else {
             return false;
         };
         self.begin_thread(&project.id, id.to_owned(), |main, id| {
-            main.place_arrival(id, beside)
+            main.place_arrival(id, tab)
         });
         let has_threads = self.has_threads(&project.id);
         let config = self.settings.config().value();
@@ -515,13 +510,7 @@ impl Main {
         let id = self.empty_draft(&project.id, of);
         let id = id.unwrap_or_else(|| self.new_id("thread"));
         self.start_over(&project, &id);
-        self.begin_thread(&project.id, id.clone(), |main, id| {
-            let instead_of = main.gives_way(id);
-            main.give_tab_to(id);
-            if let (Some(_), Some(draft)) = (&instead_of, main.threads.find_mut(id)) {
-                draft.instead_of = instead_of;
-            }
-        });
+        self.begin_thread(&project.id, id.clone(), |main, id| main.give_tab_to(id));
         // Also takes the group's current name.
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.row.group = group.map(|group| Arc::new(Member::drafted(group)));
@@ -549,7 +538,7 @@ impl Main {
             return;
         };
         draft.several = None;
-        draft.brought = Brought::default();
+        draft.brought = None;
         if let Some(carried) = carried.filter(|selection| !selection.model.is_empty()) {
             draft.carried = Some(carried);
         }
@@ -566,7 +555,7 @@ impl Main {
             let mut draft = Draft {
                 row: start::draft_row(&id, &project, ModelSelection::default(), "full-access"),
                 carried: carried.filter(|selection| !selection.model.is_empty()),
-                brought: Brought::default(),
+                brought: None,
                 defaults: Defaults::default(),
                 mode: None,
                 base: None,
@@ -582,7 +571,6 @@ impl Main {
                 tracks: false,
                 no_project: false,
                 route: Route::default(),
-                instead_of: None,
                 begun: self.next_begun(),
                 read_for: None,
             };
@@ -627,7 +615,7 @@ impl Main {
             (draft.base, draft.mode, draft.refs) = (None, None, None);
             (draft.worktree, draft.from_origin) = (None, None);
             draft.checkout = None;
-            draft.brought.model = None;
+            draft.brought = None;
             draft.aim(&project, config, has_threads);
         }
         self.threads.menu = None;
@@ -646,19 +634,24 @@ impl Main {
 
     /// What the settings say changed: the threads being written start with it.
     pub(super) fn aim_drafts(&mut self) {
-        let drafts: Vec<(String, String)> = { self.threads.drafts.iter() }
+        let drafts: Vec<String> = { self.threads.drafts.iter() }
             .filter(|draft| draft.stage == Stage::Writing)
-            .map(|draft| (draft.row.id.clone(), draft.row.project_id.clone()))
+            .map(|draft| draft.row.id.clone())
             .collect();
-        for (id, project) in drafts {
-            let Some(project) = self.project(&project) else {
-                continue;
-            };
-            let has_threads = self.has_threads(&project.id);
-            let config = self.settings.config().value();
-            if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
-                draft.aim(&project, config, has_threads);
-            }
+        for id in drafts {
+            self.aim_draft(&id);
+        }
+    }
+
+    fn aim_draft(&mut self, id: &str) {
+        let project = self.threads.find(id).map(|draft| &draft.row.project_id);
+        let Some(project) = project.and_then(|project| self.project(project)) else {
+            return;
+        };
+        let has_threads = self.has_threads(&project.id);
+        let config = self.settings.config().value();
+        if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
+            draft.aim(&project, config, has_threads);
         }
     }
 
@@ -756,6 +749,13 @@ impl Main {
         }
     }
 
+    /// Whether the new thread's access is the person's own pick or that of its machine. Before the
+    /// server has told its settings, what the field says is neither.
+    pub(crate) fn knows_access(&self, id: &str) -> bool {
+        let chosen = self.field.chosen.get(id).and_then(|one| one.access);
+        chosen.is_some() || self.server_config().value()["settings"].is_object()
+    }
+
     /// Starts the new thread with what is in the message field.
     pub(super) fn launch(&mut self, tx: &mut Tx, then: Option<Then>) {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
@@ -809,6 +809,10 @@ impl Main {
             self.notice = Some("Select a base branch before sending in New worktree mode.".into());
             return;
         };
+        if !self.knows_access(&id) {
+            self.notice = Some(ACCESS_UNKNOWN.into());
+            return;
+        }
         let model = self.thread_row().map(|row| self.sent_selection(row));
         let model = model.filter(|one| !one.model.is_empty());
         let Some((model, access)) = model.zip(self.access()) else {
@@ -872,6 +876,7 @@ impl Main {
         self.doubts.remove(&id);
         self.forget_gone_draft(&id);
         self.threads.menu = None;
+        self.stay();
         tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
@@ -948,6 +953,8 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Writing;
         }
+        // What the settings said since the launch was not taken in: it goes with what they say now.
+        self.aim_draft(id);
         self.forget_sent(id);
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);
@@ -1112,10 +1119,7 @@ impl Main {
                 from_origin: draft.from_origin,
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
-                brought: (
-                    draft.brought.model.as_ref().map(catalog::selection),
-                    draft.brought.access.map(str::to_owned),
-                ),
+                brought: draft.brought.as_ref().map(catalog::selection),
                 begun: draft.begun,
                 group: draft.row.group.as_deref().map(|it| it.group.clone()),
             });
@@ -1167,7 +1171,7 @@ impl Main {
             return;
         };
         let carried = new.carried.clone();
-        let (model, access) = new.brought.clone();
+        let brought = new.brought.clone();
         let mode = |worktree| {
             if worktree {
                 Mode::Worktree
@@ -1178,10 +1182,7 @@ impl Main {
         let mut draft = Draft {
             row: start::draft_row(id, &project, ModelSelection::default(), "full-access"),
             carried: carried.and_then(|one| serde_json::from_value(one).ok()),
-            brought: Brought {
-                model: model.and_then(|one| serde_json::from_value(one).ok()),
-                access: access.as_deref().and_then(crate::field::known_mode),
-            },
+            brought: brought.and_then(|one| serde_json::from_value(one).ok()),
             defaults: Defaults::default(),
             mode: new.worktree.map(mode),
             base: new.base.clone(),
@@ -1197,7 +1198,6 @@ impl Main {
             tracks: false,
             no_project: false,
             route: Route::default(),
-            instead_of: None,
             begun: new.begun,
             read_for: None,
         };

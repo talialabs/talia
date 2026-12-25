@@ -34,7 +34,7 @@ out. "same" is from reading both, not from running them side by side.
 | Shortcut: Auto, Hold, Toggle; 300 ms | same | app/dictation.rs:73,692 |
 | The shortcut records into the focused comment field | missing: only the message field | app/src/app/shortcuts.rs:217 |
 | Mic in a comment on a quote | same | dictation_view.rs:108 |
-| Mic in a comment on a diff line | missing | app/src/diff_comments.rs |
+| Mic in a comment on a line of the diff or of a file | same | app/src/diff_comments.rs, `Field::Note` |
 | Mic in a pull request's line comment | missing | app/src/pull_review_view.rs |
 | Mic in a pull request's review form | missing | app/src/pull_review_view.rs |
 | Mic in an issue's comment | missing | app/src/issues_view.rs |
@@ -60,7 +60,7 @@ screen lock.
 | Transcribe with: Off, every server, the providers through each; with nothing chosen the server on this machine | differs: no Apple Speech, one sign for all providers | app/src/voice_page_view.rs `destination` |
 | "X can't transcribe audio locally. Choose another destination." | same | voice_page_view.rs `destination` |
 | Consent before a provider hears anything | same | voice_page_view.rs `consent` |
-| Manage key: save, enable, remove | same; the rows "API keys" below as well | voice_page_view.rs `manage_key`, app/src/voice_keys_view.rs |
+| Manage key: save, enable, remove | same; the rows "API keys" below as well; the button spins until the server has said whether the key may be changed | voice_page_view.rs `manage_key`, app/src/voice_keys_view.rs |
 | OpenRouter's model, as a row and in the dialog | missing |  |
 | "Model" row: the model offered for the language, Download / Use / Ready | same | voice_page_view.rs `summary` |
 | Language, its list and what is said of it | same | app/src/voice_device_view.rs |

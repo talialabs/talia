@@ -165,7 +165,7 @@ pub fn takes_rows(window: El) -> El {
         .on_payload_drop_as(
             move |app: &mut App, row: &ThreadDrag, point: PointerEvent, tx: &mut Tx| {
                 app.carry_row(row, Some(to(point)), None);
-                app.drop_among_panes(row, tx);
+                app.drop_among_panes(tx);
             },
         )
 }
@@ -185,7 +185,7 @@ pub fn field(look: &Look, main: &Main, drawn: El) -> El {
     drawn.children(lit.then(|| {
         el().key("takes")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .radius(18.0)
+            .corners(crate::mentions::corners(main.suggestions().is_some()))
             .border(2.0, look.link)
             .inert()
     }))

@@ -8,10 +8,11 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native_client::Action;
+use talia_native_client::View;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, ThreadView};
 
-use crate::window::actions;
+use crate::window::{actions, main_of};
 use crate::{FRAME, scene, settle};
 
 /// The conversation's middle in the window of the scenes.
@@ -267,4 +268,109 @@ fn a_thread_at_its_end_stays_there_when_something_opens_beside_it() {
             assert!((0.0..80.0).contains(&after), "{told}");
         }
     }
+}
+
+/// Goes to another thread and comes back, as by a press on the list: `comes` is the thread as the
+/// server then sends it.
+fn away_and_back(runtime: &mut Runtime<App>, comes: impl FnOnce(&mut ThreadView)) {
+    let main = main_of(runtime);
+    let id = main.thread_id().expect("a thread").to_owned();
+    let mut there = main.view.clone();
+    let other = there.shell.threads.iter().find(|one| one.id != id);
+    let other = other.expect("another").id.clone();
+    let mut thread = there.thread.as_deref().expect("a thread").clone();
+    comes(&mut thread);
+    let mut elsewhere = there.clone();
+    elsewhere.thread = None;
+    there.thread = Some(Arc::new(thread));
+    for (id, view) in [(&*other, elsewhere), (&*id, there)] {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread(id));
+        settle(runtime);
+        sent(runtime, view);
+    }
+}
+
+/// The client's next view comes, and what it leads to is done.
+fn sent(runtime: &mut Runtime<App>, view: View) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.show(view, tx);
+        talia_native::navigate_view::show(main, tx);
+    });
+    drawn(runtime);
+}
+
+/// The answer in the middle of what is in sight, and where it starts.
+fn reads(runtime: &Runtime<App>) -> (String, f32) {
+    let found = runtime.elements().into_iter().find(|one| {
+        let answer = { one.key.as_deref() }.is_some_and(|key| key.starts_with("answer-"));
+        answer && (200.0..600.0).contains(&one.rect[1])
+    });
+    let found = found.expect("an answer in sight");
+    (found.key.clone().expect("its key"), found.rect[1])
+}
+
+#[test]
+fn a_thread_opens_again_where_it_was_left() {
+    let mut runtime = scene("turns-older");
+    drawn(&mut runtime);
+    away_and_back(&mut runtime, |_| ());
+    assert!(runtime.find("to-end").is_none(), "left at its end");
+
+    runtime.wheel(OVER.0, OVER.1, 1_500.0);
+    drawn(&mut runtime);
+    let (row, before) = reads(&runtime);
+    away_and_back(&mut runtime, |_| ());
+    let after = top(&runtime, &row);
+    assert!(
+        (after - before).abs() < 1.0,
+        "{row}: {before} became {after}"
+    );
+}
+
+#[test]
+fn a_new_tab_over_a_thread_leaves_its_place() {
+    let mut runtime = scene("turns-older");
+    drawn(&mut runtime);
+    runtime.wheel(OVER.0, OVER.1, 1_500.0);
+    drawn(&mut runtime);
+    let (row, before) = reads(&runtime);
+    let id = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    runtime.update(|app, _| app.main_mut().expect("the main screen").new_tab());
+    drawn(&mut runtime);
+    assert!(runtime.find(&row).is_none(), "the new tab is in its place");
+    runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread(&id));
+    let view = main_of(&runtime).view.clone();
+    sent(&mut runtime, view);
+    let after = top(&runtime, &row);
+    assert!(
+        (after - before).abs() < 1.0,
+        "{row}: {before} became {after}"
+    );
+}
+
+#[test]
+fn a_thread_loads_the_pages_again_that_it_was_left_in() {
+    let mut runtime = scene("turns-older");
+    drawn(&mut runtime);
+    runtime.wheel(OVER.0, OVER.1, 1_500.0);
+    drawn(&mut runtime);
+    let (row, before) = reads(&runtime);
+    let so_far = asked(&runtime);
+    let whole = main_of(&runtime).thread().expect("a thread").items.clone();
+    away_and_back(&mut runtime, |thread| {
+        thread.items = thread.items[thread.items.len() - 2..].into();
+    });
+    assert!(runtime.find(&row).is_none(), "its page is not there yet");
+    assert!(asked(&runtime) > so_far, "the page before is asked for");
+    let mut view = main_of(&runtime).view.clone();
+    let mut thread = view.thread.as_deref().expect("a thread").clone();
+    thread.items = whole;
+    view.thread = Some(Arc::new(thread));
+    sent(&mut runtime, view);
+    let after = top(&runtime, &row);
+    assert!(
+        (after - before).abs() < 1.0,
+        "{row}: {before} became {after}"
+    );
 }

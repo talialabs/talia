@@ -9,7 +9,6 @@ use talia_native_client::notices::{Hold, VISIBLE, is_long};
 use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::notice;
 
-use crate::app::beside::Block;
 use crate::app::notices::{Kind, Notice, Place};
 use crate::app::{App, Main};
 use crate::icons;
@@ -35,14 +34,9 @@ const OPEN: f32 = 192.0;
 /// left of its, and what is pressed there is done on that server.
 pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
     let mut all: Vec<El> = view(app, main, dark, window).into_iter().collect();
-    for block in app.blocks(main) {
-        let Block::Open(server, beside) = block else {
-            continue;
-        };
-        if server != app.fronted() {
-            let right = INSET + depth(all.len()) * (WIDTH + INSET);
-            all.extend(of_server(app, server, beside, dark, window, right));
-        }
+    for (server, beside) in app.on_screen(main).skip(1) {
+        let right = INSET + depth(all.len()) * (WIDTH + INSET);
+        all.extend(of_server(app, server, beside, dark, window, right));
     }
     // A server out of sight keeps the messages whose buttons are its own, and the web app has
     // every message on the window.
@@ -89,13 +83,8 @@ pub(crate) fn standing(app: &App) -> Vec<(String, u64)> {
     let Some(main) = app.main() else {
         return Vec::new();
     };
-    of(app.fronted(), main);
-    for block in app.blocks(main) {
-        if let Block::Open(server, beside) = block
-            && server != app.fronted()
-        {
-            of(server, beside);
-        }
+    for (server, main) in app.on_screen(main) {
+        of(server, main);
     }
     for (server, aside) in app.machines.every_parked_by_id() {
         if aside.speaks_from_aside() {
