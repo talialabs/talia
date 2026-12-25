@@ -736,7 +736,7 @@ impl App {
         };
         let at = (machine.clone(), thread.clone());
         if self.connected_to(&machine) {
-            // Once: coming back by the list of machines shows the copy that was left here.
+            // Once: switching back to this machine shows the copy that was left here.
             let main = self.main_mut();
             if !main.is_some_and(|main| main.linked_threads.gone_to.insert(at)) {
                 return false;

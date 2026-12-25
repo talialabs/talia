@@ -28,7 +28,7 @@ use talia_native_client::updater::states::Action as Update;
 
 use super::find::{Empty, Searcher};
 use super::forwards::PortAct;
-use super::one_list::Names;
+use super::kept_list::Names;
 use super::palette_rest::LAYOUT;
 use super::preferences::page_of;
 use super::settings::Page as Settings;
@@ -55,7 +55,7 @@ struct Over<'a> {
     /// Each server's environment and screen, the shown one first.
     servers: Vec<(&'a str, &'a Main)>,
     groups: Vec<Repository<'a>>,
-    names: Names,
+    names: Arc<Names>,
     /// Where a thread without a project starts.
     scratch: Option<&'a str>,
 }

@@ -1,4 +1,4 @@
-//! The servers this app knows: the list at the foot of the sidebar, adding one, switching, removing
+//! The servers this app knows: which there are, adding one, switching, removing
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
@@ -33,8 +33,6 @@ pub struct State {
     pub known: Vec<Machine>,
     /// Of the settings page "Environments".
     pub map: super::machines_map::State,
-    /// The list is open.
-    pub open: bool,
     /// The environment whose removal waits to be confirmed.
     pub removing: Option<String>,
     /// What that removal would lose of what was written and not sent, as the question says it.
@@ -305,14 +303,6 @@ impl App {
             || self.machines.parked(environment_id).is_some()
     }
 
-    pub fn toggle_machines(&mut self) {
-        self.machines.open = !self.machines.open;
-        self.machines.removing = None;
-        if self.machines.open {
-            self.read_machines();
-        }
-    }
-
     /// Whether the pairing screen has somewhere to go back to.
     #[must_use]
     pub fn can_go_back(&self) -> bool {
@@ -429,7 +419,6 @@ impl App {
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.return_to = None;
-        self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
         self.machines.turn += 1;
@@ -507,7 +496,6 @@ impl App {
     /// again. Its session stays in the file until a new one is written over it.
     pub fn add_machine(&mut self) {
         self.machines.return_to = None;
-        self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
         self.machines.turn += 1;
@@ -821,8 +809,8 @@ impl App {
     /// A question about removal that is no longer drawn is not there to be answered later: the
     /// settings were closed on it. True when one was taken away.
     pub(crate) fn drop_unseen_removal(&mut self) -> bool {
-        // The list of the sidebar's foot and the pairing screen draw it too.
-        let unseen = self.machines.removing.is_some() && !self.machines.open && { self.main() }
+        // The pairing screen draws it too.
+        let unseen = self.machines.removing.is_some() && { self.main() }
             .is_some_and(|main| main.settings_page() != Some(Page::Environments));
         if unseen {
             self.machines.removing = None;

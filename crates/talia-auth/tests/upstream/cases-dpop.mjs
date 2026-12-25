@@ -433,6 +433,112 @@ export const dpopCases = {
     },
   },
 
+  /** Devices that come through Connect: at once, or after somebody approved them. */
+  "connect-devices": {
+    run: async (t) => {
+      const cookie = await pairAdmin(t);
+      const own = (await t.get("/api/auth/session", { cookie })).json().sessionId;
+      const phone = makeKey("phone");
+      const thief = makeKey("thief");
+      const watcher = await t.subscribe(own);
+      const describe = { client_label: "Phone", client_device_type: "mobile", client_os: "iOS" };
+      const enter = (key, made, note, extra = describe) =>
+        exchange(t, made.credential, tokenProof(t, key), note, extra);
+      const approve = (body, note, headers = { cookie }) =>
+        t.post("/api/auth/connect-devices/approve", body, headers, note);
+
+      // Approval off: in at once, for an hour, and remembered.
+      const first = await t.connectCode(phone.thumbprint, false, "a device nobody has to approve");
+      await watcher.drain();
+      await enter(thief, first, "another key does not get in with it");
+      await exchange(t, first.credential, {}, "nor does a client without a key");
+      await t.post("/api/auth/browser-session", { credential: first.credential }, {}, "nor a browser");
+      const token = (await enter(phone, first, "its own key")).json().access_token;
+      await watcher.drain();
+      await enter(phone, first, "once");
+      await me(t, phone, token, "who it is");
+      await renew(t, token, tokenProof(t, phone), "its session does not renew");
+      const late = await t.connectCode(phone.thumbprint, false);
+      t.advance(2 * MINUTE);
+      await enter(phone, late, "two minutes later");
+      await watcher.drain();
+
+      // Approval on: the known device goes on, another waits.
+      const known = await t.connectCode(phone.thumbprint, true, "a device that is known");
+      await enter(phone, known, "needs no approval", {});
+      await watcher.drain();
+      const tablet = makeKey("tablet");
+      const made = await t.connectCode(tablet.thumbprint, true, "a device that is not known");
+      const id = t.lastId();
+      await watcher.drain();
+      await enter(thief, made, "another key learns nothing");
+      await enter(tablet, made, "waits", { client_label: "Tablet", client_device_type: "tablet" });
+      await watcher.drain();
+      await enter(tablet, made, "waits still, as it first said it was called", { client_label: "Other" });
+      await enter(tablet, made, "a scope it would not get", { scope: "access:write" });
+      await watcher.drain();
+      await t.connectCode(tablet.thumbprint, true, "asks again and has the same code");
+      await t.connectCode(tablet.thumbprint, false, "approval was turned off meanwhile");
+      await watcher.drain();
+
+      await approve({ pairingLinkId: id }, "nobody signed in", {});
+      const reader = (await exchange(t, await code(t, cookie, { scopes: ["orchestration:read"] }), {})).json();
+      await approve({ pairingLinkId: id }, "may not", { authorization: `Bearer ${reader.access_token}` });
+      await approve({}, "without the request");
+      await approve({ pairingLinkId: "no-such-link" }, "no such request");
+      const plain = (await t.post("/api/auth/pairing-token", {}, { cookie })).json();
+      await approve({ pairingLinkId: plain.id }, "a pairing link is no request");
+      await watcher.drain();
+      await approve({ pairingLinkId: id }, "approved");
+      await watcher.drain();
+      await approve({ pairingLinkId: id }, "approved again");
+      await watcher.drain();
+      await t.post("/api/auth/pairing-links/revoke", { id }, { cookie }, "too late to refuse");
+      const entered = (await enter(tablet, made, "and in", { client_label: "Tablet" })).json().access_token;
+      await watcher.drain();
+      await me(t, tablet, entered);
+      await approve({ pairingLinkId: id }, "a spent request");
+
+      // Refused: the same dead code until it expires.
+      const stranger = makeKey("stranger");
+      const refused = await t.connectCode(stranger.thumbprint, true, "a stranger");
+      const refusedId = t.lastId();
+      await enter(stranger, refused, "waits", {});
+      await t.post("/api/auth/pairing-links/revoke", { id: refusedId }, { cookie }, "refused");
+      await watcher.drain();
+      await enter(stranger, refused, "stays out", {});
+      await approve({ pairingLinkId: refusedId }, "a refused request");
+      await t.connectCode(stranger.thumbprint, true, "asks again and asks nobody");
+      await watcher.drain();
+      t.advance(10 * MINUTE);
+      await t.connectCode(stranger.thumbprint, true, "after ten minutes it asks anew");
+      const again = t.lastId();
+      t.advance(10 * MINUTE);
+      await approve({ pairingLinkId: again }, "nobody came in time");
+      await watcher.drain();
+
+      // Withdrawn: sessions and codes end, and it has to ask again.
+      const spare = await t.connectCode(tablet.thumbprint, true, "a known device's next code");
+      await t.post(
+        "/api/auth/connect-devices/revoke",
+        { proofKeyThumbprint: tablet.thumbprint },
+        { cookie },
+        "withdrawn",
+      );
+      await watcher.drain();
+      await me(t, tablet, entered, "its session is over");
+      await enter(tablet, spare, "its code too", {});
+      const anew = await t.connectCode(tablet.thumbprint, true, "it asks again");
+      await enter(tablet, anew, "waits", {});
+      await t.http("POST", "/api/auth/clients/revoke-others", { headers: { cookie } });
+      await enter(tablet, anew, "gone with all others", {});
+      await watcher.drain();
+      t.advance(HOUR);
+      await me(t, phone, token, "an hour later");
+      await watcher.close();
+    },
+  },
+
   /** A proof used before the server stopped is refused after it starts again. */
   "dpop-restart": {
     run: async (t) => {

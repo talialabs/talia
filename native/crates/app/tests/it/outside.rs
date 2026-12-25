@@ -365,8 +365,7 @@ fn a_link_from_the_system_shows_and_asks() {
     }
 
     // Another server is shown only on the person's word.
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     until(&mut runtime, "the second server", |runtime| {
@@ -588,13 +587,12 @@ fn a_question_that_outlives_its_screen_has_no_button_left() {
     ));
     assert!(says(&runtime, "You don't have acme/tower"));
     rest(&mut runtime);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link);
     until(&mut runtime, "the server again", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.view.shell.loaded) && runtime.find("add-environment").is_none()
+        main.is_some_and(|main| main.view.shell.loaded)
     });
     rest(&mut runtime);
     assert!(says(&runtime, "You don't have acme/tower"));

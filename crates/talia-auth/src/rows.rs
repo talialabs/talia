@@ -151,6 +151,19 @@ pub(crate) fn session(conn: &Connection, id: &str) -> Result<Option<Session>> {
     Ok(conn.first(&format!("{SESSION} WHERE session_id = ?1"), [id])?)
 }
 
+/// The session that was made last for the key of session `id`: that one itself
+/// for a session without a key.
+pub(crate) fn newest_session_of_key(conn: &Connection, id: &str) -> Result<Option<Session>> {
+    Ok(conn.first(
+        &format!(
+            "{SESSION} WHERE session_id = ?1 OR proof_key_thumbprint = (SELECT \
+             proof_key_thumbprint FROM auth_sessions WHERE session_id = ?1) \
+             ORDER BY issued_at DESC, rowid DESC LIMIT 1"
+        ),
+        [id],
+    )?)
+}
+
 pub(crate) fn insert_session(
     conn: &Connection,
     session: &Session,
@@ -328,7 +341,7 @@ pub(crate) fn insert_link(conn: &Connection, link: &Link, credential: &str) -> R
     conn.run(
         "INSERT INTO auth_pairing_links (id, credential, method, scopes, subject, label, \
          proof_key_thumbprint, requires_connect_approval, created_at, expires_at, consumed_at, \
-         revoked_at) VALUES (?1, ?2, 'one-time-token', ?3, ?4, ?5, ?6, 0, ?7, ?8, NULL, NULL)",
+         revoked_at) VALUES (?1, ?2, 'one-time-token', ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, NULL)",
         params![
             link.id,
             credential,
@@ -336,6 +349,7 @@ pub(crate) fn insert_link(conn: &Connection, link: &Link, credential: &str) -> R
             link.subject,
             link.label,
             link.proof_key,
+            link.needs_approval,
             Time(link.created_at),
             Time(link.expires_at),
         ],
@@ -384,7 +398,8 @@ pub(crate) fn consume_link_with(
 
 /// Spends a code, if it can be spent now: one statement, so that of two
 /// requests with one code only one gets a row back. A code bound to a key is
-/// only for who proved to hold `proof_key`; an agent's never matches.
+/// only for who proved to hold `proof_key`; an agent's never matches. A code
+/// that waits for approval counts once its device is trusted.
 pub(crate) fn consume_link(
     conn: &Connection,
     credential: &str,
@@ -398,7 +413,8 @@ pub(crate) fn consume_link(
              WHERE credential = :credential AND revoked_at IS NULL AND consumed_at IS NULL \
              AND expires_at > :now AND subject NOT LIKE 'mcp-approval:%' \
              AND (proof_key_thumbprint IS NULL OR proof_key_thumbprint = :key) \
-             AND requires_connect_approval = 0 \
+             AND (requires_connect_approval = 0 OR proof_key_thumbprint IN \
+             (SELECT proof_key_thumbprint FROM auth_connect_devices)) \
              AND (:any OR EXISTS (SELECT 1 FROM json_each(:requested) AS requested \
              WHERE requested.value IN (SELECT value FROM json_each(auth_pairing_links.scopes)))) \
              RETURNING {LINK_COLUMNS}"
@@ -492,6 +508,94 @@ pub(crate) fn devices(conn: &Connection) -> Result<Vec<Device>> {
         "SELECT proof_key_thumbprint, client_json, approved_at FROM auth_connect_devices \
          ORDER BY approved_at DESC, proof_key_thumbprint",
         [],
+    )?)
+}
+
+/// Remembers a device's key, or what is newly known of a device that was let in.
+pub(crate) fn trust_device(
+    conn: &Connection,
+    key: &str,
+    client: &Client,
+    now: DateTimeUtc,
+) -> Result<()> {
+    conn.run(
+        "INSERT INTO auth_connect_devices (proof_key_thumbprint, client_json, approved_at) \
+         VALUES (?1, ?2, ?3) ON CONFLICT (proof_key_thumbprint) DO UPDATE \
+         SET client_json = COALESCE(excluded.client_json, auth_connect_devices.client_json)",
+        params![key, Json(client), Time(now)],
+    )?;
+    Ok(())
+}
+
+/// Trusts the device that waits with the code `link`. False if none does.
+pub(crate) fn trust_waiting_device(
+    conn: &Connection,
+    link: &str,
+    now: DateTimeUtc,
+) -> Result<bool> {
+    let changed = conn.run(
+        "INSERT INTO auth_connect_devices (proof_key_thumbprint, client_json, approved_at) \
+         SELECT proof_key_thumbprint, requested_client_json, ?2 FROM auth_pairing_links \
+         WHERE id = ?1 AND requires_connect_approval = 1 AND proof_key_thumbprint IS NOT NULL \
+         AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at > ?2 \
+         ON CONFLICT (proof_key_thumbprint) DO UPDATE \
+         SET client_json = COALESCE(excluded.client_json, auth_connect_devices.client_json)",
+        params![link, Time(now)],
+    )?;
+    Ok(changed > 0)
+}
+
+pub(crate) fn is_trusted(conn: &Connection, key: &str) -> Result<bool> {
+    let row: Option<Id> = conn.first(
+        "SELECT proof_key_thumbprint FROM auth_connect_devices WHERE proof_key_thumbprint = ?1",
+        [key],
+    )?;
+    Ok(row.is_some())
+}
+
+/// The code a device already waits with, and its end. One that was denied stays
+/// the device's answer until it expires, so that asking again asks nobody.
+pub(crate) fn waiting_code(
+    conn: &Connection,
+    key: &str,
+    now: DateTimeUtc,
+) -> Result<Option<(String, DateTimeUtc)>> {
+    struct Waiting(String, DateTimeUtc);
+    impl FromRow for Waiting {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            Ok(Self(row.get(0)?, row.get::<_, Time>(1)?.0))
+        }
+    }
+    let row: Option<Waiting> = conn.first(
+        "SELECT credential, expires_at FROM auth_pairing_links WHERE proof_key_thumbprint = ?1 \
+         AND requires_connect_approval = 1 AND (revoked_at IS NULL OR connect_denied = 1) \
+         AND consumed_at IS NULL AND expires_at > ?2 ORDER BY created_at DESC, id DESC LIMIT 1",
+        params![key, Time(now)],
+    )?;
+    Ok(row.map(|row| (row.0, row.1)))
+}
+
+/// Notes what the device says of itself, the first time it does and only while
+/// it waits.
+pub(crate) fn set_requested_client(conn: &Connection, id: &str, client: &Client) -> Result<bool> {
+    let changed = conn.run(
+        "UPDATE auth_pairing_links SET requested_client_json = ?2 WHERE id = ?1 \
+         AND requires_connect_approval = 1 AND requested_client_json IS NULL \
+         AND proof_key_thumbprint NOT IN \
+         (SELECT proof_key_thumbprint FROM auth_connect_devices)",
+        params![id, Json(client)],
+    )?;
+    Ok(changed > 0)
+}
+
+/// A code nobody spent, withdrew or let expire.
+pub(crate) fn active_link(conn: &Connection, id: &str, now: DateTimeUtc) -> Result<Option<Link>> {
+    Ok(conn.first(
+        &format!(
+            "SELECT {LINK_COLUMNS} FROM auth_pairing_links WHERE id = ?1 AND revoked_at IS NULL \
+             AND consumed_at IS NULL AND expires_at > ?2"
+        ),
+        params![id, Time(now)],
     )?)
 }
 

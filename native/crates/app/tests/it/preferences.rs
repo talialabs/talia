@@ -783,8 +783,7 @@ fn what_is_chosen_on_this_device_holds_on_every_server() {
         open(runtime).is_some()
     });
     let a = shown(&runtime);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &others[0]);
     until(&mut runtime, "the second server", |runtime| {

@@ -367,8 +367,7 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
     enter(&mut runtime, &link_a);
     until(&mut runtime, "the first server", shows("First thread"));
     let id_a = store.load().expect("a session").environment_id;
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     until(&mut runtime, "the second server", shows("Second thread"));
@@ -381,8 +380,7 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
         let row = main_of(runtime).view.shell.thread("one");
         row.is_some_and(|row| row.facts.run().1 == Some("running"))
     });
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
+    crate::machines::switch_to(&mut runtime, &id_a);
     until(
         &mut runtime,
         "the first server again",
@@ -418,11 +416,8 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
     assert_eq!(orders(&mut runtime), []);
 
     // A server that is removed takes its notification with it.
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id_b}"));
-    runtime.click("remove-confirm");
+    crate::machines::switch_to(&mut runtime, &id_a);
+    crate::machines::forget(&mut runtime, &id_b);
     settle(&mut runtime);
     assert_eq!(
         orders(&mut runtime),
@@ -491,8 +486,7 @@ fn a_window_left_on_the_pairing_screen_is_told_of_the_others() {
         let row = main_of(runtime).view.shell.thread("one");
         row.is_some_and(|row| row.facts.run().1 == Some("running"))
     });
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.window_focus(false);
     settle(&mut runtime);
     for number in 1..=3 {

@@ -22,6 +22,7 @@ use talia_store::WriteTx;
 
 use crate::changes::{Change, Changes};
 use crate::check::TicketUse;
+use crate::connect::CONNECT_SUBJECT;
 use crate::desktop;
 use crate::dpop::{self, Failure};
 use crate::error::{AuthError, Ended, Result};
@@ -31,7 +32,7 @@ use crate::rows::{self, Client, Link, Session};
 use crate::scopes;
 use crate::token::{SessionClaims, SessionKind, Signer, TicketClaims, TicketKind};
 
-const MINUTE: i64 = 60_000;
+pub(crate) const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
 const SESSION_TTL: i64 = 30 * DAY;
 /// A token bound to a key is short-lived; a session that renews lasts this long
@@ -529,6 +530,9 @@ impl Core {
         if !grants(&link) {
             return Err(AuthError::ScopeNotGranted);
         }
+        if link.needs_approval && !link.approved {
+            return Err(AuthError::Waiting(link.id));
+        }
         refused("pairing code for something else")
     }
 
@@ -577,6 +581,14 @@ impl Core {
     ) -> Result<Option<Issued>> {
         let key = proof.map(|proof| proof.thumbprint.clone());
         let link = self.consume(tx, credential, requested, key.as_deref())?;
+        // Remembered whether or not it had to ask, so that the devices already
+        // in use stay in when somebody turns approval on, and are listed.
+        if link.subject == CONNECT_SUBJECT
+            && let Some(key) = &key
+        {
+            rows::trust_device(tx, key, &client, self.now())?;
+            self.announce(tx, vec![Change::DevicesChanged]);
+        }
         let scopes = match requested {
             None => link.scopes,
             Some(requested) => requested
@@ -715,7 +727,7 @@ impl Core {
     }
 
     /// Twelve characters, each equally likely.
-    fn random_code(&self) -> String {
+    pub(crate) fn random_code(&self) -> String {
         let mut code = String::with_capacity(CODE_LENGTH);
         while code.len() < CODE_LENGTH {
             let mut bytes = [0; CODE_LENGTH];
@@ -786,9 +798,18 @@ impl Core {
             approved: false,
             requested_client: None,
         };
+        self.keep_code(tx, link, credential)
+    }
+
+    pub(crate) fn keep_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        link: Link,
+        credential: String,
+    ) -> Result<Code> {
         rows::insert_link(tx, &link, &credential)?;
         // Codes with a purpose are not in the list clients see.
-        if !subject.starts_with(APPROVAL_SUBJECT) {
+        if !link.subject.starts_with(APPROVAL_SUBJECT) {
             self.announce(tx, vec![Change::LinkUpserted(link.clone())]);
         }
         Ok(Code { link, credential })

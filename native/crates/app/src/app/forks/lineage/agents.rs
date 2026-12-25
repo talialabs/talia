@@ -528,9 +528,49 @@ impl Main {
         if !runs {
             return None;
         }
-        let counts = self.lineage_rows(&|_| None);
-        let counts = counts.iter().any(|one| one.active && one.times.is_some());
+        let counts = self.lineage_counts();
+        debug_assert_eq!(counts, {
+            let rows = self.lineage_rows(&|_| None);
+            rows.iter().any(|one| one.active && one.times.is_some())
+        });
         counts.then(|| now - now % 1_000 + 1_000)
+    }
+
+    /// Whether the time of any of [`Self::lineage_rows`] goes on, without putting them together:
+    /// this is asked at every turn of the app, and they are drawn far less often.
+    fn lineage_counts(&self) -> bool {
+        let Some(thread) = self.thread() else {
+            return false;
+        };
+        let lines = self.subagent_lines_with(&|_| None);
+        let parked = |id: &str| {
+            let record = thread.subagents.iter().find(|record| record.id == id);
+            record.is_none_or(|record| record.parked == Some(true))
+        };
+        let mut own = { lines.iter() }
+            .filter(|line| line.depth == 0 && (line.thread.is_some() || line.remote.is_some()));
+        if own.any(|line| {
+            let record = line.record.as_deref();
+            line.active && line.started.is_some() && record.is_some_and(|id| !parked(id))
+        }) {
+            return true;
+        }
+        // One at work that is on no line says its time once it has an end, as `of_record` has it.
+        let ended = |record: &Record| {
+            let said = |time: &Option<String>| time.as_deref().and_then(millis).is_some();
+            panel::status(&record.status).is_live()
+                && record.parked != Some(true)
+                && said(&record.started_at)
+                && said(&record.completed_at)
+        };
+        if !thread.subagents.iter().any(|record| ended(record)) {
+            return false;
+        }
+        let records: Vec<&Record> = thread.subagents.iter().map(AsRef::as_ref).collect();
+        panel::latest(&records).iter().any(|(child, record)| {
+            let on_line = |line: &Line| line.depth == 0 && line.thread.as_deref() == Some(*child);
+            ended(record) && !lines.iter().any(on_line) && self.view.shell.thread(child).is_none()
+        })
     }
 
     /// The button to the panel "Subagents", and whether that is open.

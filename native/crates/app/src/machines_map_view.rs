@@ -1043,13 +1043,21 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .h(pt(layout.height))
         .origin(0.0, 0.0)
         .scale(pt(view.scale))
+        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
+            if !on {
+                app.point_at_line(None);
+            }
+        })
         .on_pointer_move_local(move |app: &mut App, at: PointerEvent, _: &mut Tx| {
             let link = lines.at(at.x, at.y, app.machines.map.pointed.as_ref());
             app.point_at_line(link);
         })
         .on_background_press(move |app: &mut App, tx: &mut Tx| {
-            let link = tx.press_point().and_then(|at| ground.at(at.x, at.y, None));
-            app.press_line(link);
+            let link = tx
+                .press_point()
+                .and_then(|at| ground.at(at.x, at.y, app.machines.map.pointed.as_ref()));
+            let link = link.map(str::to_owned);
+            app.press_line(link.as_deref());
         })
         .child(drawn.lines())
         .children(drawn.columns())
@@ -1074,11 +1082,6 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .w_full()
         .h(pt(height))
         .clip_rounded(0.0)
-        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
-            if !on {
-                app.point_at_line(None);
-            }
-        })
         .child(scene);
     // One for each machine that can be asked: it is asked when it can be, and the others are not.
     let asks = app.link_hosts(main).into_iter().map(|id| {

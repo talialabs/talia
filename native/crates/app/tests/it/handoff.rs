@@ -860,7 +860,7 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     });
     let moved = runtime.state.main().and_then(|main| main.thread_id());
     let moved = moved.expect("its id there").to_owned();
-    // Coming back by the list of machines shows the copy that was left, and stays on it.
+    // Switching back to the machine shows the copy that was left, and stays on it.
     runtime.update(|app, tx| app.switch_machine(&desk, tx));
     until(&mut runtime, "the copy left here", |runtime| {
         on_the_open_thread(runtime).is_some()
