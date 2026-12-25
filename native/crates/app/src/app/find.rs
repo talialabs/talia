@@ -398,7 +398,9 @@ impl Main {
         // Where each turn's work is folded as one, its line has the run in its key, and so has
         // the line of a running turn. A turn that was imported has none: its line has what began it.
         let begins = |one: &&Arc<Item>| matches!(one.kind, Kind::User { .. } | Kind::Wake(_));
-        let turn = item.run.as_deref().or_else(|| {
+        let elsewhere = turn_fold::elsewhere(thread);
+        let run = turn_fold::run_of(item, &elsewhere);
+        let turn = run.or_else(|| {
             let began = thread.items[..at].iter().rfind(begins)?;
             Some(began.id.as_str())
         });
@@ -426,7 +428,10 @@ impl Main {
         // The work of a turn that is over is folded under its first step.
         let first = thread.items[..at]
             .iter()
-            .rposition(|one| one.run != item.run || matches!(one.kind, Kind::User { .. }))
+            .rposition(|one| {
+                turn_fold::run_of(one, &elsewhere) != run
+                    || matches!(one.kind, Kind::User { .. } | Kind::ContextHandoff(_))
+            })
             .map_or(0, |before| before + 1);
         let fold = format!("fold:{}", thread.items[first].id);
         self.open.insert(fold);

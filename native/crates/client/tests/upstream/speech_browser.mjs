@@ -34,6 +34,8 @@ const select = read("apps/web/src/components/settings/SpeechLanguageSelect.tsx")
 const code = [
   `const recommendationPolicy = ${read("packages/shared/src/speechRecommendationPolicy.json")};`,
   taken(shared, "export function recommendSpeechModels"),
+  taken(shared, "export function effectiveSpeechLanguage"),
+  taken(shared, "export function chooseSetupSpeechModel"),
   taken(paths, "const LATIN_FOLDS", "\n};\n"),
   paths.split("\n").find((one) => one.startsWith("const LATIN_FOLD_PATTERN")),
   taken(paths, "export function foldLatinDiacritics"),
@@ -47,7 +49,7 @@ const code = [
   taken(comparison, "const commonLanguages", "\n];\n"),
   taken(select, "export function compareLanguageLabels"),
   taken(comparison, "export function orderSpeechLanguages"),
-  "export { recommendSpeechModels, speechLanguageLabel, filterSpeechModels, orderSpeechLanguages };",
+  "export { chooseSetupSpeechModel, recommendSpeechModels, speechLanguageLabel, filterSpeechModels, orderSpeechLanguages };",
 ].join("\n");
 
 const folder = mkdtempSync(join(tmpdir(), "talia-speech-browser-"));
@@ -67,6 +69,7 @@ const wire = catalog.map((model, index) => ({
   description: model.description,
   size: model.size,
   languages: model.languages,
+  supportsLanguageDetection: model.supportsLanguageDetection,
   supportsStreaming: model.supportsStreaming,
   supportsTranslation: model.supportsTranslation,
   active: index === 7,
@@ -106,6 +109,19 @@ const recommended = chosen.flatMap((languages) =>
     roles: [...web.recommendSpeechModels(models, languages, tier)],
   })),
 );
+
+const setups = [];
+for (const selectedModelId of [models[7].id, models[0].id, "gone"]) {
+  for (const intent of ["auto", "en", "ca", "xx"]) {
+    for (const preferred of [[], ["de"], ["xx", "en"]]) {
+      for (const benchmarkTier of ["cpu", "accelerated"]) {
+        const input = { selectedModelId, intent, preferred, benchmarkTier };
+        const setup = web.chooseSetupSpeechModel(models, input);
+        setups.push({ ...input, id: setup?.model.id ?? null });
+      }
+    }
+  }
+}
 
 const filtered = [];
 for (const sort of ["recommended", "size", "accuracy", "speed"]) {
@@ -151,7 +167,7 @@ const decimals = [
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("expected/speech_browser.json", import.meta.url),
-  JSON.stringify({ models: wire, recommended, filters, orders, decimals }) + "\n",
+  JSON.stringify({ models: wire, recommended, setups, filters, orders, decimals }) + "\n",
 );
 writeFileSync(
   new URL("../../src/dictation/language_names.tsv", import.meta.url),

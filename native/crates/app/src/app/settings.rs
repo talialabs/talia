@@ -307,9 +307,9 @@ impl Main {
 
     /// The page stays, and what the search led to: it is drawn from another machine now.
     pub(super) fn aim_settings_at(&mut self, page: Page, about: Option<String>) {
-        let (marked, wide) = (self.hand_on_mark(), self.preferences.search_wide);
+        let (marked, wide) = (self.take_marked(), self.preferences.search_wide);
         self.open_settings_about(page, about);
-        self.mark(marked);
+        self.keep_marked(marked);
         self.preferences.search_wide = wide;
     }
 
@@ -570,8 +570,12 @@ impl Main {
             self.aim_new_task();
             self.sync_fields();
             self.sync_sign_in();
-            // What a provider can do decides which messages have the button to edit them.
-            self.refold();
+            // What a provider can do decides which messages have the button to edit them, and which
+            // of their words are the names of skills.
+            if self.held().is_some() {
+                self.refold();
+            }
+            self.each_pane(Self::refold);
             self.watch_voice();
             self.sync_providers();
             self.sync_codex_setup();

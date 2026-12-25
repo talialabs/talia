@@ -241,7 +241,6 @@ use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::dictation::Chosen;
 use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::model_switch;
 use talia_native_client::offline::sweep_later as sweep_copies;
@@ -322,6 +321,10 @@ pub struct App {
     /// The machine that was opened for a settings page about it, and the page
     /// (`app/settings_machine.rs`).
     pub(super) page_machine: Option<(String, settings::Page)>,
+    /// The server whose provider was picked on the page Voice, while that is asked about.
+    pub(super) voice_asks: Option<String>,
+    /// What was asked for there before that server had said what it takes.
+    voice_wish: Option<dictation::Wish>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -742,8 +745,15 @@ impl Entry {
     /// The row of a subagent at work, which says how long it has been.
     #[must_use]
     pub fn counts_seconds(&self) -> bool {
-        matches!(&self.row, Row::Item(item)
-            if matches!(&item.kind, Kind::Agent(agent) if agent.state.is_live()))
+        let Row::Item(item) = &self.row else {
+            return false;
+        };
+        match &item.kind {
+            Kind::Agent(agent) => agent.state.is_live(),
+            Kind::Wake(wake) => (wake.report.as_ref())
+                .is_some_and(|report| report.outcome.is_none() && report.agent.state.is_live()),
+            _ => false,
+        }
     }
 }
 
@@ -873,6 +883,8 @@ impl App {
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             page_machine: None,
+            voice_asks: None,
+            voice_wish: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -1153,15 +1165,13 @@ impl App {
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
         main.load_stacks_sent(self.store.clone(), environment_id.clone());
-        let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
             &saved,
             microphone,
             self.waker.clone(),
-            chosen,
+            &self.store,
             self.microphones.clone(),
-            self.store.voice_device(),
         );
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
@@ -1560,6 +1570,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.tend_everywhere();
     changed |= app.tend_server_themes();
+    changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
+    changed |= app.pass_mark_on(tx);
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
@@ -1640,13 +1652,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         })
     });
     changed |= app.tick_page_machine(now, tx);
-    changed |= app.each_on_window(|app| {
-        let way = app.main_mut().and_then(Main::take_voice_enable);
-        if let Some(way) = way {
-            app.choose_voice(Chosen::Way(way));
-        }
-        way.is_some()
-    });
+    // What was heard by the microphones just now.
+    changed |= app.relay_voice();
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
     crate::pane_view::note_front(app, tx);
@@ -2252,6 +2259,7 @@ impl Main {
             self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
+            self.scan_unanswered();
             self.handoff.connections += 1;
             // What was asked before there was a connection failed, and is asked again.
             self.each_pane(|main| {
@@ -2483,6 +2491,7 @@ fn same(old: &Row, new: &Row) -> bool {
         (Row::Item(old), Row::Item(new))
         | (Row::Answer(old), Row::Answer(new))
         | (Row::Member(old), Row::Member(new))
+        | (Row::Meta { item: old, .. }, Row::Meta { item: new, .. })
         | (Row::Card { item: old, .. }, Row::Card { item: new, .. }) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }

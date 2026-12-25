@@ -19,7 +19,7 @@ const CALLBACK_MAX: usize = 16_384;
 /// The server asks the MCP server while it answers.
 const SLOW: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// The notice that asks for it.
+/// A notice that names a server which needs a sign-in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
     pub thread: String,
@@ -36,13 +36,11 @@ struct Notice {
     requested: bool,
 }
 
-/// Only a notice that asks: the others are lines with something to press.
-pub(crate) fn read(item: &TurnItem) -> Option<Asked> {
+/// The sign-in of a notice, and whether the agent asks for it: that is a card, the others are
+/// lines with something to press.
+pub(crate) fn read(item: &TurnItem) -> Option<(Asked, bool)> {
     let notice = Notice::deserialize(&item.mcp_sign_in).ok()?;
-    if !notice.requested {
-        return None;
-    }
-    Some(Asked {
+    let asked = Asked {
         thread: item.thread_id.clone(),
         provider_thread: item.provider_thread_id.clone()?,
         server: notice.server,
@@ -51,7 +49,8 @@ pub(crate) fn read(item: &TurnItem) -> Option<Asked> {
             .as_deref()
             .and_then(time::millis)
             .unwrap_or_default(),
-    })
+    };
+    Some((asked, notice.requested))
 }
 
 impl Asked {

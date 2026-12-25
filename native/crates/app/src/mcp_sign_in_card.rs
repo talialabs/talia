@@ -7,11 +7,11 @@ use talia_native_client::browser;
 use talia_native_client::mcp_sign_in::Asked;
 use talia_native_client::thread::Item;
 
-use crate::app::mcp_sign_in::{Card, Dialog};
-use crate::app::{App, Main, Screen};
-use crate::icons;
-use crate::look::{Look, SMALL, TITLE};
+use crate::app::mcp_sign_in::{Card, Dialog, Quiet};
+use crate::app::{App, Main, PaneId, Screen};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::{icons, pane_view};
 
 pub fn view(item: &Item, asked: &Asked, told: Option<&Card>, look: &Look) -> El {
     let name = asked.name();
@@ -30,6 +30,66 @@ pub fn view(item: &Item, asked: &Asked, told: Option<&Card>, look: &Look) -> El 
         ),
         _ => card(&item.id, name, told, look),
     }
+}
+
+/// What the line of a notice offers (`McpSignInAction.tsx`): the sign-in, and to be left alone.
+/// Nothing for a session that may not sign in.
+pub(crate) fn action(
+    look: &Look,
+    item: &str,
+    asked: &Asked,
+    told: &Card,
+    pane: PaneId,
+) -> Option<El> {
+    if !told.allowed {
+        return None;
+    }
+    let state = |words: &str, ink| {
+        let words = text(words).font(TINY).color(ink);
+        row().key("mcp-state").h(24.0).items_center().child(words)
+    };
+    if told.signed_in {
+        return Some(state("Signed in", look.done));
+    }
+    if told.off {
+        return Some(state("Turned off", look.muted));
+    }
+    let name = asked.name();
+    let press = |act: fn(&mut Main, &str)| {
+        let item = item.to_owned();
+        move |app: &mut App| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    act(main, &item);
+                }
+            });
+        }
+    };
+    let small = |words: &str, variant| {
+        Button::new(words)
+            .variant(variant)
+            .control_size(ControlSize::Small)
+            .build(&look.kit)
+    };
+    let begin = small("Sign in", ButtonVariant::Neutral)
+        .key("mcp-begin")
+        .label(format!("Sign in to {name}"))
+        .on_press(press(Main::begin_mcp_sign_in));
+    let quiet = told.quiet.map(|quiet| {
+        let (words, label) = match quiet {
+            Quiet::TurnOff => ("Turn off", format!("Turn off {name} for agents in talia")),
+            Quiet::DontAsk => (
+                "Don't ask again",
+                format!("Don't ask to sign in to {name} again"),
+            ),
+        };
+        small(words, ButtonVariant::Ghost)
+            .key("mcp-quiet")
+            .label(label)
+            .on_press(press(Main::quiet_mcp_sign_in))
+    });
+    let line = row().key("mcp-action").gap(4.0).flex_wrap();
+    Some(line.child(begin).children(quiet))
 }
 
 fn line(words: String, sign: &'static Icon, color: Color, look: &Look) -> El {

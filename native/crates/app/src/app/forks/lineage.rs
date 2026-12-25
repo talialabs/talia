@@ -161,6 +161,18 @@ impl Main {
         lineage::relatives(&thread.id, &threads, &thread.origins.transfers)
     }
 
+    /// The thread that delegated this one, as it was called then.
+    fn delegator(&self) -> Option<Parent> {
+        let from = self.thread_row()?.kin.delegator.as_ref()?;
+        Some(Parent {
+            machine: from.environment_id.clone(),
+            thread: from.thread_id.clone(),
+            title: from.title.clone(),
+            on: from.label.clone(),
+            paired: false,
+        })
+    }
+
     /// The card's "Lineage", which a thread with no relatives does not have.
     #[must_use]
     pub fn lineage(&self) -> Option<Section> {
@@ -178,14 +190,7 @@ impl Main {
             .collect();
         let agents = self.lineage_agents(elsewhere);
         let own = self.thread_row().map(|row| &row.kin);
-        let parent = own.and_then(|kin| kin.delegator.as_ref());
-        let parent = parent.map(|from| Parent {
-            machine: from.environment_id.clone(),
-            thread: from.thread_id.clone(),
-            title: from.title.clone(),
-            on: from.label.clone(),
-            paired: false,
-        });
+        let parent = self.delegator();
         if parent.is_none() && lines.is_empty() && agents.is_empty() {
             return None;
         }
@@ -471,20 +476,26 @@ impl App {
     #[must_use]
     pub fn lineage(&self, main: &Main) -> Option<Section> {
         let mut section = main.lineage_with(&|remote| self.thread_elsewhere(remote))?;
-        if let Some(parent) = &mut section.parent {
-            let there = self.server_screen(&parent.machine);
-            let known =
-                { self.machines.known.iter() }.find(|one| one.environment_id == parent.machine);
-            parent.paired = there.is_some() || known.is_some();
-            if let Some(known) = known {
-                parent.on = Some(known.label.clone());
-            }
-            let row = there.and_then(|there| there.view.shell.thread(&parent.thread));
-            if let Some(row) = row {
-                parent.title.clone_from(&row.title);
-            }
-        }
+        section.parent = self.delegator(main);
         Some(section)
+    }
+
+    /// The thread on another machine whose agent delegated `main`'s, with the title it has now
+    /// where that is known.
+    #[must_use]
+    pub fn delegator(&self, main: &Main) -> Option<Parent> {
+        let mut parent = main.delegator()?;
+        let there = self.server_screen(&parent.machine);
+        let known = { self.machines.known.iter() }.find(|one| one.environment_id == parent.machine);
+        parent.paired = there.is_some() || known.is_some();
+        if let Some(known) = known {
+            parent.on = Some(known.label.clone());
+        }
+        let row = there.and_then(|there| there.view.shell.thread(&parent.thread));
+        if let Some(row) = row {
+            parent.title.clone_from(&row.title);
+        }
+        Some(parent)
     }
 
     /// Goes to the parent on a paired machine, which may have been deleted there since it

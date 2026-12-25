@@ -9,7 +9,7 @@ use rune::{
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{GONE, Kind, ThreadView};
 use talia_native_client::time::Millis;
 use talia_native_client::timeline::Row;
 
@@ -23,7 +23,7 @@ use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
-use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
+use crate::{attachments, choose, composer, icons, mentions, pane_view, pasted_view, thread};
 
 mod agent;
 mod ask;
@@ -125,7 +125,7 @@ const SIDE: Words = Words {
 const SUBAGENT: Words = Words {
     group: "Subagent",
     log: "Subagent conversation",
-    gone: "This thread is no longer available.",
+    gone: GONE,
     loading: None,
     above: Above::Agent,
 };
@@ -169,7 +169,12 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .grow(1.0)
         .min_h(0.0);
     let row = main.view.shell.thread(thread);
-    if main.view.shell.loaded && row.is_none() && !main.may_be_left_out(thread) {
+    // The list leaves some out: then only the thread itself says that it is gone.
+    let refused = (main.side_chat(thread))
+        .and_then(Chat::view)
+        .is_some_and(ThreadView::is_gone);
+    let unlisted = main.view.shell.loaded && !main.may_be_left_out(thread);
+    if row.is_none() && (unlisted || refused) {
         return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
@@ -223,6 +228,11 @@ fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str, now: Millis) -> 
             choose::line(look, main, Some(thread), true, false)
                 .key("side-line")
                 .mx(INSET),
+        )
+        .children(
+            main.suggestions_in(Some(thread)).map(|shown| {
+                mentions::view(look, main, &shown, pane_view::way_back(main, WRITTEN))
+            }),
         )
         .on_key(choose::key)
 }
@@ -522,13 +532,16 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 .is_some_and(|main| main.open_mention(link) || main.open_attached(&opened, link))
         })
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            composer::paste(app, event, &pasted)
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            app.main_mut()
+                .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
+                || composer::paste(app, event, &pasted)
         })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
             }
+            composer::follow_lists(app, Some(&typed));
         })
         // Delete takes out the chip behind the caret, which stays where it is.
         .on_change(move |app: &mut App, _: &mut Tx| {
@@ -552,13 +565,17 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                     { main.side_field(&secret) }
                         .and_then(|field| crate::writing_view::with_links(content, field))
                 });
-                match linked {
+                let written = match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);
                         true
                     }
                     None => main.paste_side_keys(&secret, content.text()),
+                };
+                if written {
+                    composer::follow_lists(app, Some(&secret));
                 }
+                written
             },
         )
         .on_submit(move |app: &mut App, tx: &mut Tx| {
@@ -598,6 +615,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         })
         .flex_wrap()
         .justify_end()
+        // The lists of `@` and `/` stand over it.
+        .child(
+            el().key(pane_view::way_back(main, WRITTEN))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full(),
+        )
         .child(
             col()
                 .grow(1.0)
@@ -644,6 +668,9 @@ fn attach(look: &Look, thread: &str) -> El {
             });
         })
 }
+
+/// The key, by the pane, of what is as large as the box round a side chat's field.
+const WRITTEN: &str = "side-written";
 
 /// The key of what holds a side chat's field. The server is in it: a copy of a server has the same
 /// ids, and both can be on the window.

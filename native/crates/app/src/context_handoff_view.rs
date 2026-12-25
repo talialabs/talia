@@ -1,13 +1,13 @@
 //! The line of a context handoff (`HandoffRow`): where the work came from and where it went,
 //! each agent with its sign and the model it worked with.
 
-use rune::{Color, El, el, icon, row, text};
+use rune::{Color, El, col, icon, row, text};
 use talia_native_client::acp_registry::instance_icon;
 use talia_native_client::context_handoff::{End, Line};
 use talia_native_client::wire::ModelSelection;
 
 use crate::app::Main;
-use crate::look::{Look, SMALL, SMALL_MEDIUM};
+use crate::look::{Look, WORK, WORK_MEDIUM};
 use crate::{agent_sign, icons};
 
 /// An end of the line, as it is named now.
@@ -71,11 +71,11 @@ fn agent(look: &Look, end: &Named, comma: bool) -> El {
         .child(agent_sign::beside(look, sign, account, look.window))
         .child(
             text(end.name.clone())
-                .font(SMALL_MEDIUM)
+                .font(WORK_MEDIUM)
                 .color(ink)
                 .wrap_anywhere(),
         )
-        .children(comma.then(|| text(",").font(SMALL).color(look.muted).ml(-5.0)))
+        .children(comma.then(|| text(",").font(WORK).color(look.muted).ml(-5.0)))
 }
 
 /// `ends`: where the work came from, and last where it went.
@@ -87,7 +87,7 @@ pub(crate) fn view(look: &Look, ends: &[Named], failed: bool) -> El {
         .items_center()
         .min_w(0.0)
         .grow(1.0)
-        .child(text("Context handoff").font(SMALL).color(ink));
+        .child(text("Context handoff").font(WORK).color(ink));
     let mut route = row().flex_wrap().gap(6.0).items_center().min_w(0.0);
     if failed {
         route = route.opacity(0.7);
@@ -102,13 +102,17 @@ pub(crate) fn view(look: &Look, ends: &[Named], failed: bool) -> El {
         route = route.child(agent(look, to, false));
     }
     said = said.child(route);
-    row()
-        .key("context-handoff")
-        .py(4.0)
-        .gap(10.0)
+    let line = row()
+        .min_h(24.0)
+        .gap(6.0)
+        .items_start()
         .child(
-            el().pt(3.0)
-                .child(icon(&icons::ARROWS_RIGHT_LEFT, 14.0).color(ink)),
+            row()
+                .w(24.0)
+                .h(24.0)
+                .center()
+                .child(icon(&icons::ARROWS_RIGHT_LEFT, 16.0).color(ink)),
         )
-        .child(said)
+        .child(said.min_h(24.0));
+    col().key("context-handoff").pt(2.0).pb(10.0).child(line)
 }
