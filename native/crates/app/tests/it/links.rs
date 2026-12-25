@@ -465,7 +465,7 @@ fn a_path_in_code_opens_the_file_and_other_code_is_no_link() {
     answer_last(
         &mut runtime,
         "filesystem.getMetadata",
-        found(&["/work/lighthouse/src/lamp.rs"]),
+        json!({"entries": [{"kind": "file"}]}),
     );
     let surface = main_of(&runtime).surface().cloned();
     assert_eq!(surface, Some(Surface::File("src/lamp.rs".into())));
@@ -748,7 +748,7 @@ fn a_files_name_in_code_opens_the_file_where_it_is() {
     assert_eq!(main.opened_line("src/signal.rs"), Some(7));
 }
 
-/// What the server answers a search, or a question whether something is there.
+/// What the server answers a search.
 fn found(paths: &[&str]) -> Value {
     let entries: Vec<Value> = { paths.iter() }
         .map(|path| json!({"path": path, "kind": "file"}))
@@ -817,7 +817,7 @@ fn a_link_to_a_file_that_is_there_is_not_searched_for() {
     answer_last(
         &mut runtime,
         "filesystem.getMetadata",
-        found(&["/home/keeper/lighthouse/src/signal.rs"]),
+        json!({"entries": [{"kind": "file"}]}),
     );
     assert!(asked(&runtime, "projects.searchEntries").is_empty());
     let main = main_of(&runtime);
