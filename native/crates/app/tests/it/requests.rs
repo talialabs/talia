@@ -5,7 +5,8 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::requests::Decision;
+use talia_native::scenes;
+use talia_native_client::requests::{self, Decision};
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event};
 
@@ -491,4 +492,54 @@ fn escape_folds_the_options_in_the_second_pane() {
     assert_eq!(stopped(&runtime), 0);
     escape(&mut runtime);
     assert_eq!(stops_of(&runtime, "t3").len(), 1);
+}
+
+/// The answer is on its way while one looks at what else waits, and comes back to it.
+#[test]
+fn an_answer_on_its_way_is_not_sent_again_after_a_look_at_another_request() {
+    let mut runtime = scene("question");
+    let approval: Arc<Item> = {
+        let other = scene("approval");
+        let thread = main_of(&other).thread().expect("a thread");
+        let waits =
+            |item: &&Arc<Item>| matches!(&item.kind, Kind::Approval(one) if one.waiting.pending);
+        Arc::clone(thread.items.iter().find(waits).expect("an approval"))
+    };
+    let sent = |runtime: &Runtime<App>| {
+        let sent = actions(runtime).iter();
+        sent.filter(|one| matches!(one, Action::Answer { .. }))
+            .count()
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        while sent_none(main) {
+            let value = {
+                let (_, _, question) = main.asks().expect("a question");
+                requests::value_of(&question.options[0]).to_owned()
+            };
+            main.pick(&value, scenes::NOW);
+            main.advance();
+        }
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        thread.items = { thread.items.iter().cloned() }.chain([approval]).collect();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime), 1);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.turn_ask(false);
+        assert!(main.ask().is_none(), "the approval is shown");
+        main.turn_ask(false);
+        assert!(main.ask().is_some_and(|ask| ask.responding));
+        main.advance();
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime), 1);
+}
+
+fn sent_none(main: &talia_native::app::Main) -> bool {
+    main.ask().is_some_and(|ask| !ask.responding)
 }

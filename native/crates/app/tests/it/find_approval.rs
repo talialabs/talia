@@ -80,7 +80,18 @@ fn press(runtime: &mut Runtime<App>, x: f32, y: f32) -> Vec<String> {
 
 /// The scene, rolled to the end of the transcript.
 fn at_the_end(size: (f32, f32)) -> Runtime<App> {
-    rolled(size, crate::asks_on_cards)
+    rolled(size, |runtime| {
+        crate::asks_on_cards(runtime);
+        // Another word, which is not found yet: the hit of the first would take the thread back
+        // to it.
+        runtime.update(|app, _| {
+            let Some(main) = app.main_mut() else { return };
+            if let Some(find) = &mut main.navigate.find {
+                find.query.replace_text("no such word");
+            }
+            main.find_typed(scenes::NOW);
+        });
+    })
 }
 
 fn rolled(size: (f32, f32), change: impl Fn(&mut Runtime<App>)) -> Runtime<App> {

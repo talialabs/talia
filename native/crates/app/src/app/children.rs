@@ -89,11 +89,63 @@ impl Main {
         asked.collect()
     }
 
-    /// Whether `thread` still asks this. True where nothing is known of it any more.
+    /// Whether another pane is where a question of `thread`, which is under this pane's, is
+    /// answered: it is open there, or an earlier pane asks it. Two fields for one answer would
+    /// each know only half of it.
+    pub(super) fn is_asked_elsewhere(&self, thread: &str) -> bool {
+        if self.side_shown() == Some(thread) {
+            return true;
+        }
+        let (own, mut before) = (self.pane(), true);
+        let others = self.of_panes(|main| {
+            if main.pane() == own {
+                before = false;
+                return false;
+            }
+            let open = main.thread_id();
+            let asks = |open| {
+                let below = main.view.shell.questioning.get(open);
+                below.is_some_and(|below| below.iter().any(|one| one == thread))
+            };
+            main.side_shown() == Some(thread)
+                || main.has_pill() && (open == Some(thread) || before && open.is_some_and(asks))
+        });
+        others.into_iter().any(|one| one)
+    }
+
+    /// Whether what `thread` asks belongs to this pane: it is under its thread, and open in none.
+    pub(super) fn is_asked_here(&self, thread: &str) -> bool {
+        let open = self.of_all_panes(|main| main.thread_id() == Some(thread));
+        if open.into_iter().any(|one| one) {
+            return false;
+        }
+        let shell = &self.view.shell;
+        let mut next = shell.thread(thread).and_then(|row| row.kin.parent.clone());
+        // As many steps as there are threads: a ring of parents ends.
+        for _ in 0..shell.threads.len() {
+            let Some(above) = next else { return false };
+            if self.thread_id() == Some(above.as_str()) {
+                return true;
+            }
+            next = shell.thread(&above).and_then(|row| row.kin.parent.clone());
+        }
+        false
+    }
+
+    /// Whether `thread` still asks this. Where it is not followed the list says whether it asks
+    /// anything; true where that knows nothing either.
     pub(super) fn child_may_ask(&self, thread: &str, request: &str) -> bool {
         let child = self.children.followed.get(thread);
         let Some(view) = child.and_then(|child| child.view.as_ref()) else {
-            return true;
+            let shell = &self.view.shell;
+            let asks = |by: &HashMap<String, Vec<String>>| {
+                by.values()
+                    .any(|below| below.iter().any(|one| one == thread))
+            };
+            return !shell.loaded
+                || shell.copied
+                || asks(&shell.questioning)
+                || asks(&shell.approving);
         };
         view.items.iter().any(|item| {
             matches!(&item.kind, Kind::Question(asked)

@@ -692,6 +692,14 @@ impl Main {
         self.dictates_answer() && self.dictation_under_way()
     }
 
+    /// The answer's field goes out of sight, and with it the button that stops: what was said so
+    /// far is written down.
+    pub(super) fn finish_answer_dictation(&mut self) {
+        if self.dictating_answer() {
+            self.finish_dictation();
+        }
+    }
+
     /// The microphone beside the answer.
     pub fn press_answer_dictation(&mut self) {
         let had = std::mem::replace(&mut self.pill.answering, true);

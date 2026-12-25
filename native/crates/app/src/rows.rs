@@ -472,11 +472,16 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                     let request = asked.request.clone();
                     move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
-                            main.show_ask(&request);
+                            main.go_to_ask(&request);
                         }
                     }
                 })
                 .child(said("Question waiting", look.text))
+                // It has no field: the thread above it asks.
+                .children(
+                    (!shown.links.has_pill())
+                        .then(|| said("answered in the thread above", look.muted).shrink_by(0.0)),
+                )
                 .child(said(words, look.muted).min_w(0.0).truncate());
             apart(line, false)
         }

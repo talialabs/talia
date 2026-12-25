@@ -377,7 +377,13 @@ fn a_pull_request_s_size_keeps_a_press_from_what_is_under_it() {
 fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, clock);
     rest(&mut runtime);
-    runtime.update(|app, _| scenes::float_connecting(app, device));
+    runtime.update(|app, _| {
+        // Its hit would take the thread back to it.
+        if let Some(main) = app.main_mut() {
+            main.close_find();
+        }
+        scenes::float_connecting(app, device);
+    });
     crate::asks_on_cards(&mut runtime);
     rest(&mut runtime);
     let chat = found(&runtime, "float-chat").expect("the chat").rect;

@@ -225,11 +225,14 @@ impl Main {
         }
     }
 
-    /// The pane that knows of this request's answer.
+    /// The pane whose field has this request's answer, or else one that knows of it: every pane
+    /// does.
     fn pane_answering(&self, request: &str) -> Option<PaneId> {
-        let knows = |main: &Self| main.asks.contains_key(request);
-        let mut panes = self.panes().into_iter();
-        panes.find(|pane| self.with_pane(*pane, knows) == Some(true))
+        let find = |is: &dyn Fn(&Self) -> bool| {
+            let mut panes = self.panes().into_iter();
+            panes.find(|pane| self.with_pane(*pane, is) == Some(true))
+        };
+        find(&|main| main.is_asking(request)).or_else(|| find(&|main| main.knows_ask(request)))
     }
 
     /// The same for the field of a side chat or a subagent.

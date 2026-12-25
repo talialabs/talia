@@ -398,6 +398,9 @@ impl Main {
             self.pill.looked = Some(self.time_noted());
         }
         self.pill.turned = thread.filter(|_| turned).map(|thread| (thread, about));
+        if about == About::Asked && !self.pill_is_open(about) {
+            self.finish_answer_dictation();
+        }
     }
 
     /// When the pill next says something else, but for its time.

@@ -52,7 +52,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
             (name, message.as_str(), usable)
         }
         Some(Phase::Silent { .. }) => (start, "No speech heard", usable),
-        None if main.dictating_elsewhere() || main.dictates_answer() => {
+        None if main.dictating_elsewhere() || main.dictating_answer() => {
             (start, "Another voice recording is already active.", false)
         }
         None => (start, "", usable),
