@@ -418,6 +418,10 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-limits-eight", |app| usage_scenes::eight(app, false)),
+    ("usage-limits-eight-dark", |app| {
+        usage_scenes::eight(app, true)
+    }),
     ("usage-limits-part", |app| usage_scenes::part(app, false)),
     ("usage-limits-part-dark", |app| {
         usage_scenes::part(app, true)

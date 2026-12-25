@@ -207,6 +207,42 @@ pub fn credit(app: &mut App) {
     }
 }
 
+/// Eight logins of Claude, whose names begin alike, and one of Codex.
+pub fn eight(app: &mut App, dark: bool) {
+    limits(app, dark);
+    let names = [
+        "Work", "Spare", "Night", "Study", "Shared", "Travel", "Lab", "Archive",
+    ];
+    let logins = (0_u8..).zip(names).map(|(at, name)| {
+        let used = [85, 62, 8, 41, 100, 23, 77, 50][usize::from(at)];
+        let left = i64::from(at) * 31 + 20;
+        let mut one = login(
+            &format!("claude_{}", name.to_lowercase()),
+            "claudeAgent",
+            &format!("Claude {name}"),
+            "Max",
+            &json!([
+                window("five_hour", "session", "Session", used, left, 300),
+                window(
+                    "seven_day",
+                    "weekly",
+                    "Weekly",
+                    100 - used,
+                    left * 40,
+                    10_080
+                ),
+            ]),
+        );
+        one["usageLimits"]["resetCredits"] = json!({"availableCount": u8::from(at == 1)});
+        one
+    });
+    let mut all: Vec<Value> = logins.collect();
+    all.extend(providers().as_array().and_then(|all| all.last()).cloned());
+    if let Some(main) = app.main_mut() {
+        main.configured(&json!({"type": "providerStatuses", "payload": {"providers": all}}));
+    }
+}
+
 /// The limits tab, filled.
 pub fn limits(app: &mut App, dark: bool) {
     settings_scenes::limits(app, dark, 46);
