@@ -683,11 +683,11 @@ fn the_project_the_arrows_stand_on_is_in_sight() {
     };
     let list = place(&runtime, "projects");
     let all = rows(&runtime);
-    for at in 1..all.len() {
+    for key in all.iter().skip(1) {
         stroke(&mut runtime, Key::Down);
-        let row = place(&runtime, &all[at]);
+        let row = place(&runtime, key);
         let seen = row[1] >= list[1] - 1.0 && row[1] + row[3] <= list[1] + list[3] + 1.0;
-        assert!(seen, "{}: {row:?} in {list:?}", all[at]);
+        assert!(seen, "{key}: {row:?} in {list:?}");
     }
 }
 
