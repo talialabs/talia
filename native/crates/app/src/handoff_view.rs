@@ -109,7 +109,9 @@ fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
 /// Projects of another machine as the lines of a list. None where there is none.
 pub(crate) fn options(projects: &[&Project]) -> Option<Vec<SelectOption>> {
     let lines = projects.iter().map(|one| {
-        SelectOption::new(one.id.clone(), one.title.clone()).detail(one.workspace_root.clone())
+        // The kit does not draw a line's detail, and copies of a project share a title.
+        let line = format!("{} · {}", one.title, one.workspace_root);
+        SelectOption::new(one.id.clone(), line)
     });
     (!projects.is_empty()).then(|| lines.collect())
 }
@@ -149,6 +151,7 @@ fn projects(
         .label("Choose a project")
         .placeholder("Choose a project")
         .current(project.map(|one| one.id.as_str()))
+        .current_label(project.map(|one| one.title.as_str()))
         .open(listing)
         .on_toggle(move |app: &mut App| act(app, |main| main.list_projects_there(!listing)))
         .on_close(|app: &mut App| act(app, |main| main.list_projects_there(false)))

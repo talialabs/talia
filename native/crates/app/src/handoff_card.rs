@@ -383,12 +383,16 @@ fn machine_list(item: &str, form: &Form) -> Select {
 
 /// Nothing when there is no project to offer on the machine.
 fn project_list(item: &str, form: &Form, known: &Known) -> Option<Select> {
-    let options = crate::handoff_view::options(&form.projects(known))?;
+    let projects = form.projects(known);
+    let options = crate::handoff_view::options(&projects)?;
+    let current = match form.needs_project() {
+        true => form.project(known).map(|one| one.id.as_str()),
+        false => form.named(),
+    };
+    let shown = projects.iter().find(|one| Some(one.id.as_str()) == current);
     let list = list(item, form, List::Project, "Choose a project", options)
-        .current(match form.needs_project() {
-            true => form.project(known).map(|one| one.id.as_str()),
-            false => form.named(),
-        })
+        .current(current)
+        .current_label(shown.map(|one| one.title.as_str()))
         .placeholder("Choose a project");
     Some(list)
 }

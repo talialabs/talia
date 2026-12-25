@@ -171,16 +171,21 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     let mut runtime = two_servers();
     runtime.update(|app, _| app.main_mut().expect("the screen").ask_move("t1"));
     heard(&mut runtime, "threadHandoff.options", Ok(wants_a_project()));
+    let status = json!({"isRepo": true});
+    heard(&mut runtime, "vcs.refreshStatus", Ok(status));
     let project = runtime.state.scripted_aside("env-far").expect("Far");
-    let project = project.view.shell.projects[0].id.clone();
+    let project = &project.view.shell.projects[0];
+    let words = format!("{} · {}", project.title, project.workspace_root);
+    let project = project.id.clone();
     let go = format!("handoff-move:t1:env-far:{project}");
     assert!(on_screen(&runtime, "Move to Far"));
     assert!(runtime.find("handoff-move").is_some(), "nothing chosen yet");
 
     let line = format!("handoff-project-option-{project}");
-    runtime.click("handoff-project");
+    runtime.click("handoff-project-trigger");
     settle(&mut runtime);
     assert!(runtime.find(&line).is_some(), "the projects there");
+    assert!(on_screen(&runtime, &words), "each with its folder");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find(&line).is_none());
@@ -189,7 +194,7 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
         "only the list closes"
     );
 
-    runtime.click("handoff-project");
+    runtime.click("handoff-project-trigger");
     settle(&mut runtime);
     runtime.click(&line);
     settle(&mut runtime);
@@ -261,7 +266,7 @@ fn a_thread_of_another_server_can_go_into_a_project_of_the_shown_one() {
     options["options"][0]["environmentId"] = json!("env");
     far_heard(&mut runtime, "threadHandoff.options", options);
     far_heard(&mut runtime, "vcs.refreshStatus", json!({"isRepo": true}));
-    runtime.click("handoff-project");
+    runtime.click("handoff-project-trigger");
     settle(&mut runtime);
     runtime.click(&format!("handoff-project-option-{project}"));
     settle(&mut runtime);
