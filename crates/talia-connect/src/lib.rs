@@ -1,18 +1,32 @@
 //! Talia Connect, the machine's side. An account service knows which machines
 //! an account has and gives each a tunnel; this crate is what a machine does
-//! for that: it keeps the link and answers the service.
+//! for that: it signs in, is linked, keeps the tunnel and answers the service.
 //!
 //! The service vouches for the account. Who gets in is decided here: the
-//! service asks for a code for one device ([`ConnectFeature`]), and
-//! `talia-auth` makes one that only that device can use.
+//! service asks for a code for one device, and `talia-auth` makes one that only
+//! that device can use.
+//!
+//! `talia connect` ([`command`]) signs in and writes down what is wanted; the
+//! server ([`ConnectFeature`]) follows that.
 //!
 //! Upstream: T3 Connect, `apps/server/src/cloud/`.
 
 mod asked;
+pub mod command;
 mod feature;
 mod files;
 mod http;
 mod jwt;
+mod keeper;
+mod link;
+mod place;
+mod service;
+mod sign_in;
+mod web;
 
 pub use feature::ConnectFeature;
-pub use files::{FileError, Files, Link};
+pub use files::{FileError, Files, Link, Tunnel, Wish};
+pub use place::{NoPlace, Place};
+pub use service::{Kind, ServiceError};
+pub use sign_in::{CALLBACK_PORT, Screen, SignInError};
+pub use web::NoAnswer;

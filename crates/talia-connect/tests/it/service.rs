@@ -1,0 +1,299 @@
+//! A stand-in for the account service and its sign-in, on 127.0.0.1, and a
+//! server that is linked with it.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::any;
+use serde_json::{Value, json};
+use talia_app::{App, Phase, assemble};
+use talia_connect::{ConnectFeature, Files, Place};
+use talia_prims::clock::Sleep;
+use talia_prims::{Clock, ManualClock, SeededRandom};
+use talia_tunnel::{Held, Lent, Loan, State};
+use tempfile::TempDir;
+use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+
+use crate::support::{START, Script, Surroundings, options};
+
+/// How often the server looks at its files.
+pub const LOOK: Duration = Duration::from_secs(2);
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// One request that the service got.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Got {
+    pub method: String,
+    pub path: String,
+    pub authorization: Option<String>,
+    pub content_type: Option<String>,
+    /// JSON, or the fields of a form.
+    pub body: Value,
+}
+
+#[derive(Default)]
+struct Desk {
+    answers: Mutex<VecDeque<Value>>,
+    got: Mutex<Vec<Got>>,
+}
+
+/// Answers each request with the next answer it was given, `{status, headers,
+/// body}`, and with 500 when there is none.
+pub struct Service {
+    pub address: String,
+    desk: Arc<Desk>,
+}
+
+async fn answer(desk: Arc<Desk>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let header = |name: &str| {
+        let value = parts.headers.get(name)?;
+        Some(value.to_str().unwrap().to_owned())
+    };
+    let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+    let content_type = header("content-type");
+    let body = match content_type.as_deref() {
+        Some("application/x-www-form-urlencoded") => {
+            let fields = url::form_urlencoded::parse(&body);
+            let fields: BTreeMap<String, String> = fields.into_owned().collect();
+            json!(fields)
+        }
+        _ if body.is_empty() => Value::Null,
+        _ => serde_json::from_slice(&body).unwrap(),
+    };
+    desk.got.lock().unwrap().push(Got {
+        method: parts.method.to_string(),
+        path: parts.uri.path().to_owned(),
+        authorization: header("authorization"),
+        content_type,
+        body,
+    });
+    let answer = desk.answers.lock().unwrap().pop_front();
+    let Some(answer) = answer else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let status = answer["status"].as_u64().unwrap_or(200);
+    let mut response = Response::builder().status(u16::try_from(status).unwrap());
+    for (name, value) in answer["headers"].as_object().into_iter().flatten() {
+        response = response.header(name, value.as_str().unwrap());
+    }
+    let body = answer["body"].to_string();
+    response.body(body.into()).unwrap()
+}
+
+impl Service {
+    pub async fn open() -> Self {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let desk = Arc::new(Desk::default());
+        let at_desk = Arc::clone(&desk);
+        let app = Router::new().fallback(any(move |request| answer(at_desk.clone(), request)));
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        Self { address, desk }
+    }
+
+    pub fn place(&self) -> Place {
+        Place {
+            service: self.address.clone(),
+            page: "https://page.example".to_owned(),
+            sign_in: self.address.clone(),
+            client: "the-client".to_owned(),
+        }
+    }
+
+    pub fn answers(&self, answers: impl IntoIterator<Item = Value>) {
+        self.desk.answers.lock().unwrap().extend(answers);
+    }
+
+    /// The requests since the last time this was asked.
+    pub fn got(&self) -> Vec<Got> {
+        std::mem::take(&mut self.desk.got.lock().unwrap())
+    }
+
+    pub fn count(&self) -> usize {
+        self.desk.got.lock().unwrap().len()
+    }
+
+    /// Waits until there have been `count` requests since the last [`Self::got`].
+    pub async fn hears(&self, count: usize) -> Vec<Got> {
+        soon("a request", || self.count() >= count).await;
+        self.got()
+    }
+}
+
+/// The time of the test, but for requests, which are always waited for:
+/// otherwise a busy machine would look like a service that does not answer.
+#[derive(Clone)]
+pub struct Patient(pub ManualClock);
+
+impl Clock for Patient {
+    fn now_millis(&self) -> i64 {
+        self.0.now_millis()
+    }
+    fn monotonic(&self) -> Duration {
+        self.0.monotonic()
+    }
+    fn sleep(&self, duration: Duration) -> Sleep {
+        if [10, 120].map(Duration::from_secs).contains(&duration) {
+            return Box::pin(std::future::pending());
+        }
+        self.0.sleep(duration)
+    }
+}
+
+/// Waits for what goes on outside the test's own time.
+pub async fn soon(what: &str, holds: impl Fn() -> bool) {
+    let waiting = async {
+        while !holds() {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    };
+    let waited = tokio::time::timeout(PATIENCE, waiting).await;
+    assert!(waited.is_ok(), "{what}");
+}
+
+/// Long enough for a request that must not come.
+pub async fn a_moment() {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+}
+
+/// A server that follows its files.
+pub struct Linked {
+    pub service: Service,
+    pub clock: ManualClock,
+    pub script: Arc<Script>,
+    pub lent: Arc<Lent>,
+    pub files: Files,
+    pub dir: TempDir,
+    app: Option<App>,
+}
+
+pub fn descriptor(id: &str) -> Value {
+    json!({ "environmentId": id, "label": "recorded" })
+}
+
+impl Linked {
+    pub async fn new(environment_id: &str, seed: &[u8], descriptor: Value) -> Self {
+        let dir = TempDir::new().unwrap();
+        let state = dir.path().join("userdata");
+        for folder in ["secrets", "connect"] {
+            std::fs::create_dir_all(state.join(folder)).unwrap();
+        }
+        std::fs::write(state.join("environment-id"), environment_id).unwrap();
+        std::fs::write(state.join("secrets/connect-key.bin"), seed).unwrap();
+        Self {
+            service: Service::open().await,
+            clock: ManualClock::at(START),
+            script: Arc::new(Script::new(descriptor)),
+            lent: Arc::default(),
+            files: Files::of(&state),
+            dir,
+            app: None,
+        }
+    }
+
+    /// As `talia connect` leaves it: signed in, and wanting a link.
+    pub fn connect(&self, since: &str) {
+        let place = self.service.place();
+        self.write(
+            "secrets/connect-sign-in.bin",
+            &json!({
+                "accessToken": "the-access-token",
+                "refreshToken": "the-refresh-token",
+                "expiresAtEpochMs": START + 3_600_000_000,
+                "identity": "me@example.org",
+                "place": place,
+            }),
+        );
+        self.write(
+            "connect/wanted.json",
+            &json!({ "since": since, "place": place }),
+        );
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join("userdata").join(name)
+    }
+
+    pub fn write(&self, name: &str, value: &Value) {
+        std::fs::write(self.path(name), value.to_string()).unwrap();
+    }
+
+    pub async fn start(&mut self) {
+        let surroundings = Surroundings {
+            script: self.script.clone(),
+            clock: Arc::new(Patient(self.clock.clone())),
+            options: options(self.dir.path()),
+            lent: Arc::clone(&self.lent),
+        };
+        // It picks the pauses, too: half of the longest one before the first
+        // request about a link that is there.
+        let random = Arc::new(SeededRandom::from_number(1));
+        let connect = ConnectFeature::new(random);
+        let app = assemble(&[&connect, &surroundings]).unwrap();
+        for phase in [Phase::Configure, Phase::Background] {
+            for (_, _, hook) in app.start.iter().filter(|it| it.0 == phase) {
+                hook(CancellationToken::new()).await.unwrap();
+            }
+        }
+        self.app = Some(app);
+        // Holds a lent tunnel open, in place of talia-tunnel.
+        let lent = Arc::clone(&self.lent);
+        let mut wanted = lent.wanted();
+        wanted.mark_changed();
+        tokio::spawn(async move {
+            while wanted.changed().await.is_ok() {
+                let loan = wanted.borrow_and_update().clone();
+                lent.tell(loan.map(|loan| Held {
+                    id: loan.id,
+                    state: State::Starting,
+                }));
+            }
+        });
+    }
+
+    pub async fn stop(&mut self) {
+        let app = self.app.take().expect("it runs");
+        for (_, hook) in &app.stop {
+            hook().await.unwrap();
+        }
+    }
+
+    /// The tunnel that is lent to the server.
+    pub fn loan(&self) -> Option<Loan> {
+        self.lent.wanted().borrow().clone()
+    }
+
+    /// Has the lent tunnel be in `state`.
+    pub async fn tunnel_is(&self, state: State) {
+        let held = self.lent.held();
+        let loan = self.loan().expect("a tunnel is lent");
+        soon("the tunnel is taken up", || {
+            held.borrow()
+                .as_ref()
+                .is_some_and(|held| held.id == loan.id)
+        })
+        .await;
+        self.lent.tell(Some(Held { id: loan.id, state }));
+    }
+
+    pub fn status(&self) -> Value {
+        std::fs::read_to_string(self.path("connect/status.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Waits until the server says it is in `state`.
+    pub async fn says(&self, state: &str) -> Value {
+        soon(state, || self.status()["state"] == state).await;
+        self.status()
+    }
+}

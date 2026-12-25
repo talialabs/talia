@@ -19,7 +19,7 @@ use talia_prims::{DateTimeUtc, Random};
 use tokio::sync::OnceCell;
 
 use crate::files::{FileError, Files, Link, Note};
-use crate::jwt::{self, Claims, Expected, PublicKey, SigningKey};
+use crate::jwt::{self, Claims, Expected, PublicKey, SigningKey, seconds};
 
 /// What the session of such a device is called in the list of clients.
 const DEVICE: &str = "Talia Connect";
@@ -136,22 +136,18 @@ struct Good {
     nonce: String,
 }
 
-fn seconds(time: DateTimeUtc) -> i64 {
-    time.millis().div_euclid(1000)
-}
-
 impl Asked {
     fn issuer(&self) -> String {
         format!("t3-env:{}", self.environment_id)
     }
 
-    async fn key(&self) -> Result<&SigningKey, Cause> {
+    pub(crate) async fn key(&self) -> Result<&Arc<SigningKey>, Cause> {
         let key = self.key.get_or_try_init(|| async {
             let (files, random) = (self.files.clone(), Arc::clone(&self.random));
             let key = tokio::task::spawn_blocking(move || files.key(random.as_ref())).await??;
             Ok::<_, Cause>(Arc::new(key))
         });
-        Ok(key.await?.as_ref())
+        key.await
     }
 
     /// Whether `claims` are what the linked service may ask with for `scope`.

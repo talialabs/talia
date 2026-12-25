@@ -7,10 +7,10 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
-use talia_connect::Link;
+use talia_connect::{Link, Tunnel};
 use talia_prims::DateTimeUtc;
 
-use crate::support::{START, Server, settings};
+use crate::support::{PORT, START, Server, settings};
 
 const KEPT_HEADERS: [&str; 3] = ["content-type", "cache-control", "pragma"];
 
@@ -37,6 +37,14 @@ fn link(recorded: &Value) -> Link {
         user: text(&recorded["link"]["user"]).to_owned(),
         credential: "unused".to_owned(),
         service_key: text(&recorded["link"]["serviceKey"]).to_owned(),
+        host: "prod-0123456789.connect.example".to_owned(),
+        tunnel: Tunnel {
+            id: None,
+            port: PORT,
+            since: "then".to_owned(),
+        },
+        wish: "then".to_owned(),
+        revoked: false,
     }
 }
 

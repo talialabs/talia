@@ -1,0 +1,352 @@
+//! The account service: what this machine asks of it. Upstream:
+//! `packages/contracts/src/relay.ts` for the forms and `cloud/relayResponse.ts`
+//! for what an error means.
+
+use std::time::Duration;
+
+use hyper::header::{HeaderName, RETRY_AFTER};
+use hyper::{Method, StatusCode};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use url::Url;
+
+use crate::web::{Answer, NoAnswer, Sent, Web};
+
+const PATIENCE: Duration = Duration::from_secs(10);
+/// Making a tunnel takes several calls to Cloudflare.
+const MAKES: Duration = Duration::from_mins(2);
+const LONGEST_WAIT: Duration = Duration::from_mins(15);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// The sign-in or the link is not, or no longer, known.
+    Unknown,
+    /// Asking again brings the same answer.
+    Refused,
+    /// It may work later.
+    Later,
+}
+
+/// The service did not do what it was asked. For people to read: it has the
+/// service's own words and nothing of what was sent.
+#[derive(Clone, Debug, thiserror::Error)]
+#[error("{said}")]
+pub struct ServiceError {
+    pub kind: Kind,
+    said: String,
+    /// How long it asked to be left alone.
+    pub after: Option<Duration>,
+}
+
+impl ServiceError {
+    fn later(why: &str) -> Self {
+        Self {
+            kind: Kind::Later,
+            said: format!("Talia Connect did not answer: {why}."),
+            after: None,
+        }
+    }
+}
+
+impl From<NoAnswer> for ServiceError {
+    fn from(why: NoAnswer) -> Self {
+        Self::later(&why.to_string())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Origin {
+    pub local_http_host: &'static str,
+    pub local_http_port: u16,
+}
+
+#[derive(Deserialize)]
+struct Done {
+    ok: bool,
+}
+
+#[derive(Deserialize)]
+struct Challenge {
+    challenge: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Endpoint {
+    pub http_base_url: String,
+    provider_kind: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Runtime {
+    provider_kind: String,
+    pub connector_token: String,
+    #[serde(default)]
+    pub tunnel_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Linked {
+    pub cloud_user_id: String,
+    pub environment_id: String,
+    #[serde(flatten)]
+    pub given: Given,
+    pub relay_issuer: String,
+    pub environment_credential: String,
+    pub cloud_mint_public_key: String,
+}
+
+/// A tunnel and the name it has.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Given {
+    pub endpoint: Endpoint,
+    pub endpoint_runtime: Runtime,
+}
+
+impl Given {
+    pub(crate) fn is_tunnel(&self) -> bool {
+        let kinds = [
+            &self.endpoint.provider_kind,
+            &self.endpoint_runtime.provider_kind,
+        ];
+        kinds.into_iter().all(|kind| kind == "cloudflare_tunnel")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Registered {
+    Ready,
+    RecoveryRequired,
+}
+
+#[derive(Deserialize)]
+struct Registration {
+    status: Registered,
+}
+
+/// This server as the service knows it.
+pub(crate) struct Machine<'a> {
+    pub environment_id: &'a str,
+    pub user: &'a str,
+    pub credential: &'a str,
+}
+
+/// The service at one address.
+pub(crate) struct Service<'a> {
+    pub web: &'a Web,
+    /// Its origin, without a slash at its end.
+    pub address: &'a str,
+}
+
+/// What a machine asks for: all that the service has, as upstream does.
+fn wants() -> Value {
+    json!({
+        "notificationsEnabled": true,
+        "liveActivitiesEnabled": true,
+        "managedTunnelsEnabled": true,
+    })
+}
+
+impl Service<'_> {
+    async fn ask<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &[&str],
+        bearer: &str,
+        body: Option<Value>,
+        patience: Duration,
+    ) -> Result<T, ServiceError> {
+        let mut address =
+            Url::parse(self.address).map_err(|_| ServiceError::from(NoAnswer::Request))?;
+        if let Ok(mut segments) = address.path_segments_mut() {
+            segments.clear().extend(path);
+        }
+        let sent = match body {
+            Some(body) => Sent::json(&body)?,
+            None => Sent::Nothing,
+        };
+        let asked = self
+            .web
+            .ask(method, address.as_str(), Some(bearer), sent, patience);
+        let answer = asked.await?;
+        if !answer.status.is_success() {
+            return Err(refusal(&answer));
+        }
+        let unreadable = || ServiceError::later("its answer cannot be read");
+        answer.json().ok_or_else(unreadable)
+    }
+
+    /// The text that a proof for a link has to hold.
+    pub(crate) async fn challenge(&self, bearer: &str) -> Result<String, ServiceError> {
+        let path = ["v1", "client", "environment-link-challenges"];
+        let asked = self.ask(Method::POST, &path, bearer, Some(wants()), PATIENCE);
+        let Challenge { challenge } = asked.await?;
+        Ok(challenge)
+    }
+
+    pub(crate) async fn link(&self, bearer: &str, proof: &str) -> Result<Linked, ServiceError> {
+        let mut body = json!({"proof": proof});
+        if let (Some(body), Value::Object(wants)) = (body.as_object_mut(), wants()) {
+            body.extend(wants);
+        }
+        let path = ["v1", "client", "environment-links"];
+        self.ask(Method::POST, &path, bearer, Some(body), MAKES)
+            .await
+    }
+
+    /// Takes a machine out of the account, and its tunnel away; false if it was
+    /// not in it.
+    pub(crate) async fn unlink(
+        &self,
+        bearer: &str,
+        environment_id: &str,
+    ) -> Result<bool, ServiceError> {
+        let path = ["v1", "client", "environment-links", environment_id];
+        let asked = self.ask(Method::DELETE, &path, bearer, None, MAKES);
+        let Done { ok } = asked.await?;
+        Ok(ok)
+    }
+
+    /// Says that the server is here, and hears whether its tunnel is good.
+    pub(crate) async fn register(
+        &self,
+        machine: &Machine<'_>,
+        tunnel: &str,
+        origin: &Origin,
+        proof: &str,
+    ) -> Result<Registered, ServiceError> {
+        let id = machine.environment_id;
+        let path = ["v1", "environments", id, "tunnel", "recovery"];
+        let body = json!({
+            "cloudUserId": machine.user, "tunnelId": tunnel, "origin": origin, "proof": proof,
+        });
+        let asked = self.ask(
+            Method::POST,
+            &path,
+            machine.credential,
+            Some(body),
+            PATIENCE,
+        );
+        let Registration { status } = asked.await?;
+        Ok(status)
+    }
+
+    /// Has the tunnel repaired or made anew.
+    pub(crate) async fn recover(
+        &self,
+        machine: &Machine<'_>,
+        origin: &Origin,
+        proof: &str,
+    ) -> Result<Given, ServiceError> {
+        let path = ["v1", "environments", machine.environment_id, "tunnel"];
+        let body = json!({"cloudUserId": machine.user, "origin": origin, "proof": proof});
+        self.ask(Method::POST, &path, machine.credential, Some(body), MAKES)
+            .await
+    }
+}
+
+/// `RelayProtectedError`, as much of it as tells what happened.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Said {
+    #[serde(rename = "_tag")]
+    tag: String,
+    #[serde(default)]
+    reason: Option<String>,
+    #[serde(default)]
+    max_tunnels: Option<f64>,
+    trace_id: String,
+}
+
+const EXPIRED: &str = "RelayEnvironmentLinkProofExpiredError";
+
+impl Said {
+    /// What happened and what helps, or nothing for one that is not known.
+    fn words(&self) -> Option<(String, &'static str)> {
+        const CLOCK: &str = "Is this machine's date and time right? If so, update talia.";
+        const LATER: &str = "It may work later.";
+        let reason = self.reason.as_deref().unwrap_or("no reason given");
+        Some(match self.tag.as_str() {
+            "RelayAuthInvalidError" => (
+                format!("this machine's sign-in or link is not accepted ({reason})"),
+                "Run `talia connect logout`, then `talia connect`.",
+            ),
+            EXPIRED => ("this machine's proof came too late".to_owned(), CLOCK),
+            "RelayEnvironmentLinkProofInvalidError" => (
+                format!("this machine's proof is not accepted ({reason})"),
+                match reason {
+                    "environment_key_mismatch" => {
+                        "The account has this machine with another key. Remove it there, then run \
+                         `talia connect` again."
+                    }
+                    _ => CLOCK,
+                },
+            ),
+            "RelayEnvironmentLinkLimitExceededError" => (
+                match self.max_tunnels {
+                    Some(most) => format!("this account has its {most} machines already"),
+                    None => "this account has as many machines as it may".to_owned(),
+                },
+                "Remove one there, or run `talia connect unlink` on it, then run `talia connect` \
+                 here again.",
+            ),
+            "RelayEnvironmentLinkFailedError" => (format!("linking failed ({reason})"), LATER),
+            "RelayEnvironmentLinkUnavailableError" => {
+                (format!("no machine can be linked now ({reason})"), LATER)
+            }
+            "RelayEnvironmentConnectNotAuthorizedError" => {
+                (format!("that is not allowed ({reason})"), LATER)
+            }
+            "RelayInternalError" => (format!("it has a fault ({reason})"), LATER),
+            _ => return None,
+        })
+    }
+}
+
+fn refusal(answer: &Answer) -> ServiceError {
+    let status = answer.status;
+    let said: Option<Said> = answer.json();
+    let words = said.as_ref().and_then(|said| Some((said, said.words()?)));
+    // Upstream takes a proof that is too old for a wrong clock, which can be
+    // put right; any other 401 stays as it is.
+    let expired = words.as_ref().is_some_and(|(said, _)| said.tag == EXPIRED);
+    let later = [StatusCode::REQUEST_TIMEOUT, StatusCode::TOO_MANY_REQUESTS];
+    let kind = match status {
+        StatusCode::UNAUTHORIZED if !expired => Kind::Unknown,
+        _ if status.is_client_error() && !expired && !later.contains(&status) => Kind::Refused,
+        _ => Kind::Later,
+    };
+    let said = match words {
+        Some((said, (what, hint))) => {
+            let trace = shown(&said.trace_id);
+            format!("Talia Connect: {what}. {hint} Trace ID: {trace}.")
+        }
+        None => {
+            let ray = answer.header(HeaderName::from_static("cf-ray"));
+            let ray = ray.map(shown).filter(|ray| !ray.is_empty());
+            let ray = ray.map_or_else(String::new, |ray| format!(" Cloudflare Ray ID: {ray}."));
+            format!(
+                "Talia Connect answered HTTP {} and did not say why.{ray}",
+                status.as_u16()
+            )
+        }
+    };
+    let after = (kind == Kind::Later)
+        .then(|| answer.header(RETRY_AFTER)?.trim().parse().ok())
+        .flatten()
+        .map(|seconds| Duration::from_secs(seconds).min(LONGEST_WAIT))
+        .filter(|after| !after.is_zero());
+    ServiceError { kind, said, after }
+}
+
+/// As much of an id as may stand on a terminal.
+fn shown(id: &str) -> String {
+    let plain = |c: &char| c.is_ascii_alphanumeric() || *c == '-';
+    id.chars().filter(plain).take(128).collect()
+}

@@ -8,11 +8,14 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
 use serde::Serialize;
 use serde_json::{Map, Value};
+use talia_prims::DateTimeUtc;
 
 pub(crate) const MINT_REQUEST: &str = "t3-cloud-mint+jwt";
 pub(crate) const HEALTH_REQUEST: &str = "t3-cloud-health+jwt";
 pub(crate) const MINT_ANSWER: &str = "t3-env-mint+jwt";
 pub(crate) const HEALTH_ANSWER: &str = "t3-env-health+jwt";
+pub(crate) const LINK: &str = "t3-env-link+jwt";
+pub(crate) const RECOVERY: &str = "t3-env-managed-tunnel-recovery+jwt";
 
 /// How far the two clocks may be apart, in seconds.
 const TOLERANCE: f64 = 60.0;
@@ -26,6 +29,11 @@ const KEY_PREFIX: [u8; 12] = [
 ];
 const PEM_HEAD: &str = "-----BEGIN PUBLIC KEY-----";
 const PEM_FOOT: &str = "-----END PUBLIC KEY-----";
+
+/// Notes count in seconds.
+pub(crate) fn seconds(time: DateTimeUtc) -> i64 {
+    time.millis().div_euclid(1000)
+}
 
 /// A key that signs: this server's own.
 pub(crate) struct SigningKey(Ed25519KeyPair);
@@ -125,6 +133,14 @@ fn object(segment: &str) -> Option<Map<String, Value>> {
         Value::Object(object) => Some(object),
         _ => None,
     }
+}
+
+/// When a note says it was made, without a look at who signed it.
+pub(crate) fn said_time(token: &str) -> Option<i64> {
+    let claims = Claims(object(token.split('.').nth(1)?)?);
+    let time = claims.whole("iat").filter(|time| *time > 0.0)?;
+    #[allow(clippy::cast_possible_truncation)]
+    Some(time as i64)
 }
 
 fn media_type(typ: &str) -> String {

@@ -1,0 +1,583 @@
+//! `talia connect` and its sign-in, with a stand-in for the account service.
+
+use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use http_body_util::{BodyExt as _, Empty};
+use hyper::body::Bytes;
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+use talia_connect::Screen;
+use talia_connect::command::{Around, Browser, Command, run};
+use talia_kernel::Env;
+use talia_prims::{ManualClock, SystemRandom, Uuids};
+use talia_store::{OwnerLock, StateDir};
+use talia_tunnel::State;
+use tempfile::TempDir;
+use tokio::sync::mpsc;
+use url::Url;
+
+use crate::service::{Got, LOOK, Linked, Patient, Service, a_moment, descriptor, soon};
+use crate::support::START;
+
+const ID: &str = "7a11a000-0000-4000-8000-000000000001";
+
+/// What a person at the terminal sees and does.
+#[derive(Clone, Default)]
+struct Person {
+    said: Arc<Mutex<String>>,
+    opened: Arc<Mutex<Vec<String>>>,
+    has_no_browser: bool,
+}
+
+impl Person {
+    fn said(&self) -> String {
+        self.said.lock().unwrap().clone()
+    }
+}
+
+/// A machine on which nothing of Talia Connect was used.
+struct Machine {
+    service: Service,
+    clock: ManualClock,
+    dir: TempDir,
+}
+
+fn variables(service: &Service) -> BTreeMap<&'static str, String> {
+    let host = service.address.strip_prefix("http://").unwrap();
+    let key = STANDARD.encode(format!("{host}$"));
+    BTreeMap::from([
+        ("TALIA_CONNECT_URL", service.address.clone()),
+        ("TALIA_CONNECT_PAGE_URL", "https://page.example".to_owned()),
+        ("TALIA_CONNECT_CLERK_KEY", format!("pk_test_{key}")),
+        ("TALIA_CONNECT_CLI_CLIENT_ID", "the-client".to_owned()),
+    ])
+}
+
+/// Runs `command`, where `typed` is what the person types.
+async fn told(
+    service: &Service,
+    clock: &ManualClock,
+    state_dir: PathBuf,
+    person: Person,
+    command: Command,
+    mut typed: mpsc::UnboundedReceiver<String>,
+) -> Result<String, String> {
+    let variables = variables(service);
+    let clock = Arc::new(Patient(clock.clone()));
+    let (say, browse) = (person.clone(), person.clone());
+    let mut around = Around {
+        state_dir,
+        env: Env {
+            uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone())),
+            clock,
+        },
+        random: Arc::new(SystemRandom),
+        variable: &|name| variables.get(name).cloned(),
+        browser: Browser::Elsewhere,
+        callback_port: 0,
+        screen: Screen {
+            say: &|what| *say.said.lock().unwrap() += &format!("{what}\n"),
+            browse: &|address| {
+                browse.opened.lock().unwrap().push(address.to_owned());
+                !browse.has_no_browser
+            },
+            lines: &mut typed,
+        },
+    };
+    let done = run(command, &mut around).await;
+    done.map_err(|error| error.to_string())
+}
+
+fn nothing_typed() -> mpsc::UnboundedReceiver<String> {
+    mpsc::unbounded_channel().1
+}
+
+impl Machine {
+    async fn new() -> Self {
+        let dir = TempDir::new().unwrap();
+        let state = dir.path().join("userdata");
+        std::fs::create_dir_all(state.join("secrets")).unwrap();
+        std::fs::write(state.join("environment-id"), ID).unwrap();
+        Self {
+            service: Service::open().await,
+            clock: ManualClock::at(START),
+            dir,
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join("userdata").join(name)
+    }
+
+    fn read(&self, name: &str) -> Value {
+        let text = std::fs::read_to_string(self.path(name)).unwrap_or_default();
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    fn signed_in(&self, lasts: Duration) {
+        let lasts = i64::try_from(lasts.as_millis()).unwrap();
+        let signed_in = json!({
+            "accessToken": "the-access-token",
+            "refreshToken": "the-refresh-token",
+            "expiresAtEpochMs": START + lasts,
+            "identity": "me@example.org",
+            "place": self.service.place(),
+        });
+        let path = self.path("secrets/connect-sign-in.bin");
+        std::fs::write(path, signed_in.to_string()).unwrap();
+    }
+
+    async fn run(&self, command: Command) -> Result<String, String> {
+        self.run_as(Person::default(), command, nothing_typed())
+            .await
+    }
+
+    async fn run_as(
+        &self,
+        person: Person,
+        command: Command,
+        typed: mpsc::UnboundedReceiver<String>,
+    ) -> Result<String, String> {
+        let state_dir = self.path("");
+        told(
+            &self.service,
+            &self.clock,
+            state_dir,
+            person,
+            command,
+            typed,
+        )
+        .await
+    }
+}
+
+fn granted(refresh: Option<&str>) -> Value {
+    let claims = json!({ "sub": "user_1", "email": "me@example.org" });
+    let claims = URL_SAFE_NO_PAD.encode(claims.to_string());
+    json!({ "body": {
+        "access_token": "a-new-access-token",
+        "refresh_token": refresh,
+        "id_token": refresh.map(|_| format!("head.{claims}.signature")),
+        "expires_in": 86400,
+        "token_type": "bearer",
+    } })
+}
+
+fn failed(status: u16, error: &str) -> Value {
+    json!({ "status": status, "body": { "error": error } })
+}
+
+async fn visit(address: &str) -> (u16, String) {
+    let connector = hyper_util::client::legacy::connect::HttpConnector::new();
+    let client = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+        .build::<_, Empty<Bytes>>(connector);
+    let answer = client.get(address.parse().unwrap()).await.unwrap();
+    let status = answer.status().as_u16();
+    let body = answer.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(body.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn a_browser_here_signs_the_machine_in_and_comes_back_to_it() {
+    let machine = Machine::new().await;
+    let (person, (typed, lines)) = (Person::default(), mpsc::unbounded_channel());
+    machine
+        .service
+        .answers([granted(Some("a-new-refresh-token"))]);
+    let login = machine.run_as(person.clone(), Command::Login(Some(Browser::Here)), lines);
+    let browser = async {
+        soon("the address", || person.said().contains("/connect#")).await;
+        typed.send(String::new()).unwrap();
+        soon("a browser", || !person.opened.lock().unwrap().is_empty()).await;
+        let address = person.opened.lock().unwrap()[0].clone();
+        assert!(person.said().contains(&address));
+        let address = Url::parse(&address).unwrap();
+        assert_eq!(
+            address.origin().ascii_serialization(),
+            "https://page.example"
+        );
+        assert_eq!((address.path(), address.query()), ("/connect", None));
+        let asked = url::form_urlencoded::parse(address.fragment().unwrap().as_bytes());
+        let asked: BTreeMap<String, String> = asked.into_owned().collect();
+        let names: Vec<&String> = asked.keys().collect();
+        assert_eq!(names, ["challenge", "port", "state"]);
+        let back = format!("http://127.0.0.1:{}/callback", asked["port"]);
+        for wrong in ["", "?code=x", "?code=x&state=y", "?state=", "?code=&state="] {
+            let state = if wrong.ends_with("state=") {
+                asked["state"].as_str()
+            } else {
+                ""
+            };
+            let (status, said) = visit(&format!("{back}{wrong}{state}")).await;
+            let expected = "Invalid Talia Connect authorization callback.";
+            assert_eq!((status, said.as_str()), (400, expected), "{wrong}");
+        }
+        let state = &asked["state"];
+        let (status, page) = visit(&format!("{back}?code=the-code&state={state}")).await;
+        assert_eq!(status, 200);
+        assert!(page.contains("This machine is signed in"));
+        (asked["challenge"].clone(), back)
+    };
+    let (login, (challenge, back)) = tokio::join!(login, browser);
+    assert_eq!(login.unwrap(), "✓ Signed in as me@example.org\n");
+
+    let got = machine.service.got();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].path, "/oauth/token");
+    let mut form = got[0].body.clone();
+    let verifier = form
+        .as_object_mut()
+        .unwrap()
+        .remove("code_verifier")
+        .unwrap();
+    let hash = Sha256::digest(verifier.as_str().unwrap());
+    assert_eq!(URL_SAFE_NO_PAD.encode(hash), challenge);
+    let expected = json!({
+        "grant_type": "authorization_code", "code": "the-code", "redirect_uri": back,
+        "client_id": "the-client",
+    });
+    assert_eq!(form, expected);
+
+    let name = "secrets/connect-sign-in.bin";
+    let kept = machine.read(name);
+    assert_eq!(kept["accessToken"], "a-new-access-token");
+    assert_eq!(kept["refreshToken"], "a-new-refresh-token");
+    assert_eq!(kept["expiresAtEpochMs"], START + 86_400_000);
+    let mode = std::fs::metadata(machine.path(name))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+    // Signing in is not yet letting anybody in.
+    assert_eq!(machine.read("connect/wanted.json"), Value::Null);
+}
+
+#[tokio::test]
+async fn a_code_signs_in_from_any_device() {
+    let code = json!({ "body": {
+        "device_code": "the-device-code",
+        "user_code": "ABCD-EFGH",
+        "verification_uri": "https://page.example/device",
+        "verification_uri_complete": "https://page.example/device?user_code=ABCD-EFGH",
+        "expires_in": 600,
+        "interval": 5,
+    } });
+    let machine = Machine::new().await;
+    let person = Person {
+        has_no_browser: true,
+        ..Person::default()
+    };
+    machine.service.answers([
+        code.clone(),
+        failed(400, "authorization_pending"),
+        failed(400, "slow_down"),
+        json!({ "status": 502 }),
+        granted(Some("a-new-refresh-token")),
+    ]);
+    let (typed, lines) = mpsc::unbounded_channel();
+    // The browser here does not open, so the person goes on elsewhere.
+    typed.send(String::new()).unwrap();
+    typed.send("H".to_owned()).unwrap();
+    let login = machine.run_as(person.clone(), Command::Login(Some(Browser::Here)), lines);
+    let approval = async {
+        let got = machine.service.hears(1).await;
+        assert_eq!(got[0].path, "/oauth/device_authorization");
+        let asked = json!({
+            "client_id": "the-client", "scope": "openid profile email offline_access",
+        });
+        assert_eq!(got[0].body, asked);
+        soon("the code", || person.said().contains("Code: ABCD-EFGH")).await;
+        for pause in [5, 5, 10, 15].map(Duration::from_secs) {
+            a_moment().await;
+            machine
+                .clock
+                .advance(pause - Duration::from_millis(1))
+                .await;
+            a_moment().await;
+            assert_eq!(machine.service.count(), 0, "{pause:?}");
+            machine.clock.advance(Duration::from_millis(1)).await;
+            let got: Vec<Got> = machine.service.hears(1).await;
+            let asked = json!({
+                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                "device_code": "the-device-code",
+                "client_id": "the-client",
+            });
+            assert_eq!(got[0].body, asked);
+        }
+    };
+    let (login, ()) = tokio::join!(login, approval);
+    assert_eq!(login.unwrap(), "✓ Signed in as me@example.org\n");
+    let said = person.said();
+    assert!(said.contains("No browser could be opened here"), "{said}");
+    assert!(
+        said.contains("https://page.example/device?user_code=ABCD-EFGH"),
+        "{said}"
+    );
+    assert!(said.contains("Expires in 10 min"), "{said}");
+
+    for (answer, why) in [
+        (failed(400, "access_denied"), "denied"),
+        (failed(400, "expired_token"), "in time"),
+        (failed(400, "invalid_client"), "invalid_client (HTTP 400)"),
+    ] {
+        let machine = Machine::new().await;
+        machine.service.answers([code.clone(), answer]);
+        let login = machine.run(Command::Login(None));
+        let time = async {
+            machine.service.hears(1).await;
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(5)).await;
+        };
+        let (login, ()) = tokio::join!(login, time);
+        let refused = login.unwrap_err();
+        assert!(refused.contains(why), "{refused}");
+        assert_eq!(machine.read("secrets/connect-sign-in.bin"), Value::Null);
+    }
+}
+
+#[tokio::test]
+async fn a_token_near_its_end_is_renewed_once_for_everybody() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(299));
+    machine.service.answers([granted(None)]);
+    let link = || machine.run(Command::Link(None));
+    let (one, two) = tokio::join!(link(), link());
+    for said in [one.unwrap(), two.unwrap()] {
+        // The renewal does not say who it is; the sign-in did.
+        assert!(
+            said.starts_with("✓ Signed in as me@example.org\n"),
+            "{said}"
+        );
+        assert!(said.contains("linked when talia starts"), "{said}");
+    }
+    let got = machine.service.got();
+    assert_eq!(got.len(), 1);
+    let form = json!({
+        "grant_type": "refresh_token", "refresh_token": "the-refresh-token",
+        "client_id": "the-client",
+    });
+    assert_eq!(
+        (got[0].path.as_str(), &got[0].body),
+        ("/oauth/token", &form)
+    );
+    let kept = machine.read("secrets/connect-sign-in.bin");
+    assert_eq!(kept["accessToken"], "a-new-access-token");
+    assert_eq!(kept["refreshToken"], "the-refresh-token");
+}
+
+#[tokio::test]
+async fn a_sign_in_that_ended_asks_for_another_and_a_service_that_is_down_does_not() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::ZERO);
+    machine.service.answers([failed(503, "server_error")]);
+    let refused = machine.run(Command::Link(None)).await.unwrap_err();
+    assert!(refused.contains("server_error (HTTP 503)"), "{refused}");
+    assert_eq!(machine.read("connect/wanted.json"), Value::Null);
+
+    machine.service.got();
+    machine
+        .service
+        .answers([failed(400, "invalid_grant"), failed(400, "invalid_client")]);
+    let person = Person::default();
+    let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    assert!(link.await.is_err());
+    assert!(person.said().contains("has ended. Sign in again"));
+    let got = machine.service.got();
+    let paths: Vec<&str> = got.iter().map(|got| got.path.as_str()).collect();
+    assert_eq!(paths, ["/oauth/token", "/oauth/device_authorization"]);
+}
+
+#[tokio::test]
+async fn without_a_server_the_wish_is_written_down_and_taken_back() {
+    let machine = Machine::new().await;
+    let status = async || {
+        let status = machine.run(Command::Status { json: true }).await.unwrap();
+        serde_json::from_str::<Value>(&status).unwrap()
+    };
+    assert_eq!(status().await["desired"], false);
+    let none = machine.run(Command::Unlink).await.unwrap();
+    assert_eq!(none, "This machine is not linked.\n");
+    assert_eq!(machine.service.count(), 0);
+
+    machine.signed_in(Duration::from_secs(3600));
+    let said = machine.run(Command::Link(None)).await.unwrap();
+    assert!(
+        said.contains("This machine is linked when talia starts"),
+        "{said}"
+    );
+    let wish = machine.read("connect/wanted.json");
+    assert_eq!(wish["place"], json!(machine.service.place()));
+    let now = status().await;
+    assert_eq!(
+        (&now["desired"], &now["linked"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(now["identity"], "me@example.org");
+    let words = machine.run(Command::Status { json: false }).await.unwrap();
+    assert!(words.contains("signed in as me@example.org"), "{words}");
+    assert!(words.contains("talia does not run"), "{words}");
+
+    // Both could be in the account: the link is made there first.
+    machine.service.answers([json!({ "body": { "ok": true } })]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(said.contains("It is taken out of the account"), "{said}");
+    let got = machine.service.got();
+    assert_eq!(got[0].method, "DELETE");
+    assert_eq!(got[0].path, format!("/v1/client/environment-links/{ID}"));
+    assert_eq!(
+        got[0].authorization.as_deref(),
+        Some("Bearer the-access-token")
+    );
+    let now = status().await;
+    assert_eq!(
+        (&now["desired"], &now["signedIn"]),
+        (&json!(false), &json!(true))
+    );
+
+    let said = machine.run(Command::Logout).await.unwrap();
+    assert_eq!(said, "✓ Signed out on this machine.\n");
+    assert_eq!(status().await["signedIn"], false);
+    assert_eq!(machine.service.count(), 0);
+}
+
+#[tokio::test]
+async fn signing_out_works_when_the_service_does_not() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    machine.run(Command::Link(None)).await.unwrap();
+    // The stand-in has no answer: it says 500.
+    let said = machine.run(Command::Logout).await.unwrap();
+    assert!(said.contains("✓ Signed out on this machine."), "{said}");
+    assert!(said.contains("still lists this machine"), "{said}");
+    assert!(said.contains("https://page.example"), "{said}");
+    assert!(!machine.path("secrets/connect-sign-in.bin").exists());
+    assert!(!machine.path("connect/wanted.json").exists());
+}
+
+#[tokio::test]
+async fn the_users_own_tunnel_is_not_pushed_aside() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    std::fs::create_dir(machine.path("tunnel")).unwrap();
+    let own = json!({ "host": "talia.example.org", "setUpAt": "then" });
+    std::fs::write(machine.path("tunnel/setting.json"), own.to_string()).unwrap();
+    let refused = machine.run(Command::Link(None)).await.unwrap_err();
+    assert!(refused.contains("https://talia.example.org"), "{refused}");
+    assert_eq!(machine.read("connect/wanted.json"), Value::Null);
+}
+
+#[tokio::test]
+async fn a_build_without_a_service_says_so() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(ManualClock::at(START));
+    let mut around = Around {
+        state_dir: dir.path().join("userdata"),
+        env: Env {
+            uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone())),
+            clock,
+        },
+        random: Arc::new(SystemRandom),
+        variable: &|_| None,
+        browser: Browser::Elsewhere,
+        callback_port: 0,
+        screen: Screen {
+            say: &|_| {},
+            browse: &|_| false,
+            lines: &mut nothing_typed(),
+        },
+    };
+    let refused = run(Command::Link(None), &mut around).await.unwrap_err();
+    assert!(refused.to_string().contains("not set up in this build"));
+    let status = run(Command::Status { json: false }, &mut around).await;
+    assert!(status.unwrap().contains("not linked"));
+    let left = run(Command::Logout, &mut around).await;
+    assert_eq!(left.unwrap(), "This machine is not linked.\n");
+    assert!(!dir.path().join("userdata").exists());
+}
+
+#[tokio::test]
+async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
+    let mut server = Linked::new(ID, &[3; 32], descriptor(ID)).await;
+    let ids = (0..9).map(|id| id.to_string());
+    server.script.uuids.lock().unwrap().extend(ids);
+    let _runs = OwnerLock::acquire(&StateDir::new(server.path(""))).unwrap();
+    server.connect("before");
+    std::fs::remove_file(server.path("connect/wanted.json")).unwrap();
+    server.start().await;
+
+    let recorded = include_str!("../upstream/expected/link.json");
+    let recorded: Value = serde_json::from_str(recorded).unwrap();
+    let answers = recorded["steps"][0]["answers"].as_array().unwrap();
+    server.service.answers(answers.clone());
+    let person = Person::default();
+    let link = told(
+        &server.service,
+        &server.clock,
+        server.path(""),
+        person.clone(),
+        Command::Link(None),
+        nothing_typed(),
+    );
+    let time = async {
+        soon("it waits", || {
+            person.said().contains("Linking this machine")
+        })
+        .await;
+        server.clock.advance(LOOK).await;
+        server.service.hears(2).await;
+        server.says("opening").await;
+        server.tunnel_is(State::Connected).await;
+        server.clock.advance(LOOK).await;
+        server.says("open").await;
+        // Nothing answers at that name.
+        let mut long = Duration::ZERO;
+        while long < Duration::from_secs(70) {
+            a_moment().await;
+            server.clock.advance(LOOK).await;
+            long += LOOK;
+        }
+    };
+    let said = tokio::select! {
+        said = link => said.unwrap(),
+        said = async { time.await; std::future::pending().await } => said,
+    };
+    assert!(
+        said.contains("The tunnel is open, but https://prod-0123456789"),
+        "{said}"
+    );
+    assert!(
+        said.contains("Open https://page.example on any device"),
+        "{said}"
+    );
+
+    server.service.answers([json!({ "body": { "ok": true } })]);
+    let unlink = told(
+        &server.service,
+        &server.clock,
+        server.path(""),
+        Person::default(),
+        Command::Unlink,
+        nothing_typed(),
+    );
+    let time = async {
+        loop {
+            a_moment().await;
+            server.clock.advance(LOOK / 4).await;
+        }
+    };
+    let said = tokio::select! {
+        said = unlink => said.unwrap(),
+        said = async { time.await; std::future::pending().await } => said,
+    };
+    assert!(said.contains("can no longer be reached"), "{said}");
+    assert!(said.contains("taken out of the account"), "{said}");
+    assert!(server.files.link().unwrap().is_none());
+    assert_eq!(server.loan(), None);
+    server.stop().await;
+}

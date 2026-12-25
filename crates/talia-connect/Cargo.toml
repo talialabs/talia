@@ -17,6 +17,8 @@ path = "tests/it/main.rs"
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
 ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,13 +27,19 @@ talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
+talia-tunnel = { path = "../talia-tunnel" }
 tempfile.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 talia-contracts = { path = "../talia-contracts" }
-tokio-util = { workspace = true, features = ["rt"] }

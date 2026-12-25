@@ -1,8 +1,8 @@
 //! A server with nothing in it but `talia-connect`, a clock that stands still
-//! and stand-ins for sign-in and the settings.
+//! and stand-ins for sessions, the settings and the tunnel.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -12,16 +12,18 @@ use axum::handler::Handler;
 use axum::http::{HeaderMap, Request};
 use axum::routing::any_service;
 use serde_json::{Value, json};
-use talia_app::{Environment, Feature, HookError, Registry, ServerOptions, assemble};
+use talia_app::{Environment, Feature, HookError, Phase, Registry, ServerOptions, assemble};
 use talia_auth::{ConnectCode, ConnectCodes, ConnectDevice, NoConnectCode};
 use talia_connect::{ConnectFeature, Files};
 use talia_contracts::ServerSettings;
 use talia_kernel::{Env, SettingsReader};
-use talia_prims::{DateTimeUtc, ManualClock, SystemRandom, UuidSource};
+use talia_prims::{Clock, DateTimeUtc, ManualClock, SystemRandom, UuidSource};
+use talia_tunnel::Lent;
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
 pub const START: i64 = 1_767_323_045_678;
+pub const PORT: u16 = 3773;
 
 /// What the stand-ins answer, and what they were asked.
 pub struct Script {
@@ -35,7 +37,7 @@ pub struct Script {
 }
 
 impl Script {
-    fn new(descriptor: Value) -> Self {
+    pub fn new(descriptor: Value) -> Self {
         Self {
             uuids: Mutex::default(),
             codes: Mutex::default(),
@@ -89,10 +91,25 @@ impl SettingsReader for Script {
     }
 }
 
-struct Surroundings {
-    script: Arc<Script>,
-    clock: ManualClock,
-    options: ServerOptions,
+/// What the crate needs of the rest of the server.
+pub struct Surroundings {
+    pub script: Arc<Script>,
+    pub clock: Arc<dyn Clock>,
+    pub options: ServerOptions,
+    pub lent: Arc<Lent>,
+}
+
+pub fn options(base: &Path) -> ServerOptions {
+    ServerOptions {
+        host: None,
+        port: PORT,
+        base_dir: base.to_owned(),
+        state_dir: base.join("userdata"),
+        cwd: base.to_owned(),
+        static_dir: None,
+        no_browser: true,
+        auto_bootstrap_project_from_cwd: false,
+    }
 }
 
 impl Feature for Surroundings {
@@ -102,9 +119,10 @@ impl Feature for Surroundings {
     fn register(&self, app: &mut Registry) {
         app.provides(Arc::new(self.options.clone()));
         app.provides(Arc::new(Env {
-            clock: Arc::new(self.clock.clone()),
+            clock: self.clock.clone(),
             uuids: self.script.clone(),
         }));
+        app.provides(self.lent.clone());
         app.provides::<dyn ConnectCodes>(self.script.clone());
         app.provides::<dyn Environment>(self.script.clone());
         app.provides::<dyn SettingsReader>(self.script.clone());
@@ -145,21 +163,14 @@ impl Server {
         let state = dir.path().join("userdata");
         let surroundings = Surroundings {
             script: script.clone(),
-            clock: clock.clone(),
-            options: ServerOptions {
-                host: None,
-                port: 3773,
-                base_dir: dir.path().to_owned(),
-                state_dir: state.clone(),
-                cwd: dir.path().to_owned(),
-                static_dir: None,
-                no_browser: true,
-                auto_bootstrap_project_from_cwd: false,
-            },
+            clock: Arc::new(clock.clone()),
+            options: options(dir.path()),
+            lent: Arc::default(),
         };
         let connect = ConnectFeature::new(Arc::new(SystemRandom));
         let app = assemble(&[&connect, &surroundings]).unwrap();
-        for (_, _, hook) in &app.start {
+        // Without what it does by itself, which another test looks at.
+        for (_, _, hook) in app.start.iter().filter(|it| it.0 == Phase::Configure) {
             hook(CancellationToken::new()).await.unwrap();
         }
         let mut router = Router::new();

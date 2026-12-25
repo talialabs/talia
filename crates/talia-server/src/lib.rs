@@ -31,6 +31,7 @@ pub mod version;
 mod watch;
 mod ws;
 
+pub use access::browse;
 pub use features::features;
 pub use run::{Error, run, system_env};
 pub use serving::DESCRIPTORS;

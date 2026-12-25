@@ -28,7 +28,7 @@ const SIGN_IN: &str = "auth";
 impl TestSession {
     /// Such a server never opens a tunnel either.
     pub fn replace_sign_in(self, features: &mut Vec<Box<dyn Feature>>) {
-        features.retain(|feature| ![SIGN_IN, "tunnel"].contains(&feature.name()));
+        features.retain(|feature| ![SIGN_IN, "tunnel", "connect"].contains(&feature.name()));
         features.push(Box::new(TunnelFeature::closed()));
         features.push(Box::new(self));
     }

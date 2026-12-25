@@ -156,7 +156,7 @@ fn read(line: &str) -> Line {
     }
 }
 
-pub(crate) const NO_CONNECTION: &str = "cloudflared has no connection to Cloudflare, and talia goes \
+const NO_CONNECTION: &str = "cloudflared has no connection to Cloudflare, and talia goes \
     on trying. Is this machine online, and may it reach port 7844 (UDP or TCP) there? talia's log \
     has what cloudflared says.";
 const REFUSED_TOKEN: &str = "Cloudflare does not accept the run token: the tunnel was deleted \
@@ -195,6 +195,18 @@ pub enum State {
     Unrouted,
     Connected,
     Failed(Failure),
+}
+
+impl State {
+    /// Why there is no tunnel, or not yet, when that is known.
+    #[must_use]
+    pub fn why(&self) -> Option<String> {
+        match self {
+            Self::Starting | Self::Unrouted | Self::Connected => None,
+            Self::NoConnection => Some(NO_CONNECTION.to_owned()),
+            Self::Failed(failure) => Some(failure.to_string()),
+        }
+    }
 }
 
 /// `/config` of the program: what it hands requests to.

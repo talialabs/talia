@@ -96,6 +96,8 @@ pub fn features(private_network_only: bool, serves: bool) -> Vec<Box<dyn Feature
         Box::new(talia_widgets::WidgetsFeature),
         Box::new(talia_triage::TriageFeature::default()),
         Box::new(talia_tunnel::TunnelFeature::default()),
+        // Its tunnel is held open by the one above.
+        Box::new(talia_connect::ConnectFeature::default()),
         Box::new(talia_guest::GuestFeature::default()),
         Box::new(crate::service::self_update(serves)),
         // Only for methods none of the others has; the log names each one used.

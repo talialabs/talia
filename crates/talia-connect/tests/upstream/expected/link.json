@@ -1,0 +1,768 @@
+{
+ "at": 1767323045678,
+ "service": "https://connect.example",
+ "port": 3773,
+ "environmentId": "7a11a000-0000-4000-8000-000000000001",
+ "descriptor": {
+  "environmentId": "7a11a000-0000-4000-8000-000000000001",
+  "label": "recorded",
+  "platform": {
+   "os": "linux",
+   "arch": "x64"
+  },
+  "serverVersion": "0.0.0",
+  "capabilities": {
+   "repositoryIdentity": true
+  }
+ },
+ "serverSeed": "0303030303030303030303030303030303030303030303030303030303030303",
+ "steps": [
+  {
+   "note": "link: a challenge that is not a note",
+   "answers": [
+    {
+     "body": {
+      "challenge": "challenge",
+      "expiresAt": "2026-01-02T03:09:05.678Z"
+     }
+    },
+    {
+     "body": {
+      "ok": true,
+      "cloudUserId": "user_recorded",
+      "environmentId": "7a11a000-0000-4000-8000-000000000001",
+      "endpoint": {
+       "httpBaseUrl": "https://prod-0123456789.connect.example",
+       "wsBaseUrl": "wss://prod-0123456789.connect.example",
+       "providerKind": "cloudflare_tunnel"
+      },
+      "endpointRuntime": {
+       "providerKind": "cloudflare_tunnel",
+       "connectorToken": "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9",
+       "tunnelId": "tunnel-1",
+       "tunnelName": "recorded"
+      },
+      "relayIssuer": "https://connect.example",
+      "environmentCredential": "the-credential",
+      "cloudMintPublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000001"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-link-challenges",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-links",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDEiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiY2hhbGxlbmdlIiwiZGVzY3JpcHRvciI6eyJlbnZpcm9ubWVudElkIjoiN2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibGFiZWwiOiJyZWNvcmRlZCIsInBsYXRmb3JtIjp7Im9zIjoibGludXgiLCJhcmNoIjoieDY0In0sInNlcnZlclZlcnNpb24iOiIwLjAuMCIsImNhcGFiaWxpdGllcyI6eyJyZXBvc2l0b3J5SWRlbnRpdHkiOnRydWV9fSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiZW5kcG9pbnQiOnsiaHR0cEJhc2VVcmwiOiJodHRwOi8vMTI3LjAuMC4xOjM3NzMiLCJ3c0Jhc2VVcmwiOiJ3czovLzEyNy4wLjAuMTozNzczIiwicHJvdmlkZXJLaW5kIjoiY2xvdWRmbGFyZV90dW5uZWwifSwib3JpZ2luIjp7ImxvY2FsSHR0cEhvc3QiOiIxMjcuMC4wLjEiLCJsb2NhbEh0dHBQb3J0IjozNzczfSwic2NvcGVzIjpbImFnZW50X2FjdGl2aXR5X25vdGlmaWNhdGlvbnMiLCJtYW5hZ2VkX3R1bm5lbHMiXX0.cHd84IHoIBPXH0MYYH9sFaDXoKr7A0h8HzYE-lVQCSpfnlZ4uih8NNfCCguYel1BdnAvp74fUEm_geLRZ6nKCQ",
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    }
+   ],
+   "result": {
+    "value": "managed"
+   },
+   "revoked": false
+  },
+  {
+   "note": "link: a challenge of half a second",
+   "answers": [
+    {
+     "body": {
+      "challenge": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWxpbmstY2hhbGxlbmdlK2p3dCJ9.eyJpc3MiOiJodHRwczovL2Nvbm5lY3QuZXhhbXBsZSIsImlhdCI6MTc2NzMyMzY0NS41fQ.c2lnbmF0dXJl",
+      "expiresAt": "2026-01-02T03:09:05.678Z"
+     }
+    },
+    {
+     "body": {
+      "ok": true,
+      "cloudUserId": "user_recorded",
+      "environmentId": "7a11a000-0000-4000-8000-000000000001",
+      "endpoint": {
+       "httpBaseUrl": "https://prod-0123456789.connect.example",
+       "wsBaseUrl": "wss://prod-0123456789.connect.example",
+       "providerKind": "cloudflare_tunnel"
+      },
+      "endpointRuntime": {
+       "providerKind": "cloudflare_tunnel",
+       "connectorToken": "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9",
+       "tunnelId": "tunnel-1",
+       "tunnelName": "recorded"
+      },
+      "relayIssuer": "https://connect.example",
+      "environmentCredential": "the-credential",
+      "cloudMintPublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000002"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-link-challenges",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-links",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDIiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiZXlKaGJHY2lPaUpGWkVSVFFTSXNJblI1Y0NJNkluUXpMV3hwYm1zdFkyaGhiR3hsYm1kbEsycDNkQ0o5LmV5SnBjM01pT2lKb2RIUndjem92TDJOdmJtNWxZM1F1WlhoaGJYQnNaU0lzSW1saGRDSTZNVGMyTnpNeU16WTBOUzQxZlEuYzJsbmJtRjBkWEpsIiwiZGVzY3JpcHRvciI6eyJlbnZpcm9ubWVudElkIjoiN2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibGFiZWwiOiJyZWNvcmRlZCIsInBsYXRmb3JtIjp7Im9zIjoibGludXgiLCJhcmNoIjoieDY0In0sInNlcnZlclZlcnNpb24iOiIwLjAuMCIsImNhcGFiaWxpdGllcyI6eyJyZXBvc2l0b3J5SWRlbnRpdHkiOnRydWV9fSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiZW5kcG9pbnQiOnsiaHR0cEJhc2VVcmwiOiJodHRwOi8vMTI3LjAuMC4xOjM3NzMiLCJ3c0Jhc2VVcmwiOiJ3czovLzEyNy4wLjAuMTozNzczIiwicHJvdmlkZXJLaW5kIjoiY2xvdWRmbGFyZV90dW5uZWwifSwib3JpZ2luIjp7ImxvY2FsSHR0cEhvc3QiOiIxMjcuMC4wLjEiLCJsb2NhbEh0dHBQb3J0IjozNzczfSwic2NvcGVzIjpbImFnZW50X2FjdGl2aXR5X25vdGlmaWNhdGlvbnMiLCJtYW5hZ2VkX3R1bm5lbHMiXX0.kf_CD2pmFph1LOgD_TaKEWPkFJ01WiBNG5j4PAASmhzOxNaZdcBUIcayAVVWBaqe7WWJdX4Hs7l4Kdpkw35UCg",
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    }
+   ],
+   "result": {
+    "value": "managed"
+   },
+   "revoked": false
+  },
+  {
+   "note": "link: a challenge from before all time",
+   "answers": [
+    {
+     "body": {
+      "challenge": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWxpbmstY2hhbGxlbmdlK2p3dCJ9.eyJpc3MiOiJodHRwczovL2Nvbm5lY3QuZXhhbXBsZSIsImlhdCI6LTE3NjczMjM2NDV9.c2lnbmF0dXJl",
+      "expiresAt": "2026-01-02T03:09:05.678Z"
+     }
+    },
+    {
+     "body": {
+      "ok": true,
+      "cloudUserId": "user_recorded",
+      "environmentId": "7a11a000-0000-4000-8000-000000000001",
+      "endpoint": {
+       "httpBaseUrl": "https://prod-0123456789.connect.example",
+       "wsBaseUrl": "wss://prod-0123456789.connect.example",
+       "providerKind": "cloudflare_tunnel"
+      },
+      "endpointRuntime": {
+       "providerKind": "cloudflare_tunnel",
+       "connectorToken": "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9",
+       "tunnelId": "tunnel-1",
+       "tunnelName": "recorded"
+      },
+      "relayIssuer": "https://connect.example",
+      "environmentCredential": "the-credential",
+      "cloudMintPublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000003"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-link-challenges",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-links",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDMiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiZXlKaGJHY2lPaUpGWkVSVFFTSXNJblI1Y0NJNkluUXpMV3hwYm1zdFkyaGhiR3hsYm1kbEsycDNkQ0o5LmV5SnBjM01pT2lKb2RIUndjem92TDJOdmJtNWxZM1F1WlhoaGJYQnNaU0lzSW1saGRDSTZMVEUzTmpjek1qTTJORFY5LmMybG5ibUYwZFhKbCIsImRlc2NyaXB0b3IiOnsiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImxhYmVsIjoicmVjb3JkZWQiLCJwbGF0Zm9ybSI6eyJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCJ9LCJzZXJ2ZXJWZXJzaW9uIjoiMC4wLjAiLCJjYXBhYmlsaXRpZXMiOnsicmVwb3NpdG9yeUlkZW50aXR5Ijp0cnVlfX0sImVudmlyb25tZW50SWQiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJlbnZpcm9ubWVudFB1YmxpY0tleSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBN1Vrb3hpalJ3c2JxNlFNNGtGbVZZU2xaSnpwY1kvazJOc0ZHRkt5SE45RT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLSIsImVuZHBvaW50Ijp7Imh0dHBCYXNlVXJsIjoiaHR0cDovLzEyNy4wLjAuMTozNzczIiwid3NCYXNlVXJsIjoid3M6Ly8xMjcuMC4wLjE6Mzc3MyIsInByb3ZpZGVyS2luZCI6ImNsb3VkZmxhcmVfdHVubmVsIn0sIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M30sInNjb3BlcyI6WyJhZ2VudF9hY3Rpdml0eV9ub3RpZmljYXRpb25zIiwibWFuYWdlZF90dW5uZWxzIl19.AILKhhvAmYDxaBNDmZ0LXxa3-LvOTzkL7EwNmW2qTKytijnen2uKyOw6vqQPIzrgAOPdhVIRgfR0qUqxU0KRCA",
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    }
+   ],
+   "result": {
+    "value": "managed"
+   },
+   "revoked": false
+  },
+  {
+   "note": "link: a challenge without a time",
+   "answers": [
+    {
+     "body": {
+      "challenge": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWxpbmstY2hhbGxlbmdlK2p3dCJ9.eyJpc3MiOiJodHRwczovL2Nvbm5lY3QuZXhhbXBsZSJ9.c2lnbmF0dXJl",
+      "expiresAt": "2026-01-02T03:09:05.678Z"
+     }
+    },
+    {
+     "body": {
+      "ok": true,
+      "cloudUserId": "user_recorded",
+      "environmentId": "7a11a000-0000-4000-8000-000000000001",
+      "endpoint": {
+       "httpBaseUrl": "https://prod-0123456789.connect.example",
+       "wsBaseUrl": "wss://prod-0123456789.connect.example",
+       "providerKind": "cloudflare_tunnel"
+      },
+      "endpointRuntime": {
+       "providerKind": "cloudflare_tunnel",
+       "connectorToken": "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9",
+       "tunnelId": "tunnel-1",
+       "tunnelName": "recorded"
+      },
+      "relayIssuer": "https://connect.example",
+      "environmentCredential": "the-credential",
+      "cloudMintPublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000004"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-link-challenges",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-links",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDQiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiZXlKaGJHY2lPaUpGWkVSVFFTSXNJblI1Y0NJNkluUXpMV3hwYm1zdFkyaGhiR3hsYm1kbEsycDNkQ0o5LmV5SnBjM01pT2lKb2RIUndjem92TDJOdmJtNWxZM1F1WlhoaGJYQnNaU0o5LmMybG5ibUYwZFhKbCIsImRlc2NyaXB0b3IiOnsiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImxhYmVsIjoicmVjb3JkZWQiLCJwbGF0Zm9ybSI6eyJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCJ9LCJzZXJ2ZXJWZXJzaW9uIjoiMC4wLjAiLCJjYXBhYmlsaXRpZXMiOnsicmVwb3NpdG9yeUlkZW50aXR5Ijp0cnVlfX0sImVudmlyb25tZW50SWQiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJlbnZpcm9ubWVudFB1YmxpY0tleSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBN1Vrb3hpalJ3c2JxNlFNNGtGbVZZU2xaSnpwY1kvazJOc0ZHRkt5SE45RT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLSIsImVuZHBvaW50Ijp7Imh0dHBCYXNlVXJsIjoiaHR0cDovLzEyNy4wLjAuMTozNzczIiwid3NCYXNlVXJsIjoid3M6Ly8xMjcuMC4wLjE6Mzc3MyIsInByb3ZpZGVyS2luZCI6ImNsb3VkZmxhcmVfdHVubmVsIn0sIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M30sInNjb3BlcyI6WyJhZ2VudF9hY3Rpdml0eV9ub3RpZmljYXRpb25zIiwibWFuYWdlZF90dW5uZWxzIl19.5jrQRWCxxrIu5Ik5GkMqoW_54B_0TpSa7r-E81ek9ew9MnMieUZy5Rfp_UM3-wHvXq0whq0IxvcHC-Sqpd5fCw",
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    }
+   ],
+   "result": {
+    "value": "managed"
+   },
+   "revoked": false
+  },
+  {
+   "note": "link: a challenge of another clock",
+   "answers": [
+    {
+     "body": {
+      "challenge": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWxpbmstY2hhbGxlbmdlK2p3dCJ9.eyJpc3MiOiJodHRwczovL2Nvbm5lY3QuZXhhbXBsZSIsImlhdCI6MTc2NzMyMzY0NSwiZXhwIjoxNzY3MzIzOTQ1fQ.dMg3niksq2b-Cs5JBs6-d8NeitSk8u6wVrnAc6DYfiqHHFaJFp0UylWB_BwR7dIYJ3PM6dr-_kz7tpY_xeX9Dg",
+      "expiresAt": "2026-01-02T03:09:05.678Z"
+     }
+    },
+    {
+     "body": {
+      "ok": true,
+      "cloudUserId": "user_recorded",
+      "environmentId": "7a11a000-0000-4000-8000-000000000001",
+      "endpoint": {
+       "httpBaseUrl": "https://prod-0123456789.connect.example",
+       "wsBaseUrl": "wss://prod-0123456789.connect.example",
+       "providerKind": "cloudflare_tunnel"
+      },
+      "endpointRuntime": {
+       "providerKind": "cloudflare_tunnel",
+       "connectorToken": "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9",
+       "tunnelId": "tunnel-1",
+       "tunnelName": "recorded"
+      },
+      "relayIssuer": "https://connect.example",
+      "environmentCredential": "the-credential",
+      "cloudMintPublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000005"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-link-challenges",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/client/environment-links",
+     "authorization": "Bearer the-access-token",
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDUiLCJpYXQiOjE3NjczMjM2NDUsImV4cCI6MTc2NzMyMzk0NSwiY2hhbGxlbmdlIjoiZXlKaGJHY2lPaUpGWkVSVFFTSXNJblI1Y0NJNkluUXpMV3hwYm1zdFkyaGhiR3hsYm1kbEsycDNkQ0o5LmV5SnBjM01pT2lKb2RIUndjem92TDJOdmJtNWxZM1F1WlhoaGJYQnNaU0lzSW1saGRDSTZNVGMyTnpNeU16WTBOU3dpWlhod0lqb3hOelkzTXpJek9UUTFmUS5kTWczbmlrc3EyYi1DczVKQnM2LWQ4TmVpdFNrOHU2d1ZybkFjNkRZZmlxSEhGYUpGcDBVeWxXQl9Cd1I3ZElZSjNQTTZkci1fa3o3dHBZX3hlWDlEZyIsImRlc2NyaXB0b3IiOnsiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImxhYmVsIjoicmVjb3JkZWQiLCJwbGF0Zm9ybSI6eyJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCJ9LCJzZXJ2ZXJWZXJzaW9uIjoiMC4wLjAiLCJjYXBhYmlsaXRpZXMiOnsicmVwb3NpdG9yeUlkZW50aXR5Ijp0cnVlfX0sImVudmlyb25tZW50SWQiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJlbnZpcm9ubWVudFB1YmxpY0tleSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBN1Vrb3hpalJ3c2JxNlFNNGtGbVZZU2xaSnpwY1kvazJOc0ZHRkt5SE45RT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLSIsImVuZHBvaW50Ijp7Imh0dHBCYXNlVXJsIjoiaHR0cDovLzEyNy4wLjAuMTozNzczIiwid3NCYXNlVXJsIjoid3M6Ly8xMjcuMC4wLjE6Mzc3MyIsInByb3ZpZGVyS2luZCI6ImNsb3VkZmxhcmVfdHVubmVsIn0sIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M30sInNjb3BlcyI6WyJhZ2VudF9hY3Rpdml0eV9ub3RpZmljYXRpb25zIiwibWFuYWdlZF90dW5uZWxzIl19.pj6eGFIEYXDcLViiK0_trecxBhGnKnvK-ryKfquJgxm_RJ-QNAWghRsiEjnnrBEtWcyhf3MoMo79y23UwID2Cw",
+      "notificationsEnabled": true,
+      "liveActivitiesEnabled": true,
+      "managedTunnelsEnabled": true
+     }
+    }
+   ],
+   "result": {
+    "value": "managed"
+   },
+   "revoked": false
+  },
+  {
+   "note": "register: ready",
+   "answers": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000006"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDYiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.cNLShwOLVmnd-fJ6zAlZ_0WUSCg1m7dRryaEHNpmxNccRgK2yED15sbwSzDVQqrOCA5tH_2rVCS_tSDN_LX4Aw"
+     }
+    }
+   ],
+   "result": {
+    "value": "ready"
+   },
+   "revoked": false
+  },
+  {
+   "note": "register: recovery",
+   "answers": [
+    {
+     "body": {
+      "status": "recovery_required"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000007"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDciLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.dCAYdH1xkkqfj0nVrPYEQc0L7GeSdSCk99LeJJJInK0NTz9ffAA1ILpB21yPLk-Ouqpt7b40mOJ2MibuabXeAA"
+     }
+    }
+   ],
+   "result": {
+    "value": "recovery_required"
+   },
+   "revoked": false
+  },
+  {
+   "note": "recover",
+   "answers": [
+    {
+     "body": {
+      "endpoint": {
+       "httpBaseUrl": "https://prod-0123456789.connect.example",
+       "wsBaseUrl": "wss://prod-0123456789.connect.example",
+       "providerKind": "cloudflare_tunnel"
+      },
+      "endpointRuntime": {
+       "providerKind": "cloudflare_tunnel",
+       "connectorToken": "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMiIsInMiOiJjMlZqY21WMCJ9",
+       "tunnelId": "tunnel-2",
+       "tunnelName": "recorded"
+      }
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000008"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDgiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlY292ZXIiLCJvcmlnaW4iOnsibG9jYWxIdHRwSG9zdCI6IjEyNy4wLjAuMSIsImxvY2FsSHR0cFBvcnQiOjM3NzN9fQ.juMJRLtTRwYKFA_kY3aKKmvQDvFCf5pDiYE0bP2l4wR-FGh9tPwMVPcaR3116_NWcSqPwHBk7_FrX1m-75ZWAA"
+     }
+    }
+   ],
+   "result": {
+    "value": true
+   },
+   "revoked": false
+  },
+  {
+   "note": "register: the new tunnel",
+   "answers": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000009"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-2",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDkiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMiIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.IcA1gd2Mq5zPq2Mbny6R8xRJheSHoFEG11NfcAXZYJvynEfyhuLIFLI70N5kNEfzycDaEY5ivNdonZWm9RMBDQ"
+     }
+    }
+   ],
+   "result": {
+    "value": "ready"
+   },
+   "revoked": false
+  },
+  {
+   "note": "register: no longer known",
+   "answers": [
+    {
+     "status": 401,
+     "body": {
+      "_tag": "RelayAuthInvalidError",
+      "code": "auth_invalid",
+      "reason": "not_authorized",
+      "traceId": "trace-1"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000010"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-2",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTAiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMiIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.eMByYnTC2PcGgqcg3lRu8G8ckJGEWdcPY2HbgAh5UfQE2i8KgdUOpz_u_5n0A3BVw0tWqsGmG1SeUgn19VWQAg"
+     }
+    }
+   ],
+   "result": {
+    "value": "revoked"
+   },
+   "revoked": true
+  },
+  {
+   "note": "register: known again",
+   "answers": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000011"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-2",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTEiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMiIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.ilAMavIH17xwa1LOUzcInF08RdjoMJD-nNJAYMNT9rQGbDnU6T0Cm6POPiCq2QFQqhz2mPPywZ_DioJJ-2X4Cw"
+     }
+    }
+   ],
+   "result": {
+    "value": "ready"
+   },
+   "revoked": false
+  },
+  {
+   "note": "recover: no longer known",
+   "answers": [
+    {
+     "status": 401,
+     "body": {
+      "_tag": "RelayAuthInvalidError",
+      "code": "auth_invalid",
+      "reason": "not_authorized",
+      "traceId": "trace-1"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000012"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTIiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlY292ZXIiLCJvcmlnaW4iOnsibG9jYWxIdHRwSG9zdCI6IjEyNy4wLjAuMSIsImxvY2FsSHR0cFBvcnQiOjM3NzN9fQ.PskaZ2nQyeQNq5N-UrLGNUZ2SnOppr_xDpHDvuEhqIw9GXj6f6qlZk6BrtCvNCbdkuNerH1aQkXIYPoLDxx4BA"
+     }
+    }
+   ],
+   "result": {
+    "rejection": "unauthorized"
+   },
+   "revoked": true
+  }
+ ],
+ "meanings": [
+  {
+   "status": 401,
+   "headers": {},
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "traceId": "trace-1",
+    "reason": "not_authorized"
+   },
+   "rejection": "unauthorized",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 401,
+   "headers": {},
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofExpiredError",
+    "code": "environment_link_proof_expired",
+    "traceId": "trace-1"
+   },
+   "rejection": "unavailable",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 401,
+   "headers": {},
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofExpiredError"
+   },
+   "rejection": "unauthorized",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 401,
+   "headers": {},
+   "body": null,
+   "rejection": "unauthorized",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 400,
+   "headers": {},
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "code": "environment_link_proof_invalid",
+    "traceId": "trace-1",
+    "reason": "environment_key_mismatch"
+   },
+   "rejection": "rejected",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 403,
+   "headers": {},
+   "body": {
+    "_tag": "RelayEnvironmentLinkLimitExceededError",
+    "code": "environment_link_limit_exceeded",
+    "traceId": "trace-1",
+    "maxTunnels": 3
+   },
+   "rejection": "forbidden",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 403,
+   "headers": {},
+   "body": "a page",
+   "rejection": "forbidden",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 404,
+   "headers": {},
+   "body": null,
+   "rejection": "rejected",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 408,
+   "headers": {},
+   "body": null,
+   "rejection": "unavailable",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 409,
+   "headers": {
+    "retry-after": "5"
+   },
+   "body": null,
+   "rejection": "rejected",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 429,
+   "headers": {
+    "retry-after": "7"
+   },
+   "body": null,
+   "rejection": "unavailable",
+   "retryAfterMillis": 7000
+  },
+  {
+   "status": 429,
+   "headers": {
+    "retry-after": "0"
+   },
+   "body": null,
+   "rejection": "unavailable",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 429,
+   "headers": {
+    "retry-after": " 9 "
+   },
+   "body": null,
+   "rejection": "unavailable",
+   "retryAfterMillis": 9000
+  },
+  {
+   "status": 429,
+   "headers": {
+    "retry-after": "soon"
+   },
+   "body": null,
+   "rejection": "unavailable",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 500,
+   "headers": {},
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "traceId": "trace-1",
+    "reason": "internal_error"
+   },
+   "rejection": "unavailable",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 503,
+   "headers": {
+    "retry-after": "86400"
+   },
+   "body": {
+    "_tag": "RelayEnvironmentLinkUnavailableError",
+    "code": "environment_link_unavailable",
+    "traceId": "trace-1",
+    "reason": "managed_endpoint_provisioning_failed"
+   },
+   "rejection": "unavailable",
+   "retryAfterMillis": 900000
+  },
+  {
+   "status": 502,
+   "headers": {},
+   "body": "a page",
+   "rejection": "unavailable",
+   "retryAfterMillis": null
+  },
+  {
+   "status": 302,
+   "headers": {
+    "location": "https://elsewhere.example/"
+   },
+   "body": null,
+   "rejection": "unavailable",
+   "retryAfterMillis": null
+  }
+ ]
+}

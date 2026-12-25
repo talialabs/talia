@@ -58,6 +58,8 @@ Usage: talia [start|serve] [options] [cwd]
        talia uninstall [--yes]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
+       talia connect [login] [--headless|--browser] [--base-dir <dir>]
+       talia connect status [--json] | unlink | logout
 
   start  (default) opens a browser; `serve` does not, and creates no project
   pair   prints a link and a QR code that let a phone or another computer in to
@@ -157,6 +159,16 @@ Usage: talia [start|serve] [options] [cwd]
                          It is not kept.
     --base-dir <dir>     as above
 
+  connect lets you reach this machine from anywhere with an account of Talia
+  Connect: it signs you in and links the machine, which then has an address and a
+  tunnel of its own. login only signs in, status says how it is, unlink ends the
+  link, and logout signs out as well.
+    --headless       sign in with a code on any device. By itself over SSH and
+                     without a terminal
+    --browser        sign in with a browser that comes back to 127.0.0.1:34338
+                     here, over SSH with `ssh -L 34338:127.0.0.1:34338`
+    --json           the status for scripts
+
   methods lists the calls of the web app as built, placeholder (a fixed, empty
   or refusing answer) or missing.
 
@@ -214,6 +226,8 @@ pub enum Command {
     Service(talia_service::Command),
     /// With the state directory of the server it is for.
     Tunnel(talia_tunnel::command::Command, PathBuf),
+    /// As above.
+    Connect(talia_connect::command::Command, PathBuf),
     Help,
     Version,
 }
@@ -938,6 +952,57 @@ fn tunnel(
     Ok(Command::Tunnel(command, base_dir.join("userdata")))
 }
 
+/// The arguments after `connect`.
+fn connect(
+    mut arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    use talia_connect::command::{Browser, Command as Connect};
+
+    let refused = |why: String| Err(UsageError(why));
+    let (mut what, mut browser, mut json, mut base_dir) = (None, None, false, None);
+    while let Some(argument) = arguments.next() {
+        let argument = argument.to_string_lossy().into_owned();
+        match argument.as_str() {
+            "-h" | "--help" => return Ok(Command::Help),
+            "--json" => json = true,
+            "--headless" | "--browser" if browser.is_some() => {
+                return refused("connect takes --headless or --browser".to_owned());
+            }
+            "--headless" => browser = Some(Browser::Elsewhere),
+            "--browser" => browser = Some(Browser::Here),
+            "--base-dir" => {
+                let given = arguments.next().and_then(|value| value.into_string().ok());
+                let given = given.filter(|value| !value.trim().is_empty());
+                let given = given.ok_or("--base-dir needs a value");
+                base_dir = Some(given.map_err(|error| UsageError(error.to_owned()))?);
+            }
+            "link" | "login" | "status" | "unlink" | "logout" if what.is_none() => {
+                what = Some(argument);
+            }
+            other => match other.strip_prefix("--base-dir=") {
+                Some(given) if !given.trim().is_empty() => base_dir = Some(given.to_owned()),
+                _ => return refused(format!("connect does not take {other}")),
+            },
+        }
+    }
+    let command = match what.as_deref() {
+        None | Some("link") => Connect::Link(browser),
+        Some("login") => Connect::Login(browser),
+        Some("status") => Connect::Status { json },
+        Some("unlink") => Connect::Unlink,
+        Some(_) => Connect::Logout,
+    };
+    if json && !matches!(command, Connect::Status { .. }) {
+        return refused("--json is for connect status".to_owned());
+    }
+    if browser.is_some() && !matches!(command, Connect::Link(_) | Connect::Login(_)) {
+        return refused("--headless and --browser are for signing in".to_owned());
+    }
+    let base_dir = around.base_dir(base_dir.as_deref())?;
+    Ok(Command::Connect(command, base_dir.join("userdata")))
+}
+
 pub fn parse(
     arguments: impl IntoIterator<Item = OsString>,
     around: &Surroundings<'_>,
@@ -979,6 +1044,9 @@ pub fn parse(
     }
     if arguments.next_if(|first| first == "tunnel").is_some() {
         return tunnel(arguments, around);
+    }
+    if arguments.next_if(|first| first == "connect").is_some() {
+        return connect(arguments, around);
     }
     if arguments.next_if(|first| first == "methods").is_some() {
         let show = crate::listing::flags(arguments).map_err(UsageError)?;
@@ -1223,6 +1291,7 @@ mod tests {
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
             Ok(Command::Service(_)) => Err("service".to_owned()),
             Ok(Command::Tunnel(..)) => Err("tunnel".to_owned()),
+            Ok(Command::Connect(..)) => Err("connect".to_owned()),
             Err(error) => Err(error.to_string()),
         }
     }
@@ -1593,6 +1662,63 @@ mod tests {
             "--no-log-ws-events",
             &[("T3CODE_LOG_WS_EVENTS", "1")]
         ));
+    }
+
+    #[test]
+    fn connect_links_unless_it_is_told_something_else() {
+        use talia_connect::command::{Browser, Command as Connect};
+
+        let read = |arguments: &str| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: None,
+            };
+            match parse(arguments.split_whitespace().map(OsString::from), &around) {
+                Ok(Command::Connect(command, state)) => Ok((command, state)),
+                Ok(_) => Err("another command".to_owned()),
+                Err(error) => Err(error.to_string()),
+            }
+        };
+        let state = PathBuf::from("/home/u/.talia/userdata");
+        for (arguments, command) in [
+            ("connect", Connect::Link(None)),
+            (
+                "connect link --headless",
+                Connect::Link(Some(Browser::Elsewhere)),
+            ),
+            (
+                "connect login --browser",
+                Connect::Login(Some(Browser::Here)),
+            ),
+            ("connect status", Connect::Status { json: false }),
+            ("connect --json status", Connect::Status { json: true }),
+            ("connect unlink", Connect::Unlink),
+            ("connect logout", Connect::Logout),
+        ] {
+            assert_eq!(read(arguments), Ok((command, state.clone())), "{arguments}");
+        }
+        for arguments in ["connect status --base-dir t", "connect status --base-dir=t"] {
+            let there = PathBuf::from("/work/t/userdata");
+            assert_eq!(
+                read(arguments),
+                Ok((Connect::Status { json: false }, there))
+            );
+        }
+        for (arguments, why) in [
+            ("connect me", "does not take me"),
+            ("connect login link", "does not take link"),
+            ("connect --token x", "does not take --token"),
+            ("connect --json", "for connect status"),
+            ("connect --headless --browser", "--headless or --browser"),
+            ("connect logout --headless", "for signing in"),
+            ("connect --base-dir", "needs a value"),
+            ("connect --base-dir ~/.t3", "the data of T3 Code"),
+        ] {
+            let error = read(arguments).unwrap_err();
+            assert!(error.contains(why), "{arguments}: {error}");
+        }
     }
 
     #[test]

@@ -543,7 +543,7 @@ impl Running {
                 // Nobody reads a service's output but the system's journal.
                 match pairing.as_ref().filter(|_| !self.service) {
                     Some(pairing) => {
-                        self.show_the_way_in(&**pairing, origin, serving.as_ref(), &*public)
+                        self.show_the_way_in(&**pairing, origin, serving.as_ref())
                             .await
                     }
                     None => Ok(()),
@@ -598,7 +598,6 @@ impl Running {
         pairing: &dyn StartupPairing,
         origin: &str,
         serving: Option<&Serving>,
-        public: &dyn PublicHost,
     ) -> Result<(), Error> {
         let reach = access::Reach::of(self.server.host.as_deref(), self.private_network_only);
         let shown = if self.headless {
@@ -622,8 +621,10 @@ impl Running {
                 None => access::open(pairing, reach, target, browser).await,
             }
         };
-        let shown = match (shown, public.configured()) {
-            (Ok(()), Some(host)) => access::print_public(pairing, &host).await,
+        // Not for a tunnel of Talia Connect: there an account is the way in.
+        let own = talia_tunnel::Files::of(&self.server.state_dir).chosen();
+        let shown = match (shown, own.ok().flatten()) {
+            (Ok(()), Some(own)) => access::print_public(pairing, &own.host).await,
             (shown, _) => shown,
         };
         shown.map_err(|source| Error::Start {

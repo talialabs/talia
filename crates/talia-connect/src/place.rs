@@ -1,0 +1,172 @@
+//! Which account service this talia belongs to. Upstream: `cloud/publicConfig.ts`.
+//! None of it is secret.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde::{Deserialize, Serialize};
+use url::{Host, Url};
+
+pub(crate) const SERVICE: &str = "TALIA_CONNECT_URL";
+pub(crate) const PAGE: &str = "TALIA_CONNECT_PAGE_URL";
+pub(crate) const SIGN_IN: &str = "TALIA_CONNECT_CLERK_KEY";
+pub(crate) const CLIENT: &str = "TALIA_CONNECT_CLI_CLIENT_ID";
+
+/// Used when no variable says otherwise. Upstream puts its own in when it
+/// builds; talia's stand here once its service runs.
+const BUILT_IN: [(&str, Option<&str>); 4] = [
+    (SERVICE, None),
+    (PAGE, None),
+    (SIGN_IN, None),
+    (CLIENT, None),
+];
+
+fn built_in(name: &str) -> Option<&'static str> {
+    let found = BUILT_IN.iter().find(|(known, _)| *known == name);
+    found.and_then(|(_, value)| *value)
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NoPlace {
+    #[error("Talia Connect is not set up in this build of talia ({0} is not set).")]
+    NotSetUp(&'static str),
+    #[error("{0} has to be an address such as https://example.org, without a path.")]
+    Address(&'static str),
+    #[error("{SIGN_IN} is not a publishable key of Clerk.")]
+    Key,
+}
+
+/// The account service, the page for signing in, and the sign-in behind it.
+/// All addresses are origins without a slash at their end.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    pub service: String,
+    pub page: String,
+    /// Clerk's address for this service.
+    pub sign_in: String,
+    /// What `talia` is called there.
+    pub client: String,
+}
+
+impl Place {
+    /// From the environment, or else as talia was built.
+    ///
+    /// # Errors
+    /// When talia was built without one, or an address is not one.
+    pub fn read(variable: impl Fn(&str) -> Option<String>) -> Result<Self, NoPlace> {
+        let value = |name: &'static str| {
+            variable(name)
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty())
+                .or_else(|| built_in(name).map(str::to_owned))
+                .ok_or(NoPlace::NotSetUp(name))
+        };
+        let at = |name| origin(&value(name)?).ok_or(NoPlace::Address(name));
+        Ok(Self {
+            service: at(SERVICE)?,
+            page: at(PAGE)?,
+            sign_in: sign_in(&value(SIGN_IN)?).ok_or(NoPlace::Key)?,
+            client: value(CLIENT)?,
+        })
+    }
+}
+
+/// `text` as an origin. Plain HTTP only goes to this machine, for tests.
+pub(crate) fn origin(text: &str) -> Option<String> {
+    let url = Url::parse(text).ok()?;
+    let is_here = match url.host()? {
+        Host::Domain(name) => name == "localhost",
+        Host::Ipv4(address) => address.is_loopback(),
+        Host::Ipv6(address) => address.is_loopback(),
+    };
+    let is_secure = url.scheme() == "https" || (url.scheme() == "http" && is_here);
+    let is_bare = url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none();
+    (is_secure && is_bare).then(|| url.origin().ascii_serialization())
+}
+
+/// `clerkFrontendApiUrlFromPublishableKey`: the key names Clerk's address. The
+/// tests' own Clerk has a port on this machine.
+fn sign_in(key: &str) -> Option<String> {
+    let encoded = key
+        .strip_prefix("pk_test_")
+        .or_else(|| key.strip_prefix("pk_live_"))?;
+    let encoded = encoded.trim_end_matches('=');
+    let padded = format!("{encoded}{}", "=".repeat((4 - encoded.len() % 4) % 4));
+    let host = String::from_utf8(STANDARD.decode(padded).ok()?).ok()?;
+    let host = host.strip_suffix('$')?;
+    origin(&format!("https://{host}"))
+        .filter(|address| address.strip_prefix("https://") == Some(host))
+        .map(|address| match host.strip_prefix("127.0.0.1:") {
+            Some(port) => format!("http://127.0.0.1:{port}"),
+            None => address,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(values: &[(&str, &str)]) -> Result<Place, NoPlace> {
+        Place::read(|name| {
+            let found = values.iter().find(|(known, _)| *known == name);
+            found.map(|(_, value)| (*value).to_owned())
+        })
+    }
+
+    #[test]
+    fn a_place_is_secure_origins_and_a_key_that_names_clerk() {
+        let key = format!("pk_test_{}", STANDARD.encode("clerk.example.org$"));
+        let good = [
+            (SERVICE, " https://relay.example.org/ "),
+            (PAGE, "https://app.example.org"),
+            (SIGN_IN, key.as_str()),
+            (CLIENT, "client"),
+        ];
+        let place = read(&good).unwrap();
+        assert_eq!(place.service, "https://relay.example.org");
+        assert_eq!(place.page, "https://app.example.org");
+        assert_eq!(place.sign_in, "https://clerk.example.org");
+        assert_eq!(place.client, "client");
+
+        let with = |name: &'static str, value: &str| {
+            let changed: Vec<_> = good
+                .iter()
+                .map(|(known, was)| (*known, if *known == name { value } else { *was }))
+                .collect();
+            read(&changed)
+        };
+        for address in [
+            "http://relay.example.org",
+            "https://relay.example.org/v1",
+            "https://me@relay.example.org",
+            "https://relay.example.org/?x",
+            "relay.example.org",
+            "file:///etc",
+        ] {
+            assert_eq!(with(SERVICE, address), Err(NoPlace::Address(SERVICE)));
+        }
+        let here = with(PAGE, "http://127.0.0.1:4000").unwrap();
+        assert_eq!(here.page, "http://127.0.0.1:4000");
+        let own = format!("pk_test_{}", STANDARD.encode("127.0.0.1:4001$"));
+        let own = with(SIGN_IN, own.trim_end_matches('=')).unwrap();
+        assert_eq!(own.sign_in, "http://127.0.0.1:4001");
+        let paths = STANDARD.encode("clerk.example.org/x$");
+        for key in [
+            "",
+            "sk_test_x",
+            "pk_test_",
+            "pk_live_!",
+            &format!("pk_test_{paths}"),
+        ] {
+            let found = with(SIGN_IN, key);
+            assert!(
+                matches!(found, Err(NoPlace::Key | NoPlace::NotSetUp(_))),
+                "{key}"
+            );
+        }
+    }
+}

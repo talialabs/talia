@@ -79,6 +79,12 @@ pub(crate) const OPEN: &[&str] = &[
     "/api/voice/synthesis/audio",
     // A provider's page sends the browser back with the sign-in's secret state.
     "/api/voice/cloud/openrouter/callback",
+    // The account service of Talia Connect asks whether this server is there, and
+    // for a code for one device. What it has to show is a note about this very
+    // server, signed with the key it gave when the server was linked, good for
+    // five minutes and once. Without a link nothing is good.
+    "/api/t3-connect/health",
+    "/api/t3-connect/mint-credential",
     // Webhooks of a workflow, with the token in the address.
     "/api/hooks/{hook_id}/{token}",
     "/api/hooks/{hook_id}/{token}/",
