@@ -262,7 +262,7 @@ impl Main {
         // An answer of the user to a question is taken as it is written.
         let answering = match side {
             Some(side) => self.side_words_aside(side).is_some(),
-            None => self.ask().is_some(),
+            None => false,
         };
         let mentions = &mut self.places.mentions;
         let looked = mentions.fields.entry(of).or_default();

@@ -996,7 +996,6 @@ impl Main {
             && self.pictures().is_empty()
             && self.files().is_empty()
             && self.editing_queued().is_none()
-            && self.question().is_none()
             && !self.thread_id().is_some_and(coming)
     }
 

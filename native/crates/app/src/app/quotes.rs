@@ -305,19 +305,15 @@ impl Main {
         Some(label.to_owned())
     }
 
-    /// The thread's own draft while the field holds something else: a queued message's words, or
-    /// the answer to the agent's question. None while the field is the draft.
+    /// The thread's own draft while the field holds a queued message's words. None while the field
+    /// is the draft.
     pub(super) fn words_aside(&self) -> Option<&str> {
-        let answering = || self.asking.as_ref().map(|asking| asking.kept.as_str());
-        self.own_words_while_editing().or_else(answering)
+        self.own_words_while_editing()
     }
 
     /// [`Main::words_aside`], to be changed.
     pub(super) fn words_aside_mut(&mut self) -> Option<&mut String> {
-        if self.editing_queued().is_some() {
-            return self.kept_while_editing();
-        }
-        self.asking.as_mut().map(|asking| &mut asking.kept)
+        self.kept_while_editing()
     }
 
     /// The words of the thread's own draft, wherever they are.
@@ -329,7 +325,7 @@ impl Main {
     }
 
     /// Changes the thread's own draft: what is added to the message from elsewhere never goes
-    /// into an answer or a queued message's words.
+    /// into a queued message's words.
     pub(super) fn in_own_draft(&mut self, change: impl FnOnce(&mut TextEdit)) {
         match self.words_aside_mut() {
             Some(words) => in_words(words, change),
@@ -339,13 +335,11 @@ impl Main {
 
     /// Says where something went that is not to be seen in the field.
     pub(super) fn say_kept_aside(&mut self) {
-        let after = if self.editing_queued().is_some() {
-            "It is kept apart from the queued message and is in the field again after the edit."
-        } else if self.asking.is_some() {
-            "It is kept apart from your answer and is in the field again after the question."
-        } else {
+        if self.editing_queued().is_none() {
             return;
-        };
+        }
+        let after =
+            "It is kept apart from the queued message and is in the field again after the edit.";
         self.notify(Notice::info("Added to your message").text(after));
     }
 

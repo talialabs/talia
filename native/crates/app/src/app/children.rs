@@ -1,12 +1,14 @@
-//! Approvals of the threads under a pane's thread, its subagents and side chats, answered in it
-//! (the web app's `childThreadApprovalsAtom` and `TimelineChildApprovalCard`). Each thread that
-//! asks has its stream followed while a pane shows a thread above it.
+//! Approvals and questions of the threads under a pane's thread, its subagents and side chats,
+//! answered in it (the web app's `childThreadApprovalsAtom` and `TimelineChildApprovalCard`,
+//! refurnish's `useChildThreadQuestion`). Each thread that asks has its stream followed while a
+//! pane shows a thread above it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::output::Detail;
+use talia_native_client::requests::Asked;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_client::wire::ThreadItem;
@@ -29,7 +31,7 @@ struct Child {
     steps: HashMap<String, Arc<Detail>>,
 }
 
-/// Whose an approval card is, where that is another thread than the pane's.
+/// Whose an approval card or a question is, where that is another thread than the pane's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChildAsk {
     pub thread: String,
@@ -40,6 +42,17 @@ impl Child {
     fn approvals(&self) -> impl Iterator<Item = &Arc<Item>> {
         let items = self.view.iter().flat_map(|view| view.items.iter());
         items.filter(|item| matches!(&item.kind, Kind::Approval(one) if one.waiting.pending))
+    }
+
+    /// The question that waits in it, the first if there are several.
+    fn question(&self) -> Option<&Asked> {
+        let items = self.view.iter().flat_map(|view| view.items.iter());
+        items
+            .filter_map(|item| match &item.kind {
+                Kind::Question(asked) if asked.waiting.pending => Some(asked),
+                _ => None,
+            })
+            .min_by_key(|asked| asked.waiting.since)
     }
 
     fn approval(&self, request: &str) -> Option<&Arc<Item>> {
@@ -65,6 +78,63 @@ impl Main {
         asked.flatten().collect()
     }
 
+    /// The questions of the threads under this pane's, one of each, the longest waiting first.
+    pub(super) fn child_questions(&self) -> Vec<(&str, &Asked)> {
+        let under = self.thread_id();
+        let under = under.and_then(|id| self.view.shell.questioning.get(id));
+        let asked = under.into_iter().flatten().filter_map(|thread| {
+            let child = self.children.followed.get(thread)?;
+            Some((thread.as_str(), child.question()?))
+        });
+        asked.collect()
+    }
+
+    /// The one of them that is shown: the first, or the one that was turned to.
+    pub(super) fn child_question(&self) -> Option<(&str, &Asked)> {
+        let asked = self.child_questions();
+        asked.get(self.child_turned_to(&asked)).copied()
+    }
+
+    fn child_turned_to(&self, asked: &[(&str, &Asked)]) -> usize {
+        let turned = self.asking_child.as_deref();
+        let at = { asked.iter() }.position(|(thread, _)| Some(*thread) == turned);
+        at.unwrap_or(0)
+    }
+
+    /// Whose question the pill shows, which one it is of how many; none for the thread's own.
+    #[must_use]
+    pub fn asks_for_child(&self) -> Option<(ChildAsk, usize, usize)> {
+        if self.question().is_some() {
+            return None;
+        }
+        let asked = self.child_questions();
+        let at = self.child_turned_to(&asked);
+        let (thread, _) = asked.get(at)?;
+        Some((self.child_named(thread), at, asked.len()))
+    }
+
+    /// To the question of the thread after this one, or `back` to that before it, going round.
+    pub fn turn_to_child(&mut self, back: bool) {
+        let asked = self.child_questions();
+        let count = asked.len();
+        let at = self.child_turned_to(&asked) + if back { count.max(1) - 1 } else { 1 };
+        let next = asked.get(at % count.max(1));
+        self.asking_child = next.map(|(thread, _)| (*thread).to_owned());
+        self.settle_requests();
+    }
+
+    /// Whether `thread` still asks this. True where nothing is known of it any more.
+    pub(super) fn child_may_ask(&self, thread: &str, request: &str) -> bool {
+        let child = self.children.followed.get(thread);
+        let Some(view) = child.and_then(|child| child.view.as_ref()) else {
+            return true;
+        };
+        view.items.iter().any(|item| {
+            matches!(&item.kind, Kind::Question(asked)
+                if asked.waiting.pending && asked.request == request)
+        })
+    }
+
     /// The requests of the cards this pane shows for other threads.
     pub(super) fn child_requests(&self) -> impl Iterator<Item = String> {
         let asked = self.child_approvals().into_iter();
@@ -86,11 +156,15 @@ impl Main {
     pub(super) fn child_of(&self, item: &str) -> Option<ChildAsk> {
         let asked = self.child_approvals();
         let (thread, _) = asked.into_iter().find(|(_, one)| one.id == item)?;
+        Some(self.child_named(thread))
+    }
+
+    fn child_named(&self, thread: &str) -> ChildAsk {
         let row = self.view.shell.thread(thread);
-        Some(ChildAsk {
+        ChildAsk {
             thread: thread.to_owned(),
             title: row.map_or_else(String::new, |row| row.title.clone()),
-        })
+        }
     }
 
     /// Puts the cards into the rows: under the subagent's row where there is one, else at the end.
@@ -163,7 +237,13 @@ impl Main {
 
     /// Follows the streams of the threads that ask under a pane's thread, and drops the others.
     pub(super) fn follow_children(&mut self) {
-        let under = |main: &Main| main.asking_below().to_vec();
+        let under = |main: &Main| {
+            let questions = { main.thread_id() }
+                .and_then(|id| main.view.shell.questioning.get(id))
+                .filter(|_| main.has_pill());
+            let approvals = main.asking_below().iter();
+            approvals.chain(questions.into_iter().flatten()).cloned().collect::<Vec<_>>()
+        };
         let wanted: BTreeSet<String> = self.of_panes(under).into_iter().flatten().collect();
         let mut gone = Vec::new();
         self.children.followed.retain(|thread, child| {

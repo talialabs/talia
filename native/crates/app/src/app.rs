@@ -723,18 +723,11 @@ pub struct Ask {
     pub answers: HashMap<String, Answer>,
     /// The answer or the dismissal is under way.
     pub responding: bool,
-    pub collapsed: bool,
     pub error: Option<String>,
     /// Since when the question at [`Self::index`] has been on the screen.
     pub(crate) shown: Option<f64>,
     /// Read from the disk, and not shown since.
     restored: bool,
-}
-
-struct Asking {
-    request: String,
-    /// The message that was being written; it comes back after the question.
-    kept: String,
 }
 
 /// A row and a number that changes with it, for `memo`.

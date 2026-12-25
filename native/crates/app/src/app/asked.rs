@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use talia_native_client::unsent::{Answering, Unsent};
+use talia_native_client::wire::Question;
 
 use super::*;
 use crate::app::notices::Notice;
@@ -234,10 +235,8 @@ impl Main {
     /// was being written when the question went is in the message now, and more words of it are no
     /// wish to send it as one.
     pub(crate) fn return_settled(&mut self, side: Option<&str>, clock: f64, wait: f64) -> bool {
-        let words = match side {
-            Some(thread) => self.side_asked(thread).map(|(.., answer)| answer.custom),
-            None => self.answer().map(|answer| answer.custom),
-        };
+        // The thread's own question has a field of its own.
+        let words = side.and_then(|thread| Some(self.side_asked(thread)?.3.custom));
         let new = words.is_some_and(|words| words.trim().is_empty())
             && !self.question_settled(side, clock, wait);
         let back = self.field_back.get(&side.map(str::to_owned));
@@ -269,6 +268,17 @@ impl Main {
             .min_by_key(|asked| asked.waiting.since)
     }
 
+    /// The question the pill asks, and the thread it is of: the open one, else one under it.
+    #[must_use]
+    pub fn asked_in_pill(&self) -> Option<(&str, &Asked)> {
+        if !self.has_pill() {
+            return None;
+        }
+        let own = self.thread().zip(self.question());
+        own.map(|(thread, asked)| (thread.id.as_str(), asked))
+            .or_else(|| self.child_question())
+    }
+
     /// Whether a question or an approval waits in the thread, in one of its side chats or in a
     /// thread under it: a press must not come to another button by itself.
     pub(crate) fn is_asked(&self) -> bool {
@@ -277,63 +287,60 @@ impl Main {
             || self.approvals().next().is_some()
             || self.side_approvals().next().is_some()
             || self.child_requests().next().is_some()
+            || !self.child_questions().is_empty()
     }
 
+    /// The question in the pill as [`Main::settle_requests`] left it: none in the moment in which
+    /// another one takes its place.
     #[must_use]
-    pub fn ask(&self) -> Option<&Ask> {
-        self.asks.get(&self.asking.as_ref()?.request)
+    pub fn asks(&self) -> Option<(&Asked, &Ask, &Question)> {
+        let (_, asked) = self.asked_in_pill()?;
+        let request = { self.asking.as_ref() }.filter(|request| **request == asked.request)?;
+        let ask = self.asks.get(request)?;
+        Some((asked, ask, asked.questions.get(ask.index)?))
     }
 
-    /// The answer to the current question, with what is in the field.
+    /// The answer to the current question, with what is in its field.
     #[must_use]
     pub fn answer(&self) -> Option<Answer> {
-        let (asked, ask) = (self.question()?, self.ask()?);
-        let question = asked.questions.get(ask.index)?;
+        let (_, ask, question) = self.asks()?;
         let mut answer = ask.answers.get(&question.id).cloned().unwrap_or_default();
-        answer.custom = self.draft_words();
+        answer.custom = self.answer_field.text.to_string();
         Some(answer)
     }
 
-    /// The current question's answer goes from the field to the question, or back.
+    /// The words in the field go to the question they are for.
     pub(super) fn store_field(&mut self) {
-        let Some(answer) = self.answer() else { return };
-        let Some(id) = self.current_question() else {
-            return;
-        };
-        if let Some(ask) = self.ask_mut() {
-            ask.answers.insert(id, answer);
+        let typed = self.answer_field.text.to_string();
+        let Some(ask) = self.ask_mut() else { return };
+        if let Some(id) = ask.questions.get(ask.index).cloned() {
+            ask.answers.entry(id).or_default().custom = typed;
         }
     }
 
     pub(super) fn current_question(&self) -> Option<String> {
-        let (asked, ask) = (self.question()?, self.ask()?);
-        asked.questions.get(ask.index).map(|one| one.id.clone())
+        self.asks().map(|(.., question)| question.id.clone())
     }
 
     pub(super) fn ask_mut(&mut self) -> Option<&mut Ask> {
-        let request = &self.asking.as_ref()?.request.clone();
-        self.asks.get_mut(request)
+        self.asks.get_mut(self.asking.as_ref()?)
     }
 
     /// The field shows what was typed for the current question.
-    pub(super) fn load_field(&mut self) {
-        let id = self.current_question();
-        let typed = id.and_then(|id| self.ask()?.answers.get(&id).map(|one| one.custom.clone()));
-        self.set_draft_words(&typed.unwrap_or_default());
+    fn load_field(&mut self) {
+        let ask = { self.asking.as_ref() }.and_then(|request| self.asks.get(request));
+        let answer = ask.and_then(|ask| ask.answers.get(ask.questions.get(ask.index)?));
+        let typed = answer.map_or_else(String::new, |answer| answer.custom.clone());
+        self.answer_field.replace_text(typed);
     }
 
     /// A click on a choice. One of one choice goes on by itself, at `now` and a little.
     pub fn pick(&mut self, value: &str, now: Millis) {
-        // What is written about a quote belongs to its chip, as before a question comes.
-        self.close_comment();
-        let (Some(asked), Some(mut answer)) = (self.question(), self.answer()) else {
+        let (Some((_, ask, question)), Some(mut answer)) = (self.asks(), self.answer()) else {
             return;
         };
-        let Some(ask) = self.ask() else { return };
-        let Some(question) = asked.questions.get(ask.index) else {
-            return;
-        };
-        if ask.responding {
+        // What is being dictated is an answer too.
+        if ask.responding || self.dictating_answer() {
             return;
         }
         let typed = answer.custom.trim().to_owned();
@@ -343,14 +350,13 @@ impl Main {
         if let Some(ask) = self.ask_mut() {
             ask.answers.insert(id, answer);
         }
-        self.draft.replace_text("");
+        self.answer_field.replace_text("");
         self.advance_at = one.then_some(now + ADVANCE_AFTER);
         // The choice takes the place of the words, which are the person's all the same.
-        if !typed.is_empty()
-            && let Some(asking) = &mut self.asking
-        {
-            asking.kept = under(&asking.kept, &typed);
-            self.say_set_aside();
+        if !typed.is_empty() {
+            self.append_to_draft(&typed);
+            let after = "It is in the message field now.";
+            self.notify(Notice::info("Your typed text was set aside").text(after));
         }
     }
 
@@ -363,30 +369,17 @@ impl Main {
     /// To the next question, or sends the answers after the last one.
     pub fn advance(&mut self) {
         self.advance_at = None;
-        // `/side` as the answer of one's own starts a side chat and leaves the question, and
-        // `/usage-limits` shows the limits.
-        if self.side_command() || self.limits_command() {
-            return;
-        }
-        let (Some(asked), Some(answer), Some(ask)) = (self.question(), self.answer(), self.ask())
-        else {
+        let (Some((asked, ask, question)), Some(answer)) = (self.asks(), self.answer()) else {
             return;
         };
-        let Some(question) = asked.questions.get(ask.index) else {
-            return;
-        };
-        if ask.responding || requests::answer_of(question, &answer).is_none() {
-            return;
-        }
-        // Nor an answer without a key that waits in it.
-        if let Some(why) = self.keys_block() {
-            self.notify(Notice::error(why));
+        if ask.responding
+            || self.dictating_answer()
+            || requests::answer_of(question, &answer).is_none()
+        {
             return;
         }
-        let (request, last) = (
-            asked.request.clone(),
-            ask.index + 1 >= asked.questions.len(),
-        );
+        let (thread, request) = (ask.thread.clone(), asked.request.clone());
+        let last = ask.index + 1 >= asked.questions.len();
         self.store_field();
         if !last {
             if let Some(ask) = self.ask_mut() {
@@ -396,13 +389,9 @@ impl Main {
             self.load_field();
             return;
         }
-        let answers = { self.question() }.zip(self.ask());
-        let Some(answers) =
-            answers.and_then(|(asked, ask)| requests::answers(&asked.questions, &ask.answers))
-        else {
-            return;
-        };
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let answers = { self.asks() }
+            .and_then(|(asked, ask, _)| requests::answers(&asked.questions, &ask.answers));
+        let Some(answers) = answers else {
             return;
         };
         if let Some(ask) = self.ask_mut() {
@@ -417,8 +406,7 @@ impl Main {
     }
 
     pub fn previous(&mut self) {
-        // The field stays while a key in it is saved.
-        if self.is_saving_keys() {
+        if self.dictating_answer() {
             return;
         }
         self.advance_at = None;
@@ -432,40 +420,26 @@ impl Main {
 
     /// Takes the question away without an answer.
     pub fn dismiss(&mut self) {
-        let Some(request) = self.asking.as_ref().map(|asking| asking.request.clone()) else {
+        let Some((asked, ask, _)) = self.asks().filter(|(_, ask, _)| !ask.responding) else {
             return;
         };
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        let Some(ask) = self.ask_mut() else { return };
-        if ask.responding {
-            return;
+        let (thread, request) = (ask.thread.clone(), asked.request.clone());
+        // What is being dictated for it goes with it.
+        if self.dictating_answer() {
+            self.cancel_dictation();
         }
-        ask.responding = true;
-        ask.error = None;
+        if let Some(ask) = self.ask_mut() {
+            ask.responding = true;
+            ask.error = None;
+        }
         self.act(Action::Dismiss { thread, request });
-    }
-
-    /// Shows the question and its choices.
-    pub(crate) fn show_question(&mut self) {
-        if let Some(ask) = self.ask_mut() {
-            ask.collapsed = false;
-        }
-    }
-
-    /// Hides or shows the question and its choices.
-    pub fn collapse(&mut self) {
-        if let Some(ask) = self.ask_mut() {
-            ask.collapsed = !ask.collapsed;
-        }
     }
 
     /// Half the answers, of every thread, for the disk: a quit is no reason to begin again.
     pub(super) fn unsent_answers(&self, all: &mut BTreeMap<String, Unsent>) {
         // What stands in the fields has not gone to its question yet.
         let in_fields = self.of_all_panes(|main| {
-            let request = main.asking.as_ref()?.request.clone();
+            let request = main.asking.clone()?;
             Some((request, main.current_question()?, main.answer()?))
         });
         let mut halves: Vec<_> = { self.asks.iter() }
@@ -507,16 +481,15 @@ impl Main {
         self.asks.insert(half.request, ask);
     }
 
-    /// Gives the field back to the message.
+    /// The pane leaves its thread: what is in the field stays with the question.
     pub(super) fn park(&mut self) {
         self.store_field();
-        if let Some(asking) = self.asking.take() {
-            self.set_draft_words(&asking.kept);
-        }
+        self.asking = None;
+        self.answer_field.replace_text("");
     }
 
-    /// Looks at what waits now: the field belongs to the first question, and what was done on a card
-    /// or a question that no longer waits is forgotten.
+    /// Looks at what waits now: the pill asks the first question, and what was done on a card or a
+    /// question that no longer waits is forgotten.
     pub(super) fn settle_requests(&mut self) {
         let Some(thread) = self.thread() else {
             return;
@@ -531,37 +504,29 @@ impl Main {
             .chain(self.child_requests())
             .collect();
         self.cards.retain(|request, _| waiting.contains(request));
-        let ids = |asked: &Asked| asked.questions.iter().map(|one| one.id.clone()).collect();
-        let questions: Vec<String> = self.question().map_or_else(Vec::new, ids);
-        let asked = self.question().map(|asked| asked.request.clone());
-        if self.asking.as_ref().map(|asking| &asking.request) != asked.as_ref() {
+        let asked = self.asked_in_pill().map(|(thread, asked)| {
+            let questions: Vec<String> = asked.questions.iter().map(|one| one.id.clone()).collect();
+            (thread.to_owned(), asked.request.clone(), questions)
+        });
+        if self.asking.as_ref() != asked.as_ref().map(|(_, request, _)| request) {
             self.advance_at = None;
             self.leave_question();
-            if let Some(request) = asked {
+            if let Some((thread, request, questions)) = asked {
                 let ask = self.asks.entry(request.clone()).or_insert_with(|| Ask {
-                    thread: thread.clone(),
+                    thread,
                     questions,
                     ..Ask::default()
                 });
-                ask.collapsed = false;
                 ask.restored = false;
-                // What is written about a quote goes into its chip while that is in the field.
-                self.close_comment();
-                let kept = self.draft_words();
-                self.asking = Some(Asking { request, kept });
+                ask.shown = None;
+                self.asking = Some(request);
                 self.load_field();
+                self.pill_is_asked();
             }
         }
-        // Questions that went while this thread was not open.
-        let items = self.thread().into_iter().flat_map(|thread| &*thread.items);
-        let pending: HashSet<String> = items
-            .filter_map(|item| match &item.kind {
-                Kind::Question(asked) if asked.waiting.pending => Some(asked.request.clone()),
-                _ => None,
-            })
-            .collect();
+        // Questions that went while they were not in the pill.
         let gone: Vec<String> = { self.asks.iter() }
-            .filter(|(request, ask)| ask.thread == thread && !pending.contains(*request))
+            .filter(|(request, ask)| ask.thread == thread && !self.may_ask(request, &ask.thread))
             .map(|(request, _)| request.clone())
             .collect();
         for request in gone {
@@ -569,37 +534,44 @@ impl Main {
         }
     }
 
-    /// The question in the field went away: it was answered, here or somewhere else.
-    pub(super) fn leave_question(&mut self) {
-        if self.asking.is_some() {
-            self.close_comment();
+    /// Whether the question waits, as far as this pane knows. What a thread under it asks is known
+    /// only while that is followed.
+    fn may_ask(&self, request: &str, thread: &str) -> bool {
+        if self.thread_id() != Some(thread) {
+            return self.child_may_ask(thread, request);
         }
-        let Some(asking) = self.asking.take() else {
+        let mut items = self.thread().into_iter().flat_map(|thread| &*thread.items);
+        items.any(|item| {
+            matches!(&item.kind, Kind::Question(asked)
+                if asked.waiting.pending && asked.request == request)
+        })
+    }
+
+    /// The question leaves the pill: another one takes its place, or it was answered, here or
+    /// somewhere else.
+    pub(super) fn leave_question(&mut self) {
+        self.store_field();
+        self.answer_field.replace_text("");
+        let Some(request) = self.asking.take() else {
             return;
         };
-        let typed = self.draft_words();
-        self.set_draft_words(&asking.kept);
-        let Some(ask) = self.asks.remove(&asking.request) else {
+        let Some(ask) = self.asks.get(&request) else {
             return;
         };
-        // What was typed for answers that were not sent from here is not lost.
-        if !ask.responding {
-            let typed = all_typed(&ask.questions, ask.answers, Some((ask.index, typed)));
-            if !typed.is_empty() {
-                self.half_answered = true;
-            }
-            self.append_to_draft(&typed);
+        if ask.responding || !self.may_ask(&request, &ask.thread) {
+            self.half_answered |= self.forget_ask(&request);
         }
     }
 
-    pub(super) fn forget_ask(&mut self, request: &str) {
-        let Some(ask) = self.asks.remove(request) else {
-            return;
+    /// True where words that were typed for it are in the message now: those of answers that were
+    /// not sent from here are not lost.
+    pub(super) fn forget_ask(&mut self, request: &str) -> bool {
+        let Some(ask) = self.asks.remove(request).filter(|ask| !ask.responding) else {
+            return false;
         };
-        if ask.responding {
-            return;
-        }
-        self.append_to_draft(&all_typed(&ask.questions, ask.answers, None));
+        let typed = all_typed(&ask.questions, ask.answers, None);
+        self.append_to_draft(&typed);
+        !typed.is_empty()
     }
 }
 

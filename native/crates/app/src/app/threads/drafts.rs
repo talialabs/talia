@@ -74,16 +74,13 @@ struct New {
 }
 
 impl Main {
-    /// The words of the thread's own message, wherever they are: its field may hold the answer to
-    /// a question or the words of a queued message.
+    /// The words of the thread's own message, wherever they are: its field may hold the words
+    /// of a queued message.
     pub(crate) fn own_words(&self, thread: &str) -> String {
         let shown = self.pane_of(thread).and_then(|pane| {
             self.with_pane(pane, |main| {
-                match (main.own_words_while_editing(), &main.asking) {
-                    (Some(own), _) => own.to_owned(),
-                    (None, Some(asking)) => asking.kept.clone(),
-                    (None, None) => main.draft_words(),
-                }
+                let own = main.own_words_while_editing().map(str::to_owned);
+                own.unwrap_or_else(|| main.draft_words())
             })
         });
         shown.unwrap_or_else(|| self.drafts.get(thread).cloned().unwrap_or_default())
@@ -94,8 +91,6 @@ impl Main {
             self.in_pane(pane, |main| {
                 if let Some(own) = main.kept_while_editing() {
                     words.clone_into(own);
-                } else if let Some(asking) = &mut main.asking {
-                    words.clone_into(&mut asking.kept);
                 } else {
                     main.leave_quotes();
                     main.set_draft_words(words);

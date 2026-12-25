@@ -94,10 +94,6 @@ impl Main {
     /// Return in a code block, or behind a fence that was just typed: a line of code, and never
     /// the message sent. False elsewhere.
     pub fn return_in_code(&mut self) -> bool {
-        // An answer to a question is only text.
-        if self.question().is_some() {
-            return false;
-        }
         let words = self.draft_words();
         let (from, to) = self.selected_words();
         let block = |at| writing::block_at(&words, at).map(|block| block.start);
@@ -107,7 +103,7 @@ impl Main {
     /// A new line in a list or a quote goes on with it, or leaves it from an empty line. False
     /// where a line break is only that.
     pub fn new_list_line(&mut self) -> bool {
-        self.question().is_none() && self.break_with(writing::line_break)
+        self.break_with(writing::line_break)
     }
 
     /// Breaks the line where the selection begins, in its place, if `how` has something to say.
@@ -132,9 +128,6 @@ impl Main {
 
     /// The code block the caret is in, with the written words.
     fn code_at_caret(&self) -> Option<(String, Block)> {
-        if self.question().is_some() {
-            return None;
-        }
         let words = self.draft_words();
         let block = writing::block_at(&words, self.selected_words().0)?;
         Some((words, block))
@@ -250,10 +243,6 @@ impl Main {
         // "Paste as plain text" asks for it in the words, as in the web app.
         if folds && self.paste_keys(&text) {
             return true;
-        }
-        // An answer to a question is only text.
-        if self.question().is_some() {
-            return false;
         }
         if text.is_empty() {
             return false;

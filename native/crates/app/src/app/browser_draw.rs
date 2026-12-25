@@ -15,7 +15,7 @@ impl Main {
         self.thread_id().is_some()
             && self.new_draft().is_none()
             && self.with_pane(self.talk_pane(), |main| {
-                main.editing_queued().is_none() && main.asking.is_none()
+                main.editing_queued().is_none()
             }) == Some(true)
     }
 
