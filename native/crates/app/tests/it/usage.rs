@@ -862,3 +862,31 @@ fn a_credit_is_asked_about_from_the_pop_up() {
     runtime.update(|_, tx| within = tx.focus_within("keep-credit"));
     assert!(within, "the question has the keyboard");
 }
+
+#[test]
+fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
+    let looked = |width: f32| {
+        let mut runtime =
+            crate::scene_in("usage-limits", (width, 860.0), || talia_native::scenes::NOW);
+        let elements = runtime.elements();
+        let parts = elements.iter().filter_map(|one| {
+            let key = one.key.as_deref()?;
+            let named = key.starts_with("usage-limit-claudeAgent-");
+            named.then(|| (key.to_owned(), one.rect[2], one.path.clone()))
+        });
+        let parts: Vec<(String, f32, String)> = parts.collect();
+        assert!(parts.len() > 2);
+        for (key, wide, path) in &parts {
+            let mut under = elements.iter().filter(|one| one.path.starts_with(path));
+            let words = under.any(|one| one.text.is_some());
+            assert_eq!(words, *wide >= 72.0, "{key} is {wide} wide");
+        }
+        let (key, wide, _) = &parts[0];
+        runtime.click(key);
+        settle(&mut runtime);
+        assert!(runtime.find("usage-segment-email").is_some());
+        *wide
+    };
+    assert!(looked(1360.0) >= 72.0);
+    assert!(looked(240.0) < 72.0);
+}
