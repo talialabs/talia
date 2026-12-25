@@ -23,13 +23,9 @@ fn asked(runtime: &rune::Runtime<talia_native::app::App>, method: &str) -> usize
 
 /// The large number of the page.
 fn figure(runtime: &rune::Runtime<talia_native::app::App>) -> Option<String> {
-    let status = runtime
-        .elements()
-        .into_iter()
-        .filter(|one| one.role == "status");
-    status
-        .filter_map(|one| one.accessible_name)
-        .find(|name| name != "Loading usage")
+    let mut elements = runtime.elements().into_iter();
+    let found = elements.find(|one| one.key.as_deref() == Some("usage-figure"));
+    found?.accessible_name
 }
 
 /// Presses what may stand further down the page.
@@ -779,6 +775,14 @@ fn a_refresh_the_session_may_not_ask_for_says_why() {
     let why = "The authenticated token is missing required scope: diagnostics:read.";
     let said = |tag: &str| {
         let mut runtime = scene("usage");
+        // While the limits are read the button is off.
+        let read = actions(&runtime).iter().find_map(|action| match action {
+            Action::Call { number, call } if call.method == REFRESH => Some(*number),
+            _ => None,
+        });
+        let number = read.expect("the read of the limits");
+        let answer = Ok(json!({"providers": []}));
+        heard(&mut runtime, Event::Answered { number, answer });
         runtime.click("usage-refresh");
         settle(&mut runtime);
         let number = actions(&runtime).iter().find_map(|action| match action {

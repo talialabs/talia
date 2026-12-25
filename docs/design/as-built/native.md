@@ -1812,7 +1812,7 @@ counted from its lines, not measured (scene `usage-pointed`).
   tokens is chosen beside "Spend"; the shortcuts of the three bring their part to the top. A kept metric "limits", from
   when these were tabs, is read as cost. Unlike refurnish every window of a provider has its row at once (there a press
   folds out all but the one that runs out first), and the filter by provider, the sums, and the table by model or day stay.
-  The refresh is off only while both reads run, since a first count of transcripts may take minutes.
+  The refresh is off while the limits are read, not while transcripts are counted, which may take minutes.
 - The limits pool every login of a provider:
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.

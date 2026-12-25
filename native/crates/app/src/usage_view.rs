@@ -274,10 +274,10 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
     } else {
         period_select(look, main, layer)
     };
-    let (counting, reading) = (main.usage.loading(), main.usage.limits_refreshing());
     let refresh = tool(look, "usage-refresh", &icons::RESET, "Refresh usage");
-    // Each of the two reads waits for its own answer: a first count may take minutes.
-    let refresh = if counting && reading {
+    // Off while the limits are read: a press would be lost, and a held credit waits for one. Not
+    // while the sessions are counted, which may take minutes the first time.
+    let refresh = if main.usage.limits_refreshing() {
         refresh.aria_disabled(true).opacity(0.4)
     } else {
         refresh.on_press(|app: &mut App| {
