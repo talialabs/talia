@@ -133,6 +133,12 @@ fn a_file_of_another_computer_is_opened_the_same_way() {
     assert!(link.ends_with(":1:1"), "{link}");
     assert!(!server_asked(&runtime));
 
+    // One outside the folder keeps its path.
+    let main = main_of(&runtime);
+    assert_eq!(main.absolute("/etc/hosts").as_deref(), Some("/etc/hosts"));
+    let inside = main.absolute("src/a.rs");
+    assert!(inside.is_some_and(|path| path.starts_with("/work/") && path.ends_with("/src/a.rs")));
+
     // With no way there the button does nothing, and the list says why.
     let (mut runtime, started) = of_tower("file-open", &json!([]));
     assert!(runtime.find("file-open").is_some());
