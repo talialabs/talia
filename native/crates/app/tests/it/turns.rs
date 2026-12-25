@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
+use talia_native::app::changes::Scope;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
@@ -704,6 +706,17 @@ fn press_in_pill(runtime: &mut Runtime<App>, key: &str) {
     reached(runtime, key);
     runtime.click(key);
     settle(runtime);
+}
+
+#[test]
+fn the_files_a_turn_changed_open_its_diff_from_the_pill() {
+    let mut runtime = scene("pill-changed");
+    press_in_pill(&mut runtime, "pill-files");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.diff_scope(), Scope::Turn(None));
+    let is_diff = |main: &mut Main| main.surface() == Some(&Surface::Diff);
+    let mut panes = main.panes().into_iter();
+    assert!(panes.any(|pane| main.in_pane(pane, is_diff) == Some(true)));
 }
 
 #[test]
