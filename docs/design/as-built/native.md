@@ -5617,3 +5617,11 @@ points on, else the list. The choice of the list is not kept over a start.
   closing it goes back, as `anchorFleetView` does. Views change at once, without a movement
   (`instant_changes`): the place and the size of the drawing would not arrive together.
 - The wheel alone scrolls the page. With Control or Command, and with a pinch, it zooms.
+- **Links from the map** (`app/map_links.rs`): a plus drawn to a machine, "Link", "Link back…" and
+  "Forget" only open the dialog and the question of the page "Linked machines", on the server that
+  links (`linking::State::on_map`), which name both machines. The address is in the dialog to be
+  read, the code is typed there, and the request names the machine that must answer
+  (`expectedEnvironmentId`) as long as its address is not replaced by another. The web app makes the
+  code itself where its session on the other machine may, and gets one through a third machine:
+  here the person brings it, as on that page. Of several addresses the first is taken, as only that
+  one is shown.

@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::machines_map::{Focus, node_id};
+use talia_native_client::machines_map::{Focus, Place, node_id};
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -20,6 +20,13 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-map-stack", |app| stack(app, false)),
     ("machines-map-stack-dark", |app| stack(app, true)),
     ("machines-map-found", found),
+    ("machines-map-pull", |app| pull(app, false)),
+    ("machines-map-pull-dark", |app| pull(app, true)),
+    ("machines-map-linking", linking),
+    ("machines-map-forget", |app| {
+        chosen(app, "env-tower");
+        forget(app);
+    }),
     ("machines-map-list", |app| {
         map(app, false);
         app.machines.map.as_list = true;
@@ -53,6 +60,7 @@ fn answered(app: &mut App, id: &str, name: &str, links: &[Value]) {
         let mut config = settings_scenes::config(20);
         config["environment"] = json!({"label": name, "capabilities": {"peerLinks": true}});
         main.set_config(&config);
+        main.handoff.may_link = Some(true);
         main.ask_links();
         scenes::answer_call(main, "peerLinks.list", json!({"links": links}));
     }
@@ -103,6 +111,44 @@ fn link(app: &mut App) {
     let tower = node_id("env-tower");
     let found = graph.links.iter().find(|one| one.to == tower);
     app.machines.map.chosen = found.map(|one| Focus::Edge(one.id.clone()));
+}
+
+/// The plus of "Tower" is drawn to "Build box", which it is linked to.
+fn pull(app: &mut App, dark: bool) {
+    map(app, dark);
+    let Some(main) = app.main() else { return };
+    let graph = app.machines_graph(main);
+    let frame = app.map_frame(&graph, &[], 638.0);
+    let (tower, build) = (node_id("env-tower"), node_id("env-build"));
+    let Some(to) = frame.layout.nodes.get(&build) else {
+        return;
+    };
+    let at = Place {
+        x: to.x + to.width / 2.0,
+        y: to.y + to.height / 2.0,
+    };
+    app.grab_plus(&frame, &tower);
+    if let Some(pull) = &mut app.machines.map.pull {
+        pull.at = Some(at);
+    }
+}
+
+/// The dialog that links "Tower", a server that is not the shown one, to a machine it knows only
+/// from "Desk".
+fn linking(app: &mut App) {
+    map(app, false);
+    app.link_on_map(&node_id("env-tower"), Some(&node_id("env-shed")));
+}
+
+/// The question before the link of "Tower" to "Desk" is forgotten.
+fn forget(app: &mut App) {
+    let Some(main) = app.main() else { return };
+    let graph = app.machines_graph(main);
+    let (from, to) = (node_id("env-tower"), node_id("env-desk"));
+    let edge = { graph.links.iter() }.find(|one| one.from == from && one.to == to);
+    if let Some(edge) = edge {
+        app.ask_forget_on_map(edge);
+    }
 }
 
 /// "Desk" links to thirty machines alike, some of which do not answer: one card, open.
