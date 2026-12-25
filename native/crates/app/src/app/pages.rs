@@ -84,7 +84,11 @@ impl Main {
     #[must_use]
     pub fn page(&self) -> Option<Page> {
         { self.pages.open.or_else(|| self.tab_page()) }
-            .or_else(|| self.on_new_tab().then_some(Page::NewTab))
+            // An empty side pane is its thread's, as what is opened in it will be.
+            .or_else(|| {
+                let whole = self.on_new_tab() && self.empty_panel_of().is_none();
+                whole.then_some(Page::NewTab)
+            })
     }
 
     /// The page that the pane's tab shows.

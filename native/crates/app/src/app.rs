@@ -565,7 +565,7 @@ pub struct Main {
     /// As last drawn: the card has a place beside the conversation.
     pub(crate) card_inline: std::cell::Cell<bool>,
     /// As last drawn: this server's last column ends under the button of the window's card.
-    pub(crate) card_corner: std::cell::Cell<bool>,
+    pub(crate) corner_room: std::cell::Cell<f32>,
     /// As last drawn: the dialog in front of the window.
     pub(crate) front: std::cell::Cell<Front>,
     /// As last drawn: a menu or a list lies over the window.
@@ -1909,7 +1909,7 @@ impl Main {
             details_hidden: false,
             card_floating: None,
             card_inline: std::cell::Cell::new(true),
-            card_corner: std::cell::Cell::new(false),
+            corner_room: std::cell::Cell::new(0.0),
             front: std::cell::Cell::default(),
             listed_over: std::cell::Cell::default(),
             actions_open: false,

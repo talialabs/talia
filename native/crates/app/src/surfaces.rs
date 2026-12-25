@@ -8,7 +8,8 @@ use talia_native_client::browser_settings::profiles::{self, Profile};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::{browser_view, diff_panel, icons, keys, tabs_view, terminal_view};
+use crate::palette_view::keycap;
+use crate::{browser_view, composer, diff_panel, icons, keys, tabs_view, terminal_view};
 
 /// What such a pane draws on, which has the keyboard where nothing in it asks for it.
 pub const PANEL: &str = "panel";
@@ -137,10 +138,10 @@ fn offers(main: &Main) -> Vec<Opens> {
             none(),
         );
     }
-    offer(side, 's', &icons::MESSAGES, "Side chat", none());
     offer(true, 'm', &icons::PHONE, "Device", none());
     let subagents = main.has_subagents();
     offer(subagents, 'a', &icons::AGENT, "Subagents", none());
+    offer(side, 's', &icons::MESSAGES, "Side chat", none());
     offers
 }
 
@@ -266,39 +267,9 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
         .map(|line| line.iter().map(|one| one.letter).collect())
         .collect();
     let mut cells = offers.into_iter().map(|one| {
-        let letter = one.letter;
-        let label = format!("{} {}", one.title, one.detail);
-        row()
-            .key(format!("open:{letter}"))
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .label(label.trim_end().to_owned())
-            .h(34.0)
-            .grow(1.0)
-            .flex_basis(0.0)
-            .min_w(0.0)
-            .px(10.0)
-            .gap(10.0)
-            .radius(8.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    choose(main, letter, tx);
-                }
-            })
-            .child(icon(one.sign, 16.0).color(look.muted))
-            .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
-            .child(el().grow(1.0))
-            .children(
-                (!one.detail.is_empty()).then(|| text(one.detail).font(TINY).color(look.muted)),
-            )
-            .child(
-                text(letter.to_ascii_uppercase().to_string())
-                    .font(TINY)
-                    .color(look.muted),
-            )
+        let letter = one.letter.to_ascii_uppercase().to_string();
+        let letter = text(letter).font(TINY).color(look.muted);
+        cell(look, one, letter).h(34.0).grow(1.0).flex_basis(0.0)
     });
     let (mut rows, mut keys) = (Vec::new(), Vec::new());
     for letters in lines {
@@ -339,6 +310,63 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
         .child(head)
         .children(rows);
     Some((view, keys))
+}
+
+/// One line of what can be opened, without its height and width. `letter`: its key, as drawn.
+fn cell(look: &Look, one: Opens, letter: El) -> El {
+    let key = one.letter;
+    let label = format!("{} {}", one.title, one.detail);
+    row()
+        .key(format!("open:{key}"))
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .label(label.trim_end().to_owned())
+        .min_w(0.0)
+        .px(10.0)
+        .gap(10.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                choose(main, key, tx);
+            }
+        })
+        .child(icon(one.sign, 16.0).color(look.muted))
+        .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
+        .child(el().grow(1.0))
+        .children((!one.detail.is_empty()).then(|| text(one.detail).font(TINY).color(look.muted)))
+        .child(letter)
+}
+
+/// What the empty side pane offers for its thread, one under the other (`RightPanelEmptyState`),
+/// with the keys of its lines.
+pub fn empty_panel(look: &Look, main: &Main) -> Option<(Vec<El>, Vec<Vec<String>>)> {
+    let pane = main.launcher_pane()?;
+    let offers = main.with_pane(pane, |main| {
+        let mut offers = offers(main);
+        // Without any the thread's card is where the first is linked.
+        let linked = !main.linked_pulls().is_empty() || !main.linked_issues().is_empty();
+        offers.retain(|one| one.letter != 'l' || linked);
+        offers
+    })?;
+    let profiles = profiles::all(main.device());
+    let listed = main.browser_settings.profiles.listed;
+    let (mut rows, mut keys) = (Vec::new(), Vec::new());
+    for one in offers {
+        let browser = one.letter == 'b';
+        let letter = keycap(look, &one.letter.to_ascii_uppercase().to_string());
+        keys.push(vec![format!("open:{}", one.letter)]);
+        rows.push(cell(look, one, letter).h(32.0).w_full());
+        if browser && profiles.len() > 1 {
+            for (key, line) in in_profile(look, &profiles, listed) {
+                rows.push(line);
+                keys.push(vec![key]);
+            }
+        }
+    }
+    Some((rows, keys))
 }
 
 /// Under "Browser": a tab in another profile than the default one.
@@ -410,7 +438,7 @@ pub(crate) fn opens_with(main: &Main, event: &KeyEvent) -> bool {
 }
 
 /// `rightPanel.toggle`: what stands beside the conversation goes away or comes back. Where nothing
-/// ever was, the tab of "Side pane opens on" is opened (`toggleThreadSidePane`).
+/// ever was, it is what can be opened, or the tab of "Side pane opens on".
 pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_side_tabs() {
         main.open_side_pane();
@@ -428,9 +456,26 @@ pub(crate) fn toggle_fill(main: &mut Main, tx: &mut Tx) -> bool {
     done
 }
 
+/// `terminal.toggle`, also from the empty side pane, for its thread.
+pub(crate) fn toggle_terminal(main: &mut Main, tx: &mut Tx) {
+    let pane = main.panel_pane().unwrap_or_else(|| main.pane());
+    if main.in_pane(pane, Main::toggle_terminal) == Some(true) {
+        composer::focus(main, tx);
+    }
+}
+
+/// Opens something in the empty side pane that has the keyboard, or else for the pane's thread.
+fn open_here(main: &mut Main, open: impl FnOnce(&mut Main)) {
+    if main.empty_panel_of().is_some() {
+        main.from_launcher(open);
+    } else {
+        open(main);
+    }
+}
+
 pub(crate) fn toggle_diff(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_tab_of(&Surface::Diff) {
-        main.open_diff();
+        open_here(main, Main::open_diff);
     }
     tabs_view::focus(main, tx);
 }

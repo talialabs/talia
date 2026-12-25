@@ -25,6 +25,9 @@ impl PutAway {
                 .collect(),
             folded: self.folded.into_iter().map(&key).collect(),
             behind: self.behind.into_iter().map(&key).collect(),
+            in_panel: { self.in_panel.into_iter() }
+                .map(|(thread, all)| (key(thread), all))
+                .collect(),
             panel_shares: { self.panel_shares.into_iter() }
                 .map(|(thread, share)| (key(thread), share))
                 .collect(),
@@ -45,6 +48,7 @@ impl PutAway {
         self.fronts.extend(other.fronts);
         self.folded.extend(other.folded);
         self.behind.extend(other.behind);
+        self.in_panel.extend(other.in_panel);
         self.share = self.share.or(other.share);
         self.panel_share = self.panel_share.or(other.panel_share);
         self.panel_shares.extend(other.panel_shares);
@@ -60,6 +64,7 @@ impl PutAway {
         self.fronts.retain(|thread, _| stays(thread));
         self.folded.retain(|thread| stays(thread));
         self.behind.retain(|thread| stays(thread));
+        self.in_panel.retain(|thread, _| stays(thread));
         self.panel_shares.retain(|thread, _| stays(thread));
         self.previews.retain(|thread, _| stays(thread));
     }

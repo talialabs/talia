@@ -9,8 +9,8 @@ use talia_native_client::time::Millis;
 use crate::app::{App, Main, shortcuts};
 use crate::steady::SHOWN_FOR;
 use crate::{
-    ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
-    workflows_view,
+    ask, composer, corner_view, dictation_view, git_actions, pane_view, pull_guide_view, surfaces,
+    tabs_view, workflows_view,
 };
 
 /// What stands open in the window and closes on Escape, the first of them first: after a menu, a
@@ -164,7 +164,7 @@ fn is_covered(shown: &[ElementInfo], pane: &str, beside: &[&[&str]]) -> bool {
     let mut parts = held.path.split('/');
     let floats = !matches!(
         parts.nth(1),
-        Some("main-column" | "sidebar" | "details-column" | "details-toggle")
+        Some("main-column" | "sidebar" | "details-column" | corner_view::KEY)
     );
     let elsewhere = parts.any(|part| part.starts_with("pane:") && part != pane);
     field || floats || elsewhere

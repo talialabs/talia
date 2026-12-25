@@ -604,27 +604,3 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         );
     [behind, shown]
 }
-
-/// The button at the window's top right that puts the card away and brings it back.
-pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
-    el().key("details-toggle")
-        .role("button")
-        .focusable(true)
-        .preserve_focus_on_press(true)
-        .label("Toggle thread details panel")
-        .absolute(width - 44.0, 12.0)
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .expanded(shown)
-        .hover_fill(look.hover)
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_card();
-                main.move_panels(tx);
-            }
-        })
-        .press_on_return()
-        .on_key(crate::left::into_card)
-        .child(icon(&icons::FILTER, 14.0).color(look.muted))
-}

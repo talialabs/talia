@@ -91,7 +91,8 @@ pub enum Content {
         kind: PageKind,
         href: Option<String>,
     },
-    /// An empty tab that offers what can be opened, for the thread it was opened from.
+    /// An empty tab that offers what can be opened, for the thread it was opened from. One that
+    /// stands beside a conversation says so by its id ([`Content::is_panel_launcher`]).
     Launcher {
         id: String,
         context: Option<Target>,
@@ -137,7 +138,35 @@ impl Content {
             context,
         }
     }
+
+    /// The empty side pane of a thread, which offers what can be opened there.
+    pub fn panel_launcher(thread: &ThreadRef, ids: Ids) -> Self {
+        Self::Launcher {
+            id: ids(PANEL_LAUNCHER),
+            context: Some(Target::Thread(thread.clone())),
+        }
+    }
+
+    #[must_use]
+    pub fn is_panel_launcher(&self) -> bool {
+        self.empty_panel_of().is_some()
+    }
+
+    /// The thread whose empty side pane it is.
+    #[must_use]
+    pub fn empty_panel_of(&self) -> Option<&ThreadRef> {
+        match self {
+            Self::Launcher {
+                id,
+                context: Some(Target::Thread(thread)),
+            } if id.starts_with(PANEL_LAUNCHER) => Some(thread),
+            _ => None,
+        }
+    }
 }
+
+/// What the id of an empty side pane begins with.
+const PANEL_LAUNCHER: &str = "panel-launcher";
 
 fn chat_key(target: &Target) -> String {
     match target {
@@ -307,7 +336,8 @@ pub struct At {
 }
 
 impl At {
-    fn is_same_pane(self, other: Self) -> bool {
+    #[must_use]
+    pub fn is_same_pane(self, other: Self) -> bool {
         self.is_same_column(other) && self.pane == other.pane
     }
 
@@ -479,6 +509,12 @@ impl Layout {
         self.find(|tab| matches!(&tab.content, Content::Launcher { context: Some(context), .. } if context == target))
     }
 
+    /// The empty side pane of a thread.
+    #[must_use]
+    pub fn empty_panel(&self, thread: &ThreadRef) -> Option<At> {
+        self.find(|tab| tab.content.empty_panel_of() == Some(thread))
+    }
+
     /// The tabs with surfaces of a thread, in order.
     #[must_use]
     pub fn surfaces_of(&self, thread: &ThreadRef) -> Vec<At> {
@@ -488,15 +524,19 @@ impl Layout {
         found.map(|(at, _)| at).collect()
     }
 
-    /// The tab a plain open lands on or after: the one with the keyboard, or for a surface its
-    /// thread's own, if that is open.
+    /// The tab a plain open lands on or after: the one with the keyboard, or for a surface and an
+    /// empty side pane their thread's own, if that is open.
     #[must_use]
     pub fn anchor(&self) -> Option<At> {
         let focused = self.focused_at()?;
-        match &self.tab_at(focused).content {
-            Content::Surface { thread, .. } => self.chat_of(thread, None).or(Some(focused)),
-            _ => Some(focused),
-        }
+        let content = &self.tab_at(focused).content;
+        let thread = match content {
+            Content::Surface { thread, .. } => Some(thread),
+            _ => content.empty_panel_of(),
+        };
+        thread
+            .and_then(|thread| self.chat_of(thread, None))
+            .or(Some(focused))
     }
 
     /// Whether a ghost looks like one: not while it is the only tab.

@@ -139,12 +139,25 @@ impl Main {
         self.tabs.row.0.filled.borrow().contains(key)
     }
 
-    pub(super) fn set_fills(&self, key: String, filled: bool) {
-        let mut all = self.tabs.row.0.filled.borrow_mut();
-        if filled {
-            all.insert(key);
+    /// What that hides or shows again of another server is followed there
+    /// ([`Main::follow_row`]), as every change of the row is: its conversation is to come back
+    /// where it was read.
+    pub(super) fn set_fills(&mut self, key: String, filled: bool) {
+        self.take_row();
+        let row = self.tabs.row.clone();
+        let mut all = row.0.filled.borrow_mut();
+        let changed = if filled {
+            all.insert(key)
         } else {
-            all.remove(&key);
+            all.remove(&key)
+        };
+        if changed {
+            let before = row.0.count.get();
+            row.0.count.set(before + 1);
+            self.tabs.seen = before + 1;
+            if self.tabs.synced == before {
+                self.tabs.synced = before + 1;
+            }
         }
     }
 
