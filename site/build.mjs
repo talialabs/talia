@@ -61,5 +61,5 @@ names.counted = counted;
 for (const page of ["index.html", "404.html"]) writeFileSync(join(out, page), fill(read(page)));
 copyFileSync(join(logo, "icon-small.svg"), join(out, "favicon.svg"));
 copyFileSync(join(logo, "icon-open-small.svg"), join(out, "favicon-open.svg"));
-copyFileSync(join(src, "_headers"), join(out, "_headers"));
+for (const file of ["_headers", "robots.txt", "sitemap.xml"]) copyFileSync(join(src, file), join(out, file));
 console.log(`site/public: ${names.answered} of ${names.all}`);

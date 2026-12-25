@@ -115,6 +115,11 @@ for (const [what, answer, without, to, system = "mac", noLinux = []] of [
   const got = await worker.fetch(new Request(`https://talialabs.dev/download/${system}`), {});
   if (got.status !== 302 || got.headers.get("location") !== to) complain(`download, ${what}: ${got.status} ${got.headers.get("location")}`);
 }
+// One address for the page
+for (const from of ["http://talialabs.dev/x?y=1", "http://www.talialabs.dev/x?y=1", "https://www.talialabs.dev/x?y=1"]) {
+  const got = await worker.fetch(new Request(from), {});
+  if (got.status !== 301 || got.headers.get("location") !== "https://talialabs.dev/x?y=1") complain(`address ${from}: ${got.status} ${got.headers.get("location")}`);
+}
 // The app's pictures: of the newest version, or those that came with the page
 const env = { ASSETS: { fetch: async () => new Response("with the page") } };
 for (const [what, status, path, want] of [

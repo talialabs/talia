@@ -2,6 +2,8 @@
 
 # talia
 
+**[talialabs.dev](https://talialabs.dev/)**: what talia is, and the downloads for Mac and Linux.
+
 A server for coding agents, written in Rust. The web app of [T3 Code](https://t3.codes) runs on it unchanged. In development: each finished fix goes onto `main`, and all of it is tested every four hours.
 
 <picture>
