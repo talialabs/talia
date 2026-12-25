@@ -1,0 +1,43 @@
+# The Linux app with its server beside it, on clean machines. A branch of its own, with nothing else in it.
+name: Linux trial
+on:
+  push:
+    branches: ["ci-cmd/linux-trial"]
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          from="https://github.com/$GITHUB_REPOSITORY/releases/download/$(cat ask)"
+          mkdir files; cd files
+          curl -fsSL --retry 3 -O "$from/talia-desktop-linux-x64.tar.gz" -O "$from/SHA256SUMS"
+          grep ' talia-desktop-linux-x64.tar.gz$' SHA256SUMS | sha256sum -c -
+      # The libraries the README names, and what the trial itself needs.
+      - env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w "$IMAGE" bash -c '
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -qq -y libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0 git ca-certificates curl xvfb x11-utils imagemagick procps iproute2 > /dev/null 2>&1
+            bash trial.sh files'
+      - if: always()
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          echo "name=${IMAGE/:/-}" >> "$GITHUB_ENV"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-${{ env.name }}
+          path: out
+          retention-days: 3
