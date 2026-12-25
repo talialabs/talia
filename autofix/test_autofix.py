@@ -360,16 +360,24 @@ class InFolders(unittest.TestCase):
 
     def test_many_issues_of_one_person_do_not_hide_the_others(self):
         def issue(number, who):
-            return {"number": number, "labels": [], "assignees": [], "user": {"login": who}}
+            return {"number": number, "labels": [], "assignees": [], "user": {"login": who, "id": ord(who)}}
         listed = [issue(it, "x") for it in range(1, 151)] + [issue(151, "y")]
 
         def gh(path):
             page = int(path.rsplit("page=", 1)[1])
             return listed[(page - 1) * 100:page * 100]
-        with mock.patch.multiple(issues, KEPT=self.at, gh=gh):
+        settings = self.at / "settings.json"
+        with mock.patch.multiple(issues, KEPT=self.at, SETTINGS=settings, gh=gh):
+            settings.write_text('{"accounts": []}')
             for number in (1, 2, 3):
                 issues.Repair(number, author="x", begun=issues.time.time()).save()
             self.assertEqual([it["number"] for it in issues.waiting()], [151])
+            settings.write_text(issues.json.dumps({"unlimited": [ord("x")]}))
+            self.assertEqual([it["number"] for it in issues.waiting()], list(range(4, 152)))
+            # Whoever is unlimited goes first, and a login alone makes nobody so.
+            settings.write_text(issues.json.dumps({"unlimited": [ord("y"), "x"]}))
+            issues.Repair(3, author="z", begun=issues.time.time()).save()
+            self.assertEqual([it["number"] for it in issues.waiting()], [151, *range(4, 151)])
 
     def test_red_checks_are_never_merged(self):
         jobs = [{"id": 1, "name": "Lint server", "conclusion": "failure", "log": "error: x"}]
@@ -551,7 +559,9 @@ class InFolders(unittest.TestCase):
         self.assertEqual(made, [])
 
     def test_the_issues_of_the_fixer_take_no_place_of_a_person(self):
-        with mock.patch.multiple(issues, KEPT=self.at, gh=lambda _: [{"number": 9, "labels": [], "assignees": [], "user": {"login": "x"}}]):
+        settings = self.at / "settings.json"
+        settings.write_text("{}")
+        with mock.patch.multiple(issues, KEPT=self.at, SETTINGS=settings, gh=lambda _: [{"number": 9, "labels": [], "assignees": [], "user": {"login": "x"}}]):
             for number in (1, 2, 3):
                 issues.Repair(number, author="x", begun=issues.time.time(), main=self.of_names).save()
             self.assertEqual([it["number"] for it in issues.waiting()], [9])
