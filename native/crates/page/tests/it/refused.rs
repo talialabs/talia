@@ -1,9 +1,11 @@
 //! A page that is not what a browser shows says so, the rest of it is shown, and nothing is fetched
 //! for one.
 
-use talia_native_page::Unsupported;
+use std::time::Duration;
 
-use crate::{open, open_anyway, place, words};
+use talia_native_page::{Beside, Bytes, Engine, Look, Page, Size, Unsupported};
+
+use crate::{fonts, open, open_anyway, place, words};
 
 fn refused(body: &str) -> Unsupported {
     let html = format!("<!doctype html><html><head></head><body>{body}</body></html>");
@@ -142,4 +144,53 @@ fn a_script_that_fails_refuses_the_page() {
 fn a_script_without_end_is_stopped() {
     let why = refused("<p>x</p><script>while(true){}</script>");
     assert!(matches!(why, Unsupported::Script(_)), "{why}");
+}
+
+#[test]
+fn a_page_that_is_a_file_gets_what_lies_beside_it() {
+    let html = "<!doctype html><p id=p>x</p><script src='a.js'></script>\
+        <script src='gone.js'></script><script src='../up.js'></script>\
+        <script>fetch('b.txt').then(b => b.text()).then(t => { p.title = t; })</script>";
+    let given = |files: &[(&str, Option<&'static str>)], is_all| {
+        let one = |&(name, text): &(&str, Option<&'static str>)| {
+            (
+                name.to_owned(),
+                text.map(|text| Bytes::from_static(text.as_bytes())),
+            )
+        };
+        let files = files.iter().map(one).collect();
+        let size = Size {
+            width: 400.0,
+            scale: 1.0,
+        };
+        let mut engine = Engine::default();
+        // The one that waits knows nothing of the file's address.
+        engine.prepare();
+        let beside = Some(Beside { files, is_all });
+        let look = Look::default();
+        Page::open_file(
+            html,
+            beside,
+            &look,
+            &fonts(),
+            &mut engine,
+            size,
+            Duration::ZERO,
+        )
+        .expect("it is shown")
+    };
+    let mut wanted = given(&[], false).wants();
+    wanted.sort();
+    assert_eq!(wanted, ["a.js", "b.txt", "gone.js", "up.js"]);
+    let script = "p.textContent = 'from the file'";
+    let files = [
+        ("a.js", Some(script)),
+        ("b.txt", Some("text")),
+        ("gone.js", None),
+        ("up.js", None),
+    ];
+    let mut page = given(&files, false);
+    assert!(page.wants().is_empty());
+    assert_eq!(words(&mut page, "p"), "from the file");
+    assert!(given(&files[..1], true).wants().is_empty());
 }

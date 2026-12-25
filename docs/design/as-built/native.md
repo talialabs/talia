@@ -2930,7 +2930,7 @@ thread and the width of the list stay.
   `fileRevision` (the page and the files it loaded, as in the web app); and on the refresh key. It
   is closed as soon as it is not on the screen. A link to a file beside it opens that file.
 - Not there in such a page: anything from the internet (a script or a font of a CDN; the page says
-  what it lacks), `fetch` of a file beside it, a file that a script asks for only after the page is
+  what it lacks), a file that a script asks for only after the page is
   there, zoom, and links to a place within the page (`#parts`), which do nothing.
 - Not carried over from the web viewer: "Open in preview browser", keeping the
   scroll position when the page is drawn again, and following the app's light or

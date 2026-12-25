@@ -30,6 +30,10 @@ impl Engine {
 
     /// The engine with this page in it instead of the empty one it was started with.
     pub(crate) fn take(&mut self, page: BaseDocument) -> ScriptDocument {
+        // An engine keeps the address it was started with, and the one that waits has none.
+        if page.base_url().scheme() != "data" {
+            return started(page);
+        }
         let Some(mut ready) = self.0.take() else {
             return started(page);
         };
