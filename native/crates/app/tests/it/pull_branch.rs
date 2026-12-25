@@ -793,13 +793,13 @@ fn a_header_gets_short_in_its_own_pane() {
     let two = ["env-desk", "env-tower"];
     let read = two.map(|id| place(&runtime, id, "pull-description").expect("read")[1]);
     let page = place(&runtime, "env-tower", "pull-page").expect("a page");
-    runtime.wheel(page[0] + page[2] / 2.0, page[1] + page[3] / 2.0, -250.0);
+    runtime.wheel(page[0] + page[2] / 2.0, page[1] + page[3] / 2.0, -260.0);
     settle(&mut runtime);
     assert!(place(&runtime, "env-tower", "pull-short").is_some());
     assert!(place(&runtime, "env-desk", "pull-short").is_none());
     let now = two.map(|id| place(&runtime, id, "pull-description").expect("read")[1]);
     assert!((read[0] - now[0]).abs() < 1.0, "the other page stays");
-    assert!((read[1] - now[1] - 250.0).abs() < 2.0, "{read:?} {now:?}");
+    assert!((read[1] - now[1] - 260.0).abs() < 2.0, "{read:?} {now:?}");
 }
 
 #[test]
