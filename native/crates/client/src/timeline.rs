@@ -74,6 +74,8 @@ pub enum Row {
         open: bool,
         /// The last of them went wrong.
         failed: bool,
+        /// When the first of them began.
+        at: Option<Millis>,
     },
     /// A thread the turn made, shown again under its answer.
     Card {
@@ -878,6 +880,7 @@ fn push_line(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: 
             sign: work::group_sign(steps),
             open: is_open,
             failed: work::failed(last),
+            at: first.started.or(first.completed),
         }
     });
     if is_open {

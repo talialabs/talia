@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_native_client::thread::RunStatus;
+use talia_native_client::thread::{Kind, RunStatus, Status, ToolKind};
 
 use crate::app::right::Surface;
 use crate::app::settings::Page;
@@ -17,6 +17,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("broadcast", |app| scene(app, false, true)),
     ("broadcast-dark", |app| scene(app, true, true)),
     ("broadcast-off", |app| scene(app, false, false)),
+    ("broadcast-steps", steps),
     ("broadcast-labs", |app| labs(app, false)),
     ("broadcast-labs-dark", |app| labs(app, true)),
     ("broadcast-access", |app| access(app, false)),
@@ -47,6 +48,23 @@ fn scene(app: &mut App, dark: bool, on: bool) {
     main.open_surface(Surface::Terminal("term-1".to_owned()));
     terminal_scenes::shell(main, "term-1", "$ ping 192.0.2.7\r\n$ ");
     main.keep_preference(broadcast_view::ON, json!(on));
+}
+
+/// An unfolded group of steps, each of which names a server.
+fn steps(app: &mut App) {
+    let mut items = vec![scenes::user("ask", "r1", "Are the lamps awake?")];
+    items.extend((0..14).map(|lamp| {
+        let asked = format!("ping 192.0.2.7 -c {lamp}");
+        let ping = scenes::tool(ToolKind::Command, "Ran command", &asked);
+        let id = format!("step-{lamp}");
+        scenes::item(&id, "r1", Status::Done, Kind::Tool(ping))
+    }));
+    items.push(scenes::answer("done", "r1", "All of them are."));
+    let thread = scenes::thread_of(items, &[("r1", RunStatus::Running)]);
+    scenes::show(app, false, thread);
+    let Some(main) = app.main_mut() else { return };
+    main.toggle("group:step-0");
+    main.keep_preference(broadcast_view::ON, json!(true));
 }
 
 /// The switch on the page Labs.

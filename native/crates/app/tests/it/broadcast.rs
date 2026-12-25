@@ -60,6 +60,18 @@ fn what_looks_secret_is_painted_over_while_the_switch_is_on() {
     assert!(!marks.iter().any(|(path, _)| path.contains("screen:term-1")));
 }
 
+/// The line of a step is there twice, at rest and with its time under the pointer.
+#[test]
+fn a_step_in_the_room_of_its_group_is_painted_over() {
+    let marks = painted(&scene("broadcast-steps"));
+    for line in ["/work/rest/", "/work/hovered/"] {
+        let found = |(path, said): &(String, String)| {
+            path.contains("/step-0/") && path.contains(line) && said == "192.0.2.7"
+        };
+        assert!(marks.iter().any(found), "{line} is not masked: {marks:#?}");
+    }
+}
+
 #[test]
 fn a_comment_between_the_lines_of_a_file_is_painted_over() {
     // One comment is there, and the box of the next is open.
