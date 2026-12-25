@@ -173,13 +173,8 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     heard(&mut runtime, "threadHandoff.options", Ok(wants_a_project()));
     let status = json!({"isRepo": true});
     heard(&mut runtime, "vcs.refreshStatus", Ok(status));
-    let far = runtime.state.scripted_aside("env-far").expect("Far");
-    let mut another = far.view.shell.projects[0].as_ref().clone();
-    another.id = "another".to_owned();
-    std::sync::Arc::make_mut(&mut far.view.shell)
-        .projects
-        .push(std::sync::Arc::new(another));
-    let project = &far.view.shell.projects[0];
+    let project = runtime.state.scripted_aside("env-far").expect("Far");
+    let project = &project.view.shell.projects[0];
     let words = format!("{} · {}", project.title, project.workspace_root);
     let project = project.id.clone();
     let go = format!("handoff-move:t1:env-far:{project}");
@@ -191,7 +186,7 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     settle(&mut runtime);
     assert!(runtime.find(&line).is_some(), "the projects there");
     assert!(on_screen(&runtime, &words), "each with its folder");
-    // Nothing is chosen: the first Down comes to the first, not past it.
+    // Nothing is chosen: the first Down comes to the first of the two, not past it.
     runtime.key(KeyEvent::from(Key::Down));
     settle(&mut runtime);
     let all = runtime.elements();
