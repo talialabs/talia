@@ -1581,16 +1581,19 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 - Selected terminal output ("Add to chat", with the terminal), comments on lines
   of a file (with Shift and a line number the comment being written reaches to
   that line), a file or folder from the tree.
-- Another thread: offered by `@` and `#`, "Add to message" on its row, or
+- Another thread: offered by `@`, "Add to message" on its row, or
   dragged from the list into the message (also a settled one). Where the server
-  links other machines, `@` and `#` also offer the threads of those this app is
+  links other machines, `@` also offers the threads of those this app is
   connected to.
 - A thread of another server dragged into the message goes as a chip where this
   server links that one, else as a file with its transcript (`thread_drop.rs`,
   `thread_file.rs`; `thread_file.mjs`). The message waits for the file.
-- `@` offers the provider's models first (`model_mentions.mjs`), then threads,
-  machines (paired ones and those this server links), files and projects.
-- `#` offers the project's pull requests (`places/pulls.rs`), then threads.
+- `@` offers threads first, then machines (paired ones and those this server links), the
+  provider's models (`model_mentions.mjs`), projects and files; `#` offers the project's pull
+  requests alone (`places/pulls.rs`).
+- The list is the upper part of the field's card (`mentions.rs`): as wide, on its edge, whose
+  corners are square meanwhile. One line a row, no headings and no line of keys, as in refurnish;
+  the chosen row shows words that do not fit under its label.
 - A thread in these lists says "Thread", "Thread on <machine>" or "Side chat" and no age, and
   commands and skills have no sign, as in refurnish. The chosen row is brought into sight
   whenever it or the rows change (`mentions.rs`), so an answer that comes late hides nothing.
