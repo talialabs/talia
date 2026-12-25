@@ -1,15 +1,13 @@
-// Writes expected/effort-button.json: what the redesigned web app's effort button says of a model's
-// options, with its levels named: its own `buildTraitsTriggerDisplay`, `serviceTierSpeed` and
-// `getTraitsSpeedDisplay`, and the lines of `describeComposerEffort` that pick the words.
+// Writes expected/effort-button.json: what refurnish's effort button says of a model's options,
+// with its levels named: its own `buildTraitsTriggerDisplay` and `getTraitsSpeedDisplay`, and
+// the lines of `describeComposerEffort` that pick the words.
 // Needs `. scripts/upstream-env.sh`, then `node effort-button.mjs`.
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
-const read = (path) =>
-  execFileSync("git", ["-C", process.env.TALIA_UPSTREAM, "show", `${WEB}:${path}`], { encoding: "utf8" });
+import { read } from "./refurnish.mjs";
+
 const pick = (source, pattern) => {
   const found = source.match(new RegExp(pattern, "m"));
   if (!found) throw new Error(`not in upstream: ${pattern}`);
@@ -20,6 +18,7 @@ const fn = (source, name) => pick(source, `^(export )?function ${name}\\b[\\s\\S
 const shared = read("packages/shared/src/model.ts");
 const traits = read("packages/client-runtime/src/modelTraits.ts");
 const speed = read("apps/web/src/components/chat/TraitsSpeed.tsx");
+const picker = read("apps/web/src/components/chat/TraitsPicker.tsx");
 const button = read("apps/web/src/components/chat/ComposerModelEffort.tsx");
 const execution = read("packages/client-runtime/src/state/threadExecution.ts");
 
@@ -42,9 +41,13 @@ const program = [
   ...["trimOrNull", "getRawSelectionValueById", "resolveDescriptorChoiceValue", "cloneDescriptor", "withDescriptorCurrentValue",
     "withLegacyUltracodeEffort", "getProviderOptionDescriptors", "getReportedOptionValue",
     "getProviderOptionCurrentValue", "getProviderOptionCurrentLabel"].map((name) => fn(shared, name)),
-  ...["isReasoningControl", "isReasoningSelect", "serviceTierSpeed", "buildTraitsTriggerDisplay"].map((name) =>
+  pick(traits, "^const REASONING_DESCRIPTOR_IDS[\\s\\S]*?;\\n"),
+  ...["isReasoningControl", "isReasoningSelect", "buildTraitsTriggerDisplay"].map((name) =>
     fn(traits, name)),
   fn(speed, "getTraitsSpeedDisplay"),
+  fn(traits, "selectableProviderOptionChoices"),
+  fn(picker, "isReasoningMenuOption"),
+  fn(picker, "isComposerModelOption"),
   fn(button, "splitSpeed"),
   fn(button, "columnControls"),
   `export function said(caps, options) {
@@ -60,14 +63,17 @@ const program = [
      const traits = { reportedModelSelection: null };
      const modelSelection = { instanceId: "one", model: "m", options };
      ${lines("const reasoning =", "if (descriptors.length === 0)")}
-     if (descriptors.length === 0) return null;
+     if (descriptors.length === 0) {
+       if (!visibility.descriptors.some(isComposerModelOption)) return null;
+       return { words: ["Options"], ultracode: false, detail: "Options" };
+     }
      ${lines("const display =", "const glyph =")}
      // The levels are named, not drawn.
      const glyph = null, effortDisplay = "label";
      ${lines("const word =", "return {")}
      // The button's own children, in their order.
-     const words = [word ?? fastLabel ?? "Fast mode", ...(fastLabel && word ? [fastLabel] : [])];
-     return { words, ultracode: display.ultracode, detail: display.label || "Fast mode" };
+     const words = [word ?? detail, ...(fast && word ? [display.speedLabel] : [])];
+     return { words, ultracode: display.ultracode, detail };
    }`,
 ].join("\n");
 
