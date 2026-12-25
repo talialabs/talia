@@ -201,16 +201,13 @@ fn two_servers_are_switched_between_and_removed() {
     tokio.block_on(a.kill());
 }
 
-/// The sidebar has no list of the servers: they are in the settings, each with what is done to it.
+/// The sidebar has no list of the servers, and no sign while all is well.
 #[test]
-fn the_sidebar_names_no_server_and_the_settings_switch_between_them() {
+fn the_settings_switch_between_the_servers_and_the_sidebar_does_not() {
     let mut runtime = scene("environments");
-    let named = |runtime: &Runtime<App>| {
-        let all = runtime.elements();
-        let mut inside = all.iter().filter(|one| one.path.contains("/sidebar/"));
-        inside.any(|one| one.text.as_deref() == Some("Workshop"))
-    };
-    assert!(!named(&runtime));
+    for key in ["environments", "environments-lost"] {
+        assert!(runtime.find(key).is_none(), "{key}");
+    }
     environments(&mut runtime);
     for key in ["machine:workshop", "machine:laptop", "machine-show:laptop"] {
         assert!(runtime.find(key).is_some(), "{key}");
