@@ -251,3 +251,56 @@ async fn needs_only_projects_and_settings() {
     assert_eq!(policy.cwd.as_deref(), Some("/project-root"));
     assert_eq!(policy.runtime_mode, RuntimeMode::FullAccess);
 }
+
+/// The agent of a report box gets a sandbox of reading alone, whatever its
+/// thread says, and no provider that cannot keep to it. talia's own.
+#[tokio::test]
+async fn an_agent_that_writes_a_report_only_reads() {
+    let case = Arc::new(Case {
+        name: String::new(),
+        project_root: Some("/project-root".into()),
+        project_error: false,
+        worktree_path: None,
+        runtime_mode: Some(RuntimeMode::FullAccess),
+        interaction_mode: Some(ProviderInteractionMode::Plan),
+        bare: false,
+        workspace: None,
+        workspace_error: false,
+        forge: BTreeMap::from([("GH_TOKEN".to_owned(), "secret".to_owned())]),
+        instance_environment: Vec::new(),
+        supported: None,
+        ceiling: None,
+        upstream: Value::Null,
+    });
+    let policy = Policy::new(PolicySources {
+        projects: Need::ready(case.clone()),
+        settings: Need::ready(case.clone()),
+        ceiling: Want::absent(),
+        modes: Want::absent(),
+        folders: Want::ready(case.clone()),
+        forge: Want::ready(case.clone()),
+    });
+    let with = |instance: &str| ModelSelection {
+        instance_id: id(instance),
+        ..thread(&case).model_selection
+    };
+    let mut report = thread(&case);
+    report.id = id("report-box:1");
+    for instance in ["claude-1", "claudeAgent"] {
+        let policy = policy.resolve(&report, &with(instance), true).await;
+        let policy = policy.expect("a policy");
+        assert!(policy.only_reads(), "{policy:?}");
+        assert_eq!(policy.runtime_mode, RuntimeMode::ApprovalRequired);
+        assert_eq!(policy.interaction_mode, ProviderInteractionMode::Default);
+        assert!(policy.environment.is_empty() && policy.workspace.is_none());
+    }
+    for instance in ["codex", "cursor", "claude-2"] {
+        let refused = policy.resolve(&report, &with(instance), true).await;
+        let refused = refused.expect_err(instance);
+        assert!(refused.to_string().starts_with("Only Claude can write"));
+    }
+    let other = policy
+        .resolve(&thread(&case), &with("claude-1"), true)
+        .await;
+    assert!(!other.expect("a policy").only_reads());
+}

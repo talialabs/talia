@@ -156,3 +156,140 @@ fn an_issue_of_the_box_is_filed_once() {
     let tomorrow = now.checked_add_millis(25 * 3_600_000).unwrap();
     folder.begin_box("late", tomorrow).unwrap();
 }
+
+/// The fixer's reader has the same list, and knows it after the issue is
+/// public.
+const FORM: &str = include_str!("../../../../autofix/form.py");
+
+/// The first and last of each group in `HIDDEN` of `form.py`.
+fn hidden() -> Vec<(char, char)> {
+    let line = { FORM.lines() }.find_map(|line| line.strip_prefix("HIDDEN = re.compile(\"["));
+    let mut rest = line.unwrap().strip_suffix("]\")").unwrap();
+    let mut groups = Vec::new();
+    let letter = |rest: &mut &str| {
+        let digits = if rest.starts_with("\\U") { 8 } else { 4 };
+        let (code, left) = rest[2..].split_at(digits);
+        *rest = left;
+        char::from_u32(u32::from_str_radix(code, 16).unwrap()).unwrap()
+    };
+    while !rest.is_empty() {
+        let first = letter(&mut rest);
+        let last = match rest.strip_prefix('-') {
+            None => first,
+            Some(left) => {
+                rest = left;
+                letter(&mut rest)
+            }
+        };
+        groups.push((first, last));
+    }
+    groups
+}
+
+#[test]
+fn what_nobody_sees_is_not_filed() {
+    let groups = hidden();
+    assert!(groups.len() >= 9, "{groups:?}");
+    let ends = groups.iter().flat_map(|(first, last)| [*first, *last]);
+    for unseen in ends.chain("\u{0}\u{7}\u{b}\u{1b}\u{7f}\u{85}\u{e0041}".chars()) {
+        let words = format!("It should{unseen} turn dark");
+        assert!(saying(&words).stops().is_some(), "{unseen:?} in the text");
+        let title = format!("The button{unseen} stays grey");
+        assert!(checked(&title, MADE).stops().is_some(), "{unseen:?}");
+        let version = MADE.replace("macos", &format!("mac{unseen}os"));
+        assert!(checked("The button stays grey", &version).stops().is_some());
+    }
+    // Both read the same characters, group by group.
+    for code in 0..=0xe_1000_u32 {
+        let Some(c) = char::from_u32(code).filter(|c| !c.is_control()) else {
+            continue;
+        };
+        let listed = groups
+            .iter()
+            .any(|(first, last)| (*first..=*last).contains(&c));
+        assert_eq!(talia_reports::is_unseen(c), listed, "U+{code:04X}");
+    }
+    assert!(saying("It should\n\tturn dark").stops().is_none());
+}
+
+#[test]
+fn an_unseen_character_hides_nothing_from_the_patterns() {
+    for (words, private) in [
+        (
+            "With ghp_0123456789\u{200b}abcdefghijABCDEF it",
+            "ghp_0123456789abcdefghijABCDEF",
+        ),
+        (
+            "Write to ada\u{2060}@hooli.example for it",
+            "ada@hooli.example",
+        ),
+        ("In Rocket Laun\u{ad}chpad it turns", "Rocket Launchpad"),
+    ] {
+        let found = saying(words);
+        assert!(found.private.iter().any(|one| one == private), "{found:?}");
+    }
+}
+
+#[test]
+fn the_version_is_looked_at_as_the_rest() {
+    let with = |version: &str| {
+        let at = "### Version\n\n";
+        let (before, after) = MADE.split_once(at).unwrap();
+        let (_, after) = after.split_once('\n').unwrap();
+        checked(
+            "The button stays grey",
+            &format!("{before}{at}{version}\n{after}"),
+        )
+    };
+    for version in [
+        "app 0.1.0-rehearsal.24, server 0.1.0-rehearsal.24 (3f2a9c1d), macos aarch64",
+        "app built from source, server 0.0.28-nightly.20251201.123 (3f2a9c1d+), linux x86_64",
+        "0.1.0",
+        "unknown",
+    ] {
+        let found = with(version);
+        assert_eq!((found.stops(), found.private), (None, vec![]), "{version}");
+    }
+    for version in [
+        "ghp_0123456789abcdefghijABCDEF",
+        "app 0.1.0 of Ada",
+        "app of hooli.dev",
+        "app 192.168.4.7",
+    ] {
+        assert!(!with(version).private.is_empty(), "{version}");
+    }
+}
+
+/// talia itself gives that title to the project of threads without one.
+#[test]
+fn no_project_is_nobodys_name() {
+    let issue = Issue {
+        title: "A thread with no project does not open".to_owned(),
+        body: MADE.to_owned(),
+    };
+    let names = [
+        "No project".to_owned(),
+        "/home/ada/.talia/scratch".to_owned(),
+    ];
+    assert_eq!(check(&issue, &names).stops(), None);
+}
+
+/// Each letter that is typed asks, on a server with thousands of threads.
+#[test]
+fn a_long_text_is_looked_at_soon_with_many_names() {
+    let names: Vec<String> = (0..5000)
+        .map(|at| format!("Orbital plan {at} of Zed"))
+        .collect();
+    let line = "It should turn dark when a word is in the message field. ";
+    let issue = Issue {
+        title: "The button stays grey".to_owned(),
+        body: MADE.replace(
+            "It should turn dark",
+            &format!("{}orbitalplan17ofzed", line.repeat(45)),
+        ),
+    };
+    let began = std::time::Instant::now();
+    let found = check(&issue, &names);
+    assert_eq!(found.private, ["orbitalplan17ofzed"]);
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+}

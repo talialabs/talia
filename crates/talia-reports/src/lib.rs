@@ -15,7 +15,7 @@ mod names;
 pub mod scrub;
 mod vocabulary;
 
-pub use boxed::{Checked, REPORT_THREAD, check};
+pub use boxed::{Checked, REPORT_THREAD, check, is_unseen};
 pub use build::{running, system, version_in};
 pub use folder::{BOXED_PER_DAY, Folder, KEPT, Listed, SENT_PER_DAY, sent_lately};
 pub use issue::{Held, Issue, REPOSITORY, issue, page};

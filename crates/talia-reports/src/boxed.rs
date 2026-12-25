@@ -45,6 +45,34 @@ static MENTION: LazyLock<Option<Regex>> =
 static UNSEEN: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"<!--[\s\S]*?(?:-->|$)|<[^>\n]*>").ok());
 
+/// `0.1.0` in a version is no address; four numbers are one.
+static NUMBERS: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(?<![\d.])\d+\.\d+\.\d+(?!\.?\d)").ok());
+/// The title of the project that has the threads without one, which this
+/// server gives it. As a name it would hold back whoever writes these words.
+const NO_PROJECT: &str = "no project";
+
+/// Characters that no reader sees and an agent does: `HIDDEN` of
+/// `autofix/form.py`.
+pub fn is_unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
+fn is_shown(c: char) -> bool {
+    !is_unseen(c) && (!c.is_control() || matches!(c, '\n' | '\t'))
+}
+
 /// What there is to say of an issue before it is filed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Checked {
@@ -70,26 +98,36 @@ impl Checked {
 /// now.
 pub fn check(issue: &Issue, private: &[String]) -> Checked {
     let mut checked = Checked::default();
-    let title = issue.title.trim();
+    // What cannot be seen must not part a name or a key in two.
+    let shown = |text: &str| -> String { text.chars().filter(|c| is_shown(*c)).collect() };
+    let (title, body) = (shown(&issue.title), shown(&issue.body));
+    let title = title.trim();
+    let private = { private.iter() }.filter(|it| !it.trim().eq_ignore_ascii_case(NO_PROJECT));
+    let private = names::that_may_be_in(&format!("{title}\n{body}"), private);
+    let private = private.as_slice();
     let mut texts = vec![title];
-    match fields(&issue.body) {
+    match fields(&body) {
         Ok((version, found)) => {
-            // Its numbers look like an address, and it is no sentence.
-            if names::one_is_in(version, private) {
-                checked.private.push(version.to_owned());
-            }
+            let bare = { NUMBERS.as_ref() }.map(|numbers| numbers.replace_all(version, ""));
+            checked
+                .private
+                .extend(private_in(bare.as_deref().unwrap_or(version), private));
             texts.extend(found);
         }
         Err(problem) => {
             checked.problem = Some(problem);
             // What is wrong with the headings hides nothing.
-            texts.push(&issue.body);
+            texts.push(&body);
         }
     }
     if title.is_empty() || title.contains('\n') {
         checked.problem = Some("The title is empty.".to_owned());
     } else if title.chars().count() > TITLE {
         checked.problem = Some(format!("The title is longer than {TITLE} letters."));
+    }
+    let mut written = issue.title.chars().chain(issue.body.chars());
+    if !written.all(is_shown) {
+        checked.problem = Some("There are characters in it that nobody can see.".to_owned());
     }
     for text in texts {
         checked.private.extend(private_in(text, private));
