@@ -138,15 +138,8 @@ fn a_steered_turn_has_one_line_and_with_the_setting_off_one_for_each_message() {
     let home = tempfile::tempdir().expect("a folder");
     let tall = (SIZE.0, 2_000.0);
     let mut runtime = scene_with(home.path().to_path_buf(), "one-fold", tall, || scenes::NOW);
-    let one = [
-        "ask",
-        "turn-fold:r1",
-        "drawn",
-        "blue",
-        "coloured",
-        "legend",
-        "done",
-    ];
+    // A short word before one that was sent in folds with the work; an answer stays.
+    let one = ["ask", "blue", "turn-fold:r1", "coloured", "legend", "done"];
     assert_eq!(rows(&runtime), one);
     assert_eq!(
         (says(&runtime, "Worked for"), says(&runtime, "Continued")),
