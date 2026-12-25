@@ -139,6 +139,7 @@ fn scrolled_under(runtime: &mut Runtime<App>, card: &str, under: &str) -> Option
     for _ in 0..12 {
         runtime.wheel(x, y, -100_000.0);
         settle(runtime);
+        println!("DIAG {:?}", found(runtime, "rows").map(|rows| rows.rect));
     }
     for _ in 0..400 {
         if let Some(at) = blank_over(runtime, card, Some(under)) {
@@ -378,13 +379,8 @@ fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, clock);
     rest(&mut runtime);
     runtime.update(|app, _| {
-        // Its hit would take the thread back to it.
-        if let Some(main) = app.main_mut() {
-            main.close_find();
-        }
         scenes::float_connecting(app, device);
     });
-    crate::asks_on_cards(&mut runtime);
     rest(&mut runtime);
     let chat = found(&runtime, "float-chat").expect("the chat").rect;
     let under = found(&runtime, "float-under")
@@ -396,6 +392,8 @@ fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
             main.float_under(under[3]);
         }
     });
+    rest(&mut runtime);
+    crate::asks_on_cards(&mut runtime);
     rest(&mut runtime);
     runtime
 }
