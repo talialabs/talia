@@ -24,7 +24,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
 use crate::http::HttpError;
-use crate::keys::Keys;
+use crate::keys::{Keys, Unanswered};
 use crate::pictures;
 
 /// The files that can be asked for. Past it the oldest is forgotten, and asked for anew when it is
@@ -173,7 +173,9 @@ async fn size_of(keys: &Keys, path: &str) -> Result<Option<u64>, HttpError> {
         .uri(path)
         .header(header::RANGE, "bytes=0-0");
     let answer = keys.request(request, Bytes::new(), false).await;
-    let answer = answer.map_err(|_| HttpError::Silent)?;
+    let answer = answer.map_err(|error| match error {
+        Unanswered::NotSent(why) | Unanswered::Lost(why) => HttpError::NotSent(why),
+    })?;
     match answer.status() {
         StatusCode::PARTIAL_CONTENT => {
             let range = answer.headers().get(header::CONTENT_RANGE);

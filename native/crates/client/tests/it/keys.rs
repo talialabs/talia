@@ -453,6 +453,8 @@ async fn the_systems_player_gets_the_parts_it_asks_for_and_nothing_of_another_se
 
     address.moved.store(true, Ordering::SeqCst);
     address.open.lock().expect("open").abort_all();
+    // Real time, as above: until the other server was asked who it is.
+    tokio::time::sleep(Duration::from_secs(4)).await;
     let (head, body) = play(at, &path, "0-9").await;
     assert!(
         head.starts_with("http/1.1 502 ") && body.is_empty(),
