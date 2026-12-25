@@ -43,6 +43,9 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
         .child(row().h(44.0).window_drag())
         .child(
             col()
+                .key("details")
+                .role("region")
+                .label("Thread details")
                 .grow(1.0)
                 .min_h(0.0)
                 .corners([0.0, 12.0, 12.0, 0.0])
@@ -51,9 +54,7 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .pb(crate::report_box_view::BELOW)
                 .child(
                     col()
-                        .key("details")
-                        .role("region")
-                        .label("Thread details")
+                        .key("details-scroll")
                         .grow(1.0)
                         .min_h(0.0)
                         .pr(RIGHT)

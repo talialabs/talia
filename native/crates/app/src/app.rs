@@ -1635,6 +1635,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
+    if let Some(due) = app.report_tick(heard) {
+        tx.wake_at_unix_key(report_box::WAKE, due);
+    }
     changed |= app.hints_due(heard);
     changed |= app.each_on_window(|app| {
         crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)

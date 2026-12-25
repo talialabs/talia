@@ -136,6 +136,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     ("row_layout_view.rs", 1, "the settings lie over the window"),
     (
+        "app/report_box.rs",
+        1,
+        "the report box is there once, over the window",
+    ),
+    (
         "app/notices.rs",
         1,
         "the window's own way back, which has no pane",

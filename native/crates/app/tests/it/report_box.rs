@@ -11,11 +11,12 @@ use talia_native_client::{Action, Call, Event, Refusal, Store};
 use crate::window::{actions, main_of};
 use crate::{FRAME, scene, scene_in, settle};
 
-const LAUNCH: &str = "orchestration.launchThread";
+pub(crate) const LAUNCH: &str = "orchestration.launchThread";
 const PERSIST: &str = "assets.persistChatAttachments";
-const WORDS: &str = "The send button stays grey when I paste a picture and write nothing.";
+pub(crate) const WORDS: &str =
+    "The send button stays grey when I paste a picture and write nothing.";
 
-fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
     (actions(runtime).iter())
         .filter_map(|action| match action {
             Action::Call { number, call } if call.method == method => Some((*number, call.clone())),
@@ -24,7 +25,7 @@ fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
         .collect()
 }
 
-fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
     let number = asked(runtime, method).last().expect("a call").0;
     let main = runtime.state.main_mut().expect("the main screen");
     main.heard(Event::Answered { number, answer });
@@ -32,7 +33,7 @@ fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusa
 }
 
 /// A press that is not the second of a double one.
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     for _ in 0..90 {
         runtime.frame(FRAME);
     }
@@ -40,23 +41,23 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
-fn type_in(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn type_in(runtime: &mut Runtime<App>, words: &str) {
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(runtime);
 }
 
-fn there(runtime: &Runtime<App>, key: &str) -> bool {
+pub(crate) fn there(runtime: &Runtime<App>, key: &str) -> bool {
     runtime.find(key).is_some()
 }
 
-fn said(runtime: &Runtime<App>) -> String {
+pub(crate) fn said(runtime: &Runtime<App>) -> String {
     let words = runtime.elements().into_iter().filter_map(|one| one.text);
     words.collect::<Vec<_>>().join("\n")
 }
 
-fn looked() -> Value {
+pub(crate) fn looked() -> Value {
     json!({"repository": "talialabs/talia", "version": "0.1.0", "system": "macos aarch64",
         "issues": [{"number": 12, "title": "The list is empty"}]})
 }
@@ -69,12 +70,12 @@ fn refused(why: &str) -> Refusal {
 }
 
 /// With a server that has an agent and a folder for threads without a project.
-fn writing() -> Runtime<App> {
+pub(crate) fn writing() -> Runtime<App> {
     let mut runtime = scene("report-writing");
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_config(
         &json!({"scratchWorkspaceRoot": "/home/keeper/scratch", "settings": {},
-        "providers": [{"instanceId": "claudeAgent", "models": [{"slug": "claude-opus-5-5"}]}]}),
+        "providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent", "models": [{"slug": "claude-opus-5-5"}]}]}),
     );
     settle(&mut runtime);
     runtime
@@ -312,7 +313,7 @@ fn the_button_covers_nothing() {
             };
             for one in &all {
                 let taken = match one.path.rsplit('/').next() {
-                    Some("composer" | "details") => true,
+                    Some("composer" | "details-scroll") => true,
                     // A conversation has the button in the margin of its message field.
                     Some("panel") => !talks(&one.path),
                     _ => false,

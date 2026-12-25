@@ -6,6 +6,7 @@
 //! - [`look`] has the colours and the type; [`keys`] what a key does outside a control.
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -669,6 +670,7 @@ fn panes(
     dark: bool,
     beside: Option<app::PaneId>,
     (window, room): (f32, f32),
+    in_pane: &Cell<bool>,
 ) -> El {
     let columns = app.window_columns(front);
     let shares: f32 = columns.iter().map(|column| column.width).sum();
@@ -679,6 +681,7 @@ fn panes(
         split: front.splits(),
         // The columns grow by this, so that each share is one of them.
         grows: share(columns.len()) / shares.max(f32::EPSILON),
+        in_pane,
     };
     let drawn = columns.iter().enumerate();
     let drawn =
@@ -699,7 +702,7 @@ fn share(columns: usize) -> f32 {
 }
 
 /// How the columns stand on the window.
-struct Columns {
+struct Columns<'a> {
     /// How wide the window is.
     window: f32,
     last: usize,
@@ -707,9 +710,11 @@ struct Columns {
     /// There is more than one pane on the window.
     split: bool,
     grows: f32,
+    /// The pane in the corner has the button of the report box.
+    in_pane: &'a Cell<bool>,
 }
 
-impl Columns {
+impl Columns<'_> {
     /// A column with what is between it and those beside it.
     fn beside(&self, index: usize, column: El) -> El {
         column
@@ -801,16 +806,23 @@ impl Columns {
                     let card = (beside == Some(id) && split)
                         .then(|| panel::column(app, main, dark).pr(0.0).pb(0.0));
                     let shown = row()
+                        .key("pane-row")
                         .grow(1.0)
                         .min_h(0.0)
                         .w_full()
                         .child(shown.grow(1.0).min_w(0.0))
                         .children(card.map(|card| pane_view::own(id, card).key("details-column")));
-                    let pane = gaps(col().key(main.pane_key())).child(shown);
+                    let pane = gaps(col().key(main.pane_key()));
                     let pane = match corner && fills {
-                        true => pane.pb(report_box_view::BELOW),
+                        // Under what the page floats over the pane, such as an open list.
+                        true => {
+                            self.in_pane.set(true);
+                            pane.pb(report_box_view::BELOW)
+                                .children(report_box_view::button(app, look, None))
+                        }
                         false => pane,
                     };
+                    let pane = pane.child(shown);
                     let pane = drag_view::pane(main, pane);
                     let pane = if split {
                         claims(pane, id)
@@ -1004,7 +1016,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
     let shared = std::cell::RefCell::new(&mut *cx);
-    let thread = panes(app, &shared, main, dark, beside, (width, room));
+    let in_pane = Cell::new(false);
+    let thread = panes(app, &shared, main, dark, beside, (width, room), &in_pane);
     let card = |talk| {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
@@ -1138,8 +1151,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(beside.filter(|_| alone).and_then(card).map(under))
         // Under the card that floats, and gone under the settings, whose controls reach the corner.
         .children(
-            (!covered)
-                .then(|| report_box_view::button(app, look, cx.window_size()))
+            (!covered && !in_pane.get())
+                .then(|| report_box_view::button(app, look, Some(cx.window_size())))
                 .flatten(),
         )
         .children(floating.into_iter().flatten().map(under))

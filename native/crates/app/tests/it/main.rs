@@ -208,6 +208,7 @@ mod recent_searches;
 mod refused;
 mod releases;
 mod report_box;
+mod report_box_kept;
 mod requests;
 mod restored;
 mod restoring;

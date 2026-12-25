@@ -9,7 +9,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::report_box::WRITING;
 
 use crate::about_view::open_link;
-use crate::app::report_box::{FIELD, Report, Sign, Stage};
+use crate::app::report_box::{FIELD, Report, Sign, Stage, WAKE};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::keys::meant_for;
@@ -27,7 +27,8 @@ const WIDTH: f32 = 400.0;
 const PAD: f32 = 14.0;
 const NAME: &str = "Report a problem with talia";
 
-pub(crate) fn button(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
+/// In a window of this size, or in the pane that ends in the window's corner.
+pub(crate) fn button(app: &App, look: &Look, window: Option<(f32, f32)>) -> Option<El> {
     let (_, main) = app.report_screen()?;
     let (sign, open) = (main.report_sign(), main.report_box_open());
     let said = match sign {
@@ -47,14 +48,19 @@ pub(crate) fn button(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
             .radius(3.0)
             .fill(look.waiting)
     });
+    let place = el().key("report-button");
+    let place = match window {
+        Some(window) => place.absolute(window.0 - EDGE - SIZE, window.1 - EDGE - SIZE),
+        // A pane ends as far from the window's edges.
+        None => place.pin(None, None, Some(0.0), Some(0.0)),
+    };
     Some(
-        el().key("report-button")
+        place
             .role("button")
             .focusable(true)
             .label(said.clone())
             .help(said)
             .expanded(open)
-            .absolute(window.0 - EDGE - SIZE, window.1 - EDGE - SIZE)
             .size(SIZE, SIZE)
             .radius(8.0)
             .center()
@@ -75,7 +81,7 @@ pub(crate) fn overlay(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
     // As much of the text as the window has room for, under its title and over the buttons.
     let rows = ((window.1 - 270.0) / 18.0).clamp(6.0, 24.0) as usize;
     let part = || match main.report_shown() {
-        Some(report) => one(look, report, rows),
+        Some(report) => one(look, report, main.report_says(report), rows),
         None => new(look, main),
     };
     let drawn = match server {
@@ -318,7 +324,8 @@ fn line(look: &Look, name: &str, words: &str, needs: bool) -> El {
 }
 
 /// One report that is on its way.
-fn one(look: &Look, report: &Report, rows: usize) -> El {
+/// `said`: what became of the last reply.
+fn one(look: &Look, report: &Report, said: Option<String>, rows: usize) -> El {
     let stage = report.stage();
     let thread = report.thread.clone();
     let title = match stage {
@@ -357,6 +364,7 @@ fn one(look: &Look, report: &Report, rows: usize) -> El {
         .pb(PAD - 2.0)
         .gap(10.0)
         .child(head);
+    let said = said.map(|said| alert(look, &said).key("report-lost"));
     let foot = || row().key("report-foot").gap(8.0).items_center();
     let space = || el().grow(1.0);
     let (opened, discarded, again) = (thread.clone(), thread.clone(), thread.clone());
@@ -431,7 +439,7 @@ fn one(look: &Look, report: &Report, rows: usize) -> El {
                 .wrap()
                 .key("report-question");
             let off = report.reply.text.trim().is_empty();
-            part.child(question).child(field).child(
+            part.child(question).child(field).children(said).child(
                 foot()
                     .child(discard("Discard", false))
                     .child(space())
@@ -442,6 +450,7 @@ fn one(look: &Look, report: &Report, rows: usize) -> El {
         }
         Stage::Stopped => part
             .child(alert(look, "The agent ended without a text for the issue."))
+            .children(said)
             .child(
                 foot()
                     .child(discard("Discard", false))
@@ -521,9 +530,11 @@ fn draft(look: &Look, report: &Report, most: usize) -> El {
                     &mut report.title
                 })
             })
-            .on_change(move |app: &mut App, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.report_text_typed(&typed);
+            .on_change(move |app: &mut App, tx: &mut Tx| {
+                let now = app.time();
+                let main = app.main_mut();
+                if let Some(due) = main.and_then(|main| main.report_text_typed(&typed, now)) {
+                    tx.wake_at_unix_key(WAKE, due);
                 }
             })
             .build(&look.kit)

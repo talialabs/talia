@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use rune::{TextEdit, Tx};
+use rune::{TextEdit, Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
@@ -22,6 +22,7 @@ use talia_native_client::send::{Outgoing, with_sources};
 use talia_native_client::thread::{Kind, RunStatus, ThreadFold, ThreadView};
 use talia_native_client::threads::actions::archive;
 use talia_native_client::threads::{self as start, Launch, Workspace};
+use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
 
 use super::fault_reports::Failure;
@@ -32,7 +33,13 @@ use super::{App, Main};
 /// The key of the field that a new report is written in.
 pub(crate) const FIELD: &str = "report-words";
 const OLD_SERVER: &str = "This server cannot write reports yet. Update it.";
+const NO_CLAUDE: &str = "Writing a report needs Claude on this server.";
 const AGAIN: &str = "Go on, and end with the JSON block.";
+const MAY_BE_SENT: &str =
+    "The app closed before the server answered. This may have been sent already.";
+pub(crate) const WAKE: WakeKey = WakeKey::new(263);
+/// How long the typing rests before the server looks at the text.
+const REST: Millis = 600;
 
 #[derive(Default)]
 pub struct State {
@@ -47,7 +54,12 @@ pub struct State {
     all: Vec<Report>,
     /// Those that were put away, until the list says so too.
     gone: HashSet<String>,
+    /// The server cannot write reports: what is written here waits for nothing.
+    too_old: bool,
 }
+
+/// The newest turn of a thread and how it stands.
+type Turn = Option<(String, RunStatus)>;
 
 pub struct Report {
     pub thread: String,
@@ -59,17 +71,23 @@ pub struct Report {
     /// The agent's answer that the text was made of, by its line in the thread.
     taken: Option<String>,
     question: Option<String>,
-    /// The question has its answer, and the agent has yet to say more.
-    replied: bool,
+    /// The question has its answer, and the agent has yet to say more: the newest turn then.
+    replied: Option<Turn>,
     /// What the agent asked to do and was told not to.
     declined: HashSet<String>,
     pub title: TextEdit,
     pub body: TextEdit,
+    /// The text is there and is the person's: no answer of the agent changes it any more.
+    has_text: bool,
     pub reply: TextEdit,
     /// An open issue that says the same.
     pub same: Option<u64>,
     checked: Option<Result<Checked, String>>,
+    /// The exact text that `checked` is about.
+    looked_at: Option<Public>,
     checking: bool,
+    /// When the server is asked about what was typed.
+    due: Option<Millis>,
     /// The text is another one than the server is looking at.
     stale: bool,
     pub filing: bool,
@@ -117,14 +135,17 @@ impl Report {
             listed: false,
             taken: None,
             question: None,
-            replied: false,
+            replied: None,
             declined: HashSet::new(),
             title: TextEdit::new(""),
             body: TextEdit::new(""),
+            has_text: false,
             reply: TextEdit::new(""),
             same: None,
             checked: None,
+            looked_at: None,
             checking: false,
+            due: None,
             stale: false,
             filing: false,
             failure: None,
@@ -162,9 +183,14 @@ impl Report {
         { self.issue.as_deref() }.or_else(|| noted?.issue.as_deref())
     }
 
+    /// The text as it stands was looked at, and nothing is in its way.
     #[must_use]
     pub fn may_go(&self) -> bool {
-        !self.filing && matches!(&self.checked, Some(Ok(checked)) if checked.may_go())
+        !self.filing
+            && !self.checking
+            && self.due.is_none()
+            && self.looked_at.as_ref() == Some(&self.public())
+            && matches!(&self.checked, Some(Ok(checked)) if checked.may_go())
     }
 
     /// The message that the agent was given.
@@ -192,9 +218,17 @@ impl Report {
         }
     }
 
+    fn turn(&self) -> Turn {
+        let run = self.view.as_ref()?.runs.last()?;
+        Some((run.id.clone(), run.status))
+    }
+
     fn last_run(&self) -> Option<RunStatus> {
-        let runs = &self.view.as_ref()?.runs;
-        runs.last().map(|run| run.status)
+        self.turn().map(|(_, status)| status)
+    }
+
+    fn runs(&self) -> bool {
+        matches!(self.last_run(), Some(RunStatus::Held | RunStatus::Running))
     }
 
     /// What the agent said last, once its turn is over, and the id of that line.
@@ -212,6 +246,13 @@ impl Report {
         })
     }
 
+    fn take_checked(&mut self, answer: Result<Value, Refusal>) {
+        self.checked = Some(match answer {
+            Ok(answer) => rules::checked(&answer),
+            Err(refusal) => Err(refusal_words(&refusal)),
+        });
+    }
+
     #[must_use]
     pub fn stage(&self) -> Stage {
         if self.issue().is_some() {
@@ -221,13 +262,13 @@ impl Report {
             return Stage::Unsure;
         }
         // What the person changed is there before the thread has been read.
-        if self.replied {
+        if self.replied.is_some() {
             return Stage::Working;
         }
         if self.question.is_some() {
             return Stage::Asks;
         }
-        if !self.body.text.is_empty() {
+        if self.has_text {
             return Stage::Ready;
         }
         let Some(view) = self.view.as_ref().filter(|view| view.loaded) else {
@@ -273,6 +314,11 @@ impl Main {
     #[must_use]
     pub fn report_error(&self) -> Option<&str> {
         self.report_box.error.as_deref()
+    }
+
+    /// Why the last reply to its agent is back in the box.
+    pub(crate) fn report_says(&self, report: &Report) -> Option<String> {
+        self.field_says(&report.thread)
     }
 
     #[must_use]
@@ -328,6 +374,12 @@ impl Main {
             .iter()
             .find(|one| one.stage().needs_you());
         let waits = waits.map(|one| one.thread.clone());
+        if self.report_box.error.is_none()
+            && self.report_is_written()
+            && self.may_have_arrived(WRITING)
+        {
+            self.report_box.error = Some(MAY_BE_SENT.to_owned());
+        }
         let writes = self.report_is_written() || self.report_box.error.is_some();
         self.show_report_of(waits.filter(|_| !writes));
     }
@@ -358,6 +410,9 @@ impl Main {
         let words = self.report_box.field.text.clone();
         self.report_box.error = None;
         self.keep_report_words(WRITING, words);
+        if !self.report_is_written() {
+            self.forget_doubt(WRITING);
+        }
     }
 
     fn keep_report_words(&mut self, key: &str, words: String) {
@@ -399,6 +454,7 @@ impl Main {
             files: self.take_files(WRITING),
             ..Outgoing::default()
         };
+        self.forget_doubt(WRITING);
         // Kept on disk until the server has it.
         self.sending(WRITING, &message);
         self.report_box.field.replace_text("");
@@ -407,8 +463,14 @@ impl Main {
         self.report_box.open = false;
         self.report_box.starting.push(message.clone());
         self.call(rules::look(), move |main, answer| match answer {
-            Ok(look) if look["repository"].is_string() => main.place_report(message, around, look),
-            Ok(_) => main.report_failed(&message, OLD_SERVER.to_owned()),
+            Ok(look) if look["repository"].is_string() => {
+                main.report_box.too_old = false;
+                main.place_report(message, around, look);
+            }
+            Ok(_) => {
+                main.report_box.too_old = true;
+                main.report_failed(&message, OLD_SERVER.to_owned());
+            }
             Err(refusal) => main.report_failed(&message, refusal_words(&refusal)),
         });
     }
@@ -433,11 +495,8 @@ impl Main {
     }
 
     fn launch_report(&mut self, message: Outgoing, around: &Around, look: &Value, project: String) {
-        let root = self.project(&project);
-        let root = root.map(|it| it.workspace_root.clone()).unwrap_or_default();
-        let defaults = start::defaults(self.server_config().value(), &project, &root, true);
-        let Some(model) = defaults.model.or(defaults.first_model) else {
-            self.report_failed(&message, "No agent is set up on this server.".to_owned());
+        let Some(model) = rules::model(self.server_config().value(), &project) else {
+            self.report_failed(&message, NO_CLAUDE.to_owned());
             return;
         };
         let launch = Launch {
@@ -537,6 +596,11 @@ impl Main {
 
     /// Follows the reports the list has, and lets go of those it does not have any more.
     pub(super) fn sync_reports(&mut self) {
+        let shell = &self.view.shell;
+        // Before the server's own list is here, no report is missing from it.
+        if !shell.loaded || shell.copied {
+            return;
+        }
         let rows = self.view.shell.threads.iter();
         let there: HashSet<String> = rows
             .filter(|row| rules::is_report(&row.id))
@@ -558,15 +622,31 @@ impl Main {
                 }
             }
         }
-        // A reply that did not arrive is in the drafts again.
-        let mut all = std::mem::take(&mut self.report_box.all);
-        for one in all.iter_mut().filter(|one| one.replied) {
-            if let Some(words) = self.drafts.get(&one.thread) {
+    }
+
+    /// A reply that did not arrive is in the drafts again.
+    fn take_replies_back(&mut self) {
+        for one in &mut self.report_box.all {
+            let words = self.drafts.get(&one.thread);
+            if let Some(words) = words.filter(|_| one.replied.is_some()) {
                 one.reply.replace_text(words.clone());
-                one.replied = false;
+                one.replied = None;
             }
         }
-        self.report_box.all = all;
+    }
+
+    /// Asks about what was typed once that rests. Returns when to come again.
+    pub fn report_tick(&mut self, now: Millis) -> Option<Millis> {
+        self.take_replies_back();
+        let all = self.report_box.all.iter();
+        let due = all.filter(|one| one.due.is_some_and(|due| due <= now));
+        let due: Vec<String> = due.map(|one| one.thread.clone()).collect();
+        for thread in due {
+            self.check_report(&thread);
+        }
+        { self.report_box.all.iter() }
+            .filter_map(|one| one.due)
+            .min()
     }
 
     fn leave_report(&mut self, report: Report) {
@@ -585,8 +665,12 @@ impl Main {
             let mut report = Report::new(thread);
             if let Some(changed) = self.drafts.get(&rules::changed_key(thread)) {
                 let (title, body) = changed.split_once('\n').unwrap_or((changed, ""));
-                report.title.replace_text(title);
-                report.body.replace_text(body);
+                // One that was emptied is written by the agent's answer again.
+                if !body.trim().is_empty() {
+                    report.title.replace_text(title);
+                    report.body.replace_text(body);
+                    report.has_text = true;
+                }
             }
             if let Some(reply) = self.drafts.get(thread) {
                 report.reply.replace_text(reply.clone());
@@ -670,6 +754,12 @@ impl Main {
             })
             .collect();
         one.view = Some(view);
+        // The turn that had the reply is over; what it said, if anything, is taken in below.
+        let turn = one.turn();
+        if !one.runs() && one.replied.as_ref().is_some_and(|then| *then != turn) {
+            one.replied = None;
+            one.question = None;
+        }
         let said = one
             .said()
             .filter(|(id, _)| one.taken.as_deref() != Some(id));
@@ -692,22 +782,27 @@ impl Main {
     }
 
     fn take_report_answer(&mut self, thread: &str, id: String, said: &str) {
-        let changed = self.drafts.contains_key(&rules::changed_key(thread));
         let Some(one) = self.report_mut(thread) else {
             return;
         };
-        let answer = rules::answer(said, one.prompt().unwrap_or_default());
         one.taken = Some(id);
+        one.replied = None;
+        // What is on the screen is what a press files.
+        if one.has_text {
+            // Unless it is of before a restart, somebody looked at it already.
+            if one.looked_at.is_none() {
+                self.check_report(thread);
+            }
+            return;
+        }
+        let answer = rules::answer(said, one.prompt().unwrap_or_default());
         one.question = None;
-        one.replied = false;
         match answer {
             Some(Answer::Text { public, same }) => {
                 one.same = same;
-                // What the person changed before a restart stays.
-                if !changed {
-                    one.title.replace_text(public.title);
-                    one.body.replace_text(public.body);
-                }
+                one.title.replace_text(public.title);
+                one.body.replace_text(public.body);
+                one.has_text = true;
                 self.check_report(thread);
             }
             Some(Answer::Question(question)) => one.question = Some(question),
@@ -715,16 +810,22 @@ impl Main {
         }
     }
 
-    /// The person changed the text of an issue.
-    pub(crate) fn report_text_typed(&mut self, thread: &str) {
-        let Some(one) = self.report_mut(thread) else {
-            return;
-        };
+    /// The person changed the text of an issue. Returns when [`Main::report_tick`] is due.
+    pub(crate) fn report_text_typed(&mut self, thread: &str, now: Millis) -> Option<Millis> {
+        let one = self.report_mut(thread)?;
         one.failure = None;
+        let due = now + REST;
+        one.due = Some(due);
+        for edit in [&mut one.title, &mut one.body] {
+            if !edit.text.chars().all(rules::is_shown) {
+                let shown = rules::shown(&edit.text);
+                edit.amend_text(shown);
+            }
+        }
         let title = one.title.text.replace('\n', " ");
         let words = format!("{title}\n{}", one.body.text);
         self.keep_report_words(&rules::changed_key(thread), words);
-        self.check_report(thread);
+        Some(due)
     }
 
     pub(crate) fn report_reply_typed(&mut self, thread: &str) {
@@ -738,41 +839,44 @@ impl Main {
         let Some(one) = self.report_mut(thread) else {
             return;
         };
-        if one.body.text.is_empty() {
+        one.due = None;
+        if !one.has_text {
             return;
         }
         one.stale = one.checking;
         if std::mem::replace(&mut one.checking, true) {
             return;
         }
-        let call = rules::check(thread, &one.public());
+        let shown = one.public();
+        let call = rules::check(thread, &shown);
         let thread = thread.to_owned();
         self.call(call, move |main, answer| {
             let Some(one) = main.report_mut(&thread) else {
                 return;
             };
             one.checking = false;
-            let stale = one.stale;
-            main.show_checked(&thread, answer);
-            if stale {
+            one.looked_at = Some(shown);
+            one.take_checked(answer);
+            if one.stale {
                 main.check_report(&thread);
             }
         });
     }
 
-    /// Takes in what the server says of a text. Scenes give their own.
+    /// For scenes and tests: what the server says of the text as it is.
     pub fn show_checked(&mut self, thread: &str, answer: Result<Value, Refusal>) {
         if let Some(one) = self.report_mut(thread) {
-            one.checked = Some(match answer {
-                Ok(answer) => rules::checked(&answer),
-                Err(refusal) => Err(refusal_words(&refusal)),
-            });
+            (one.checking, one.due) = (false, None);
+            one.looked_at = Some(one.public());
+            one.take_checked(answer);
         }
     }
 
-    /// For scenes: a report whose thread is this.
+    /// For scenes and tests: the thread of a report is this now.
     pub fn show_report_thread_of(&mut self, thread: &str, view: ThreadView) {
-        self.report_box.all.push(Report::new(thread));
+        if self.report_mut(thread).is_none() {
+            self.report_box.all.push(Report::new(thread));
+        }
         self.show_report_thread(thread, view);
     }
 
@@ -827,6 +931,7 @@ impl Main {
 
     /// Answers the agent's question, or asks it to try again when it ended without a text.
     pub fn answer_report(&mut self, thread: &str) {
+        self.forget_doubt(thread);
         let Some(one) = self.report_mut(thread) else {
             return;
         };
@@ -838,7 +943,7 @@ impl Main {
         if text.is_empty() {
             return;
         }
-        one.replied = true;
+        one.replied = Some(one.turn());
         one.reply.replace_text("");
         self.drafts.remove(thread);
         let message = Outgoing {
@@ -858,10 +963,7 @@ impl Main {
             return;
         };
         let report = self.report_box.all.remove(at);
-        let runs = matches!(
-            report.last_run(),
-            Some(RunStatus::Held | RunStatus::Running)
-        );
+        let runs = report.runs();
         let kept = self.drafts.get(&rules::changed_key(thread)).cloned();
         self.leave_report(report);
         self.report_box.gone.insert(thread.to_owned());
@@ -891,6 +993,8 @@ impl Main {
         for one in &mut self.report_box.all {
             one.following = None;
             (one.checking, one.stale, one.filing) = (false, false, false);
+            // The new connection is asked about it.
+            one.looked_at = None;
         }
         for message in std::mem::take(&mut self.report_box.starting) {
             let why = "The connection was replaced before the server answered.";
@@ -911,7 +1015,7 @@ impl App {
             (
                 state.open,
                 main.report_sign(),
-                some || main.report_is_written(),
+                some || main.report_is_written() && !state.too_old,
             )
         };
         let mut best = None;
@@ -937,6 +1041,12 @@ impl App {
             Some(server) => self.screen_of_mut(server),
             None => self.main_mut(),
         }
+    }
+
+    /// Returns when to come again.
+    pub(super) fn report_tick(&mut self, now: Millis) -> Option<Millis> {
+        let server = self.report_server();
+        self.report_screen_of(server.as_deref())?.report_tick(now)
     }
 
     /// A report of the server whose box is drawn, for its fields.

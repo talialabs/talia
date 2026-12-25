@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use talia_native_client::report_box::{Around, prompt};
 use talia_native_client::requests::Reply;
-use talia_native_client::thread::{RunStatus, Status};
+use talia_native_client::thread::{RunStatus, Status, ThreadView};
 
 use crate::app::{App, Main};
 use crate::scenes::{self, Scene, answer, item, thread_of, user};
@@ -86,6 +86,18 @@ pub fn checked(private: &[&str], doubtful: &[&str]) -> Value {
     json!({"private": private, "doubtful": doubtful, "problem": null, "sent": false, "issue": null})
 }
 
+/// The thread of a report later on: what was said in which turn, and how each ended.
+#[must_use]
+pub fn later(said: &[(&str, &str)], runs: &[(&str, RunStatus)]) -> ThreadView {
+    let said = { said.iter().enumerate() }.map(|(at, (run, words))| match at {
+        // As in the scenes: a line keeps its id.
+        0 => answer("said", run, words),
+        _ => answer(&format!("said-{at}"), run, words),
+    });
+    let items = [user("ask", "r1", &asked())].into_iter().chain(said);
+    thread_of(items.collect(), runs)
+}
+
 fn open(app: &mut App, dark: bool, then: impl FnOnce(&mut Main)) {
     tools(app, dark);
     if let Some(main) = app.main_mut() {
@@ -114,8 +126,16 @@ pub fn ready(app: &mut App, dark: bool) {
     let happened = "The send button stays grey after a picture was pasted. The picture shows a \
         message field with one small picture and no words.";
     open(app, dark, |main| {
-        report(main, READY, Some(&said(happened)), Some(checked(&[], &[])));
+        report(main, READY, Some(&said(happened)), None)
     });
+    looked_at(app, checked(&[], &[]));
+}
+
+/// The server has answered about the text that is open.
+fn looked_at(app: &mut App, found: Value) {
+    if let Some(main) = app.main_mut() {
+        main.show_checked(READY, Ok(found));
+    }
 }
 
 fn blocked(app: &mut App, dark: bool) {
@@ -123,8 +143,9 @@ fn blocked(app: &mut App, dark: bool) {
         too, and so does ada@hooli.example.";
     let found = checked(&["Rocket Launchpad", "ada@hooli.example"], &["Zorblatt"]);
     open(app, dark, |main| {
-        report(main, READY, Some(&said(happened)), Some(found))
+        report(main, READY, Some(&said(happened)), None)
     });
+    looked_at(app, found);
 }
 
 fn asks(app: &mut App, dark: bool) {
@@ -166,7 +187,7 @@ fn greedy(app: &mut App) {
 fn failed(app: &mut App, dark: bool) {
     open(app, dark, |main| {
         main.write_report(WORDS);
-        main.show_report_error("Not sent. No agent is set up on this server.");
+        main.show_report_error("Not sent. Writing a report needs Claude on this server.");
     });
 }
 
