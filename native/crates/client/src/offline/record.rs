@@ -97,6 +97,8 @@ fn about(event: &EventEnvelope) -> Option<(&'static str, &str)> {
         "provider-turn.updated" => "turn",
         "checkpoint.captured" => "checkpoint",
         "run-attempt.created" | "run-attempt.updated" => "attempt",
+        // Which steps stand under one line.
+        "node.updated" => "node",
         _ => return None,
     };
     Some((family, event.payload.id.as_deref()?))
