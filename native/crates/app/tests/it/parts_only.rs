@@ -50,7 +50,8 @@ fn switches_and_checkboxes_are_the_shared_parts() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// How many buttons each file still makes by hand: `file count`. A number only goes down.
+/// How many buttons each file may still make by hand: `file count`. Fewer is never red, so that
+/// changes which never met do not break each other; `scripts/buttons-by-hand` lowers the numbers.
 const BUTTONS: &str = include_str!("buttons_by_hand.txt");
 
 #[test]
@@ -58,7 +59,7 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
-    let mut listed: BTreeMap<String, usize> = BUTTONS
+    let listed: BTreeMap<String, usize> = BUTTONS
         .lines()
         .map(|line| {
             let (name, count) = line.split_once(' ').expect("a file and its number");
@@ -73,7 +74,7 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
         let name = name.to_string_lossy().replace('\\', "/");
         let (now, before) = (
             text.matches(".role(\"button\")").count(),
-            listed.remove(&name).unwrap_or(0),
+            listed.get(&name).copied().unwrap_or(0),
         );
         if now > before {
             wrong.push(format!(
@@ -81,13 +82,7 @@ fn no_file_makes_more_buttons_by_hand_than_before() {
                  talia_native_parts::button. A whole row or card that is pressed is no such \
                  button: raise its number in buttons_by_hand.txt"
             ));
-        } else if now < before {
-            wrong.push(format!(
-                "{name}: {now} buttons by hand now, write that in buttons_by_hand.txt"
-            ));
         }
     }
-    let gone = listed.into_keys();
-    wrong.extend(gone.map(|name| format!("{name} is gone: take it out of buttons_by_hand.txt")));
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
