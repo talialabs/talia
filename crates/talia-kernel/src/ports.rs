@@ -235,14 +235,24 @@ pub trait SettingsWriter: Send + Sync {
     /// Takes what the state folder of another server says in its settings and
     /// keybindings and these do not: what somebody set here stays. `projects`
     /// has the id here of each project there; the settings of others are left.
-    /// That folder is a copy, which this may bring up to date.
+    /// `before` has what came earlier, as [`SettingsTaken`] named it: where it
+    /// is not here, somebody removed it, and it does not come again. That folder
+    /// is a copy, which this may bring up to date.
     async fn take_in(
         &self,
         state: &std::path::Path,
         projects: &std::collections::BTreeMap<String, String>,
+        before: &std::collections::BTreeSet<String>,
     ) -> Result<SettingsTaken, Cause> {
-        let _ = (state, projects);
+        let _ = (state, projects, before);
         Err(crate::cause("these settings take none of another server"))
+    }
+
+    /// Where "Automatically pull" is on for all projects, switches it off for
+    /// these, which another server pulls. Says whether it is on for all.
+    async fn hold_pulls(&self, projects: &[String]) -> Result<bool, Cause> {
+        let _ = projects;
+        Err(crate::cause("these settings pull nothing"))
     }
 }
 
@@ -3662,6 +3672,9 @@ pub trait ProjectActions: Send + Sync {
 /// does it together with a person.
 #[derive(Clone, Debug)]
 pub struct AppImportLook {
+    /// Which home it is, by the path that all its names lead to: this is what
+    /// the person says yes to.
+    pub home: PathBuf,
     pub report: String,
     /// What the person is asked before it.
     pub question: String,

@@ -543,7 +543,7 @@ impl Making {
         }
         let store = Store::open(options).await?;
         progress("Ending in the copy what was still running");
-        let access = access::read(&store, self.source.state(), now.clone()).await;
+        let access = access::of_rows(&store, now.clone()).await;
         let read_all = self.is_stage || newer.is_some();
         let parked = self.park(&store, env, now, read_all).await;
         let sign_ins = sign_ins::read(&store, self.source.state()).await;
@@ -569,6 +569,11 @@ impl Making {
             let (home, state) = (source.home(), source.state());
             files::copy(home, state, &self.staging, &self.state, &attachments)
         })?;
+        let access = access::Access {
+            machines: access.machines,
+            devices: access.devices,
+            ..copied.access
+        };
         let Parked {
             stopped,
             mut switched_off,

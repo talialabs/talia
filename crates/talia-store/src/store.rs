@@ -570,10 +570,10 @@ impl Store {
         &self,
         state: &StateDir,
         stamp: &str,
-        keep: Option<PathBuf>,
+        keep: Vec<PathBuf>,
     ) -> Result<PathBuf> {
         let (state, stamp) = (state.clone(), stamp.to_owned());
-        self.read(move |conn| backup::before_import(conn, &state, &stamp, keep.as_deref()))
+        self.read(move |conn| backup::before_import(conn, &state, &stamp, &keep))
             .await
     }
 

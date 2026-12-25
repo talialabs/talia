@@ -1,5 +1,6 @@
 //! The feature as the server assembles it.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -389,7 +390,11 @@ async fn takes_in_what_the_other_app_has_besides() {
     let writer = started.server.writer.lock().unwrap().clone().unwrap();
     let ids = [("there".to_owned(), "here".to_owned())].into();
 
-    let taken = writer.get().take_in(theirs.path(), &ids).await.unwrap();
+    let take_in = async |before: &BTreeSet<String>| {
+        let taken = writer.get().take_in(theirs.path(), &ids, before);
+        taken.await.unwrap()
+    };
+    let taken = take_in(&BTreeSet::new()).await;
     assert_eq!(
         taken.taken,
         ["projectSettingsOverrides.here", "providerInstances.work"]
@@ -422,7 +427,47 @@ async fn takes_in_what_the_other_app_has_besides() {
         assert_eq!(keys.contains(key), is_there, "{key}: {keys}");
     }
 
-    let again = writer.get().take_in(theirs.path(), &ids).await.unwrap();
+    let again = take_in(&BTreeSet::new()).await;
     assert_eq!((again.taken, again.keybindings_taken), (vec![], vec![]));
+
+    // What came and somebody removed since does not come again.
+    let removed = json!({"key": "mod+alt+3", "command": "script.test.run"});
+    let removed = started.call("server.removeKeybinding", removed).await;
+    removed.unwrap();
+    let before = taken.keybindings_taken.iter().cloned().collect();
+    assert_eq!(take_in(&before).await.keybindings_taken, [""; 0]);
+    let again = take_in(&BTreeSet::new()).await;
+    assert_eq!(again.keybindings_taken, taken.keybindings_taken);
+    store.close().await;
+}
+
+/// Another server pulls the projects that an import brings.
+#[tokio::test]
+async fn projects_that_came_are_not_pulled_here_too() {
+    let folder = tempfile::tempdir().unwrap();
+    let write = |settings: Value| {
+        fs::write(folder.path().join("settings.json"), settings.to_string()).unwrap();
+    };
+    write(json!({"projectSettingsOverrides": {"mine": {"defaultAutoPull": true}}}));
+    let store = Store::open(Options::new(StateDir::new(folder.path())));
+    let store = store.await.unwrap();
+    let started = Started::with_store(folder.path(), Some(Arc::new(store.clone()))).await;
+    let writer = started.server.writer.lock().unwrap().clone().unwrap();
+    let projects = ["came".to_owned(), "mine".to_owned()];
+    let own = async || {
+        let settings = started.call("server.getSettings", json!({})).await.unwrap();
+        settings["projectSettingsOverrides"].clone()
+    };
+
+    assert!(!writer.get().hold_pulls(&projects).await.unwrap());
+    assert_eq!(own().await, json!({"mine": {"defaultAutoPull": true}}));
+    writer
+        .get()
+        .update(json!({"defaultAutoPull": true}))
+        .await
+        .unwrap();
+    assert!(writer.get().hold_pulls(&projects).await.unwrap());
+    let held = json!({"mine": {"defaultAutoPull": true}, "came": {"defaultAutoPull": false}});
+    assert_eq!(own().await, held);
     store.close().await;
 }

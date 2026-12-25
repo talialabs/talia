@@ -58,7 +58,7 @@ run out of room for metadata first (upstream reads that from sysfs); then the fu
 copy is tried.
 
 `Store::copy_before_import` makes the same copy of a running talia's database before an import writes into it,
-`statev2.sqlite.before-import-<time>`. It never writes over one that is there, and keeps the two newest and the one an import that was cut off names.
+`statev2.sqlite.before-import-<time>`. It never writes over one that is there, and keeps the two newest and those that imports that were cut off name.
 
 Two copies are kept, from before the last two updates. A version that fails after one
 of several migrations is started again by systemd and copies again, so nothing is

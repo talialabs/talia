@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::access::{self, Access};
 use crate::antigravity::{self, Antigravity};
 use crate::error::{Result, file};
 use crate::settings::{self, Changes};
@@ -63,6 +64,8 @@ const USAGE: &[&str] = &[
 pub(crate) struct Copied {
     pub attachments: usize,
     pub settings: Changes,
+    /// Of [`Access`], what the settings and the names of the secrets say.
+    pub access: Access,
     /// A settings file that is no JSON, which may hold a secret anywhere.
     pub unreadable_settings: bool,
     pub left_out: Vec<(&'static str, &'static str)>,
@@ -218,6 +221,7 @@ pub(crate) fn copy(
     match fs::read(&source) {
         Ok(bytes) => match talia_json::from_slice::<Value>(&bytes) {
             Ok(mut read) => {
+                copied.access = access::of_files(from, &read);
                 copied.settings = settings::separate(&mut read);
                 let target = to.join("settings.json");
                 let text = format!("{}\n", talia_json::stringify_pretty(&read));
@@ -225,9 +229,14 @@ pub(crate) fn copy(
                 copied.codex_accounts = settings::codex_accounts(&read);
                 settings = Some(read);
             }
-            Err(_) => copied.unreadable_settings = true,
+            Err(_) => {
+                copied.access = access::of_files(from, &Value::Null);
+                copied.unreadable_settings = true;
+            }
         },
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            copied.access = access::of_files(from, &Value::Null);
+        }
         Err(error) => return Err(file("read", &source)(error)),
     }
     copied.antigravity = antigravity::copy(from, to, settings.as_ref())?;

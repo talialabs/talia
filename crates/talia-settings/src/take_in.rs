@@ -1,7 +1,7 @@
 //! What another server's settings say and these do not: for an import into a
 //! server that has settings of its own, which stay.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -17,6 +17,12 @@ use crate::service::SettingsService;
 use crate::value::Object;
 
 const PROJECTS: &str = "projectSettingsOverrides";
+const PULL: &str = "defaultAutoPull";
+
+/// How a keybinding is named in the answer.
+fn named(rule: &Rule) -> String {
+    format!("{} ({})", rule.command, rule.key)
+}
 
 /// [`talia_kernel::SettingsWriter::take_in`].
 pub(crate) async fn take_in(
@@ -24,6 +30,7 @@ pub(crate) async fn take_in(
     keybindings: &Arc<Keybindings>,
     state: &Path,
     projects: &BTreeMap<String, String>,
+    before: &BTreeSet<String>,
 ) -> Result<SettingsTaken, Cause> {
     // Loaded as the server they belong to would, so that both are in the form
     // of today.
@@ -34,22 +41,23 @@ pub(crate) async fn take_in(
     database.close().await;
     let mut theirs = loaded.map_err(cause)?.map_err(cause)?;
     rename_projects(&mut theirs, projects);
-    let (mut taken, mut kept) = service.merge(theirs).await.map_err(cause)?;
+    let (mut taken, mut kept) = service.merge(theirs, before.clone()).await.map_err(cause)?;
     taken.sort();
     kept.sort();
 
     let path = state.join("keybindings.json");
-    let keybindings = keybindings.clone();
+    let (keybindings, before) = (keybindings.clone(), before.clone());
     let rules = tokio::task::spawn_blocking(move || match std::fs::read(&path) {
-        Ok(bytes) => { keybindings.take_in(&String::from_utf8_lossy(&bytes)) }.map_err(cause),
+        Ok(bytes) => {
+            let theirs = String::from_utf8_lossy(&bytes);
+            let came_before = |rule: &Rule| before.contains(&named(rule));
+            keybindings.take_in(&theirs, came_before).map_err(cause)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
         Err(error) => Err(cause(error)),
     });
     let (came, stayed) = rules.await.map_err(cause)??;
-    let told = |rules: Vec<Rule>| {
-        let told = |rule: &Rule| format!("{} ({})", rule.command, rule.key);
-        rules.iter().map(told).collect()
-    };
+    let told = |rules: Vec<Rule>| rules.iter().map(named).collect();
     Ok(SettingsTaken {
         taken,
         kept,
@@ -69,6 +77,7 @@ fn rename_projects(settings: &mut Value, projects: &BTreeMap<String, String>) {
 }
 
 /// `mine` with what `theirs` has besides, and what came and what stayed.
+/// `before` are the paths that came earlier.
 ///
 /// # Errors
 ///
@@ -76,11 +85,13 @@ fn rename_projects(settings: &mut Value, projects: &BTreeMap<String, String>) {
 pub(crate) fn merged(
     mine: &Value,
     theirs: &Value,
+    before: &BTreeSet<String>,
 ) -> Result<(Value, Vec<String>, Vec<String>), schema::Failed> {
     let defaults = schema::default_settings()?;
     let whole = whole_keys(&defaults);
     let mut merge = Merge {
         whole: &whole,
+        before,
         taken: Vec::new(),
         kept: Vec::new(),
     };
@@ -94,11 +105,20 @@ pub(crate) fn merged(
 struct Merge<'a> {
     /// Settings that are one value though they are objects.
     whole: &'a [&'a str],
+    before: &'a BTreeSet<String>,
     taken: Vec<String>,
     kept: Vec<String>,
 }
 
 impl Merge<'_> {
+    /// Whether the setting, or one that it is in, came earlier.
+    fn came_before(&self, at: &str) -> bool {
+        self.before.iter().any(|path| {
+            at.strip_prefix(path.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+    }
+
     fn fields(
         &mut self,
         mine: &mut Object,
@@ -116,7 +136,7 @@ impl Merge<'_> {
             if default == Some(their) || own == Some(their) {
                 continue;
             }
-            let is_free = own == default || own.is_none();
+            let is_free = (own == default || own.is_none()) && !self.came_before(&at);
             // Of a project that is on both sides, each setting for itself.
             let is_project = place == PROJECTS;
             let of_defaults = default.and_then(Value::as_object);
@@ -144,15 +164,52 @@ impl SettingsService {
     pub(crate) async fn merge(
         self: &Arc<Self>,
         theirs: Value,
+        before: BTreeSet<String>,
     ) -> Result<(Vec<String>, Vec<String>), ServerSettingsError> {
         let path = self.path().to_owned();
         let (told, hears) = std::sync::mpsc::channel();
         self.change(move |current| {
-            let (next, taken, kept) = merged(current, &theirs).map_err(|error| {
+            let (next, taken, kept) = merged(current, &theirs, &before).map_err(|error| {
                 ServerSettingsError::new("normalize", &path).because("Error", error)
             })?;
             // The one who asked waits for it.
             let _ = told.send((taken, kept));
+            Ok(next)
+        })
+        .await?;
+        Ok(hears.recv().unwrap_or_default())
+    }
+
+    /// [`talia_kernel::SettingsWriter::hold_pulls`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::update`].
+    pub(crate) async fn hold_pulls(
+        self: &Arc<Self>,
+        projects: Vec<String>,
+    ) -> Result<bool, ServerSettingsError> {
+        let (told, hears) = std::sync::mpsc::channel();
+        self.change(move |current| {
+            let mut next = current.clone();
+            let is_on = next.get(PULL) == Some(&Value::Bool(true));
+            let _ = told.send(is_on);
+            let writes = is_on && !projects.is_empty();
+            if let Some(settings) = next.as_object_mut().filter(|_| writes) {
+                let entries = settings
+                    .entry(PROJECTS)
+                    .or_insert_with(|| Value::Object(Object::new()));
+                for project in projects {
+                    let entry = entries.as_object_mut().map(|entries| {
+                        entries
+                            .entry(project)
+                            .or_insert_with(|| Value::Object(Object::new()))
+                    });
+                    if let Some(entry) = entry.and_then(Value::as_object_mut) {
+                        entry.entry(PULL).or_insert(Value::Bool(false));
+                    }
+                }
+            }
             Ok(next)
         })
         .await?;
@@ -194,7 +251,8 @@ mod tests {
                 "q": {"branchNamePrefix": "q"},
             },
         }));
-        let (next, taken, kept) = merged(&mine, &theirs).unwrap();
+        let nothing = BTreeSet::new();
+        let (next, taken, kept) = merged(&mine, &theirs, &nothing).unwrap();
         assert_eq!(
             next,
             with(json!({
@@ -213,7 +271,7 @@ mod tests {
             names
         };
         assert_eq!(
-            sorted(taken),
+            sorted(taken.clone()),
             [
                 "projectSettingsOverrides.p.defaultThreadEnvMode",
                 "projectSettingsOverrides.q",
@@ -230,7 +288,15 @@ mod tests {
                 "textGenerationModelSelection",
             ]
         );
-        // A second time nothing is left to come.
-        assert_eq!(merged(&next, &theirs).unwrap().1, Vec::<String>::new());
+        // A second time nothing is left to come, and what somebody took back
+        // since does not come again.
+        assert_eq!(
+            merged(&next, &theirs, &nothing).unwrap().1,
+            Vec::<String>::new()
+        );
+        let before: BTreeSet<String> = sorted(taken).into_iter().collect();
+        let (again, taken, kept) = merged(&mine, &theirs, &before).unwrap();
+        assert_eq!((again, taken), (mine, Vec::new()));
+        assert_eq!(kept.len(), 8);
     }
 }

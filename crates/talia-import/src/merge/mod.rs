@@ -15,7 +15,7 @@ mod port;
 mod report;
 mod rows;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,18 +34,21 @@ use talia_store::{StateDir, Store};
 pub(crate) use journal::replace;
 pub use look::Look;
 pub use report::{LeftOut, Merged};
+pub(crate) use rows::{Keys, removable};
 
 use crate::error::{Error, Result, file, merge as failed};
+use crate::park::MovedThread;
 use crate::shared::{Imported, Known, Shared};
 use crate::source::Source;
-use crate::steps;
+use crate::steps::{self, Brought};
 use crate::{LegacyImporter, Making, Progress, Report, joined, resolved, space, stamp};
 use journal::Journal;
 use report::Counted;
 
-/// The copy that threads are taken from, beside the state folder. `talia import`
-/// removes what is left of its own copies, which have another name.
-const STAGE: &str = "userdata.merging-";
+/// The copy that threads are taken from, beside the state folder and with its
+/// name before this. `talia import` removes what is left of its own copies,
+/// which have another name.
+const STAGE: &str = ".merging-";
 /// For the definitions of workflows, which nothing runs there.
 const WORKFLOWS: &str = "workflows-imported";
 /// What came of an import, in the state folder.
@@ -96,7 +99,7 @@ pub(crate) fn register(app: &mut Registry, imported: Arc<Imported>) {
             let Ok(_turn) = merger.turn.try_lock() else {
                 return;
             };
-            if let Err(error) = remove_stages(merger.beside()) {
+            if let Err(error) = merger.remove_stages() {
                 tracing::warn!(%error, "the copy of an import that was cut off is still there");
             }
         });
@@ -114,6 +117,8 @@ struct Stage {
 #[derive(Default)]
 struct Threads {
     came: Vec<String>,
+    /// With the deleted ones that others begin in.
+    brought: Vec<String>,
     here: usize,
     went_on: Vec<String>,
     left_out: Vec<LeftOut>,
@@ -126,40 +131,123 @@ fn left_out(title: impl Into<String>, why: impl Into<String>) -> LeftOut {
     }
 }
 
-/// Removes what imports that were cut off left beside the state folder.
-fn remove_stages(home: &Path) -> Result<()> {
-    let entries = fs::read_dir(home).map_err(file("read", home))?;
-    for entry in entries {
-        let entry = entry.map_err(file("read", home))?;
-        if entry.file_name().to_string_lossy().starts_with(STAGE) {
-            let path = entry.path();
-            fs::remove_dir_all(&path).map_err(file("remove", &path))?;
-        }
-    }
-    Ok(())
-}
-
-/// How much `database` has of the threads `ids`.
+/// How much `database` has of the threads `ids`. Those that are deleted are not
+/// counted as threads, but what they hold is.
 fn counted(conn: &Connection, database: &str, ids: &str) -> rusqlite::Result<Counted> {
-    let of = |table: &str| {
+    let of = |table: &str, which: &str| {
         let sql = format!(
             "SELECT count(*) FROM {database}.orchestration_v2_projection_{table}
-             WHERE thread_id IN (SELECT value FROM json_each(?1))"
+             WHERE thread_id IN (SELECT value FROM json_each(?1)) AND {which}"
         );
         conn.query_row(&sql, [ids], |row| row.get::<_, i64>(0))
     };
     Ok(Counted {
-        threads: of("threads")?,
-        messages: of("messages")?,
-        turns: of("runs")?,
-        entries: of("turn_items")?,
+        threads: of("threads", "deleted_at IS NULL")?,
+        messages: of("messages", "TRUE")?,
+        turns: of("runs", "TRUE")?,
+        entries: of("turn_items", "TRUE")?,
     })
 }
 
-/// Whether a row could not be added because of one that is here.
-fn is_conflict(error: &talia_store::Error) -> bool {
-    matches!(error, talia_store::Error::Sqlite(error)
-        if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation))
+/// Why the rows of a thread do not go in with those that are here; `None` for
+/// an error that is not about this thread.
+fn conflict(error: &talia_store::Error) -> Option<&'static str> {
+    use rusqlite::ffi::{SQLITE_CONSTRAINT_PRIMARYKEY, SQLITE_CONSTRAINT_UNIQUE};
+    let talia_store::Error::Sqlite(rusqlite::Error::SqliteFailure(failure, words)) = error else {
+        return None;
+    };
+    if failure.code != rusqlite::ErrorCode::ConstraintViolation {
+        return None;
+    }
+    let is_taken =
+        [SQLITE_CONSTRAINT_PRIMARYKEY, SQLITE_CONSTRAINT_UNIQUE].contains(&failure.extended_code);
+    let of_session = words
+        .as_deref()
+        .is_some_and(|words| words.contains("_provider_threads."));
+    Some(match (is_taken, of_session) {
+        (true, true) => "the same session of its agent is in a thread here already",
+        (true, false) => "a record of it has the name of one that is here",
+        (false, _) => "its records do not fit into talia's database",
+    })
+}
+
+/// Why threads do not come that nothing is known of yet but their rows.
+struct Refusals<'a> {
+    projects: &'a rows::Projects,
+    unreadable: BTreeMap<&'a str, &'a str>,
+    /// Old ones whose messages were not all converted.
+    half: BTreeSet<String>,
+    /// Threads there that are not here afterwards, and whether somebody deleted
+    /// them here.
+    absent: HashMap<String, bool>,
+}
+
+impl<'a> Refusals<'a> {
+    fn new(
+        threads: &[rows::Thread],
+        projects: &'a rows::Projects,
+        report: &'a Report,
+        half: BTreeSet<String>,
+    ) -> Self {
+        let mut refusals = Self {
+            projects,
+            unreadable: { report.unreadable.iter() }
+                .map(|thread| (thread.id.as_str(), thread.records.as_str()))
+                .collect(),
+            half,
+            absent: { report.unreadable.iter().filter(|thread| thread.left_out) }
+                .map(|thread| (thread.id.clone(), false))
+                .collect(),
+        };
+        let deleted = threads.iter().filter(|thread| thread.here == Some(true));
+        refusals
+            .absent
+            .extend(deleted.map(|thread| (thread.id.clone(), true)));
+        // One that does not come takes those along that need it, which may be
+        // older than it.
+        loop {
+            let more: Vec<String> = { threads.iter() }
+                .filter(|thread| thread.here.is_none())
+                .filter(|thread| !refusals.absent.contains_key(&thread.id))
+                .filter(|thread| refusals.of(thread).is_some())
+                .map(|thread| thread.id.clone())
+                .collect();
+            if more.is_empty() {
+                return refusals;
+            }
+            refusals
+                .absent
+                .extend(more.into_iter().map(|id| (id, false)));
+        }
+    }
+
+    /// Why a thread that is not here does not come.
+    fn of(&self, thread: &rows::Thread) -> Option<String> {
+        if let Some(records) = self.unreadable.get(thread.id.as_str()) {
+            return Some(unreadable(records));
+        }
+        let absent = |id: &String| self.absent.get(id);
+        let why = if self.half.contains(&thread.id) {
+            "its old transcript cannot be read. The other app still has it"
+        } else if thread.parent.as_ref().and_then(absent).is_some() {
+            "the thread it worked for did not come"
+        } else if self.projects.deleted_here.contains(&thread.project) {
+            "its project was deleted here"
+        } else if !self.projects.ids.contains_key(&thread.project) {
+            "its project was deleted in the other app"
+        } else {
+            match thread.begins_in.iter().find_map(absent) {
+                Some(true) => "it goes on from a thread that was deleted here",
+                Some(false) => "it goes on from a thread that did not come",
+                None => return None,
+            }
+        };
+        Some(why.to_owned())
+    }
+}
+
+fn unreadable(records: &str) -> String {
+    format!("{records} cannot be read. The other app still has it")
 }
 
 impl Merger {
@@ -188,6 +276,35 @@ impl Merger {
         state.parent().unwrap_or(state)
     }
 
+    /// The first words of the names of this talia's copies.
+    fn stage_name(&self) -> String {
+        let name = self.state().file_name().unwrap_or_default();
+        format!("{}{STAGE}", name.to_string_lossy())
+    }
+
+    /// Removes what imports that were cut off left beside the state folder.
+    fn remove_stages(&self) -> Result<()> {
+        let (home, name) = (self.beside(), self.stage_name());
+        let entries = fs::read_dir(home).map_err(file("read", home))?;
+        for entry in entries {
+            let entry = entry.map_err(file("read", home))?;
+            if entry.file_name().to_string_lossy().starts_with(&name) {
+                let path = entry.path();
+                fs::remove_dir_all(&path).map_err(file("remove", &path))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What earlier imports noted, as it is in the file now.
+    fn earlier(&self) -> Result<Option<Shared>> {
+        tokio::task::block_in_place(|| self.imported.read_again().earlier(self.state()))
+    }
+
+    fn importing(&self) -> Error {
+        Error::Importing(self.parts.options.get().base_dir.clone())
+    }
+
     fn source(&self, from: &Path) -> Result<Source> {
         let source = Source::find(from)?;
         let home = resolved(&self.parts.options.get().base_dir)?;
@@ -205,8 +322,24 @@ impl Merger {
     pub async fn look(&self, from: &Path) -> Result<Look> {
         let source = tokio::task::block_in_place(|| self.source(from))?;
         let now = self.parts.env.get().now().to_string();
-        let (known, store) = (self.imported.known(), self.parts.store.get());
-        look::look(&source, store, &known, self.state(), self.beside(), &now).await
+        let store = self.parts.store.get();
+        let (earlier, unreadable) = match self.earlier() {
+            Ok(earlier) => (earlier, None),
+            Err(error) => (None, Some(error)),
+        };
+        let looked = look::look(
+            &source,
+            store,
+            earlier.as_ref(),
+            self.state(),
+            self.beside(),
+            &now,
+        );
+        let mut looked = looked.await?;
+        let is_at_work = self.turn.try_lock().is_err();
+        let refused = unreadable.or_else(|| is_at_work.then(|| self.importing()));
+        looked.refused = refused.map(|error| error.to_string()).or(looked.refused);
+        Ok(looked)
     }
 
     /// Imports from `from` what is not here yet. It goes on when the caller
@@ -223,18 +356,19 @@ impl Merger {
 
     async fn run(&self, from: &Path, progress: &Progress) -> Result<Merged> {
         let Ok(_turn) = self.turn.try_lock() else {
-            return Err(Error::Importing(self.parts.options.get().base_dir.clone()));
+            return Err(self.importing());
         };
+        let earlier = self.earlier()?;
         let now = self.parts.env.get().now().to_string();
         let source = tokio::task::block_in_place(|| {
-            remove_stages(self.beside())?;
+            self.remove_stages()?;
             let source = self.source(from)?;
             let own = talia_store::database_bytes(&StateDir::new(self.state()));
             space::check(self.beside(), look::written(&source, own)?)?;
             Ok::<_, Error>(source)
         })?;
         let making = Making {
-            staging: self.beside().join(format!("{STAGE}{}", stamp(&now))),
+            staging: self.beside().join(self.stage_name() + &stamp(&now)),
             source,
             target: self.parts.options.get().base_dir.clone(),
             named: self.parts.options.get().base_dir.clone(),
@@ -242,7 +376,8 @@ impl Merger {
             is_stage: true,
         };
         let folder = making.staging.clone();
-        let result = self.bring(making, now, progress).await;
+        let home = making.source.home().to_owned();
+        let result = self.bring(making, earlier, now, progress).await;
         let detached = self.parts.store.get().exclusive(rows::detach).await;
         let removed = tokio::task::block_in_place(|| {
             fs::remove_dir_all(&folder).map_err(file("remove", &folder))
@@ -250,96 +385,154 @@ impl Merger {
         if result.is_ok() {
             detached?;
             removed?;
-            Journal::remove(self.state())?;
+            let mut open = journal::read(self.state());
+            open.retain(|journal| journal.source != home);
+            journal::write(self.state(), &open)?;
         }
         // The first error is the one to tell.
         result
     }
 
-    async fn bring(&self, making: Making, now: String, progress: &Progress) -> Result<Merged> {
+    async fn bring(
+        &self,
+        making: Making,
+        earlier: Option<Shared>,
+        now: String,
+        progress: &Progress,
+    ) -> Result<Merged> {
         let (home, folder) = (making.source.home().to_owned(), making.staging.clone());
         let stage = self.stage(&making, now.clone(), progress).await?;
 
         progress("Copying talia's own database, as it is now");
-        let before = Journal::read(self.state());
-        let state = StateDir::new(self.state());
-        let keep = before.as_ref().map(|journal| journal.backup.clone());
+        let mut open = journal::read(self.state());
+        let was_cut_off = !open.is_empty();
+        let keep = open.iter().map(|journal| journal.backup.clone()).collect();
         let store = self.parts.store.get();
-        let backup = store.copy_before_import(&state, &stamp(&now), keep).await?;
-        let cut_off = before.is_some();
-        let journal = before.clone().unwrap_or_else(|| Journal {
-            source: home.clone(),
-            started_at: now.clone(),
-            backup: backup.clone(),
-        });
-        journal.write(self.state())?;
+        let (state, at) = (StateDir::new(self.state()), stamp(&now));
+        let copied = store.copy_before_import(&state, &at, keep).await?;
+        let of_home = open.iter().find(|journal| journal.source == home);
+        let went_on_after = of_home.map(|journal| journal.started_at.clone());
+        // The one from before all of what comes from there.
+        let backup = of_home.map_or(&copied, |journal| &journal.backup).clone();
+        if of_home.is_none() {
+            open.push(Journal {
+                source: home.clone(),
+                started_at: now.clone(),
+                backup: copied,
+            });
+            journal::write(self.state(), &open)?;
+        }
 
         let database = StateDir::new(&folder).database();
         { store.exclusive(move |conn| rows::attach(conn, &database)) }.await?;
+        if was_cut_off {
+            self.announce_untold(earlier.as_ref()).await?;
+        }
         // First what keeps the features here from what both servers use.
-        let known = self.imported.known();
         let threads = store.exclusive(rows::threads).await?;
+        let half = store.exclusive(rows::half_converted).await?;
         let new: HashSet<String> = { threads.iter() }
             .filter(|thread| thread.here.is_none())
             .map(|thread| thread.id.clone())
             .collect();
-        let joined = known.projects();
-        self.note(&known, stage.shared, new, joined.clone())?;
+        let earlier = earlier.unwrap_or_default();
+        self.note(stage.shared, new)?;
 
         progress("Moving attachments");
         let (attachments, workflows) = tokio::task::block_in_place(|| {
-            let to = self.beside().join(WORKFLOWS);
-            let copied = files::workflows(&home.join("workflows"), &to)?;
+            let workflows = files::workflows(&home.join("workflows"), &self.workflows())?;
             let attachments = files::bring(&folder, self.state())?;
-            Ok::<_, Error>((attachments, copied.then_some(to)))
+            Ok::<_, Error>((attachments, workflows))
         })?;
 
         progress("Bringing projects");
-        let projects = { store.write(move |tx| rows::projects(tx, &joined)) }.await?;
-        self.note_projects(&projects.ids)?;
+        let joined = earlier.projects;
+        let plan = { store.exclusive(move |conn| rows::plan(conn, &joined)) }.await?;
+        // Before the first of them is here, or its folder could be pulled now.
+        let new: Vec<String> = plan.added.iter().map(|(id, _)| id.clone()).collect();
+        let pulls_here = match self.parts.settings.get() {
+            Some(settings) => { settings.hold_pulls(&new).await }
+                .map_err(failed("switch off the pulls of the new projects"))?,
+            None => false,
+        };
+        let projects = Arc::new(plan);
+        let plan = Arc::clone(&projects);
+        { store.write(move |tx| rows::projects(tx, &plan)) }.await?;
+        self.change_note(|shared| {
+            let other = projects.ids.iter().filter(|(there, here)| there != here);
+            let other = other.map(|(there, here)| (there.clone(), here.clone()));
+            shared.projects.extend(other);
+        })?;
         if let Some(actions) = self.parts.projects.get() {
-            let ids: Vec<ProjectId> = { projects.added.iter().chain(&projects.joined) }
-                .filter_map(|(id, _)| ProjectId::new(id.clone()).ok())
+            let added = projects.added.iter().map(|(id, _)| id);
+            let joined = projects.joined.iter().map(|(_, here, _)| here);
+            // One that was cut off may have told nobody of those it brought.
+            let earlier = projects.ids.values().filter(|_| was_cut_off);
+            let ids: BTreeSet<&String> = added.chain(joined).chain(earlier).collect();
+            let ids: Vec<ProjectId> = { ids.into_iter() }
+                .filter_map(|id| ProjectId::new(id.clone()).ok())
                 .collect();
             let told = actions.arrived(&ids).await;
             told.map_err(failed("tell the apps of the projects"))?;
         }
 
-        let threads = self.threads(threads, &projects, &stage.report, progress);
+        let refusals = Refusals::new(&threads, &projects, &stage.report, half);
+        let threads = self.threads(threads, refusals, &stage.report, progress);
         let threads = threads.await?;
 
         progress("Bringing schedules and settings");
-        let ids = projects.ids.clone();
-        let tasks = store.write(move |tx| rows::rest(tx, &ids)).await?;
+        let (ids, before) = (projects.ids.clone(), earlier.came.rows);
+        let tasks = { store.write(move |tx| rows::rest(tx, &ids, &before)) }.await?;
+        self.change_note(|shared| shared.came.rows.clone_from(&tasks.keys))?;
         if let Some(tools) = self.parts.tasks.get() {
             tools.arrived();
         }
+        let before = &earlier.came.settings;
         let settings = match self.parts.settings.get() {
-            Some(settings) => { settings.take_in(&folder, &projects.ids).await }
+            Some(settings) => { settings.take_in(&folder, &projects.ids, before).await }
                 .map_err(|error| failed("take over the settings")(error).to_string()),
             None => Err("this talia has no settings".to_owned()),
         };
-        let came = serde_json::json!(threads.came).to_string();
+        if let Ok(settings) = &settings {
+            let came = settings.taken.iter().chain(&settings.keybindings_taken);
+            self.change_note(|shared| shared.came.settings.extend(came.cloned()))?;
+        }
+        let came = serde_json::json!(threads.brought).to_string();
         let checked = store.exclusive(move |conn| {
             let there = counted(conn, "stage", &came)?;
             Ok::<_, talia_store::Error>((there, counted(conn, "main", &came)?))
         });
         let (there, here) = checked.await?;
         let ids = threads.came.clone();
-        let twice = store.exclusive(move |conn| rows::twins(conn, &ids)).await?;
+        let twice = store.read(move |conn| rows::twins(conn, &ids)).await?;
 
-        let mut merged = told(stage.report, threads, projects, tasks, settings);
+        let mut merged = told(
+            stage.report,
+            threads,
+            &projects,
+            tasks,
+            settings,
+            pulls_here,
+        );
         merged.source = home;
-        merged.went_on_after = cut_off.then_some(journal.started_at);
+        merged.went_on_after = went_on_after;
         merged.backup = backup;
         (merged.there, merged.here) = (there, here);
         merged.twice = twice;
         merged.attachments = attachments;
-        merged.workflows = workflows;
+        merged.workflows = (workflows.copied > 0).then(|| self.workflows());
+        let not_copied = workflows.not_copied.iter();
+        let not_copied = not_copied.map(|(path, why)| left_out(path.to_string_lossy(), why));
+        merged.not_copied.extend(not_copied);
         merged.report = self.state().join(format!("{REPORT}{}.txt", stamp(&now)));
         journal::replace(&merged.report, &format!("{merged:#}"))
             .map_err(file("write", &merged.report))?;
         Ok(merged)
+    }
+
+    /// Where the definitions of workflows go.
+    fn workflows(&self) -> PathBuf {
+        self.beside().join(WORKFLOWS)
     }
 
     /// Makes the copy ready: as talia knows it, with nothing at work in it.
@@ -367,93 +560,45 @@ impl Merger {
         Ok(Stage { report, shared })
     }
 
-    /// Notes what both servers use, before the first row of it is here.
-    fn note(
-        &self,
-        known: &Known,
-        theirs: Shared,
-        threads: HashSet<String>,
-        projects: BTreeMap<String, String>,
-    ) -> Result<()> {
-        let mut shared = match known {
-            Known::Nothing => theirs,
-            Known::These(mine) => {
-                let mut shared = Shared::clone(mine);
-                shared.add(theirs, threads);
-                shared
-            }
-            // All is taken to be shared already, and stays so.
-            Known::Everything => return Ok(()),
-        };
-        shared.projects = projects;
+    /// Notes what both servers use, before the first row of it is here. `new` are
+    /// the threads there that are not here.
+    fn note(&self, mut theirs: Shared, new: HashSet<String>) -> Result<()> {
+        // Nothing of it is here yet.
+        theirs.came = Default::default();
+        if let Some(mut shared) = self.earlier()? {
+            shared.add(theirs, new);
+            shared.write(self.state())?;
+        } else {
+            theirs.threads = new;
+            theirs.write(self.state())?;
+        }
+        self.imported.read_again();
+        Ok(())
+    }
+
+    fn change_note(&self, change: impl FnOnce(&mut Shared)) -> Result<()> {
+        let mut shared = self.earlier()?.unwrap_or_default();
+        change(&mut shared);
         shared.write(self.state())?;
         self.imported.read_again();
         Ok(())
     }
 
-    fn note_projects(&self, ids: &BTreeMap<String, String>) -> Result<()> {
-        if let Known::These(shared) = &*self.imported.known() {
-            let mut shared = Shared::clone(shared);
-            let other = ids.iter().filter(|(there, here)| there != here);
-            shared
-                .projects
-                .extend(other.map(|(there, here)| (there.clone(), here.clone())));
-            shared.write(self.state())?;
-            self.imported.read_again();
-        }
-        Ok(())
-    }
-
-    /// Why a thread that is not here does not come.
-    fn refusal(
-        &self,
-        thread: &rows::Thread,
-        projects: &rows::Projects,
-        unreadable: &BTreeMap<&str, &str>,
-        absent: &BTreeSet<String>,
-    ) -> Option<String> {
-        let of_parent = |parent: &String| absent.contains(parent);
-        if let Some(records) = unreadable.get(thread.id.as_str()) {
-            return Some(format!(
-                "{records} cannot be read. The other app still has it"
-            ));
-        }
-        if thread.parent.as_ref().is_some_and(of_parent) {
-            return Some("the thread it worked for did not come".to_owned());
-        }
-        if projects.deleted_here.contains(&thread.project) {
-            return Some("its project was deleted here".to_owned());
-        }
-        if !projects.ids.contains_key(&thread.project) {
-            return Some("its project was deleted in the other app".to_owned());
-        }
-        None
-    }
-
+    /// Brings the threads that nothing refuses, and says what became of each.
     async fn threads(
         &self,
         threads: Vec<rows::Thread>,
-        projects: &rows::Projects,
+        mut refusals: Refusals<'_>,
         report: &Report,
         progress: &Progress,
     ) -> Result<Threads> {
-        let unreadable: BTreeMap<&str, &str> = { report.unreadable.iter() }
-            .map(|thread| (thread.id.as_str(), thread.records.as_str()))
-            .collect();
         let mut done = Threads::default();
-        for thread in &report.unreadable {
-            // Those that the copy itself left out are not among `threads`.
-            if thread.left_out {
-                let why = format!(
-                    "{} cannot be read. The other app still has it",
-                    thread.records
-                );
-                done.left_out.push(left_out(&thread.title, why));
-            }
-        }
-        // Threads there that are not here, for those that belong to them.
-        let mut absent = BTreeSet::new();
+        // Those that the copy itself left out are not among `threads`.
+        let left = report.unreadable.iter().filter(|thread| thread.left_out);
+        done.left_out
+            .extend(left.map(|thread| left_out(&thread.title, unreadable(&thread.records))));
         let total = threads.iter().filter(|one| one.here.is_none()).count();
+        let ids = Arc::new(refusals.projects.ids.clone());
         let mut nth = 0;
         for thread in threads {
             match thread.here {
@@ -465,7 +610,6 @@ impl Merger {
                     continue;
                 }
                 Some(true) => {
-                    absent.insert(thread.id);
                     done.left_out
                         .push(left_out(thread.title, "it was deleted here"));
                     continue;
@@ -476,49 +620,64 @@ impl Merger {
             if nth % 25 == 1 || total < 25 {
                 progress(&format!("Bringing thread {nth} of {total}"));
             }
-            let refusal = self.refusal(&thread, projects, &unreadable, &absent);
-            let refusal = match (refusal, projects.ids.get(&thread.project)) {
-                (None, Some(project)) => self.thread(&thread.id, project).await?,
+            let refusal = match (refusals.of(&thread), ids.get(&thread.project)) {
+                (None, Some(project)) => match self.thread(&thread, project, &ids).await? {
+                    Ok(brought) => {
+                        done.came.push(thread.id);
+                        done.brought.extend(brought);
+                        continue;
+                    }
+                    Err(why) => Some(why.to_owned()),
+                },
                 (refusal, _) => refusal,
             };
-            match refusal {
-                None => done.came.push(thread.id),
-                Some(why) => {
-                    absent.insert(thread.id);
-                    done.left_out.push(left_out(thread.title, why));
-                }
-            }
+            refusals.absent.insert(thread.id, false);
+            done.left_out
+                .push(left_out(thread.title, refusal.unwrap_or_default()));
         }
         Ok(done)
     }
 
     async fn went_on(&self, thread: &rows::Thread) -> Result<bool> {
         let since = match &*self.imported.known() {
-            Known::These(shared) => shared.at(&thread.id).to_owned(),
-            Known::Nothing | Known::Everything => return Ok(false),
+            Known::These(shared) => shared.since(&thread.id).map(str::to_owned),
+            Known::Nothing | Known::Everything => None,
         };
         let id = thread.id.clone();
         let store = self.parts.store.get();
-        Ok({ store.exclusive(move |conn| rows::went_on(conn, &id, &since)) }.await?)
+        Ok({ store.exclusive(move |conn| rows::went_on(conn, &id, since.as_deref())) }.await?)
     }
 
-    /// Brings one thread and tells the apps of it. Says why it could not come.
-    async fn thread(&self, id: &str, project: &str) -> Result<Option<String>> {
+    /// Brings one thread and tells the apps of it. Answers with the ids of what
+    /// came, or why it could not. `projects` has the id here of each project.
+    async fn thread(
+        &self,
+        thread: &rows::Thread,
+        project: &str,
+        projects: &Arc<BTreeMap<String, String>>,
+    ) -> Result<Result<Vec<String>, &'static str>> {
         let store = self.parts.store.get();
-        let (row, to) = (id.to_owned(), project.to_owned());
-        match store.write(move |tx| rows::thread(tx, &row, &to)).await {
-            Ok(()) => {}
-            Err(error) if is_conflict(&error) => {
-                tracing::warn!(thread = id, %error, "a thread was not imported");
-                return Ok(Some(
-                    "a record of it has the name of one that is here".to_owned(),
-                ));
+        let (row, to, projects) = (thread.clone(), project.to_owned(), Arc::clone(projects));
+        let brought = store.write(move |tx| rows::thread(tx, &row, &to, &projects));
+        let brought = match brought.await {
+            Ok(brought) => brought,
+            Err(error) => {
+                let Some(why) = conflict(&error) else {
+                    return Err(error.into());
+                };
+                tracing::warn!(thread = thread.id, %error, "a thread was not imported");
+                return Ok(Err(why));
             }
-            Err(error) => return Err(error.into()),
-        }
+        };
+        self.announce(&thread.id).await?;
+        Ok(Ok(brought))
+    }
+
+    /// Tells the apps of a thread whose rows are here.
+    async fn announce(&self, id: &str) -> Result<()> {
         let what = "tell the apps of a thread";
         let id = { ThreadId::new(id.to_owned()) }.map_err(|error| failed(what)(cause(error)))?;
-        let reads = SqlReads::new((**store).clone());
+        let reads = SqlReads::new((**self.parts.store.get()).clone());
         let records = reads.thread_records(&id, &[], RecordFilter::default());
         let thread = { records.await }.map_err(|error| failed(what)(cause(error)))?;
         let thread = thread.thread;
@@ -533,7 +692,21 @@ impl Merger {
         };
         let written = self.parts.sink.get().write(write).await;
         written.map_err(|error| failed(what)(cause(error)))?;
-        Ok(None)
+        Ok(())
+    }
+
+    /// An import that was cut off between the rows of a thread and the word of
+    /// it left one that no app shows.
+    async fn announce_untold(&self, earlier: Option<&Shared>) -> Result<()> {
+        let came: Vec<String> = { earlier.into_iter() }
+            .flat_map(|shared| shared.threads.iter().cloned())
+            .collect();
+        let store = self.parts.store.get();
+        let untold = store.read(move |conn| rows::untold(conn, &came)).await?;
+        for id in untold {
+            self.announce(&id).await?;
+        }
+        Ok(())
     }
 }
 
@@ -541,9 +714,10 @@ impl Merger {
 fn told(
     mut report: Report,
     threads: Threads,
-    projects: rows::Projects,
+    projects: &rows::Projects,
     tasks: rows::Tasks,
     settings: Result<SettingsTaken, String>,
+    pulls_here: bool,
 ) -> Merged {
     // The settings of a project are under its id here now.
     const OF_PROJECTS: &str = "projectSettingsOverrides.";
@@ -562,21 +736,53 @@ fn told(
     let mut left = threads.left_out;
     let task = "a scheduled task whose project or thread is not here";
     left.extend({ tasks.left_out.iter() }.map(|title| left_out(title, task)));
+    // The definitions of workflows are copied besides.
+    let behind = report
+        .left_out
+        .iter()
+        .filter(|(name, _)| *name != "workflows");
     let not_copied = { report.not_copied.iter() }
         .chain(&report.antigravity.not_copied)
-        .map(|(path, why)| left_out(path.to_string_lossy(), why));
+        .map(|(path, why)| left_out(path.to_string_lossy(), why))
+        .chain(behind.map(|(name, what)| left_out(*name, *what)));
+    let new: HashSet<&String> = threads.came.iter().collect();
+    let moved = |threads: &[MovedThread]| -> Vec<String> {
+        { threads.iter().filter(|thread| new.contains(&thread.id)) }
+            .map(|thread| format!("{} (to {})", thread.title, thread.label))
+            .collect()
+    };
+    let titles: Vec<String> = { projects.added.iter() }
+        .map(|(_, title)| title.clone())
+        .collect();
+    let mut settings_not_taken: Vec<LeftOut> = { report.reset_settings.iter() }
+        .map(|(setting, why)| left_out(setting, *why))
+        .collect();
+    if report.unreadable_settings {
+        settings_not_taken.push(left_out("settings.json", "it is not valid JSON"));
+    }
     Merged {
         source: PathBuf::new(),
         went_on_after: None,
         backup: PathBuf::new(),
-        steps: steps::steps(&report, &settings.kept, &tasks.came),
+        steps: steps::steps(
+            &report,
+            &Brought {
+                kept: &settings.kept,
+                tasks: &tasks.came,
+                projects: &titles,
+                pulls_here,
+            },
+        ),
         report: PathBuf::new(),
-        projects: projects.added.into_iter().map(|(_, title)| title).collect(),
-        joined_projects: projects
-            .joined
-            .into_iter()
-            .map(|(_, title)| title)
+        projects: titles,
+        joined_projects: { projects.joined.iter() }
+            .map(|(.., title)| title.clone())
             .collect(),
+        stopped: report.stopped.in_words(),
+        moves_stopped: moved(&report.moves_stopped),
+        moved_away: moved(&report.moved_away),
+        unreadable_old_threads: report.unreadable_old_threads,
+        only_older: (!report.older_unread).then_some(report.only_older),
         threads: threads.came.len(),
         threads_here: threads.here,
         went_on: threads.went_on,
@@ -592,9 +798,7 @@ fn told(
         keybindings: settings.keybindings_taken,
         keybindings_kept: settings.keybindings_kept,
         settings_failed,
-        settings_not_taken: { report.reset_settings.iter() }
-            .map(|(setting, why)| left_out(setting, *why))
-            .collect(),
+        settings_not_taken,
         not_known: { report.newer.iter() }
             .flat_map(|newer| newer.left_out.iter().map(ToString::to_string))
             .collect(),

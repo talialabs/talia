@@ -260,8 +260,14 @@ impl SettingsWriter for Lazy {
         &self,
         state: &std::path::Path,
         projects: &std::collections::BTreeMap<String, String>,
+        before: &std::collections::BTreeSet<String>,
     ) -> Result<SettingsTaken, Cause> {
-        take_in::take_in(self.get(), self.keybindings(), state, projects).await
+        take_in::take_in(self.get(), self.keybindings(), state, projects, before).await
+    }
+
+    async fn hold_pulls(&self, projects: &[String]) -> Result<bool, Cause> {
+        let held = self.get().hold_pulls(projects.to_vec()).await;
+        held.map_err(talia_kernel::cause)
     }
 }
 

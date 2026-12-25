@@ -116,7 +116,8 @@ impl Tool for Import {
         })?;
         let question = Question {
             key: QUESTION,
-            state: home.to_string_lossy().into_owned(),
+            // The answer is to these words about this home.
+            state: format!("{}\n{}", look.home.display(), look.question),
             message: look.question,
             push_hooks: None,
         };
@@ -134,7 +135,10 @@ impl Tool for Import {
                 ));
             }
         }
-        let done = import.bring(&home).await.map_err(|error| failed(&error))?;
+        let done = import
+            .bring(&look.home)
+            .await
+            .map_err(|error| failed(&error))?;
         let answer = json!({
             "status": "imported",
             "allOfItIsHere": done.is_complete,

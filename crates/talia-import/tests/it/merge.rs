@@ -193,6 +193,11 @@ impl Talia {
         self.merger.merge(home.from(), progress).await.unwrap()
     }
 
+    /// The one number that `sql` asks for.
+    fn count(&self, sql: &str) -> i64 {
+        self.db().query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
     /// Nothing of the work is left beside or in the state folder.
     fn assert_tidy(&self) {
         let beside = std::fs::read_dir(&self.home).unwrap().flatten();
@@ -244,7 +249,7 @@ async fn every_release_goes_into_a_talia_in_use() {
             "{version}: looking changed something"
         );
         let made_threads = made["threads"].as_array().unwrap().len();
-        assert_eq!(looked.new_threads(), made_threads, "{version}");
+        assert_eq!(looked.threads_new, made_threads, "{version}");
         assert_eq!(looked.refused, None, "{version}");
 
         let merged = talia.merge(&home).await;
@@ -292,7 +297,7 @@ async fn every_release_goes_into_a_talia_in_use() {
         );
         assert_eq!(all(&talia.db()), found, "{version}: a second import");
         let looked = talia.merger.look(&home.from()).await.unwrap();
-        assert_eq!(looked.new_threads(), 0, "{version}");
+        assert_eq!(looked.threads_new, 0, "{version}");
         talia.store.close().await;
     }
 }
@@ -448,6 +453,324 @@ async fn a_thread_that_cannot_be_read_stays_out() {
     }
 }
 
+/// Why each thread that did not come did not, by its title.
+fn reasons(merged: &Merged) -> Vec<(&str, &str)> {
+    { merged.left_out.iter() }
+        .map(|one| (one.title.as_str(), one.why.as_str()))
+        .collect()
+}
+
+/// `thread` goes on from the first turn of `source`.
+fn forks(thread: &str, source: &str) -> String {
+    format!(
+        "UPDATE orchestration_v2_projection_threads
+         SET payload_json = json_set(payload_json, '$.forkedFrom', json_object(
+               'type', 'run', 'threadId', '{source}', 'runId', 'run:thread:{source}:ordinal:1'))
+         WHERE thread_id = '{thread}';"
+    )
+}
+
+/// A fork shows what was said before it from the rows of the other thread,
+/// which the other app keeps for that when somebody deletes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_comes_with_what_it_goes_on_from() {
+    let deleted = "deleted_at = '2026-12-24T23:00:00.000Z'";
+    let set_deleted = |id: &str| {
+        format!(
+            "UPDATE orchestration_v2_projection_threads SET {deleted},
+               payload_json = json_set(payload_json, '$.deletedAt', '2026-12-24T23:00:00.000Z')
+             WHERE thread_id = '{id}';"
+        )
+    };
+    let home = unpacked(NEWEST);
+    let sql = [
+        forks("made-tree", "made-settled"),
+        forks("made-settled", "made-archived"),
+        set_deleted("made-settled"),
+        set_deleted("made-archived"),
+        set_deleted("made-snoozed"),
+    ];
+    home.database().execute_batch(&sql.concat()).unwrap();
+    let talia = Talia::of(&home).await;
+    let merged = talia.merge(&home).await;
+    assert_eq!((merged.threads, reasons(&merged)), (4, vec![]));
+    assert!(merged.is_complete(), "{merged}");
+    assert_eq!((merged.there.threads, merged.there.messages), (4, 19));
+    let hidden = "SELECT count(*) FROM orchestration_v2_projection_messages
+         JOIN orchestration_v2_projection_threads AS thread USING (thread_id)
+         WHERE thread.deleted_at IS NOT NULL";
+    assert_eq!(talia.count(hidden), 4);
+    let snoozed = "SELECT count(*) FROM orchestration_v2_projection_threads
+         WHERE thread_id = 'made-snoozed'";
+    assert_eq!(talia.count(snoozed), 0);
+    let again = talia.merge(&home).await;
+    assert_eq!((again.threads, reasons(&again)), (0, vec![]));
+
+    // Without it the fork would begin in the middle.
+    let home = unpacked(NEWEST);
+    let sql = [
+        forks("made-tree", "made-long"),
+        forks("made-busy", "made-tree"),
+        forks("made-snoozed", "made-pinned"),
+        "UPDATE orchestration_v2_projection_messages SET payload_json = '{\"id\": 1}'
+         WHERE thread_id = 'made-long';"
+            .to_owned(),
+    ];
+    home.database().execute_batch(&sql.concat()).unwrap();
+    let talia = Talia::of(&home).await;
+    talia
+        .sql(
+            "INSERT INTO orchestration_v2_projection_threads
+             SELECT 'made-pinned', project_id, 'Pinned', default_provider, runtime_mode,
+                    interaction_mode, NULL, created_at, updated_at, NULL, '2026-12-24T23:00:00.000Z',
+                    json_set(payload_json, '$.id', 'made-pinned'), provider_instance_id, NULL
+             FROM orchestration_v2_projection_threads WHERE thread_id = 'own-thread'",
+        )
+        .await;
+    let merged = talia.merge(&home).await;
+    let gone = "it goes on from a thread that did not come";
+    let mut why = reasons(&merged);
+    why.sort_unstable();
+    assert_eq!(
+        why,
+        [
+            ("Pinned", "it was deleted here"),
+            (
+                "Prices with tax",
+                "one of its messages cannot be read. The other app still has it"
+            ),
+            ("Still at work", gone),
+            ("Stock in a worktree", gone),
+            (
+                "Until spring",
+                "it goes on from a thread that was deleted here"
+            ),
+        ]
+    );
+}
+
+/// An old thread is converted whole, or stays where it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_thread_with_a_broken_message_stays_out() {
+    let home = unpacked("0.0.45");
+    home.first_database()
+        .execute_batch(
+            "UPDATE projection_thread_messages SET text = x'ff'
+             WHERE message_id = 'made-message-1'",
+        )
+        .unwrap();
+    let talia = Talia::of(&home).await;
+    let merged = talia.merge(&home).await;
+    let why = "its old transcript cannot be read. The other app still has it";
+    assert_eq!(reasons(&merged), [("Prices with tax", why)]);
+    assert!(merged.is_complete(), "{merged}");
+    for table in OF_THREADS {
+        let rows = rows(&talia.db(), table);
+        assert!(!rows.iter().any(|row| row.contains("made-long")), "{table}");
+    }
+}
+
+/// A scheduled task and a project that somebody removed here since.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_removed_here_since_stays_away() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let looked = talia.merger.look(&home.from()).await.unwrap();
+    assert_eq!(looked.schedules, ["Every morning"]);
+    assert_eq!(talia.merge(&home).await.schedules, ["Every morning"]);
+    talia
+        .sql(
+            "DELETE FROM scheduled_tasks;
+             UPDATE projection_projects SET deleted_at = '2026-12-24T23:00:00.000Z'
+             WHERE project_id = 'made-notes';",
+        )
+        .await;
+    home.database()
+        .execute_batch(
+            "INSERT INTO orchestration_v2_projection_threads
+             SELECT 'made-new', project_id, 'New there', default_provider, runtime_mode,
+                    interaction_mode, NULL, created_at, updated_at, NULL, NULL,
+                    json_set(payload_json, '$.id', 'made-new', '$.activeProviderThreadId', NULL),
+                    provider_instance_id, NULL
+             FROM orchestration_v2_projection_threads WHERE thread_id = 'made-archived';
+             INSERT INTO scheduled_tasks SELECT 'second', title || ' again', prompt, enabled,
+                    schedule_json, project_id, thread_id, workspace_strategy_json,
+                    model_selection_json, runtime_mode, interaction_mode, created_by,
+                    creation_source, created_at, updated_at, next_run_at, last_run_at,
+                    last_run_status, last_run_error, run_count, NULL, NULL,
+                    last_run_webhook_delivery_id, thread_mode, pending_outcome_thread_id,
+                    pending_outcome_message_id, gate_script, send_mode, last_run_queued
+             FROM scheduled_tasks;",
+        )
+        .unwrap();
+    let looked = talia.merger.look(&home.from()).await.unwrap();
+    assert_eq!(looked.schedules, ["Every morning again"]);
+    assert_eq!((looked.threads_new, looked.threads_without_project), (0, 1));
+    let merged = talia.merge(&home).await;
+    assert_eq!(merged.schedules, ["Every morning again"]);
+    assert_eq!(
+        reasons(&merged),
+        [("New there", "its project was deleted here")]
+    );
+    assert_eq!(talia.count("SELECT count(*) FROM scheduled_tasks"), 1);
+}
+
+/// Both apps list the same session of an agent under the same id, and each goes
+/// on with it by itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_both_had_is_nobodys_copy() {
+    const SAID: &str = "UPDATE orchestration_v2_projection_messages
+         SET created_at = '2026-12-01T00:00:00.000Z' WHERE thread_id = 'made-settled';";
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    talia.merge(&home).await;
+    talia.sql(SAID).await;
+    // As if no import had brought them.
+    std::fs::remove_file(talia.home.join("userdata/imported.json")).unwrap();
+    let later = "INSERT INTO orchestration_v2_projection_messages
+           (message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+         SELECT 'later', thread_id, role, streaming, '2026-12-02T00:00:00.000Z', updated_at,
+                json_set(payload_json, '$.id', 'later')
+         FROM orchestration_v2_projection_messages WHERE thread_id = 'made-settled' LIMIT 1;
+         UPDATE orchestration_v2_projection_threads
+         SET thread_id = 'made-new', payload_json = json_set(payload_json, '$.id', 'made-new')
+         WHERE thread_id = 'made-archived';";
+    let there = home.database();
+    there.execute_batch(&[SAID, later].concat()).unwrap();
+    let before = all(&talia.db());
+    let merged = talia.merge(&home).await;
+    assert_eq!((merged.threads, merged.threads_here), (1, 6));
+    assert_eq!(merged.went_on, ["Done with"]);
+    let after = all(&talia.db());
+    for table in OF_THREADS {
+        for row in &before[*table] {
+            assert!(after[*table].contains(row), "{table} lost {row}");
+        }
+    }
+    let note = std::fs::read(talia.home.join("userdata/imported.json")).unwrap();
+    let note: Value = serde_json::from_slice(&note).unwrap();
+    let threads = note["threads"].as_array().unwrap();
+    assert_eq!(threads, &[json!("made-new")]);
+}
+
+/// Nobody knows then what was removed here.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_note_that_cannot_be_read_stops_it() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let note = talia.home.join("userdata/imported.json");
+    std::fs::write(&note, "{").unwrap();
+    let before = all(&talia.db());
+    let looked = talia.merger.look(&home.from()).await.unwrap();
+    assert!(looked.refused.unwrap().contains("imported.json"));
+    let refused = talia.merger.merge(home.from(), Box::new(|_| {})).await;
+    assert!(
+        matches!(refused, Err(Error::UnreadableNote(_))),
+        "{refused:?}"
+    );
+    assert_eq!(all(&talia.db()), before);
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), "{");
+    talia.assert_tidy();
+}
+
+/// The import of another home was cut off: it can go on later, and what this
+/// one says is about this one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_from_elsewhere_that_was_cut_off_waits() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let journal = talia.home.join("userdata/importing.json");
+    let other = json!([{
+        "source": "/another/home",
+        "startedAt": "2026-12-24T00:00:00.000Z",
+        "backup": talia.home.join("userdata/statev2.sqlite.before-import-20261224T000000"),
+    }]);
+    std::fs::write(&journal, other.to_string()).unwrap();
+    let merged = talia.merge(&home).await;
+    assert_eq!(merged.went_on_after, None);
+    assert!(
+        !merged
+            .backup
+            .ends_with("statev2.sqlite.before-import-20261224T000000")
+    );
+    let left: Value = serde_json::from_slice(&std::fs::read(&journal).unwrap()).unwrap();
+    assert_eq!(left, other);
+}
+
+/// The rows of a thread and the word of it are two writes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_nobody_was_told_of_is_told() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    talia.merge(&home).await;
+    talia
+        .sql("DELETE FROM orchestration_events WHERE stream_id = 'made-long'")
+        .await;
+    let told = "SELECT count(*) FROM orchestration_events
+         WHERE aggregate_kind = 'thread' AND stream_id IN ('made-long', 'made-pinned')";
+    assert_eq!(talia.count(told), 1);
+    let journal = talia.home.join("userdata/importing.json");
+    let cut_off = json!([{"source": home.from(), "startedAt": "x", "backup": "/x"}]);
+    std::fs::write(&journal, cut_off.to_string()).unwrap();
+    // The one that was told of is not told of again.
+    talia.merge(&home).await;
+    assert_eq!(talia.count(told), 2);
+}
+
+/// The disk is full in the middle. What is there is whole, and the next import
+/// brings the rest.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_disk_stops_it_between_two_threads() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::of(&home).await;
+    let own = all(&talia.db());
+    let store = talia.store.clone();
+    let progress = move |step: &str| {
+        if !step.starts_with("Bringing thread 3 ") {
+            return;
+        }
+        let full = store.exclusive(|conn| {
+            let pages: i64 = conn.query_row("PRAGMA main.page_count", [], |row| row.get(0))?;
+            let set = format!("PRAGMA main.max_page_count = {}", pages + 50);
+            conn.query_row(&set, [], |row| row.get::<_, i64>(0))?;
+            // Nor is there any room in what it may still take.
+            conn.execute_batch("CREATE TABLE filler (text TEXT)")?;
+            while conn
+                .execute("INSERT INTO filler VALUES (zeroblob(3000))", [])
+                .is_ok()
+            {}
+            Ok::<_, talia_store::Error>(())
+        });
+        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(full)).unwrap();
+    };
+    let failed = talia.merger.merge(home.from(), Box::new(progress)).await;
+    let error = failed.unwrap_err().to_string();
+    assert!(error.contains("full"), "{error}");
+    let came =
+        "SELECT count(*) FROM orchestration_v2_projection_threads WHERE thread_id <> 'own-thread'";
+    // One that is small may still have found room.
+    let came = talia.count(came);
+    assert!((2..7).contains(&came), "{came}");
+
+    talia
+        .store
+        .exclusive(|conn| {
+            conn.query_row("PRAGMA main.max_page_count = 1000000", [], |_| Ok(()))?;
+            conn.execute_batch("DROP TABLE filler")?;
+            Ok::<_, talia_store::Error>(())
+        })
+        .await
+        .unwrap();
+    let merged = talia.merge(&home).await;
+    assert_eq!(
+        (merged.threads as i64, merged.threads_here as i64),
+        (7 - came, came)
+    );
+    assert!(merged.is_complete(), "{merged}");
+    assert_eq!(all(&connect(&merged.backup)), own);
+    talia.assert_tidy();
+}
+
 /// Two imports at once would take each other's copy for one that was left.
 #[tokio::test(flavor = "multi_thread")]
 async fn one_import_at_a_time() {
@@ -459,15 +782,20 @@ async fn one_import_at_a_time() {
     let progress = move |step: &str| {
         if step.starts_with("Bringing projects") {
             let (merger, from) = (Arc::clone(&merger), from.clone());
-            let result = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(merger.merge(from, Box::new(|_| {})))
+            let results = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(async {
+                    let looked = merger.look(&from).await.unwrap();
+                    (looked, merger.merge(from, Box::new(|_| {})).await)
+                })
             });
-            *told.lock().unwrap() = Some(result);
+            *told.lock().unwrap() = Some(results);
         }
     };
     let merged = talia.hearing(&home, Box::new(progress)).await;
     assert!(merged.threads > 0);
-    let refused = second.lock().unwrap().take().unwrap();
+    let (looked, refused) = second.lock().unwrap().take().unwrap();
+    let why = looked.refused.unwrap();
+    assert!(why.contains("Another import"), "{why}");
     assert!(matches!(refused, Err(Error::Importing(_))), "{refused:?}");
 }
 
@@ -566,8 +894,8 @@ async fn an_import_that_is_killed_goes_on() {
         }
 
         let journal = home.to().join("userdata/importing.json");
-        let first: Option<Value> =
-            { std::fs::read(&journal).ok() }.map(|bytes| serde_json::from_slice(&bytes).unwrap());
+        let first: Option<Value> = { std::fs::read(&journal).ok() }
+            .map(|bytes| serde_json::from_slice::<Value>(&bytes).unwrap()[0].take());
         assert_eq!(
             cut != own,
             first.is_some() && cut != own,
@@ -583,12 +911,14 @@ async fn an_import_that_is_killed_goes_on() {
         );
         assert_eq!(all(&talia.db()), whole, "{step}");
         talia.assert_tidy();
-        // The database from before the one that was cut off is still there.
-        let backup = first.map_or(merged.backup, |first| {
-            PathBuf::from(first["backup"].as_str().unwrap())
-        });
+        // The database from before the one that was cut off is still there, and
+        // is the one that the report names.
+        if let Some(first) = first {
+            let backup = first["backup"].as_str().unwrap();
+            assert_eq!(merged.backup, Path::new(backup), "{step}");
+        }
         assert_eq!(
-            all(&connect(&backup)),
+            all(&connect(&merged.backup)),
             own,
             "{step}: the backup of step {nth}"
         );

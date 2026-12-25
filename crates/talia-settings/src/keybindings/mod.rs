@@ -341,16 +341,21 @@ impl Keybindings {
 
     /// Takes the shortcuts of `theirs`, the text of another server's file, that
     /// somebody set there: none for a command, or on keys, that have one here.
-    /// Gives those that came and those that did not.
+    /// Nor one that came before: somebody removed it. Gives those that came and
+    /// those that did not.
     ///
     /// # Errors
     ///
     /// When this file or that text cannot be read, or this file not written.
-    pub(crate) fn take_in(&self, theirs: &str) -> Result<(Vec<Rule>, Vec<Rule>), ConfigError> {
+    pub(crate) fn take_in(
+        &self,
+        theirs: &str,
+        came_before: impl Fn(&Rule) -> bool,
+    ) -> Result<(Vec<Rule>, Vec<Rule>), ConfigError> {
         let theirs = loaded(theirs);
         let _writing = lock(&self.writes);
         let file = self.writable()?;
-        let (entries, came, stayed) = rules::take_in(file, &theirs.rules);
+        let (entries, came, stayed) = rules::take_in(file, &theirs.rules, came_before);
         if !came.is_empty() {
             self.write_entries(entries)?;
             let state = self.reload()?;

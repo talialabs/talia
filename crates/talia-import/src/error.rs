@@ -58,6 +58,13 @@ pub enum Error {
     )]
     NoDatabase(PathBuf),
 
+    #[error(
+        "{0} says what was imported before, and cannot be read. Without it an import could bring \
+         back what somebody removed here. Nothing was changed. Put back the file from a backup, or \
+         remove it if nothing was imported yet."
+    )]
+    UnreadableNote(PathBuf),
+
     #[error("There is not enough free disk space, and nothing was copied. {}", lines(.0))]
     NoSpace(Vec<Shortage>),
 

@@ -372,7 +372,7 @@ pub(crate) fn before_import(
     conn: &Connection,
     state: &StateDir,
     stamp: &str,
-    keep: Option<&Path>,
+    keep: &[PathBuf],
 ) -> Result<PathBuf> {
     let database = &resolved(&state.database());
     let directory = database.parent().unwrap_or(state.path());
@@ -399,7 +399,7 @@ pub(crate) fn before_import(
         fs::rename(&partial, &target)?;
         File::open(directory)?.sync_all()?;
         for path in older.iter().rev().skip(KEPT - 1) {
-            if Some(path.as_path()) != keep {
+            if !keep.contains(path) {
                 remove_log_of(path)?;
                 fs::remove_file(path)?;
             }

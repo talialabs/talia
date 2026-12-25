@@ -69,8 +69,18 @@ pub struct Merged {
     pub settings_not_taken: Vec<LeftOut>,
     /// What only the newer app has.
     pub not_known: Vec<String>,
-    /// Files that could not be copied, and why.
+    /// Files that could not be copied, and why, and those that no import copies.
     pub not_copied: Vec<LeftOut>,
+    /// What was at work there, by kind, and stands still here.
+    pub stopped: Vec<String>,
+    /// Threads that came and were being moved to another machine, or had moved
+    /// to one, with the name of that machine.
+    pub moves_stopped: Vec<String>,
+    pub moved_away: Vec<String>,
+    /// Old threads there that do not read, and those that only a still older
+    /// database has: how many. `None` where that one could not be read.
+    pub unreadable_old_threads: i64,
+    pub only_older: Option<i64>,
     /// What is left to do for a person.
     pub steps: Vec<Step>,
     /// The file with all of this in words.
@@ -182,6 +192,44 @@ impl fmt::Display for Merged {
             &self.joined_projects,
         )?;
         left_out(f, "Did not come:", &self.left_out)?;
+        if self.unreadable_old_threads > 0 {
+            writeln!(
+                f,
+                "\nThreads in the format of an older version that cannot be read, and did not \
+                 come: {}.",
+                self.unreadable_old_threads
+            )?;
+        }
+        match self.only_older {
+            Some(0) => {}
+            Some(count) => writeln!(
+                f,
+                "\nThreads that only the older database there, userdata/state.sqlite, has, and \
+                 that did not come: {count}."
+            )?,
+            None => writeln!(
+                f,
+                "\nThe older database there, userdata/state.sqlite, could not be read. Threads \
+                 that only it has did not come."
+            )?,
+        }
+        names(
+            f,
+            "At work in the other app when it was copied, and going on only there:",
+            &self.stopped,
+        )?;
+        names(
+            f,
+            "These threads were being moved to another machine, and the other app may finish that. \
+             Look on that machine before you go on with one here:",
+            &self.moves_stopped,
+        )?;
+        names(
+            f,
+            "These threads had moved to another machine and go on there. talia shows one only from \
+             that machine, once it is linked:",
+            &self.moved_away,
+        )?;
         names(
             f,
             "These threads were here already and went on in the other app since. What was said \

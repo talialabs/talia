@@ -1,6 +1,6 @@
 //! `importing.json` in the state folder, while an import into a talia in use is
-//! at work: one that is there before an import begins was left by one that was
-//! cut off.
+//! at work: what is in it before an import begins was left by one that was cut
+//! off.
 
 use std::fs;
 use std::io::{ErrorKind, Write as _};
@@ -22,26 +22,25 @@ pub(crate) struct Journal {
     pub backup: PathBuf,
 }
 
-impl Journal {
-    /// One that does not read says nothing, and is written anew.
-    pub fn read(state: &Path) -> Option<Self> {
-        talia_json::from_slice(&fs::read(state.join(FILE)).ok()?).ok()
-    }
+/// The imports that began and did not end, one of each home. What does not read
+/// says nothing, and is written anew.
+pub(crate) fn read(state: &Path) -> Vec<Journal> {
+    let read = fs::read(state.join(FILE)).ok();
+    read.and_then(|bytes| talia_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
 
-    pub fn write(&self, state: &Path) -> Result<()> {
-        let path = state.join(FILE);
-        let text = talia_json::to_string_pretty(self).map_err(std::io::Error::from);
-        text.and_then(|text| replace(&path, &(text + "\n")))
-            .map_err(file("write", &path))
-    }
-
-    pub fn remove(state: &Path) -> Result<()> {
-        let path = state.join(FILE);
-        match fs::remove_file(&path) {
+pub(crate) fn write(state: &Path, open: &[Journal]) -> Result<()> {
+    let path = state.join(FILE);
+    if open.is_empty() {
+        return match fs::remove_file(&path) {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(file("remove", &path)(error)),
             _ => Ok(()),
-        }
+        };
     }
+    let text = talia_json::to_string_pretty(open).map_err(std::io::Error::from);
+    text.and_then(|text| replace(&path, &(text + "\n")))
+        .map_err(file("write", &path))
 }
 
 /// Writes a file so that whoever reads it, also after a crash, finds the old

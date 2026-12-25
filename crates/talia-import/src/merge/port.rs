@@ -31,7 +31,7 @@ fn many(count: usize, one: &str) -> String {
 fn question(look: &Look) -> String {
     let new = look.projects.iter().filter(|one| one.becomes == "new");
     let mut comes = vec![
-        many(look.new_threads(), "thread"),
+        many(look.threads_new, "thread"),
         many(new.count(), "new project"),
     ];
     if !look.schedules.is_empty() {
@@ -60,6 +60,7 @@ impl AppImport for Port {
     async fn look(&self, home: &Path) -> Result<AppImportLook, Cause> {
         let look = self.merger.look(home).await.map_err(cause)?;
         Ok(AppImportLook {
+            home: look.home.clone(),
             report: look.to_string(),
             question: question(&look),
             refused: look.refused,

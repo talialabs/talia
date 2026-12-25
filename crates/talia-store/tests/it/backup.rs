@@ -328,11 +328,11 @@ async fn a_database_in_use_is_copied_before_an_import() {
     mark(&directory.path().join("statev2.sqlite"));
     let store = Store::open(options(&directory)).await.unwrap();
     let state = StateDir::new(directory.path());
-    let copy = |stamp: &'static str, keep: Option<PathBuf>| {
+    let copy = |stamp: &'static str, keep: Vec<PathBuf>| {
         let (store, state) = (store.clone(), state.clone());
         async move { store.copy_before_import(&state, stamp, keep).await.unwrap() }
     };
-    let first = copy("20261224T010203", None).await;
+    let first = copy("20261224T010203", vec![]).await;
     assert_eq!(
         first,
         resolved(&directory).join("statev2.sqlite.before-import-20261224T010203")
@@ -347,17 +347,17 @@ async fn a_database_in_use_is_copied_before_an_import() {
     assert_eq!(marks, 1);
 
     for stamp in ["20261224T020203", "20261224T030203", "20261224T040203"] {
-        copy(stamp, Some(first.clone())).await;
+        copy(stamp, vec![first.clone()]).await;
     }
     let of = |stamp: &str| format!("statev2.sqlite.before-import-20261224T{stamp}");
     assert_eq!(
         copies(&directory),
         [of("010203"), of("030203"), of("040203")]
     );
-    copy("20261224T050203", None).await;
+    copy("20261224T050203", vec![]).await;
     assert_eq!(copies(&directory), [of("040203"), of("050203")]);
     // Two within one second: the first is the one from before both.
-    let second = copy("20261224T050203", None).await;
+    let second = copy("20261224T050203", vec![]).await;
     assert_eq!(copies(&directory), [of("050203"), of("050203x2")]);
     assert!(second.ends_with(of("050203x2")));
     store.close().await;

@@ -10,15 +10,17 @@ use serde_json::Value;
 use talia_store::rusqlite::{self, Connection, OptionalExtension as _};
 use talia_store::{HEAD, StateDir, Store};
 
-use super::journal::Journal;
+use super::journal;
 use super::rows::folder;
 use crate::access::{self, Access};
 use crate::error::{Error, Result};
 use crate::files;
 use crate::report::plain;
-use crate::shared::Known;
+use crate::shared::Shared;
 use crate::source::Source;
 use crate::{antigravity, megabytes, settings, space};
+
+const SCHEDULES: &str = "scheduled_tasks";
 
 /// A project there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -40,12 +42,14 @@ pub struct Look {
     pub is_newer: bool,
     pub projects: Vec<LookedAt>,
     pub threads: usize,
-    /// Of them, those that are here already and those that somebody deleted
-    /// here. Neither comes.
+    /// Of them, those that would come, those that are here already, those that
+    /// somebody deleted here, and those whose project was deleted here or there.
+    pub threads_new: usize,
     pub threads_here: usize,
     pub threads_deleted_here: usize,
+    pub threads_without_project: usize,
     pub messages: i64,
-    /// Scheduled tasks, by title. They come switched off.
+    /// Scheduled tasks that would come, by title. They come switched off.
     pub schedules: Vec<String>,
     pub file_bytes: u64,
     /// What a person signs in to, links or enters again afterwards.
@@ -58,16 +62,17 @@ pub struct Look {
     pub refused: Option<String>,
 }
 
-impl Look {
-    pub fn new_threads(&self) -> usize {
-        self.threads
-            .saturating_sub(self.threads_here + self.threads_deleted_here)
-    }
-}
-
 struct Thread {
     id: String,
     project: String,
+}
+
+struct Schedule {
+    id: String,
+    title: String,
+    project: String,
+    /// The one it writes to, if not to a new one each time.
+    thread: Option<String>,
 }
 
 struct There {
@@ -75,7 +80,7 @@ struct There {
     projects: Vec<(String, String, String)>,
     threads: Vec<Thread>,
     messages: i64,
-    schedules: Vec<String>,
+    schedules: Vec<Schedule>,
     access: Access,
 }
 
@@ -86,12 +91,7 @@ fn has(conn: &Connection, table: &str) -> rusqlite::Result<bool> {
 }
 
 /// Any database that can be imported: an old one has fewer tables.
-fn there(conn: &Connection, state: &Path, now: &str) -> rusqlite::Result<There> {
-    let texts = |sql: &str| -> rusqlite::Result<Vec<String>> {
-        let mut statement = conn.prepare(sql)?;
-        let rows = statement.query_map([], |row| row.get(0))?;
-        rows.collect()
-    };
+fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
     let mut found = There {
         projects: Vec::new(),
         threads: Vec::new(),
@@ -149,7 +149,19 @@ fn there(conn: &Connection, state: &Path, now: &str) -> rusqlite::Result<There> 
         )?;
     }
     if has(conn, "scheduled_tasks")? {
-        found.schedules = texts("SELECT title FROM scheduled_tasks ORDER BY title, task_id")?;
+        let mut statement = conn.prepare(
+            "SELECT task_id, title, project_id, thread_id FROM scheduled_tasks
+             ORDER BY title, task_id",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(Schedule {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                project: row.get(2)?,
+                thread: row.get(3)?,
+            })
+        })?;
+        found.schedules = rows.collect::<rusqlite::Result<_>>()?;
     }
     if has(conn, "peer_environment_links")? {
         found.access.machines = access::machines(conn)?;
@@ -158,16 +170,13 @@ fn there(conn: &Connection, state: &Path, now: &str) -> rusqlite::Result<There> 
         // Only a name for a person: columns that an old one lacks leave it out.
         found.access.devices = access::devices(conn, now).unwrap_or_default();
     }
-    let of_files = access::of_files(state);
-    found.access.mcp_servers = of_files.mcp_servers;
-    found.access.cursor_accounts = of_files.cursor_accounts;
-    found.access.is_connected = of_files.is_connected;
     Ok(found)
 }
 
 /// The threads and projects here, and whether each was deleted.
 struct Here {
     threads: BTreeMap<String, bool>,
+    schedules: HashSet<String>,
     /// Id, folder, whether deleted.
     projects: Vec<(String, String, bool)>,
 }
@@ -186,7 +195,14 @@ async fn here(store: &Store) -> Result<Here, talia_store::Error> {
             let projects =
                 projects.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
             let projects = projects.collect::<Result<_, _>>()?;
-            Ok(Here { threads, projects })
+            let mut schedules = conn.prepare("SELECT task_id FROM scheduled_tasks")?;
+            let schedules = schedules.query_map([], |row| row.get(0))?;
+            let schedules = schedules.collect::<Result<_, _>>()?;
+            Ok(Here {
+                threads,
+                schedules,
+                projects,
+            })
         })
         .await
 }
@@ -212,11 +228,12 @@ pub(super) fn written(source: &Source, own: u64) -> Result<space::Written> {
     })
 }
 
-/// Looks at `source` for the talia with `store` and `state`. `target` is its home.
+/// Looks at `source` for the talia with `store` and `state`, which imported
+/// `earlier`. `target` is its home.
 pub(super) async fn look(
     source: &Source,
     store: &Store,
-    known: &Known,
+    earlier: Option<&Shared>,
     state: &Path,
     target: &Path,
     now: &str,
@@ -224,14 +241,23 @@ pub(super) async fn look(
     let here = here(store).await?;
     tokio::task::block_in_place(|| {
         let before = source.before()?;
-        let there = source.read(|conn| there(conn, source.state(), now))?;
+        let there = source.read(|conn| there(conn, now))?;
         let settings = std::fs::read(source.state().join("settings.json")).unwrap_or_default();
         let mut settings: Value = talia_json::from_slice(&settings).unwrap_or_default();
+        let access = Access {
+            machines: there.access.machines,
+            devices: there.access.devices,
+            ..access::of_files(source.state(), &settings)
+        };
         let mut accounts = settings::codex_accounts(&settings);
-        accounts.extend(there.access.cursor_accounts.iter().cloned());
+        accounts.extend(access.cursor_accounts.iter().cloned());
         let keys = settings::separate(&mut settings).secrets;
 
-        let joined = known.projects();
+        let nothing = Shared::default();
+        let earlier = earlier.unwrap_or(&nothing);
+        let joined = &earlier.projects;
+        // Those there that threads can go to.
+        let mut open = HashSet::new();
         let project = |(id, title, root): (String, String, String)| {
             let threads = { there.threads.iter() }
                 .filter(|thread| thread.project == id)
@@ -248,6 +274,9 @@ pub(super) async fn look(
                 None if on_folder() => "joins",
                 None => "new",
             };
+            if becomes != "deletedHere" {
+                open.insert(id);
+            }
             LookedAt {
                 title,
                 folder: root,
@@ -256,11 +285,24 @@ pub(super) async fn look(
             }
         };
         let projects: Vec<LookedAt> = there.projects.into_iter().map(project).collect();
-        let ids: HashSet<&str> = there.threads.iter().map(|thread| &*thread.id).collect();
-        let state_of = |deleted: bool| {
-            { ids.iter() }
-                .filter(|id| here.threads.get(**id) == Some(&deleted))
-                .count()
+        let mine = &here.threads;
+        let state_of = |state: Option<bool>| {
+            let is_so = move |thread: &&Thread| mine.get(&thread.id).copied() == state;
+            there.threads.iter().filter(is_so)
+        };
+        let comes = |thread: &&Thread| open.contains(&thread.project);
+        let new: HashSet<&str> = { state_of(None).filter(comes) }
+            .map(|thread| &*thread.id)
+            .collect();
+        let is_to_come = |task: &&Schedule| {
+            let is_open = match &task.thread {
+                Some(id) => new.contains(id.as_str()) || mine.get(id) == Some(&false),
+                None => true,
+            };
+            is_open
+                && open.contains(&task.project)
+                && !here.schedules.contains(&task.id)
+                && !earlier.came.has(SCHEDULES, &task.id)
         };
         let written = written(source, talia_store::database_bytes(&StateDir::new(state)))?;
         let refused = match space::check(target, written) {
@@ -271,17 +313,21 @@ pub(super) async fn look(
         Ok(Look {
             home: source.home().to_owned(),
             is_newer: before.migration > HEAD,
-            threads: ids.len(),
-            threads_here: state_of(false),
-            threads_deleted_here: state_of(true),
+            threads: there.threads.len(),
+            threads_new: new.len(),
+            threads_here: state_of(Some(false)).count(),
+            threads_deleted_here: state_of(Some(true)).count(),
+            threads_without_project: state_of(None).count() - new.len(),
             messages: there.messages,
-            schedules: there.schedules,
+            schedules: { there.schedules.iter().filter(is_to_come) }
+                .map(|task| task.title.clone())
+                .collect(),
             file_bytes: written.files,
-            access: there.access,
+            access,
             accounts,
             keys,
-            cut_off: Journal::read(state)
-                .filter(|journal| journal.source == source.home())
+            cut_off: { journal::read(state).into_iter() }
+                .find(|journal| journal.source == source.home())
                 .map(|journal| journal.started_at),
             refused,
             projects,
@@ -313,7 +359,7 @@ impl fmt::Display for Look {
                 "The other app is newer than this talia. What only the newer app has stays there."
             )?;
         }
-        writeln!(f, "Threads that would come: {}.", self.new_threads())?;
+        writeln!(f, "Threads that would come: {}.", self.threads_new)?;
         if self.threads_here > 0 {
             writeln!(
                 f,
@@ -326,6 +372,13 @@ impl fmt::Display for Look {
                 f,
                 "Deleted here, and not brought back: {}.",
                 self.threads_deleted_here
+            )?;
+        }
+        if self.threads_without_project > 0 {
+            writeln!(
+                f,
+                "Left there, as their project was deleted: {}.",
+                self.threads_without_project
             )?;
         }
         for (becomes, what) in [

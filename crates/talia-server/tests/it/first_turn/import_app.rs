@@ -28,6 +28,15 @@ fn other_app(home: &Home) -> Value {
     serde_json::from_slice(&said).expect("JSON")
 }
 
+/// What the files with secrets of the other app hold.
+fn other_secrets(home: &Home) -> Vec<Vec<u8>> {
+    let folder = home.path().join("home/.t3/userdata/secrets");
+    let files = std::fs::read_dir(folder).expect("the secrets").flatten();
+    files
+        .map(|file| std::fs::read(file.path()).expect("a secret"))
+        .collect()
+}
+
 /// Has the agent import, answers the card with `decision`, and returns the
 /// card's words and what the agent read.
 async fn import(
@@ -84,6 +93,16 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let home = Home::new();
     use_fake_claude(&home);
     let made = other_app(&home);
+    // Here every project is pulled, and that must not begin for those that the
+    // other app pulls or works in.
+    let path = home.state_dir().join("settings.json");
+    let settings = || -> Value {
+        let text = std::fs::read(&path).expect("the settings");
+        serde_json::from_slice(&text).expect("JSON")
+    };
+    let mut pulling = settings();
+    pulling["defaultAutoPull"] = true.into();
+    std::fs::write(&path, talia_json::stringify(&pulling)).expect("the settings");
     // An import that ended with an earlier server left its copy.
     let left = home.state_dir().with_file_name("userdata.merging-earlier");
     std::fs::create_dir_all(&left).expect("a folder");
@@ -124,6 +143,30 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let (copies, there) = kept(&home);
     assert_eq!(copies, 1);
     assert!(there > threads.len() as i64, "{there}");
+    assert!(report.contains("\"Automatically pull\""), "{report}");
+    let settings = settings();
+    for project in ["made-shop", "made-notes"] {
+        let own = &settings["projectSettingsOverrides"][project];
+        assert_eq!(own["defaultAutoPull"], false, "{settings}");
+    }
+    // The entry of an account came, its key did not, and the report says so.
+    let account = &settings["providerInstances"]["claude_work"];
+    assert_eq!(account["displayName"], "Work", "{settings}");
+    assert!(report.contains("claude_work"), "{report}");
+    let secrets = other_secrets(&home);
+    assert!(secrets.len() > 2, "{secrets:?}");
+    let base = home.state_dir().with_file_name("");
+    let mut folders = vec![base];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if entry.file_type().expect("a kind").is_dir() {
+                folders.push(path);
+            } else if let Ok(bytes) = std::fs::read(&path) {
+                assert!(!secrets.contains(&bytes), "{} came", path.display());
+            }
+        }
+    }
 
     // The person sees them without reloading, with their projects. What is
     // archived has a list of its own.

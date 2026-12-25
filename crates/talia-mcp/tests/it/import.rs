@@ -13,6 +13,24 @@ async fn staged(has_other_app: bool) -> Stage {
     let mut recorded = fixture("wire/widget-tools.json");
     recorded["flagList"] = json!(null);
     recorded["otherApp"] = json!(has_other_app);
+    // Its subagent, with a turn at work like itself.
+    let seed = recorded["seed"].as_array_mut().unwrap();
+    let mut child: Vec<Value> = { seed.iter() }
+        .filter(|event| event["threadId"] == "t-full")
+        .map(|event| event.to_string().replace("t-full", "t-worker"))
+        .map(|event| serde_json::from_str(&event).unwrap())
+        .collect();
+    for (nth, event) in child.iter_mut().enumerate() {
+        event["id"] = json!(format!("seed:worker:{nth}"));
+        if event["type"] == "thread.created" {
+            event["payload"]["lineage"] = json!({
+                "parentThreadId": "t-full",
+                "relationshipToParent": "subagent",
+                "rootThreadId": "t-full",
+            });
+        }
+    }
+    seed.append(&mut child);
     stage_of(recorded, json!({})).await
 }
 
@@ -59,6 +77,12 @@ async fn nobody_imports_without_the_person() {
     assert!(looked["report"].as_str().unwrap().contains("2 threads"));
     let answer = call(&stage, agent, "import").await;
     refused(&answer, "cannot ask the user for a yes");
+
+    let (worker, _worker) = stage.world.sign_in("t-worker").await;
+    let worker = worker.authorization.reveal();
+    assert!(!offers(&stage, worker).await);
+    assert_eq!(call(&stage, worker, "import").await, json!(null));
+    assert!(!brought.exists());
 
     // Its turn is over; it works for another machine; it is another machine.
     let (idle, _idle) = stage.world.sign_in("t-idle").await;

@@ -1,7 +1,7 @@
 //! What an imported home has in common with the one it came from, for as long
 //! as both are used: written once by the import, read by the server.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -13,8 +13,8 @@ use talia_kernel::ImportedWork;
 use talia_model::{ThreadId, Timestamp};
 use talia_store::Store;
 
-use crate::error::{Result, file};
-use crate::merge::replace;
+use crate::error::{Error, Result, file};
+use crate::merge::{Keys, removable, replace};
 use crate::source::Source;
 
 const FILE: &str = "imported.json";
@@ -63,6 +63,33 @@ pub(crate) struct Shared {
     /// What came after the first import, the oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub later: Vec<Later>,
+    /// What came and leaves nothing behind when somebody removes it here.
+    #[serde(default, skip_serializing_if = "Came::is_empty")]
+    pub came: Came,
+}
+
+/// What another import does not bring again.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Came {
+    /// Settings by their path and keybindings, as an import names them. Those of
+    /// an import into a new talia are not noted.
+    #[serde(default)]
+    pub settings: BTreeSet<String>,
+    #[serde(default)]
+    pub rows: Keys,
+}
+
+impl Came {
+    /// Whether the row of `table` with this one key came.
+    pub fn has(&self, table: &str, key: &str) -> bool {
+        let key = serde_json::json!([key]).to_string();
+        self.rows.get(table).is_some_and(|keys| keys.contains(&key))
+    }
+
+    fn is_empty(&self) -> bool {
+        self.settings.is_empty() && self.rows.is_empty()
+    }
 }
 
 /// An import into a talia in use. Its threads are among all of [`Shared`] too.
@@ -75,9 +102,11 @@ pub(crate) struct Later {
 }
 
 impl Shared {
-    /// Notes the import of `theirs`, of which `threads` are new here.
+    /// Notes the import of `theirs`, of which `threads` are new here. The others
+    /// it has came before, or are of the same session of an agent and nobody's
+    /// copy.
     pub fn add(&mut self, theirs: Self, threads: HashSet<String>) {
-        self.threads.extend(theirs.threads);
+        self.threads.extend(threads.iter().cloned());
         self.native_sessions.extend(theirs.native_sessions);
         self.folders.extend(theirs.folders);
         self.later.push(Later {
@@ -92,6 +121,11 @@ impl Shared {
         { self.later.iter().rev() }
             .find(|later| later.threads.contains(thread_id))
             .map_or(&self.imported_at, |later| &later.imported_at)
+    }
+
+    /// When a thread was imported; `None` for one that was not.
+    pub fn since(&self, thread_id: &str) -> Option<&str> {
+        { self.threads.contains(thread_id) }.then(|| self.at(thread_id))
     }
 
     pub async fn read_from(
@@ -122,9 +156,14 @@ impl Shared {
              UNION SELECT real_root FROM task_folders
              UNION SELECT workspace_root FROM projection_projects",
         );
+        let rows = store.read(removable);
         Ok(Self {
             projects: BTreeMap::new(),
             later: Vec::new(),
+            came: Came {
+                settings: BTreeSet::new(),
+                rows: rows.await?,
+            },
             source,
             imported_at,
             threads: threads.await?.into_iter().collect(),
@@ -173,11 +212,16 @@ impl Known {
         )
     }
 
-    /// The id here of each project that was joined with one here.
-    pub fn projects(&self) -> BTreeMap<String, String> {
+    /// What earlier imports noted.
+    ///
+    /// # Errors
+    ///
+    /// When that cannot be read: nobody knows then what somebody removed here.
+    pub fn earlier(&self, state: &Path) -> Result<Option<Shared>> {
         match self {
-            Self::These(shared) => shared.projects.clone(),
-            Self::Nothing | Self::Everything => BTreeMap::new(),
+            Self::Nothing => Ok(None),
+            Self::These(shared) => Ok(Some(Shared::clone(shared))),
+            Self::Everything => Err(Error::UnreadableNote(state.join(FILE))),
         }
     }
 
@@ -290,7 +334,7 @@ impl ImportedWork for Imported {
             .and_then(|source| source.texts(NATIVE_SESSIONS, FIRST_NATIVE_SESSIONS))
         {
             Ok(sessions) => sessions.into_iter().collect(),
-            Err(crate::Error::NoSource(_)) => HashSet::new(),
+            Err(Error::NoSource(_)) => HashSet::new(),
             Err(error) => {
                 tracing::warn!(%error, "cannot read which sessions the other app has");
                 HashSet::new()

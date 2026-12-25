@@ -139,29 +139,26 @@ pub(crate) fn devices(conn: &Connection, now: &str) -> rusqlite::Result<Vec<Stri
 }
 
 /// What the settings and the names of the secrets say.
-pub(crate) fn of_files(state: &Path) -> Access {
+pub(crate) fn of_files(state: &Path, settings: &Value) -> Access {
     let secrets = Secrets::of(state);
-    // Settings that do not read are reported where they are copied.
-    let settings = fs::read(state.join("settings.json")).unwrap_or_default();
-    let settings: Value = talia_json::from_slice(&settings).unwrap_or_default();
     Access {
-        mcp_servers: mcp_servers(&settings, &secrets),
-        cursor_accounts: cursor_accounts(&settings, &secrets),
+        mcp_servers: mcp_servers(settings, &secrets),
+        cursor_accounts: cursor_accounts(settings, &secrets),
         is_connected: secrets.has("cloud-relay-environment-credential.bin"),
         ..Access::default()
     }
 }
 
-/// From the copy in `store`, before its rows are removed, and the state folder
-/// of the source.
-pub(crate) async fn read(store: &Store, state: &Path, now: String) -> Result<Access, Error> {
+/// From the copy in `store`, before its rows are removed. [`of_files`] has the
+/// rest.
+pub(crate) async fn of_rows(store: &Store, now: String) -> Result<Access, Error> {
     let (machines, devices) = store
         .read(move |conn| Ok::<_, Error>((machines(conn)?, devices(conn, &now)?)))
         .await?;
     Ok(Access {
         machines,
         devices,
-        ..of_files(state)
+        ..Access::default()
     })
 }
 

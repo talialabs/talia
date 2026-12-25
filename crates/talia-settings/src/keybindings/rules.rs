@@ -422,7 +422,11 @@ pub(crate) fn upsert(
 /// The entries of the file with those of `theirs` that are no defaults, then
 /// the rules that came and those that did not: a command, or keys, that
 /// somebody gave a shortcut here keep it.
-pub(crate) fn take_in(file: Vec<Entry>, theirs: &[Rule]) -> (Vec<Value>, Vec<Rule>, Vec<Rule>) {
+pub(crate) fn take_in(
+    file: Vec<Entry>,
+    theirs: &[Rule],
+    came_before: impl Fn(&Rule) -> bool,
+) -> (Vec<Value>, Vec<Rule>, Vec<Rule>) {
     let is_default = |rule: &Rule| DEFAULTS.iter().any(|default| default.same(rule));
     let own: Vec<Rule> = { file.iter() }
         .filter_map(|entry| entry.rule.clone())
@@ -434,7 +438,8 @@ pub(crate) fn take_in(file: Vec<Entry>, theirs: &[Rule]) -> (Vec<Value>, Vec<Rul
         if own.iter().any(|own| own.same(rule)) {
             continue;
         }
-        if (own.iter()).any(|own| own.command == rule.command || own.clashes(rule)) {
+        let is_taken = |own: &Rule| own.command == rule.command || own.clashes(rule);
+        if own.iter().any(is_taken) || came_before(rule) {
             stayed.push(rule.clone());
             continue;
         }

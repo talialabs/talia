@@ -73,6 +73,24 @@ fn tell_files(f: &mut fmt::Formatter<'_>, files: &[(PathBuf, String)]) -> fmt::R
     Ok(())
 }
 
+impl Stopped {
+    /// `3 running turns`, of each kind that there was.
+    pub(crate) fn in_words(&self) -> Vec<String> {
+        let ended = [
+            (self.runs, "running turns"),
+            (self.queued_messages, "queued messages"),
+            (self.unread_messages, "messages an agent had not read yet"),
+            (self.delegated_tasks, "delegated tasks"),
+            (self.pull_request_watches, "pull request watches"),
+            (self.workflow_runs, "workflow runs"),
+            (self.guest_links, "guest links"),
+        ];
+        { ended.iter().filter(|(count, _)| *count > 0) }
+            .map(|(count, what)| format!("{count} {what}"))
+            .collect()
+    }
+}
+
 impl SwitchedOff {
     fn tell(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names = |f: &mut fmt::Formatter<'_>, names: &[String]| {
@@ -311,24 +329,10 @@ impl fmt::Display for Report {
         if let Some(backup) = &self.backup {
             writeln!(f, "What was there before is in {}.", backup.display())?;
         }
-        let stopped = &self.stopped;
-        let ended = [
-            (stopped.runs, "running turns"),
-            (stopped.queued_messages, "queued messages"),
-            (
-                stopped.unread_messages,
-                "messages an agent had not read yet",
-            ),
-            (stopped.delegated_tasks, "delegated tasks"),
-            (stopped.pull_request_watches, "pull request watches"),
-            (stopped.workflow_runs, "workflow runs"),
-            (stopped.guest_links, "guest links"),
-        ];
-        if ended.iter().any(|(count, _)| *count > 0) {
+        let stopped = self.stopped.in_words();
+        if !stopped.is_empty() {
             writeln!(f, "\nStopped in the copy, and going on where they were:")?;
-            for (count, what) in ended.iter().filter(|(count, _)| *count > 0) {
-                writeln!(f, "  {count} {what}")?;
-            }
+            { stopped.iter() }.try_for_each(|what| writeln!(f, "  {what}"))?;
         }
         self.tell_unreadable(f)?;
         self.tell_moves(f)?;

@@ -145,17 +145,26 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
 - **Only adds.** `rows::TABLES` names every table of the database and what becomes of its rows; a test fails for one that a later
   migration adds. A thread that is here stays as it is, also when it went on in T3 Code since (the report names those), and one that was
   deleted here stays deleted. Rows are inserted, never replaced; a thread with a row whose id is taken is left out whole and named.
+- **What was removed here stays away.** `imported.json` keeps under `came` the settings, keybindings and rows (scheduled tasks, widgets,
+  issue trackers, viewed files) that came, as nothing here says later that they were there. The settings and keybindings of a plain
+  `talia import` are not in it: one that somebody took back since comes again. If the file cannot be read, nothing is imported.
+- **Forks** show what was said before them from the rows of the thread that they go on from. T3 Code keeps those when it is deleted there, so
+  they come along, deleted as they are (`Thread::begins_in_deleted`). If that thread is there and does not come, the fork does not either.
+- **An old thread** whose transcript cannot all be converted is left out: `orchestration_v2_legacy_imports` says which.
 - **Ids stay.** That is how the next import knows what is here, and how a thread finds its agent's session.
 - **Projects** on the same folder are joined (also "No project"): the one here keeps its id, title and settings, and gets what it lacks
   (scripts, model, icon, added folders). `imported.json` keeps which id there is which here (`projects`), for the next import and for one
-  whose folder changed.
+  whose folder changed. Where "Automatically pull" is on by default here, the new ones have it off before they are here
+  (`SettingsWriter::hold_pulls`), as T3 Code's agents work in the same folders.
 - **Settings and keybindings**: `talia-settings::take_in`, entry by entry; what is set here stays, and the report has both lists.
-  Secrets are never read. Workflow definitions go to `workflows-imported`, where nothing runs them. Scheduled tasks come switched off.
+  Secrets are never read. Workflow definitions go to `workflows-imported`, where nothing runs them, but for `.env` files, which hold keys.
+  Scheduled tasks come switched off.
 - **The database is copied first**: `statev2.sqlite.before-import-<time>` (`talia-store`). The two newest stay. To go back: stop talia, and in
   `~/.talia/userdata` remove `statev2.sqlite-wal` and `-shm` and put the copy in the place of `statev2.sqlite`. Settings, themes and
   attachments that came stay, and do no harm.
 - **Cut off**: every thread is one transaction, so there are only whole ones. `importing.json` is there from the copy of the database until
-  the end; an import that finds it says that it goes on, and keeps the copy from before the first one. The stage of an import that was
+  the end; an import from the same home that finds it says that it goes on, and keeps and names the copy from before the first one (one entry
+  for each home). It also tells the apps of threads whose rows it finds without an event. The stage of an import that was
   killed goes at the next start of the server or the next import. One import at a time in a server.
 - **The apps hear of it while it runs**: `ProjectActions::arrived` writes an event for each project, the merge one `thread.created` for each
   thread (`cleanup`, so that it keeps its place in the list), `ScheduledTaskTools::arrived` has the tasks read again.

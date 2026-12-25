@@ -414,6 +414,7 @@ impl AppImport for OtherApp {
     }
     async fn look(&self, home: &Path) -> Result<AppImportLook, Cause> {
         Ok(AppImportLook {
+            home: home.to_owned(),
             report: format!("{} has 2 threads.", home.display()),
             question: "Bring 2 threads?".to_owned(),
             refused: None,

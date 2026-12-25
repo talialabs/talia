@@ -30,9 +30,20 @@ fn is_kept(path: &str, kept: &[String]) -> bool {
     })
 }
 
-/// The steps after an import of what `report` is about. `kept` are the settings
-/// that are others here and stay, `tasks` the scheduled tasks that came.
-pub(crate) fn steps(report: &Report, kept: &[String], tasks: &[String]) -> Vec<Step> {
+/// What an import brought, for the steps after it.
+pub(crate) struct Brought<'a> {
+    /// The settings that are others here and stay.
+    pub kept: &'a [String],
+    /// The scheduled tasks that came and the new projects, by title.
+    pub tasks: &'a [String],
+    pub projects: &'a [String],
+    /// Whether projects here are pulled that say nothing else, which the new
+    /// ones now do.
+    pub pulls_here: bool,
+}
+
+/// The steps after an import of what `report` is about.
+pub(crate) fn steps(report: &Report, brought: &Brought<'_>) -> Vec<Step> {
     let access = &report.access;
     let mut steps = Vec::new();
     let mut add = |id, what, names: Vec<String>, how| {
@@ -59,7 +70,7 @@ pub(crate) fn steps(report: &Report, kept: &[String], tasks: &[String]) -> Vec<S
         );
     }
     let secrets: Vec<String> = { report.secrets.iter() }
-        .filter(|path| !is_kept(path, kept))
+        .filter(|path| !is_kept(path, brought.kept))
         .cloned()
         .collect();
     if !secrets.is_empty() {
@@ -127,7 +138,7 @@ pub(crate) fn steps(report: &Report, kept: &[String], tasks: &[String]) -> Vec<S
     }
     let of_these = |names: &[String]| -> Vec<String> {
         { names.iter() }
-            .filter(|name| tasks.contains(name))
+            .filter(|name| brought.tasks.contains(name))
             .cloned()
             .collect()
     };
@@ -159,14 +170,18 @@ pub(crate) fn steps(report: &Report, kept: &[String], tasks: &[String]) -> Vec<S
         });
     }
     let off = &report.switched_off;
-    if off.pulls_by_default || !off.pulling.is_empty() {
-        let every = off
-            .pulls_by_default
-            .then(|| "every project by default".to_owned());
+    let every = (off.pulls_by_default && !brought.pulls_here)
+        .then(|| "every project by default".to_owned());
+    let pulling = { brought.projects.iter() }
+        .filter(|name| brought.pulls_here || off.pulling.contains(name))
+        .cloned();
+    let pulling: Vec<String> = every.into_iter().chain(pulling).collect();
+    if !pulling.is_empty() {
         steps.push(Step {
             id: "pulling",
-            what: "\"Automatically pull\" of these projects is off here, as the other app does it.",
-            names: every.into_iter().chain(off.pulling.clone()).collect(),
+            what: "\"Automatically pull\" of these projects is off here, as the other app works in \
+                   the same folders.",
+            names: pulling,
             how: "Switch it off there and on here: Settings > Source control.",
             only_when_moving: true,
         });

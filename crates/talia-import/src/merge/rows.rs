@@ -2,7 +2,7 @@
 //! the talia in use, and how each gets into the tables here. Rows are only
 //! added: nothing here changes or removes one of a thread that is there.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -203,8 +203,9 @@ pub(super) struct Projects {
     pub ids: BTreeMap<String, String>,
     /// New here, by id and title.
     pub added: Vec<(String, String)>,
-    /// Joined with the one here that has the same folder: its id and title.
-    pub joined: Vec<(String, String)>,
+    /// Joined now with the one here that has the same folder: the id there, the
+    /// one here, and the title.
+    pub joined: Vec<(String, String, String)>,
     /// There, and deleted here.
     pub deleted_here: BTreeSet<String>,
 }
@@ -235,14 +236,11 @@ pub(super) fn folder(path: &str) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
 }
 
-/// Brings the projects. `known` are those that earlier imports joined with one
-/// here, which stay as they are now.
-pub(super) fn projects(
-    tx: &mut WriteTx<'_>,
-    known: &BTreeMap<String, String>,
-) -> Result<Projects, Error> {
-    let here = projects_of(tx, "main", "deleted_at IS NULL")?;
-    let deleted = projects_of(tx, "main", "deleted_at IS NOT NULL")?;
+/// What becomes of the projects. `known` are those that earlier imports joined
+/// with one here, which stay as they are now.
+pub(super) fn plan(conn: &Connection, known: &BTreeMap<String, String>) -> Result<Projects, Error> {
+    let here = projects_of(conn, "main", "deleted_at IS NULL")?;
+    let deleted = projects_of(conn, "main", "deleted_at IS NOT NULL")?;
     let is_here = |id: &str| here.iter().any(|project| project.id == id);
     let mut by_folder: HashMap<PathBuf, &str> = HashMap::new();
     for project in &here {
@@ -251,7 +249,7 @@ pub(super) fn projects(
             .or_insert(project.id.as_str());
     }
     let mut found = Projects::default();
-    for project in projects_of(tx, "stage", "deleted_at IS NULL")? {
+    for project in projects_of(conn, "stage", "deleted_at IS NULL")? {
         let mine = known.get(&project.id).unwrap_or(&project.id).clone();
         if is_here(&mine) {
             found.ids.insert(project.id, mine);
@@ -263,17 +261,28 @@ pub(super) fn projects(
             continue;
         }
         if let Some(id) = by_folder.get(&folder(&project.root)) {
-            join(tx, &project.id, id)?;
-            found.ids.insert(project.id, (*id).to_owned());
-            found.joined.push(((*id).to_owned(), project.title));
+            found.ids.insert(project.id.clone(), (*id).to_owned());
+            found
+                .joined
+                .push((project.id, (*id).to_owned(), project.title));
             continue;
         }
-        let which = "project_id = ?1";
-        bring(tx, INSERT, "projection_projects", &[], which, [&project.id])?;
         found.ids.insert(project.id.clone(), project.id.clone());
         found.added.push((project.id, project.title));
     }
     Ok(found)
+}
+
+/// Brings the projects of a [`plan`].
+pub(super) fn projects(tx: &mut WriteTx<'_>, plan: &Projects) -> Result<(), Error> {
+    for (there, here, _) in &plan.joined {
+        join(tx, there, here)?;
+    }
+    for (id, _) in &plan.added {
+        let which = "project_id = ?1";
+        bring(tx, INSERT, "projection_projects", &[], which, [id])?;
+    }
+    Ok(())
 }
 
 /// Gives the project `here` what `there`, on the same folder, has and it does
@@ -319,48 +328,169 @@ pub(super) struct Thread {
     pub parent: Option<String>,
     /// How it is here: `None` where it is not, else whether it was deleted.
     pub here: Option<bool>,
+    /// The threads whose history it shows as its beginning, or waits to show:
+    /// those that are there, and those that were deleted there, whose rows the
+    /// other app keeps for this.
+    pub begins_in: Vec<String>,
+    pub begins_in_deleted: Vec<String>,
+}
+
+/// The threads there whose history another shows, by the one that shows it.
+/// These are the ones that the purge of deleted threads leaves (`talia-log`).
+fn sources(conn: &Connection) -> Result<HashMap<String, Vec<String>>, Error> {
+    let mut statement = conn.prepare(
+        "SELECT thread_id, payload_json ->> '$.forkedFrom.threadId'
+         FROM stage.orchestration_v2_projection_threads
+         WHERE CASE WHEN json_valid(payload_json)
+           THEN payload_json ->> '$.forkedFrom.type' END = 'run'
+         UNION
+         SELECT target_thread_id, source_thread_id
+         FROM stage.orchestration_v2_projection_context_transfers
+         WHERE type = 'merge_back' AND status = 'pending'",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })?;
+    let mut found: HashMap<String, Vec<String>> = HashMap::new();
+    for row in rows {
+        let (thread, source) = row?;
+        found.entry(thread).or_default().extend(source);
+    }
+    Ok(found)
 }
 
 /// The threads that the other app shows, those that others came from first.
 pub(super) fn threads(conn: &Connection) -> Result<Vec<Thread>, Error> {
+    let sources = sources(conn)?;
     let mut statement = conn.prepare(
         "SELECT theirs.thread_id, theirs.title, theirs.project_id,
                 CASE WHEN json_valid(theirs.payload_json)
                   AND theirs.payload_json ->> '$.lineage.relationshipToParent' = 'subagent'
                   THEN theirs.payload_json ->> '$.lineage.parentThreadId' END,
-                CASE WHEN mine.thread_id IS NOT NULL THEN mine.deleted_at IS NOT NULL END
+                CASE WHEN mine.thread_id IS NOT NULL THEN mine.deleted_at IS NOT NULL END,
+                theirs.deleted_at IS NOT NULL
          FROM stage.orchestration_v2_projection_threads AS theirs
          LEFT JOIN main.orchestration_v2_projection_threads AS mine USING (thread_id)
-         WHERE theirs.deleted_at IS NULL
          ORDER BY theirs.created_at, theirs.thread_id",
     )?;
     let rows = statement.query_map([], |row| {
-        Ok(Thread {
+        let thread = Thread {
             id: row.get(0)?,
             title: row.get(1)?,
             project: row.get(2)?,
             parent: row.get(3)?,
             here: row.get(4)?,
-        })
+            begins_in: Vec::new(),
+            begins_in_deleted: Vec::new(),
+        };
+        Ok((thread, row.get(5)?))
     })?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let all: Vec<(Thread, bool)> = rows.collect::<Result<_, _>>()?;
+    let deleted: HashSet<String> = { all.iter() }
+        .filter(|(_, is_deleted)| *is_deleted)
+        .map(|(thread, _)| thread.id.clone())
+        .collect();
+    let mut threads: Vec<Thread> = { all.into_iter() }
+        .filter(|(_, is_deleted)| !is_deleted)
+        .map(|(thread, _)| thread)
+        .collect();
+    for thread in &mut threads {
+        let mut next = vec![&thread.id];
+        let mut seen = BTreeSet::new();
+        while let Some(id) = next.pop() {
+            for source in sources.get(id).into_iter().flatten() {
+                if !seen.insert(source) {
+                    continue;
+                }
+                if deleted.contains(source) {
+                    thread.begins_in_deleted.push(source.clone());
+                    next.push(source);
+                } else {
+                    thread.begins_in.push(source.clone());
+                }
+            }
+        }
+    }
+    Ok(threads)
+}
+
+/// Threads there in the old format whose messages could not all be converted.
+pub(super) fn half_converted(conn: &Connection) -> Result<BTreeSet<String>, Error> {
+    let mut statement = conn.prepare(
+        "SELECT thread_id FROM stage.orchestration_v2_legacy_imports
+         WHERE transcript_imported_at IS NULL",
+    )?;
+    let ids = statement.query_map([], |row| row.get(0))?;
+    Ok(ids.collect::<Result<_, _>>()?)
+}
+
+/// Those of the threads `ids` that are here and that no event ever told of: an
+/// import that was cut off wrote their rows and nothing more.
+pub(super) fn untold(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Error> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT thread_id FROM main.{THREADS} AS thread
+         WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM main.orchestration_events
+                           WHERE aggregate_kind = 'thread' AND stream_id = thread.thread_id)"
+    ))?;
+    let ids = statement.query_map([Value::from(ids).to_string()], |row| row.get(0))?;
+    Ok(ids.collect::<Result<_, _>>()?)
 }
 
 /// Whether the other app wrote messages in a thread that is here after it was
-/// imported at `since`.
-pub(super) fn went_on(conn: &Connection, id: &str, since: &str) -> Result<bool, Error> {
+/// imported at `since`. A thread that no import brought is of the same session
+/// of an agent in both: there it counts from the last message that both have.
+pub(super) fn went_on(conn: &Connection, id: &str, since: Option<&str>) -> Result<bool, Error> {
     let mut statement = conn.prepare_cached(
         "SELECT EXISTS (
            SELECT 1 FROM stage.orchestration_v2_projection_messages AS theirs
-           WHERE thread_id = ?1 AND created_at > ?2 AND NOT EXISTS (
-             SELECT 1 FROM main.orchestration_v2_projection_messages AS mine
-             WHERE mine.message_id = theirs.message_id))",
+           WHERE thread_id = ?1
+             AND created_at > coalesce(?2, (
+               SELECT max(common.created_at)
+               FROM stage.orchestration_v2_projection_messages AS common
+               JOIN main.orchestration_v2_projection_messages AS mine USING (message_id)
+               WHERE common.thread_id = ?1), (
+               SELECT max(created_at) FROM main.orchestration_v2_projection_messages
+               WHERE thread_id = ?1), '')
+             AND NOT EXISTS (
+               SELECT 1 FROM main.orchestration_v2_projection_messages AS mine
+               WHERE mine.message_id = theirs.message_id))",
     )?;
-    Ok(statement.query_row([id, since], |row| row.get(0))?)
+    Ok(statement.query_row(params![id, since], |row| row.get(0))?)
 }
 
-/// Brings a thread with all that belongs to it, into the project `project`.
-pub(super) fn thread(tx: &mut WriteTx<'_>, id: &str, project: &str) -> Result<(), Error> {
+/// Brings a thread with all that belongs to it, into the project `project`, and
+/// with it the deleted ones in which it begins, which stay deleted. `projects`
+/// has the id here of each project. Answers with the ids of all of these.
+pub(super) fn thread(
+    tx: &mut WriteTx<'_>,
+    thread: &Thread,
+    project: &str,
+    projects: &BTreeMap<String, String>,
+) -> Result<Vec<String>, Error> {
+    let mut came = vec![thread.id.clone()];
+    for source in &thread.begins_in_deleted {
+        let of: Option<String> = tx
+            .query_row(
+                &format!(
+                    "SELECT project_id FROM stage.{THREADS} WHERE thread_id = ?1
+                       AND thread_id NOT IN (SELECT thread_id FROM main.{THREADS})"
+                ),
+                [source],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(of) = of {
+            let own = projects.get(&of).map_or(project, String::as_str);
+            rows_of(tx, source, own)?;
+            came.push(source.clone());
+        }
+    }
+    rows_of(tx, &thread.id, project)?;
+    Ok(came)
+}
+
+fn rows_of(tx: &WriteTx<'_>, id: &str, project: &str) -> Result<(), Error> {
     let of_thread = "thread_id = ?1";
     let payload = "CASE WHEN json_valid(payload_json)
         THEN json_set(payload_json, '$.projectId', ?2) ELSE payload_json END";
@@ -384,92 +514,171 @@ pub(super) fn thread(tx: &mut WriteTx<'_>, id: &str, project: &str) -> Result<()
 /// Threads here that came by themselves from an agent's own sessions and are now
 /// here a second time, as one of `ids`: the titles of those.
 pub(super) fn twins(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Error> {
-    let native = |table: &str| {
-        format!(
-            "CASE WHEN json_valid({table}.payload_json)
-             THEN {table}.payload_json ->> '$.nativeThreadRef.nativeId' END"
-        )
+    let of = |which: &str, param: &str| -> Result<Vec<(String, String)>, Error> {
+        let mut statement = conn.prepare(&format!(
+            "SELECT thread.title, session.payload_json ->> '$.nativeThreadRef.nativeId'
+             FROM main.orchestration_v2_projection_provider_threads AS session
+             JOIN main.{THREADS} AS thread USING (thread_id)
+             WHERE {which} AND thread.deleted_at IS NULL AND json_valid(session.payload_json)
+               AND json_type(session.payload_json, '$.nativeThreadRef.nativeId') = 'text'"
+        ))?;
+        let rows = statement.query_map([param], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     };
-    let mut statement = conn.prepare(&format!(
-        "SELECT DISTINCT thread.title
-         FROM main.orchestration_v2_projection_provider_threads AS session
-         JOIN main.orchestration_v2_projection_provider_threads AS other
-           ON {} = {} AND other.thread_id LIKE 'import:%'
-         JOIN main.orchestration_v2_projection_threads AS thread
-           ON thread.thread_id = other.thread_id AND thread.deleted_at IS NULL
-         WHERE session.thread_id IN (SELECT value FROM json_each(?1))
-           AND session.thread_id NOT LIKE 'import:%'
-         ORDER BY thread.title",
-        native("session"),
-        native("other"),
-    ))?;
-    let titles = statement.query_map([Value::from(ids).to_string()], |row| row.get(0))?;
-    Ok(titles.collect::<Result<_, _>>()?)
+    const BY_ITSELF: &str = "import:";
+    let new: Vec<&String> = { ids.iter() }
+        .filter(|id| !id.starts_with(BY_ITSELF))
+        .collect();
+    let new = serde_json::json!(new).to_string();
+    let new = of("thread_id IN (SELECT value FROM json_each(?1))", &new)?;
+    let sessions: HashSet<String> = new.into_iter().map(|(_, session)| session).collect();
+    let mut titles: Vec<String> = { of("substr(thread_id, 1, length(?1)) = ?1", BY_ITSELF)? }
+        .into_iter()
+        .filter(|(_, session)| sessions.contains(session))
+        .map(|(title, _)| title)
+        .collect();
+    titles.sort();
+    titles.dedup();
+    Ok(titles)
 }
+
+/// Keys of rows by their table, as they are in the other app.
+pub(crate) type Keys = BTreeMap<String, BTreeSet<String>>;
 
 /// The scheduled tasks that came, by title, and those that did not.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Tasks {
     pub came: Vec<String>,
     pub left_out: Vec<String>,
+    /// All rows that are here now or were removed here: the next import leaves
+    /// them.
+    pub keys: Keys,
 }
 
-/// Brings what belongs to no thread. `projects` has the id here of each project.
+/// The key of a row of `table` as one text.
+fn key_of(conn: &Connection, database: &str, table: &str) -> Result<String, Error> {
+    let mut statement =
+        conn.prepare("SELECT name FROM pragma_table_info(?1, ?2) WHERE pk > 0 ORDER BY pk")?;
+    let names = statement.query_map([table, database], |row| row.get::<_, String>(0))?;
+    let names: Vec<String> = names
+        .map(|name| Ok(format!("\"{}\"", name?)))
+        .collect::<Result<_, talia_store::rusqlite::Error>>()?;
+    Ok(format!("json_array({})", names.join(", ")))
+}
+
+/// Tables whose rows a person removes, and which then keep nothing of them. Of
+/// the others only what is history comes besides.
+const REMOVABLE: &[&str] = &[
+    "scheduled_tasks",
+    "home_widgets",
+    "task_folders",
+    "issue_tracker_bindings",
+    "issue_tracker_accounts",
+    "pull_request_files_viewed",
+    "pull_request_review_guides",
+];
+
+fn keys_json(keys: &Keys, table: &str) -> String {
+    let none = BTreeSet::new();
+    serde_json::json!(keys.get(table).unwrap_or(&none)).to_string()
+}
+
+/// The keys of all rows that a person may remove, of a database in which all of
+/// them came.
+pub(crate) fn removable(conn: &Connection) -> Result<Keys, Error> {
+    let mut found = Keys::new();
+    for table in REMOVABLE {
+        let key = key_of(conn, "main", table)?;
+        let mut statement = conn.prepare(&format!("SELECT {key} FROM \"{table}\""))?;
+        let keys = statement.query_map([], |row| row.get(0))?;
+        found.insert((*table).to_owned(), keys.collect::<Result<_, _>>()?);
+    }
+    Ok(found)
+}
+
+/// Brings what belongs to no thread. `projects` has the id here of each
+/// project, `before` the keys that earlier imports saw.
 pub(super) fn rest(
     tx: &mut WriteTx<'_>,
     projects: &BTreeMap<String, String>,
+    before: &Keys,
 ) -> Result<Tasks, Error> {
+    const TASKS: &str = "scheduled_tasks";
     let map = serde_json::json!(projects).to_string();
     // Where a project is under its id here; nothing for one that did not come.
     let project = "(SELECT value FROM json_each(?1) WHERE key = project_id)";
     let has_project = format!("{project} IS NOT NULL");
     let has_thread = format!(
-        "(thread_id IS NULL OR thread_id IN (
-           SELECT thread_id FROM main.{THREADS} WHERE deleted_at IS NULL))"
+        "(?1 <> '' AND (thread_id IS NULL OR thread_id IN (
+           SELECT thread_id FROM main.{THREADS} WHERE deleted_at IS NULL)))"
     );
     let instead = [("project_id", project)];
+    let comes = |table: &str| match table {
+        TASKS => format!("{has_project} AND {has_thread}"),
+        "home_widgets" => has_thread.clone(),
+        "task_folders" | "issue_tracker_bindings" => has_project.clone(),
+        _ => "?1 <> ''".to_owned(),
+    };
 
+    let mut tasks = Tasks {
+        keys: before.clone(),
+        ..Tasks::default()
+    };
+    let texts = |tx: &WriteTx<'_>, sql: &str, param: &str| -> Result<Vec<String>, Error> {
+        let mut statement = tx.prepare(sql)?;
+        let texts = statement.query_map([param], |row| row.get(0))?;
+        Ok(texts.collect::<Result<_, _>>()?)
+    };
+    let key = key_of(tx, "stage", TASKS)?;
+    // Neither here nor removed here.
+    let new_tasks = texts(
+        tx,
+        &format!(
+            "SELECT task_id FROM stage.{TASKS}
+             WHERE task_id NOT IN (SELECT task_id FROM main.{TASKS})
+               AND {key} NOT IN (SELECT value FROM json_each(?1))"
+        ),
+        &keys_json(before, TASKS),
+    )?;
+    let new_tasks = Value::from(new_tasks).to_string();
     let titles = |tx: &WriteTx<'_>, which: &str| -> Result<Vec<String>, Error> {
         let mut statement = tx.prepare(&format!(
-            "SELECT title FROM stage.scheduled_tasks
-             WHERE task_id NOT IN (SELECT task_id FROM main.scheduled_tasks) AND ({which})
+            "SELECT title FROM stage.{TASKS}
+             WHERE task_id IN (SELECT value FROM json_each(?2)) AND ({which})
              ORDER BY title, task_id"
         ))?;
-        let titles = statement.query_map([&map], |row| row.get(0))?;
+        let params = [&map, &new_tasks];
+        let titles = statement.query_map(params, |row| row.get(0))?;
         Ok(titles.collect::<Result<_, _>>()?)
     };
-    let comes = format!("{has_project} AND {has_thread}");
-    let tasks = Tasks {
-        came: titles(tx, &comes)?,
-        left_out: titles(tx, &format!("NOT ({comes})"))?,
-    };
+    tasks.came = titles(tx, &comes(TASKS))?;
+    tasks.left_out = titles(tx, &format!("NOT ({})", comes(TASKS)))?;
+
+    for table in REMOVABLE {
+        let (key, comes) = (key_of(tx, "stage", table)?, comes(table));
+        let there = texts(
+            tx,
+            &format!("SELECT {key} FROM stage.\"{table}\" WHERE {comes}"),
+            &map,
+        )?;
+        let old = keys_json(before, table);
+        let which = format!("{comes} AND {key} NOT IN (SELECT value FROM json_each(?2))");
+        // Scheduled tasks were switched off in the copy.
+        bring(tx, BESIDES, table, &instead, &which, [&map, &old])?;
+        { tasks.keys.entry((*table).to_owned()).or_default() }.extend(there);
+    }
     // The calls of a task that is here are of its own address.
-    let new_tasks = "task_id IN (SELECT task_id FROM stage.scheduled_tasks)
-        AND task_id NOT IN (SELECT task_id FROM main.scheduled_tasks)";
-    let deliveries: Vec<String> = {
-        let mut statement = tx.prepare(&format!(
-            "SELECT delivery_id FROM stage.scheduled_task_webhook_deliveries WHERE {new_tasks}"
-        ))?;
-        let ids = statement.query_map([], |row| row.get(0))?;
-        ids.collect::<Result<_, _>>()?
-    };
-    // Switched off in the copy.
-    bring(tx, BESIDES, "scheduled_tasks", &instead, &comes, [&map])?;
     bring(
         tx,
         BESIDES,
         "scheduled_task_webhook_deliveries",
         &[],
-        "delivery_id IN (SELECT value FROM json_each(?1))
+        "task_id IN (SELECT value FROM json_each(?1))
          AND task_id IN (SELECT task_id FROM main.scheduled_tasks)",
-        [Value::from(deliveries).to_string()],
+        [new_tasks],
     )?;
-    bring(tx, BESIDES, "home_widgets", &[], &has_thread, [])?;
-    for table in ["task_folders", "issue_tracker_bindings"] {
-        bring(tx, BESIDES, table, &instead, &has_project, [&map])?;
-    }
     for (table, goes) in TABLES {
-        if *goes == Besides {
+        if *goes == Besides && !REMOVABLE.contains(table) {
             bring(tx, BESIDES, table, &[], "TRUE", [])?;
         }
     }
