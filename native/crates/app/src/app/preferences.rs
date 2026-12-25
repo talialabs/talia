@@ -213,6 +213,19 @@ impl Main {
         self.preferences.scope.as_deref().filter(|_| scoped)
     }
 
+    /// The project the page is about or, on one without the picker, goes back to.
+    pub(super) fn kept_scope(&self) -> Option<&str> {
+        self.preferences.scope.as_deref()
+    }
+
+    /// Whether a field of the pages holds what is not sent.
+    pub(super) fn has_typed_settings(&self) -> bool {
+        self.preferences.fields.values().any(|draft| draft.dirty)
+            || self.has_typed_upkeep()
+            || self.has_typed_browser()
+            || self.has_typed_snoozes()
+    }
+
     pub fn set_settings_scope(&mut self, project: Option<String>) {
         self.commit_typed();
         // What was typed there is for whom the page was about until now.
@@ -446,7 +459,9 @@ impl Main {
             _ => Some(typed.into()),
         };
         match value {
-            Some(value) if value != self.setting_value(setting) => {
+            Some(value)
+                if value != self.setting_value(setting) || self.is_mixed(setting.key) =>
+            {
                 self.change_setting(setting, value);
             }
             _ => self.sync_fields(),
@@ -573,6 +588,17 @@ impl Main {
 
     pub(super) fn unmark_setting(&mut self) {
         self.preferences.marked = None;
+    }
+
+    /// The mark, for the page of another machine that has the row.
+    pub(super) fn hand_on_mark(&mut self) -> Option<&'static str> {
+        self.preferences.marked.take()
+    }
+
+    pub(super) fn mark(&mut self, row: Option<&'static str>) {
+        if row.is_some() {
+            self.preferences.marked = row;
+        }
     }
 
     /// The result of the settings' search the arrows stand on, of `count`.

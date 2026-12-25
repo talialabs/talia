@@ -172,8 +172,8 @@ fn field(look: &Look, main: &Main, which: Field, label: &'static str, width: f32
         })
         .on_submit(move |app: &mut App, _: &mut Tx| commit(app, which))
         .build(&look.kit)
-        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-            if !focused {
+        .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+            if !within {
                 commit(app, which);
             }
         })
@@ -282,8 +282,8 @@ fn name_field(look: &Look, edit: &TextEdit, one: &Profile) -> El {
         })
         .build(&look.kit)
         .key(format!("browser-profile-name:{}", one.id))
-        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
+        .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+            if !within && let Some(main) = app.main_mut() {
                 main.commit_profile_name(&left);
             }
         })

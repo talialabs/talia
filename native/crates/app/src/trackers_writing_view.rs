@@ -12,8 +12,8 @@ use talia_native_client::wire::ModelSelection;
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::Look;
-use crate::preferences_view::{control, entry, way_back};
-use crate::settings_page::{card, heading, switch};
+use crate::preferences_view::{control, entry, switch_of, way_back};
+use crate::settings_page::{card, heading};
 use crate::threads_page::{Picks, model_picks, row_of};
 use crate::tools_view::managed;
 
@@ -208,7 +208,8 @@ pub(crate) fn model_row(
             },
         );
     }
-    let toggle = switch(look, on)
+    let (toggle, on) = switch_of(look, main, key, on);
+    let toggle = toggle
         .key(format!("own-{}", own.id))
         .label(own.label);
     controls.push(match (on, start) {

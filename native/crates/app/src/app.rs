@@ -173,6 +173,7 @@ pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
+pub(crate) mod settings_scope;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;

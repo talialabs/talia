@@ -7,8 +7,10 @@ use rune::{TextEdit, Tx, WakeKey};
 use talia_native_client::dictation::Chosen;
 use talia_native_client::time::Millis;
 
+use super::everywhere::SHARED;
 use super::pane::Lent;
 use super::settings::Page;
+use super::settings_scope::has_picker;
 use super::{App, Main, Screen};
 
 const WAKE: WakeKey = WakeKey::new(260);
@@ -31,8 +33,13 @@ impl App {
             return;
         }
         if let Some(main) = self.main_mut() {
-            main.open_settings_about(page, (!here).then(|| machine.to_owned()));
-            main.everywhere.alone = true;
+            let about = (!here).then(|| machine.to_owned());
+            // A page without the picker, such as that of a project, picks nothing for the others.
+            if has_picker(page) {
+                main.everywhere.alone = true;
+                main.everywhere.remembered.server.clone_from(&about);
+            }
+            main.open_settings_about(page, about);
         }
         self.tend_page_machine();
     }
@@ -73,12 +80,13 @@ impl App {
     /// Keeps the server that a page is about showing it, and closes it there when the page goes.
     /// For every `poll`.
     pub(super) fn tend_page_machine(&mut self) -> bool {
+        let mut changed = self.aim_settings(false);
         let Screen::Main(main) = &self.screen else {
-            return false;
+            return changed;
         };
+        let alone = main.everywhere.alone;
         let wanted = main.settings_about().map(str::to_owned);
         let wanted = wanted.zip(main.settings_page());
-        let mut changed = false;
         // A server that showed it and shows it no longer: the page is about another, or gone, or
         // that server has the keyboard now and shows its own.
         if let Some((before, _)) = &self.page_machine
@@ -92,16 +100,19 @@ impl App {
         }
         changed |= self.close_pages_left_behind();
         let Some((machine, page)) = wanted else {
-            return changed;
+            return changed | self.tend_scope();
         };
         let mut writing = false;
+        // What the search has led to is a row of that machine's page.
+        let marked = self.main_mut().and_then(Main::hand_on_mark);
         if let Some(server) = self.machines.parked_main(&machine) {
             if server.settings_page() != Some(page) {
                 server.open_settings(page);
                 changed = true;
             }
             // Also where it had the page open already: it may have been put aside with its own.
-            server.everywhere.alone = true;
+            server.everywhere.alone = alone || !SHARED.contains(&page);
+            server.mark(marked);
             writing = server.writing_in_settings();
             self.page_machine = Some((machine, page));
         } else if let Some(main) = self.main_mut() {
@@ -112,7 +123,7 @@ impl App {
         if let Some(main) = self.main_mut() {
             main.settings.about_written = writing;
         }
-        changed
+        changed | self.tend_scope()
     }
 
     /// A server that had the keyboard while a page about another was open keeps none of it: it

@@ -607,7 +607,17 @@ fn own_in(of: &Of, el: &mut El) {
     if typed {
         let cold = &mut *el.cold;
         if let Some(focus) = cold.focus.get_mut_if_some() {
-            own_all!(of, focus, set_value, step, key_up, key, key_preview);
+            own_all!(
+                of,
+                focus,
+                focus_lost,
+                set_value,
+                step,
+                step_limit,
+                key_up,
+                key,
+                key_preview,
+            );
         }
         if let Some(input) = &mut cold.input {
             if let Some(access) = input.access.take() {
