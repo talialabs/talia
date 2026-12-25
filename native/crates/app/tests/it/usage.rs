@@ -894,6 +894,64 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
     assert!(looked(240.0) < 72.0);
 }
 
+/// The parts of the bars of Claude's accounts: how wide each is, what its words are and where, and
+/// where the mark of its pace is.
+type Part = (f32, Vec<(String, [f32; 4])>, Vec<[f32; 4]>);
+
+fn parts_of_eight(width: f32) -> Vec<Part> {
+    let runtime = crate::scene_in("usage-limits-eight", (width, 860.0), || {
+        talia_native::scenes::NOW
+    });
+    let elements = runtime.elements();
+    let parts = elements.iter().filter(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("usage-limit-claudeAgent-") && !key.ends_with(":pace")
+    });
+    let parts = parts.map(|part| {
+        let within = |one: &&rune::ElementInfo| one.path.starts_with(&format!("{}/", part.path));
+        let words = elements.iter().filter(within).filter_map(|one| {
+            let words = one.text.as_deref()?;
+            Some((words.to_owned(), one.rect))
+        });
+        let mark = elements
+            .iter()
+            .filter(within)
+            .find(|one| one.key.as_deref().is_some_and(|key| key.ends_with(":pace")));
+        let mark = mark.expect("the mark of the pace");
+        let pieces = elements
+            .iter()
+            .filter(|one| one.path.starts_with(&format!("{}/", mark.path)));
+        (
+            part.rect[2],
+            words.collect(),
+            pieces.map(|one| one.rect).collect(),
+        )
+    });
+    parts.collect()
+}
+
+#[test]
+fn eight_accounts_have_no_cut_names_and_no_mark_over_a_word() {
+    let wide = parts_of_eight(1360.0);
+    assert_eq!(wide.len(), 16);
+    for (width, words, marks) in &wide {
+        assert!(*width >= 72.0);
+        assert!(words[0].0.ends_with('%'), "only the share: {words:?}");
+        assert!({ words.iter() }.all(|(words, _)| !words.starts_with("Claude")));
+        assert_eq!(marks.len(), 2);
+        for (word, at) in words {
+            for mark in marks {
+                let apart = mark[1] + mark[3] <= at[1] || at[1] + at[3] <= mark[1];
+                assert!(apart, "{word} at {at:?}, the mark at {mark:?}");
+            }
+        }
+    }
+    for (width, words, _) in parts_of_eight(480.0) {
+        assert!(width < 72.0);
+        assert!(words.is_empty(), "{words:?}");
+    }
+}
+
 #[test]
 fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
     use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
