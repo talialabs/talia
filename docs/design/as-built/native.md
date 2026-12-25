@@ -1174,7 +1174,9 @@ answers from `tests/upstream/diff-repositories.mjs`) and `app/src/app/changes/re
   app runs.
 - A turn that changed repositories shows all their patches, each file named from
   the thread's folder, or one repository's.
-- "Hide test files (N)" is in the panel's menu and is the pull requests' setting.
+- What can be done with the diff is in buttons at the right of its bar, as in refurnish
+  (`diff_panel::tools`); "Hide test files" is there only where there are some, and is the pull
+  requests' setting.
 - Not built: the web's lines and totals of a turn in the conversation and a file
   link's "Open diff" still count the thread's folder only.
 
@@ -3044,7 +3046,8 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   editor's line numbers. The record is the diff
   comment's (`client/src/review.rs`), under `file:<path>`, and it moves with its lines as the
   file is typed in (`tests/upstream/review.mjs`). Each stands under its last line
-  (`Main::comment_rooms`, the kit's `line_room`). The kit wants a room's height as a number, so
+  (`Main::comment_rooms`, the kit's `line_room`), as a tinted strip whose bin shows under the
+  pointer. The kit wants a room's height as a number, so
   a card is drawn at a guess first, says its own height and is drawn again.
 - Different from the web app: a regex with lookaround finds nothing (`regex`).
   There is no "go to line" field, as the web app has none: links and search results do it.
@@ -3322,6 +3325,10 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   else asks a foreign server.
 - A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
   is copied as the picture that is on the screen and saved as its SVG.
+- The viewer looks as refurnish's: the name with "(1/3)", "Add to chat" or "Draw on image" and
+  "Close" over the picture, a round arrow at each side. Copying, saving, the path and the file
+  viewer are in the menu of a right press (`MediaActions`). Its pictures are the whole thread's;
+  refurnish has only those of one message.
 - Rune draws only block pictures of Markdown: a picture inside a link stays its alt text.
 - Decided, not missing: video and audio stay with the system's player (Rune's media crates are off).
 - The marks are painted into the picture through an SVG of them (`svg-text`, `jpeg-encode`), words in Rune's Inter.

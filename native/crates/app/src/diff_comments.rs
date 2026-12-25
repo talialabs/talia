@@ -69,7 +69,7 @@ pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
         .map_or_else(col, |record| kept(look, record))
 }
 
-/// A comment that is in the message, with its bin.
+/// A comment that is in the message: a tinted strip, whose bin shows under the pointer.
 fn kept(look: &Look, record: &Record) -> El {
     let id = record.context_id.clone();
     let delete = row()
@@ -77,9 +77,10 @@ fn kept(look: &Look, record: &Record) -> El {
         .role("button")
         .focusable(true)
         .label("Delete comment")
-        .size(22.0, 22.0)
+        .size(24.0, 24.0)
         .radius(6.0)
         .center()
+        .group_opacity(0.0, 1.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -87,14 +88,30 @@ fn kept(look: &Look, record: &Record) -> El {
             }
         })
         .child(icon(&icons::TRASH, 13.0).color(look.muted));
-    card_of(look)
+    row()
         .key(format!("diff-comment:{}", record.context_id))
+        .hover_group()
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(10.0)
+        .border_sides([0.0, 0.0, 0.0, 2.0], look.link.alpha(0.55))
+        .fill(look.link.alpha(0.05))
         .child(
-            head(look, &record.range_label)
-                .child(col().grow(1.0))
-                .child(delete),
+            el().h(24.0)
+                .center()
+                .child(icon(&icons::COMMENT, 14.0).color(look.link.alpha(0.7))),
         )
-        .child(text(&record.text).font(SMALL).color(look.text).wrap())
+        .child(
+            text(&record.text)
+                .font(SMALL)
+                .color(look.text)
+                .wrap()
+                .min_w(0.0)
+                .grow(1.0)
+                .py(2.0),
+        )
+        .child(delete)
 }
 
 /// What stands in a room between the lines of a file: a comment, or the one being written.

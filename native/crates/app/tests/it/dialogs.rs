@@ -123,12 +123,26 @@ fn a_side_chats_files_come_from_the_dialog() {
     assert_eq!(main.files_for("aside").len(), 1);
 }
 
+/// "Save image" of a right press on the opened picture.
+fn save(runtime: &mut Runtime<App>) {
+    let elements = runtime.elements();
+    let found = { elements.iter() }.find(|one| one.key.as_deref() == Some("viewer-area"));
+    let [x, y, wide, high] = found.expect("the picture").rect;
+    let (x, y) = (x + wide / 2.0, y + high / 2.0);
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(runtime);
+    runtime
+        .resolve_popup(Some("save-image"))
+        .expect("the entry");
+    settle(runtime);
+}
+
 #[test]
 fn a_picture_is_saved_where_the_dialog_says() {
     let mut runtime = scene("viewer");
     let open = |runtime: &mut Runtime<App>| {
-        runtime.click("save-image");
-        settle(runtime);
+        save(runtime);
     };
     let folder = tempfile::tempdir().expect("a folder");
     open(&mut runtime);
@@ -147,7 +161,6 @@ fn a_picture_is_saved_where_the_dialog_says() {
         saved,
         Some((folder.path().to_path_buf(), "mine.png".to_owned(), true))
     );
-    // Last: the notice lies over the button.
     cancelled_and_refused(&mut runtime, &open);
 }
 
@@ -155,8 +168,7 @@ fn a_picture_is_saved_where_the_dialog_says() {
 #[test]
 fn a_picture_is_saved_though_its_thread_is_left_meanwhile() {
     let mut runtime = scene("viewer");
-    runtime.click("save-image");
-    settle(&mut runtime);
+    save(&mut runtime);
     let folder = tempfile::tempdir().expect("a folder");
     let before = main_of(&runtime).thread_id().map(str::to_owned);
     let main = runtime.state.main_mut().expect("the main screen");

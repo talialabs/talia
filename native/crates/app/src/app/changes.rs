@@ -54,7 +54,6 @@ pub enum Menu {
     Turns,
     /// The branch's commits, behind "Commits" there.
     Commits,
-    More,
     /// What the branch is compared with.
     Base,
     /// The repositories the Git scopes can read.
@@ -145,8 +144,8 @@ pub struct File {
     asked: bool,
     /// The view has been given the patch.
     drawn: bool,
-    /// Its text is being read.
-    reading: bool,
+    /// The question for its text that is under way. The same file of other changes has none.
+    reading: Option<u64>,
 }
 
 impl File {
@@ -162,7 +161,7 @@ impl File {
             asked: false,
             cut: false,
             drawn: false,
-            reading: false,
+            reading: None,
         }
     }
 
@@ -842,19 +841,16 @@ impl Main {
             let kind = super::pull_code::change_of(patch);
             let of = (&shown.of.cwd, &shown.preview);
             let payload = changes::contents(of.0, against, of.1, (kind, old, new));
-            Some((
-                payload,
-                shown.of.thread.clone(),
-                shown.number,
-                new.to_owned(),
-            ))
+            Some((payload, shown.of.thread.clone(), new.to_owned()))
         });
-        let Some((payload, thread, number, path)) = asked else {
+        let Some((payload, thread, path)) = asked else {
             self.diff_mut().view.fail_file_text(index);
             return;
         };
+        self.changes.numbers += 1;
+        let question = self.changes.numbers;
         if let Some(shown) = self.diff_mut().shown.as_mut() {
-            shown.files[index].reading = true;
+            shown.files[index].reading = Some(question);
         }
         self.call(
             Call::read(changes::CONTENTS, payload),
@@ -865,15 +861,15 @@ impl Main {
                 let Some(shown) = open.shown.as_mut() else {
                     return;
                 };
-                // The files may have been read again since. The text is taken where it fits all the
-                // same: an unchanged patch still waits for it.
-                let same = shown.number == number;
-                let Some(index) = { shown.files.iter() }.position(|one| one.entry.path == path)
-                else {
+                // The files may have been read again since: an unchanged patch still waits.
+                let mut files = shown.files.iter();
+                let index =
+                    files.position(|one| one.entry.path == path && one.reading == Some(question));
+                let Some(index) = index else {
                     return;
                 };
                 let file = &mut shown.files[index];
-                file.reading = false;
+                file.reading = None;
                 let text = answer
                     .map_err(|refusal| refusal_words(&refusal))
                     .and_then(|answer| {
@@ -904,9 +900,7 @@ impl Main {
                         if drawn {
                             open.view.fail_file_text(index);
                         }
-                        if same {
-                            main.notify(Notice::error("Could not open the lines").text(why));
-                        }
+                        main.notify(Notice::error("Could not open the lines").text(why));
                     }
                 }
             },
@@ -935,7 +929,7 @@ impl Main {
         lines.collect()
     }
 
-    /// Opens every file, or closes them all if every one is open.
+    /// Closes every file, or opens them all if none is open.
     pub fn toggle_all_files(&mut self) {
         let diff = self.diff_mut();
         diff.menu = None;
@@ -943,7 +937,7 @@ impl Main {
             return;
         };
         shown.folded = true;
-        let open = !shown.files.iter().all(|file| file.open);
+        let open = !shown.files.iter().any(|file| file.open);
         for (index, file) in shown.files.iter_mut().enumerate() {
             file.open = open;
             file.failed = None;
@@ -1312,7 +1306,7 @@ impl Main {
         });
         let drawn = drawn.collect();
         let texts: Vec<_> = files.iter().map(|file| file.text.clone()).collect();
-        let reading: Vec<bool> = files.iter().map(|file| file.reading).collect();
+        let reading: Vec<bool> = files.iter().map(|file| file.reading.is_some()).collect();
         let open: Vec<bool> = files.iter().map(|file| file.open).collect();
         let (split, wrap) = (self.changes.split, !self.changes.unwrapped);
         // The checkout's files can be read whole, and the lines around the changes opened.

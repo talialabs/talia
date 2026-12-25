@@ -733,7 +733,9 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     drag_numbers(&mut runtime, 1, 1);
     click(&mut runtime, "comment-quote");
     assert!(draft(&runtime).contains("[lamp.rs L1]"));
-    assert!(!shows(&runtime, "You"));
+    assert!(runtime.find("diff-comment-new").is_none());
+    let main = main_of(&runtime);
+    assert!(main.file_comments("src/lamp.rs").is_empty());
 }
 
 #[test]

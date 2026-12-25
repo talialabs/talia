@@ -8,14 +8,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rune::{Image, Pixels};
+use rune::Image;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ThreadView, Tool};
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 
-use super::conversation::decode;
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
@@ -23,10 +22,8 @@ use super::{Main, PaneId};
 
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
 
-/// The pixels of a tile of the strip.
-const THUMBNAIL: (u32, u32) = (112, 72);
-/// Tiles this far to each side are got with the picture.
-const NEAR: usize = 8;
+/// Pictures this far to each side are got with the one that is shown.
+const NEAR: usize = 1;
 
 /// Where a picture of the gallery is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,7 +66,6 @@ pub struct Tile {
     asked: bool,
     failed: bool,
     pub file: Option<Arc<[u8]>>,
-    pub thumbnail: Option<Pixels>,
     pub full: Option<Full>,
     making: bool,
 }
@@ -161,10 +157,6 @@ struct Written {
     mark: Option<Mark>,
     /// The server's word for the file's state, of the one that is shown.
     revision: Option<String>,
-}
-
-fn thumbnail(file: &[u8]) -> Option<Decoded> {
-    decode(file, THUMBNAIL.0, THUMBNAIL.1).or_else(|| whole(file))
 }
 
 /// The pictures of a tool call: the file it looked at and those it answered with. `fetched` is
@@ -537,16 +529,7 @@ impl Main {
         };
         match file {
             Ok(file) => {
-                tile.file = Some(Arc::clone(&file));
-                self.get_file(Source::File(file), thumbnail, move |main, made| {
-                    let pixels = made
-                        .ok()
-                        .and_then(|made| made.decoded)
-                        .map(|made| Pixels::from_rgba(made.size.0, made.size.1, made.rgba));
-                    if let Some(tile) = main.tile(number, index) {
-                        tile.thumbnail = pixels;
-                    }
-                });
+                tile.file = Some(file);
                 let Some(open) = &self.viewer.open else {
                     return;
                 };

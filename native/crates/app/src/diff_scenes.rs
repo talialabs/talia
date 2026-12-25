@@ -101,7 +101,7 @@ pub fn branch(app: &mut App) {
     }
 }
 
-/// A branch with two test files among its files, which are hidden, with the panel's menu.
+/// A branch with two test files among its files, which are hidden.
 pub fn tests_hidden(app: &mut App) {
     let file = |path: &str| {
         json!({"path": path, "previousPath": null, "changeType": "change",
@@ -115,7 +115,6 @@ pub fn tests_hidden(app: &mut App) {
     main.open_surface(Surface::Diff);
     answer(main, "review.getDiffPreview", listed);
     main.toggle_hide_tests();
-    main.open_diff_menu(Menu::More);
 }
 
 /// Two of them open.
@@ -401,14 +400,6 @@ pub fn answer_commits(main: &mut Main) {
             ),
         ]}),
     );
-}
-
-/// The other list of the header.
-pub fn more(app: &mut App) {
-    opened(app);
-    if let Some(main) = app.main_mut() {
-        main.open_diff_menu(Menu::More);
-    }
 }
 
 /// With the list of the files beside the diff.

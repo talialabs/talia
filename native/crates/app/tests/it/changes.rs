@@ -245,7 +245,6 @@ fn a_read_that_overtakes_another_waits_for_answers_of_its_own() {
     assert_eq!(main_of(&runtime).diff_waits(), 2);
 
     // Read again before either patch has arrived: the list, and after it both patches anew.
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     late(&mut runtime, first);
     late(&mut runtime, second);
@@ -404,11 +403,10 @@ fn test_files_are_hidden_counted_and_brought_back() {
     let shown = ["README.md", "src/signal.rs"];
     assert_eq!(paths(&runtime), shown);
     assert_eq!(main_of(&runtime).diff_tests(), 2);
-    // The switch of the menu is the pull requests' own setting.
-    press(&mut runtime, "Hide test files (2)");
+    // The switch is the pull requests' own setting.
+    press(&mut runtime, "Hide test files");
     assert_eq!(paths(&runtime).len(), 4);
-    press(&mut runtime, "More diff actions");
-    press(&mut runtime, "Hide test files (2)");
+    press(&mut runtime, "Hide test files");
     assert_eq!(paths(&runtime), shown);
 
     // Of a diff of tests alone, only that they are hidden is said.
@@ -534,7 +532,6 @@ fn a_turn_is_read_as_one_patch() {
     );
 
     // A patch the server cut short says so.
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     let cut = format!("{PATCH}\n\n[truncated]");
     answer(
@@ -556,14 +553,13 @@ fn a_turn_is_read_as_one_patch() {
 }
 
 #[test]
-fn the_menu_opens_all_files_and_escape_closes_it() {
+fn a_button_opens_all_files_and_escape_closes_a_list() {
     let mut runtime = scene("panel");
-    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Diff scope: Branch changes");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find("diff-menu").is_none());
 
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Expand all files");
     for file in ["notes.txt", "README.md", "src/signal.rs"] {
         assert!(says(&runtime, &format!("Collapse {file}")), "{file}");
@@ -920,7 +916,7 @@ fn a_narrow_panel_keeps_the_buttons_of_the_diff_in_reach() {
         settle(&mut runtime);
         let elements = runtime.elements();
         let mut from = 0.0;
-        for button in ["diff-tree-toggle", "diff-split", "diff-more"] {
+        for button in ["diff-refresh", "diff-wrap", "diff-tree-toggle"] {
             let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(button));
             let Some([left, _, wide, _]) = found.map(|one| one.rect) else {
                 assert_eq!(button, "diff-tree-toggle", "{screen} {size:?}");
@@ -1144,7 +1140,6 @@ fn a_large_diff_is_read_whole() {
     });
 
     let asked = Instant::now();
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Expand all files");
     let mut slowest = Duration::ZERO;
     read_to_the_end(&mut runtime, &mut slowest);
@@ -1178,7 +1173,6 @@ fn a_large_diff_is_read_whole() {
     println!("read in {read:?}, slowest frame {slowest:?}, split in {split:?}");
 
     // Read again, the same is there once.
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     let start = Instant::now();
     let mut again = Duration::ZERO;
@@ -1222,7 +1216,6 @@ fn a_diff_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
             })
             .collect::<Vec<_>>()
     };
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     let before = previews(&runtime);
     let number = *before.last().expect("a request");

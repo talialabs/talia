@@ -12,13 +12,15 @@ moves, copy the crate again.
 - `src/diff/view/rows.rs`: with lines wrapped, a run of letters wider than its column goes on in
   the next row instead of being cut off.
 - `src/diff/view/rows.rs` and `view.rs`: the stacked view has one column of line numbers, a
-  removed line's old one and else the new one, as Pierre draws it.
+  removed line's old one and else the new one, as Pierre draws it. `chrome.rs`: the column is as
+  wide as the two buttons that open lines.
 - `src/diff/`: `DiffState::set_unknown_rest` shows a row after the last hunk of a changed file
   whose whole text is unknown, "More unchanged context may be available"; it can be pressed.
   `DiffState::gap_folds` and `set_gap_folds` keep what was opened over a `set_files`.
 - `src/code_editor/`: `CodeEditor::line_room` leaves room under a line for an element. Rune has
   that for a text field (`El::line_widget`), but the editor's line numbers did not move with it.
-  `line_button` shows an element at a line's number, and `on_line_hover` says which line the
+  With one, a read-only editor does not say so to what stands in its rooms: a field there takes
+  words. `line_button` shows an element at a line's number, and `on_line_hover` says which line the
   pointer is over.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
