@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # GitHub's Mac opens the system's file dialogs from the packaged app, chooses files in them and looks
 # whether they arrived: a message's files, the dialog left without a choice, a picture saved, a theme
-# brought in and written out, a project's icon; and that community themes are found. The server is
+# brought in and written out, a project's icon; that community themes are found; and that formatted
+# words are pasted, by their key and by the menu bar. The server is
 # the one inside the app, with the invented data of native/looks.
 #   native/scripts/mac-dialogs <talia.app> <folder>
 # Into <folder> go a picture of the screen and what the app tells a screen reader at each step.
@@ -95,6 +96,23 @@ arrived() { # arrived <what> <text>...
 }
 
 look start
+
+# Words that lie on the clipboard only as RTF, as some apps put them there: by their key, then by the menu.
+script() { osascript -e "with timeout of 30 seconds" -e "$1" -e "end timeout" 2>> "$out/script.log"; }
+script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+"$dir/ax" rtf "trial" "formatted" && "$dir/ax" key 9 cmd
+if has "trial formatted words" 10; then note "ok      paste: formatted words arrived"; else error "paste: formatted words did not arrive"; fi
+menus="tell application \"System Events\" to tell (first process whose unix id is $pid)"
+script "$menus to get name of every menu item of menu 1 of every menu bar item of menu bar 1" > "$out/menus.txt"
+for entry in "Paste as Text" "Delete" "Select All"; do
+  grep -qF "$entry" "$out/menus.txt" && note "ok      menu bar: $entry" || error "menu bar: no $entry"
+done
+"$dir/ax" rtf "menu" "plain"
+script "$menus to click menu item \"Paste as Text\" of menu 1 of menu bar item \"Edit\" of menu bar 1" >> "$out/script.log"
+if has "menu plain words" 10; then note "ok      menu bar: Paste as Text pastes"; else error "menu bar: Paste as Text pasted nothing"; fi
+look pasted
+"$dir/ax" key 0 cmd; "$dir/ax" key 51; sleep 1
+
 attach() {
   press "Attach files" && return 0
   press "Attach files or a secret" || return 1

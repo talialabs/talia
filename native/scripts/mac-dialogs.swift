@@ -1,9 +1,11 @@
-// `ax second <pid>` is a right press in the middle of the window.
+// `ax second <pid>` is a right press in the middle of the window. `ax rtf <first> <bold>` puts
+// "<first> <bold> words" on the clipboard as RTF and nothing else.
 // What scripts/mac-dialogs reads and presses, through what macOS offers to screen readers:
 //   ax trusted | tree <pid> | press <pid> <label, or its beginning and *> [last] | wait <pid> <text> <seconds>
 //   ax panel <pid> <seconds> | key <code> [cmd] [shift] | type <text>
 import ApplicationServices
 import Foundation
+import AppKit
 
 let words = Array(CommandLine.arguments.dropFirst())
 func fail(_ why: String) -> Never { FileHandle.standardError.write(Data((why + "\n").utf8)); exit(1) }
@@ -136,5 +138,10 @@ case "type":
       post(event)
     }
   }
+case "rtf":
+  let board = NSPasteboard.general
+  board.clearContents()
+  let rtf = "{\\rtf1\\ansi \(words[1]) {\\b \(words[2])} words}"
+  if !board.setData(Data(rtf.utf8), forType: .rtf) { fail("the clipboard took nothing") }
 default: fail("unknown: \(command)")
 }
