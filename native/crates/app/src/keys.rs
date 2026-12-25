@@ -118,7 +118,10 @@ pub(crate) fn notes_control(place: [f32; 2], tx: &mut Tx) {
                 && (y..y + height).contains(&place[1])
         };
         app.pressed_control = shown.iter().rfind(hit).map(|one| one.path.clone());
-        tx.live_only();
+        // A press on a menu over the window is on what it was opened from.
+        if layered(shown, &[&BESIDE, &HOVERS]) || !app.pressed_beside_pill(shown, place) {
+            tx.live_only();
+        }
     });
 }
 

@@ -48,7 +48,7 @@ What `native/` does with a thread. The layout of the workspace is in
 - "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
   "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
   web folds it under that line. While the user is waited for there is none; the web shows it
-  beside a question.
+  beside a question. Where there is a message field the pill says it instead.
 - What the server sends may hold a row newer than the app, or a `null` where
   upstream writes `undefined`. The lists of the thread list and of a
   conversation are read row by row (`client/src/wire.rs`): a row that cannot
@@ -534,7 +534,7 @@ on the right (where the thread runs, its changed lines, the filled context).
 ## What runs beside a thread
 
 `client/src/background.rs` has what the web app derives from the thread and
-says of it; `app/src/background_view.rs` draws the lines over the message field
+says of it; `app/src/background_view.rs` draws the lines in the pill over the message field
 with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 
@@ -4894,20 +4894,26 @@ Not built: "Environment identification". In the web app it chooses the artwork o
 of a server whose version is a Dev or Nightly one, and nothing else. This app draws neither, and a
 talia server is neither, so the row would do nothing.
 
-## The task line over the message field
+## The pill over the message field
 
-The web app's `ComposerTaskStatus`: "Tasks", the step under way, a bar per step (one bar past
-twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_view.rs`).
+Refurnish's `ComposerActivityPill`: one line over the field, which opens upward (`app/pill.rs` decides
+what it says, `pill_view.rs` draws it, `parts/surface.rs` is the box, `client/doing.rs` reads the turn).
+It takes no room, so the field and the conversation do not move; the conversation leaves 40 points free
+at its end while a pill stands there.
 
-- Which list and when (`client/thread/task_line.rs`): the last `todo_list` item of the thread's
-  run at work, else of its latest run. While that run is at work the line stays, "All completed"
-  included. Once it is over, it stays only with a step left and no message on its way.
-  `tests/upstream/composer_tasks.mjs` records the web app's own answers.
-- It reads the turn's item, as the web app does, not the plan the details card reads: the card
-  takes the newest list of the whole thread and shows a step of an ended run as not started.
-- Open or closed is a pane's, by plan, and another thread starts closed.
-- Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
-  enter the rule for a run that a usage limit stopped.
+- It says one thing, the first of these there is: what waits for the user in the background (opens by
+  itself), the turn at work, what an earlier turn left running, and for 12 seconds after a turn seen
+  here what that turn changed. Nothing without a connection. A step is named only once it has gone on
+  for 1.5 s; "Waiting on 2 subagents" where nothing else moves.
+- Open it has the background's lines with Details and Stop, the task list, the step, the commands, the
+  changed files and up to four subagents with their state and time. A press beside it closes it.
+- Which task list (`client/thread/task_line.rs`, answers in `tests/upstream/composer_tasks.mjs`) is the
+  web app's rule, but the list is there only while the pill is: it goes when the turn is over or stopped.
+- The conversation leaves out what the pill says (`Main::leave_to_pill`): "Thinking" and the running
+  turn's subagents, but for those that failed or need the user. While find is open they are there. The line
+  "Working for" stays, by the decision on turns, which refurnish does not have.
+- Scrolled up, the pill has a round arrow to the end. "Approval waiting" and "Provider error" keep their
+  own button, above it.
 
 ## A quit with a secret on its way (251)
 

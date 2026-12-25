@@ -59,7 +59,7 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
     }
 }
 
-fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
+pub(crate) fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         act(main);
         show(main, tx);
@@ -182,13 +182,18 @@ pub fn overlays(app: &App, main: &Main, dark: bool, card: bool) -> Vec<El> {
         let room = if card { panel::COVER + 4.0 } else { 0.0 };
         over.push(find_bar(look, main, find, room));
     } else if main.navigate.away {
-        over.push(to_end(look, main));
+        // The pill over the message field has the way itself, or this stands over it.
+        let pill = main.pill_face(app.now).is_some();
+        if !(pill && main.pill_leads_to_end()) {
+            let over_it = if pill { crate::pill_view::ROOM } else { 0.0 };
+            over.push(to_end(look, main, over_it));
+        }
     }
     over
 }
 
 /// "Scroll to end", which says so when an approval waits there.
-fn to_end(look: &Look, main: &Main) -> El {
+fn to_end(look: &Look, main: &Main, higher: f32) -> El {
     let (own, below) = main.navigate.approvals;
     let total = own + below;
     let words = match (own, total) {
@@ -219,7 +224,12 @@ fn to_end(look: &Look, main: &Main) -> El {
         .box_shadow(look.raised_shadow)
         .hover_fill(look.hover)
         .hit()
-        .anchored(own_key(main, BOTTOM), Side::Top, Align::Center, 10.0)
+        .anchored(
+            own_key(main, BOTTOM),
+            Side::Top,
+            Align::Center,
+            10.0 + higher,
+        )
         .children((total > 0).then(|| icon(&icons::SHIELD, 14.0).color(look.waiting)))
         .child(text(words).font(TINY_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
