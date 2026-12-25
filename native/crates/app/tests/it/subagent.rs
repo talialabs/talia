@@ -728,6 +728,11 @@ fn a_subagent_at_rest_is_still_there_after_the_app_starts_again() {
     });
     let subagent = agent(&runtime).expect("the subagent");
     let child = subagent.thread.expect("its thread");
+    // While it works its row is in the pill, not in the conversation.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.turn_pill(talia_native::app::pill::About::Work);
+    });
     press(&mut runtime, &format!("Open {}", subagent.title));
     until(&mut runtime, "it beside its parent", |runtime| {
         labelled(runtime, "Stop subagent").is_some()
