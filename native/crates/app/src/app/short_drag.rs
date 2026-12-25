@@ -15,7 +15,7 @@ use talia_native_client::shell::short_drag::{
     At, Dropped, Item, Marker, Section, Target, Verb, World, verb,
 };
 use talia_native_client::thread_groups::drag::{Pending, row_name};
-use talia_native_client::thread_groups::{self, Part};
+use talia_native_client::thread_groups::Part;
 
 use super::App;
 use super::Main;
@@ -496,7 +496,7 @@ impl App {
             writable: |server: &str| self.server_screen(server).is_some_and(Main::can_arrange),
             grouping: |server: &str| {
                 self.server_screen(server)
-                    .is_some_and(|one| thread_groups::enabled(one.server_config().value()))
+                    .is_some_and(|one| one.draws_groups())
             },
         };
         if let Some((part, group)) = &moving.heading {

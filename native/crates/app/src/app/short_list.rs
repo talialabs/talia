@@ -258,7 +258,7 @@ impl App {
             .collect();
         let grouping = |server: &str| {
             let found = lists.iter().find(|(id, _)| *id == server);
-            found.is_some_and(|(_, one)| thread_groups::enabled(one.server_config().value()))
+            found.is_some_and(|(_, one)| one.draws_groups())
         };
         let servers: Vec<Server<'_>> = { lists.iter() }
             .map(|(id, one)| Server {

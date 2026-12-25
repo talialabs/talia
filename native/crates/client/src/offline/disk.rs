@@ -392,8 +392,18 @@ impl Writer {
             .name("talia-offline".to_owned())
             .spawn(move || {
                 let mut made = place.prepare();
+                // The configuration is said once, and may come before the session is saved, for
+                // which the system may ask first. The list is written again by itself.
+                let mut waits = None;
                 for job in inbox {
                     made = made || place.prepare_late();
+                    if !made && matches!(job, Job::Config(_)) {
+                        waits = Some(job);
+                        continue;
+                    }
+                    if made && let Some(config) = waits.take() {
+                        let _ = perform(&place, config);
+                    }
                     // A copy that cannot be written is one start older.
                     let _ = perform(&place, job);
                 }

@@ -408,6 +408,26 @@ fn a_client_that_started_before_its_session_was_saved_keeps_its_copy() {
     assert!(Place::new(store, &session).list().is_file());
 }
 
+/// The server says its configuration once, perhaps while the system still asks whether the token
+/// may be kept.
+#[test]
+fn a_configuration_heard_before_the_session_was_saved_is_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::new(folder.path().join("app"));
+    let session = session("environment", "made-up token");
+    let mut keeper = Keeper::new(store.clone(), &session);
+    let place = Place::new(store.clone(), &session);
+    for accent in ["#112233", "#445566"] {
+        keeper.config_item(&json!({"type": "snapshot", "config": configuration(accent)}));
+    }
+    written(&mut keeper);
+    assert!(!place.config().exists(), "nothing of a session not saved");
+    store.save(&session).unwrap();
+    written(&mut keeper);
+    let kept = config::read(&place).unwrap();
+    assert_eq!(kept["providers"][1]["accentColor"], "#445566", "the last");
+}
+
 fn snapshot_of_text(text: &str) -> Value {
     let mut item = stream()[0].clone();
     item["projection"]["turnItems"][0]["text"] = text.into();
