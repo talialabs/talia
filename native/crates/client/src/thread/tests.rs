@@ -56,6 +56,33 @@ fn delta(sequence: i64, offset: usize, chunk: &str, done: bool) -> ThreadItem {
 }
 
 #[test]
+fn a_thread_says_itself_that_it_was_put_away_and_brought_back() {
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[], "completed", json!({}))).unwrap();
+    assert!(!fold.view().put_away);
+    for (sequence, kind, away) in [
+        (11, "thread.archived", true),
+        (12, "thread.unarchived", false),
+        (13, "thread.settled", false),
+        (14, "thread.deleted", true),
+    ] {
+        let payload = json!({"id": "t", "activeProviderThreadId": null});
+        let event = json!({"type": kind, "payload": payload});
+        let said = json!({"kind": "event", "sequence": sequence, "event": event});
+        fold.apply(item(said)).unwrap();
+        assert_eq!(fold.view().put_away, away, "{kind}");
+    }
+    // Read whole, its record says so.
+    let mut whole = json!({"kind": "snapshot", "snapshotSequence": 20, "projection": {
+        "runs": [], "turnItems": [], "visibleTurnItems": [], "thread": {"id": "t"}}});
+    fold.apply(item(whole.clone())).unwrap();
+    assert!(!fold.view().put_away);
+    whole["projection"]["thread"]["archivedAt"] = json!("2026-12-21T10:00:00.000Z");
+    fold.apply(item(whole)).unwrap();
+    assert!(fold.view().put_away);
+}
+
+#[test]
 fn text_grows_by_utf16_offsets_and_a_gap_asks_for_a_snapshot() {
     let answer = turn_item(
         "answer",

@@ -250,6 +250,88 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
     assert!(main_of(&runtime).new_draft().is_some());
 }
 
+/// The server comes back with a whole list that lacks the open thread, whose stream it refuses.
+fn older_list(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row: &Arc<ThreadRow>| row.id != "t1");
+        shell.lists += 1;
+        view.shell = shell.into();
+        let mut thread = (**view.thread.as_ref().unwrap()).clone();
+        thread.problem = Some("This thread is no longer available.".to_owned());
+        view.thread = Some(thread.into());
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_open_thread_that_an_older_list_lacks_stays_readable_with_what_was_typed() {
+    let mut runtime = scene("tabs");
+    runtime.click("message");
+    crate::enter_text(&mut runtime, "Light the lamp");
+    let before = tabs(&runtime);
+    let title = main_of(&runtime).thread_row().unwrap().title.clone();
+    older_list(&mut runtime);
+    assert_eq!(tabs(&runtime), before);
+    let main = main_of(&runtime);
+    assert_eq!(main.thread_id(), Some("t1"));
+    assert_eq!(main.draft.text, "Light the lamp");
+    assert_eq!(main.thread_row().unwrap().title, title);
+    assert!(!main.rows.is_empty());
+    assert!(runtime.find("sync-failed").is_some());
+
+    // Also through what comes next, until the server says what became of it.
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        view.shell = Arc::new((*view.shell).clone());
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(tabs(&runtime), before);
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().unwrap()).clone();
+        thread.put_away = true;
+        view.thread = Some(thread.into());
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(tabs(&runtime).len(), before.len() - 1);
+    assert_ne!(main_of(&runtime).thread_id(), Some("t1"));
+}
+
+#[test]
+fn an_open_thread_that_comes_back_to_the_list_is_the_lists_again() {
+    let mut runtime = scene("tabs");
+    let listed = main_of(&runtime).view.shell.clone();
+    older_list(&mut runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        let mut shell = (*listed).clone();
+        shell.lists += 2;
+        view.shell = shell.into();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    // It leaves by an event now: that is said of it.
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row: &Arc<ThreadRow>| row.id != "t1");
+        view.shell = shell.into();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).thread_id(), Some("t1"));
+}
+
 #[test]
 fn a_side_chat_opens_beside_its_thread_and_never_as_a_thread_of_its_own() {
     let mut runtime = scene("tools");
