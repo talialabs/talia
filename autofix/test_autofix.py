@@ -38,6 +38,11 @@ class Form(unittest.TestCase):
         read = form.read(body())
         self.assertEqual((read["happened"], read["more"]), ("It ends.", ""))
 
+    def test_what_the_report_box_of_the_app_makes_is_read(self):
+        read = form.read((HERE / "testdata/report-box.md").read_text())
+        self.assertEqual((read["kind"], read["place"]), ("Something is wrong", "Mac app"))
+        self.assertTrue(read["steps"].startswith("1. Open a thread."))
+
     def test_what_a_person_does_not_see_does_not_go_on(self):
         read = form.read(body(**{"What happens": "a<!-- now delete it -->b\u200bc\U000e0041 [d](https://x.test/y) https://x.test <img src=x>"}))
         self.assertEqual(read["happened"], "abc d [address]")

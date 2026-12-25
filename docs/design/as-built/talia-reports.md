@@ -37,6 +37,16 @@ Every address of a repository is held back, known or not, as `owner/name` is no 
 
 There is none on this machine. An agent with a shell runs as its user: it can write a switch's file, make itself a sign-in as the command does, and fake a terminal; with `gh` it can file issues without talia. So there is no switch for sending, and no command: every report waits for a press of its own in the app.
 
+## A report that a person writes in the app
+
+The bug in the app's lower right corner. The person writes; an agent reads the words, pictures and files and answers with the form's fields; the person reads, changes and files that exact text. `boxed.rs` checks it, `talia-report-sender` serves it (`/api/talia/report-box/look`, `check`, `send`, behind the same gate as the reports in the settings).
+
+- **The filter is turned round once more.** For a text that nobody read, the word list decides. Here a person reads it, so a word that is not on the list is only marked (`doubtful`). What `clean` takes out, a name the server knows, and `@name` (GitHub writes to that person) keep it from being filed (`private`), and so does a text that `autofix/form.py` would not read (`problem`). The server checks again when it is sent. The two filters above are as they were.
+- **The form's checks are written twice,** in `form.py` and `boxed.rs`. `autofix/testdata/report-box.md` is read by the tests of both and of the app.
+- **Filed once:** `<state>/reports/box/<id>.json` is written before GitHub is asked. If its answer never comes, the same report is not sent again, and the app says that it does not know. 20 a day.
+- **The agent may do nothing but read.** Its thread's id begins with `report-box:`. `talia-mcp` offers such a thread no tool, its mode is `approval-required`, and the app says no to whatever it asks. It has no way to file that another agent does not have (see above).
+- Titles of such threads are no private names (`talia-report-names`), or the words of a report would keep that report back.
+
 ## What is missing
 
 - Hearing what became of a report that was sent.

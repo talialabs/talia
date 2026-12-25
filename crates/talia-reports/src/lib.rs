@@ -7,6 +7,7 @@
 //! what is recognisable; it cannot know every private word. [`issue`] turns it
 //! round for a report that is to be public: it lets through plain words only.
 
+mod boxed;
 mod build;
 mod folder;
 mod issue;
@@ -14,8 +15,9 @@ mod names;
 pub mod scrub;
 mod vocabulary;
 
+pub use boxed::{Checked, REPORT_THREAD, check};
 pub use build::{running, system, version_in};
-pub use folder::{Folder, KEPT, Listed, SENT_PER_DAY, sent_lately};
+pub use folder::{BOXED_PER_DAY, Folder, KEPT, Listed, SENT_PER_DAY, sent_lately};
 pub use issue::{Held, Issue, REPOSITORY, issue, page};
 pub use names::last_part;
 pub use vocabulary::{is_plain, is_subject};

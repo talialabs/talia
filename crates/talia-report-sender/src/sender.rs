@@ -7,20 +7,27 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use talia_app::{Need, ServerOptions};
-use talia_issues::{NewIssue, Reason, Scope, TrackerError, github_issues};
+use talia_contracts_rpc::{IssueInvolvement, IssueListSort, IssueListState};
+use talia_issues::{ListQuery, NewIssue, Reason, Scope, TrackerError, github_issues};
 use talia_kernel::{Cause, Env, PrivateNames, cause};
 use talia_prims::DateTimeUtc;
 use talia_pull_requests::GitHubClient;
-use talia_reports::{Folder, Issue, REPOSITORY, Refusal, SENT_PER_DAY, scrub, sent_lately};
+use talia_reports::{
+    Checked, Folder, Issue, REPOSITORY, Refusal, SENT_PER_DAY, check, scrub, sent_lately,
+};
 
 /// Reports in the list, the newest. Older ones stay in their folder.
 const LISTED: usize = 50;
+/// Open issues that the agent of the report box is told of.
+const OPEN: u64 = 100;
 
 /// Where an issue is made. Tests have their own.
 #[async_trait]
 pub trait Tracker: Send + Sync {
     /// The new issue's address.
     async fn file(&self, issue: &Issue) -> Result<String, TrackerError>;
+    /// The number and title of the newest open issues.
+    async fn open(&self) -> Result<Vec<(u64, String)>, TrackerError>;
 }
 
 /// github.com, with the sign-in the rest of the server uses.
@@ -45,6 +52,33 @@ impl Tracker for OnGitHub {
         let made = made.await?;
         let address = made["url"].as_str().map(str::to_owned);
         address.ok_or_else(|| TrackerError::failed("GitHub gave no address."))
+    }
+
+    async fn open(&self) -> Result<Vec<(u64, String)>, TrackerError> {
+        let repository = format!("{}/{}", REPOSITORY.0, REPOSITORY.1);
+        let github = github_issues(Arc::clone(self.0.get()));
+        let page = github.list(ListQuery {
+            at: Scope {
+                cwd: "",
+                host: "github.com",
+                scope: &repository,
+            },
+            state: IssueListState::Open,
+            involvement: IssueInvolvement::All,
+            viewer: None,
+            limit: OPEN,
+            query: None,
+            labels: &[],
+            assignee: None,
+            sort: IssueListSort::Created,
+            cursor: None,
+            refresh: true,
+        });
+        let issue = |one: &Map<String, Value>| {
+            let number = one.get("key")?.as_str()?.parse().ok()?;
+            Some((number, one.get("title")?.as_str()?.to_owned()))
+        };
+        Ok(page.await?.items.iter().filter_map(issue).collect())
     }
 }
 
@@ -103,13 +137,12 @@ impl Sender {
     }
 
     async fn sent(&self, shown: Shown) -> Result<String, Value> {
-        let why = |why: String| json!({ "sent": false, "why": why });
         let failed = |error: &dyn std::fmt::Display| {
             tracing::warn!(%error, "a report was not sent");
-            why("The report could not be read, so nothing was sent.".to_owned())
+            not_sent("The report could not be read, so nothing was sent.".to_owned())
         };
         let refused = |refusal: Refusal| match refusal {
-            Refusal::Invalid(said) => why(said),
+            Refusal::Invalid(said) => not_sent(said),
             Refusal::Io(error) => failed(&error),
         };
         let names = self.names.get().names().await;
@@ -138,7 +171,18 @@ impl Sender {
         let begun = begun.await.map_err(|error| failed(&error))?;
         let issue = begun.map_err(refused)?;
 
-        let made = self.tracker.file(&issue).await;
+        let end = move |address: Option<&str>| folder.end_sending(&id, address);
+        self.filed(&issue, end).await
+    }
+
+    /// Files it and notes what became of it: with its address, or without one
+    /// when GitHub surely did not take it.
+    async fn filed(
+        &self,
+        issue: &Issue,
+        note: impl FnOnce(Option<&str>) -> Result<(), Refusal> + Send + 'static,
+    ) -> Result<String, Value> {
+        let made = self.tracker.file(issue).await;
         // A failure without a reason may have come after GitHub took it.
         let surely_not = |error: &TrackerError| error.reason != Reason::Failed;
         let end = match &made {
@@ -147,8 +191,7 @@ impl Sender {
             Err(_) => None,
         };
         if let Some(address) = end {
-            let ended =
-                tokio::task::spawn_blocking(move || folder.end_sending(&id, address.as_deref()));
+            let ended = tokio::task::spawn_blocking(move || note(address.as_deref()));
             // It is on GitHub or it is not, whatever the folder says of it.
             match ended.await {
                 Ok(Ok(())) => {}
@@ -158,15 +201,102 @@ impl Sender {
         }
         made.map_err(|error| {
             if surely_not(&error) {
-                let mut answer = why(error.shown());
+                let mut answer = not_sent(error.shown());
                 // There a person can press once more, with their own sign-in.
-                answer["page"] = json!(talia_reports::page(&issue));
+                answer["page"] = json!(talia_reports::page(issue));
                 answer
             } else {
-                why("GitHub did not say whether it took the report, so it is not sent again. Look there first.".to_owned())
+                not_sent("GitHub did not say whether it took the report, so it is not sent again. Look there first.".to_owned())
             }
         })
     }
+
+    /// `{repository, version, system, issues}`: what an agent that writes an
+    /// issue needs to know. Without GitHub `issues` is null.
+    pub async fn look(&self) -> Value {
+        let open = self.tracker.open().await;
+        let open = open.map(|open| {
+            let issue = |(number, title)| json!({ "number": number, "title": title });
+            open.into_iter().map(issue).collect::<Vec<_>>()
+        });
+        json!({
+            "repository": format!("{}/{}", REPOSITORY.0, REPOSITORY.1),
+            "version": talia_reports::running(),
+            "system": talia_reports::system(),
+            "issues": open.ok(),
+        })
+    }
+
+    /// What there is to say of the issue as it stands in the box.
+    async fn checked(&self, shown: Shown) -> Result<(Checked, Option<Map<String, Value>>), Cause> {
+        let mut names = self.names.get().names().await?;
+        let folder = self.folder();
+        let checked = tokio::task::spawn_blocking(move || {
+            names.extend(scrub::machine());
+            let Shown { id, title, body } = shown;
+            let noted = folder.boxed(&id)?;
+            Ok::<_, std::io::Error>((check(&Issue { title, body }, &names), noted))
+        });
+        checked.await.map_err(cause)?.map_err(cause)
+    }
+
+    /// `{private, doubtful, problem?, sent, issue?}`, or `{why}` when it cannot
+    /// be said.
+    pub async fn check(&self, shown: Shown) -> Value {
+        let (checked, noted) = match self.checked(shown).await {
+            Ok(checked) => checked,
+            Err(error) => {
+                tracing::warn!(%error, "an issue could not be checked");
+                return json!({ "why": UNCHECKED });
+            }
+        };
+        json!({
+            "private": checked.private,
+            "doubtful": checked.doubtful,
+            "problem": checked.problem,
+            "sent": noted.is_some(),
+            "issue": noted.and_then(|it| it.get("issue").cloned()),
+        })
+    }
+
+    /// Files the issue whose exact text a person read, once.
+    pub async fn send_box(&self, shown: Shown) -> Value {
+        match self.sent_box(shown).await {
+            Ok(address) => json!({ "sent": true, "issue": address }),
+            Err(why) => why,
+        }
+    }
+
+    async fn sent_box(&self, shown: Shown) -> Result<String, Value> {
+        let unread = |error: &dyn std::fmt::Display| {
+            tracing::warn!(%error, "an issue was not filed");
+            not_sent(UNCHECKED.to_owned())
+        };
+        let (checked, _) = { self.checked(shown.clone()).await }.map_err(|error| unread(&error))?;
+        if let Some(why) = checked.stops() {
+            return Err(not_sent(why));
+        }
+        let Shown { id, title, body } = shown;
+        let (folder, now, begins) = (self.folder(), self.now(), id.clone());
+        let ends = folder.clone();
+        let begun = tokio::task::spawn_blocking(move || folder.begin_box(&begins, now)).await;
+        match begun.map_err(|error| unread(&error))? {
+            Ok(()) => {}
+            Err(Refusal::Invalid(why)) => return Err(not_sent(why)),
+            Err(Refusal::Io(error)) => return Err(unread(&error)),
+        }
+        let title = title.trim().to_owned();
+        self.filed(&Issue { title, body }, move |issue| {
+            ends.end_box(&id, issue)
+        })
+        .await
+    }
+}
+
+const UNCHECKED: &str = "The text could not be checked, so nothing was sent.";
+
+fn not_sent(why: String) -> Value {
+    json!({ "sent": false, "why": why })
 }
 
 /// One report as a person sees it. `title` and `body` are the exact text; `why`

@@ -23,6 +23,9 @@ const MOST: usize = 500;
 const HOUR: i64 = 3_600_000;
 /// Reports that become public issues in a day, however often somebody presses.
 pub const SENT_PER_DAY: usize = 5;
+/// Issues from the app's report box in a day. A person presses for each, and no
+/// day of the agent that repairs them has more.
+pub const BOXED_PER_DAY: usize = 20;
 /// No report is this large; another file is not read whole.
 const LARGEST: u64 = 64 * 1024;
 /// Two reports of one place are the same fault from this share of common words.
@@ -190,6 +193,79 @@ impl Folder {
         self.write(&report)
     }
 
+    /// What became of the issue `id` of the app's report box: when it was sent
+    /// and where it is, as far as either is known.
+    pub fn boxed(&self, id: &str) -> std::io::Result<Option<Map<String, Value>>> {
+        if !is_id(id) {
+            return Ok(None);
+        }
+        let read = fs::read_to_string(self.boxes().join(format!("{id}.json")));
+        match read {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            read => match talia_json::from_str(&read?) {
+                Ok(Value::Object(noted)) => Ok(Some(noted)),
+                // Something was noted, so it may have been sent.
+                _ => Ok(Some(Map::new())),
+            },
+        }
+    }
+
+    fn boxes(&self) -> PathBuf {
+        self.0.join("box")
+    }
+
+    /// Notes that this issue is about to be filed, before it is: one that may
+    /// have arrived is never filed twice.
+    pub fn begin_box(&self, id: &str, now: DateTimeUtc) -> Result<(), Refusal> {
+        let no = |why: String| Err(Refusal::Invalid(why));
+        if !is_id(id) {
+            return no("There is no such report.".to_owned());
+        }
+        let _turn = self.turn()?;
+        if let Some(noted) = self.boxed(id)? {
+            return no(match noted.contains_key("issue") {
+                true => "This is on GitHub already.".to_owned(),
+                false => "This was sent before and GitHub did not say whether it took it. Look there first.".to_owned(),
+            });
+        }
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(self.boxes())?;
+        let mut noted = Vec::new();
+        for entry in fs::read_dir(self.boxes())? {
+            let name = entry?.file_name();
+            if let Some(id) = name.to_str().and_then(|it| it.strip_suffix(".json")) {
+                noted.extend(self.boxed(id)?);
+            }
+        }
+        if sent_lately(&noted, now) >= BOXED_PER_DAY {
+            return no(format!(
+                "{BOXED_PER_DAY} issues were filed in the last day already. This one can be filed tomorrow."
+            ));
+        }
+        let mut one = Map::new();
+        one.insert("sentAt".to_owned(), json!(now.format_iso()));
+        self.note_box(id, &one)
+    }
+
+    /// The address of the issue, or `None` when GitHub surely has none.
+    pub fn end_box(&self, id: &str, issue: Option<&str>) -> Result<(), Refusal> {
+        let _turn = self.turn()?;
+        let Some(mut noted) = self.boxed(id)? else {
+            return Err(Refusal::Invalid("There is no such report.".to_owned()));
+        };
+        let Some(issue) = issue else {
+            return Ok(fs::remove_file(self.boxes().join(format!("{id}.json")))?);
+        };
+        noted.insert("issue".to_owned(), json!(issue));
+        self.note_box(id, &noted)
+    }
+
+    fn note_box(&self, id: &str, noted: &Map<String, Value>) -> Result<(), Refusal> {
+        Self::whole(&self.boxes(), id, noted)
+    }
+
     /// Every report, newest first. A file that is none is counted and left alone.
     pub fn list(&self) -> std::io::Result<Listed> {
         let mut listed = Listed::default();
@@ -217,9 +293,13 @@ impl Folder {
     fn write(&self, report: &Map<String, Value>) -> Result<(), Refusal> {
         let id = report["id"].as_str().filter(|id| is_id(id));
         let id = id.ok_or_else(|| Refusal::Invalid("a report without an id".to_owned()))?;
+        Self::whole(&self.0, id, report)
+    }
+
+    fn whole(folder: &Path, id: &str, report: &Map<String, Value>) -> Result<(), Refusal> {
         let (made, place) = (
-            self.0.join(format!(".{id}.new")),
-            self.0.join(format!("{id}.json")),
+            folder.join(format!(".{id}.new")),
+            folder.join(format!("{id}.json")),
         );
         let mut file = private_file(
             &made,
