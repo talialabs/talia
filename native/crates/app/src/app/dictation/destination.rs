@@ -524,6 +524,8 @@ impl App {
     /// may be changed from here, or says why not. True when something was opened or said.
     fn meet_voice_wish(&mut self) -> bool {
         let wish = self.voice_wish.take();
+        let page = self.main().and_then(Main::settings_page);
+        let wish = wish.filter(|_| page == Some(Page::Voice));
         let Some((wish, at)) = wish.zip(self.voice_asks.clone()) else {
             return false;
         };
@@ -578,13 +580,25 @@ impl App {
         let mut busy = false;
         for id in servers {
             if let Some(main) = self.server_mut(&id) {
-                busy |= main.dictation.run.is_some();
+                // What failed for good holds nothing back.
+                let run = main.dictation.run.as_ref();
+                busy |= run.is_some_and(|run| {
+                    !matches!(run.phase, Phase::Failed { again: false, .. })
+                });
                 saved = main.take_voice_enable().map(|way| (id, way)).or(saved);
             }
         }
-        let Some((id, way)) = saved.filter(|_| !busy) else {
+        let Some((id, way)) = saved else {
             return false;
         };
+        if busy {
+            if let Some(main) = self.main_mut() {
+                let why = "The key is saved. Finish or dismiss the recording first, then choose \
+                           the provider in Settings > Voice.";
+                main.notify(Notice::warning("Dictation was not switched").text(why));
+            }
+            return true;
+        }
         self.send_voice_to(&id, way);
         true
     }

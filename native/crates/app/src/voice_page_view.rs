@@ -83,6 +83,9 @@ pub fn page(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
     rows.push(around(look, main, "speech-dictionary", own));
     let cleanup = voice_words_view::cleanup(look, main);
     rows.push(around(look, main, "speech-post-processing", cleanup));
+    rows.extend(
+        raw_audio_view::row(look, main).map(|row| around(look, main, "voice-raw-audio", row)),
+    );
     let open = main.voice_advanced();
     rows.push(advanced(look, open));
     if open {
@@ -123,10 +126,6 @@ pub fn page(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
                 .color(look.failed)
                 .wrap()
         }))
-        .children({
-            raw_audio_view::section(look, main)
-                .map(|part| around(look, main, "voice-raw-audio", part))
-        })
         .children(voice_keys_view::section(look, main))
 }
 

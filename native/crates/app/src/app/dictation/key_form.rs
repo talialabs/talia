@@ -212,10 +212,10 @@ impl Main {
     }
 
     /// The provider that was just given its key, which dictation goes to from now on: not over a
-    /// choice made since, and not while something is recorded.
+    /// choice made since.
     pub(crate) fn take_voice_enable(&mut self) -> Option<Way> {
         let (way, was) = self.dictation.enable.take()?;
-        (self.voice_view() == was && self.dictation.run.is_none()).then_some(way)
+        (self.voice_view() == was).then_some(way)
     }
 
     /// A settings page that is not looked at holds nothing of a key. True when something went.

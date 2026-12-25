@@ -84,22 +84,8 @@ fn chosen(look: &Look, change: ModelChange, value: &str, words: &str, now: &str)
 fn streaming(look: &Look, main: &Main, engine: &EngineStatus) -> El {
     let can = engine.supports_streaming;
     let about = if can {
-        "Transcribe while recording. Either way, the draft updates after you stop. Turn off to \
-         transcribe after stopping, which may help when transcription falls behind."
-    } else {
-        "This model doesn’t support native streaming."
-    };
-    let control = switch(look, main.voice_device().streaming)
-        .key("speech-streaming")
-        .label("Streaming transcription".to_owned());
-    let control = if can {
-        control.on_press(|app: &mut App| {
-            app.choose_voice_device(|device| device.streaming = !device.streaming);
-        })
-    } else {
-        control.disabled(true)
-    };
-    setting(look, "Streaming transcription", about, None, vec![control])
+        "Transcribe while recording for faster results and live words in the composer. Turn off to \
+         transcribe after stopping, which may help when transcription falls behind.", about, None, vec![control])
 }
 
 fn hardware(look: &Look, main: &Main, engine: &EngineStatus, layers: &mut Vec<El>) -> El {

@@ -109,3 +109,6 @@ through.
 
 Read aloud reads through the thread's own server: no choice of another server, no local voices and no
 row for word timing, which a talia server does not have.
+
+The rows and their order are also refurnish's; from it come Raw audio as a row above Advanced and the
+words of "Streaming transcription". Its switch "Show words while dictating" is missing here.

@@ -14,7 +14,7 @@ use talia_native_client::{Event, Store};
 
 use crate::dictation::{Mic, button, click, draft, label, pick, unfold, woken};
 use crate::settle;
-use crate::window::main_of;
+use crate::window::{main_of, toasted};
 
 const NEAR: &str = "env-near";
 const FAR: &str = "env-far";
@@ -331,4 +331,46 @@ fn a_chosen_server_that_is_not_connected_is_said_before_anything_is_recorded() {
     assert_eq!(button(&runtime).as_deref(), Some(why));
     click(&mut runtime, "dictate");
     assert_eq!(mic.open_now(), 0);
+}
+
+/// A recording that waits to be tried again is not thrown away for a new provider, and it is said.
+#[test]
+fn a_saved_key_does_not_drop_a_recording_that_waits() {
+    let (_folder, mut runtime, _mic) = two_servers(false);
+    runtime.update(|app, _| app.send_voice_to(FAR, Way::Server));
+    woken(&mut runtime);
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    let failure = Failure {
+        message: "Busy.".to_owned(),
+        again: true,
+    };
+    told(far(&mut runtime), Heard::Failed(failure));
+    woken(&mut runtime);
+    let main = runtime.state.main_mut().expect("Near");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    pick(&mut runtime, "voice-destination", "xai:env-far");
+    for letter in "made-up-key".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "voice-key-save");
+    let there = far(&mut runtime);
+    let number = asked(there).into_iter().rev().find_map(|ask| match ask {
+        Ask::Key { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = number.expect("a key for Far");
+    there.heard(Event::Voice {
+        number,
+        heard: Heard::Keyed(Ok(())),
+    });
+    woken(&mut runtime);
+    let engine = Chosen::Way(Way::Server);
+    assert_eq!(main_of(&runtime).voice_choice(), engine);
+    let (title, _) = toasted(&runtime).expect("said");
+    assert!(title.contains("Dictation was not switched"), "{title}");
+    let there = asked(far(&mut runtime));
+    assert!(!there.iter().any(|ask| matches!(ask, Ask::Cancel { .. })));
 }
