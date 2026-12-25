@@ -182,3 +182,41 @@ async fn a_message_that_waits_for_its_parent_blocks_no_stop_of_the_servers_own()
     let order = ["before", "own", "message", "pressed"].map(|id| format!("decide {id}"));
     assert_eq!(log.all(), order);
 }
+
+/// Waits for a worktree before the locks, as `talia-cmd-message` does.
+struct Worktree(Log, Arc<Semaphore>);
+
+#[async_trait]
+impl CommandHandler for Worktree {
+    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        self.0.add(format!("decide {}", command.command_id()));
+        emit(cx, command);
+        Ok(())
+    }
+    async fn before_locks(
+        &self,
+        _reads: &dyn Reads,
+        _command: &Command,
+        place: &mut Place,
+    ) -> Result<(), DispatchError> {
+        place.leave();
+        drop(self.1.acquire().await.expect("open"));
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_stop_does_not_wait_for_a_message_that_waits_for_a_worktree() {
+    let (log, made) = (Log::default(), Arc::new(Semaphore::new(0)));
+    let (stops, messages) = (emits(&log), Arc::new(Worktree(log.clone(), made.clone())));
+    let server = Arc::new(Build::default().threads(family()).with(move |app| {
+        app.command("message.dispatch", messages.clone());
+        app.command("thread.stop", stops.clone());
+    }));
+    server.start().await;
+    let message = call(&server, queued("message", "other")).await;
+    done(call(&server, stop("stop", "other")).await).await;
+    made.add_permits(1);
+    done(message).await;
+    assert_eq!(log.all(), ["decide stop", "decide message"]);
+}

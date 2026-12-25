@@ -5,14 +5,21 @@
 //! a parent before its child and a fork's source before the fork. An archive or
 //! a deletion holds the threads it takes along too, ancestors first. Nobody waits
 //! for a lock further left while holding one further right.
+//!
+//! A person's Stop takes the intake too, and it does so where a client's command
+//! comes in ([`Locks::arrive`]), as the messages of clients do: so nothing that a
+//! message waits for lets a later Stop go first. The Stops that the server sends
+//! itself must not: whoever sends one may hold the lock of a thread that such a
+//! message waits for.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use talia_contracts::{
     OrchestrationV2AppThreadForkedFrom as ForkedFrom,
     OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
 };
-use talia_kernel::{DispatchError, KeyedLocks, ReadError, Reads, ThreadGuard, cause};
+use talia_kernel::{DispatchError, KeyedLocks, Place, ReadError, Reads, ThreadGuard, cause};
 use talia_model::*;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
@@ -25,6 +32,8 @@ pub struct Locks {
     /// Keeps messages to one thread in the order they came, across the read of
     /// the thread's parent.
     intake: KeyedLocks<ThreadId>,
+    /// Who holds `intake` since it came in, until it asks for its other locks.
+    arrived: std::sync::Mutex<HashMap<ThreadId, (CommandId, Place)>>,
     /// Two threads that import one native session.
     imports: KeyedLocks<ProviderThreadId>,
     /// One deletion at a time: each decides which files the remaining forks
@@ -45,14 +54,42 @@ pub struct Held {
 }
 
 impl Locks {
+    /// Calls for one thread get the locks in the order of their first poll. The
+    /// place is kept for the dispatch of this command, from whichever task that
+    /// comes; [`Locks::place`] takes it.
+    pub async fn arrive(&self, command: &Command) {
+        // Without tokio's budget, which could make the first poll return before
+        // it is in the line.
+        let lock = self.intake.lock(command.thread_id().clone());
+        let place = Place(Some(tokio::task::unconstrained(lock).await));
+        let place = (command.command_id().clone(), place);
+        self.arrived().insert(command.thread_id().clone(), place);
+    }
+
+    /// The place the command got when it came in, if it did so on its own.
+    pub fn place(&self, thread_id: &ThreadId, command_id: &CommandId) -> Place {
+        let mut arrived = self.arrived();
+        match arrived.get(thread_id) {
+            Some((id, _)) if id == command_id => arrived
+                .remove(thread_id)
+                .map_or_else(Place::default, |of| of.1),
+            _ => Place::default(),
+        }
+    }
+
+    fn arrived(&self) -> MutexGuard<'_, HashMap<ThreadId, (CommandId, Place)>> {
+        self.arrived.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Calls for one thread get the locks in the order of their first poll.
     pub async fn acquire(
         &self,
         command: &Command,
         reads: &dyn Reads,
+        place: Place,
     ) -> Result<Held, DispatchError> {
         let thread_id = command.thread_id();
-        let (mut parent, mut outer, mut deletion) = (None, None, None);
+        let (mut parent, mut outer, mut deletion) = (None, place.0, None);
         match policy::client(command) {
             Some(ClientCommand::ThreadCreate(create)) => {
                 if let Some(native) = set(&create.imported_native_thread) {
@@ -85,7 +122,9 @@ impl Locks {
             }
             _ => {
                 if let Some(followup) = policy::sends_followup(command) {
-                    outer = Some(self.intake.lock(thread_id.clone()).await);
+                    if outer.is_none() {
+                        outer = Some(self.intake.lock(thread_id.clone()).await);
+                    }
                     if followup {
                         parent = self.lock_parent(thread_id, reads).await?;
                     }

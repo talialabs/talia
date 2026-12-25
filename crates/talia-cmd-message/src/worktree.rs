@@ -5,7 +5,7 @@ use talia_contracts::{
     OrchestrationV2CommandMessageDispatch as MessageCommand,
     OrchestrationV2CommandMessageDispatchDispatchMode as DispatchMode,
 };
-use talia_kernel::{DispatchError, ReadError, Reads, RecordFilter, WorkspaceHolds};
+use talia_kernel::{DispatchError, Place, ReadError, Reads, RecordFilter, WorkspaceHolds};
 use talia_model::*;
 use talia_rules as rules;
 
@@ -19,6 +19,7 @@ pub(crate) async fn ensure(
     reads: &dyn Reads,
     command: &Command,
     message: &MessageCommand,
+    place: &mut Place,
 ) -> Result<(), DispatchError> {
     if !matches!(
         message.dispatch_mode,
@@ -28,6 +29,7 @@ pub(crate) async fn ensure(
     }
     let thread_id = &message.thread_id;
     if holds.is_held(thread_id) && waits(reads, thread_id).await {
+        place.leave();
         holds.released(thread_id).await;
     }
     let Some(failure) = holds.failure(thread_id) else {

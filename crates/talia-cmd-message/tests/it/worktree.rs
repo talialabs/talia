@@ -7,7 +7,7 @@ use futures_util::poll;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_cmd_message::{MessageDispatch, Services};
-use talia_kernel::{CommandHandler, DispatchError, WorkspaceHolds};
+use talia_kernel::{CommandHandler, DispatchError, KeyedLocks, Place, WorkspaceHolds};
 use talia_model::{ClientCommand, Command, ThreadId};
 use tokio::sync::Semaphore;
 
@@ -33,7 +33,8 @@ impl WorkspaceHolds for Worktree {
     }
 }
 
-/// The step before the locks, with a worktree that is `held` for now.
+/// The step before the locks, with a worktree that is `held` for now. A Stop gets
+/// past the message while it waits, and only then.
 async fn before(
     answer: &Value,
     held: bool,
@@ -49,11 +50,17 @@ async fn before(
     });
     let stored = Stored::new(answer);
     let command = Command::from(parse::<ClientCommand>(&answer["command"]));
-    let mut step = std::pin::pin!(handler.before_locks(&stored, &command));
+    let line = KeyedLocks::<u8>::default();
+    let mut place = Place(Some(line.lock(1).await));
+    let mut step = std::pin::pin!(handler.before_locks(&stored, &command, &mut place));
     let waited = match poll!(&mut step) {
-        std::task::Poll::Ready(done) => return (false, done),
+        std::task::Poll::Ready(done) => {
+            assert!(poll!(std::pin::pin!(line.lock(1))).is_pending());
+            return (false, done);
+        }
         std::task::Poll::Pending => true,
     };
+    assert!(poll!(std::pin::pin!(line.lock(1))).is_ready());
     worktree.released.add_permits(1);
     (waited, step.await)
 }
