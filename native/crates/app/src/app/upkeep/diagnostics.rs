@@ -267,7 +267,11 @@ impl Main {
 
     /// Asks the histories again when it is time, and says when that is next.
     pub(crate) fn diagnostics_tick(&mut self, now: Millis) -> Option<Millis> {
-        let due = self.upkeep.diagnostics.due?;
+        let due = self
+            .upkeep
+            .diagnostics
+            .due
+            .filter(|_| !self.threads.closed)?;
         self.upkeep.diagnostics.live?;
         if due == Millis::MAX {
             self.upkeep.diagnostics.due = Some(now + AGAIN);
