@@ -739,6 +739,7 @@ fn a_question_in_the_menu_ends_with_the_menu() {
     ];
     for (key, detail, asks) in items {
         let mut runtime = timed("pull");
+        runtime.state.main_mut().expect("main").refresh_pull();
         read(&mut runtime, detail);
         assert!(runtime.find(key).is_none(), "{key} is in the menu only");
         reach(&mut runtime, key);
