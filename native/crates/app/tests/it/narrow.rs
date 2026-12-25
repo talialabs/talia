@@ -571,24 +571,3 @@ fn the_new_tab_button_of_a_full_strip_is_not_under_the_cards_button() {
         assert!(!over(add, card), "{width}: {add:?} is under {card:?}");
     }
 }
-
-/// Escape in the strip's search takes the field away and leaves the keyboard on what opened it, as
-/// on the web.
-#[test]
-fn escape_in_the_strips_search_leaves_the_keyboard_on_its_opener() {
-    let mut runtime = narrow("settings-general", NARROW[1]);
-    let focused = |runtime: &Runtime<App>| {
-        let all = runtime.elements();
-        let found = all.iter().find(|one| one.focused);
-        found.map(|one| one.path.to_string()).unwrap_or_default()
-    };
-    runtime.click("settings-search-open");
-    settle(&mut runtime);
-    // The keyboard is in the field's own input.
-    let at = focused(&runtime);
-    assert!(at.contains("settings-search/"), "{at}");
-    runtime.key(KeyEvent::from(Key::Escape));
-    settle(&mut runtime);
-    let at = focused(&runtime);
-    assert!(at.contains("settings-search-open"), "{at}");
-}

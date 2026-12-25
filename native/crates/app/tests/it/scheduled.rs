@@ -83,7 +83,7 @@ fn said(runtime: &Runtime<App>) -> String {
 /// The settings, with nothing but their page to follow the list: the card of a thread follows it
 /// too, for its automations.
 fn settings() -> Runtime<App> {
-    let mut runtime = scene("settings");
+    let mut runtime = scene("settings-home");
     let main = runtime.state.main_mut().expect("the main screen");
     main.show_on_card("automations", false);
     main.server = talia_native::app::Server::Scripted(Vec::new());
@@ -119,7 +119,7 @@ fn the_list_is_followed_only_while_its_page_is_shown() {
     told(&mut runtime, list());
     assert!(runtime.find("task-triage").is_some());
 
-    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-back");
     assert!(unfollowed(&runtime, first));
     click(&mut runtime, "nav-scheduled");
     let [_, second] = follows(&runtime)[..] else {
@@ -383,7 +383,7 @@ fn a_run_that_got_no_answer_is_still_said_when_its_machine_is_back() {
         assert!(shown.contains(words), "{shown}");
     }
     // It goes with the page.
-    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "nav-scheduled");
     let shown = said(&runtime);
     assert!(!shown.contains(words), "{shown}");
@@ -400,7 +400,7 @@ fn another_machine_is_followed_only_while_the_page_is_shown_and_it_is_connected(
         })
     };
     assert!(following(&mut runtime).is_some());
-    click(&mut runtime, "nav-threads");
+    click(&mut runtime, "settings-back");
     assert!(following(&mut runtime).is_none());
 
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");

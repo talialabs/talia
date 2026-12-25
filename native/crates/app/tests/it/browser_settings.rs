@@ -189,14 +189,18 @@ fn what_does_nothing_yet_is_not_shown() {
     }
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
+        main.open_settings(Page::Home);
         main.preferences.search.replace_text("recording");
     });
     settle(&mut runtime);
-    assert!(runtime.find("found-browser-recording-frame-rate").is_some());
+    let found = |id: &str| {
+        ["found", "setting"]
+            .iter()
+            .any(|of| runtime.find(&format!("{of}-{id}")).is_some())
+    };
+    assert!(found("browser-recording-frame-rate"));
     assert_eq!(
-        runtime
-            .find("found-browser-recording-key-presses")
-            .is_some(),
+        found("browser-recording-key-presses"),
         browser_settings::PRESSES_RECORDED
     );
 }

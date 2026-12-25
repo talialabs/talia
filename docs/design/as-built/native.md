@@ -1728,7 +1728,8 @@ scrolls with the wheel and the trackpad; the "+" stands after it, always in sigh
 
 ## Pages, and usage
 
-`app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.
+`app/src/app/pages.rs` and `pages_view.rs`. Usage lies over the window, the settings take
+the place of the panes ("Settings beside the threads").
 Issues, pull requests and workflows are tabs (`Content::Page`), one of each for a server's
 whole layout: the foot of the sidebar, the palette and a new tab go to the one that is there.
 
@@ -2461,8 +2462,8 @@ wrote into a message's words: those come back as the conversation shows them.
 
 ## Escape in a field of the settings
 
-It saves what was typed and closes the settings, as in the web app: `close_settings`
-sends it (`Main::commit_typed`), since a field that is taken down with the keyboard in
+It saves what was typed and goes a step back in the settings: `open_settings` and `close_settings`
+send it (`Main::commit_typed`), since a field that is taken down with the keyboard in
 it is never told that it was left. Fields of days take it back and stay. Unlike the web
 app, so do how many skipped runs are kept (the rest is deleted) and what a server runs (a
 provider's binary, launch arguments and ACP agent, a local command and its arguments).
@@ -3044,7 +3045,7 @@ and browser.
 
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
-  `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+  `sign_in_view.rs`), scheduled tasks. The pages are listed in `settings_list_view.rs` (`GROUPS`).
 - Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
   `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
@@ -3074,6 +3075,22 @@ A session without the source-control write scope is offered no change to an issu
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
 Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
+
+## Settings beside the threads
+
+As in the redesigned web app (`_chat.settings.tsx`, `SettingsColumn.tsx`): the settings stand in the place of the
+panes, which stay drawn and do nothing (`inert`), and the list of the threads stays usable. A press on a thread, a page
+or "New thread" leaves the settings (`App::leave_settings_for`); while a form of a page is not saved the list asks first
+(`settings-unsaved`). Under 768 the settings take the whole window.
+
+- They begin with the list of the pages (`settings_list_view.rs`), each with its state. With at least 1280 beside the
+  threads (1024 without them) the list stands at the left of the page, without the states.
+- The arrow, Escape and Back go one step back (`State::trail`, else `Page::parent`), from the list out of the settings;
+  the cross leaves from anywhere.
+- The search draws the found rows themselves: the page is drawn whole and its row `setting-<id>` taken out (`taken`), for
+  the pages in `ROWS`; what waits for something that only its page asks for is a line that leads there (`stands_alone`).
+  Every shortcut of the Keybindings page is found as `keybinding-<command>` and leads to its line.
+- Ours alone: the pages Layout, Reports and Linked machines, and the picker of a project over what was found.
 
 ## Settings: defaults, theme, accounts
 

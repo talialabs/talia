@@ -22,18 +22,30 @@ use crate::{FRAME, enter, scene, settle};
 #[test]
 fn a_setting_is_found_and_its_row_marked() {
     let mut runtime = scene("settings-search");
-    assert!(runtime.find("found-diff-layout").is_some());
-    // What this app does not have is not found.
-    assert!(runtime.find("found-keybinding-diff.toggle").is_none());
-    runtime.click("found-diff-layout");
+    // Its own row is there, and changes it at once.
+    assert!(!main_of(&runtime).changes.split);
+    click(&mut runtime, "set-diff-layout-trigger");
+    runtime.click("set-diff-layout-option-1");
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));
-    assert_eq!(main_of(&runtime).marked_setting(), Some("diff-layout"));
+    assert!(main_of(&runtime).changes.split);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
+    // A shortcut leads to its line.
+    click(&mut runtime, "found-keybinding-diff.toggle");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Keybindings));
+    assert_eq!(
+        main_of(&runtime).marked_setting(),
+        Some("keybinding-diff.toggle")
+    );
+    // The way back shows what was found again.
+    runtime.click("settings-back");
+    settle(&mut runtime);
     assert!(runtime.find("setting-diff-layout").is_some());
+    click(&mut runtime, "found-page-diffs");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));
 }
 
 /// The rows this app draws of those the web app's list names, each under a scene that draws it: it
-/// is found by its title, and a press on what was found goes to it.
+/// is found by its title, as itself or as a line that goes to it.
 #[test]
 fn every_row_drawn_here_is_found_and_gone_to() {
     let scenes: &[(&str, &[&str])] = &[
@@ -153,8 +165,13 @@ fn found_and_gone_to(name: &str, id: &str) -> Result<(), String> {
         settle(&mut runtime);
     }
     let item = talia_native_client::preferences::item(id).ok_or("is not known")?;
+    runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::Home));
+    settle(&mut runtime);
     type_over(&mut runtime, "settings-search", &item.title);
     let found = format!("found-{id}");
+    if runtime.find(&format!("setting-{id}")).is_some() {
+        return Ok(());
+    }
     if runtime.find(&found).is_none() {
         return Err("is not found".to_owned());
     }
@@ -187,19 +204,22 @@ fn the_search_answers_for_sharing_and_about() {
 
 #[test]
 fn the_search_is_typed_walked_and_emptied_with_the_keyboard() {
-    let mut runtime = scene("settings-chat");
+    let mut runtime = scene("settings-home");
     runtime.click("settings-search");
     for letter in "diff".chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(&mut runtime);
+    // The first line is the name of the page the best is on.
     runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));
-    let second = talia_native_client::preferences::search("diff")[1];
-    assert_eq!(main_of(&runtime).marked_setting(), Some(&*second.id));
 
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).preferences.search.text, "diff");
     runtime.click("settings-search");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
@@ -424,12 +444,12 @@ fn a_typed_setting_is_sent_dropped_or_taken_back_when_refused() {
 }
 
 #[test]
-fn escape_in_a_text_setting_saves_it_and_closes_the_settings() {
+fn escape_in_a_text_setting_saves_it_and_goes_back_to_the_list() {
     let mut runtime = scene("settings-threads");
     type_over(&mut runtime, "set-thread-title-instructions", "Short");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
     assert_eq!(
         asked(&runtime).1,
         json!({"threadTitleInstructions": "Short"})

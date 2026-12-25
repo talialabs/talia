@@ -231,11 +231,13 @@ fn slash_and_find_go_to_the_search_of_the_settings() {
     typed(&mut runtime, text("b"));
     assert_eq!(searched(&runtime), "b");
     // While something is searched for, the pages give way to what is found.
+    assert!(runtime.find("nav-threads").is_none());
     typed(&mut runtime, KeyEvent::from(Key::Backspace));
     runtime.click("nav-threads");
     settle(&mut runtime);
     typed(&mut runtime, command('f'));
     assert!(in_the_search(&mut runtime));
+    assert_eq!(page_of(&runtime), Some(Page::Home));
 
     // Without the page neither is for it.
     runtime.click("close-settings");
@@ -268,10 +270,16 @@ fn the_page_opens_from_the_sidebar_and_closes_again() {
     assert!(runtime.find("settings").is_none());
     runtime.click("open-settings");
     settle(&mut runtime);
-    assert_eq!(page_of(&runtime), Some(Page::General));
+    assert_eq!(page_of(&runtime), Some(Page::Home));
     runtime.click("nav-threads");
     settle(&mut runtime);
     assert_eq!(page_of(&runtime), Some(Page::Threads));
+    // A step back leads to the list, and the cross out from anywhere.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::Home));
+    runtime.click("nav-threads");
+    settle(&mut runtime);
     runtime.click("close-settings");
     settle(&mut runtime);
     assert!(runtime.find("settings").is_none());
@@ -454,6 +462,8 @@ fn settings_are_the_servers() {
     until(&mut runtime, "the reset", |runtime| {
         access(runtime).as_deref() == Some("full-access")
     });
+    runtime.click("settings-back");
+    runtime.frame(FRAME);
     runtime.click("nav-providers");
     runtime.frame(FRAME);
     runtime.click("enable-claudeAgent");
