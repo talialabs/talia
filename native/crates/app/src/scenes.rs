@@ -1511,6 +1511,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
+        alone: None,
     }
 }
 
@@ -2465,6 +2466,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         questions,
         message: false,
         given: Vec::new(),
+        files: Vec::new(),
         waiting: waiting(Reply::Live),
     });
     let before = Kind::Question(Asked {
@@ -2472,6 +2474,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         questions: Vec::new(),
         message: false,
         given: vec![("Keep the old reading?".to_owned(), "No".to_owned())],
+        files: Vec::new(),
         waiting: Waiting::default(),
     });
     let items = vec![

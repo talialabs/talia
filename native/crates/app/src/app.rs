@@ -794,6 +794,8 @@ pub struct Aside {
     pub reading: Option<Option<read_aloud::Status>>,
     /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
     pub call: Option<String>,
+    /// Of a call that read a thread this server has: the line that names it as it is called now.
+    pub reads: Option<String>,
     /// Of a message, a made thread or what woke the agent.
     pub events: events_view::Told,
     /// Of an approval that another thread asks, under this one.
@@ -823,6 +825,7 @@ impl PartialEq for Aside {
             && self.link == other.link
             && self.reading == other.reading
             && self.call == other.call
+            && self.reads == other.reads
             && self.events == other.events
             && self.child == other.child
             && self.opening == other.opening

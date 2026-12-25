@@ -4,6 +4,9 @@ use std::borrow::Cow;
 
 use crate::thread::{Status, Tool, ToolKind};
 
+/// No row is so wide that it shows more of a command.
+const LONGEST: usize = 1_024;
+
 /// How far a call got, as the web app tells the states apart.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -25,13 +28,27 @@ fn state(tool: &Tool, status: Status) -> State {
     }
 }
 
+/// The lines of a command after each other, as a web page shows them on one line. The open row has
+/// them as they are, and all of them.
+fn one_line(command: &str) -> Cow<'_, str> {
+    let command = command.trim();
+    if command.len() <= LONGEST && !command.contains(['\n', '\r', '\t']) {
+        return command.into();
+    }
+    let start = &command[..command.floor_char_boundary(LONGEST)];
+    let words: Vec<&str> = start.split_whitespace().collect();
+    words.join(" ").into()
+}
+
 /// The words of a call's row and what stands after them. A call that waits for approval still runs:
 /// it must not read as if it had run.
 #[must_use]
-pub fn heading(tool: &Tool, status: Status) -> (Cow<'_, str>, &str) {
+pub fn heading(tool: &Tool, status: Status) -> (Cow<'_, str>, Cow<'_, str>) {
     let state = state(tool, status);
-    // A command can have many lines; the open row has them all.
-    let subject = tool.subject.lines().next().unwrap_or_default();
+    let subject = match tool.kind {
+        ToolKind::Command => one_line(&tool.subject),
+        _ => tool.subject.lines().next().unwrap_or_default().into(),
+    };
     match tool.kind {
         ToolKind::Command if !tool.description.is_empty() => {
             let what = &tool.description;
@@ -42,7 +59,7 @@ pub fn heading(tool: &Tool, status: Status) -> (Cow<'_, str>, &str) {
                 State::Declined => format!("Declined · {what}").into(),
                 State::Stopped => format!("Stopped · {what}").into(),
             };
-            (words, "")
+            (words, "".into())
         }
         ToolKind::Command => {
             let words = match state {
@@ -95,7 +112,7 @@ mod tests {
 
     fn words(tool: &Tool, status: Status) -> (String, String) {
         let (words, subject) = heading(tool, status);
-        (words.into_owned(), subject.to_owned())
+        (words.into_owned(), subject.into_owned())
     }
 
     #[test]
@@ -105,7 +122,7 @@ mod tests {
         assert_eq!(said(&tool, Status::Running), "Running command");
         assert_eq!(said(&tool, Status::Cancelled), "Stopped command");
         assert_eq!(said(&tool, Status::Done), "Ran command");
-        assert_eq!(words(&tool, Status::Done).1, "rm -r old");
+        assert_eq!(words(&tool, Status::Done).1, "rm -r old echo gone");
         tool.declined = true;
         assert_eq!(said(&tool, Status::Cancelled), "Declined command");
         tool.exit_code = Some(1);

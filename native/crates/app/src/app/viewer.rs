@@ -11,6 +11,7 @@ use std::sync::Arc;
 use rune::Image;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
+use talia_native_client::requests::Asked;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ThreadView, Tool};
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
@@ -301,7 +302,10 @@ impl Main {
     fn pictures_of(&self, beside: Option<&str>, item: &Item, cwd: Option<&str>) -> Vec<Entry> {
         let mut entries = Vec::new();
         match &item.kind {
-            Kind::User { attachments, .. } => {
+            Kind::User { attachments, .. }
+            | Kind::Question(Asked {
+                files: attachments, ..
+            }) => {
                 let attached = attached::attached(attachments);
                 entries.extend(
                     attached

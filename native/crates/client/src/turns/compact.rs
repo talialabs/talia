@@ -1,6 +1,6 @@
 //! Compacting the context: when it can be asked for, and how the server's item reads.
 
-use crate::thread::{Item, Kind, Older, ThreadView};
+use crate::thread::{Item, Kind, Older, RunStatus, Status, ThreadView};
 
 /// The message that asks for it, sent by itself.
 pub const COMMAND: &str = "/compact";
@@ -61,6 +61,28 @@ pub fn words(status: &str, before: Option<u64>, after: Option<u64>) -> String {
             ),
             _ => "Context compacted".to_owned(),
         },
+    }
+}
+
+/// What the line of a turn says that was asked to compact and has no item of its own for that.
+/// `compacting`: while it does.
+#[must_use]
+pub fn asked_words(run: RunStatus, compacting: &'static str) -> &'static str {
+    match run {
+        RunStatus::Running | RunStatus::Held => compacting,
+        RunStatus::Interrupted => "Context compaction stopped",
+        RunStatus::Failed => "Context compaction failed",
+        RunStatus::Completed | RunStatus::RolledBack => "Context compaction",
+    }
+}
+
+#[must_use]
+pub fn asked_status(run: RunStatus) -> Status {
+    match run {
+        RunStatus::Running | RunStatus::Held => Status::Running,
+        RunStatus::Interrupted => Status::Cancelled,
+        RunStatus::Failed => Status::Failed,
+        RunStatus::Completed | RunStatus::RolledBack => Status::Done,
     }
 }
 

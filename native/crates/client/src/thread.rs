@@ -91,6 +91,8 @@ pub struct ThreadView {
     pub resume: resume::Facts,
     /// When each item was made and ended, for how long its turn took.
     pub stamps: Arc<crate::timeline::Stamps>,
+    /// Of a subagent that its provider's program runs, which has no turns: how it does.
+    pub alone: Option<agent::Alone>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -786,6 +788,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             Some(Kind::Question(Asked {
                 request: text(&mut item.request_id),
                 given: given(&questions, &item.question_answer),
+                files: crate::requests::files(&item.question_answer),
                 questions,
                 message: item.response_mode.as_deref() == Some("message"),
                 waiting: Waiting::default(),
@@ -894,7 +897,9 @@ struct Wire {
     /// Only the beginning of the text is here.
     text_omitted: bool,
     unresponsive: bool,
-    /// Of a `/compact` that was sent by itself.
+    /// The message is a `/compact` and nothing else.
+    compacts: bool,
+    /// Of one that was sent by itself.
     idle: Option<resume::Reason>,
     /// Of a compaction that finished.
     compacted: Option<resume::Compacted>,
@@ -966,6 +971,9 @@ impl Entry {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
+        let attached = item.attachments.as_ref().is_some_and(|all| !all.is_empty());
+        let text = item.text.as_deref().unwrap_or_default();
+        let compacts = item.kind == "user_message" && compact::is_command(text, attached);
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
         let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
@@ -1004,6 +1012,7 @@ impl Entry {
             native,
             files,
             idle,
+            compacts,
             compacted,
         };
         let app = app.map(|app| {
@@ -1867,12 +1876,12 @@ impl ThreadFold {
     #[must_use]
     pub fn view(&self) -> ThreadView {
         let starting = self.starting();
-        let idle = self.idle_runs();
+        let compactions = self.compaction_runs();
         let shown = |item: &Arc<Item>| {
             if let Kind::ContextHandoff(line) = &item.kind {
                 return Some(context_handoff::filled(item, line, &self.runs));
             }
-            match item.run.as_deref().and_then(|run| idle.get(run)) {
+            match item.run.as_deref().and_then(|run| compactions.get(run)) {
                 Some(of) => named(item, of),
                 None => Some(self.with_tail(item)),
             }
@@ -1932,20 +1941,22 @@ impl ThreadFold {
             task_line: self.task_line(),
             resume: self.resume(),
             stamps: Arc::new(self.stamps()),
+            alone: agent::Alone::of(self.nodes.values()),
         }
     }
 
-    /// The turns that are a compaction nobody typed.
-    fn idle_runs(&self) -> HashMap<&str, IdleRun> {
-        let mut idle: HashMap<&str, IdleRun> = { self.entries.iter() }
+    /// The turns that only compact the context: someone typed `/compact`, or the server asked.
+    fn compaction_runs(&self) -> HashMap<&str, CompactionRun> {
+        let mut found: HashMap<&str, CompactionRun> = { self.entries.iter() }
+            .filter(|entry| entry.wire.compacts)
             .filter_map(|entry| {
-                let reason = entry.wire.idle?;
+                let reason = entry.wire.idle;
                 let id = entry.wire.run.as_deref()?;
                 let run = self.runs.iter().rfind(|run| run.id == id);
                 let status = run.map_or(RunStatus::Completed, |run| run_times(run).status);
                 Some((
                     id,
-                    IdleRun {
+                    CompactionRun {
                         reason,
                         status,
                         said: false,
@@ -1953,16 +1964,16 @@ impl ThreadFold {
                 ))
             })
             .collect();
-        if !idle.is_empty() {
+        if !found.is_empty() {
             for entry in &self.entries {
                 let run = entry.wire.run.as_deref();
-                let run = run.and_then(|run| idle.get_mut(run));
+                let run = run.and_then(|run| found.get_mut(run));
                 if let Some(run) = run {
                     run.said |= entry.wire.kind == "compaction";
                 }
             }
         }
-        idle
+        found
     }
 
     fn resume(&self) -> resume::Facts {
@@ -2252,8 +2263,9 @@ fn compacted(item: &TurnItem) -> Option<resume::Compacted> {
     })
 }
 
-struct IdleRun {
-    reason: resume::Reason,
+struct CompactionRun {
+    /// Of one that nobody typed.
+    reason: Option<resume::Reason>,
     status: RunStatus,
     /// The server has its own row for the compaction.
     said: bool,
@@ -2261,37 +2273,38 @@ struct IdleRun {
 
 /// A row of such a turn: the `/compact` itself is not shown, and the line of the compaction says
 /// why it was made (`deriveMessagesTimelineRows`).
-fn named(item: &Arc<Item>, run: &IdleRun) -> Option<Arc<Item>> {
+fn named(item: &Arc<Item>, run: &CompactionRun) -> Option<Arc<Item>> {
     let under_way = matches!(run.status, RunStatus::Running | RunStatus::Held);
-    let ahead = under_way && run.reason == resume::Reason::BeforeExpiry;
+    // Only one that holds back a message is said by the working line.
+    let ahead = under_way && run.reason != Some(resume::Reason::OnReturn);
+    let compacting = { run.reason }.map_or("Compacting context", resume::Reason::compacting);
     let kind = match &item.kind {
+        // One that somebody typed is a message still: only its row is another
+        // (`timeline::compaction_rows`).
+        Kind::User { .. } if run.reason.is_none() => return Some(Arc::clone(item)),
         Kind::User { .. } => {
             if run.said {
                 return None;
             }
-            let words = match run.status {
-                RunStatus::Running | RunStatus::Held => run.reason.compacting(),
-                RunStatus::Interrupted => "Context compaction stopped",
-                RunStatus::Failed => "Context compaction failed",
-                RunStatus::Completed | RunStatus::RolledBack => "Context compaction",
-            };
             Kind::Compaction {
-                words: words.to_owned(),
+                words: compact::asked_words(run.status, compacting).to_owned(),
                 failure: None,
                 running: under_way,
                 ahead,
             }
         }
+        // The line of the compaction says that it was stopped.
+        Kind::Stopped(_) if run.said => return None,
         Kind::Compaction {
             words,
             failure,
             running,
             ..
         } => Kind::Compaction {
-            words: match words.strip_prefix("Context compacted") {
-                Some(counts) => format!("{}{counts}", run.reason.title()),
-                None if *running && ahead => run.reason.compacting().to_owned(),
-                None => words.clone(),
+            words: match (words.strip_prefix("Context compacted"), run.reason) {
+                (Some(counts), Some(reason)) => format!("{}{counts}", reason.title()),
+                (None, _) if *running && ahead => compacting.to_owned(),
+                _ => words.clone(),
             },
             failure: failure.clone(),
             running: *running,
@@ -2301,12 +2314,7 @@ fn named(item: &Arc<Item>, run: &IdleRun) -> Option<Arc<Item>> {
     };
     let mut item = Item::clone(item);
     if matches!(item.kind, Kind::User { .. }) {
-        item.status = match run.status {
-            RunStatus::Running | RunStatus::Held => Status::Running,
-            RunStatus::Interrupted => Status::Cancelled,
-            RunStatus::Failed => Status::Failed,
-            RunStatus::Completed | RunStatus::RolledBack => Status::Done,
-        };
+        item.status = compact::asked_status(run.status);
     }
     item.kind = kind;
     Some(Arc::new(item))
