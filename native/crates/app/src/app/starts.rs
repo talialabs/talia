@@ -291,10 +291,12 @@ impl Main {
         self.threads.draft_mut(&id)
     }
 
-    /// The open list of a new thread, for what draws a pane. It is that of the pane with the
-    /// keyboard: another new thread beside it has the same buttons and no list.
+    /// The open list of a new thread, for what draws a pane. It is that of the thread with the
+    /// keyboard, which can also be in its files or its changes: another new thread has the same
+    /// buttons and no list.
     pub(crate) fn draft_menu(&self) -> Option<Menu> {
-        self.threads.menu.filter(|_| self.is_front())
+        let of = self.with_pane(self.keyboard_pane(), Self::talk_pane);
+        self.threads.menu.filter(|_| of == Some(self.pane()))
     }
 
     /// The open list stands at its row of the details card, which is there.
