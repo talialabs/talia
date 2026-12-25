@@ -72,15 +72,15 @@ mod linux {
             let (does, with) = step.split_once(' ').unwrap_or((&step, ""));
             let numbers: Vec<f64> = with.split(' ').filter_map(|one| one.parse().ok()).collect();
             let click = |button| {
-                screen.tell(Tell::Button(button, true));
-                screen.tell(Tell::Button(button, false));
+                screen.tell(Tell::Button(button, true, Held::default()));
+                screen.tell(Tell::Button(button, false, Held::default()));
             };
             match does {
                 "wait" => std::thread::sleep(Duration::from_millis(with.parse().expect("ms"))),
                 "at" => screen.tell(Tell::Pointer(numbers[0], numbers[1])),
                 "press" => click(Button::Left),
                 "right" => click(Button::Right),
-                "wheel" => screen.tell(Tell::Wheel(0.0, numbers[0])),
+                "wheel" => screen.tell(Tell::Wheel(0.0, numbers[0], Held::default())),
                 "type" => { with.chars() }
                     .for_each(|sign| key(Press::Text(sign.to_string()), Held::default())),
                 "key" => key(Press::Name(with.to_owned()), Held::default()),

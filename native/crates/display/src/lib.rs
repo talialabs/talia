@@ -66,9 +66,9 @@ pub enum Tell {
     /// Where the pointer is, from the window's corner.
     Pointer(f64, f64),
     PointerLeft,
-    Button(Button, bool),
+    Button(Button, bool, Held),
     /// How many of the window's units the view is to go to the right and down.
-    Wheel(f64, f64),
+    Wheel(f64, f64, Held),
     Key {
         press: Press,
         down: bool,
@@ -157,6 +157,8 @@ fn run(
     let mut display = Display::<State>::new().map_err(io::Error::other)?;
     let mut handle = display.handle();
     protocol::offer(&handle);
+    // A program that is stuck for some seconds is not thrown out for what waits for it.
+    handle.set_default_max_buffer_size(1 << 20);
     let is_gone = Arc::new(Mutex::new(false));
     handle.insert_client(ours, Arc::new(Leaves(Arc::clone(&is_gone))))?;
     let mut state = State::new(handle, size, Arc::clone(heard));

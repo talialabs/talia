@@ -296,10 +296,10 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
                             page.tell(Tell::Clipboard(content.text().to_owned()));
                         });
                     }
-                    drag.tell(Tell::Button(button, true));
+                    drag.tell(Tell::Button(button, true, held(tx.mods())));
                 }
                 Phase::Move => {}
-                Phase::Up => drag.tell(Tell::Button(button, false)),
+                Phase::Up => drag.tell(Tell::Button(button, false, held(tx.mods()))),
             }
         })
         .on_pointer_move_local(move |_: &mut App, event: PointerEvent, _: &mut Tx| {
@@ -314,7 +314,12 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
         })
         .on_wheel(move |_: &mut App, event: WheelEvent, _: &mut Tx| {
             // The wheel says where the content goes; the page hears where the view goes.
-            wheel.tell(Tell::Wheel((-event.dx).into(), (-event.dy).into()));
+            // Shift has turned it sideways already.
+            let held = Held {
+                shift: false,
+                ..held(event.mods)
+            };
+            wheel.tell(Tell::Wheel((-event.dx).into(), (-event.dy).into(), held));
             true
         })
         .on_key(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| key(&down, true, event, tx))
@@ -365,16 +370,18 @@ enum Stroke {
     Paste(Press, Held),
 }
 
+fn held(mods: Mods) -> Held {
+    Held {
+        shift: mods.shift,
+        ctrl: mods.ctrl || mods.cmd,
+        alt: mods.alt,
+        logo: mods.logo,
+    }
+}
+
 fn stroke(event: &KeyEvent) -> Stroke {
-    let Mods {
-        shift, alt, logo, ..
-    } = event.mods;
-    let held = Held {
-        shift,
-        ctrl: event.mods.ctrl || event.mods.cmd,
-        alt,
-        logo,
-    };
+    let Mods { shift, alt, .. } = event.mods;
+    let held = held(event.mods);
     let name = match &event.key {
         Key::Command('w' | 'n' | 'j') if !shift => return Stroke::App,
         Key::Command('b') if alt => return Stroke::App,

@@ -194,7 +194,9 @@ int main(int count, char **words) {
 
   WebKitSettings *settings = webkit_settings_new_with_settings(
       "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
-      "media-playback-requires-user-gesture", TRUE, "enable-back-forward-navigation-gestures", TRUE,
+      "media-playback-requires-user-gesture", TRUE,
+      /* A swipe ends with a sign that not every mouse and touchpad gives. */
+      "enable-back-forward-navigation-gestures", FALSE,
       "enable-smooth-scrolling", FALSE, NULL);
 
   view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager", content,

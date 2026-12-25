@@ -38,6 +38,8 @@ pub(crate) struct Seat {
     /// The buttons that are down. The surface they were pressed on has the pointer until none is.
     pressed: HashSet<u32>,
     keys: HashSet<u32>,
+    /// The modifiers the program was told last.
+    held: u32,
     is_focused: bool,
     /// The window that knows it.
     focus: Option<ObjectId>,
@@ -126,7 +128,8 @@ impl State {
         self.surface_changed();
     }
 
-    pub(crate) fn button(&mut self, button: Button, down: bool) {
+    pub(crate) fn button(&mut self, button: Button, down: bool, held: Held) {
+        self.hold(held);
         let button = code(button);
         let known = if down {
             if self.close_menus() {
@@ -177,7 +180,8 @@ impl State {
         closed
     }
 
-    pub(crate) fn wheel(&mut self, right: f64, down: f64) {
+    pub(crate) fn wheel(&mut self, right: f64, down: f64, held: Held) {
+        self.hold(held);
         use wl_pointer::{Axis, AxisSource};
         if self.seat.entered.is_none() {
             return;
@@ -199,6 +203,19 @@ impl State {
         }
     }
 
+    /// The program is told which modifiers are down: with a key only while it is down, so that a
+    /// Shift that is let go of afterwards is not left behind.
+    fn hold(&mut self, held: Held) {
+        let mask = held.mask();
+        if std::mem::replace(&mut self.seat.held, mask) == mask {
+            return;
+        }
+        let serial = self.serial();
+        for keyboard in &self.seat.keyboards {
+            keyboard.modifiers(serial, mask, 0, 0, 0);
+        }
+    }
+
     pub(crate) fn focus(&mut self, focused: bool) {
         self.seat.is_focused = focused;
         self.tell_focus();
@@ -212,6 +229,7 @@ impl State {
         let serial = self.serial();
         let before = std::mem::replace(&mut self.seat.focus, wanted.clone());
         self.seat.keys.clear();
+        self.seat.held = 0;
         let surface = |id: &Option<ObjectId>| {
             let surface = id.as_ref().and_then(|id| self.surfaces.get(id));
             surface.map(|surface| surface.resource.clone())
@@ -275,6 +293,7 @@ impl State {
         if !down && !was_down {
             return;
         }
+        self.hold(held);
         let (serial, time) = (self.serial(), self.time());
         let state = |down| {
             if down {
@@ -284,11 +303,13 @@ impl State {
             }
         };
         for keyboard in &self.seat.keyboards {
-            keyboard.modifiers(serial, held.mask(), 0, 0, 0);
             if down && was_down {
                 keyboard.key(serial, time, key, state(false));
             }
             keyboard.key(serial, time, key, state(down));
+        }
+        if !down {
+            self.hold(Held::default());
         }
     }
 
@@ -339,12 +360,8 @@ impl State {
             let mut text = Vec::new();
             if from.take(MOST_COPIED).read_to_end(&mut text).is_ok() && !text.is_empty() {
                 let text = String::from_utf8_lossy(&text).into_owned();
-                let before =
-                    { copied.lock().unwrap_or_else(PoisonError::into_inner) }.replace(text.clone());
-                // GTK says it twice.
-                if before.as_ref() != Some(&text) {
-                    heard(Heard::Copied(text));
-                }
+                *copied.lock().unwrap_or_else(PoisonError::into_inner) = Some(text.clone());
+                heard(Heard::Copied(text));
             }
         });
     }

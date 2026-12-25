@@ -16,6 +16,7 @@ key ArrowDown
 key Enter
 wait 300
 at 700 400
+type Z
 wheel 50
 wait 500
 size 700 500 2
