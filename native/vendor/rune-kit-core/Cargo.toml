@@ -1,0 +1,132 @@
+# Rune's manifest for `rune-kit-core`, with each `workspace = true` written out so that it builds
+# outside Rune's workspace. See README.md.
+[package]
+name = "rune-kit-core"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Core implementation of generic, themable components for Rune (`Kit`), with optional `studio` components."
+
+[lib]
+doctest = false
+
+# Cargo caps the warnings of a crate from git, not of one in the tree.
+[lints.rust]
+warnings = "allow"
+
+[dependencies]
+procwatch = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["css-grid", "full-runtime", "icons", "text-full", "virtual-list"] }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-deflate = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+rune-font = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+rune-headless = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+# The built-in syntax highlighter: Desktop's own lexers (syntax).
+rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", optional = true }
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", optional = true }
+rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", optional = true }
+rune-motion = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-sha = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+# Search's accent folding (`search`): NFD decomposition (shared with `rune-text`).
+rune-unicode = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+rune-svg = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+wasmi = { version = "1.1", default-features = false, optional = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+web-sys = { version = "0.3", optional = true, features = [
+    "AbortController",
+    "AbortSignal",
+    "Blob",
+    "BlobPropertyBag",
+    "CanvasRenderingContext2d",
+    "CanvasWindingRule",
+    "Document",
+    "Element",
+    "ErrorEvent",
+    "Headers",
+    "HtmlCanvasElement",
+    "ImageData",
+    "MessageEvent",
+    "OffscreenCanvas",
+    "OffscreenCanvasRenderingContext2d",
+    "Path2d",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "RequestInit",
+    "Response",
+    "Url",
+    "Window",
+    "Worker",
+] }
+
+[features]
+default = ["syntax"]
+# Individual authoring and studio components (off by default here; bundled by `studio` and enabled
+# by default on the `rune-kit` compatibility facade, opt-out via `default-features = false`).
+ansi-log = []
+chart = []
+code-editor = []
+extra-widgets = []
+media-viewer = ["timeline", "zoom-pan"]
+menu = []
+node-graph = ["zoom-pan", "rune-headless/node-graph"]
+number-pad = []
+shell-layout = []
+sortable = []
+swipe-row = ["menu"]
+table = []
+timeline = ["zoom-pan"]
+wheel-picker = []
+zoom-pan = []
+# Convenience bundle enabling every authoring and studio component.
+studio = [
+    "ansi-log",
+    "chart",
+    "code-editor",
+    "extra-widgets",
+    "media-viewer",
+    "menu",
+    "node-graph",
+    "number-pad",
+    "shell-layout",
+    "sortable",
+    "swipe-row",
+    "table",
+    "timeline",
+    "wheel-picker",
+    "zoom-pan",
+]
+# Built-in syntax highlighting via `rune-highlights` (190 languages). Disable with
+# `default-features = false` to drop the lexers when an app provides its own highlighter or
+# draws no code.
+syntax = ["dep:rune-highlights"]
+# `Markdown` and `MarkdownStyle`. Built-in code fence highlighting comes from the default
+# `syntax` feature; with `default-features = false, features = ["markdown"]`, fenced code blocks
+# draw as plain monospace text unless a custom highlighter is passed. Add `"syntax"` to keep
+# the built-in `rune-highlights` lexers.
+markdown = ["dep:rune-markdown"]
+# Native ```mermaid diagrams in `Markdown` (17 diagram types), and `mermaid`.
+mermaid = ["markdown", "dep:rune-mermaid"]
+# Sandboxed LaTeX display math for closed ```latex and ```math fences in `Markdown`, and `math`:
+# runs `ratex-math.wasm` inside `wasmi` with hard fuel and 16 MiB linear-memory caps on a lazy
+# background worker (native), or browser WebAssembly in a terminable Web Worker (`wasm32`).
+math = [
+    "markdown",
+    "dep:rune-deflate",
+    "dep:rune-font",
+    "dep:rune-sha",
+    "dep:rune-svg",
+    "dep:wasmi",
+    "dep:js-sys",
+    "dep:wasm-bindgen",
+    "dep:web-sys",
+]
+# Optional `serde` serialization for headless state models such as `DockLayout`.
+serde = ["rune-headless/serde"]
+# Phase timings for the headless benches (`markdown_resize`).
+frame-profile = ["rune/frame-profile"]

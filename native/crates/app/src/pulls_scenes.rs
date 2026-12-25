@@ -8,7 +8,7 @@ use crate::app::pages::Page;
 use crate::app::pull_stacks::Sized;
 use crate::app::pulls::{Dropdown, Sub};
 use crate::app::{App, Main, Server};
-use crate::scenes;
+use crate::{pull_review_scenes, scenes};
 
 #[derive(Clone, Copy)]
 struct Row {
@@ -151,6 +151,7 @@ pub fn stacked(involvement: &str) -> Value {
         };
         row["stack"] = json!({"number": 9, "position": position, "size": 3, "base": "main"});
     }
+    listing["providers"] = pull_review_scenes::listing(involvement)["providers"].take();
     listing
 }
 
@@ -207,6 +208,22 @@ pub fn page(app: &mut App, dark: bool) {
         main.open_page(Page::Pulls);
         answer(main);
     }
+}
+
+/// The page with one's own #42 in no stack, so that its row can merge it.
+pub fn ready(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Pulls);
+    answer_with(main, |involvement| {
+        let mut listing = listing(involvement);
+        for row in listing["entries"].as_array_mut().into_iter().flatten() {
+            row["stack"] = Value::Null;
+        }
+        // A host that merges.
+        listing["providers"] = pull_review_scenes::listing(involvement)["providers"].take();
+        listing
+    });
 }
 
 /// The page with a stack folded into one row, or with its layers under it.

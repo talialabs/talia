@@ -1,6 +1,6 @@
 //! The small menus of a right press, on what had none: a picture or a video of a message, a pull
 //! request's row and number, a branch's name, a subagent's row, the microphone while it works and
-//! a workflow file's title. The web app's words and order. Drawn by [`crate::small_menu_view`].
+//! a workflow file's title. Also of the picture in the viewer and of selected lines of a diff. The web app's words and order. Drawn by [`crate::small_menu_view`].
 
 use std::path::PathBuf;
 
@@ -10,12 +10,14 @@ use talia_native_client::media_reference::{self, Reference};
 use talia_native_client::pictures::{self, Named};
 use talia_native_client::pull_review::host_label;
 
-use super::Main;
 use super::dictation::Phase;
 use super::notices::Notice;
 use super::pane::PaneId;
 use super::right::Surface;
 use super::viewer::{self, Origin};
+use super::{App, Main};
+
+const COPY_ADDRESS: &str = "Copy URL";
 
 /// What an entry does.
 #[derive(Clone, Debug)]
@@ -35,6 +37,8 @@ pub enum Act {
         video: bool,
     },
     CopyImage(Image),
+    /// Does something with the picture that is opened over the window.
+    Viewed(fn(&mut App, &mut Tx)),
     /// Opens a path of the host in an editor, or in the file manager that shows where it is.
     OpenOutside {
         path: String,
@@ -227,14 +231,68 @@ impl Main {
         saves: bool,
         at: PointerPress,
     ) -> bool {
+        if let Origin::Named { source, .. } = origin
+            && pictures::named(source, self.folder_of(beside).as_deref()) == Named::Blocked
+        {
+            return false;
+        }
+        let mut entries = self.source_entries(beside, origin);
+        let mut add = |words: &str, act| entries.push((words.to_owned(), act));
+        if saves {
+            let words = if video { "Save video" } else { "Save image" };
+            let act = Act::Save {
+                beside: beside.map(str::to_owned),
+                origin: origin.clone(),
+                name: name.to_owned(),
+                video,
+            };
+            add(words, act);
+        }
+        if !video {
+            let key = match origin {
+                Origin::Named { source, .. } => viewer::kept(beside, source),
+                other => viewer::kept(beside, &viewer::tool_key(other)),
+            };
+            if let Some(image) = self.seen().picture(&key) {
+                add("Copy image", Act::CopyImage(image.clone()));
+            }
+        }
+        self.open_small_menu(name.to_owned(), entries, at)
+    }
+
+    /// The menu of the picture that is opened over the window. What draws the viewer gives what
+    /// saves and what copies it: they ask the window.
+    pub fn open_viewed_menu(
+        &mut self,
+        save: fn(&mut App, &mut Tx),
+        copy: fn(&mut App, &mut Tx),
+        at: PointerPress,
+    ) {
+        let Some(open) = self.viewer().filter(|open| open.drawing.is_none()) else {
+            return;
+        };
+        let name = open.entry().name.clone();
+        let mut entries = self.source_entries(open.of(), &open.entry().origin);
+        if let Some((_, Act::Copy(address))) = entries.first()
+            && entries[0].0 == COPY_ADDRESS
+        {
+            let original = Act::Browse(address.clone());
+            entries.push(("Open original".to_owned(), original));
+        }
+        if open.tile().file.is_some() {
+            entries.push(("Save image".to_owned(), Act::Viewed(save)));
+        }
+        if open.tile().full.is_some() {
+            entries.push(("Copy image".to_owned(), Act::Viewed(copy)));
+        }
+        self.open_small_menu(name, entries, at);
+    }
+
+    /// The entries of where a picture or video is from: a file of the host, or an address.
+    fn source_entries(&self, beside: Option<&str>, origin: &Origin) -> Vec<(String, Act)> {
         let cwd = self.folder_of(beside);
         let reference = match origin {
-            Origin::Named { source, .. } => {
-                if pictures::named(source, cwd.as_deref()) == Named::Blocked {
-                    return false;
-                }
-                media_reference::of(source, cwd.as_deref())
-            }
+            Origin::Named { source, .. } => media_reference::of(source, cwd.as_deref()),
             Origin::Viewed { path, .. } => {
                 let folder = cwd.as_deref().unwrap_or_default();
                 let (full, _) = viewer::viewed_file(folder, path);
@@ -263,29 +321,10 @@ impl Main {
                     );
                 }
             }
-            Some(Reference::Url(address)) => add("Copy URL", Act::Copy(address)),
+            Some(Reference::Url(address)) => add(COPY_ADDRESS, Act::Copy(address)),
             None => {}
         }
-        if saves {
-            let words = if video { "Save video" } else { "Save image" };
-            let act = Act::Save {
-                beside: beside.map(str::to_owned),
-                origin: origin.clone(),
-                name: name.to_owned(),
-                video,
-            };
-            add(words, act);
-        }
-        if !video {
-            let key = match origin {
-                Origin::Named { source, .. } => viewer::kept(beside, source),
-                other => viewer::kept(beside, &viewer::tool_key(other)),
-            };
-            if let Some(image) = self.seen().picture(&key) {
-                add("Copy image", Act::CopyImage(image.clone()));
-            }
-        }
-        self.open_small_menu(name.to_owned(), entries, at)
+        entries
     }
 
     /// The menu of a sent video, which the web app only saves.
@@ -315,26 +354,25 @@ impl Main {
     }
 
     /// Takes the entry at `index` of the menu, which goes; `beside` is the place in the list of
-    /// an entry that has one.
+    /// an entry that has one. Gives back what the window does with the opened picture.
+    #[must_use]
     pub fn take_small_entry(
         &mut self,
         index: usize,
         beside: Option<usize>,
         downloads: Option<PathBuf>,
         tx: &mut Tx,
-    ) {
-        let Some(mut open) = self.small_menu.take() else {
-            return;
-        };
+    ) -> Option<fn(&mut App, &mut Tx)> {
+        let mut open = self.small_menu.take()?;
         // The thread may have been left while the menu was open.
         if self.thread_id() != open.thread.as_deref() || index >= open.entries.len() {
-            return;
+            return None;
         }
         let mut act = open.entries.swap_remove(index).1;
         if let Act::Choose(mut choices) = act {
             match beside {
                 Some(at) if at < choices.len() => act = choices.swap_remove(at).1,
-                _ => return,
+                _ => return None,
             }
         }
         match act {
@@ -344,7 +382,12 @@ impl Main {
                     self.notify(Notice::error("Could not open the link").text(address));
                 }
             }
-            Act::View { cwd, path } => self.open_file(cwd, Target { path, line: None }),
+            Act::View { cwd, path } => {
+                // It may have been asked for in the viewer, which would stand over the file.
+                self.close_viewer();
+                self.open_file(cwd, Target { path, line: None });
+            }
+            Act::Viewed(run) => return Some(run),
             Act::Save {
                 beside,
                 origin,
@@ -356,7 +399,7 @@ impl Main {
                 }
             }
             Act::CopyImage(image) => {
-                tx.copy_image_then(&image, |app: &mut super::App, copied, _: &mut Tx| {
+                tx.copy_image_then(&image, |app: &mut App, copied, _: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         crate::viewer_view::tell_copied(main, copied);
                     }
@@ -377,6 +420,7 @@ impl Main {
             Act::FinishVoice => self.finish_dictation(),
             Act::CancelVoice => self.cancel_dictation(),
         }
+        None
     }
 
     fn save_media(
