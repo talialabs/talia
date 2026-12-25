@@ -29,7 +29,9 @@ fn lamp() -> Runtime<App> {
         let first = Arc::make_mut(&mut shell.projects[0]);
         first.repository_identity = serde_json::from_value(identity).ok();
         assert!(first.repository_identity.is_some());
-        main.set_config(&json!({"scratchWorkspaceRoot": "/home/keeper/scratch",
+        // Without its settings nothing new is sent.
+        main.set_config(&json!({"settings": {},
+            "scratchWorkspaceRoot": "/home/keeper/scratch",
             "newProjectsRoot": "/home/keeper/projects"}));
     });
     rest(&mut runtime);
