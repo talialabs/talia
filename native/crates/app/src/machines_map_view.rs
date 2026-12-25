@@ -1473,6 +1473,7 @@ fn tools(look: &Look, app: &App, graph: &Graph, frame: &Rc<Frame>, found: Option
         .py(6.0)
         .gap(12.0)
         .items_center()
+        .flex_wrap()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(el().key("map-find-place").w(192.0).child(field))
         .children(found.map(|words| {
