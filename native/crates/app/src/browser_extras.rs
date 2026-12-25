@@ -111,38 +111,40 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
             challenge.clone(),
             main.pane(),
         );
-        dialog = dialog
-            .child(field(
-                look,
-                &asked.username,
-                "Username",
-                "browser-username",
-                |asked| &mut asked.username,
-                challenge,
-                main.pane(),
-            ))
-            .child(password)
-            .child(
-                row()
-                    .gap(8.0)
-                    .justify_end()
-                    .child(press(
-                        look,
-                        "Dismiss",
-                        "browser-sign-in:dismiss".into(),
-                        ButtonVariant::Ghost,
-                        false,
-                        move |main| main.answer_browser_sign_in(&dismissed, false),
-                    ))
-                    .child(press(
-                        look,
-                        "Accept",
-                        "browser-sign-in:accept".into(),
-                        ButtonVariant::Contrast,
-                        false,
-                        move |main| main.answer_browser_sign_in(&accepted, true),
-                    )),
-            );
+        let mut username = field(
+            look,
+            &asked.username,
+            "Username",
+            "browser-username",
+            |asked| &mut asked.username,
+            challenge,
+            main.pane(),
+        );
+        // Where the page on this computer had the keyboard, the question for it has it.
+        if main.page.live.as_ref().is_some_and(|live| live.has_keys) {
+            username = username.autofocus();
+        }
+        dialog = dialog.child(username).child(password).child(
+            row()
+                .gap(8.0)
+                .justify_end()
+                .child(press(
+                    look,
+                    "Dismiss",
+                    "browser-sign-in:dismiss".into(),
+                    ButtonVariant::Ghost,
+                    false,
+                    move |main| main.answer_browser_sign_in(&dismissed, false),
+                ))
+                .child(press(
+                    look,
+                    "Accept",
+                    "browser-sign-in:accept".into(),
+                    ButtonVariant::Contrast,
+                    false,
+                    move |main| main.answer_browser_sign_in(&accepted, true),
+                )),
+        );
     } else {
         dialog = dialog.child(
             text("Take control to respond.")

@@ -70,6 +70,8 @@ pub struct Live {
     number: u64,
     /// Its page runs in this computer's web engine: there is no socket and no picture.
     pub here: bool,
+    /// Such a page has the keyboard.
+    pub has_keys: bool,
     /// The bar that finds words in such a page.
     pub find: Option<here::Find>,
     /// Another for every tab, so that a late picture of the one before lands nowhere.
@@ -111,6 +113,7 @@ impl Live {
             tab,
             number,
             here: false,
+            has_keys: false,
             find: None,
             picture: Pixels::new(),
             connected: false,

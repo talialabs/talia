@@ -129,6 +129,9 @@ struct Said {
     cursor: rune::Cursor,
     turned: bool,
     is_seen: bool,
+    /// The page has asked something and waits. What is typed then is not meant for it, and it would
+    /// come out once the answer is there.
+    waits: bool,
     picture: Pixels,
 }
 
@@ -303,6 +306,7 @@ fn hear(told: &Mutex<Told>, heard: Heard, waker: Option<&Waker>) {
             };
             let picture = said.picture.clone();
             let first = !std::mem::replace(&mut said.is_seen, true);
+            said.turned |= first;
             drop(told);
             let (width, height) = (shown.width, shown.height);
             picture.set(width, height, shown.into_rgba());
@@ -390,15 +394,25 @@ impl Told {
                     return;
                 };
                 let (message, default) = (field(), field());
+                said.waits = true;
                 Words::Asks(Question {
                     kind,
                     message,
                     default,
                 })
             }
-            "asked" => Words::Asked,
-            "auth" => Words::SignIn(field(), field(), yes(field())),
-            "authed" => Words::SignedIn,
+            "asked" => {
+                said.waits = false;
+                Words::Asked
+            }
+            "auth" => {
+                said.waits = true;
+                Words::SignIn(field(), field(), yes(field()))
+            }
+            "authed" => {
+                said.waits = false;
+                Words::SignedIn
+            }
             "files" => Words::Files(yes(field()), field()),
             "filed" => Words::Filed,
             "downloaded" => {
@@ -444,6 +458,12 @@ impl fmt::Debug for Page {
 
 impl Inner {
     fn tell(&self, tell: Tell) {
+        if matches!(tell, Tell::Key { down: true, .. }) {
+            let told = lock(&self.browser.told);
+            if told.tabs.get(&self.number).is_some_and(|tab| tab.waits) {
+                return;
+            }
+        }
         self.browser.screen.tell(self.number, tell);
     }
 
@@ -638,7 +658,10 @@ mod tests {
         ] {
             told.hear(line);
         }
-        let said = told.tabs.remove(&1).expect("the tab");
+        assert!(told.tabs[&1].waits);
+        told.hear("asked 1");
+        let mut said = told.tabs.remove(&1).expect("the tab");
+        assert!(!said.waits && matches!(said.news.pop(), Some(Line::News(Words::Asked))));
         let at = said.at.expect("a place");
         assert_eq!((at.begun, at.url.as_str()), (3, "https://a.example/b"));
         assert!(at.back && !at.loading && !at.forward);

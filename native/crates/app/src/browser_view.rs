@@ -943,20 +943,25 @@ fn choices(look: &Look, main: &Main, live: &Live) -> Option<El> {
 fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
     let control = live.control.as_ref()?;
     let dialog = control.dialog.as_ref()?;
+    let here = live.here;
+    let answers = move |app: &mut App, accept: bool, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.answer_browser_dialog(accept);
+            if here {
+                tx.focus_in(main.pane_key(), PAGE, false);
+            }
+        }
+    };
     let answer = |words: &'static str, variant, accept: bool| {
         Button::new(words)
             .variant(variant)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.answer_browser_dialog(accept);
-                }
-            })
+            .on_press(move |app: &mut App, tx: &mut Tx| answers(app, accept, tx))
             .build(&look.kit)
             .key(format!("browser-dialog:{words}"))
     };
     let pane = main.pane();
     let prompt = (dialog.kind == "prompt" && control.yours()).then(|| {
-        TextInput::new(&live.answer)
+        let field = TextInput::new(&live.answer)
             .label("Dialog response")
             .width(None)
             .height(28.0)
@@ -964,8 +969,15 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .on_edit(move |app: &mut App| {
                 app.text_in(pane, |pane| Some(&mut pane.page.live.as_mut()?.answer))
             })
+            .on_submit(move |app: &mut App, tx: &mut Tx| answers(app, true, tx))
             .build(&look.kit)
-            .key("browser-dialog-answer")
+            .key("browser-dialog-answer");
+        // The page had the keyboard, and gets it back with the answer. Nothing else loses it.
+        if live.has_keys {
+            field.autofocus()
+        } else {
+            field
+        }
     });
     let buttons = if control.yours() {
         let dismiss =

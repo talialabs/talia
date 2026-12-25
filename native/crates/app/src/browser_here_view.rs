@@ -21,7 +21,15 @@ pub(crate) const ROOM: &str = "browser-room";
 /// The page, in the middle of the room when it has a size of its own.
 pub(crate) fn page(main: &Main, tab: &Tab) -> Option<El> {
     let (web, frame) = main.drawn_here(tab)?;
-    let place = el().key(PAGE).role("document").label(tab.label());
+    let place = el()
+        .key(PAGE)
+        .role("document")
+        .label(tab.label())
+        .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
+            if let Some(live) = app.main_mut().and_then(|main| main.page.live.as_mut()) {
+                live.has_keys = within;
+            }
+        });
     if tab.shown.viewport.size().is_none() {
         return Some(web.draw(place.absolute(0.0, 0.0).w_full().h_full()));
     }
