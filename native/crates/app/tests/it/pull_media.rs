@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use rune::Runtime;
 use serde_json::{Value, json};
+use talia_native::app::viewer::AREA;
 use talia_native::app::{App, Main, Server};
 use talia_native::pull_media_scenes::{ATTACHED, BELOW, HEAD, OPEN, key};
 use talia_native::scenes::NOW;
@@ -12,6 +13,7 @@ use talia_native_client::attached::{File, MOVED, Source};
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::pulls::{asked, press, says};
+use crate::small_menus::{entries, right};
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
 
@@ -82,7 +84,11 @@ fn a_changed_picture_is_asked_of_the_server_at_the_head_and_shown() {
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     assert_eq!(viewer.entry().name, "art/lamp.png");
     // It stands over the page of pull requests as over a thread.
-    until(&mut runtime, "Copy image");
+    // It is decoded on its own thread, and only then it is there to press.
+    until(&mut runtime, "art/lamp.png, zoomable image");
+    right(&mut runtime, AREA);
+    let offered = entries(&runtime);
+    assert!(offered.iter().any(|one| one == "Copy image"), "{offered:?}");
     // No thread is shown, so there is no message to add it to.
     assert!(runtime.find("add-to-chat").is_none());
 }
