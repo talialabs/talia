@@ -15,6 +15,7 @@ use talia_native::page::host::{Lost, Worker};
 use talia_native::page::wire::Ask;
 use talia_native::scenes;
 use talia_native_client::attached::Source;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::tabs::Direction;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use talia_native_page::{Input, Keys, Look, Mouse, Size};
@@ -242,6 +243,30 @@ fn a_page_whose_connection_broke_is_asked_for_again() {
     asked_for(main, &page.1);
     main.own_page_sized(&page, size, 1.0, &Look::default(), NOW.get());
     assert_eq!(asked_for(main, &page.1), 1);
+}
+
+#[test]
+fn a_page_that_could_not_be_loaded_is_asked_for_again_with_the_next_connection() {
+    let mut runtime = open();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_text(ATTACHMENT, None);
+    settle(&mut runtime);
+    assert!(has(&runtime, "page-failed"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    asked_for(main, ATTACHMENT);
+    for connection in [
+        Connection::Connecting { failures: 1 },
+        Connection::Connected { failures: 0 },
+    ] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.connection = connection;
+        main.show_at_once(view);
+        settle(&mut runtime);
+    }
+    assert!(!has(&runtime, "page-failed"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(asked_for(main, ATTACHMENT), 1);
 }
 
 #[test]

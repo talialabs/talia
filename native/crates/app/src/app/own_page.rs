@@ -603,7 +603,8 @@ impl Main {
             return;
         }
         let name = key.1.clone();
-        // Only the server's "no" is said; after a broken connection `tend_own_pages` asks again.
+        // The connection broke: the page is asked for again once there is another one. The file comes
+        // by itself, so that may fail while there is a connection, and is said.
         self.call(attached::ask(&key.1), move |main, answer| {
             if matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
                 main.html.own.asking.remove(&name);
@@ -619,10 +620,6 @@ impl Main {
                 Source::Path(address),
                 |_| None,
                 move |main, file| {
-                    if matches!(&file, Err(refusal) if refusal.tag == NOT_REACHED) {
-                        main.html.own.asking.remove(&name);
-                        return;
-                    }
                     let bytes = file.ok().map(|file| file.bytes);
                     let text = bytes
                         .filter(|bytes| bytes.len() <= LONGEST)
@@ -679,6 +676,14 @@ impl Main {
             own.pages.remove(&key);
         }
         self.html.version += 1;
+    }
+
+    /// There is a connection again: what could not be loaded is asked for once more.
+    pub(super) fn own_pages_reconnected(&mut self) {
+        let own = &mut self.html.own;
+        let before = own.failed.len();
+        own.failed.retain(|_, why| *why != Failed::Unread);
+        self.html.version += u64::from(own.failed.len() != before);
     }
 
     /// Goes on with the pages that waited: for a connection, for another worker, or for this

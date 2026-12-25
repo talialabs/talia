@@ -2306,6 +2306,7 @@ impl Main {
             main.reask_written();
             main.tend_own_pages();
             if !was {
+                main.own_pages_reconnected();
                 main.voice_reconnected();
                 main.project_page_reconnected();
                 main.load_shown_pull();
