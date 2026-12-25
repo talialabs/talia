@@ -1342,7 +1342,10 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .then(|| composer(look, main, id, opened, detail)),
         );
     match menu {
-        Some(Dropdown::State) => column = column.children(moves(look, main, id, detail)),
+        // The right to change it can go while the list is open.
+        Some(Dropdown::State) if !detail.moves().is_empty() => {
+            column = column.children(moves(look, main, id, detail))
+        }
         Some(Dropdown::Actions) => column = column.children(actions(look, main, id, opened)),
         Some(Dropdown::Linked) => column = column.children(linked(look, main, opened)),
         Some(Dropdown::Picker(part)) if main.picking_issue() == Some(id) => {
@@ -1484,6 +1487,7 @@ fn header(
             .label(named)
             .border(1.0, look.line)
             .hover_fill(look.hover)
+            .disabled(opened.moving)
             .child(chevron(look));
         dropper(main, "issue-state", button, Dropdown::State)
     };
@@ -2289,6 +2293,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             .radius(7.0)
             .items_center()
             .hover_fill(look.hover)
+            .disabled(locked)
             // It stands where the box was pressed that the field came for.
             .on_press(keys::meant_for(move |main| {
                 main.set_comment_public(&of, !public);
@@ -2317,11 +2322,11 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         .radius(12.0)
         .fill(look.raised)
         .border(1.0, look.line)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.key != Key::Escape {
                 return false;
             }
-            act(app, Main::stop_writing);
+            focus_after(app, tx, "issue-comment", Main::stop_writing);
             true
         })
         .child(field)

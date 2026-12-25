@@ -228,6 +228,34 @@ fn a_double_press_on_the_comment_box_leaves_the_note_internal() {
     assert!(!main_of(&runtime).issues.goes_public(id));
 }
 
+/// The keyboard leaves the field that is locked while the note is on its way, for what comes next.
+#[test]
+fn a_key_while_a_note_is_sent_leaves_it_internal() {
+    let id = FIRST.trim_start_matches("issue:");
+    let mut runtime = scene("issue");
+    let mut detail = issues_scenes::detail();
+    detail["commentAudiences"] = true.into();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_issue(id, true);
+    answer(&mut runtime, "issues.detail", Ok(detail));
+    press(&mut runtime, "issue-comment");
+    comment(&mut runtime, "Only for us");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "issues.comment")["audience"], "internal");
+    runtime.key(KeyEvent::from(Key::Text(" ".to_owned())));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    crate::threads::wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "issue-audience");
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"comment","detail":"Down."}"#.to_owned(),
+    };
+    answer(&mut runtime, "issues.comment", Err(refused));
+    assert_eq!(&*main_of(&runtime).issues.comment.text, "Only for us");
+    assert!(!main_of(&runtime).issues.goes_public(id));
+}
+
 #[test]
 fn a_reply_to_the_customer_is_for_one_comment() {
     let id = FIRST.trim_start_matches("issue:");

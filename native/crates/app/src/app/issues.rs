@@ -1026,7 +1026,11 @@ impl Main {
     }
 
     /// Whether the comment goes to the customer, where the tracker keeps notes apart.
+    /// Not while it is on its way: refused, it would be there to go to somebody else.
     pub fn set_comment_public(&mut self, id: &str, public: bool) {
+        if self.issues.opened(id).is_some_and(|one| one.posting) {
+            return;
+        }
         if public {
             self.issues.public.insert(id.to_owned());
         } else {
