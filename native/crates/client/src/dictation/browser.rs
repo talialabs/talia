@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::device::{AUTO, effective_language};
 use super::models::Model;
 use crate::pull_edit::fold;
 
@@ -292,6 +293,39 @@ pub fn recommend(
         }
     }
     roles
+}
+
+/// The model that is offered to begin with (`chooseSetupSpeechModel`): the `selected` one if it
+/// writes down what the person speaks, else the one the measurements recommend, else any that does.
+/// `intent` is the language that is set, `preferred` those of the system.
+#[must_use]
+pub fn choose_setup<'a>(
+    models: &'a [Model],
+    selected: &str,
+    intent: &str,
+    preferred: &[String],
+    tier: Option<Tier>,
+) -> Option<&'a Model> {
+    let automatic = intent == AUTO;
+    if automatic && preferred.is_empty() {
+        return models.iter().find(|one| one.id == selected);
+    }
+    let own = [intent.to_owned()];
+    let wanted = if automatic { preferred } else { &own };
+    wanted.iter().find_map(|language| {
+        let speaks = |model: &&Model| {
+            let detects = model.supports_language_detection;
+            let means = effective_language(&model.languages, detects, intent);
+            means == *language || (means == AUTO && model.languages.contains(language))
+        };
+        let capable: Vec<&Model> = models.iter().filter(speaks).collect();
+        let of = |id: &str| capable.iter().copied().find(|one| one.id == id);
+        let measured: Vec<Model> = capable.iter().copied().cloned().collect();
+        let best = recommend(&measured, std::slice::from_ref(language), tier);
+        of(selected)
+            .or_else(|| best.first().and_then(|(id, _)| of(id)))
+            .or_else(|| capable.first().copied())
+    })
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

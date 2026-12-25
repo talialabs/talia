@@ -630,7 +630,10 @@ fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
     runtime.frame(FRAME);
     runtime.click(tests);
     runtime.frame(FRAME);
-    assert_eq!(open_thread(&runtime), Some("thread-tests"));
+    // The list does not have it: it opens beside, and the thread stays.
+    assert_eq!(open_thread(&runtime), Some("t1"));
+    let shown = runtime.state.main().and_then(|main| main.surface());
+    assert_eq!(shown, Some(&Surface::Side("thread-tests".into())));
 }
 
 #[test]

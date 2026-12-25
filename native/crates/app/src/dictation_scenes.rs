@@ -148,6 +148,7 @@ pub(crate) fn devices(app: &mut App, dark: bool) {
     main.dictation
         .set_microphones(Rc::new(move || listed.clone()), chosen);
     main.open_settings(Page::Voice);
+    main.toggle_voice_advanced();
     usage_scenes::session(main);
 }
 
@@ -339,6 +340,7 @@ pub(crate) fn cleanup(app: &mut App, dark: bool) {
         }
     });
     if let Some(main) = app.main_mut() {
+        main.toggle_voice_advanced();
         usage_scenes::session(main);
     }
 }
@@ -364,6 +366,7 @@ pub fn engine() -> EngineStatus {
         supports_streaming: true,
         supports_model_linking: true,
         benchmark_tier: "cpu".to_owned(),
+        ..EngineStatus::default()
     }
 }
 
@@ -449,11 +452,14 @@ pub fn models(app: &mut App, dark: bool) {
     let mut config = config();
     config["environment"]["capabilities"]["voiceTranscription"] = json!(true);
     main.set_config(&config);
+    main.dictation
+        .set_up(Some(microphone()), false, Chosen::Way(Way::Server));
     main.open_settings(Page::Voice);
+    main.toggle_voice_advanced();
     main.may_write(Some(true));
     main.may_read(Some(true));
     main.set_preferred_languages(vec!["en".to_owned()]);
-    offered(main, false, vec![Provider::Openai]);
+    offered(main, true, vec![Provider::Openai]);
     listed(
         main,
         &[
