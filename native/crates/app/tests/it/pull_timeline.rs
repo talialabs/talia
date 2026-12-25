@@ -1,8 +1,13 @@
 //! The Timeline tab of a pull request's page.
 
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
 use talia_native::app::pull_code::Tab;
+use talia_native::pull_timeline_scenes;
 
-use crate::pulls::{press, says};
+use crate::pull_review::typed;
+use crate::pulls::{asked, heard, press, says};
 use crate::window::main_of;
 use crate::{scene, settle};
 
@@ -16,6 +21,8 @@ fn the_timeline_shows_the_life_of_the_request_newest_first_and_turns_round() {
     let newest = [
         "commit:2222222bbbb",
         "review:r1",
+        "thread:t1",
+        "comments:11",
         "review-request:request:2026-12-20T11:00:00.000Z:bea",
         "commit:1111111aaaa",
         "opened:created",
@@ -29,6 +36,22 @@ fn the_timeline_shows_the_life_of_the_request_newest_first_and_turns_round() {
     let mut oldest = newest;
     oldest.reverse();
     assert_eq!(keys(&runtime), oldest);
+}
+
+#[test]
+fn comments_open_from_their_line_and_a_conversation_is_resolved_there() {
+    let mut runtime = scene("pull-timeline");
+    for words in ["4 comments", "2 commits", "2 comments, 2 authors"] {
+        assert!(says(&runtime, words), "{words}");
+    }
+    assert!(runtime.find("comment:11").is_none());
+    press(&mut runtime, "pull-timeline-comments:comments:11");
+    assert!(runtime.find("comment:11").is_some() && runtime.find("comment:12").is_some());
+    press(&mut runtime, "pull-timeline-comments:comments:11");
+    assert!(runtime.find("comment:11").is_none());
+    press(&mut runtime, "pull-resolve:t1");
+    let sent = asked(&runtime, "pullRequests.setThreadResolution");
+    assert_eq!((sent.len(), &sent[0]["threadId"]), (1, &"t1".into()));
 }
 
 #[test]
@@ -56,4 +79,42 @@ fn a_commit_row_reads_that_commit_on_the_code_tab() {
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Code);
     let code = main_of(&runtime).pull_code().expect("the Code tab");
     assert_eq!(code.commit(), Some("1111111aaaa"));
+}
+
+/// Few rows show their comments; one more must not fold away or move the field being written in.
+#[test]
+fn a_comment_being_rewritten_stays_when_more_is_said() {
+    let mut runtime = scene("pull-timeline");
+    let mut detail = pull_timeline_scenes::detail();
+    detail["capabilities"]["edit"] = json!({"changeRequest": false, "comment": true});
+    let all = pull_timeline_scenes::talked();
+    let mut few = all.clone();
+    for list in ["commits", "reviewRequests", "reviewThreads"] {
+        few[list] = json!([]);
+    }
+    let mut one = all["comments"][1].clone();
+    one["canEdit"] = true.into();
+    few["comments"] = json!([one]);
+    let read = |runtime: &mut Runtime<App>, activity: &Value| {
+        runtime.state.main_mut().expect("main").refresh_pull();
+        settle(runtime);
+        heard(runtime, "pullRequests.invalidate", Value::Null);
+        heard(runtime, "pullRequests.detail", detail.clone());
+        heard(runtime, "pullRequests.activity", activity.clone());
+    };
+    read(&mut runtime, &few);
+    let main = runtime.state.main_mut().expect("main");
+    main.rewrite_pull_comment("11", "Tried it at the pier.");
+    settle(&mut runtime);
+    typed(&mut runtime, "pull-comment-edit", "Once");
+    let mut more = all;
+    more["comments"][1]["canEdit"] = true.into();
+    read(&mut runtime, &more);
+    for letter in " more".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    let words = main_of(&runtime).pull_rewriting().expect("the field").1;
+    assert!(words.text.contains("Once more"), "{}", &*words.text);
+    assert!(runtime.find("pull-comment-edit").is_some());
 }
