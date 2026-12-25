@@ -4,11 +4,12 @@
 use std::path::PathBuf;
 
 use rune::{
-    Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+    Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
 use crate::app::theme_previews::CLASSIC;
@@ -283,23 +284,16 @@ fn classic_button(look: &Look, classic: bool) -> El {
     } else {
         "Use classic colors"
     };
-    el().key("theme-classic")
+    IconButton::new(&icons::HISTORY, words)
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .variant(Variant::GhostMuted)
+        .on(classic)
+        .build(look.paint())
+        .key("theme-classic")
         .absolute(8.0, 8.0)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(words)
         .help(words)
         .checked(classic)
-        .fill(if classic {
-            look.hover
-        } else {
-            Color::TRANSPARENT
-        })
-        .hover_fill(look.hover)
-        .child(icon(&icons::HISTORY, 14.0).color(if classic { look.text } else { look.muted }))
         .on_press(App::toggle_classic_theme)
 }
 

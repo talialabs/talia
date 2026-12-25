@@ -1,9 +1,10 @@
 //! The details of one model (`UsageModelDialog`): what it cost and took over the span, by day or
 //! hour, by type and by speed.
 
-use rune::{Color, El, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, El, ScrollSpec, col, el, row, text};
 use rune_kit::ButtonVariant;
 use talia_native_client::usage::{self, Model, Segment, Usage};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::usage::{ChartOf, Metric};
 use crate::app::usage_many::Totals;
@@ -41,15 +42,11 @@ pub fn dialog(app: &App, look: &Look, main: &Main, shown: &Totals) -> Option<El>
         .modal(true, close)
         .child(
             head(look, model).child(el().grow(1.0)).child(
-                el().key("usage-model-close")
-                    .size(28.0, 28.0)
-                    .radius(7.0)
-                    .center()
-                    .role("button")
-                    .focusable(true)
-                    .label("Close")
-                    .hover_fill(look.hover)
-                    .child(icon(&icons::CLOSE, 14.0).color(look.muted))
+                IconButton::new(&icons::CLOSE, "Close")
+                    .size(Square::Sm)
+                    .icon_size(14.0)
+                    .build(look.paint())
+                    .key("usage-model-close")
                     .on_press(close),
             ),
         )

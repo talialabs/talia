@@ -1,10 +1,11 @@
 //! The settings page Browser: what of it is not a row of the table.
 
-use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, COUNT_MAX, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::browser_settings::Field;
 use crate::app::browser_settings_profiles::Named;
@@ -114,16 +115,12 @@ fn size(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     .key("browser-height"),
             )
             .child(
-                el().key("browser-size-turn")
-                    .size(26.0, 26.0)
-                    .radius(6.0)
-                    .center()
-                    .role("button")
-                    .focusable(true)
-                    .label(turn)
+                IconButton::new(&icons::ROTATE, turn)
+                    .size(Square::Xs)
+                    .icon_size(14.0)
+                    .build(look.paint())
+                    .key("browser-size-turn")
                     .help(turn)
-                    .hover_fill(look.hover)
-                    .child(icon(&icons::ROTATE, 14.0).color(look.muted))
                     .on_press(|app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.turn_browser_size();

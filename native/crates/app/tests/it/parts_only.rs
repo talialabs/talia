@@ -1,5 +1,6 @@
 //! What a part of `crates/parts` draws is not made by hand a second time. The sources are read.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -46,5 +47,47 @@ fn switches_and_checkboxes_are_the_shared_parts() {
             }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// How many buttons each file still makes by hand: `file count`. A number only goes down.
+const BUTTONS: &str = include_str!("buttons_by_hand.txt");
+
+#[test]
+fn no_file_makes_more_buttons_by_hand_than_before() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&folder, &mut files);
+    let mut listed: BTreeMap<String, usize> = BUTTONS
+        .lines()
+        .map(|line| {
+            let (name, count) = line.split_once(' ').expect("a file and its number");
+            (name.to_owned(), count.parse().expect("a number"))
+        })
+        .collect();
+    let mut wrong = Vec::new();
+    for file in files {
+        let text = fs::read_to_string(&file).expect("a source file");
+        let text: String = text.split_whitespace().collect();
+        let name = file.strip_prefix(&folder).expect("a file of the app");
+        let name = name.to_string_lossy().replace('\\', "/");
+        let (now, before) = (
+            text.matches(".role(\"button\")").count(),
+            listed.remove(&name).unwrap_or(0),
+        );
+        if now > before {
+            wrong.push(format!(
+                "{name}: {now} buttons by hand, {before} before: take Button or IconButton of \
+                 talia_native_parts::button. A whole row or card that is pressed is no such \
+                 button: raise its number in buttons_by_hand.txt"
+            ));
+        } else if now < before {
+            wrong.push(format!(
+                "{name}: {now} buttons by hand now, write that in buttons_by_hand.txt"
+            ));
+        }
+    }
+    let gone = listed.into_keys();
+    wrong.extend(gone.map(|name| format!("{name} is gone: take it out of buttons_by_hand.txt")));
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

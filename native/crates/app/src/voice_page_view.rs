@@ -9,6 +9,7 @@ use rune_kit::{Button, ButtonVariant, Dialog, SelectOption};
 use talia_native_client::dictation::browser::choose_setup;
 use talia_native_client::dictation::{Chosen, Model, ModelChange, Models, Provider, Way};
 use talia_native_client::preferences::LIVE_WORDS;
+use talia_native_parts::button::IconButton;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
@@ -289,26 +290,13 @@ pub(crate) fn key_button(
     opening: bool,
     press: impl Fn(&mut App) + 'static,
 ) -> El {
-    let button = row()
+    let name = if opening { "Opening the key…" } else { name };
+    IconButton::new(&icons::KEY, name)
+        .icon_size(14.0)
+        .loading(opening)
+        .build(look.paint())
         .key(key.to_owned())
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true);
-    if opening {
-        let name = "Opening the key…";
-        return button
-            .label(name)
-            .help(name)
-            .aria_disabled(true)
-            .child(look.spinner(14.0, look.muted));
-    }
-    button
-        .label(name.to_owned())
         .help(name.to_owned())
-        .hover_fill(look.hover)
-        .child(icon(&icons::KEY, 14.0).color(look.muted))
         .on_press(press)
 }
 

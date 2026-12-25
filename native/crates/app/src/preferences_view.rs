@@ -8,6 +8,7 @@ use talia_native_client::everywhere;
 use talia_native_client::preferences::{self, Control, Held, Setting, TABLE};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::shell::groups::Mode;
+use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::switch::Switch;
 
 use crate::alerts_view;
@@ -635,16 +636,12 @@ fn arrow(
     label: &'static str,
     press: impl Fn(&mut Main) + Clone + 'static,
 ) -> El {
-    el().key(format!("reset-{id}"))
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(&icons::RESET, label)
+        .size(Square::Micro)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key(format!("reset-{id}"))
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(&icons::RESET, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);

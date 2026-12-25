@@ -54,7 +54,11 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- No place of the app uses the part yet. They are moved area by area.
+- They are moved area by area; the small ones of the settings are done, 458 by hand are left in all.
+  `crates/app/tests/it/buttons_by_hand.txt` has the number of each file, and a test lets it only go
+  down. A whole row or card that is pressed has no part yet: for one of those the number may go up.
+- Choices of which one is on (the schedule form's days and kinds) are no buttons on the web but a
+  toggle group. They wait for a part of their own.
 - The boxes and colours are measured on refurnish's button in a browser, not read:
   `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
   seen only there: at desktop width an icon is 16 also where its size names another.

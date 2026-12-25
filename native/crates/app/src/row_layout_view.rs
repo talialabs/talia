@@ -4,6 +4,7 @@
 use rune::{El, Key, KeyEvent, Mods, PayloadHover, PointerEvent, Tx, col, el, icon, row, text};
 use talia_native_client::row_layout::{Form, Item, Layout, Line, Token};
 use talia_native_client::shell::ThreadRow;
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
 
 use crate::app::glance::Marks;
 use crate::app::row_layout::{Edit, NEW_SPACER, RowItem, line_name};
@@ -661,18 +662,12 @@ fn machines(look: &Look, app: &App, main: &Main) -> El {
                 main.set_row_samples_several(!several);
             }
         });
-    let shuffle = row()
+    let shuffle = IconButton::new(&icons::SHUFFLE, "Randomize")
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
         .key("row-shuffle")
-        .role("button")
-        .focusable(true)
-        .label("Randomize")
         .help("Randomize")
-        .w(24.0)
-        .h(24.0)
-        .center()
-        .radius(6.0)
-        .hover_fill(look.hover)
-        .child(icon(&icons::SHUFFLE, 14.0).color(look.muted))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.shuffle_row_samples();
@@ -748,18 +743,10 @@ pub(crate) fn settings(look: &Look, app: &App, main: &Main) -> El {
         )
     });
     let words = if open { "Done" } else { "Customize" };
-    let customize = row()
+    let customize = Button::new(words)
+        .variant(Variant::Outline)
+        .build(look.paint())
         .key("row-customize")
-        .role("button")
-        .focusable(true)
-        .label(words)
-        .h(28.0)
-        .px(12.0)
-        .items_center()
-        .radius(6.0)
-        .border(1.0, look.line)
-        .hover_fill(look.hover)
-        .child(text(words).font(SMALL).color(look.title))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_row_editor();
