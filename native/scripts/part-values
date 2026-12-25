@@ -27,6 +27,8 @@ REFURNISH = Path(os.environ.get("REFURNISH", HOME / "code/refurnish"))
 TAILWIND = "4.3.3"
 # Of Base UI, whose parts the web app's are: what the web app leaves to it is read there.
 BASE_UI = "1.9.0"
+# Of dnd-kit's sortable lists, whose transition the web app's have.
+DND = "10.0.0"
 
 CSS = "apps/web/src/index.css"
 UI = "apps/web/src/components/ui/"
@@ -44,6 +46,7 @@ less2 = lambda one: rem(one) - 2
 VALUES = [
     ("# Times, in seconds."),
     ("SHIFT", "What moves in its place: a row of a list.", "web", SIDE + "Sidebar.motion.ts", r'duration: (\d+), easing: "ease-out"', ms),
+    ("WAY", "The rows of a list give way to the one on the pointer.", "dnd", "sortable.esm.js", r"defaultTransition = \{\n  duration: (\d+),\n  easing: 'ease'", ms),
     ("USUAL", "A transition that names no time of its own.", "tailwind", "theme.css", r"--default-transition-duration: (\d+)ms", ms),
     ("KNOB", "The knob of a switch.", "calm", UI + "switch.tsx", r"\[transition:translate_(\.\d+)s", same),
     ("UNFOLD", "What folds open and shut.", "web", UI + "collapsible.tsx", r"transition-\[height\] duration-(\d+)", ms),
@@ -178,6 +181,13 @@ def source(layer, file, web=WEB):
         if at is None:
             sys.exit(f"{UPSTREAM} has no Base UI {BASE_UI} installed")
         return (at / "node_modules/@base-ui/react" / file).read_text(), f"Base UI {BASE_UI}, {file}"
+    if layer == "dnd":
+        if f"'@dnd-kit/sortable@{DND}':" not in git(UPSTREAM, web, "pnpm-lock.yaml"):
+            sys.exit(f"the web app is not at dnd-kit's sortable {DND} any more: see DND here")
+        at = next(UPSTREAM.glob(f"node_modules/.pnpm/@dnd-kit+sortable@{DND}_*"), None)
+        if at is None:
+            sys.exit(f"{UPSTREAM} has no dnd-kit sortable {DND} installed")
+        return (at / "node_modules/@dnd-kit/sortable/dist" / file).read_text(), f"dnd-kit sortable {DND}, {file}"
     if f"tailwindcss: {TAILWIND}\n" not in git(UPSTREAM, web, "pnpm-workspace.yaml"):
         sys.exit(f"the web app is not at Tailwind {TAILWIND} any more: see TAILWIND here")
     theme = UPSTREAM / f"node_modules/.pnpm/tailwindcss@{TAILWIND}/node_modules/tailwindcss/theme.css"

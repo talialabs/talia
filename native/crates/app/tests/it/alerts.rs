@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::alerts::{Order, Told, clicked};
 use talia_native::app::{App, Main};
@@ -214,6 +214,17 @@ fn the_settings_start_off_and_keep_what_is_chosen() {
     assert!(runtime.find("only-when-needed").is_none());
     appearance::click(&mut runtime, "notification-mode-trigger");
     settle(&mut runtime);
+    // Opened with the mouse, the list begins at what is chosen: Down goes on from there.
+    let marked = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let one = all.into_iter().find(|one| one.focused)?;
+        one.key.map(|key| key.to_string())
+    };
+    let options = Mode::ALL.map(|mode| format!("notification-mode-option-{}", mode.word()));
+    assert_eq!(marked(&runtime).as_ref(), Some(&options[0]));
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    assert_eq!(marked(&runtime).as_ref(), Some(&options[1]));
     runtime.click("notification-mode-option-notifications");
     settle(&mut runtime);
     assert_eq!(store.alerts().mode, Mode::Notifications);

@@ -1,4 +1,4 @@
-# rune-kit-core, with seven repairs
+# rune-kit-core, with eight repairs
 
 The crate `crates/rune-kit-core` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
@@ -30,6 +30,8 @@ moves, copy the crate again.
   pointer is over.
 - `src/markdown/parser/math.rs`: `\[1\]` and `\[1, 2\]` in a line are words, as in the web app: a
   citation's number and not a formula.
+- `src/overlays/select.rs`: an open list begins at its current option and shows it, as Base UI's
+  does, also when the pointer opened it. In Rune's the first arrow only showed the option.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
 - The files that only hold tests are gone.

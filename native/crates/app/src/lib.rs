@@ -318,6 +318,7 @@ pub mod secret_scenes;
 mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
+mod select_all;
 mod server_themes_scenes;
 mod settings_list_view;
 pub mod settings_page;
@@ -436,6 +437,8 @@ use app::beside::Shown;
 use app::{App, Main, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
+/// The smallest window (`MIN_MAIN_WINDOW_SIZE`). The list of threads gives way before that.
+pub const LEAST_SIZE: (f32, f32) = (400.0, 360.0);
 
 /// Sans and mono, as the web app's `--font-sans` and `--font-mono` resolve: on a Mac the system's
 /// fonts, elsewhere Inter (the one built into Rune has the widths of the web app's files) and what
@@ -489,7 +492,7 @@ fn host_in(
     here: Option<Local>,
 ) -> Host<App> {
     let spec = AppSpec {
-        min_size: Some((640.0, 420.0)),
+        min_size: Some(LEAST_SIZE),
         scenes: scenes::ALL,
         families: FAMILIES,
         setup: Some(app::setup),

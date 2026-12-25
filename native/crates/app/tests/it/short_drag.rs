@@ -149,16 +149,22 @@ fn a_heading_dragged_to_the_top_is_pinned_on_this_device_alone() {
     let x = hold(&mut runtime, "group-active-g-lamps", top - 4.0);
     runtime.pointer_up(x, top - 4.0);
     runtime.frame(1.0 / 60.0);
-    // It is there at once, and does not come as something new.
+    // It goes from the pointer to its place, and does not come as something new.
     let heading = |runtime: &Runtime<App>| {
+        // The place it has in the list, and in that itself.
+        let own = "/group-pinned-g-lamps".repeat(2);
         let mut all = runtime.elements().into_iter();
-        let one = all.find(|one| !one.exiting && one.path.ends_with("/group-pinned-g-lamps"));
+        let one = all.find(|one| !one.exiting && one.path.ends_with(&own));
         let one = one.expect("the pinned heading");
         (one.rect, one.opacity)
     };
-    let landed = heading(&runtime);
+    let (seen, whole) = heading(&runtime);
     settle(&mut runtime);
-    assert_eq!(heading(&runtime), landed);
+    let (place, _) = heading(&runtime);
+    assert!(
+        (whole - 1.0).abs() < 0.01 && seen[1] < place[1],
+        "{seen:?} to {place:?}"
+    );
     assert!(told(&runtime).is_empty(), "no server is told");
     let all = names(&runtime);
     assert_eq!(

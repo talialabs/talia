@@ -263,7 +263,7 @@ pub(super) fn group(
     // A pinned group and one that is a section of its own go together with their rows.
     let toggle = if matches!(part, Part::Pinned | Part::Active) {
         let (id, dark) = (head.group.id.clone(), look.kit.dark);
-        draggable(toggle, thread_groups_view::carried(head))
+        draggable(toggle, thread_groups_view::carried(head), dark)
             .drag_preview(move |app: &App| super::lifted_group(app, part, &id, dark))
     } else {
         toggle
