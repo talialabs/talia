@@ -4966,6 +4966,7 @@ sent, retried, gone on with, compacted or sent now from the queue. A server that
   and on the line of a folded turn.
 - The warning that an MCP server needs a sign-in has "Sign in", and for a session that may change the settings "Turn off"
   (a server of the agent's own) or "Don't ask again" (one talia gives it, if the server knows that setting).
+  It stays in sight when its turn folds, in every way of folding; other notices of the kind fold with the work.
 - A search of the web opens to what it found; a page that could not be fetched is stored as one result whose snippet is the
   reason. A failed search of files opens to its reason too.
 - The line of a subagent that has ended is drawn as a subagent's own (`thread::agent::Report`): first words, model and
