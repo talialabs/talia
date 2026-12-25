@@ -12,6 +12,7 @@
 #
 # The build runs in a git worktree of the pinned upstream of its own, under ~/code/t3code-wt, which
 # is removed afterwards. Takes a few minutes, about 4 GB of disk and a few GB of memory.
+# connect/page/dist is there only after a run that went through to the end.
 set -euo pipefail
 
 page="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,37 +22,56 @@ die() {
   exit 1
 }
 
+# Nothing is left from before: what is in dist at the end is what this run built.
+out="$page/dist"
+next="$page/dist.new"
+rm -rf "$out" "$next"
+
+# All five end up in the page, where anybody reads them, so each is looked at.
 for name in TALIA_CONNECT_PAGE_URL TALIA_CONNECT_RELAY_URL TALIA_CONNECT_CLERK_PUBLISHABLE_KEY \
   TALIA_CONNECT_CLERK_JWT_TEMPLATE TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID; do
-  [ -n "${!name:-}" ] || die "$name is not set (see connect/page/README.md)"
+  value="${!name:-}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  [ -n "$value" ] || die "$name is not set (see connect/page/README.md)"
+  [[ $value != sk_* ]] || die "$name is a secret key, which must never be in a page"
+  printf -v "$name" '%s' "$value"
 done
 
 # The app leaves out sign-in without a word when an address is not as it expects, so look here.
 origin='^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$'
 [[ $TALIA_CONNECT_PAGE_URL =~ $origin ]] || die "TALIA_CONNECT_PAGE_URL must be https://<host> without a path"
 [[ $TALIA_CONNECT_RELAY_URL =~ $origin ]] || die "TALIA_CONNECT_RELAY_URL must be https://<host> without a path"
-key="$TALIA_CONNECT_CLERK_PUBLISHABLE_KEY"
-case $key in
-  pk_test_*) ;;
-  pk_live_*)
-    # A live key works only on the domain it was made for: the key is "clerk.<domain>$" in base64.
-    encoded="${key#pk_live_}"
-    while ((${#encoded} % 4)); do encoded+='='; done
-    domain="$(printf %s "$encoded" | base64 -d)"
-    domain="${domain%\$}"
-    domain="${domain#clerk.}"
-    host="${TALIA_CONNECT_PAGE_URL#https://}"
-    host="${host%/}"
-    [[ $host == "$domain" || $host == *".$domain" ]] ||
-      die "the publishable key is for $domain, and the page is not under it"
-    ;;
-  *) die "TALIA_CONNECT_CLERK_PUBLISHABLE_KEY must start with pk_test_ or pk_live_" ;;
-esac
+# A publishable key is Clerk's address followed by "$", in base64, after "pk_test_" or "pk_live_".
+bad="TALIA_CONNECT_CLERK_PUBLISHABLE_KEY is not a publishable key of Clerk (pk_test_... or pk_live_...)"
+publishable='^pk_(test|live)_([A-Za-z0-9+/]+)=*$'
+[[ $TALIA_CONNECT_CLERK_PUBLISHABLE_KEY =~ $publishable ]] || die "$bad"
+mode="${BASH_REMATCH[1]}"
+encoded="${BASH_REMATCH[2]}"
+while ((${#encoded} % 4)); do encoded+='='; done
+frontend="$(printf %s "$encoded" | base64 -d 2>/dev/null | tr -d '\0')" || die "$bad"
+address='^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]+)?\$$'
+[[ $frontend =~ $address ]] || die "$bad"
+if [ "$mode" = live ]; then
+  # A live key works only on the domain it was made for: the address is "clerk.<domain>".
+  domain="${frontend%\$}"
+  domain="${domain#clerk.}"
+  host="${TALIA_CONNECT_PAGE_URL#https://}"
+  host="${host%/}"
+  [[ $host == "$domain" || $host == *".$domain" ]] ||
+    die "the publishable key is for $domain, and the page is not under it"
+fi
+plain='^[A-Za-z0-9_-]+$'
+for name in TALIA_CONNECT_CLERK_JWT_TEMPLATE TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID; do
+  [[ ${!name} =~ $plain ]] || die "$name may hold letters, digits, - and _ only"
+done
 
 . "$repo/scripts/upstream-env.sh"
+# A check that no longer finds what it is for would pass every page.
+node "$page/check.mjs" --self-test
 
 work="$HOME/code/t3code-wt/connect-page-build-$$"
-trap 'git -C "$TALIA_UPSTREAM" worktree remove --force "$work" >/dev/null 2>&1 || true' EXIT
+trap 'rm -rf "$next"; git -C "$TALIA_UPSTREAM" worktree remove --force "$work" >/dev/null 2>&1 || true' EXIT
 mkdir -p "$(dirname "$work")"
 git -C "$TALIA_UPSTREAM" worktree add --detach --quiet "$work" "$UPSTREAM_COMMIT"
 
@@ -73,10 +93,11 @@ rm -r "$work/apps/web/public/.well-known"
   ELECTRON_SKIP_BINARY_DOWNLOAD=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 CI=1 \
     pnpm install --frozen-lockfile --prefer-offline \
     --filter '@t3tools/scripts...' --filter '@t3tools/web...'
+  node "$page/translations.mjs" "$work" "$TALIA_CONNECT_PAGE_URL"
   cd apps/web
   # Only what is set here goes into the page: nothing from the shell it was started in.
   for name in $(compgen -e); do
-    case $name in VITE_* | T3CODE_* | VERCEL*) unset "$name" ;; esac
+    case $name in VITE_* | T3CODE_* | VERCEL* | APP_VERSION | GITHUB_REPOSITORY | NODE_ENV) unset "$name" ;; esac
   done
   VITE_HOSTED_APP_URL="$TALIA_CONNECT_PAGE_URL" \
     VITE_HOSTED_APP_CHANNEL=latest \
@@ -88,17 +109,16 @@ rm -r "$work/apps/web/public/.well-known"
     pnpm run build
 )
 
-out="$page/dist"
-rm -rf "$out"
-cp -R "$work/apps/web/dist" "$out"
+cp -R "$work/apps/web/dist" "$next"
 # The list of built files, which nothing asks the server for.
-rm -r "$out/.vite"
-cp "$page/_headers" "$out/_headers"
+rm -r "$next/.vite"
+cp "$page/_headers" "$next/_headers"
 {
   printf 'This page is built from a web app under the licence below, with changes.\n\n'
   cat "$work/LICENSE"
-} >"$out/LICENSE-upstream.txt"
+} >"$next/LICENSE-upstream.txt"
 
-node "$page/rename.mjs" "$out" "$TALIA_CONNECT_PAGE_URL"
-node "$page/check.mjs" "$out"
+node "$page/rename.mjs" "$next" "$TALIA_CONNECT_PAGE_URL"
+node "$page/check.mjs" "$next"
+mv "$next" "$out"
 echo "build.sh: $out"

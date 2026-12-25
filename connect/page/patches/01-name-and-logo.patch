@@ -30,6 +30,19 @@ index d0882a5dd6..2381c32676 100644
 +// Talia's mark under upstream's name, wherever the app draws the T3 one.
 +// TaliaLogo.tsx is written by connect/page/brand/logo.mjs before the build.
 +export { TaliaMark as T3Wordmark } from "./TaliaLogo";
+diff --git a/apps/web/src/components/settings/SettingsFontPreviews.tsx b/apps/web/src/components/settings/SettingsFontPreviews.tsx
+index 9cdceb94d7..5b8d18e605 100644
+--- a/apps/web/src/components/settings/SettingsFontPreviews.tsx
++++ b/apps/web/src/components/settings/SettingsFontPreviews.tsx
+@@ -121,7 +121,7 @@ export function CodeFontPreview() {
+ }
+ 
+ const TERMINAL_PROMPT =
+-  "\x1b[1;32m→\x1b[0m \x1b[1;36mt3code\x1b[0m \x1b[1;34mgit:(\x1b[1;31mmain\x1b[1;34m)\x1b[0m \x1b[1;33m✗\x1b[0m ";
++  "\x1b[1;32m→\x1b[0m \x1b[1;36mtalia\x1b[0m \x1b[1;34mgit:(\x1b[1;31mmain\x1b[1;34m)\x1b[0m \x1b[1;33m✗\x1b[0m ";
+ const TERMINAL_PREVIEW_TRANSCRIPT =
+   `${TERMINAL_PROMPT}vpr dev\r\n` +
+   "\r\n" +
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
 index a98b2330dc..eeee661463 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx

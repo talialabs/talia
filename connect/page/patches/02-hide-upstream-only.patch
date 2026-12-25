@@ -39,11 +39,44 @@ index 60afd5c44f..7f4fcbfbf6 100644
    if (shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
    try {
      const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;
+diff --git a/apps/web/src/components/chat/TimelineAssistantRows.tsx b/apps/web/src/components/chat/TimelineAssistantRows.tsx
+index 16b27a21a3..1192036218 100644
+--- a/apps/web/src/components/chat/TimelineAssistantRows.tsx
++++ b/apps/web/src/components/chat/TimelineAssistantRows.tsx
+@@ -34,6 +34,7 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
+ import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
+ import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+   const ctx = use(TimelineRowCtx);
+@@ -140,12 +141,14 @@ export function HomeWidgetTimelineRow() {
+         <p className="font-medium">
+           <T>Home Screen widget</T>
+         </p>
+-        <p className="text-muted-foreground text-xs">
+-          <T>
+-            Home Screen widgets aren't supported on this platform. The next version of the T3 Code
+-            phone app can add this widget.
+-          </T>
+-        </p>
++        {UPSTREAM_ONLY ? (
++          <p className="text-muted-foreground text-xs">
++            <T>
++              Home Screen widgets aren't supported on this platform. The next version of the T3 Code
++              phone app can add this widget.
++            </T>
++          </p>
++        ) : null}
+       </div>
+     </div>
+   );
 diff --git a/apps/web/src/components/clerk/T3ConnectAccountPages.tsx b/apps/web/src/components/clerk/T3ConnectAccountPages.tsx
-index 6258cccfd5..6faf24682b 100644
+index 6258cccfd5..d69e38fe5c 100644
 --- a/apps/web/src/components/clerk/T3ConnectAccountPages.tsx
 +++ b/apps/web/src/components/clerk/T3ConnectAccountPages.tsx
-@@ -4,6 +4,7 @@ import { msg, useMessages } from "gt-react";
+@@ -4,11 +4,12 @@ import { msg, useMessages } from "gt-react";
  import { type ReactNode, useState } from "react";
  import { createPortal } from "react-dom";
  
@@ -51,36 +84,80 @@ index 6258cccfd5..6faf24682b 100644
  import { MobileClientsUserProfilePage } from "./MobileClientsUserProfilePage";
  import { T3ChatUserProfilePage } from "./T3ChatUserProfilePage";
  import { T3ConnectUserProfilePage } from "./T3ConnectUserProfilePage";
-@@ -31,6 +32,11 @@ export const T3_CONNECT_ACCOUNT_PAGES = [
  
- export type T3ConnectAccountPageUrl = (typeof T3_CONNECT_ACCOUNT_PAGES)[number]["url"];
+-export const T3_CONNECT_ACCOUNT_PAGES = [
++const ALL_ACCOUNT_PAGES = [
+   {
+     label: msg("Mobile clients"),
+     url: "mobile-clients",
+@@ -29,7 +30,13 @@ export const T3_CONNECT_ACCOUNT_PAGES = [
+   },
+ ] as const;
  
-+// The other two pages are about upstream's phone apps and paid plan.
-+const SHOWN_PAGES = T3_CONNECT_ACCOUNT_PAGES.filter(
+-export type T3ConnectAccountPageUrl = (typeof T3_CONNECT_ACCOUNT_PAGES)[number]["url"];
++export type T3ConnectAccountPageUrl = (typeof ALL_ACCOUNT_PAGES)[number]["url"];
++
++// The other two pages are about upstream's phone apps and paid plan. Filtered here, so that no
++// user of the list can miss it.
++export const T3_CONNECT_ACCOUNT_PAGES = ALL_ACCOUNT_PAGES.filter(
 +  (page) => UPSTREAM_ONLY || page.url === "t3-connect",
 +);
-+
+ 
  type PortalTargets = Readonly<Record<string, HTMLDivElement | undefined>>;
  
- /** Keep portals rendered while the modal can open; Clerk owns the custom-page DOM nodes. */
-@@ -48,7 +54,7 @@ export function useT3ConnectAccountPage(): {
-       setTargets((current) => ({ ...current, [key]: element }));
-     clerk.openUserProfile({
-       __experimental_startPath: `/${page}`,
--      customPages: T3_CONNECT_ACCOUNT_PAGES.map((page) => ({
-+      customPages: SHOWN_PAGES.map((page) => ({
-         label: m(page.label),
-         url: page.url,
-         mount: (element: HTMLDivElement) => setTarget(`content:${page.url}`, element),
-@@ -59,7 +65,7 @@ export function useT3ConnectAccountPage(): {
-     });
-   };
+diff --git a/apps/web/src/components/cloud/ConnectOnboardingDialog.tsx b/apps/web/src/components/cloud/ConnectOnboardingDialog.tsx
+index d6744739ed..b2d2df7d13 100644
+--- a/apps/web/src/components/cloud/ConnectOnboardingDialog.tsx
++++ b/apps/web/src/components/cloud/ConnectOnboardingDialog.tsx
+@@ -51,6 +51,7 @@ import { Dialog } from "../ui/dialog";
+ import { Switch } from "../ui/switch";
+ import { toastManager } from "../ui/toast";
+ import { WizardSteps, WizardPopup, WizardHeader, WizardPanel, WizardFooter } from "../ui/wizard";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
  
--  const portals = T3_CONNECT_ACCOUNT_PAGES.flatMap((page) => {
-+  const portals = SHOWN_PAGES.flatMap((page) => {
-     const content = targets[`content:${page.url}`];
-     const icon = targets[`icon:${page.url}`];
-     return [
+ export function ConnectOnboardingDialog() {
+   if (!hasCloudPublicConfig()) return null;
+@@ -117,7 +118,7 @@ function ConfiguredConnectOnboardingDialog() {
+   const [openForAccount, setOpenForAccount] = useState<string | null>(null);
+   const [step, setStep] = useState<OnboardingStep>("devices");
+   const [exposeEnvironment, setExposeEnvironment] = useState(true);
+-  const [publishAgentActivity, setPublishAgentActivity] = useState(true);
++  const [publishAgentActivity, setPublishAgentActivity] = useState(UPSTREAM_ONLY);
+   const [requireDeviceApproval, setRequireDeviceApproval] = useState(false);
+   const [dontShowAgain, setDontShowAgain] = useState(false);
+   const [isApplying, setIsApplying] = useState(false);
+@@ -160,7 +161,7 @@ function ConfiguredConnectOnboardingDialog() {
+       setRequestedAccount(null);
+       setPrefilledFromLinkState(false);
+       setExposeEnvironment(true);
+-      setPublishAgentActivity(true);
++      setPublishAgentActivity(UPSTREAM_ONLY);
+       setRequireDeviceApproval(false);
+       setDontShowAgain(false);
+       setStep(canManageRelay && controller.linkState.target !== null ? "publish" : "devices");
+@@ -378,13 +379,15 @@ function PublishStep({
+           disabled={disabled}
+           onCheckedChange={onExposeEnvironmentChange}
+         />
+-        <OnboardingToggleRow
+-          title={gt`Publish agent activity`}
+-          description={gt`Send activity from this environment to your mobile clients for push notifications and Live Activities.`}
+-          checked={publishAgentActivity}
+-          disabled={disabled}
+-          onCheckedChange={onPublishAgentActivityChange}
+-        />
++        {UPSTREAM_ONLY ? (
++          <OnboardingToggleRow
++            title={gt`Publish agent activity`}
++            description={gt`Send activity from this environment to your mobile clients for push notifications and Live Activities.`}
++            checked={publishAgentActivity}
++            disabled={disabled}
++            onCheckedChange={onPublishAgentActivityChange}
++          />
++        ) : null}
+         {requireDeviceApproval !== null ? (
+           <OnboardingToggleRow
+             title={gt`Require approval for new devices`}
 diff --git a/apps/web/src/components/onboarding/WelcomePage.tsx b/apps/web/src/components/onboarding/WelcomePage.tsx
 index 91b165aa1b..66106147bf 100644
 --- a/apps/web/src/components/onboarding/WelcomePage.tsx
@@ -112,18 +189,52 @@ index 91b165aa1b..66106147bf 100644
          </div>
        </div>
 diff --git a/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx b/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
-index a603c0802d..b4396b1230 100644
+index a603c0802d..1027db86be 100644
 --- a/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
 +++ b/apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx
-@@ -23,6 +23,7 @@ import { useRawLocationHref } from "./useRawLocationSearch";
+@@ -23,6 +23,10 @@ import { useRawLocationHref } from "./useRawLocationSearch";
  import { Button } from "../ui/button";
  import { Checkbox } from "../ui/checkbox";
  import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 +import { UPSTREAM_ONLY } from "../../upstreamOnly";
++import { hasCloudPublicConfig } from "../../cloud/publicConfig";
++import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
++import { useAuth } from "@clerk/react";
  
  const OPENER_STORAGE_KEY = "t3code:prompt-link-opener";
  const Opener = Schema.NullOr(Schema.Literals(["app", "browser"]));
-@@ -195,10 +196,15 @@ function HostedPromptLinkLanding({
+@@ -131,6 +135,30 @@ export function useHostedPromptLinkLanding(enabled: boolean): ReactNode | null {
+   );
+ }
+ 
++/** Sign in first; "Continue here" waits until a machine of the account is connected. */
++function PhoneContinue({
++  canContinue,
++  onContinue,
++}: {
++  readonly canContinue: boolean;
++  readonly onContinue: () => void;
++}) {
++  const { isLoaded, isSignedIn } = useAuth();
++  const { openAuthPrompt } = useT3ConnectAuthPrompt();
++  if (!canContinue && isLoaded && !isSignedIn) {
++    return (
++      <Button onClick={openAuthPrompt}>
++        <T>Sign in to T3 Connect</T>
++      </Button>
++    );
++  }
++  return (
++    <Button variant="outline" disabled={!canContinue} onClick={onContinue}>
++      <T>Continue here</T>
++    </Button>
++  );
++}
++
+ function HostedPromptLinkLanding({
+   appPath,
+   canContinue,
+@@ -195,10 +223,20 @@ function HostedPromptLinkLanding({
          <p className="mt-3 text-xs text-muted-foreground">{details.join(" · ")}</p>
        ) : null}
        <div className="mt-6 flex flex-wrap gap-2">
@@ -136,11 +247,39 @@ index a603c0802d..b4396b1230 100644
            {onPhone ? gt`Open in app` : gt`Open in desktop app`}
          </Button>
 -        {canContinue ? (
-+        {/* A phone has no app to open the link in, and signs in from here. */}
-+        {canContinue || (!UPSTREAM_ONLY && onPhone) ? (
++        {/* A phone has no app to open the link in: it signs in and goes on here. */}
++        {!UPSTREAM_ONLY && onPhone && hasCloudPublicConfig() ? (
++          <PhoneContinue
++            canContinue={canContinue}
++            onContinue={() => onChoose("browser", remember)}
++          />
++        ) : canContinue ? (
            <Button variant="outline" onClick={() => onChoose("browser", remember)}>
              <T>Continue here</T>
            </Button>
+diff --git a/apps/web/src/components/settings/CodexSetupSection.tsx b/apps/web/src/components/settings/CodexSetupSection.tsx
+index 6ae4e2ba65..5b031312d2 100644
+--- a/apps/web/src/components/settings/CodexSetupSection.tsx
++++ b/apps/web/src/components/settings/CodexSetupSection.tsx
+@@ -47,6 +47,7 @@ import {
+   settleProviderInstall,
+ } from "./CodexSetupSection.logic";
+ import { useFormattingLocale } from "~/i18n/I18nProvider";
++import { UPSTREAM_ONLY } from "../../upstreamOnly";
+ 
+ const noop = () => undefined;
+ 
+@@ -529,8 +530,9 @@ function ManagedCodexSetup({
+     (reconnectEmail ?? gt`Use your ChatGPT subscription.`)
+   );
+ 
++  // The hand-off opens upstream's desktop app. Talia's has no address for it.
+   const handoffUrl =
+-    needsManualCallback && url && auth?.flowId && providerAuthReturnUrl(returnUrl.toString())
++    UPSTREAM_ONLY && needsManualCallback && url && auth?.flowId && providerAuthReturnUrl(returnUrl.toString())
+       ? codexAuthHandoffUrl(
+           {
+             authorizationUrl: url,
 diff --git a/apps/web/src/components/settings/MultipleAccountsNote.tsx b/apps/web/src/components/settings/MultipleAccountsNote.tsx
 index 24489a18dd..b002d39908 100644
 --- a/apps/web/src/components/settings/MultipleAccountsNote.tsx
@@ -183,7 +322,7 @@ index 213b263871..eecdbdbf9f 100644
            title={setting("publish-agent-activity").title}
            description={
 diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
-index 28457e4625..0008d5f27c 100644
+index 28457e4625..782b02bc65 100644
 --- a/apps/web/src/components/settings/SettingsPanels.tsx
 +++ b/apps/web/src/components/settings/SettingsPanels.tsx
 @@ -147,6 +147,7 @@ import { confirmAndInstallLocalUpdate, downloadLocalUpdate } from "../sidebar/Si
@@ -204,7 +343,7 @@ index 28457e4625..0008d5f27c 100644
    // A switch that failed part way leaves this app or a server on the other track.
    // With its updater off, a switch cannot move this app, so it is not counted.
    const appOffTrack =
-@@ -2772,7 +2774,7 @@ export function AboutSettingsPanel() {
+@@ -2772,11 +2774,13 @@ export function AboutSettingsPanel() {
              />
            </>
          )}
@@ -213,7 +352,14 @@ index 28457e4625..0008d5f27c 100644
          {primaryEnvironmentId === null ? null : (
            <SettingsRow
              {...setting("welcome-page")}
-@@ -2792,6 +2794,7 @@ export function AboutSettingsPanel() {
+-            description={gt`See your agents, import projects, and set up your phone.`}
++            description={
++              UPSTREAM_ONLY ? gt`See your agents, import projects, and set up your phone.` : null
++            }
+             control={
+               // The agents hash opens setup itself, past the first-run sign-in step.
+               <Button
+@@ -2792,6 +2796,7 @@ export function AboutSettingsPanel() {
        </SettingsSection>
  
        <SettingsSection id="legal" title={gt`Legal`}>
@@ -221,7 +367,7 @@ index 28457e4625..0008d5f27c 100644
          <SettingsRow
            {...setting("privacy-policy")}
            description={
-@@ -2809,6 +2812,7 @@ export function AboutSettingsPanel() {
+@@ -2809,6 +2814,7 @@ export function AboutSettingsPanel() {
              </Button>
            }
          />
@@ -306,6 +452,29 @@ index 3bb1854312..f10966de9c 100644
          ? t3ConnectTroubleshootingUrl(helpSection(located, failure))
          : null,
    };
+diff --git a/packages/client-runtime/src/relay/errorPresentation.ts b/packages/client-runtime/src/relay/errorPresentation.ts
+index 553c04ad6b..f4e1756357 100644
+--- a/packages/client-runtime/src/relay/errorPresentation.ts
++++ b/packages/client-runtime/src/relay/errorPresentation.ts
+@@ -9,6 +9,8 @@ import type { M } from "gt-i18n";
+ 
+ import { type MarkedText, resolveMarkedText } from "../errors/translatable.ts";
+ 
++const UPSTREAM_ONLY: boolean = false;
++
+ const DPOP_CLOCK_HINT = msg(
+   "Hint: Check that automatic date and time is enabled on both devices, then try again.",
+ );
+@@ -87,7 +89,8 @@ export function relayProtectedErrorText(error: RelayProtectedError): MarkedText
+           ]
+         : [msg`Relay cannot provision the managed endpoint (${{ reason: error.reason }}).`];
+     case "RelayEnvironmentLinkLimitExceededError":
+-      return error.maxTunnels < T3CHAT_PLAN_TUNNEL_LIMITS.premier
++      // There is no plan to buy here.
++      return UPSTREAM_ONLY && error.maxTunnels < T3CHAT_PLAN_TUNNEL_LIMITS.premier
+         ? [
+             msg`Relay refused the link: this account already has its maximum of ${{ maxTunnels: error.maxTunnels }} managed tunnels. Unlink an environment, or link a paid T3 Chat account in your T3 Connect account settings on web or desktop. Pro raises the default limit to ${{ pro: T3CHAT_PLAN_TUNNEL_LIMITS.pro }} and Premier to ${{ premier: T3CHAT_PLAN_TUNNEL_LIMITS.premier }}.`,
+           ]
 diff --git a/packages/source-control-github/src/shared/definition.ts b/packages/source-control-github/src/shared/definition.ts
 index e3cd5642c4..3735d8fb4f 100644
 --- a/packages/source-control-github/src/shared/definition.ts
