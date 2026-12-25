@@ -53,7 +53,11 @@ impl Main {
     }
 
     /// The last filter of the list of issues.
-    fn take_up_issue_filter(&mut self, filter: talia_native_client::issues::Filter) {
+    fn take_up_issue_filter(&mut self, mut filter: talia_native_client::issues::Filter) {
+        // Which projects are shown is of the page's tab here.
+        if self.page_tab(Page::Issues).is_some() {
+            filter.hidden.clone_from(&self.issues.filter().hidden);
+        }
         if filter == self.issues.filter().clone().bounded() {
             return;
         }
@@ -73,6 +77,10 @@ impl Main {
             .is_some_and(|id| !projects.iter().any(|project| project.id == *id))
         {
             filter.project_id = None;
+        }
+        // Which projects are shown is of the page's tab here.
+        if self.page_tab(Page::Pulls).is_some() {
+            filter.project_id.clone_from(&self.pulls.filter().project_id);
         }
         if filter == self.pulls.filter().normalized() {
             return;

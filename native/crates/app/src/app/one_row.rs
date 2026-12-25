@@ -40,6 +40,10 @@ struct Inner {
     read: Cell<bool>,
     filled: RefCell<HashSet<String>>,
     picked: RefCell<Picked>,
+    /// A press goes to another pane just now ([`Row::press`]), and the side panel is still to
+    /// follow it.
+    pressed: Cell<bool>,
+    follows: Cell<bool>,
     drawn: Drawn,
 }
 
@@ -66,8 +70,23 @@ impl Row {
                 let there = |server: &str| known.iter().any(|one| one == server);
                 opened.forget(|server| server != current && !there(server), ids);
             }
+            // As a version that let threads be tabs of one pane left it.
+            opened.settle(ids);
             self.put(opened);
         }
+    }
+
+    /// While `run` gives the keyboard to the pane that is pressed the side panel stays as it is:
+    /// what is under the pointer does not move away before the button is let go.
+    pub(super) fn press<T>(&self, run: impl FnOnce() -> T) -> T {
+        let count = self.0.count.get();
+        self.0.pressed.set(true);
+        let result = run();
+        self.0.pressed.set(false);
+        if self.0.count.get() != count {
+            self.0.follows.set(true);
+        }
+        result
     }
 
     fn put(&self, opened: Opened) {
@@ -167,6 +186,21 @@ impl Main {
 }
 
 impl Main {
+    pub(super) fn holds_panel(&self) -> bool {
+        self.tabs.row.0.pressed.get()
+    }
+
+    /// The press is over: the side panel follows to the thread that was gone to.
+    fn follow_press(&mut self) -> bool {
+        if !self.tabs.row.0.follows.replace(false) {
+            return false;
+        }
+        self.arrange_with(|_, _, _| ());
+        self.follow_turned();
+        self.follow_drawn_pages();
+        true
+    }
+
     /// The server of a tab, where that is known.
     #[must_use]
     pub fn server_of<'a>(&'a self, tab: &'a Tab) -> Option<&'a str> {
@@ -613,10 +647,20 @@ impl Main {
     }
 }
 
+/// The end of a press is looked for ([`Main::follow_press`]).
+pub(super) const PRESSED: &str = "panel-press";
+
 /// The keyboard goes to what is in front now, after a server without it was given it by something
 /// that a person did on another one.
 pub(crate) fn pass_keyboard(app: &mut App, tx: &mut Tx) -> bool {
-    let went = app.settle_tabs();
+    let waits = app.main().is_some_and(|main| main.tabs.row.0.follows.get());
+    let followed = if waits && tx.pressing() {
+        tx.wake_at_unix_key(PRESSED, app.time() + 40);
+        false
+    } else {
+        waits && app.main_mut().is_some_and(Main::follow_press)
+    };
+    let went = app.settle_tabs() | followed;
     let mut passes = false;
     let shown = match &app.screen {
         Screen::Main(main) => Some(&**main),

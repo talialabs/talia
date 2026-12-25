@@ -434,6 +434,7 @@ impl Main {
             let _ = store.keep_issue_filter(&filter);
         }
         self.narrow_issues(filter, true);
+        self.note_projects(Page::Issues);
     }
 
     /// The list is another one from here on; `read`: the page is there to show it.

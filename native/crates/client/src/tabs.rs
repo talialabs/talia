@@ -15,13 +15,15 @@ mod one_row;
 mod picked;
 mod place;
 mod saved;
+mod sides;
 mod size;
 
 pub use drop::{Dragged, Drop, Edge, Frame, PaneFrame, under};
-pub use kept::{Closed, ClosedTabs, Opened, PutAway, server_of};
+pub use kept::{Closed, ClosedTabs, Group, Opened, PutAway, Side, server_of};
 pub use one_row::Joins;
 pub use picked::Picked;
 pub use place::{Destination, NewTabAt, Open, Placement, Position};
+pub use sides::Where;
 pub use size::{Companion, NoRoom, READABLE, Rect, Room, Slot, Slots, companion_share};
 
 /// The surface of a thread's terminal.
@@ -90,6 +92,8 @@ pub enum Content {
     Page {
         kind: PageKind,
         href: Option<String>,
+        /// The thread among whose tabs it is, and whose project it began with.
+        thread: Option<ThreadRef>,
     },
     /// An empty tab that offers what can be opened, for the thread it was opened from. One that
     /// stands beside a conversation says so by its id ([`Content::is_panel_launcher`]).
@@ -110,7 +114,10 @@ impl Content {
     pub fn key(&self) -> String {
         match self {
             Self::Chat(target) => chat_key(target),
-            Self::Page { kind, .. } => kind.name().to_owned(),
+            Self::Page { kind, thread, .. } => match thread {
+                Some(thread) => format!("{}:{}", kind.name(), thread.key()),
+                None => kind.name().to_owned(),
+            },
             Self::Launcher { id, .. } => format!("launcher:{id}"),
             Self::Surface { thread, surface } => format!("surface:{}:{surface}", thread.key()),
         }
@@ -121,13 +128,16 @@ impl Content {
         matches!(self, Self::Launcher { .. })
     }
 
-    /// The server of the thread it shows. A page and a new tab are of none.
+    /// The server of the thread it is of. A new tab, and a page without a thread, are of none.
     #[must_use]
     pub fn environment(&self) -> Option<&str> {
         match self {
-            Self::Chat(Target::Thread(thread)) | Self::Surface { thread, .. } => {
-                Some(&thread.environment)
-            }
+            Self::Chat(Target::Thread(thread))
+            | Self::Surface { thread, .. }
+            | Self::Page {
+                thread: Some(thread),
+                ..
+            } => Some(&thread.environment),
             _ => None,
         }
     }
@@ -274,6 +284,8 @@ pub struct Workspace {
     pub focused: Option<String>,
     /// How wide the window was, in points, when the columns were last arranged.
     pub camera: Option<f64>,
+    /// The pane that is the side panel, alone in the last column (`tabs/sides.rs`).
+    pub panel: Option<String>,
 }
 
 impl Workspace {
@@ -284,11 +296,16 @@ impl Workspace {
             columns: Vec::new(),
             focused: None,
             camera: None,
+            panel: None,
         }
     }
 
     pub fn panes(&self) -> impl Iterator<Item = &Pane> {
         self.columns.iter().flat_map(|column| &column.panes)
+    }
+
+    fn panes_mut(&mut self) -> impl Iterator<Item = &mut Pane> {
+        self.columns.iter_mut().flat_map(|column| &mut column.panes)
     }
 
     pub fn tabs(&self) -> impl Iterator<Item = &Tab> {
@@ -395,6 +412,11 @@ impl Layout {
     /// What is on the screen: the shown tab of each pane.
     pub fn visible(&self) -> impl Iterator<Item = &Tab> {
         self.workspace().panes().filter_map(Pane::shown)
+    }
+
+    /// Those of the shown workspace, from the left.
+    pub fn panes_shown(&self) -> impl Iterator<Item = &Pane> {
+        self.workspace().panes()
     }
 
     fn panes(&self) -> impl Iterator<Item = &Pane> {

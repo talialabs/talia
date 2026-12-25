@@ -38,10 +38,14 @@ impl Content {
     pub(super) fn json(&self) -> Value {
         match self {
             Self::Chat(target) => json!({"kind": "chat", "target": target.json()}),
-            Self::Page { kind, href } => match href {
-                Some(href) => json!({"kind": kind.name(), "href": href}),
-                None => json!({"kind": kind.name()}),
-            },
+            Self::Page { kind, href, thread } => {
+                let mut page = Map::new();
+                page.insert("kind".to_owned(), json!(kind.name()));
+                page.extend(href.iter().map(|href| ("href".to_owned(), json!(href))));
+                let thread = thread.iter();
+                page.extend(thread.map(|thread| ("threadRef".to_owned(), thread.json())));
+                Value::Object(page)
+            }
             Self::Launcher { id, context } => {
                 let context = context.as_ref().map(Target::json);
                 json!({"kind": "launcher", "id": id, "context": context})
@@ -65,7 +69,8 @@ impl Content {
                 return Some(Self::launcher(None, ids));
             }
             let href = href.flatten().map(str::to_owned);
-            return Some(Self::Page { kind, href });
+            let thread = value.get("threadRef").and_then(ThreadRef::read);
+            return Some(Self::Page { kind, href, thread });
         }
         let thread = || ThreadRef::read(value.get("threadRef")?);
         match kind {
@@ -178,6 +183,7 @@ impl Workspace {
             focused: name(value, "focusedPaneId")?,
             columns: list(value, "columns", |column| Column::read(column, ids))?,
             camera: positive(value.get("cameraWidth")),
+            panel: { value.get("panelPaneId") }.and_then(|id| id.as_str().map(str::to_owned)),
         })
     }
 }
@@ -196,10 +202,14 @@ impl Layout {
         };
         let workspace = |one: &Workspace| {
             let columns: Vec<Value> = one.columns.iter().map(column).collect();
-            json!({
+            let mut kept = json!({
                 "id": one.id, "name": one.name, "columns": columns,
                 "focusedPaneId": one.focused, "cameraWidth": one.camera,
-            })
+            });
+            if let Some(panel) = &one.panel {
+                kept["panelPaneId"] = json!(panel);
+            }
+            kept
         };
         let workspaces: Vec<Value> = self.workspaces.iter().map(workspace).collect();
         json!({"workspaces": workspaces, "focusedWorkspaceId": self.focused})

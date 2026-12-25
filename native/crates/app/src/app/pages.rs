@@ -1,16 +1,19 @@
 //! The pages, and which of them are open: the state, and what changes it.
 //!
-//! A page is a tab ([`talia_native_client::tabs::Content::Page`]): each has one at most, in any of
-//! the panes, and it is told in the tab what is chosen on it, so that it is there again after a
-//! restart. Only the usage lies over the whole window. A page in a pane without the keyboard stays
+//! A page is a tab of a thread ([`talia_native_client::tabs::Content::Page`]), with that thread's
+//! project chosen in the beginning: each thread has one of each at most, and it is told in the tab
+//! what is chosen on it, so that it is there again after a restart. A server shows one of a kind at
+//! a time, whose state is here. Only the usage lies over the whole window. A page in a pane without the keyboard stays
 //! live ([`Main::shows_page`]); one that no pane shows asks for nothing ([`Main::sync_pages`]).
 //!
 //! A new page: a variant of [`Page`], an arm in each `match` here and in `pages_view.rs`, and its
 //! entry in `pages_view::ENTRIES` once the page works.
 
-use serde_json::json;
+use std::collections::BTreeSet;
+
+use serde_json::{Value, json};
 use talia_native_client::issues::Reference;
-use talia_native_client::tabs::{Content, Layout, NewTabAt, Open, PageKind, Tab};
+use talia_native_client::tabs::{Content, Layout, PageKind, Tab, ThreadRef};
 use talia_native_client::workflows::Pull;
 
 use super::workflows::Scope;
@@ -63,6 +66,23 @@ impl Page {
     }
 }
 
+/// What a page's tab says of the projects it shows. Without any of these it is the project of the
+/// thread it is a tab of.
+const ALL: &str = "allProjects";
+const ONLY: &str = "onlyProject";
+const HIDDEN: &str = "hiddenProjects";
+
+/// The page with all projects on it.
+pub(super) fn every_project(kind: PageKind) -> Content {
+    let projects = matches!(kind, PageKind::Issues | PageKind::PullRequests);
+    Content::page(kind, &[(ALL, projects.then_some(true).into())])
+}
+
+/// The two pages have the same chosen, whichever thread they are of.
+fn same_choice(one: &Content, other: &Content) -> bool {
+    one.chosen() == other.chosen()
+}
+
 fn shows(tab: &Tab, page: PageKind) -> bool {
     matches!(&tab.content, Content::Page { kind, .. } if *kind == page)
 }
@@ -71,9 +91,10 @@ fn shows(tab: &Tab, page: PageKind) -> bool {
 pub struct State {
     /// The one that lies over the window.
     pub(super) open: Option<Page>,
-    /// Those that a pane shows, and those that have a tab at all, as of the last change.
-    shown: Vec<Page>,
-    there: Vec<Page>,
+    /// Those that a pane shows, and those whose choice is taken up, each with the id of its tab, as
+    /// of the last change.
+    shown: Vec<(Page, String)>,
+    held: Vec<(Page, String)>,
     /// The way from one place to another is being noted already.
     pub(super) moving: bool,
     panels: panel::Panels,
@@ -124,67 +145,150 @@ impl Main {
             // `open_usage` asks for its numbers itself: it is told what time it is.
             Page::Usage => self.pages.open = Some(page),
             Page::NewTab => self.new_tab(),
-            Page::Issues | Page::Pulls | Page::Workflows => self.show_page_tab(page, None),
+            Page::Issues | Page::Pulls | Page::Workflows => {
+                self.show_page_tab(page, None);
+                self.show_every_project(page);
+            }
         }
     }
 
-    /// `chosen` is the page with what is to be chosen on it; without it that stays as it is.
+    /// `chosen` is the page with what is to be chosen on it; without it that stays as it is, and a
+    /// new one shows every project. It is a tab of the thread that `chosen` names, or of the one in
+    /// front.
     pub(super) fn show_page_tab(&mut self, page: Page, chosen: Option<Content>) {
         let Some(kind) = page.kind() else { return };
-        self.claim_page(page);
-        let Some((tab, now)) = self.page_tab(page) else {
-            let content = chosen.unwrap_or_else(|| Content::page(kind, &[]));
-            self.rearrange(|layout, ids| {
-                layout.open(content, Open::InPane, NewTabAt::AfterCurrent, ids);
-            });
-            return;
-        };
-        self.show_tab(&tab);
-        if let Some(content) = chosen.filter(|content| *content != now) {
+        let of = { chosen.as_ref() }.and_then(|one| one.thread().cloned());
+        let of = of.filter(|of| self.has_thread(&of.thread));
+        let content = chosen.clone().unwrap_or_else(|| every_project(kind));
+        self.open_page_in(of, content, None);
+        let now = self.page_tab(page).map(|(_, now)| now);
+        if let Some(content) = chosen.filter(|one| now.is_some_and(|now| !same_choice(&now, one))) {
             self.in_page(page, |main| {
-                main.take_chosen(page, &content);
-                main.read_chosen(page);
+                if main.take_chosen(page, &content) {
+                    main.ask_for_page(page);
+                } else {
+                    main.read_chosen(page);
+                }
                 main.note_page(page);
             });
         }
     }
 
-    /// The window has one tab of each page. One that shows it of another server shows it of this one
-    /// from now on: where that is told, with what was chosen here last.
-    fn claim_page(&mut self, page: Page) {
+    /// Goes to the page's tab of this thread, or opens it with `content`, in the place of
+    /// `launcher` if there is one.
+    fn open_page_in(
+        &mut self,
+        of: Option<ThreadRef>,
+        content: Content,
+        launcher: Option<&str>,
+    ) {
         self.take_row();
-        let Some(kind) = page.kind() else { return };
-        let layout = self.layout().into_iter();
-        let tab = { layout.flat_map(Layout::tabs) }.find(|tab| shows(tab, kind));
-        let Some(tab) = tab
-            .filter(|tab| !self.is_mine(tab))
-            .map(|tab| tab.id.clone())
-        else {
-            return;
+        // A page is of this server, and so is the thread it is a tab of.
+        let mine = |main: &Self| {
+            let side = main.layout().and_then(Layout::front_side);
+            side.is_some_and(|side| side.shown().is_some_and(|tab| main.is_mine(tab)))
         };
-        let content = self.page_content(page);
-        let content = content.unwrap_or_else(|| Content::page(kind, &[]));
-        let own = self.tabs.environment.clone();
-        self.tabs.owners.insert(tab.clone(), own);
-        self.arrange_with(|_, layout, ids| layout.replace(&tab, content, false, ids));
+        if of.is_none() && self.has_tabs() && !mine(self) {
+            self.show_own_tab();
+        }
+        let front = self.layout().and_then(Layout::front_side);
+        let of = of.or_else(|| front?.talk().cloned());
+        let content = content.of_thread(of);
+        let at = self.layout_prefs().new_tab_at();
+        self.rearrange_with(|companions, layout, ids| {
+            companions.open_page(layout, content, launcher, at, ids);
+        });
+        // It was there: the one that another thread had in sight is not this one's.
+        self.sync_pages();
     }
 
-    /// From a new tab, whose place the page takes. A page that has a tab is gone to instead.
+    /// From a new tab, whose place the page takes, with the thread's project chosen. One that the
+    /// thread has already is gone to instead.
     pub fn open_page_from_launcher(&mut self, page: Page) {
         let launcher = self.shown_launcher().map(str::to_owned);
         let (Some(launcher), Some(kind)) = (launcher, page.kind()) else {
             self.open_page(page);
             return;
         };
-        self.claim_page(page);
-        let there = self.page_tab(page).map(|(tab, _)| tab);
-        self.rearrange(|layout, ids| match there {
-            Some(there) => {
-                layout.close(&launcher, ids);
-                layout.focus_tab(&there, ids);
-            }
-            None => layout.replace(&launcher, Content::page(kind, &[]), false, ids),
+        let of = self.panel_thread();
+        self.open_page_in(of, Content::page(kind, &[]), Some(&launcher));
+    }
+
+    /// Whichever project was chosen, all of them are shown.
+    fn show_every_project(&mut self, page: Page) {
+        self.in_page(page, |main| match page {
+            Page::Issues => main.show_issue_projects(false),
+            Page::Pulls => main.set_pull_project(None),
+            Page::Workflows | Page::Usage | Page::NewTab => {}
         });
+    }
+
+    /// The project a page of this thread begins with.
+    fn project_of_page(&self, content: &Content) -> Option<String> {
+        let id = &content.thread()?.thread;
+        let row = self.view.shell.thread(id).map(|row| &**row);
+        Some(row.or_else(|| self.threads.row(id))?.project_id.clone())
+    }
+
+    /// What the tab says of the projects that are shown: nothing while it is the thread's own.
+    fn projects_chosen(&self, page: Page, content: &Content) -> Vec<(&'static str, Value)> {
+        let own = self.project_of_page(content);
+        match page {
+            Page::Pulls => match &self.pulls.filter().project_id {
+                None => vec![(ALL, own.is_some().then_some(true).into())],
+                Some(one) if Some(one) == own.as_ref() => Vec::new(),
+                Some(one) => vec![(ONLY, json!(one))],
+            },
+            Page::Issues => {
+                let hidden = &self.issues.filter().hidden;
+                if hidden.is_empty() {
+                    return vec![(ALL, own.is_some().then_some(true).into())];
+                }
+                match &own {
+                    Some(own) if *hidden == self.others_than(own) => Vec::new(),
+                    _ => vec![(HIDDEN, json!(json!(hidden).to_string()))],
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn others_than(&self, project: &str) -> BTreeSet<String> {
+        let all = self.view.shell.projects.iter().map(|one| one.id.clone());
+        all.filter(|id| id != project).collect()
+    }
+
+    /// Shows the projects that the tab says. True when it showed others.
+    fn take_projects(&mut self, page: Page, content: &Content) -> bool {
+        let chosen = content.chosen();
+        let value = |name: &str| {
+            let mut all = chosen.iter();
+            { all.find(|(one, _)| one == name) }.map(|(_, value)| value.clone())
+        };
+        let own = self.project_of_page(content).filter(|_| value(ALL).is_none());
+        match page {
+            Page::Pulls => {
+                let mut filter = self.pulls.filter().clone();
+                filter.project_id = value(ONLY).or(own);
+                let other = filter != *self.pulls.filter();
+                if other {
+                    self.narrow_pulls(filter, false);
+                }
+                other
+            }
+            Page::Issues => {
+                let mut filter = self.issues.filter().clone();
+                let hidden = value(HIDDEN).and_then(|all| serde_json::from_str(&all).ok());
+                let own = || own.map(|own| self.others_than(&own)).unwrap_or_default();
+                filter.hidden = hidden.unwrap_or_else(own);
+                let other = filter != *self.issues.filter();
+                if other {
+                    self.narrow_issues(filter, false);
+                }
+                other
+            }
+            _ => false,
+        }
     }
 
     /// Takes the page's tab away, not to be opened again from here.
@@ -227,11 +331,20 @@ impl Main {
         }
     }
 
-    /// Its tab and what that holds, wherever it is. None where that shows it of another server.
+    /// Its tab and what that holds: the one in sight, or the one that was last. None where only
+    /// another server shows it.
     pub(super) fn page_tab(&self, page: Page) -> Option<(String, Content)> {
         let kind = page.kind()?;
-        let mut tabs = self.layout()?.tabs();
-        let tab = tabs.find(|tab| shows(tab, kind) && self.is_mine(tab))?;
+        let layout = self.layout()?;
+        let own = |tab: &&Tab| shows(tab, kind) && self.is_mine(tab);
+        let held = |tab: &Tab| {
+            let mut all = self.pages.held.iter();
+            all.any(|(one, id)| *one == page && *id == tab.id)
+        };
+        let mut all = layout.tabs().filter(own);
+        let tab = { layout.visible().find(own) }
+            .or_else(|| layout.tabs().filter(own).find(|tab| held(tab)))
+            .or_else(|| all.next())?;
         Some((tab.id.clone(), tab.content.clone()))
     }
 
@@ -241,21 +354,22 @@ impl Main {
         self.in_pane(pane, run);
     }
 
-    /// After the tabs have changed: a page that has got a tab takes up what is chosen in it, one
-    /// that has come on the screen reads its lists, and one that has left it stops.
+    /// After the tabs have changed: a page takes up what is chosen in its tab when that is another
+    /// one than before, one that has come on the screen reads its lists, and one that has left it
+    /// stops.
     pub(super) fn sync_pages(&mut self) {
-        let has = |page: &Page| self.page_tab(*page).is_some();
-        let there: Vec<Page> = Page::TABS.into_iter().filter(has).collect();
-        let is_shown = |page: &Page| self.shows_page(*page);
-        let shown: Vec<Page> = Page::TABS.into_iter().filter(is_shown).collect();
-        let had = std::mem::replace(&mut self.pages.there, there.clone());
+        let tab = |page: Page| Some((page, self.page_tab(page)?.0));
+        let held: Vec<_> = Page::TABS.into_iter().filter_map(tab).collect();
+        let is_shown = |(page, _): &&(Page, String)| self.shows_page(*page);
+        let shown: Vec<_> = held.iter().filter(is_shown).cloned().collect();
+        let had = std::mem::replace(&mut self.pages.held, held.clone());
         let before = std::mem::replace(&mut self.pages.shown, shown.clone());
-        for page in there.into_iter().filter(|page| !had.contains(page)) {
+        for (page, _) in held.into_iter().filter(|one| !had.contains(one)) {
             if let Some((_, content)) = self.page_tab(page) {
                 self.take_chosen(page, &content);
             }
         }
-        for page in before.iter().filter(|page| !shown.contains(page)) {
+        for (page, _) in before.iter().filter(|one| !shown.contains(one)) {
             match page {
                 Page::Issues => self.close_issue_menu(),
                 Page::Pulls => {
@@ -265,7 +379,7 @@ impl Main {
                 Page::Workflows | Page::Usage | Page::NewTab => {}
             }
         }
-        for page in shown.into_iter().filter(|page| !before.contains(page)) {
+        for (page, _) in shown.into_iter().filter(|one| !before.contains(one)) {
             self.ask_for_page(page);
         }
         if self.page_pane(Page::Workflows).is_some() {
@@ -287,13 +401,13 @@ impl Main {
 
     /// The connection is back: a page that opened without one has read nothing.
     pub(super) fn pages_reconnected(&mut self) {
-        for page in self.pages.shown.clone() {
+        for (page, _) in self.pages.shown.clone() {
             self.ask_for_page(page);
         }
     }
 
-    /// The page and what is chosen on it.
-    fn page_content(&self, page: Page) -> Option<Content> {
+    /// The page and what is chosen on it, in the tab that holds this now.
+    fn page_content(&self, page: Page, now: &Content) -> Option<Content> {
         let kind = page.kind()?;
         let server = { self.kept_at() }.map_or("", |(_, server)| server);
         let chosen = match page {
@@ -334,23 +448,32 @@ impl Main {
             }
             Page::Usage | Page::NewTab => return None,
         };
-        Some(Content::page(kind, &chosen.unwrap_or_default()))
+        let mut chosen = chosen.unwrap_or_default();
+        chosen.extend(self.projects_chosen(page, now));
+        Some(Content::page(kind, &chosen).of_thread(now.thread().cloned()))
     }
 
     /// Something else is chosen on the page: its tab is told.
     pub(super) fn note_page(&mut self, page: Page) {
         self.take_into_panel(page);
-        let Some(content) = self.page_content(page) else {
-            return;
-        };
-        let Some((tab, _)) = self.page_tab(page).filter(|(_, now)| *now != content) else {
-            return;
-        };
-        self.arrange_with(|_, layout, ids| layout.replace(&tab, content, false, ids));
+        self.note_projects(page);
     }
 
-    /// Chooses what the tab says. It is read when the page is shown.
-    fn take_chosen(&mut self, page: Page, content: &Content) {
+    /// [`Main::note_page`], where only the projects it shows may be others.
+    pub(super) fn note_projects(&mut self, page: Page) {
+        let Some((tab, now)) = self.page_tab(page) else {
+            return;
+        };
+        let content = self.page_content(page, &now);
+        if let Some(content) = content.filter(|content| *content != now) {
+            self.arrange_with(|_, layout, ids| layout.replace(&tab, content, false, ids));
+        }
+    }
+
+    /// Chooses what the tab says. It is read when the page is shown. True when the list is another
+    /// one now.
+    fn take_chosen(&mut self, page: Page, content: &Content) -> bool {
+        let other = self.take_projects(page, content);
         let chosen = content.chosen();
         let value = |name: &str| {
             let mut all = chosen.iter();
@@ -390,6 +513,7 @@ impl Main {
             ),
             Page::Usage | Page::NewTab => {}
         }
+        other
     }
 
     fn read_chosen(&mut self, page: Page) {

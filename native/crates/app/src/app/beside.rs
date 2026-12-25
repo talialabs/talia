@@ -476,7 +476,11 @@ impl App {
             .main_with(pane)
             .is_some_and(|main| main.is_hovered(pane))
         {
-            self.keyboard_in(pane, tx);
+            match self.main().map(Main::window_row) {
+                Some(row) => row.press(|| self.keyboard_in(pane, tx)),
+                None => self.keyboard_in(pane, tx),
+            }
+            tx.wake_at_unix_key(super::one_row::PRESSED, self.time() + 40);
             // Who presses in a thread has seen it: the next key is meant for it.
             if let Some(main) = self.main_mut() {
                 main.found_keyboard();

@@ -14,20 +14,36 @@ fn scoped(server: &str, thread: &str) -> String {
     .key()
 }
 
+fn rename(content: &mut Content, thread: &impl Fn(&mut ThreadRef)) {
+    match content {
+        Content::Chat(Target::Thread(of))
+        | Content::Launcher {
+            context: Some(Target::Thread(of)),
+            ..
+        }
+        | Content::Surface { thread: of, .. }
+        | Content::Page {
+            thread: Some(of), ..
+        } => thread(of),
+        _ => {}
+    }
+}
+
 impl PutAway {
-    fn rekeyed(self, key: impl Fn(String) -> String) -> Self {
+    fn rekeyed(self, key: impl Fn(String) -> String, thread: impl Fn(&mut ThreadRef)) -> Self {
+        let side = |mut side: Side| {
+            for group in side.groups_mut() {
+                let front = { group.all.iter() }.position(|one| Some(one.key()) == group.front);
+                { group.all.iter_mut() }.for_each(|one| rename(one, &thread));
+                group.front = front.map(|front| group.all[front].key());
+            }
+            side
+        };
         Self {
-            hidden: { self.hidden.into_iter() }
-                .map(|(thread, all)| (key(thread), all))
-                .collect(),
-            fronts: { self.fronts.into_iter() }
-                .map(|(thread, all)| (key(thread), all))
+            sides: { self.sides.into_iter() }
+                .map(|(thread, all)| (key(thread), side(all)))
                 .collect(),
             folded: self.folded.into_iter().map(&key).collect(),
-            behind: self.behind.into_iter().map(&key).collect(),
-            in_panel: { self.in_panel.into_iter() }
-                .map(|(thread, all)| (key(thread), all))
-                .collect(),
             panel_shares: { self.panel_shares.into_iter() }
                 .map(|(thread, share)| (key(thread), share))
                 .collect(),
@@ -40,31 +56,26 @@ impl PutAway {
 
     /// Written when it was one server's, whose threads went by their ids alone.
     fn of_server(self, server: &str) -> Self {
-        self.rekeyed(|thread| scoped(server, &thread))
+        self.rekeyed(
+            |thread| scoped(server, &thread),
+            |thread| server.clone_into(&mut thread.environment),
+        )
     }
 
     fn join(&mut self, other: Self) {
-        self.hidden.extend(other.hidden);
-        self.fronts.extend(other.fronts);
+        self.sides.extend(other.sides);
         self.folded.extend(other.folded);
-        self.behind.extend(other.behind);
-        self.in_panel.extend(other.in_panel);
         self.share = self.share.or(other.share);
         self.panel_share = self.panel_share.or(other.panel_share);
         self.panel_shares.extend(other.panel_shares);
         self.previews.extend(other.previews);
-        for (surface, known) in other.names {
-            self.names.entry(surface).or_insert(known);
-        }
+        self.names.extend(other.names);
     }
 
     /// Those threads of which this is true, by their [`ThreadRef::key`], stay.
     pub fn retain(&mut self, stays: impl Fn(&str) -> bool) {
-        self.hidden.retain(|thread, _| stays(thread));
-        self.fronts.retain(|thread, _| stays(thread));
+        self.sides.retain(|thread, _| stays(thread));
         self.folded.retain(|thread| stays(thread));
-        self.behind.retain(|thread| stays(thread));
-        self.in_panel.retain(|thread, _| stays(thread));
         self.panel_shares.retain(|thread, _| stays(thread));
         self.previews.retain(|thread, _| stays(thread));
     }
@@ -143,6 +154,22 @@ impl Opened {
         }
     }
 
+    /// Each thread has its own tabs, also where that was not so when it was saved.
+    pub fn settle(&mut self, ids: Ids) {
+        if let Some(layout) = &mut self.layout {
+            let before = layout.clone();
+            layout.settle(&before, &mut self.beside, 1.0 / 3.0, false, ids);
+            layout.arrange(&before, 1000.0, NoRoom::Shrink);
+            if layout.panel_changed(&before) {
+                let of = layout.panel().and_then(Pane::thread);
+                let share = of.and_then(|of| self.beside.panel_share_of(of, false));
+                let share = share.or(self.beside.panel_share);
+                layout.size_panel(share.unwrap_or_else(|| companion_share(Companion::Panel)));
+            }
+            self.owners.retain(|tab, _| layout.find_tab(tab).is_some());
+        }
+    }
+
     /// Nothing of a server that is gone stays.
     pub fn forget(&mut self, gone: impl Fn(&str) -> bool, ids: Ids) {
         let of = |content: &Content| content.environment().is_some_and(&gone);
@@ -161,41 +188,31 @@ impl Opened {
     /// The same of a server that got its name later, as those of a scene do.
     #[must_use]
     pub fn named(mut self, before: &str, now: &str) -> Self {
-        let rename = |thread: &mut ThreadRef| {
+        let own = |thread: &mut ThreadRef| {
             if thread.environment == before {
                 now.clone_into(&mut thread.environment);
             }
         };
-        let of = |content: &mut Content| match content {
-            Content::Chat(Target::Thread(thread))
-            | Content::Launcher {
-                context: Some(Target::Thread(thread)),
-                ..
-            }
-            | Content::Surface { thread, .. } => rename(thread),
-            _ => {}
-        };
         let panes = self.layout.iter_mut().flat_map(Layout::panes_mut);
         for tab in panes.flat_map(|pane| &mut pane.tabs) {
-            of(&mut tab.content);
+            rename(&mut tab.content, &own);
             if let Hold::GhostOf(thread) = &mut tab.hold {
-                rename(thread);
+                own(thread);
             }
         }
         self.closed
             .0
             .iter_mut()
-            .for_each(|one| of(&mut one.content));
+            .for_each(|one| rename(&mut one.content, &own));
         for owner in self.owners.values_mut().filter(|one| *one == before) {
             now.clone_into(owner);
         }
         let prefix = format!("{before}:");
-        self.beside = self
-            .beside
-            .rekeyed(|thread| match thread.strip_prefix(&prefix) {
-                Some(thread) => scoped(now, thread),
-                None => thread,
-            });
+        let key = |thread: String| match thread.strip_prefix(&prefix) {
+            Some(thread) => scoped(now, thread),
+            None => thread,
+        };
+        self.beside = self.beside.rekeyed(key, own);
         self
     }
 }
@@ -203,9 +220,15 @@ impl Opened {
 impl Layout {
     /// Nothing here has an id that something there has: a scene counts its ids from one.
     fn differ_from(&mut self, other: &Self, ids: Ids) {
+        let shown = self.shown_index();
+        let mut panel = self.workspaces[shown].panel.take();
         for pane in self.panes_mut() {
             if other.find_pane(&pane.id).is_some() {
-                pane.id = ids("pane");
+                let new = ids("pane");
+                if panel.as_ref() == Some(&pane.id) {
+                    panel = Some(new.clone());
+                }
+                pane.id = new;
             }
             for tab in &mut pane.tabs {
                 if other.find_tab(&tab.id).is_some() {
@@ -217,6 +240,7 @@ impl Layout {
                 }
             }
         }
+        self.workspaces[shown].panel = panel;
         let mut columns = other.workspaces.iter().flat_map(|one| &one.columns);
         let taken: Vec<&String> = columns.by_ref().map(|one| &one.id).collect();
         for column in self.workspaces.iter_mut().flat_map(|one| &mut one.columns) {
@@ -241,12 +265,14 @@ impl Layout {
         if other.workspace().is_blank() {
             return;
         }
+        let panel = other.workspace().panel.clone();
         let columns = self.without_mine(other);
         let shown = self.shown_index();
         let into = &mut self.workspaces[shown];
         if into.is_blank() {
             into.focused = None;
             into.columns = columns;
+            into.panel = panel;
         } else {
             let at = at.min(into.columns.len());
             into.columns.splice(at..at, columns);
@@ -323,6 +349,7 @@ mod tests {
         let page = Content::Page {
             kind: PageKind::Issues,
             href: None,
+            thread: None,
         };
         here.open_kept(page, &mut ids);
         let issues = here.tab().unwrap().id.clone();
@@ -351,7 +378,7 @@ mod tests {
         );
         assert_eq!(all.tab().unwrap().id, issues);
         assert_eq!(opened.owners[&issues], "here");
-        let hidden: Vec<_> = opened.beside.hidden.keys().collect();
+        let hidden: Vec<_> = opened.beside.sides.keys().collect();
         assert_eq!(hidden, ["away:c", "beside:a", "here:a"]);
         // From then on they are the window's, and what each server had stays in the file.
         store.keep_tabs(&opened).unwrap();

@@ -7,7 +7,7 @@ use talia_native_client::forks::lineage;
 use talia_native_client::palette_rest::{self as copy, PromptContext, Shown, Target};
 use talia_native_client::places::projects;
 use talia_native_client::settings as server_settings;
-use talia_native_client::tabs::{Content, Direction, Ids, Layout, NewTabAt, Open, Target as Held};
+use talia_native_client::tabs::{Content, Direction, Ids, Layout};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::thread_link;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
@@ -42,14 +42,14 @@ pub(super) const LAYOUT: &[(&str, &str, &[&str])] = &[
     ("layout.pullRight", "Push pane out to its own column", &[]),
 ];
 
-fn change(command: &str, layout: &mut Layout, context: Option<Held>, ids: Ids) {
-    let new_pane = |layout: &mut Layout, open, ids: Ids| {
-        let launcher = Content::launcher(context.clone(), ids);
-        layout.open(launcher, open, NewTabAt::AfterCurrent, ids);
+fn change(command: &str, layout: &mut Layout, ids: Ids) {
+    let new_side = |layout: &mut Layout, side, ids: Ids| {
+        let launcher = Content::launcher(None, ids);
+        layout.open_side(launcher, side, ids);
     };
     match command {
-        "layout.splitRight" => new_pane(layout, Open::NewColumn, ids),
-        "layout.splitDown" => new_pane(layout, Open::SplitDown, ids),
+        "layout.splitRight" => new_side(layout, Direction::Right, ids),
+        "layout.splitDown" => new_side(layout, Direction::Down, ids),
         "layout.focusLeft" => layout.focus_direction(Direction::Left, ids),
         "layout.focusRight" => layout.focus_direction(Direction::Right, ids),
         "layout.focusUp" => layout.focus_direction(Direction::Up, ids),
@@ -235,10 +235,13 @@ impl Main {
         };
         let mut after = before.clone();
         let mut count = 0;
-        change(command, &mut after, self.tab_context(), &mut |kind| {
+        let ids = &mut |kind: &str| {
             count += 1;
             format!("{kind}-dry-{count}")
-        });
+        };
+        change(command, &mut after, ids);
+        // Such as the side panel, which stays the last column.
+        self.companions().clone().settle(&before, &mut after, ids);
         after != before
     }
 
@@ -247,8 +250,7 @@ impl Main {
         if !self.can_lay_out(command) {
             return false;
         }
-        let context = self.tab_context();
-        self.rearrange(|layout, ids| change(command, layout, context, ids));
+        self.rearrange(|layout, ids| change(command, layout, ids));
         true
     }
 
