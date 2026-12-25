@@ -47,6 +47,7 @@ fn session_files_read_as_upstream_reads_them() {
             file_name: case["fileName"].as_str().unwrap(),
             last_active: case["lastActiveAtMs"].as_i64().unwrap(),
             most: super::read::Most::LATEST.messages,
+            only_said: false,
         };
         let parsed = parse::contents(&about, case["contents"].as_str().unwrap());
         let got = ours(source, parsed);
@@ -58,6 +59,42 @@ fn session_files_read_as_upstream_reads_them() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What a real session of Codex has is in `talia-server`'s `sessions`.
+#[test]
+fn what_codex_adds_to_a_prompt_is_not_said_in_a_chosen_session() {
+    let user = |words: &str| {
+        json!({"type": "response_item", "payload": {"type": "message", "role": "user",
+            "content": [{"type": "input_text", "text": words}]}})
+    };
+    let lines = [
+        json!({"type": "session_meta", "payload": {"id": "codex-session"}}),
+        user("<environment_context>\n  <cwd>/a</cwd>\n</environment_context>"),
+        user("# AGENTS.md instructions for /a\n\n<INSTRUCTIONS>\nThe rules\n</INSTRUCTIONS>"),
+        user("<image name=[Image #1] path=\"/a/shot.png\">\n</image>"),
+        user("<user_action>\n  <action>review</action>\n</user_action>"),
+        user("<environment_context> is what?"),
+    ];
+    let contents: Vec<String> = lines.iter().map(ToString::to_string).collect();
+    let said = |only_said| {
+        let about = About {
+            source: Source::Codex,
+            file_name: "rollout",
+            last_active: 0,
+            most: 10,
+            only_said,
+        };
+        let thread = ours(Source::Codex, parse::contents(&about, &contents.join("\n")));
+        let messages = thread["messages"].as_array().unwrap().iter();
+        let words = messages.map(|message| message["text"].as_str().unwrap().to_owned());
+        words.collect::<Vec<_>>()
+    };
+    assert_eq!(said(false).len(), 5);
+    let all = said(true);
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(all[0].starts_with("<image") && all[1].starts_with("<user_action>"));
+    assert_eq!(all[2], "<environment_context> is what?");
 }
 
 /// `tests/upstream/progress.mjs` records the redesign's answers.

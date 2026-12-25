@@ -485,6 +485,7 @@ impl Sessions {
             file_name: name.strip_suffix(ending).unwrap_or(name),
             last_active: listed.modified,
             most: self.most.messages,
+            only_said: self.chosen,
         };
         let mut thread = match parse::records(&about, &records, &snapshot.claude, snapshot.dropped)
         {

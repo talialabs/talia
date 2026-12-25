@@ -327,6 +327,10 @@ pub(super) struct About<'a> {
     pub last_active: i64,
     /// How many of its latest messages the thread shows, its first apart.
     pub most: usize,
+    /// Whether what Codex put before a prompt is left out. Its releases since
+    /// 0.165 or earlier write no `user_message` event, by which upstream tells
+    /// the prompt from the rest, and upstream then shows both.
+    pub only_said: bool,
 }
 
 /// `dropped` is how many messages the reader let go of already.
@@ -459,7 +463,9 @@ pub(super) fn records(
                 };
                 let said = text::of(payload.and_then(|at| at.content.as_ref()));
                 let user = role == "user";
-                if said.is_empty() || (user && (repeats.contains(&index) || talk.has_event(&said)))
+                let is_context = || about.only_said && text::is_codex_context(&said);
+                if said.is_empty()
+                    || (user && (repeats.contains(&index) || talk.has_event(&said) || is_context()))
                 {
                     continue;
                 }

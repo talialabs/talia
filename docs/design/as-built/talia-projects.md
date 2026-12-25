@@ -44,7 +44,7 @@ server asks about them.
   T3 Code has the session, so it comes with more by that import (`ImportedWork::sessions_elsewhere`, read from
   the database of `~/.t3` or of the home that was imported). Sessions whose folder is gone, or that ran in no
   project, are counted. The import takes the paths it is given, all messages of each instead of the last 200, as
-  text only, says how far it is, and ends with the counts and with each session that did not come and why.
+  text only and without what Codex itself put before a prompt (the folder, `AGENTS.md`; upstream shows it as the user's words for the releases that write no `user_message` event), says how far it is, and ends with the counts and with each session that did not come and why.
   What `agentSessions.import` answers did not change. Test: `talia-server`, `tests/it/sessions.rs`, also on
   `tests/agents/homes`: what five released versions each of Claude Code and Codex wrote (the newest of December 25, 2026
   and those of two, four, six and eight weeks before) when a scripted model on the same computer answered them. A new release:
