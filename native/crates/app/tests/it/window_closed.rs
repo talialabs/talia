@@ -187,4 +187,10 @@ fn a_window_in_full_screen_leaves_that_first() {
         clicked(app, &told, tx);
     });
     assert_eq!(window.ask(), CloseResponse::Close);
+
+    at(&mut window, true);
+    assert_eq!(window.ask(), CloseResponse::Defer);
+    at(&mut window, false);
+    window.pick("Settings…");
+    assert_eq!(window.ask(), CloseResponse::Close, "the menu keeps it too");
 }

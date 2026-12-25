@@ -110,6 +110,7 @@ back again
 "$dir/ax" key 3 cmd ctrl; sleep 4; look full-start
 [ "$("$dir/ax" full "$pid")" = yes ] || error "full: the window did not go into full screen"
 close full; open "$app"; back full
+[ "$("$dir/ax" full "$pid")" = no ] || error "full: the window came back in full screen: it was put away without leaving it"
 
 close quit
 script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"

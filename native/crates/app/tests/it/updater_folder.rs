@@ -541,6 +541,30 @@ fn a_restart_that_waited_opens_no_closed_window() {
     folder.is_restarting("the window is back");
 }
 
+/// Whoever agreed to it and then closed the window did not mean the agents that began since.
+#[test]
+fn a_leave_to_interrupt_agents_ends_with_the_window() {
+    let mut folder = with_agents();
+    folder.runtime.update(|app, tx| {
+        app.restart_when_free(true);
+        app.outlives_window(|| ());
+        closing::closed(app, tx);
+    });
+    folder.pass(0);
+    let told = Told {
+        server: "gone".to_owned(),
+        thread: "gone".to_owned(),
+    };
+    folder
+        .runtime
+        .update(move |app, tx| clicked(app, &told, tx));
+    begins_not(&mut folder, "an agent works");
+    agents_work(&mut folder, false);
+    folder.pass(0);
+    folder.pass(60_000);
+    folder.is_restarting("the agents are done");
+}
+
 #[test]
 fn a_restart_that_waited_does_not_close_what_is_open() {
     let mut folder = waiting();
