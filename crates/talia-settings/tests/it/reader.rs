@@ -445,14 +445,10 @@ async fn takes_in_what_the_other_app_has_besides() {
 #[tokio::test]
 async fn projects_that_came_are_not_pulled_here_too() {
     let folder = tempfile::tempdir().unwrap();
-    let write = |settings: Value| {
-        fs::write(folder.path().join("settings.json"), settings.to_string()).unwrap();
-    };
-    write(json!({"projectSettingsOverrides": {"mine": {"defaultAutoPull": true}}}));
-    let store = Store::open(Options::new(StateDir::new(folder.path())));
-    let store = store.await.unwrap();
-    let started = Started::with_store(folder.path(), Some(Arc::new(store.clone()))).await;
+    let started = Started::with_store(folder.path(), None).await;
     let writer = started.server.writer.lock().unwrap().clone().unwrap();
+    let mine = json!({"projectSettingsOverrides": {"mine": {"defaultAutoPull": true}}});
+    writer.get().update(mine).await.unwrap();
     let projects = ["came".to_owned(), "mine".to_owned()];
     let own = async || {
         let settings = started.call("server.getSettings", json!({})).await.unwrap();
@@ -469,5 +465,4 @@ async fn projects_that_came_are_not_pulled_here_too() {
     assert!(writer.get().hold_pulls(&projects).await.unwrap());
     let held = json!({"mine": {"defaultAutoPull": true}, "came": {"defaultAutoPull": false}});
     assert_eq!(own().await, held);
-    store.close().await;
 }
