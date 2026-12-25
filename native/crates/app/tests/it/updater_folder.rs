@@ -13,7 +13,7 @@ use talia_native::app::settings::Page;
 use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
-use talia_native_client::updater::LINUX;
+use talia_native_client::updater::{LINUX, STAND_IN};
 
 use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
@@ -63,6 +63,11 @@ impl Folder {
 
     /// As `put-version` does. `needs`: what its program says beside its version.
     fn put(&self, version: &str, new: &str, needs: &str) {
+        self.put_with(version, new, needs, None);
+    }
+
+    /// `data`: the state of the data with the server beside its app. None: it has none.
+    fn put_with(&self, version: &str, new: &str, needs: &str, data: Option<&str>) {
         let made = self.versions.join(".putting");
         let top = made.join(LINUX.top);
         std::fs::create_dir_all(&top).expect("a folder");
@@ -71,6 +76,9 @@ impl Folder {
         script = script.replace(" && exit", &format!(" && echo '{needs}' >&2 && exit"));
         std::fs::write(top.join(LINUX.app), script).expect("a script");
         std::fs::write(top.join("VERSION"), format!("talia x\nrelease {version}\n")).expect("it");
+        if let Some(data) = data {
+            server(&top.join("talia"), data);
+        }
         let archive = made.join(LINUX.archive);
         let packed = Command::new("tar")
             .args(["-czf"])
@@ -152,6 +160,16 @@ impl Folder {
         self.runtime.update(talia_native::app::quit);
         assert!(self.copy.told().contains("\"version\":\"0.2.0\""));
     }
+}
+
+/// A program that stands for a server whose data are at `data`.
+fn server(path: &Path, data: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let head = String::from_utf8_lossy(STAND_IN);
+    let text = format!("{head}[ \"$1 $2\" = 'service last-migration' ] && echo {data}\n");
+    std::fs::write(path, text).expect("a program");
+    let runs = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(path, runs).expect("its mode");
 }
 
 /// Nobody else may write to it.
@@ -667,6 +685,37 @@ fn a_version_for_other_servers_is_not_installed_and_says_why() {
                 .is_none()
         );
     }
+}
+
+/// The server beside the app counts as the one in a Mac's app does.
+#[test]
+fn a_version_whose_server_would_change_the_data_is_not_installed_and_says_why() {
+    for (then, why) in [
+        (Some("67"), "Its server would change your data (66 to 67)"),
+        (Some("65"), "Its server is older than your data"),
+        (None, "It cannot be told what its server would do"),
+        (Some("66"), ""),
+    ] {
+        let mut folder = Folder::new(scene("light"));
+        let beside = |app: &Path| app.with_file_name("talia");
+        server(&beside(&folder.copy.app), "66");
+        // As long as the app starts a server of its own.
+        folder.runtime.update(|app, _| app.show_as_own());
+        folder.put_with("0.2.0", "Lists", FITS, then);
+        folder.is_ready("0.2.0");
+        let needs = folder.runtime.state.updater.versions.needs();
+        let data = needs.expect("asked").data.expect("a server");
+        let state = |of: &str| of.parse::<i64>().ok();
+        assert_eq!(data, (Some(66), then.and_then(state)));
+        let refusal = needs.expect("asked").refusal(&[], true);
+        assert!(refusal.unwrap_or_default().starts_with(why));
+    }
+    // Without one there is nothing to say of data.
+    let mut folder = Folder::new(scene("light"));
+    folder.put_with("0.2.0", "Lists", FITS, Some("67"));
+    folder.is_ready("0.2.0");
+    let needs = folder.runtime.state.updater.versions.needs();
+    assert_eq!(needs.expect("asked").data, None);
 }
 
 #[test]
