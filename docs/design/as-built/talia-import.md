@@ -148,10 +148,11 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
 - **What was removed here stays away.** `imported.json` keeps under `came` the settings, keybindings, files (themes, attachments,
   workflow definitions) and rows (scheduled tasks, widgets, issue trackers, viewed files, workflow runs) that came, as nothing here says
   later that they were there. The settings and keybindings of a plain `talia import` are not in it: one that somebody took back since comes
-  again. If the file cannot be read, nothing is imported.
+  again. An import of before December 25, 2026 noted none of it: then whatever is older there than that import is taken to have come
+  (`Shared::unnoted`). If the file cannot be read, nothing is imported.
 - **Forks** show what was said before them from the rows of the thread that they go on from. T3 Code keeps those when it is deleted there, so
   they come along, deleted as they are (`Thread::begins_in_deleted`). If that thread does not come, or is here without the turn (it came
-  before, and went on there), the fork does not come either.
+  before, and went on there), the fork does not come either. A side chat shows nothing of before, so there the turn does not matter.
 - **Workflow runs** come whole: not the steps of one that is here, nor of one that began for the same reason (`workflow`, `idempotency_key`).
 - **An old thread** whose transcript cannot all be converted is left out: `orchestration_v2_legacy_imports` says which.
 - **Ids stay.** That is how the next import knows what is here, and how a thread finds its agent's session.
@@ -160,6 +161,7 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   whose folder changed. Where "Automatically pull" is on by default here, the new ones have it off before they are here
   (`SettingsWriter::hold_pulls`), as T3 Code's agents work in the same folders.
 - **Settings and keybindings**: `talia-settings::take_in`, entry by entry; what is set here stays, and the report has both lists.
+  Settings that talia cannot read (one value of a newer T3 Code is enough) do not come at all, and the report says at which place.
   Secrets are never read. Workflow definitions go to `workflows-imported`, where nothing runs them, but for `.env` files, which hold keys.
   Scheduled tasks come switched off.
 - **The database is copied first**: `statev2.sqlite.before-import-<time>` (`talia-store`). The two newest stay. To go back: stop talia, and in

@@ -73,6 +73,7 @@ struct Schedule {
     project: String,
     /// The one it writes to, if not to a new one each time.
     thread: Option<String>,
+    created_at: String,
 }
 
 struct There {
@@ -150,7 +151,7 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
     }
     if has(conn, "scheduled_tasks")? {
         let mut statement = conn.prepare(
-            "SELECT task_id, title, project_id, thread_id FROM scheduled_tasks
+            "SELECT task_id, title, project_id, thread_id, created_at FROM scheduled_tasks
              ORDER BY title, task_id",
         )?;
         let rows = statement.query_map([], |row| {
@@ -159,6 +160,7 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
                 title: row.get(1)?,
                 project: row.get(2)?,
                 thread: row.get(3)?,
+                created_at: row.get(4)?,
             })
         })?;
         found.schedules = rows.collect::<rusqlite::Result<_>>()?;
@@ -294,6 +296,7 @@ pub(super) async fn look(
         let new: HashSet<&str> = { state_of(None).filter(comes) }
             .map(|thread| &*thread.id)
             .collect();
+        let all_came = earlier.unnoted(source.home());
         let is_to_come = |task: &&Schedule| {
             let is_open = match &task.thread {
                 Some(id) => new.contains(id.as_str()) || mine.get(id) == Some(&false),
@@ -303,6 +306,7 @@ pub(super) async fn look(
                 && open.contains(&task.project)
                 && !here.schedules.contains(&task.id)
                 && !earlier.came.has(SCHEDULES, &task.id)
+                && !all_came.is_some_and(|at| *task.created_at <= *at)
         };
         let written = written(source, talia_store::database_bytes(&StateDir::new(state)))?;
         let refused = match space::check(target, written) {

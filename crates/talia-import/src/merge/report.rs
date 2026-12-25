@@ -265,7 +265,7 @@ impl fmt::Display for Merged {
             writeln!(f, "\nThe settings did not come: {}", plain(why))?;
         }
         if let Some(why) = &self.keybindings_failed {
-            writeln!(f, "\nThe keybindings did not come: {}", plain(why))?;
+            writeln!(f, "\nNot all keybindings came: {}", plain(why))?;
         }
         left_out(f, "Settings that do not come:", &self.settings_not_taken)?;
         names(

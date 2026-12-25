@@ -344,7 +344,8 @@ struct Source {
     id: String,
     /// It is here already, also when it was deleted here.
     is_here: bool,
-    /// But without that turn: it went on there since, or was emptied here.
+    /// But without that turn: it went on there since, or was emptied here. A
+    /// side chat does not show the turns before it.
     is_short: bool,
 }
 
@@ -354,7 +355,8 @@ fn sources(conn: &Connection) -> Result<HashMap<String, Vec<Source>>, Error> {
     let mut statement = conn.prepare(&format!(
         "WITH source(thread_id, source_id, run_id) AS (
            SELECT thread_id, payload_json ->> '$.forkedFrom.threadId',
-                  payload_json ->> '$.forkedFrom.runId'
+                  CASE WHEN payload_json ->> '$.lineage.sideChat' IS NOT 1
+                    THEN payload_json ->> '$.forkedFrom.runId' END
            FROM stage.{THREADS}
            WHERE CASE WHEN json_valid(payload_json)
              THEN payload_json ->> '$.forkedFrom.type' END = 'run'
@@ -456,15 +458,26 @@ pub(super) fn half_converted(conn: &Connection) -> Result<BTreeSet<String>, Erro
 
 /// Those of the threads `ids` that are here and that no event ever told of: an
 /// import that was cut off wrote their rows and nothing more.
-pub(super) fn untold(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Error> {
+pub(super) fn untold(conn: &Connection, ids: &[String]) -> Result<Vec<(String, String)>, Error> {
     let mut statement = conn.prepare(&format!(
-        "SELECT thread_id FROM main.{THREADS} AS thread
+        "SELECT thread_id, title FROM main.{THREADS} AS thread
          WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
            AND NOT EXISTS (SELECT 1 FROM main.orchestration_events
                            WHERE aggregate_kind = 'thread' AND stream_id = thread.thread_id)"
     ))?;
-    let ids = statement.query_map([Value::from(ids).to_string()], |row| row.get(0))?;
-    Ok(ids.collect::<Result<_, _>>()?)
+    let ids = [Value::from(ids).to_string()];
+    let found = statement.query_map(ids, |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(found.collect::<Result<_, _>>()?)
+}
+
+/// Those of the threads `ids` that are here and not deleted.
+pub(super) fn present(conn: &Connection, ids: &[String]) -> Result<HashSet<String>, Error> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT thread_id FROM main.{THREADS}
+         WHERE thread_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL"
+    ))?;
+    let found = statement.query_map([Value::from(ids).to_string()], |row| row.get(0))?;
+    Ok(found.collect::<Result<_, _>>()?)
 }
 
 /// Whether the other app wrote messages in a thread that is here after it was
@@ -623,6 +636,33 @@ pub(crate) fn removable(conn: &Connection) -> Result<Keys, Error> {
         let key = key_of(conn, "main", table)?;
         let mut statement = conn.prepare(&format!("SELECT {key} FROM \"{table}\""))?;
         let keys = statement.query_map([], |row| row.get(0))?;
+        found.insert((*table).to_owned(), keys.collect::<Result<_, _>>()?);
+    }
+    Ok(found)
+}
+
+/// No keys, of each table that [`removable`] has.
+pub(crate) fn no_keys() -> Keys {
+    { REMOVABLE.iter().chain([&RUNS]) }
+        .map(|table| ((*table).to_owned(), BTreeSet::new()))
+        .collect()
+}
+
+/// The keys of what a person may remove that the other app had at `at`. Rows
+/// without a time are not among them.
+pub(super) fn older(conn: &Connection, at: &str) -> Result<Keys, Error> {
+    const TIMES: [&str; 4] = ["created_at", "started_at", "viewed_at", "updated_at"];
+    let mut found = Keys::new();
+    for table in REMOVABLE.iter().chain([&RUNS]) {
+        let names = columns(conn, table)?;
+        let Some(time) = { TIMES.iter() }.find(|time| names.iter().any(|name| name == *time))
+        else {
+            continue;
+        };
+        let key = key_of(conn, "stage", table)?;
+        let sql = format!("SELECT {key} FROM stage.\"{table}\" WHERE \"{time}\" <= ?1");
+        let mut statement = conn.prepare(&sql)?;
+        let keys = statement.query_map([at], |row| row.get(0))?;
         found.insert((*table).to_owned(), keys.collect::<Result<_, _>>()?);
     }
     Ok(found)

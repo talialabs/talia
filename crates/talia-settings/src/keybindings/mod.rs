@@ -342,8 +342,8 @@ impl Keybindings {
 
     /// Takes the shortcuts of `theirs`, the text of another server's file, that
     /// somebody set there: none for a command, or on keys, that have one here.
-    /// Nor one that came before: somebody removed it. Gives those that came and
-    /// those that did not.
+    /// Nor one that came before: somebody removed it. Gives what became of each,
+    /// and how many cannot be read (one for a file that is no list of them).
     ///
     /// # Errors
     ///
@@ -352,7 +352,7 @@ impl Keybindings {
         &self,
         theirs: &str,
         came_before: impl Fn(&Rule) -> bool,
-    ) -> Result<Sorted<Rule>, ConfigError> {
+    ) -> Result<(Sorted<Rule>, usize), ConfigError> {
         let theirs = loaded(theirs);
         let _writing = lock(&self.writes);
         let file = self.writable()?;
@@ -362,7 +362,7 @@ impl Keybindings {
             let state = self.reload()?;
             self.tell(&state);
         }
-        Ok(sorted)
+        Ok((sorted, theirs.issues.len()))
     }
 
     fn change(&self, edit: &Edit) -> Result<Arc<State>, ConfigError> {

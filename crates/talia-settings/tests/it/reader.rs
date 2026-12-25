@@ -453,6 +453,24 @@ async fn takes_in_what_the_other_app_has_besides() {
     let last = take_in(&BTreeSet::new()).await;
     assert_eq!(last.taken, ["threadGroupsEnabled"]);
     assert!(last.keybindings_failed.is_some());
+    fs::remove_dir(&theirs_keys).unwrap();
+
+    // Nor does what a server runs with instead of settings that it cannot read
+    // come, and one bad shortcut does not hold the others back.
+    write(
+        theirs.path(),
+        json!({"defaultRuntimeMode": "careless", "sidebarAutoSettleAfterDays": 3}),
+        json!([script("mod+alt+5", "new"), {"key": 5}]),
+    );
+    let before = fs::read_to_string(mine.path().join("settings.json")).unwrap();
+    let last = take_in(&BTreeSet::new()).await;
+    let after = fs::read_to_string(mine.path().join("settings.json")).unwrap();
+    assert_eq!((last.taken, after), (vec![], before));
+    let why = r#"this version of talia cannot read settings.json at ["defaultRuntimeMode"]"#;
+    assert_eq!(last.settings_failed.as_deref(), Some(why));
+    assert_eq!(last.keybindings_taken, ["script.new.run (mod+alt+5)"]);
+    let why = "1 of the file cannot be read";
+    assert_eq!(last.keybindings_failed.as_deref(), Some(why));
     store.close().await;
 }
 

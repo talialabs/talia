@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
 use crate::error::{Result, file};
 use crate::files::{Skipped, copy_file};
@@ -110,6 +111,19 @@ pub(crate) fn names(state: &Path) -> Result<Names> {
     for name in FOLDERS.iter().chain([&ATTACHMENTS]) {
         add(&state.join(name), name, &mut found)?;
     }
+    Ok(found)
+}
+
+/// Those of [`names`] in `stage`, a copy of `state`, that were there at `at`.
+pub(super) fn older(stage: &Path, state: &Path, at: &str) -> Result<Names> {
+    let mut found = names(stage)?;
+    let at = { talia_prims::DateTimeUtc::parse(at) }
+        .and_then(|at| u64::try_from(at.millis()).ok())
+        .map(|at| UNIX_EPOCH + Duration::from_millis(at));
+    found.retain(|name| {
+        let written = fs::metadata(state.join(name)).and_then(|file| file.modified());
+        written.is_ok_and(|written| at.is_some_and(|at| written <= at))
+    });
     Ok(found)
 }
 
@@ -247,6 +261,11 @@ mod tests {
         assert_eq!(noted.here, all);
         fs::remove_file(state.join("themes/sea.json")).unwrap();
         make();
+        let sea = fs::File::open(stage.join("themes/sea.json")).unwrap();
+        sea.set_modified(UNIX_EPOCH).unwrap();
+        let old = older(&stage, &stage, "2026-12-24T00:00:00.000Z").unwrap();
+        assert!(old.contains("themes/sea.json"), "{old:?}");
+        assert!(older(&stage, &stage, "").unwrap().is_empty());
         let mut noted = Noted {
             before: all,
             here: Names::new(),

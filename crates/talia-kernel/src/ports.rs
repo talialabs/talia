@@ -263,9 +263,11 @@ pub struct SettingsTaken {
     pub taken: Vec<String>,
     /// Different here, so it stays as it is.
     pub kept: Vec<String>,
+    /// Why no setting came: this server cannot read that file.
+    pub settings_failed: Option<String>,
     pub keybindings_taken: Vec<String>,
     pub keybindings_kept: Vec<String>,
-    /// Why no keybinding came, where that failed. The settings did.
+    /// Why not all keybindings came, where that failed.
     pub keybindings_failed: Option<String>,
     /// Both of the settings and the keybindings: those that were the same here.
     pub on_both: Vec<String>,

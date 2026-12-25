@@ -37,11 +37,18 @@ pub(crate) async fn take_in(
     let database = Store::beside(StateDir::new(state)).await.map_err(cause)?;
     let other = SettingsService::new(state).with_database(Arc::new(database.clone()));
     let other = Arc::new(other);
-    let loaded = other.load().await.map(|()| other.stored());
+    let loaded = other.load().await;
     database.close().await;
-    let mut theirs = loaded.map_err(cause)?.map_err(cause)?;
-    rename_projects(&mut theirs, projects);
-    let mut sorted = service.merge(theirs, before.clone()).await.map_err(cause)?;
+    loaded.map_err(cause)?;
+    // What a server runs with instead of a file that it cannot read is nothing
+    // that anybody set.
+    let failure = other.failure().map_err(cause)?;
+    let mut sorted = Sorted::default();
+    if failure.is_none() {
+        let mut theirs = other.stored().map_err(cause)?;
+        rename_projects(&mut theirs, projects);
+        sorted = service.merge(theirs, before.clone()).await.map_err(cause)?;
+    }
     sorted.taken.sort();
     sorted.kept.sort();
 
@@ -53,12 +60,13 @@ pub(crate) async fn take_in(
             let came_before = |rule: &Rule| before.contains(&named(rule));
             keybindings.take_in(&theirs, came_before).map_err(cause)
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Sorted::default()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok((Sorted::default(), 0)),
         Err(error) => Err(cause(error)),
     });
     // The settings are here already, whatever becomes of these.
     let (rules, keybindings_failed) = match rules.await.map_err(cause).and_then(|rules| rules) {
-        Ok(rules) => (rules, None),
+        Ok((rules, 0)) => (rules, None),
+        Ok((rules, count)) => (rules, Some(format!("{count} of the file cannot be read"))),
         Err(error) => (Sorted::default(), Some(error.to_string())),
     };
     let told = |rules: &[Rule]| -> Vec<String> { rules.iter().map(named).collect() };
@@ -67,11 +75,20 @@ pub(crate) async fn take_in(
     Ok(SettingsTaken {
         taken: sorted.taken,
         kept: sorted.kept,
+        settings_failed: failure.map(|failure| unread(&failure.message)),
         keybindings_taken: told(&rules.taken),
         keybindings_kept: told(&rules.kept),
         keybindings_failed,
         on_both,
     })
+}
+
+/// Which place in a file of settings cannot be read. The rest of what the
+/// failure says may quote a value, which may be a key.
+fn unread(message: &str) -> String {
+    let place = { message.lines().map(str::trim) }.find(|line| line.starts_with("at ["));
+    let place = place.map(|place| format!(" {place}")).unwrap_or_default();
+    format!("this version of talia cannot read settings.json{place}")
 }
 
 /// The settings of projects under the ids the projects have here.

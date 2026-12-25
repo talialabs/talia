@@ -14,7 +14,7 @@ use talia_model::{ThreadId, Timestamp};
 use talia_store::Store;
 
 use crate::error::{Error, Result, file};
-use crate::merge::{Keys, Names, removable, replace};
+use crate::merge::{Keys, Names, no_keys, removable, replace};
 use crate::source::Source;
 
 const FILE: &str = "imported.json";
@@ -83,6 +83,14 @@ pub(crate) struct Came {
 }
 
 impl Came {
+    /// Of an import that brought nothing yet, and will note what it brings.
+    pub fn nothing_yet() -> Self {
+        Self {
+            rows: no_keys(),
+            ..Self::default()
+        }
+    }
+
     /// Whether the row of `table` with this one key came.
     pub fn has(&self, table: &str, key: &str) -> bool {
         let key = serde_json::json!([key]).to_string();
@@ -116,6 +124,12 @@ impl Shared {
             imported_at: theirs.imported_at,
             threads,
         });
+    }
+
+    /// When all came that `home` had, if that import did not note what of it a
+    /// person may remove: none did before December 25, 2026.
+    pub fn unnoted(&self, home: &Path) -> Option<&str> {
+        { self.came.rows.is_empty() && self.source == home }.then_some(&*self.imported_at)
     }
 
     /// When a thread came, or the first of them.

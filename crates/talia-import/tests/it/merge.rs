@@ -528,6 +528,28 @@ async fn a_fork_comes_with_what_it_goes_on_from() {
     let again = talia.merge(&home).await;
     let why = "it goes on from a turn that the thread here does not have";
     assert_eq!(reasons(&again), [("New there", why)]);
+
+    // A side chat does not show what was said before it. And what is here stays
+    // when nobody can read it there any more.
+    home.database()
+        .execute_batch(
+            "INSERT INTO orchestration_v2_projection_threads
+             SELECT 'made-newer', project_id, 'Newer there', default_provider, runtime_mode,
+                    interaction_mode, NULL, created_at, updated_at, NULL, NULL,
+                    json_set(payload_json, '$.id', 'made-newer', '$.forkedFrom.threadId',
+                             'made-pinned', '$.forkedFrom.runId', 'run:thread:made-pinned:ordinal:1'),
+                    provider_instance_id, NULL
+             FROM orchestration_v2_projection_threads WHERE thread_id = 'made-new';
+             UPDATE orchestration_v2_projection_threads
+             SET payload_json = json_set(payload_json, '$.lineage.sideChat', json('true'))
+             WHERE thread_id = 'made-new';
+             UPDATE orchestration_v2_projection_threads SET payload_json = '{\"id\": 1}'
+             WHERE thread_id = 'made-pinned';",
+        )
+        .unwrap();
+    let last = talia.merge(&home).await;
+    assert_eq!((last.threads, reasons(&last)), (2, vec![]));
+    assert_eq!(last.threads_here, again.threads_here);
 }
 
 /// Without what it goes on from, a fork would begin in the middle.
@@ -658,7 +680,7 @@ async fn a_workflow_run_comes_whole_or_not_at_all() {
     assert_eq!(texts(runs), ["mine", "same"]);
 }
 
-/// What somebody says in a thread that just came is not missing anywhere.
+/// What somebody says in a thread that just came, or deletes, is not missing.
 #[tokio::test(flavor = "multi_thread")]
 async fn somebody_goes_on_while_it_still_runs() {
     let home = unpacked(NEWEST);
@@ -672,7 +694,10 @@ async fn somebody_goes_on_while_it_still_runs() {
                    (message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
                  SELECT 'new-here', thread_id, role, streaming, created_at, updated_at,
                         json_set(payload_json, '$.id', 'new-here')
-                 FROM orchestration_v2_projection_messages WHERE thread_id = 'made-long' LIMIT 1",
+                 FROM orchestration_v2_projection_messages WHERE thread_id = 'made-long' LIMIT 1;
+                 UPDATE orchestration_v2_projection_threads
+                 SET deleted_at = '2026-12-24T23:00:00.000Z' WHERE thread_id = 'made-pinned';
+                 DELETE FROM orchestration_v2_projection_messages WHERE thread_id = 'made-pinned'",
             )
             .unwrap();
         }
@@ -725,6 +750,25 @@ async fn what_was_removed_here_since_stays_away() {
         [("New there", "its project was deleted here")]
     );
     assert_eq!(talia.count("SELECT count(*) FROM scheduled_tasks"), 1);
+
+    // The imports of before December 25, 2026 did not note what they brought.
+    talia.sql("DELETE FROM scheduled_tasks").await;
+    let path = talia.home.join("userdata/imported.json");
+    let mut note: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    note.as_object_mut().unwrap().remove("came").unwrap();
+    note["importedAt"] = json!("2030-01-01T00:00:00.000Z");
+    std::fs::write(&path, note.to_string()).unwrap();
+    home.database()
+        .execute_batch(
+            "UPDATE scheduled_tasks SET title = 'Later', created_at = '2030-01-01T00:00:00.001Z'
+             WHERE task_id = 'second'",
+        )
+        .unwrap();
+    let looked = talia.merger.look(&home.from()).await.unwrap();
+    assert_eq!(looked.schedules, ["Later"]);
+    assert_eq!(talia.merge(&home).await.schedules, ["Later"]);
+    let looked = talia.merger.look(&home.from()).await.unwrap();
+    assert_eq!(looked.schedules, [""; 0]);
 }
 
 /// Both apps list the same session of an agent under the same id, and each goes
@@ -816,7 +860,11 @@ async fn a_thread_that_nobody_was_told_of_is_told() {
     let talia = Talia::of(&home).await;
     talia.merge(&home).await;
     talia
-        .sql("DELETE FROM orchestration_events WHERE stream_id = 'made-long'")
+        .sql(
+            "DELETE FROM orchestration_events WHERE stream_id IN ('made-long', 'made-archived');
+             UPDATE orchestration_v2_projection_threads SET payload_json = '{\"id\": 1}'
+             WHERE thread_id = 'made-archived';",
+        )
         .await;
     let told = "SELECT count(*) FROM orchestration_events
          WHERE aggregate_kind = 'thread' AND stream_id IN ('made-long', 'made-pinned')";
@@ -824,9 +872,12 @@ async fn a_thread_that_nobody_was_told_of_is_told() {
     let journal = talia.home.join("userdata/importing.json");
     let cut_off = json!([{"source": home.from(), "startedAt": "x", "backup": "/x"}]);
     std::fs::write(&journal, cut_off.to_string()).unwrap();
-    // The one that was told of is not told of again.
-    talia.merge(&home).await;
+    // The one that was told of is not told of again, and one that cannot be read
+    // here stops nothing.
+    let merged = talia.merge(&home).await;
     assert_eq!(talia.count(told), 2);
+    let why = "its records are here, but the apps could not be told of it";
+    assert_eq!(reasons(&merged), [("Put away", why)]);
 }
 
 /// The disk is full in the middle. What is there is whole, and the next import
