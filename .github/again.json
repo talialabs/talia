@@ -1,0 +1,75 @@
+{
+ "commit": "f9a8f788c9ef4dc8a337639e95b91a5db8e245ed",
+ "tests": [
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "one_list::a_checkout_has_its_own_grouping_rule"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "walk::every_control_does_something_or_says_that_it_cannot_part_4"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "focus::nothing_in_a_pane_gives_the_keyboard_to_the_first_of_a_key_in_the_window"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "handoff_link::a_move_from_another_server_is_asked_about_without_going_there"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "one_list::one_repository_is_one_project_and_the_thread_keys_go_through_every_server"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "walk::every_control_does_something_or_says_that_it_cannot_part_2"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "one_list::a_project_of_another_server_is_set_up_from_the_list"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "walk::every_control_does_something_or_says_that_it_cannot_part_1"
+  },
+  {
+   "area": "native",
+   "kind": "native",
+   "crate": "talia-native",
+   "target": "it",
+   "name": "one_list::the_switch_of_project_grouping_splits_and_joins_the_projects"
+  },
+  {
+   "area": "server",
+   "kind": "server",
+   "crate": "talia-source-rules",
+   "target": "it",
+   "name": "scopes::what_starts_a_talia_past_cargo_says_whether_it_gets_scopes"
+  }
+ ]
+}
