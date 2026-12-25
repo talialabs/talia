@@ -1383,7 +1383,8 @@ impl Main {
     }
 
     fn open_awaited(&mut self) -> bool {
-        if !self.awaited_is_listed() {
+        // Of a server without the keyboard, the next tick opens it, and goes there.
+        if self.is_quiet() || !self.awaited_is_listed() {
             return false;
         }
         let Some(Awaited { project, then, .. }) = self.outside.awaited.take() else {

@@ -8,7 +8,6 @@ use talia_native_client::settings::Machine;
 use super::notices::Notice;
 use super::pages::Page;
 use super::{App, Main};
-use crate::composer;
 
 /// One machine that has the repository.
 pub(crate) struct PullMachine {
@@ -258,24 +257,15 @@ impl App {
             }
             return true;
         }
-        self.switch_machine(&to.environment, tx);
-        if self.fronted() != to.environment {
-            return true;
-        }
-        let handed = self
-            .main_mut()
-            .is_some_and(|main| match run(main, &to.project) {
-                Ok(()) => true,
-                Err(why) => {
-                    why.say(main, &to.label);
-                    false
-                }
-            });
+        let mut handed = false;
+        self.show_there(&to.environment, Some(tx), |main| {
+            match run(main, &to.project) {
+                Ok(()) => handed = true,
+                Err(why) => why.say(main, &to.label),
+            }
+        });
         if handed && let Some(source) = self.screen_of_mut(&from) {
             done(source);
-        }
-        if let Some(main) = self.main_mut() {
-            composer::focus(main, tx);
         }
         true
     }

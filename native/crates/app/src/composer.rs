@@ -43,8 +43,7 @@ pub(crate) const LAST: EscapeBand = EscapeBand::new("message", -100);
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    // Another server on the window has it, and keeps it until a person goes here.
-    if main.beside.behind {
+    if main.passes_focus() {
         return;
     }
     if main.with_pane(main.keyboard_pane(), |main| main.tab_page().is_some()) == Some(true) {
@@ -363,7 +362,9 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
         }
         _ => None,
     };
-    let Some(main) = app.main_mut().filter(|_| pastes || letter.is_some()) else {
+    let main = app.main_mut().filter(|_| pastes || letter.is_some());
+    // The tab in front may be of a server that is not there: the words are for no other thread.
+    let Some(main) = main.filter(|main| main.has_focus()) else {
         return false;
     };
     // Beside a diff or a page it is the message of the same thread.
