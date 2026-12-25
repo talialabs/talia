@@ -411,7 +411,8 @@ fn an_open_row_asks_for_what_the_server_left_out() {
     };
     assert_eq!(of("c"), (true, true, false));
     assert_eq!(of("d"), (false, true, true));
-    assert_eq!(of("r"), (false, false, false));
+    // The lines it read are only in a whole answer.
+    assert_eq!(of("r"), (false, true, false));
     assert!(fold.fetchable("nothing").is_none());
 }
 

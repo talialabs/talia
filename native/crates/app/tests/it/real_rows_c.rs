@@ -122,15 +122,16 @@ fn a_reset_credit_is_used_once_on_a_real_server() {
     });
     runtime.click("usage-grant");
     until(&mut runtime, "the credit offered", |runtime| {
-        runtime.find("use-credit:0").is_some()
+        !runtime.state.credit_offers().is_empty()
     });
-    runtime.click("use-credit:0");
+    crate::usage_credit::press_credit(&mut runtime, 0);
     until(&mut runtime, "the question of the credit", |runtime| {
         main_of(runtime).credit_asked().is_some()
     });
     assert!(asked("account/rateLimitResetCredit/consume").is_empty());
     let question = main_of(&runtime).credit_asked().expect("a question");
     let confirm = format!("confirm-credit:{}:{}", question.machine, question.input);
+    crate::double_press::wait(&mut runtime, 1.1);
     runtime.click(&confirm);
     until(&mut runtime, "the outcome", |runtime| {
         main_of(runtime).credit_said().is_some()
@@ -175,11 +176,8 @@ fn voice_page(runtime: &mut Runtime<App>) {
         main_of(runtime).speech_models().is_some()
     });
     settle(runtime);
-    // The server's speech models come later and push the rows below them down the page.
-    until(runtime, "the speech models", |runtime| {
-        runtime.find("speech-models").is_some()
-    });
     press(runtime, "voice-cleanup");
+    press(runtime, "voice-advanced");
     until(runtime, "the switch of the cleanup model", |runtime| {
         let switch = runtime.find("own-speech-post-processing-model");
         switch.is_some()

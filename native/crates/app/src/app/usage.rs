@@ -428,6 +428,11 @@ impl Main {
         });
     }
 
+    /// What this session may do is being asked.
+    pub(super) fn checks_session(&self) -> bool {
+        self.usage.checking
+    }
+
     /// Asks again where there is an answer already, which holds until the new one is there.
     pub(super) fn recheck_session(&mut self) {
         if self.usage.may_answer.is_none() || self.usage.checking {
