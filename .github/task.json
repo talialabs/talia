@@ -1,0 +1,15 @@
+{
+ "commit": "f799f05ebc5d14c6725d7f1196b6d4c9b2833f30",
+ "base": "ebd54d5fa97659e1672c616160efe01da555ccc4",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "usage::",
+  "usage_credit::",
+  "held_keys::",
+  "settings::",
+  "usage_rest::",
+  "focus::"
+ ]
+}
