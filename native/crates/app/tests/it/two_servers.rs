@@ -1946,10 +1946,12 @@ fn a_moved_thread_stays_closed_and_the_copy_that_was_left_shows() {
                 moved_away(&mut runtime);
             } else {
                 // As after a restart: both are open, and nobody knows that one was followed.
-                runtime.update(|app, _| {
+                runtime.update(|app, tx| {
                     let tower = app.screen_of_mut("env-tower").expect("Tower");
-                    tower.open_to_side("t4");
+                    tower.open_thread("t4");
+                    app.open_moved("env-tower", "t4", tx);
                 });
+                assert_eq!(chats(&runtime).len(), 2);
                 settle(&mut runtime);
                 moved_away(&mut runtime);
             }
