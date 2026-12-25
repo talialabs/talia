@@ -5,7 +5,7 @@
 //!
 //! It knows what GTK asks for, no more: windows, their menus, shared memory. See `protocol.rs`. A
 //! window is told from another by its number, which the program puts into its title ([`TITLE`]). It is
-//! opened only when the app has said how large that one is.
+//! seen once the app has said how large that one is.
 
 #![cfg(target_os = "linux")]
 

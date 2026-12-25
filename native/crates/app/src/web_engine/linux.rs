@@ -9,6 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::io::{BufRead as _, BufReader, Write as _};
+use std::os::unix::net::UnixStream;
 use std::process::Child;
 use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
@@ -23,14 +24,20 @@ use talia_native_display::program::Does;
 use talia_native_display::{Button, Heard, Held, Press, Screen, Size, Tell, program};
 
 use super::mcp::{Heard as Words, Opened, Said, script};
+use super::tab::{Clear, Opened as OpenedTab, Profile, Tab};
 use super::{Engine, KEY, LEAVES, Lost, Web, folder, is_web};
 use crate::app::App;
 
-pub(super) struct System;
+mod tabs;
+
+#[derive(Default)]
+pub(super) struct System {
+    browsers: tabs::Browsers,
+}
 
 impl System {
     pub(super) fn here() -> Option<Rc<dyn Engine>> {
-        program::is_there().then(|| Rc::new(Self) as Rc<dyn Engine>)
+        program::is_there().then(|| Rc::new(Self::default()) as Rc<dyn Engine>)
     }
 }
 
@@ -61,6 +68,14 @@ impl Engine for System {
             }),
             waker: app.waker,
         })))
+    }
+
+    fn browse(&self, opened: OpenedTab) -> Result<Rc<dyn Tab>, Lost> {
+        self.browsers.open(opened)
+    }
+
+    fn clear(&self, profile: &Profile, what: Clear) {
+        self.browsers.clear(profile, what);
     }
 }
 
@@ -135,7 +150,15 @@ impl fmt::Debug for Page {
     }
 }
 
-fn lock(told: &Mutex<Told>) -> MutexGuard<'_, Told> {
+/// The program ended before anything was seen of it.
+fn not_started() -> Lost {
+    Lost::Engine(
+        "WebKitGTK does not start; the package libwebkit2gtk-4.1 (webkit2gtk4.1) may be missing"
+            .to_owned(),
+    )
+}
+
+fn lock<T>(told: &Mutex<T>) -> MutexGuard<'_, T> {
     told.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -143,6 +166,23 @@ fn wake(waker: Option<&Waker>) {
     if let Some(waker) = waker {
         waker();
     }
+}
+
+/// A thread that writes lines to the program until nobody has any more for it.
+fn writer(mut to: UnixStream) -> std::io::Result<Sender<String>> {
+    let (lines, told) = channel::<String>();
+    thread::Builder::new()
+        .name("web-tells".to_owned())
+        .spawn(move || {
+            for line in told {
+                if writeln!(to, "{line}").is_err() {
+                    break;
+                }
+            }
+            // The program ends with this, and has written down what it keeps by then.
+            let _ = to.shutdown(std::net::Shutdown::Write);
+        })?;
+    Ok(lines)
 }
 
 impl Inner {
@@ -180,22 +220,11 @@ impl Inner {
             None => Does::Page(LEAVES),
         };
         let (child, line) = program::start(theirs, does)?;
-        let (lines, told) = channel::<String>();
-        let mut writes = line.try_clone()?;
         let runs = Runs {
             screen,
-            lines,
+            lines: writer(line.try_clone()?)?,
             child: Some(child),
         };
-        thread::Builder::new()
-            .name("web-tells".to_owned())
-            .spawn(move || {
-                for line in told {
-                    if writeln!(writes, "{line}").is_err() {
-                        break;
-                    }
-                }
-            })?;
         let lines = BufReader::new(line);
         let (told, waker) = (Arc::clone(&self.told), self.waker.clone());
         thread::Builder::new()
@@ -221,16 +250,23 @@ impl Inner {
 
     /// The place for the page is this large, with so many pixels to a point.
     fn laid_out(&self, [_, _, width, height]: [f32; 4], scale: f32) {
-        let size = Size {
-            width: whole(width),
-            height: whole(height),
-            // GTK has whole ones only: what is too large is drawn smaller.
-            scale: whole((scale - 0.01).ceil()),
-        };
-        if size.width > 0 && size.height > 0 && self.size.replace(Some(size)) != Some(size) {
+        if let Some(size) = sized(width, height, scale)
+            && self.size.replace(Some(size)) != Some(size)
+        {
             self.tell(Tell::Size(size));
         }
     }
+}
+
+/// What a place of the layout is for the program; none where there is no room.
+fn sized(width: f32, height: f32, scale: f32) -> Option<Size> {
+    let size = Size {
+        width: whole(width),
+        height: whole(height),
+        // GTK has whole ones only: what is too large is drawn smaller.
+        scale: whole((scale - 0.01).ceil()),
+    };
+    (size.width > 0 && size.height > 0).then_some(size)
 }
 
 #[expect(clippy::cast_possible_truncation, reason = "sizes of a window")]
@@ -284,11 +320,7 @@ impl Web for Page {
         match (told.is_gone, told.is_seen) {
             (false, _) => Ok(true),
             (true, true) => Err(Lost::Page("The page ended unexpectedly.".to_owned())),
-            (true, false) => Err(Lost::Engine(
-                "WebKitGTK does not start; the package libwebkit2gtk-4.1 (webkit2gtk4.1) may be \
-                 missing"
-                    .to_owned(),
-            )),
+            (true, false) => Err(not_started()),
         }
     }
 
@@ -339,15 +371,31 @@ impl Web for Page {
                     .pixels_fit(&self.0.picture, SurfaceFit::Fit),
             );
         let cursor = lock(&self.0.told).cursor;
-        takes_input(place, &self.0).cursor(cursor)
+        let page = Rc::clone(&self.0);
+        let focus = match &self.0.app {
+            Some(shown) => Focus::At(shown.key.clone()),
+            None => Focus::InPane(KEY),
+        };
+        takes_input(place, Rc::new(move |tell| page.tell(tell)), focus).cursor(cursor)
     }
 }
 
+/// The element that has the keys once the page is pressed.
+#[derive(Clone, Debug)]
+enum Focus {
+    At(String),
+    /// In the pane that has the page.
+    InPane(&'static str),
+}
+
+/// Says something to the page.
+type Says = Rc<dyn Fn(Tell)>;
+
 /// The pointer, the wheel and the keys go to the page.
-fn takes_input(place: El, page: &Rc<Inner>) -> El {
-    let page = || Rc::clone(page);
-    let (drag, moves, leaves, wheel) = (page(), page(), page(), page());
-    let (down, up, focus) = (page(), page(), page());
+fn takes_input(place: El, says: Says, element: Focus) -> El {
+    let says = || Rc::clone(&says);
+    let (drag, moves, leaves, wheel) = (says(), says(), says(), says());
+    let (down, up, focus) = (says(), says(), says());
     place
         .focusable(true)
         .pointer_buttons([
@@ -359,7 +407,7 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
         ])
         .on_drag(move |app: &mut App, event: &mut Drag, tx: &mut Tx| {
             let mods = held(tx.mods());
-            drag.tell(Tell::Pointer(event.x.into(), event.y.into(), mods));
+            drag(Tell::Pointer(event.x.into(), event.y.into(), mods));
             let button = match tx.button() {
                 PointerButton::Secondary => Button::Right,
                 PointerButton::Middle => Button::Middle,
@@ -369,33 +417,36 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
             };
             match event.phase {
                 Phase::Down => {
-                    if let Some(shown) = &drag.app {
-                        tx.focus(shown.key.clone(), false);
-                    } else if let Some(main) = app.main_mut() {
-                        tx.focus_in(main.pane_key(), KEY, false);
+                    match &element {
+                        Focus::At(key) => tx.focus(key.clone(), false),
+                        Focus::InPane(key) => {
+                            if let Some(main) = app.main_mut() {
+                                tx.focus_in(main.pane_key(), *key, false);
+                            }
+                        }
                     }
                     if button == Button::Right {
                         // For "Paste" in its menu.
-                        let page = Rc::clone(&drag);
+                        let says = Rc::clone(&drag);
                         tx.read_clipboard(move |_: &mut App, content, _| {
-                            page.tell(Tell::Clipboard(content.text().to_owned()));
+                            says(Tell::Clipboard(content.text().to_owned()));
                         });
                     }
-                    drag.tell(Tell::Button(button, true, mods));
+                    drag(Tell::Button(button, true, mods));
                 }
                 Phase::Move => {}
-                Phase::Up => drag.tell(Tell::Button(button, false, mods)),
+                Phase::Up => drag(Tell::Button(button, false, mods)),
             }
         })
         .on_pointer_move_local(move |_: &mut App, event: PointerEvent, tx: &mut Tx| {
             if !event.pressing {
                 let held = held(tx.mods());
-                moves.tell(Tell::Pointer(event.x.into(), event.y.into(), held));
+                moves(Tell::Pointer(event.x.into(), event.y.into(), held));
             }
         })
         .on_hover_change(move |_: &mut App, inside, _: &mut Tx| {
             if !inside {
-                leaves.tell(Tell::PointerLeft);
+                leaves(Tell::PointerLeft);
             }
         })
         .on_wheel(move |_: &mut App, event: WheelEvent, _: &mut Tx| {
@@ -411,18 +462,18 @@ fn takes_input(place: El, page: &Rc<Inner>) -> El {
             } else {
                 (event.dx, event.dy)
             };
-            wheel.tell(Tell::Wheel((-dx).into(), (-dy).into(), held));
+            wheel(Tell::Wheel((-dx).into(), (-dy).into(), held));
             true
         })
         .on_key(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| key(&down, true, event, tx))
         .on_key_up(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| key(&up, false, event, tx))
         .on_focus_change(move |_: &mut App, focused: bool, _: &mut Tx| {
-            focus.tell(Tell::Focus(focused));
+            focus(Tell::Focus(focused));
         })
 }
 
 /// Whether the page gets it.
-fn key(page: &Rc<Inner>, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn key(says: &Says, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
     match stroke(event) {
         Stroke::App => false,
         Stroke::Leave => {
@@ -432,17 +483,17 @@ fn key(page: &Rc<Inner>, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Stroke::Page(press, held) => {
-            page.tell(Tell::Key { press, down, held });
+            says(Tell::Key { press, down, held });
             true
         }
         Stroke::Paste(press, held) => {
             if down {
-                let page = Rc::clone(page);
+                let says = Rc::clone(says);
                 tx.read_clipboard(move |_: &mut App, content, _| {
-                    page.tell(Tell::Clipboard(content.text().to_owned()));
+                    says(Tell::Clipboard(content.text().to_owned()));
                     for down in [true, false] {
                         let press = press.clone();
-                        page.tell(Tell::Key { press, down, held });
+                        says(Tell::Key { press, down, held });
                     }
                 });
             }

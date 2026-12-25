@@ -11,7 +11,7 @@
  * In:  open <n> <address>, take <n>, seen <n> <0|1>, close <n>, go <n> <address>, back <n>,
  *      forward <n>, stop <n>, reload <n>, hard <n>, zoom <n> <factor>, answer <n> <0|1> <text>,
  *      sign <n> [<name> <password>], give <n> [<file>...], find <n> <words>, next <n>,
- *      previous <n>, unfind <n>, scheme 0 <light|dark>, clear 0 <cookies|cache>
+ *      previous <n>, unfind <n>, drop 0 <download>, scheme 0 <light|dark>, clear 0 <cookies|cache|all>
  * Out: at <n> <loads begun> <address> <title> <loading> <back> <forward>,
  *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>, popup <n> <new n>,
  *      opens <n> <address>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
@@ -20,7 +20,7 @@
  *
  * A page may say and do anything. So nothing here grows with what it does: its state is told at
  * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
- * most, and its downloads have an end. It has no way to say a word to the app itself. */
+ * most, and MOST_DOWNLOADS lie here until the app drops them. It has no way to say a word to the app itself. */
 
 #include <glib/gstdio.h>
 #include <libsoup/soup.h>
@@ -60,6 +60,8 @@ typedef struct {
 } Download;
 
 static GHashTable *all;
+/* The downloads that have ended, and their files. */
+static GHashTable *kept;
 static WebKitWebContext *context;
 static WebKitSettings *settings;
 static const char *downloads;
@@ -421,24 +423,30 @@ static void finished(WebKitDownload *of, gpointer data) {
   tell("downloaded", download->of, id, download->name, bytes, NULL);
   g_free(bytes);
   g_free(id);
+  g_hash_table_insert(kept, GUINT_TO_POINTER(download->id), g_steal_pointer(&download->file));
+}
+
+static void drop_file(gpointer file) {
+  g_unlink(file);
+  g_free(file);
 }
 
 static void downloads_it(WebKitWebContext *of, WebKitDownload *download, gpointer data) {
   WebKitWebView *view = webkit_download_get_web_view(download);
   Tab *tab = view ? tab_of(view) : NULL;
-  if (!tab || under_way >= MOST_DOWNLOADS) {
+  if (!tab || under_way + g_hash_table_size(kept) >= MOST_DOWNLOADS) {
     webkit_download_cancel(download);
     return;
   }
-  Download *kept = g_new0(Download, 1);
-  kept->of = tab->number;
-  kept->id = next_download++;
+  Download *one = g_new0(Download, 1);
+  one->of = tab->number;
+  one->id = next_download++;
   under_way++;
-  g_object_weak_ref(G_OBJECT(download), forget_download, kept);
-  g_signal_connect(download, "decide-destination", G_CALLBACK(destined), kept);
-  g_signal_connect(download, "received-data", G_CALLBACK(received), kept);
-  g_signal_connect(download, "failed", G_CALLBACK(broke), kept);
-  g_signal_connect(download, "finished", G_CALLBACK(finished), kept);
+  g_object_weak_ref(G_OBJECT(download), forget_download, one);
+  g_signal_connect(download, "decide-destination", G_CALLBACK(destined), one);
+  g_signal_connect(download, "received-data", G_CALLBACK(received), one);
+  g_signal_connect(download, "failed", G_CALLBACK(broke), one);
+  g_signal_connect(download, "finished", G_CALLBACK(finished), one);
 }
 
 /* The tabs. */
@@ -544,11 +552,15 @@ static void told(char *line) {
   if (IS("scheme")) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
                  !strcmp(with, "dark"), NULL);
+  } else if (IS("drop")) {
+    g_hash_table_remove(kept, GUINT_TO_POINTER(strtoul(with, NULL, 10)));
   } else if (IS("clear")) {
-    WebKitWebsiteDataTypes types =
-        !strcmp(with, "cookies")
-            ? WEBKIT_WEBSITE_DATA_COOKIES
-            : WEBKIT_WEBSITE_DATA_MEMORY_CACHE | WEBKIT_WEBSITE_DATA_DISK_CACHE;
+    WebKitWebsiteDataTypes types = WEBKIT_WEBSITE_DATA_ALL;
+    const WebKitWebsiteDataTypes cache =
+        WEBKIT_WEBSITE_DATA_MEMORY_CACHE | WEBKIT_WEBSITE_DATA_DISK_CACHE;
+    /* With the cookies goes all that a site knows a person by. */
+    if (!strcmp(with, "cookies")) types &= ~cache;
+    if (!strcmp(with, "cache")) types = cache;
     webkit_website_data_manager_clear(webkit_web_context_get_website_data_manager(context), types, 0,
                                       NULL, NULL, NULL);
   } else if (IS("open") && !tab && number < FIRST_OF_PAGES) {
@@ -608,6 +620,7 @@ int tabs(int count, char **words, gboolean boxed) {
   const char *folder = words[2];
   downloads = words[3];
   all = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, ended);
+  kept = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, drop_file);
 
   WebKitWebsiteDataManager *manager;
   if (*folder) {
@@ -639,6 +652,7 @@ int tabs(int count, char **words, gboolean boxed) {
   gtk_main();
   /* So that what is written down is whole. */
   g_hash_table_destroy(all);
+  g_hash_table_destroy(kept);
   g_object_unref(context);
   g_object_unref(manager);
   return 0;

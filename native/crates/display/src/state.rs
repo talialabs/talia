@@ -129,6 +129,8 @@ pub(crate) struct Surface {
     was_configured: bool,
     /// Of a window: the one its title says.
     number: u32,
+    /// A window that is open, and whose size the app has not said yet.
+    waits: bool,
 }
 
 /// What the app says about the window of a number.
@@ -237,9 +239,16 @@ impl State {
             }
             window.size = size;
         } else {
+            let mut open = self.surfaces.iter_mut();
+            let open = open.find(|(_, one)| one.waits && one.number == number);
+            let surface = open.map(|(id, surface)| {
+                surface.waits = false;
+                surface.was_configured = true;
+                id.clone()
+            });
             let window = Window {
                 size,
-                surface: None,
+                surface,
                 is_stale: false,
             };
             self.windows.insert(number, window);
@@ -352,6 +361,7 @@ impl State {
             geometry: None,
             was_configured: false,
             number: 0,
+            waits: false,
         };
         self.surfaces.insert(resource.id(), surface);
     }
@@ -367,6 +377,7 @@ impl State {
         if let Some(surface) = self.surfaces.get_mut(id) {
             surface.role = Role::None;
             surface.was_configured = false;
+            surface.waits = false;
             surface.picture = None;
         }
         self.over.retain(|one| one != id);
@@ -473,17 +484,18 @@ impl State {
         }
         let first = !surface.was_configured;
         match &surface.role {
-            // A second one of its number, or one the app knows nothing of, is let in nowhere.
             Role::Window(_, toplevel) if first => {
                 let number = surface.number;
-                let window = self.windows.get_mut(&number);
-                let Some(window) = window.filter(|window| window.surface.is_none()) else {
-                    toplevel.close();
-                    return;
-                };
-                surface.was_configured = true;
-                window.surface = Some(id.clone());
-                self.configure_window(number);
+                match self.windows.get_mut(&number) {
+                    None => surface.waits = true,
+                    // A second one of its number is let in nowhere.
+                    Some(window) if window.surface.is_some() => toplevel.close(),
+                    Some(window) => {
+                        window.surface = Some(id.clone());
+                        surface.was_configured = true;
+                        self.configure_window(number);
+                    }
+                }
                 return;
             }
             Role::Menu {

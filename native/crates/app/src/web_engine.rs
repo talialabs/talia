@@ -1,14 +1,15 @@
 //! The web engine of this computer, for what is a web page and not an answer: an HTML file of the
-//! project in its tab, and an app of an MCP server ([`mcp`]). It is the system's own: on a Mac `WKWebView`, which stands in the window at the
-//! place the layout has for it ([`rune::NativeView`]), and on Linux WebKitGTK (`linux.rs`). Nothing
-//! runs on the server and no browser is started.
+//! project in its tab, an app of an MCP server ([`mcp`]), and a browser's tab ([`tab`]). It is the
+//! system's own: on a Mac `WKWebView`, which stands in the window at the place the layout has for it
+//! ([`rune::NativeView`]), and on Linux WebKitGTK (`linux.rs`). Nothing runs on the server and no
+//! browser is started.
 //!
 //! Only the app itself is given a [`machine`]; a picture, a test and a system without one draw such
 //! a file as the pages agents show ([`crate::page`]).
 //!
-//! A page is got from this machine's own address (`media_relay.rs`) and may ask the internet, as in
-//! a browser. It has no session of talia's, nothing of it is kept, and it is given neither camera nor
-//! microphone nor place.
+//! A file's page and an app are got from this machine's own address (`media_relay.rs`) and may ask
+//! the internet, as in a browser. They have no session of talia's, nothing of them is kept, and they
+//! are given neither camera nor microphone nor place.
 
 use std::fmt::Debug;
 use std::rc::Rc;
@@ -19,6 +20,7 @@ use rune::{El, WakeKey, Waker};
 mod linux;
 pub mod mcp;
 pub mod scripted;
+pub mod tab;
 
 /// The element that holds the page.
 pub(crate) const KEY: &str = "file-page-web";
@@ -72,6 +74,17 @@ pub trait Engine {
     fn open(&self, address: &str, waker: Option<Waker>) -> Rc<dyn Web>;
     /// Runs an MCP app, which goes nowhere from its document and opens nothing.
     fn run(&self, app: mcp::Opened) -> Rc<dyn Web>;
+    /// Opens a browser's tab.
+    ///
+    /// # Errors
+    /// When this engine has none.
+    fn browse(&self, _opened: tab::Opened) -> Result<Rc<dyn tab::Tab>, Lost> {
+        Err(Lost::Engine(
+            "This computer's web engine has no tabs.".to_owned(),
+        ))
+    }
+    /// Throws away what a profile keeps, also where none of its tabs runs.
+    fn clear(&self, _profile: &tab::Profile, _what: tab::Clear) {}
 }
 
 /// The system's, where there is one.
