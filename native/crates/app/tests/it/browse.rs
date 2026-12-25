@@ -160,12 +160,9 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     });
     settle(&mut runtime);
     assert_eq!(beside::tabs(&runtime), ["file:src/lamp.rs"]);
-    // Too narrow for both: the tree comes in place of the file.
-    assert!(runtime.find("src/lamp.rs").is_none());
-    click(&mut runtime, "file-back");
+    // The side panel is wide enough for both: the tree stays beside the file.
     assert!(runtime.find("src/lamp.rs").is_some());
-    click(&mut runtime, "file-back");
-    assert!(runtime.find("src/lamp.rs").is_none());
+    assert!(runtime.find("file-back").is_none());
 }
 
 #[test]
@@ -180,7 +177,6 @@ fn refresh_reads_the_picture_that_is_open_again_and_waits_for_the_answer() {
     });
     settle(&mut runtime);
     assert_eq!(pictures(&runtime), before + 1);
-    click(&mut runtime, "file-back");
     // The folders are read again since the scene's change; all of it is here now.
     let folders = asked(&runtime, "projects.listEntries");
     runtime.update(move |app, _| {

@@ -10,8 +10,9 @@ use talia_native::scenes;
 
 use crate::{FRAME, scene_in, settle};
 
-const SIZES: [(f32, f32); 4] = [
+const SIZES: [(f32, f32); 5] = [
     (1000.0, 700.0),
+    (1120.0, 800.0),
     (1280.0, 800.0),
     (1440.0, 900.0),
     (1920.0, 1080.0),

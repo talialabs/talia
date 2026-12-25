@@ -525,3 +525,27 @@ fn many_changes_in_any_order_lose_nothing() {
         );
     }
 }
+
+/// What an agent shows in the other thread leaves the panel that one works in as it is.
+#[test]
+fn a_window_revealed_for_the_other_thread_waits_in_its_panel() {
+    let mut both = Window::of("a");
+    both.beside("b");
+    both.focus("a");
+    both.open("a:browser", Where::Panel);
+    let panel = both.layout.panel().cloned();
+    both.act(|_, put, _| put.reveal(&thread("b"), window("b:browser")));
+    assert_eq!(both.layout.panel().cloned(), panel);
+    both.focus("b");
+    assert_eq!(both.shown(), "[a] | [b] || [b:browser]");
+}
+
+#[test]
+fn a_conversation_is_not_moved_away_from_its_windows() {
+    let mut one = Window::of("a");
+    one.open("a:diff", Where::Tabs);
+    one.focus("a");
+    let before = one.shown();
+    one.act(|layout, _, ids| layout.shift(Direction::Right, ids));
+    assert_eq!(one.shown(), before);
+}

@@ -291,6 +291,8 @@ fn a_thread_goes_to_another_side_with_what_was_written_in_it() {
     assert_eq!(order(&runtime), "t1*! | t3* / t4*");
     let at = on_tab(&runtime, "t4");
     click(&mut runtime, at, Mods::default());
+    let field = crate::split::inside(&runtime, main_of(&runtime).pane(), "message");
+    runtime.click(&field);
     write(&mut runtime, "half a word");
     assert_eq!(written(&runtime, "t4"), "half a word");
     // Never among the tabs of another thread.

@@ -275,6 +275,17 @@ impl PutAway {
         self.sides.entry(thread.key()).or_default()
     }
 
+    /// It is in front in the panel of its thread when the person goes there.
+    pub fn reveal(&mut self, thread: &ThreadRef, content: Content) {
+        let key = content.key();
+        let panel = &mut self.side_mut(thread).panel;
+        if !panel.all.iter().any(|one| one.key() == key) {
+            panel.all.push(content);
+        }
+        panel.front = Some(key);
+        self.folded.remove(&thread.key());
+    }
+
     /// These go away with their thread. `front`: the one that was shown.
     fn put(&mut self, thread: &ThreadRef, to: Where, tabs: Vec<Tab>, front: Option<&str>) {
         let place = tabs.iter().position(|tab| tab.content.is_chat());
@@ -418,7 +429,12 @@ impl Layout {
                 let had = own.iter().any(|tab| tab.content.is_window());
                 put.put(&thread, to, own, front.as_deref());
                 if had && to == Where::Tabs {
-                    put.side_mut(&thread).tabs.chat = place.unwrap_or(0);
+                    let group = &mut put.side_mut(&thread).tabs;
+                    group.chat = place.unwrap_or(0);
+                    // It was in front when it was closed, and is when the thread is back.
+                    if was.shown().is_some_and(|tab| tab.content.is_chat()) {
+                        group.front = Some(chat(&thread).key());
+                    }
                 }
             }
         }
@@ -752,6 +768,17 @@ impl Layout {
                 self.move_side(&tabs, to, ids);
             }
             None => self.place(content, to, ids),
+        }
+    }
+
+    /// [`Layout::move_focused`] sideways. A conversation does not leave its windows for a column of
+    /// its own.
+    pub fn shift(&mut self, direction: Direction, ids: Ids) {
+        let before = self.clone();
+        let talks = self.tab().is_some_and(|tab| tab.content.is_chat());
+        self.move_focused(direction, ids);
+        if talks && self.workspace().columns.len() > before.workspace().columns.len() {
+            *self = before;
         }
     }
 

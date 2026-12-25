@@ -291,7 +291,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let child = child.expect("the thread of the subagent");
 
     // From the panel "Subagents" it opens beside the thread, and leads back there.
-    beside::new_tab(&mut runtime);
+    runtime.click("panel-toggle");
+    runtime.frame(FRAME);
     runtime.click("open:a");
     runtime.frame(FRAME);
     let line = format!("subagent-open:thread:{child}");

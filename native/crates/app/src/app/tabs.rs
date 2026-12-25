@@ -648,7 +648,9 @@ impl Main {
             }
             layout.close(tab, ids);
         });
-        self.open_thread(thread);
+        // A side chat too, which `open_thread` puts beside its thread.
+        self.chose_thread();
+        self.open_alone(thread);
     }
 
     /// A file of a thread's folder by its whole path, as "Copy path" gives it.
@@ -817,9 +819,23 @@ impl Main {
         if !self.is_quiet() || self.has_a_tab(thread) {
             return false;
         }
-        let layout = self.tabs.layout.as_ref();
-        let front = layout.and_then(Layout::front_side).and_then(Pane::shown);
-        front.is_some_and(|tab| !self.is_mine(tab))
+        self.own_side()
+            .and_then(Pane::shown)
+            .is_some_and(|tab| !self.is_mine(tab))
+    }
+
+    /// The side that is worked for, which another server's can be in front of.
+    pub(super) fn own_side(&self) -> Option<&Pane> {
+        let layout = self.layout()?;
+        let own = self.layout_pane().filter(|pane| self.shows_mine(pane));
+        let Some(own) = own else {
+            return layout.front_side();
+        };
+        if layout.sides().any(|side| side.id == own.id) {
+            return Some(own);
+        }
+        let of = own.thread().and_then(|thread| layout.side_of(thread));
+        of.or_else(|| layout.front_side())
     }
 
     /// The thread has become the open one: it is in the front side now, or gone to where it is on
@@ -966,13 +982,17 @@ impl Main {
     }
 
     fn is_there(&self, target: &Target) -> bool {
+        // A side chat stands beside its thread's conversation.
+        self.side_parent(id_of(target)).is_none() && self.has_row(target)
+    }
+
+    /// Its server has it, as a thread or as a side chat.
+    fn has_row(&self, target: &Target) -> bool {
         let id = id_of(target);
         let Target::Thread(thread) = target else {
             return false;
         };
         thread.environment == self.tabs.environment
-            // A side chat stands beside its thread's conversation.
-            && self.side_parent(id).is_none()
             && (self.view.shell.thread(id).is_some()
                 || self.threads.row(id).is_some()
                 || self.may_be_left_out(id))
@@ -1014,7 +1034,11 @@ impl Main {
             .collect();
         let mine = layout.tabs().filter(|tab| self.is_mine(tab));
         let gone = mine.filter_map(|tab| match &tab.content {
-            Content::Chat(target) if !self.is_there(target) => {
+            // The one shown can be a side chat, by "Open in main view".
+            Content::Chat(target)
+                if !self.is_there(target)
+                    && !(self.has_row(target) && self.thread_id() == Some(id_of(target))) =>
+            {
                 Some((tab.id.clone(), had(id_of(target))?))
             }
             _ => None,
@@ -1148,9 +1172,13 @@ impl Main {
         if open && self.is_only_side(&tab) {
             next(self);
         }
-        // What came next may have taken its tab, or there was nothing to open instead.
+        // What came next may have taken its place. Without anything to open instead it stays.
         let tab = self.tab_of(thread).map(|tab| tab.id.clone());
-        if let Some(tab) = tab.filter(|tab| !self.is_only_side(tab)) {
+        let stays = |tab: &String| {
+            let mut shown = self.layout().into_iter().flat_map(Layout::visible);
+            self.is_only_side(tab) && shown.any(|one| one.id == *tab)
+        };
+        if let Some(tab) = tab.filter(|tab| !stays(tab)) {
             self.rearrange_behind(|layout, ids| layout.close(&tab, ids));
         }
     }
@@ -1160,14 +1188,17 @@ impl Main {
     pub fn open_row(&mut self, thread: &str) {
         self.take_row();
         let was = self.front_left(thread).filter(|_| !self.has_a_tab(thread));
-        self.open_listed(thread);
-        let tab = self.tabs.layout.as_ref().and_then(|layout| {
-            let is_it = |tab: &Tab| Some(tab.content.key()) == was;
-            Some(layout.tab_at(layout.find(is_it)?).id.clone())
+        // One step for the way back.
+        self.leading(|main| {
+            main.open_listed(thread);
+            let tab = main.tabs.layout.as_ref().and_then(|layout| {
+                let is_it = |tab: &Tab| Some(tab.content.key()) == was;
+                Some(layout.tab_at(layout.find(is_it)?).id.clone())
+            });
+            if let Some(tab) = tab.filter(|_| main.thread_id() == Some(thread)) {
+                main.show_tab(&tab);
+            }
         });
-        if let Some(tab) = tab.filter(|_| self.thread_id() == Some(thread)) {
-            self.show_tab(&tab);
-        }
     }
 
     /// Opens a thread in a side of its own right of the front one, or brings it there.
@@ -1474,6 +1505,19 @@ impl Main {
                 let of = |name: &str| Some(kept.as_ref()?[name].as_str()?.to_owned());
                 let url = of("url").filter(|url| !url.is_empty());
                 self.reopen_browser_tab(thread, url, of("profile").as_deref());
+                return true;
+            }
+            let of = content.thread();
+            let there = self.layout().is_some_and(|layout| {
+                let at = layout.find_pane(&pane);
+                at.is_some_and(|at| layout.pane_at(at).thread() == of)
+            });
+            if there {
+                let index = Some(index);
+                self.arrange_companions(|_, layout, ids| {
+                    layout.place(content, &Destination::Pane { pane, index }, ids);
+                });
+                self.look_at_surface(&thread, &surface);
             } else {
                 self.open_surface_of(&thread, &surface, None);
             }

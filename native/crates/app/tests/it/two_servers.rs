@@ -16,6 +16,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server, call};
 
+use crate::beside::panel_to_tabs;
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
@@ -329,9 +330,12 @@ fn a_linked_tab_beside_the_shown_server_shows_its_rows() {
     });
     let mut two = two.put_side_by_side();
     let first = two.ids[A].clone();
+    two.click(B, "message");
     two.change(B, |main| {
         main.open_linked_thread(&first, "far", "Tower", None);
+        panel_to_tabs(main);
     });
+    two.click(A, "message");
     two.until("the rows of the linked thread", |two| {
         let mut elements = two.runtime.elements().into_iter();
         elements.any(|one| {
@@ -394,6 +398,8 @@ fn a_file_and_a_shell_are_those_of_the_panes_server() {
         two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::File("notes.txt".to_owned()));
+            // The side panel is of one thread alone.
+            panel_to_tabs(main);
         });
     }
     two.until("both editors", |two| {
@@ -1177,9 +1183,9 @@ fn a_commit_and_a_push_are_of_the_checkout_of_the_server_with_the_keyboard() {
     two.end();
 }
 
-/// A page has one tab on the window: opened on another server it shows that one's.
+/// A page is a tab of the thread it was opened for: each side has its own server's.
 #[test]
-fn a_page_is_one_tab_of_the_server_it_was_opened_on_last() {
+fn a_page_of_each_side_is_its_own_servers() {
     let mut two = Two::side_by_side();
     for at in [A, B] {
         two.click(at, "message");
@@ -1190,7 +1196,7 @@ fn a_page_is_one_tab_of_the_server_it_was_opened_on_last() {
     }
     let layout = two.of(B).and_then(Main::layout).expect("tabs");
     let pages = { layout.tabs() }.filter(|tab| matches!(tab.content, Content::Page { .. }));
-    assert_eq!(pages.count(), 1);
+    assert_eq!(pages.count(), 2);
     two.click(B, "pull-search");
     two.types("lamp");
     assert_eq!(two.of(B).expect("a server").pulls.search.text, "lamp");

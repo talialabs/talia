@@ -121,7 +121,7 @@ fn many(app: &mut App, dark: bool) {
     }
     main.change_layout(|prefs| prefs.side_pane_placement = SidePanePlacement::NewTab);
     for number in 1..=9 {
-        main.open_project_file(&format!("src/harbour/lamp_{number}.rs"), None, true);
+        main.open_project_file(&format!("src/harbour/lamp_{number}.rs"), None, false);
     }
 }
 

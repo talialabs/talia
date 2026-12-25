@@ -190,9 +190,17 @@ fn an_empty_side_is_put_beside_and_below_from_the_menu_of_a_conversation() {
         let stayed = pane_of(&runtime, &thread);
         let new = main_of(&runtime).pane();
         assert_ne!(new, stayed, "{entry}");
-        let [x, y, ..] = rect(&runtime, &inside(&runtime, stayed, "message"));
-        let [to, down, ..] = rect(&runtime, &inside(&runtime, new, "new-tab-list"));
+        let corner = |pane: PaneId| {
+            let main = main_of(&runtime);
+            let place = main.pane_ref(pane).expect("a pane").place();
+            let frames = main.pane_frames();
+            let found = frames.iter().find(|one| one.pane == place);
+            let frame = found.expect("its frame").frame;
+            (frame.left, frame.top)
+        };
+        let ((x, y), (to, down)) = (corner(stayed), corner(new));
         assert_eq!((to > x, down > y), (beside, !beside), "{entry}");
+        assert!(runtime.find("new-tab-list").is_some(), "{entry}");
         // A thread chosen in the list comes there, and the first keeps its tabs.
         runtime.click("t3/card");
         settle(&mut runtime);

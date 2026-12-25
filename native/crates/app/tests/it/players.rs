@@ -323,7 +323,7 @@ fn a_side_chat_has_players_that_play_until_something_takes_its_place() {
     woken(&mut runtime);
     woken(&mut runtime);
     assert_eq!(made.clip("horn.mp3").state.get(), State::Playing);
-    beside::new_tab(&mut runtime);
+    beside::new_tab_in_panel(&mut runtime);
     let main = runtime.state.main_mut().expect("the main screen");
     main.from_launcher(|main| main.open_surface(Surface::Diff));
     woken(&mut runtime);

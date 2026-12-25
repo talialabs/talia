@@ -187,14 +187,13 @@ impl Main {
         self.take_row();
         // A page is of this server, and so is the thread it is a tab of.
         let mine = |main: &Self| {
-            let side = main.layout().and_then(Layout::front_side);
+            let side = main.own_side();
             side.is_some_and(|side| side.shown().is_some_and(|tab| main.is_mine(tab)))
         };
         if of.is_none() && self.has_tabs() && !mine(self) {
             self.show_own_tab();
         }
-        let front = self.layout().and_then(Layout::front_side);
-        let of = of.or_else(|| front?.talk().cloned());
+        let of = of.or_else(|| self.own_side()?.talk().cloned());
         let content = content.of_thread(of);
         let at = self.layout_prefs().new_tab_at();
         self.rearrange_with(|companions, layout, ids| {
@@ -317,6 +316,11 @@ impl Main {
 
     /// "Back" at the foot of the list: to the thread that was open last. The page's tab stays.
     pub fn back_from_page(&mut self) {
+        let own = self.panel_thread().map(|of| of.thread);
+        if let Some(thread) = own.filter(|id| self.tab_page().is_some() && self.has_thread(id)) {
+            self.open_thread(&thread);
+            return;
+        }
         let last = self
             .trail
             .last_thread(&self.machine, |id| self.has_thread(id));

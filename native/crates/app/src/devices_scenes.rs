@@ -253,6 +253,8 @@ pub fn beside(main: &mut Main, panes: [PaneId; 2]) {
             main.put_surface(&thread, &now, &list, true);
             threads.push(thread);
         });
+        // The side panel is of one thread alone.
+        crate::beside_scenes::to_tabs(main);
     }
     let mut state = state("", &[]);
     state["sessions"] = (threads.iter())

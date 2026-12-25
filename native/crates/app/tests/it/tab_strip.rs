@@ -167,7 +167,10 @@ fn the_buttons_at_the_ends_go_along_the_row() {
 #[test]
 fn a_wheel_over_the_row_and_beside_it_goes_along_it() {
     let mut runtime = scene("many-tabs");
-    show(&mut runtime, "t3");
+    let first = main_of(&runtime).tab_pane().expect("tabs").tabs[0]
+        .id
+        .clone();
+    act(&mut runtime, |main| main.show_tab(&first));
     let row = rect(&runtime, "/tabs").expect("the row");
     let plus = rect(&runtime, "new-tab").expect("a plus");
     let still = start(&runtime);

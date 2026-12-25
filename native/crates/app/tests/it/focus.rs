@@ -507,9 +507,11 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     let mut runtime = scene("issue-beside");
     let main = main_mut(&mut runtime);
     let link = main.linked_issues().first().cloned().expect("a link");
+    crate::beside::panel_to_tabs(main);
     main.open_beside("t3", Direction::Right);
     let right = main.pane_of("t3").expect("a pane");
     main.in_pane(right, |main| main.open_linked_issue(&link));
+    crate::beside::panel_to_tabs(main);
     let threads = serde_json::json!({"threads": []});
     issues_scenes::answer(main, "issues.linkedThreads", Ok(threads));
     issues_scenes::answer(main, "issues.detail", Ok(issues_scenes::detail()));

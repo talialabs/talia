@@ -11,8 +11,8 @@
 
 use talia_native_client::layout_prefs::{LayoutPrefs, SidePanePlacement, TerminalPlacement};
 use talia_native_client::tabs::{
-    Companion, Content, Destination, Ids, Layout, NewTabAt, Open, Placement, PutAway, Tab, Target,
-    ThreadRef, Where, companion_share,
+    Companion, Content, Destination, Ids, Layout, NewTabAt, Open, Pane, Placement, PutAway, Tab,
+    Target, ThreadRef, Where, companion_share,
 };
 
 use super::right::Surface;
@@ -57,15 +57,29 @@ fn is_shown(layout: &Layout, tab: &str) -> bool {
     layout.visible().any(|one| one.id == tab)
 }
 
-/// The terminals of a thread that stand below its conversation or among its tabs, and not in the
-/// panel: those that ⌘J is about.
-fn drawer(layout: &Layout, thread: &ThreadRef) -> Vec<(String, Where)> {
+/// The terminals of a thread that ⌘J is about, which puts them at `to`: those below its
+/// conversation or among its tabs, and in the panel only where that is their place.
+fn drawer(layout: &Layout, thread: &ThreadRef, to: Where) -> Vec<(String, Where)> {
     let all = layout.surfaces_of(thread).into_iter();
     let all = all.map(|at| layout.tab_at(at));
     all.filter(|tab| surface_of(tab).is_some_and(is_terminal))
         .filter_map(|tab| Some((tab.id.clone(), layout.stands(&tab.id)?)))
-        .filter(|(_, stands)| *stands != Where::Panel)
+        .filter(|(_, stands)| to == Where::Panel || *stands != Where::Panel)
         .collect()
+}
+
+fn placed(prefs: &LayoutPrefs, surface: &str) -> Where {
+    if is_terminal(surface) {
+        return match prefs.terminal_placement {
+            TerminalPlacement::AttachedBelow => Where::Below,
+            TerminalPlacement::NewTab => Where::Tabs,
+            TerminalPlacement::NewColumn => Where::Panel,
+        };
+    }
+    match prefs.side_pane_placement {
+        SidePanePlacement::BesideChat | SidePanePlacement::NewColumn => Where::Panel,
+        SidePanePlacement::NewTab => Where::Tabs,
+    }
 }
 
 impl State {
@@ -116,17 +130,7 @@ impl State {
     /// Where a surface opens that is in no place yet ("Terminals open", "The side panel's things
     /// open").
     fn usual(&self, surface: &str) -> Where {
-        if is_terminal(surface) {
-            return match self.1.terminal_placement {
-                TerminalPlacement::AttachedBelow => Where::Below,
-                TerminalPlacement::NewTab => Where::Tabs,
-                TerminalPlacement::NewColumn => Where::Panel,
-            };
-        }
-        match self.1.side_pane_placement {
-            SidePanePlacement::BesideChat | SidePanePlacement::NewColumn => Where::Panel,
-            SidePanePlacement::NewTab => Where::Tabs,
-        }
+        placed(&self.1, surface)
     }
 
     /// What a tab of the layout shows of a thread. None for what this version does not know.
@@ -265,7 +269,7 @@ impl State {
                 .filter(|tab| tab.content.thread() == Some(thread));
             let focused = focused.filter(|tab| surface_of(tab).is_some_and(is_terminal));
             let focused = focused.and_then(|tab| stands(&tab.id));
-            let below = { drawer(layout, thread) }
+            let below = { drawer(layout, thread, to) }
                 .iter()
                 .any(|(_, at)| *at == Where::Below);
             to = focused.unwrap_or(if below { Where::Below } else { to });
@@ -328,7 +332,7 @@ impl State {
             self.usual(surface)
         };
         let here = layout.side_of(thread).is_some();
-        let others = drawer(layout, thread);
+        let others = drawer(layout, thread, Where::Below);
         let after = match to {
             Where::Panel => layout
                 .panel_of(thread)
@@ -472,17 +476,20 @@ impl Main {
 
     /// Those of them that belong below the conversation, and not to the side panel.
     pub(super) fn drawer_of(&self, thread: &str) -> Vec<String> {
-        let of = self.thread_ref(thread);
+        let (of, to) = (self.thread_ref(thread), self.terminals_go());
         let side = self.companions().0.sides.get(&of.key());
+        let panel = side.filter(|_| to == Where::Panel);
+        let panel = panel.into_iter().flat_map(|side| &side.panel.all);
         let away: Vec<&str> = { side.into_iter() }
             .flat_map(|side| side.tabs.all.iter().chain(&side.below.all))
+            .chain(panel)
             .filter_map(|one| match one {
                 Content::Surface { surface, .. } => Some(surface.as_str()),
                 _ => None,
             })
             .collect();
         let there = self.layout().map(|layout| {
-            let tabs = drawer(layout, &of).into_iter();
+            let tabs = drawer(layout, &of, to).into_iter();
             let tabs = tabs.filter_map(|(tab, _)| Some(layout.tab_at(layout.find_tab(&tab)?)));
             tabs.filter_map(surface_of).collect()
         });
@@ -583,7 +590,7 @@ impl Main {
             return;
         };
         let shown = self.layout().is_some_and(|layout| {
-            let mut tabs = drawer(layout, &thread).into_iter();
+            let mut tabs = drawer(layout, &thread, self.terminals_go()).into_iter();
             tabs.any(|(tab, _)| is_shown(layout, &tab))
         });
         if !shown {
@@ -600,8 +607,19 @@ impl Main {
                 companions.add(layout, &thread, &surface.id(), ids);
                 return;
             }
+            // The panel is of the thread that is worked in: another one's waits in its own.
+            let id = surface.id();
+            let elsewhere = layout.pane().and_then(Pane::thread) != Some(&thread)
+                && layout.panel_of(&thread).is_none();
+            if elsewhere
+                && companions.usual(&id) == Where::Panel
+                && find(layout, &thread, &id).is_none()
+            {
+                companions.0.reveal(&thread, content(&thread, &id));
+                return;
+            }
             let focused = layout.tab().map(|tab| tab.id.clone());
-            companions.open(layout, &thread, &surface.id(), None, ids);
+            companions.open(layout, &thread, &id, None, ids);
             if let Some(focused) = focused {
                 layout.focus_tab(&focused, ids);
             }
@@ -656,8 +674,13 @@ impl Main {
         self.preview_of(&held.thread) == Some(&held.surface.id())
     }
 
-    /// ⌘J: the terminals go below their conversation, or behind it when they are there
-    /// (`toggleThreadTerminalPane`). False when the thread has none.
+    /// Where "Terminals open" puts them.
+    fn terminals_go(&self) -> Where {
+        placed(&self.layout_prefs(), "terminal:")
+    }
+
+    /// ⌘J: the terminals go below their conversation, or where else "Terminals open" says, or
+    /// behind it when they are there (`toggleThreadTerminalPane`). False when the thread has none.
     pub(super) fn toggle_terminal_tabs(&mut self) -> bool {
         let Some(thread) = self.panel_thread() else {
             return false;
@@ -666,30 +689,46 @@ impl Main {
             return false;
         }
         self.arrange_companions(|companions, layout, ids| {
-            let all = drawer(layout, &thread);
-            let under =
-                |(tab, stands): &(String, Where)| (*stands == Where::Below).then(|| tab.clone());
-            let below: Vec<String> = all.iter().filter_map(under).collect();
+            let to = companions.usual("terminal:");
+            if to == Where::Panel && companions.0.folded.contains(&thread.key()) {
+                companions.unfold(layout, &thread, ids);
+            }
+            let all = drawer(layout, &thread, to);
+            let at = |place: Where| -> Vec<String> {
+                let there = all.iter().filter(|(_, stands)| *stands == place);
+                there.map(|(tab, _)| tab.clone()).collect()
+            };
+            let there = at(to);
+            let shown = { all.iter() }.find(|(tab, _)| is_shown(layout, tab));
+            let shown = shown.cloned();
             let Some(chat) = layout.chat_of(&thread, None) else {
                 return;
             };
-            if below.is_empty() {
-                let tabs: Vec<String> = all.into_iter().map(|(tab, _)| tab).collect();
-                let last = { tabs.iter() }.find(|tab| is_shown(layout, tab));
-                let last = last.or(tabs.last()).cloned();
-                layout.move_windows(&tabs, Where::Below, companions.below_share(), ids);
+            let talk = layout.tab_at(chat).id.clone();
+            if shown.as_ref().is_none_or(|(_, stands)| *stands != to) {
+                let last = there.last().cloned();
+                let last = last.or_else(|| shown.map(|(tab, _)| tab));
+                let last = last.or_else(|| all.last().map(|(tab, _)| tab.clone()));
+                for from in [Where::Tabs, Where::Below] {
+                    if from != to && there.is_empty() {
+                        layout.move_windows(&at(from), to, companions.below_share(), ids);
+                    }
+                }
                 if let Some(last) = last {
                     layout.focus_tab(&last, ids);
                 }
                 return;
             }
-            let talk = layout.tab_at(chat).id.clone();
+            if to == Where::Tabs {
+                layout.focus_tab(&talk, ids);
+                return;
+            }
             let shown = layout.pane_at(chat).active.clone();
             let to = Destination::Pane {
                 pane: layout.pane_at(chat).id.clone(),
                 index: Some(chat.tab + 1),
             };
-            layout.move_tabs(&below, &to, ids);
+            layout.move_tabs(&there, &to, ids);
             layout.focus_tab(&shown.unwrap_or(talk), ids);
         });
         true
@@ -738,7 +777,7 @@ impl Main {
         let Some((thread, layout)) = self.panel_thread().zip(self.layout()) else {
             return false;
         };
-        let mut tabs = drawer(layout, &thread).into_iter();
+        let mut tabs = drawer(layout, &thread, self.terminals_go()).into_iter();
         tabs.any(|(tab, _)| is_shown(layout, &tab) && self.draws_tab(&tab))
     }
 
@@ -787,9 +826,12 @@ impl Main {
             }
             companions.unfold(layout, &thread, ids);
             let shown = { layout.panel_of(&thread) }.and_then(|panel| panel.active.clone());
-            match shown {
-                Some(tab) => layout.focus_tab(&tab, ids),
-                None => done = false,
+            if let Some(tab) = shown {
+                layout.focus_tab(&tab, ids);
+            } else if companions.usual("") == Where::Tabs {
+                done = turn_windows(layout, &thread, ids);
+            } else {
+                done = false;
             }
         });
         done
@@ -858,6 +900,10 @@ impl Main {
         let Some(thread) = self.panel_thread() else {
             return;
         };
+        if placed(&self.layout_prefs(), "") == Where::Tabs {
+            self.new_tab();
+            return;
+        }
         self.arrange_companions(|companions, layout, ids| {
             let launcher = Content::panel_launcher(&thread, ids);
             let at = NewTabAt::AfterCurrent;
@@ -944,6 +990,30 @@ impl Main {
         });
         Some(was)
     }
+}
+
+/// ⌥⌘B where what stands beside a conversation opens in tabs: from one of these to the conversation,
+/// and back to the last of them. False when there is none.
+fn turn_windows(layout: &mut Layout, thread: &ThreadRef, ids: Ids) -> bool {
+    let Some(chat) = layout.chat_of(thread, None) else {
+        return false;
+    };
+    let talk = layout.tab_at(chat).id.clone();
+    let side = layout.pane_at(chat);
+    let shown = side.shown().filter(|tab| tab.id != talk);
+    if let Some((tab, empty)) = shown.map(|tab| (tab.id.clone(), tab.content.is_launcher())) {
+        if empty {
+            layout.close(&tab, ids);
+        }
+        layout.focus_tab(&talk, ids);
+        return true;
+    }
+    let window = |tab: &&Tab| surface_of(tab).is_some_and(|one| !is_terminal(one));
+    let last = side.tabs.iter().rfind(window).map(|tab| tab.id.clone());
+    if let Some(last) = &last {
+        layout.focus_tab(last, ids);
+    }
+    last.is_some()
 }
 
 /// Where "the other place" is: the side panel from the tabs, the tabs from there.

@@ -188,11 +188,10 @@ fn the_launcher_has_two_columns_and_the_arrows_go_through_them() {
     };
     let row = |nth: usize| format!("open:{}", order[nth]);
     // From the tab itself to its first row, and round to the last.
-    assert!(go(&mut runtime, Key::Down).starts_with("start:"));
-    assert_eq!(go(&mut runtime, Key::Up), "start-add");
-    assert!(go(&mut runtime, Key::Right).starts_with("start:"));
-    while !go(&mut runtime, Key::Down).starts_with("open:") {}
-    assert_eq!(focused(&runtime), row(0));
+    assert_eq!(go(&mut runtime, Key::Down), row(0));
+    // The pages stand under them.
+    assert!(go(&mut runtime, Key::Up).starts_with("start-page:"));
+    assert_eq!(go(&mut runtime, Key::Right), row(0));
     assert_eq!(go(&mut runtime, Key::Right), row(1));
     assert_eq!(go(&mut runtime, Key::Down), row(3));
     assert_eq!(go(&mut runtime, Key::Left), row(2));
@@ -226,7 +225,7 @@ fn p_in_the_launcher_opens_the_threads_pull_request() {
 fn a_letter_typed_elsewhere_opens_nothing() {
     let mut runtime = scene("tools");
     press(&mut runtime, command('d'));
-    beside::new_tab(&mut runtime);
+    beside::new_tab_in_panel(&mut runtime);
     runtime.click("message");
     press(&mut runtime, typed('t'));
     assert_eq!(main_of(&runtime).held_terminal(), None);
@@ -242,7 +241,10 @@ fn escape_puts_the_launcher_away() {
     assert!(runtime.find("open:d").is_some());
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(runtime.find("open:d").is_none());
-    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    // It was a tab of the conversation's, which is seen again; the panel stays.
+    assert_eq!(main_of(&runtime).surface(), None);
+    assert!(runtime.find("message").is_some());
+    assert_eq!(beside::shown(&runtime), ["diff"]);
 }
 
 fn pick(runtime: &mut Runtime<App>, title: &str) {

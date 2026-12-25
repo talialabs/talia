@@ -404,7 +404,8 @@ impl Main {
             return;
         }
         match self.first_to_open() {
-            Some(first) => self.open_thread(&first),
+            // Nobody chose this one either.
+            Some(first) => linked::State::keeping_gone_to(self, |main| main.open_thread(&first)),
             None => self.new_tab(),
         }
     }

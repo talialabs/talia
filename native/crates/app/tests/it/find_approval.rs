@@ -467,7 +467,7 @@ fn waits(runtime: &mut Runtime<App>, millis: i64) {
 }
 
 /// The windows in which a message can lie over an "Allow"; in wider ones the page is left of it.
-const NARROW: [(f32, f32); 2] = [SIZES[0], SIZES[1]];
+const NARROW: [(f32, f32); 2] = [SIZES[0], (1120.0, 800.0)];
 
 fn stacked(count: u64, size: (f32, f32)) -> Runtime<App> {
     stacked_at(count, size, false)

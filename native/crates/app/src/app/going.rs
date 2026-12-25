@@ -93,7 +93,9 @@ impl Place {
     fn is(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Thread(one), Self::Thread(other)) => one == other,
-            (Self::Page(one, _), Self::Page(other, _)) => one == other,
+            (Self::Page(one, of), Self::Page(other, by)) => {
+                one == other && of.thread() == by.thread()
+            }
             _ => false,
         }
     }

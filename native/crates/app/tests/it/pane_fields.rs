@@ -121,8 +121,7 @@ fn written_in_turn(panes: &mut Panes, key: &str, text: fn(&Main) -> String) {
     assert_eq!(texts, [[0, 2, 0], [2, 0, 2]], "{key}");
 }
 
-/// A page has one tab on the window, which goes to the server it was opened on last. What is written
-/// on it stays with the server: in the second, then in the first, then in the second again.
+/// Each server's thread has its own tab of a page. What is written on it stays with the server: in the second, then in the first, then in the second again.
 /// `then` is done where a server has just opened it, with whether that is for the first time.
 fn written_on_the_page_in_turn(
     page: Page,
@@ -144,7 +143,8 @@ fn written_on_the_page_in_turn(
         types(&mut runtime, words);
         let layout = main_of(&runtime).layout().expect("the tabs");
         let pages = { layout.tabs() }.filter(|tab| matches!(tab.content, Content::Page { .. }));
-        assert_eq!(pages.count(), 1, "{key}");
+        let expected = if words == "77" { 1 } else { 2 };
+        assert_eq!(pages.count(), expected, "{key}");
     }
     let texts = servers.map(|server| {
         let main = runtime.state.screen_of_mut(server).expect("the server");

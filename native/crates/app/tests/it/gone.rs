@@ -140,6 +140,8 @@ fn your_own_delete_and_archive_keep_the_keyboard() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.keep_preference("confirmThreadDelete", false.into());
+        main.open_beside("t3", Direction::Right);
+        main.open_row("t1");
         main.row_action("t1", RowAction::Archive);
     });
     settle(&mut runtime);

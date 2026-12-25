@@ -313,6 +313,8 @@ fn rest(runtime: &mut Runtime<App>) {
 #[test]
 fn pages_are_stepped_through_zoomed_and_searched_and_marked_words_copied() {
     let mut runtime = scene_timed("pdf", || scenes::NOW + LATER.get());
+    // Without the tree beside it a page is too large for all three to be in sight.
+    click(&mut runtime, "file-explorer");
     assert!(shows(&runtime, "1 / 3 pages"), "{:?}", texts(&runtime));
     let drawn = main_of(&runtime).pdf_open("docs/manual.pdf");
     assert!(drawn.is_some_and(|open| open.pages.contains_key(&0)));
@@ -480,6 +482,9 @@ fn a_search_goes_to_a_hit_whose_text_arrives_after_the_words_were_typed() {
     // Where the caret is when a thread has opened is a matter of timing: here it is in the
     // message, where it is on a busy machine.
     click(runtime, composer::FIELD);
+    // Without the tree beside it, which leaves a page too small to hide the last one.
+    show(runtime, PROGRAM, patient(), "README.md");
+    click(runtime, "file-explorer");
     show(runtime, PROGRAM, patient(), "docs/manual.pdf");
     until(runtime, "the pages", drawn);
     assert!(document(runtime).is_some_and(|open| !open.texts.contains_key(&5)));
@@ -568,13 +573,13 @@ fn a_lost_worker_costs_a_page_at_most_and_a_failed_document_can_be_tried_again()
     served.end();
 }
 
-/// Puts the tab of the pane with the keyboard into a pane of its own, to the right.
+/// Puts the tab of the side panel, which has the keyboard, over its conversation.
 fn split_off(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let tab = main.tab_pane().and_then(|pane| pane.shown());
         let tab = tab.expect("a tab").id.clone();
-        main.move_windows(std::slice::from_ref(&tab), Where::Panel);
+        main.move_windows(std::slice::from_ref(&tab), Where::Tabs);
     });
     settle(runtime);
 }

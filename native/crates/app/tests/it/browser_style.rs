@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser_draw::styles::Field;
-use talia_native_client::tabs::Direction;
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -201,16 +200,9 @@ fn how_many(runtime: &Runtime<App>, key: &str) -> usize {
 #[test]
 fn beside_another_pane_a_list_is_drawn_once_and_goes_with_the_marking() {
     let mut runtime = scene_in("browser-style", (2400.0, 900.0), || scenes::NOW);
-    let main = runtime.state.main_mut().expect("the main screen");
-    let marked = main.pane();
-    main.open_beside("t3", Direction::Right);
-    settle(&mut runtime);
-    runtime
-        .state
-        .main_mut()
-        .expect("the main screen")
-        .focus_pane(marked);
-    settle(&mut runtime);
+    // The page is in the side panel, and its conversation in the other pane.
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.panes().len(), 2);
     press(&mut runtime, "browser-style-weight-trigger");
     assert_eq!(how_many(&runtime, "browser-style-weight-option-700"), 1);
     runtime.click("browser-style-weight-option-700");

@@ -583,6 +583,8 @@ pub(crate) fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
             main.browser_area(area, 0);
             main.open_surface(Surface::Browser("tab-1".to_owned()));
         });
+        // The side panel is of one thread alone.
+        crate::beside::panel_to_tabs(main);
         settle(runtime);
         let watched = actions(runtime)
             .iter()

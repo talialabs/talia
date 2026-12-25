@@ -817,12 +817,15 @@ fn an_open_diff_comes_back_after_a_start() {
     assert!(day.shows("textbox", "Message"));
 
     day.press("button", "Close First thread");
-    day.until("the diff alone", |day| !day.shows("textbox", "Message"));
-    day.reopen();
-    day.until("the file without its conversation", |day| {
-        day.shows("button", file)
+    // What stood beside the conversation goes and comes with it.
+    day.until("nothing of the thread", |day| {
+        !day.shows("textbox", "Message") && !day.shows("button", file)
     });
-    assert!(!day.shows("textbox", "Message"));
+    day.reopen();
+    day.open("First thread");
+    day.until("the file with its conversation", |day| {
+        day.shows("button", file) && day.shows("textbox", "Message")
+    });
     day.end();
 }
 

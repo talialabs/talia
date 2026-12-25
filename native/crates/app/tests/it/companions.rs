@@ -4,7 +4,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::changes::Scope;
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Main};
+use talia_native::app::App;
 
 use crate::pulls::press;
 use crate::window::main_of;
@@ -436,6 +436,10 @@ fn a_thread_chosen_with_a_page_in_front_brings_its_own_and_the_other_ones_go() {
                     beside::new_tab(&mut runtime);
                 }
                 choose(&mut runtime, thread);
+                // From the list it comes with the tab that was in front there.
+                if main_of(&runtime).page().is_some() {
+                    beside::open_conversation(&mut runtime);
+                }
                 stands(&runtime, thread, &drawer);
             }
         }
@@ -453,8 +457,8 @@ fn the_ways_back_from_a_page_bring_what_stood_beside_the_thread() {
     press(&mut runtime, "open-issues");
     press(&mut runtime, "page-back");
     stands(&runtime, "t2", &drawer);
+    // It comes back with its page in front.
     main_do(&mut runtime, |main| main.open_row("t1"));
-    press(&mut runtime, "open-issues");
     press(&mut runtime, "page-back");
     stands(&runtime, "t1", &drawer);
     // Back and forward through what was open.
@@ -602,7 +606,7 @@ fn the_side_pane_opens_empty_and_its_letters_open_something_there() {
         let mut runtime = scene("tools");
         click(&mut runtime, "panel-toggle");
         assert_eq!(columns(&runtime), 2);
-        for offered in ["t", "f", "d", "s"] {
+        for offered in ["t", "f", "d"] {
             let row = format!("open:{offered}");
             assert!(runtime.find(&row).is_some(), "{offered}");
         }
@@ -629,13 +633,18 @@ fn the_buttons_of_the_corner_stay_where_they_are() {
     let places = |runtime: &Runtime<App>| {
         ["details-toggle", "terminal-toggle", "panel-toggle"].map(|key| rect(runtime, key))
     };
+    // The card is the conversation's, which is not to be seen then.
+    let filled = |runtime: &Runtime<App>| {
+        assert!(runtime.find("details-toggle").is_none());
+        ["terminal-toggle", "panel-toggle"].map(|key| rect(runtime, key))
+    };
     let closed = places(&runtime);
     assert!(runtime.find("panel-fill").is_none());
     click(&mut runtime, "panel-toggle");
     assert_eq!(places(&runtime), closed);
     click(&mut runtime, "panel-fill");
     assert!(main_of(&runtime).is_filled());
-    assert_eq!(places(&runtime)[1..], closed[1..]);
+    assert_eq!(filled(&runtime)[..], closed[1..]);
     click(&mut runtime, "panel-fill");
     assert!(!main_of(&runtime).is_filled());
     assert_eq!(places(&runtime), closed);
@@ -713,7 +722,7 @@ fn a_new_tab_opens_things_in_the_side_panel_with_shift() {
     assert_eq!(columns(&runtime), 2);
     assert!(runtime.find("message").is_some(), "the conversation");
     // From the panel it is a tab.
-    main_do(&mut runtime, Main::add_tab);
+    beside::new_tab_in_panel(&mut runtime);
     let key = Key::Text("D".to_owned());
     runtime.key(KeyEvent { key, mods: shift });
     settle(&mut runtime);

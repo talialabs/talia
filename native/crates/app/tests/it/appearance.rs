@@ -91,7 +91,7 @@ fn a_larger_interface_size_draws_everything_larger_and_goes_back() {
 
 #[test]
 fn a_wider_chat_widens_the_message_field() {
-    let mut runtime = scene("appearance");
+    let mut runtime = crate::scene_in("appearance", (1440.0, 900.0), || scenes::NOW);
     click(&mut runtime, "chat-width-trigger");
     click(&mut runtime, "chat-width-option-full");
     assert_eq!(chat_width(main_of(&runtime).device()), Width::Full);

@@ -10,6 +10,7 @@ use talia_native::app::{App, Main, PaneId, Server};
 use talia_native::pull_code_scenes::{self, comment_on};
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
 use talia_native::{comment_help_scenes, host_with, issues_scenes, pull_head_scenes, scenes};
+use talia_native_client::tabs::Where;
 use talia_native_client::{Action, Store};
 
 use crate::panes::both;
@@ -113,6 +114,9 @@ fn show(main: &mut Main, number: u64) -> PaneId {
         repository: "Harbour/Lighthouse".into(),
         number,
     });
+    // The side panel is of one thread alone; among the tabs both are in sight.
+    let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+    main.move_windows(&[shown.expect("its tab")], Where::Tabs);
     let this = |main: &Main| {
         let shown = main.surface();
         matches!(shown, Some(Surface::PullRequest { number: one, .. }) if *one == number)

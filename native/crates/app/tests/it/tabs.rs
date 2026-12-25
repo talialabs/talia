@@ -606,6 +606,17 @@ fn a_side_chats_tab_opens_it_in_the_main_view() {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == "t4") {
+            let row = Arc::make_mut(row);
+            (row.kin.parent, row.kin.side_chat) = (Some("t1".to_owned()), true);
+        }
+        view.shell = shell.into();
+        main.show_at_once(view);
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
         main.open_surface(Surface::Side("t4".to_owned()));
     });
     settle(&mut runtime);
@@ -620,6 +631,15 @@ fn a_side_chats_tab_opens_it_in_the_main_view() {
     assert_eq!(main_of(&runtime).surface(), None);
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
     assert_eq!(tabs(&runtime).len(), count);
+    // The next list of threads leaves it there.
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        view.shell = (*view.shell).clone().into();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
 }
 
 #[test]
