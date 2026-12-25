@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use rune::{
-    Anim, Color, Cursor, Drag, El, Icon, Key, KeyEvent, LineCap, MagnifyEvent, Path, Phase as Hold,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, LineCap, MagnifyEvent, Path, Phase as Hold,
     PointerEvent, ScrollSpec, Shape, TextEdit, TextStyle, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
@@ -839,7 +839,7 @@ impl Drawn<'_> {
             () => "Show each machine on the map".to_owned(),
         };
         let id = stack.id.clone();
-        let frame = Rc::clone(self.frame);
+        let [frame, seen, more_seen] = [(); 3].map(|()| Rc::clone(self.frame));
         let toggle = el()
             .key(format!("map-stack-toggle:{}", stack.id))
             .role("button")
@@ -856,6 +856,11 @@ impl Drawn<'_> {
             .center()
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| app.toggle_stack(&id, &frame))
+            .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                if on && tx.focus_visible() {
+                    app.reveal_on_map(&seen, face);
+                }
+            })
             .child(
                 icon(
                     if stack.open {
@@ -881,6 +886,11 @@ impl Drawn<'_> {
                 .border(1.0, look.line)
                 .hover_border(look.muted)
                 .on_press(move |app: &mut App| app.show_in_details(Some(focus.clone())))
+                .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                    if on && tx.focus_visible() {
+                        app.reveal_on_map(&more_seen, rect);
+                    }
+                })
                 .child(
                     text(format!("and {hidden} more"))
                         .font(FINE)
@@ -1070,8 +1080,6 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .h(pt(layout.height))
         .origin(0.0, 0.0)
         .scale(pt(view.scale))
-        // Its place changes at once, so its size does too.
-        .scale_motion(Anim::INSTANT)
         .child(drawn.lines())
         .children(drawn.columns())
         .children(drawn.way_names())
@@ -1101,6 +1109,8 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .w_full()
         .h(pt(frame.height))
         .clip_rounded(0.0)
+        // Place and size change together: gliding, what is under the pointer would not stay there.
+        .instant_changes()
         .cursor(if state.dragged() {
             Cursor::Grabbing
         } else {
@@ -1152,7 +1162,8 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .key("machines-map")
         .radius(12.0)
         .border(1.0, look.line)
-        .clip_rounded(12.0);
+        .clip_rounded(12.0)
+        .on_unmount(|app: &mut App, _: &mut Tx| app.leave_map());
     look.card_face(card)
         .child(asks)
         .child(tools(look, app, &frame, matches.as_ref().map(Vec::len)))
@@ -1184,6 +1195,15 @@ fn keys(app: &mut App, event: &KeyEvent, frame: &Frame) -> bool {
     true
 }
 
+/// Escape clears a field, and only from an empty one goes on to the page.
+fn cleared(field: &mut TextEdit, event: &KeyEvent) -> bool {
+    let clears = event.key == Key::Escape && !field.text.is_empty();
+    if clears {
+        *field = TextEdit::new("");
+    }
+    clears
+}
+
 /// Over the map: finding a machine, and how many have that name.
 fn tools(look: &Look, app: &App, frame: &Rc<Frame>, found: Option<usize>) -> El {
     let to = Rc::clone(frame);
@@ -1197,6 +1217,9 @@ fn tools(look: &Look, app: &App, frame: &Rc<Frame>, found: Option<usize>) -> El 
         .leading_icon_size(12.0)
         .on_edit(|app: &mut App| &mut app.machines.map.find)
         .on_submit(move |app: &mut App, _: &mut Tx| app.go_to_found(&to))
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            cleared(&mut app.machines.map.find, event)
+        })
         .build(&look.kit)
         .key("map-find");
     let found = found.map(|count| match count {
@@ -1211,16 +1234,7 @@ fn tools(look: &Look, app: &App, frame: &Rc<Frame>, found: Option<usize>) -> El 
         .gap(12.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-        .child(el().key("map-find-place").w(192.0).child(field).on_key(
-            |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                let find = &mut app.machines.map.find;
-                let clears = event.key == Key::Escape && !find.text.is_empty();
-                if clears {
-                    *find = TextEdit::new("");
-                }
-                clears
-            },
-        ))
+        .child(el().key("map-find-place").w(192.0).child(field))
         .children(found.map(|words| {
             text(words)
                 .key("map-found")
@@ -1632,6 +1646,9 @@ fn stack_details(drawn: &Drawn, stack: &Stack) -> El {
                         .height(28.0)
                         .text_style(TINY)
                         .on_edit(|app: &mut App| &mut app.machines.map.members)
+                        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                            cleared(&mut app.machines.map.members, event)
+                        })
                         .build(&look.kit)
                         .key("map-members-find"),
                 ),

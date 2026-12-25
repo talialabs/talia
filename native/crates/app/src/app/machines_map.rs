@@ -30,10 +30,11 @@ pub struct State {
     pub(crate) find: TextEdit,
     /// What narrows the list of a stack's machines in the details.
     pub(crate) members: TextEdit,
-    /// Where the map was moved to. Without it the whole map is shown.
-    held: Option<Held>,
-    /// Where the map was when the pointer took hold of it.
-    grabbed: Option<View>,
+    /// Where the map was moved to. Without it the whole map is shown. The picture of another map
+    /// forgets it.
+    held: RefCell<Option<Held>>,
+    /// The map as it was when the pointer took hold of it.
+    grabbed: Option<Grabbed>,
     /// Where everything stood in the last picture, for as long as nothing on the map changes.
     kept: RefCell<Option<Kept>>,
 }
@@ -43,6 +44,13 @@ impl State {
     pub(crate) fn dragged(&self) -> bool {
         self.grabbed.is_some()
     }
+}
+
+struct Grabbed {
+    shape: String,
+    view: View,
+    /// What giving up the drag goes back to.
+    held: Option<Held>,
 }
 
 struct Kept {
@@ -207,15 +215,16 @@ impl App {
         let layout = self.map_layout(graph, stacks, layout_width(width));
         let shape = moves::shape(graph, stacks);
         let height = canvas_height(&layout, width, HEIGHT.0, HEIGHT.1);
-        let held = self.machines.map.held.as_ref();
-        let held = held.filter(|one| one.shape == shape);
-        let height = held.map_or(height, |one| one.height);
+        // A map that comes back to an earlier shape is shown whole, not where it was then.
+        let mut held = self.machines.map.held.borrow_mut();
+        held.take_if(|one| one.shape != shape);
+        let height = held.as_ref().map_or(height, |one| one.height);
         let whole = fit(&layout, width, height);
         Frame {
             shape,
             width,
             height,
-            view: held.map_or(whole, |one| one.view),
+            view: held.as_ref().map_or(whole, |one| one.view),
             fit: whole.scale,
             moved: held.is_some(),
             layout,
@@ -223,7 +232,7 @@ impl App {
     }
 
     fn hold_map(&mut self, frame: &Frame, view: View) {
-        self.machines.map.held = Some(Held {
+        *self.machines.map.held.get_mut() = Some(Held {
             shape: frame.shape.clone(),
             view,
             height: frame.height,
@@ -237,26 +246,37 @@ impl App {
             x: frame.width / 2.0,
             y: frame.height / 2.0,
         });
-        self.hold_map(frame, moves::zoom(frame.view, factor, at, frame.fit));
+        // Several steps can come before the next picture: each goes on from the one before.
+        let held = self.machines.map.held.get_mut().as_ref();
+        let held = held.filter(|one| one.shape == frame.shape);
+        let view = held.map_or(frame.view, |one| one.view);
+        self.hold_map(frame, moves::zoom(view, factor, at, frame.fit));
     }
 
     /// The whole map again.
     pub(crate) fn fit_map(&mut self) {
-        self.machines.map.held = None;
+        *self.machines.map.held.get_mut() = None;
     }
 
     pub(crate) fn grab_map(&mut self, frame: &Frame) {
-        self.machines.map.grabbed = Some(frame.view);
+        let map = &mut self.machines.map;
+        map.grabbed = Some(Grabbed {
+            shape: frame.shape.clone(),
+            view: frame.view,
+            held: map.held.get_mut().clone(),
+        });
     }
 
     /// The pointer went this far since it took hold of the map.
     pub(crate) fn drag_map(&mut self, frame: &Frame, [dx, dy]: [f32; 2]) {
-        let Some(from) = self.machines.map.grabbed else {
+        let grabbed = self.machines.map.grabbed.as_ref();
+        let Some(from) = grabbed.filter(|one| one.shape == frame.shape) else {
             return;
         };
         if dx.hypot(dy) < STILL {
             return;
         }
+        let from = from.view;
         let view = View {
             x: from.x + f64::from(dx),
             y: from.y + f64::from(dy),
@@ -267,10 +287,19 @@ impl App {
 
     /// `back`: the drag was given up.
     pub(crate) fn let_go_of_map(&mut self, frame: &Frame, back: bool) {
-        let from = self.machines.map.grabbed.take();
-        if let Some(from) = from.filter(|_| back) {
-            self.hold_map(frame, from);
+        let map = &mut self.machines.map;
+        let from = map.grabbed.take();
+        if let Some(from) = from.filter(|one| back && one.shape == frame.shape) {
+            *map.held.get_mut() = from.held;
         }
+    }
+
+    /// The map is left: the next time all of it is shown, and nothing is sought.
+    pub(crate) fn leave_map(&mut self) {
+        let map = &mut self.machines.map;
+        *map.held.get_mut() = None;
+        map.grabbed = None;
+        map.find = TextEdit::new("");
     }
 
     /// The keyboard came to something that may be out of sight.
@@ -321,7 +350,7 @@ impl App {
         let (Some(was), Some(is)) = (frame.layout.stacks.get(id), after.stacks.get(id)) else {
             return;
         };
-        let held = self.machines.map.held.take();
+        let held = self.machines.map.held.get_mut().take();
         let before = Before {
             shape: frame.shape.clone(),
             held: held.filter(|one| one.shape == frame.shape),
@@ -334,7 +363,7 @@ impl App {
             },
         };
         let shape = moves::shape(&graph, &stacks);
-        self.machines.map.held = moves::anchor(shape, before, is, &after, HEIGHT);
+        *self.machines.map.held.get_mut() = moves::anchor(shape, before, is, &after, HEIGHT);
     }
 
     pub(crate) fn open_stack(&mut self, id: &str) {

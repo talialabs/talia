@@ -1,6 +1,6 @@
 //! Settings, "Environments": the map of the machines and their links.
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, MagnifyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::scenes;
 
@@ -154,6 +154,47 @@ fn a_stack_that_opens_stays_where_it_is() {
     press(&mut runtime, "map-stack-show");
     let [dx, dy] = moved(&runtime, "map-stack:", closed);
     assert!(dx.abs() < 1.0 && dy.abs() < 1.0, "{dx} {dy}");
+}
+
+#[test]
+fn every_step_of_the_wheel_counts_and_none_glides() {
+    const DESK: &str = "map-node:env:env-desk";
+    let mut runtime = scene("machines-map");
+    let before = rect(&runtime, DESK);
+    // Both before the next picture, about the corner of a card.
+    for _ in 0..2 {
+        runtime.magnify_event(
+            MagnifyEvent::new(0.2)
+                .at(before[0] + 1.0, before[1] + 1.0)
+                .wheel(true),
+        );
+    }
+    runtime.frame(1.0 / 60.0);
+    let at_once = rect(&runtime, DESK);
+    assert!((at_once[2] / before[2] - 1.44).abs() < 0.02, "{at_once:?}");
+    let [dx, dy] = moved(&runtime, DESK, before);
+    assert!(dx.abs() < 2.0 && dy.abs() < 2.0, "{dx} {dy}");
+    settle(&mut runtime);
+    let [dx, dy] = moved(&runtime, DESK, at_once);
+    assert!(dx.abs() < 0.5 && dy.abs() < 0.5, "{dx} {dy}");
+}
+
+#[test]
+fn escape_clears_the_filter_of_a_stack_and_leaving_the_map_the_search() {
+    let mut runtime = scene("machines-map-found");
+    runtime.click("map-members-find");
+    settle(&mut runtime);
+    runtime.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    settle(&mut runtime);
+    // The page is still there, with every machine of the stack.
+    assert_eq!(named(&runtime, "map-member:").len(), 30);
+    assert!(says(&runtime, "1 match"));
+    press(&mut runtime, "environments-as-list");
+    press(&mut runtime, "environments-as-map");
+    assert!(!says(&runtime, "1 match"));
 }
 
 #[test]

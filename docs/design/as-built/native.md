@@ -5561,6 +5561,6 @@ points on, else the list. The choice of the list is not kept over a start.
 - One way per machine is shown: the app keeps one address for each.
 - **A view set by hand** (`moves::Held`) belongs to the shape of the map (`moves::shape`): another
   machine or link, and the whole map is shown again. Opening a stack keeps its card in place, and
-  closing it goes back, as `anchorFleetView` does. Views change at once, without a movement: the
-  place and the size of the drawing would not arrive together.
+  closing it goes back, as `anchorFleetView` does. Views change at once, without a movement
+  (`instant_changes`): the place and the size of the drawing would not arrive together.
 - The wheel alone scrolls the page. With Control or Command, and with a pinch, it zooms.
