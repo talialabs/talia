@@ -34,6 +34,13 @@ impl Rest {
         self.due
     }
 
+    /// The keyboard came onto it: its card opens at once.
+    pub fn show(&mut self, on: &str) {
+        self.on = Some(on.to_owned());
+        self.open = true;
+        self.due = None;
+    }
+
     /// The pointer came into the open card, which stays.
     pub fn stay(&mut self) {
         if self.open {
