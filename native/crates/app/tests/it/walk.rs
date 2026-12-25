@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use rune::{ElementInfo, Env, Runtime};
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Main, Server};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
@@ -105,7 +105,8 @@ fn place(element: &ElementInfo) -> (String, String) {
     (element.path.clone(), name(element))
 }
 
-/// All that a press can change: what is on the screen and what was asked of the server.
+/// All that a press can change: what is on the screen and what was asked of the servers. The list
+/// has the threads of all of them, so a press there can be for one that is not in front.
 fn seen(runtime: &Runtime<App>) -> String {
     let mut seen = String::new();
     for element in runtime.elements() {
@@ -131,10 +132,13 @@ fn seen(runtime: &Runtime<App>) -> String {
         )
         .expect("a string takes it");
     }
-    if let Some(main) = runtime.state.main()
-        && let Server::Scripted(actions) = &main.server
-    {
-        writeln!(seen, "asked {}", actions.len()).expect("a string takes it");
+    let machines = &runtime.state.machines;
+    let known = machines.known.iter();
+    let others = known.filter_map(|one| machines.parked(&one.environment_id));
+    for main in runtime.state.main().into_iter().chain(others) {
+        if let Server::Scripted(actions) = &main.server {
+            writeln!(seen, "asked {}", actions.len()).expect("a string takes it");
+        }
     }
     seen
 }
@@ -203,14 +207,29 @@ fn pins_a_card(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         })
 }
 
-/// Whether it is a step of an open file's path, pressed after another press. A step shows its folder
-/// in the tree and brings the tree up where it is hidden: after an earlier press it is up already,
-/// and the made-up screens have no listing, so no row comes of opening the folder. The first press
-/// of each step is walked as any other.
-fn reveals_again(parent: Option<&ElementInfo>, element: &ElementInfo) -> bool {
-    parent.is_some()
-        && element.key.as_deref() == Some("step")
-        && element.path.contains("/file-steps/")
+/// Whether it is a step of an open file's path for which the tree has nothing left to show. A step
+/// brings the tree up and opens its folder there: beside a file the tree stands from the start,
+/// with the folders above the file open. Where the tree is hidden, or lists one of these folders
+/// as closed, a press has to do something. A folder that the tree does not list is accepted too:
+/// many of the made-up screens have no listing of the project, so that a press there opens a
+/// folder that has no row, and nothing on the screen can change.
+fn shown_in_the_tree(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let step = element.path.split_once("/file-steps/step:");
+    let Some(folder) = step.and_then(|(_, step)| step.strip_suffix("/step")) else {
+        return false;
+    };
+    let above = |path: &str| {
+        let rest = folder.strip_prefix(path);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    let mut all = runtime.elements().into_iter();
+    let up = all.any(|one| !one.exiting && one.key.as_deref() == Some("files-head"));
+    let Some(tree) = runtime.state.main().and_then(Main::tree) else {
+        return false;
+    };
+    let lines = tree.lines();
+    let mut closed = lines.iter().filter(|line| line.folder && !line.open);
+    up && !closed.any(|line| above(&line.path))
 }
 
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
@@ -360,7 +379,7 @@ fn walk(
         let expected = chosen(&runtime, &here)
             || open_already(&runtime, &here)
             || only_drags(&here)
-            || reveals_again(parent, &here)
+            || shown_in_the_tree(&runtime, &here)
             || pins_a_card(&runtime, &here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
@@ -557,6 +576,42 @@ fn files_are_attached_when_the_list_over_the_button_is_closed() {
     settle(&mut runtime);
     let here = in_reach(&runtime).expect("nothing lies over it");
     assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
+/// The walk takes a step whose folder the tree shows for right as it is: this is what the step does
+/// where the tree is hidden, and where the folder is closed in it.
+#[test]
+fn a_step_of_a_files_path_shows_its_folder_in_the_tree_again() {
+    let mut runtime = Screens {
+        screen: "file-find",
+    }
+    .open();
+    let step = |runtime: &mut Runtime<App>| {
+        runtime.update(|_, tx| tx.scroll_into_view("step:src".to_owned()));
+        // Not the second press of a double click.
+        stand(runtime);
+        let mut all = controls(runtime).into_iter();
+        all.find(|one| one.path.ends_with("/file-steps/step:src/step"))
+            .expect("the step")
+    };
+    let here = step(&mut runtime);
+    assert!(shown_in_the_tree(&runtime, &here));
+
+    runtime.click("file-explorer");
+    settle(&mut runtime);
+    let here = step(&mut runtime);
+    assert!(!shown_in_the_tree(&runtime, &here), "the tree is hidden");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+    assert!(shown_in_the_tree(&runtime, &here));
+
+    runtime.update(|app, _| app.main_mut().expect("main").toggle_folder_of_tree("src"));
+    let here = step(&mut runtime);
+    assert!(
+        !shown_in_the_tree(&runtime, &here),
+        "the folder is closed in it"
+    );
+    assert_eq!(press(&mut runtime, &here), Some(true));
+    assert!(shown_in_the_tree(&runtime, &here));
 }
 
 /// As much as the main thread of the app has on macOS and Linux. The 2 MB of a thread are too few

@@ -3,6 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::{App, Server};
 use talia_native_client::Action;
+use talia_native_client::tabs::Where;
 
 use crate::{scene, settle};
 
@@ -22,17 +23,22 @@ fn told(runtime: &Runtime<App>, kind: &str) -> usize {
     actions(runtime).iter().filter(of_kind).count()
 }
 
-/// Sockets opened and not closed since.
-fn watched(runtime: &Runtime<App>) -> usize {
-    let count = |open: bool| {
+/// How many sockets were opened, and how many closed.
+fn sockets(runtime: &Runtime<App>) -> [usize; 2] {
+    [true, false].map(|open| {
         let kind = |action: &&Action| match action {
             Action::Watch { .. } => open,
             Action::Unwatch { .. } => !open,
             _ => false,
         };
         actions(runtime).iter().filter(kind).count()
-    };
-    count(true) - count(false)
+    })
+}
+
+/// Sockets opened and not closed since.
+fn watched(runtime: &Runtime<App>) -> usize {
+    let [opened, closed] = sockets(runtime);
+    opened - closed
 }
 
 /// The player's left, top, width and height.
@@ -106,6 +112,50 @@ fn the_page_floats_over_the_chat_and_goes_back_into_the_panel() {
     assert!(player(&runtime).is_none());
     assert!(runtime.find("browser-address").is_some());
     assert!(height > 0.0);
+}
+
+/// Among the tabs of its thread the page covers the conversation, which comes back under it.
+#[test]
+fn a_page_moved_to_a_tab_floats_over_the_chat_too() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    runtime.click("to-tab");
+    settle(&mut runtime);
+    assert!(runtime.find("browser-address").is_some());
+    assert!(runtime.find("message").is_none(), "the page covers it");
+    assert_eq!(watched(&runtime), 1);
+    let before = sockets(&runtime);
+    runtime.click("browser-float-button");
+    settle(&mut runtime);
+    assert!(player(&runtime).is_some(), "the player");
+    assert!(runtime.find("browser-address").is_none());
+    assert!(runtime.find("message").is_some(), "the conversation");
+    // The same socket goes on: the picture stays, and so does who steers the page.
+    assert_eq!(sockets(&runtime), before);
+}
+
+#[test]
+fn a_page_moved_below_the_chat_floats_over_it_and_keeps_its_picture() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let panel = main.layout().and_then(|layout| layout.panel());
+        let page = panel.and_then(|panel| panel.active.clone());
+        main.move_windows(&[page.expect("the page's tab")], Where::Below);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("browser-address").is_some());
+    assert!(runtime.find("message").is_some(), "the page is below it");
+    assert_eq!(watched(&runtime), 1);
+    let before = sockets(&runtime);
+    runtime.click("browser-float-button");
+    settle(&mut runtime);
+    assert!(player(&runtime).is_some(), "the player");
+    assert!(runtime.find("browser-address").is_none());
+    assert!(runtime.find("message").is_some(), "the conversation");
+    // The same socket goes on, though the pane it was in has closed.
+    assert_eq!(sockets(&runtime), before);
 }
 
 #[test]

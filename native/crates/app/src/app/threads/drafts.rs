@@ -114,14 +114,12 @@ impl Main {
     }
 
     /// Whether the thread's row says that something of it is not sent. The open one's does not:
-    /// its field is there to see (`useThreadHasUnsentDraft`).
+    /// its field is there to see (`useThreadHasUnsentDraft`), unless a window of the thread, such
+    /// as a file, covers the conversation.
     #[must_use]
     pub fn unsent_mark(&self, thread: &str) -> bool {
-        if self.thread_id() == Some(thread) {
-            return false;
-        }
         if self.pane_of(thread).is_some() {
-            return self.holds_words(thread);
+            return self.thread_id() != Some(thread) && self.holds_words(thread);
         }
         let words = self.drafts.get(thread).map_or("", String::as_str);
         has_content(words, self.attachments(thread))
