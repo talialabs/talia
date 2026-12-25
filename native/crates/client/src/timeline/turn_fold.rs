@@ -1076,7 +1076,6 @@ fn fold_of(
             || (!all
                 && match &item.kind {
                     Kind::Error(_) | Kind::Compaction { .. } => true,
-                    Kind::Notice { sign_in, .. } => *sign_in,
                     _ => false,
                 })
             || matches!(
