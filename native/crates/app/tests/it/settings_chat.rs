@@ -175,11 +175,14 @@ fn a_real_server_archives_after_the_question_and_the_setting_is_kept() {
     tokio.block_on(server.kill());
 }
 
-/// The row of the item is in the conversation.
+/// The row of the item is in the conversation, by itself or among the steps of a group.
 fn has_row(runtime: &Runtime<App>, item: &str) -> bool {
-    let part = format!("timeline/rows/{item}/");
+    let part = format!("/{item}/");
     let elements = runtime.elements();
-    { elements.iter() }.any(|one| one.path.contains(&part))
+    { elements.iter() }.any(|one| {
+        { one.path.split_once("timeline/rows/") }
+            .is_some_and(|(_, rest)| format!("/{rest}").contains(&part))
+    })
 }
 
 #[test]

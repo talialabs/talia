@@ -16,7 +16,7 @@ use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
-use crate::{composer, icons, keys, panel};
+use crate::{composer, group_box, icons, keys, panel};
 
 pub const FIELD: &str = "thread-find-field";
 /// A row of which only this much still shows at the top is not the one being read.
@@ -56,14 +56,23 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
             tx.scroll_to_anchor(ScrollAnchor::new(row, left.local_offset));
         }
         Scroll::Top(row) => {
+            let (row, _) = place_of(main, &row);
             tx.release_stick_bottom(timeline);
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
         Scroll::Hit(row) => {
             tx.release_stick_bottom(timeline);
-            tx.scroll_center_highlight_unless_visible_in(main.pane_key(), row, HIT);
+            let (place, in_group) = place_of(main, &row);
+            if in_group {
+                tx.scroll_into_view_in(place.clone(), row);
+            }
+            tx.scroll_center_highlight_unless_visible_in(main.pane_key(), place, HIT);
         }
     }
+}
+
+fn place_of(main: &Main, row: &str) -> (String, bool) {
+    group_box::place_of(main.rows.iter().map(|entry| &entry.row), row)
 }
 
 pub(crate) fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {

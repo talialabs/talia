@@ -138,7 +138,7 @@ class InFolders(unittest.TestCase):
 
     who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
 
-    def way(self, answers, ci=None, made=(), whose="talialabs/talia", late=0):
+    def way(self, answers, ci=None, made=(), whose="talialabs/talia", late=0, attempt=1):
         """An issue's way with a GitHub and a Claude that stand in. `answers`: what Claude says, or a function that also writes."""
         asked, github = [], []
 
@@ -156,7 +156,7 @@ class InFolders(unittest.TestCase):
             if path == "pulls/7" and not fields:
                 return {"merged": False, "state": "open", "mergeable": True, "head": {"sha": issues.Repair.load(self.kept / "3/state.json").known["commit"]}}
             if path.startswith("actions/runs?"):
-                return {"workflow_runs": [{"id": 1, "path": f".github/workflows/{it}.yml", "status": "completed", "conclusion": how,
+                return {"workflow_runs": [{"id": 1, "path": f".github/workflows/{it}.yml", "status": "completed", "conclusion": how, "run_attempt": attempt,
                                            "head_branch": "agent/issue-3", "head_repository": {"full_name": whose}}
                                           for it, how in (ci or {}).items()]}
             if path.startswith("actions/workflows"):
@@ -370,6 +370,22 @@ class InFolders(unittest.TestCase):
         known, _, ran, _ = self.way([self.repairs(), self.fit], self.green | {"agent-policy": "failure"})
         self.assertIn("policy", known["ended"])
         self.assertFalse([it for it in ran if "merge" in it])
+
+    def test_red_tests_run_once_more_before_an_agent_is_asked(self):
+        red = "running 1 test\ntest a::b ... FAILED\ntest result: FAILED. 0 passed\n##[error]Process completed with exit code 1."
+        jobs = [{"id": 1, "name": "App tests 2/12", "conclusion": "failure", "log": red}]
+        lint = [{"id": 2, "name": "Lint app", "conclusion": "failure", "log": "error: x"}]
+        ci = self.green | {"ci": "failure"}
+        again = lambda ran: [it for it in ran if "rerun" in it]  # noqa: E731
+        with mock.patch.object(issues, "failed", lambda _: iter(jobs)):
+            known, asked, ran, _ = self.way([self.repairs(), self.fit], ci)
+            self.assertEqual((len(again(ran)), len(asked), known["reds"], known["ended"]), (1, 2, 0, None))
+            self.assertFalse([it for it in ran if "merge" in it])
+            known, asked, ran, _ = self.way([self.repairs(), self.fit, self.repairs("fn d() {}\n"), self.fit], ci, attempt=2)
+            self.assertEqual((again(ran), len(asked), known["reds"]), ([], 4, 1))
+        with mock.patch.object(issues, "failed", lambda _: iter(jobs + lint)):
+            _, asked, ran, _ = self.way([self.repairs(), self.fit, self.repairs("fn d() {}\n"), self.fit], ci)
+            self.assertEqual((again(ran), len(asked)), ([], 4))
 
     def test_only_a_test_that_is_red_on_main_too_is_let_through(self):
         def wrong(job, name, log, how="failure"):

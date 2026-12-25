@@ -1170,6 +1170,8 @@ impl Main {
         self.publish_lost(old.publish.lost());
         self.return_rounds();
         self.side_take_over(side);
+        // What was on its way comes back from the closed connection as not arrived.
+        self.decided = old.decided;
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;
