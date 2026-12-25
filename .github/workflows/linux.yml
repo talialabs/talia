@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
 # One at a time. Of those that wait only the newest stays, and it takes the newest version.
 concurrency:
   group: linux-app-of-version

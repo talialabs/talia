@@ -25,8 +25,6 @@ if g[0] == "release":
             refuse("upload " + os.path.basename(f))
             to = f"{S}/{tag}/{os.path.basename(f)}"
             open(to, "wb").write(open(f, "rb").read())
-    elif g[1] == "view" and "body" in g: sys.stdout.write(open(f"{S}/text").read())
-    elif g[1] == "edit": open(f"{S}/text", "w").write(open(files[0]).read())
     sys.exit()
 path = next(a for a in g if a.startswith("repos/")).split("talia/", 1)[1]
 how = g[g.index("-X") + 1] if "-X" in g else "GET"
@@ -51,7 +49,7 @@ echo "release 0.1.0-rehearsal.10" >"$top/talia-desktop-linux-x64/VERSION"
 tar -czf "$file" -C "$top" talia-desktop-linux-x64
 sum=$(sha256sum "$file" | cut -d' ' -f1)
 fresh() {
-  rm -rf "$STATE"; mkdir "$STATE"; echo behind >"$STATE/status"; echo New things. >"$STATE/text"; : >"$top/out"
+  rm -rf "$STATE"; mkdir "$STATE"; echo behind >"$STATE/status"; : >"$top/out"
   for v in 9 10; do
     mkdir "$STATE/v0.1.0-rehearsal.$v"; cd "$STATE/v0.1.0-rehearsal.$v"
     echo zip >talia-mac-app-arm64.zip; echo dmg >talia-mac-app-arm64.dmg; sha256sum talia-* >SHA256SUMS
@@ -63,8 +61,7 @@ ok() { n=$((n + 1)); echo "ok $1"; }
 no() { echo "NOT OK $1" >&2; exit 1; }
 which_() { "$here/linux" which >"$top/said" 2>&1; }
 add() { "$here/linux" add 0.1.0-rehearsal.10 "$file" "${1:-$sum}" >"$top/said" 2>&1; }
-whole() { (cd "$at" && sha256sum --quiet -c SHA256SUMS) && [ "$(grep mac-app "$at/SHA256SUMS")" = "$(cat "$top/mac")" ] && [ "$(wc -l <"$at/SHA256SUMS")" = 3 ] && [ ! -e "$at/SHA256SUMS.new" ] &&
-  grep -qx 'New things.' "$STATE/text" && [ "$(grep -c '^For Linux' "$STATE/text")" = 1 ]; }
+whole() { (cd "$at" && sha256sum --quiet -c SHA256SUMS) && [ "$(grep mac-app "$at/SHA256SUMS")" = "$(cat "$top/mac")" ] && [ "$(wc -l <"$at/SHA256SUMS")" = 3 ] && [ ! -e "$at/SHA256SUMS.new" ]; }
 
 fresh; which_ && grep -qx version=0.1.0-rehearsal.10 "$top/out" && grep -qx "commit=$(printf 'c%.0s' {1..40})" "$top/out" && ok "10 comes after 9, and its commit is read from the file" || no "which"
 touch "$at/talia-desktop-linux-x64.tar.gz"; : >"$top/out"; which_ && [ ! -s "$top/out" ] && ok "the newest has one: nothing, also when an older one has none" || no "which, there"

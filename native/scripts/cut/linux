@@ -2,9 +2,9 @@
 # The Linux app of a version that is out already. For linux.yml.
 #
 #   native/scripts/cut/linux which                       the newest version, if it has no Linux app yet: version= and commit= into $GITHUB_OUTPUT
-#   native/scripts/cut/linux add <version> <file> <sum>  puts the file into the release, its line into SHA256SUMS and a word into the text
+#   native/scripts/cut/linux add <version> <file> <sum>  puts the file into the release, and its line into SHA256SUMS
 #
-# What is out for the Mac stays byte for byte as it is, and so do its lines.
+# What is out for the Mac stays byte for byte as it is, and so do its lines. The text stays too: the app shows it as what is new.
 set -euo pipefail
 name=talia-desktop-linux-x64.tar.gz
 repo=$GITHUB_REPOSITORY
@@ -67,14 +67,9 @@ add)
     gh api -X PATCH "repos/$repo/releases/assets/$new" -f name=SHA256SUMS --silent && break
     sleep 5
   done
-  [ "$(asset "$id" SHA256SUMS)" = "$new" ] || fail "v$version has SHA256SUMS.new and no SHA256SUMS: no app can update to it. Start linux.yml again"
+  [ "$(asset "$id" SHA256SUMS)" = "$new" ] || fail "v$version has SHA256SUMS.new and no SHA256SUMS: no app can update to it. Run the job add of this run again"
   # --clobber: GitHub keeps the name of an upload that broke off.
   gh release upload "v$version" -R "$repo" --clobber "$file"
-  gh release view "v$version" -R "$repo" --json body --jq .body > "$work/text"
-  if ! grep -qF "$name" "$work/text"; then
-    printf '\n%s\n' "For Linux: \`$name\`, x64, glibc 2.35 or newer, X11 or Wayland, a Vulkan driver, not signed. Unpack it and start \`talia-desktop\`; its README says more." >> "$work/text"
-    gh release edit "v$version" -R "$repo" --notes-file "$work/text"
-  fi
   gh release view "v$version" -R "$repo" --json url,assets --jq '[.url, (.assets | map(.name) | join(" "))] | @tsv'
   ;;
 *) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,7p; exit 2 ;;
