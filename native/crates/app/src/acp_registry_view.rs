@@ -3,8 +3,9 @@
 //! `AddProviderInstanceDialog`.
 
 use rune::{El, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::acp_registry::{Agent, icon_url};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -28,8 +29,9 @@ fn sign(look: &Look, agent: &Agent) -> El {
 fn link(look: &Look, key: String, words: &str, label: String, url: &str) -> El {
     let url = url.to_owned();
     Button::new(words)
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if tx.open_url(&url).is_err()
                 && let Some(main) = app.main_mut()
@@ -37,7 +39,6 @@ fn link(look: &Look, key: String, words: &str, label: String, url: &str) -> El {
                 main.notify(Notice::error("Unable to open link").text(url.clone()));
             }
         })
-        .build(&look.kit)
         .key(key)
         .label(label)
 }
@@ -66,15 +67,15 @@ fn agent_row(look: &Look, main: &Main, agent: &Agent, preparing: Option<&str>) -
     }
     let picked = agent.clone();
     let add = Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(added || preparing.is_some())
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.pick_agent(&picked);
             }
         })
-        .build(&look.kit)
         .key(format!("registry-add-{}", agent.id))
         .label(label);
     let id = &agent.id;
@@ -146,7 +147,7 @@ pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
             look,
             key,
             label,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             preparing,
             move |main| main.configure_agent(local),
         )

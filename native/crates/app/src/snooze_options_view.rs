@@ -2,9 +2,9 @@
 //! says now.
 
 use rune::{El, Icon, TextEdit, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextInput};
+use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::snooze_options::{self as options, Choice, Day, MOST, Preview, Unit};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::snooze_options::Row;
 use crate::app::{App, Main, settings};
@@ -64,16 +64,16 @@ pub(crate) fn section(
     let full = list.len() >= MOST;
     let add = Button::new("Add option")
         .icon(&icons::PLUS)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
+        .variant(Variant::Secondary)
         .disabled(full)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             let now = app.now;
             if let Some(main) = app.main_mut() {
                 main.add_snooze_option(now);
             }
         })
-        .build(&look.kit)
         .key("snooze-add");
     let most = full.then(|| {
         text(format!("Up to {MOST} options"))

@@ -1,10 +1,10 @@
 //! Background activity: the section of the page Maintenance, and the dialog of its intervals.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
+use rune_kit::{SelectOption, TextInput};
 use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
-use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use super::{Field, back_to, edited, for_all, locked, policy, section};
 use crate::app::settings::Choice;
@@ -42,14 +42,14 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     );
     let configure = (current == "advanced").then(|| {
         Button::new("Configure")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Regular)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_background_dialog();
                 }
             })
-            .build(&look.kit)
             .key("background-configure")
             .label("Configure advanced background activity")
     });
@@ -275,22 +275,24 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
             .child(control)
     }));
     let reset = Button::new("Reset all")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.choose_background_profile(Profile::Balanced);
             }
         })
-        .build(&look.kit)
         .key("background-reset-all");
     let done = Button::new("Done")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_background_dialog();
             }
         })
-        .build(&look.kit)
         .key("background-done")
         .autofocus();
     let body = col()

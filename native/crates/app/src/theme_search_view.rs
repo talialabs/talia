@@ -1,19 +1,20 @@
 //! "Search community themes" of the dialog "Add a theme" (`ThemeSearchSection.tsx`).
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::themes;
 use talia_native_client::themes::open_vsx::{self, Extension, SUGGESTED, Sort};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::appearance::Search;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
-fn button(words: &str, variant: ButtonVariant) -> Button {
+fn button(words: &str, variant: Variant) -> Button {
     Button::new(words.to_owned())
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
 }
 
 /// The empty, waiting and failed states, in one box so that the dialog keeps its shape.
@@ -51,20 +52,20 @@ fn result(look: &Look, search: &Search, extension: &Extension, installed: bool) 
         (true, true) => "Updating",
     };
     let chosen = extension.clone();
-    let install = button(words, ButtonVariant::Neutral)
+    let install = button(words, Variant::Secondary)
         .disabled(search.installing.is_some())
+        .build(look.paint())
         .on_press(move |app: &mut App| app.install_theme_extension(&chosen, false))
-        .build(&look.kit)
         .key(format!("theme-install-{id}"))
         .label(format!("{does} {}", extension.name));
     let source = extension.source.clone().map(|url| {
         let host = extension.source_host().unwrap_or_default();
-        button("Source", ButtonVariant::Ghost)
+        button("Source", Variant::Ghost)
+            .build(look.paint())
             .on_press(move |_: &mut App, tx: &mut Tx| {
                 // Nothing is said where the system opens no address: the web app has a plain link.
                 let _ = tx.open_url(&url);
             })
-            .build(&look.kit)
             .key(format!("theme-source-{id}"))
             .label(format!("View source for {}", extension.name))
             .help(format!("Opens {host}"))
@@ -137,15 +138,15 @@ fn question(look: &Look, extension: &Extension) -> El {
                 .gap(8.0)
                 .justify_end()
                 .child(
-                    button("Cancel", ButtonVariant::Neutral)
+                    button("Cancel", Variant::Secondary)
+                        .build(look.paint())
                         .on_press(App::forget_theme_update)
-                        .build(&look.kit)
                         .key("theme-update-no"),
                 )
                 .child(
-                    button("Update theme", ButtonVariant::Contrast)
+                    button("Update theme", Variant::Default)
+                        .build(look.paint())
                         .on_press(move |app: &mut App| app.install_theme_extension(&chosen, true))
-                        .build(&look.kit)
                         .key("theme-update-yes"),
                 ),
         )
@@ -172,10 +173,10 @@ pub(crate) fn body(look: &Look, main: &Main, search: &Search) -> Vec<El> {
         .child(text("Popular").font(TINY).color(look.muted));
     for suggestion in SUGGESTED {
         popular = popular.child(
-            button(suggestion, ButtonVariant::Ghost)
+            button(suggestion, Variant::Ghost)
                 .disabled(busy)
+                .build(look.paint())
                 .on_press(move |app: &mut App| app.search_themes_for(suggestion))
-                .build(&look.kit)
                 .key(format!("theme-popular-{suggestion}")),
         );
     }
@@ -207,15 +208,15 @@ pub(crate) fn body(look: &Look, main: &Main, search: &Search) -> Vec<El> {
         for sort in Sort::ALL {
             let on = search.sort == sort;
             let variant = if on {
-                ButtonVariant::Neutral
+                Variant::Secondary
             } else {
-                ButtonVariant::Ghost
+                Variant::Ghost
             };
             sorts = sorts.child(
                 button(sort.words(), variant)
                     .disabled(busy)
+                    .build(look.paint())
                     .on_press(move |app: &mut App| app.sort_themes(sort))
-                    .build(&look.kit)
                     .key(format!("theme-sort-{}", sort.value()))
                     .checked(on),
             );
@@ -252,9 +253,9 @@ pub(crate) fn body(look: &Look, main: &Main, search: &Search) -> Vec<El> {
         } else {
             &failure.words
         };
-        let again = button("Try again", ButtonVariant::Neutral)
+        let again = button("Try again", Variant::Secondary)
+            .build(look.paint())
             .on_press(App::search_themes_now)
-            .build(&look.kit)
             .key("theme-search-again");
         state(look, title, Some(words), Some(again))
     } else if search.searching && search.results.is_none() {
@@ -296,9 +297,9 @@ pub(crate) fn body(look: &Look, main: &Main, search: &Search) -> Vec<El> {
     }
     held.push(
         row().key("theme-search-foot").justify_end().child(
-            button("Back", ButtonVariant::Neutral)
+            button("Back", Variant::Secondary)
+                .build(look.paint())
                 .on_press(App::close_theme_search)
-                .build(&look.kit)
                 .key("theme-search-back"),
         ),
     );

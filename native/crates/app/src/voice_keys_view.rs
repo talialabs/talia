@@ -2,8 +2,9 @@
 //! or removes one (the web app's `CloudVoiceConfiguration`).
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, TextInput};
+use rune_kit::{Dialog, TextInput};
 use talia_native_client::dictation::{OPENROUTER_MODEL, Provider};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::KeyForm;
 use crate::app::{App, Main};
@@ -51,15 +52,16 @@ fn provider_row(
     };
     let button = |key: String, words: &str, label: String, remove: bool| {
         let button = Button::new(words.to_owned())
-            .variant(ButtonVariant::Outline)
+            .variant(Variant::Outline)
+            .size(Size::Xs)
             .disabled(off.is_some())
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act(app, |main| main.open_key_form(provider, remove));
                 if !remove {
                     tx.focus_when_shown(FIELD, false);
                 }
             })
-            .build(&look.kit)
             .key(key)
             .label(label);
         match off {
@@ -177,21 +179,23 @@ pub(crate) fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<
         .children(referred)
         .children(error);
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Outline)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_key_form))
-        .build(&look.kit)
         .key("voice-key-cancel");
     let variant = if form.remove {
-        ButtonVariant::Danger
+        Variant::DestructiveOutline
     } else {
-        ButtonVariant::Contrast
+        Variant::Default
     };
     let save = Button::new(yes)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(!form.ready())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::save_key))
-        .build(&look.kit)
         .key("voice-key-save");
     Dialog::new("voice-key", title)
         .description(about)

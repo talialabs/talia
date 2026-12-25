@@ -1,12 +1,13 @@
 //! The dictionaries and how speech is taken on Settings → Voice.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
+use rune_kit::{SelectOption, TextArea, TextInput};
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::ModelSelection;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::settings::Choice;
@@ -21,9 +22,10 @@ use crate::voice_page_view::lines;
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label.to_owned())
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(off)
-        .build(&look.kit)
+        .build(look.paint())
         .on_press(press)
 }
 

@@ -1,8 +1,8 @@
 //! The first two sections of Settings, Tools: what needs attention, and the projects' own servers.
 
 use rune::{El, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::tools::{self, Failure};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::{about, saying, server_row};
 use crate::app::{App, Main};
@@ -86,14 +86,15 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
         let thread = session.thread.clone();
         status = status.child(
             Button::new("Open thread")
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.leave_settings_to_thread();
                         main.open_thread(&thread);
                     }
                 })
-                .build(&look.kit)
                 .key("failed-thread"),
         );
         let (session, of) = (session.clone(), name.clone());
@@ -102,7 +103,7 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
                 look,
                 "failed-sign-in",
                 "Sign in",
-                ButtonVariant::Contrast,
+                Variant::Default,
                 false,
                 move |main| main.begin_session_sign_in(&session, &of),
             )
@@ -115,7 +116,7 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
             look,
             "failed-remove",
             "Remove",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             move |main| main.ask_remove_failed(&removed),
         )
@@ -180,7 +181,7 @@ pub(super) fn projects(look: &Look, main: &Main) -> Vec<El> {
                     look,
                     "mcp-retry",
                     "Try again",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     move |main| main.check_project_servers(&id),
                 );

@@ -1,9 +1,10 @@
 //! The server's speech models on Settings → Voice: download one, use it, delete it.
 
 use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Progress};
+use rune_kit::{Dialog, Progress};
 use talia_native_client::dictation::browser::{Query, Role, Tier, filtered, recommend};
 use talia_native_client::dictation::{Model, ModelChange, Models};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -25,14 +26,15 @@ fn button(
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words.to_owned())
-        .variant(ButtonVariant::Outline)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
         .label(words.to_owned())
 }

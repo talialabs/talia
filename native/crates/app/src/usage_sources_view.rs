@@ -3,9 +3,10 @@
 //! `AddUsageLimitSourceDialog`.
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::providers as sources_of;
 use talia_native_client::usage_sources::{Kind, Source};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::providers::SourceAt;
 use crate::app::usage_sources::{Field, Form};
@@ -16,14 +17,9 @@ use crate::settings_page::{card, heading, setting};
 use crate::sign_in_view::button;
 
 fn add_button(look: &Look, key: &str, label: &str, kind: Kind) -> El {
-    button(
-        look,
-        key,
-        label,
-        ButtonVariant::Neutral,
-        false,
-        move |main| main.open_usage_source(kind),
-    )
+    button(look, key, label, Variant::Secondary, false, move |main| {
+        main.open_usage_source(kind)
+    })
 }
 
 fn saved(look: &Look, main: &Main, one: Source) -> El {
@@ -39,7 +35,7 @@ fn saved(look: &Look, main: &Main, one: Source) -> El {
             look,
             &format!("usage-source-remove-{}", one.id),
             "Remove",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             false,
             move |main| main.ask_remove_usage_source(&id),
         )
@@ -279,7 +275,7 @@ fn add_dialog(look: &Look, main: &Main) -> Option<El> {
             look,
             "usage-source-cancel",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             Main::close_usage_source,
         ))
@@ -287,7 +283,7 @@ fn add_dialog(look: &Look, main: &Main) -> Option<El> {
             look,
             "usage-source-add",
             if http { "Add source" } else { "Add hub" },
-            ButtonVariant::Contrast,
+            Variant::Default,
             !main.can_add_usage_source(),
             Main::add_usage_source,
         ));
@@ -316,7 +312,7 @@ fn question(look: &Look, main: &Main) -> Option<El> {
                 look,
                 "usage-remove-cancel",
                 "Cancel",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 Main::keep_usage_source,
             )
@@ -324,14 +320,15 @@ fn question(look: &Look, main: &Main) -> Option<El> {
             .press_on_return(),
         )
         .child(
-            rune_kit::Button::new("Remove")
-                .variant(ButtonVariant::Danger)
+            Button::new("Remove")
+                .variant(Variant::DestructiveOutline)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.remove_usage_source(tx.clock(), tx.double_click_interval());
                     }
                 })
-                .build(&look.kit)
                 .key("usage-remove-confirm")
                 .press_on_return(),
         );
