@@ -366,8 +366,8 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
         let row = runtime.find(key).expect("a project");
         let all = runtime.elements();
         let said = all.iter().filter(|one| one.path.contains(key));
-        let said = said.filter_map(|one| one.text.clone());
-        let place = said.filter(|words| words.contains(" · ")).next_back();
+        let mut said = said.filter_map(|one| one.text.clone());
+        let place = said.rfind(|words| words.contains(" · "));
         (row.1, place.expect("its machine and folder"))
     };
     let ((at, said), (below, theirs_said)) = (place(&own), place(&theirs));
