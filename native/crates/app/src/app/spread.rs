@@ -88,6 +88,8 @@ pub(super) struct Route {
     carried_base: Option<String>,
     /// The choice was made for the send that goes out now.
     cleared: bool,
+    /// The machine that was chosen is still being asked for a folder; it goes there after that.
+    pub(super) preparing: bool,
     /// A send that waits for the machine to be chosen.
     pub(super) wanted: Option<Wanted>,
 }
@@ -140,6 +142,8 @@ pub struct Facts {
     pub pending: bool,
     /// No machine can be chosen, and asking one failed.
     pub failed: bool,
+    /// The machine it goes to is being asked for a folder.
+    pub preparing: bool,
     /// Attached files or other things that only this machine has keep the thread here.
     pub held: bool,
 }
@@ -148,6 +152,9 @@ impl Facts {
     /// The words of the button that opens the list (`autoEnvironmentLabel`).
     #[must_use]
     pub fn label(&self) -> String {
+        if self.preparing {
+            return "Preparing machine\u{2026}".to_owned();
+        }
         if !self.auto {
             let current = self.machines.iter().find(|one| one.current);
             return current.map(|one| one.label.clone()).unwrap_or_default();
@@ -401,6 +408,7 @@ impl App {
             needs,
             pending,
             failed,
+            preparing: route.preparing,
             held,
         })
     }
@@ -522,6 +530,10 @@ impl App {
         let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return false;
         };
+        // It goes to the machine that was chosen by hand.
+        if draft.route.preparing {
+            return false;
+        }
         let id = draft.row.id.clone();
         let has_refs = draft.refs.is_some();
         let since = draft.route.wanted.as_ref().and_then(|wanted| wanted.at);
@@ -653,6 +665,7 @@ impl App {
             return;
         };
         let id = id.row.id.clone();
+        self.stop_moving_draft();
         self.change_balancing(|chosen| {
             chosen.manual.remove(&id);
         });
@@ -693,6 +706,10 @@ impl App {
         if !target.current && !main.may_lift(&id) {
             return;
         }
+        self.stop_moving_draft();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
         let Some(draft) = main.open_draft_mut() else {
             return;
         };
@@ -712,10 +729,13 @@ impl App {
     /// written goes along; without that the project's own empty new thread is opened.
     pub(crate) fn choose_project_on(&mut self, server: &str, project: &str, tx: &mut Tx) {
         let here = server == self.shown_server();
+        self.stop_moving_draft();
         let Some(main) = self.main_mut() else {
             return;
         };
         main.threads.menu = None;
+        // The list had the keyboard, and the thread may have to stay.
+        composer::focus(main, tx);
         if here {
             main.choose_project(project);
             composer::focus(main, tx);
@@ -805,6 +825,17 @@ impl Main {
             || self.message_context(id, &self.draft_words()).is_some()
             // Its record names this machine's thread.
             || self.with_thread_context(None, &self.draft_words()).is_some()
+    }
+
+    /// The machine that was chosen for the new thread is not ready: it is not sent, and says why
+    /// (`readPendingEnvironmentChange`).
+    pub(super) fn machine_is_preparing(&mut self) -> bool {
+        let preparing = self.new_draft().is_some_and(|draft| draft.route.preparing);
+        if preparing {
+            let notice = Notice::info("Preparing machine");
+            self.notify(notice.text("Send the message once the new thread is there."));
+        }
+        preparing
     }
 
     /// Whether a send of the new thread goes now: else it waits until the machine is looked at.

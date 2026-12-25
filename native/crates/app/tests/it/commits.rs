@@ -475,6 +475,35 @@ fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
     assert_eq!(payload["featureBranch"], true);
 }
 
+/// The server knows nothing of a new thread: a branch made beside it is written down in the thread
+/// that is still being written, and its folder is read again (`persistThreadBranchSync`).
+#[test]
+fn a_branch_made_beside_a_new_thread_is_its_branch() {
+    let mut runtime = scene("new-thread");
+    status(&mut runtime, on_main(true, 0));
+    if runtime.find("git-options").is_none() {
+        click(&mut runtime, "details-toggle");
+    }
+    click(&mut runtime, "git-options");
+    click(&mut runtime, "git-commit-push");
+    click(&mut runtime, "question-branch");
+    let (number, _) = started(&runtime);
+    let read = calls(&runtime, "vcs.listRefs").len();
+    let done = json!({"kind": "action_finished", "result": {
+        "commit": {"status": "created"}, "branch": {"status": "created", "name": "feat/lamp"},
+        "pr": {"status": "skipped_not_requested"}, "toast": {"title": "Pushed abc1234"}}});
+    hear(&mut runtime, number, News::Values(vec![done]));
+    hear(&mut runtime, number, News::Ended(None));
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("the new thread");
+    assert_eq!(
+        draft.base().map(|base| base.name.as_str()),
+        Some("feat/lamp")
+    );
+    assert_eq!(calls(&runtime, "vcs.listRefs").len(), read + 1);
+    assert!(calls(&runtime, "orchestration.dispatchCommand").is_empty());
+}
+
 /// A key given to "Commit and push" asks and does the same, and says what came of it over the
 /// window, as the buttons may be hidden.
 #[test]

@@ -19,7 +19,7 @@ use talia_native_client::commits::{
 use talia_native_client::details_card::repositories::Pinned;
 use talia_native_client::remote_open::Reach;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, Follow, News, commands};
+use talia_native_client::{Call, Follow, News, commands, threads};
 
 use super::Main;
 use super::links::Followed;
@@ -583,6 +583,21 @@ impl Main {
         self.start_action_in(question.cwd, start);
     }
 
+    /// False where the thread is not one that is still being written.
+    fn draft_got_branch(&mut self, thread: &str, branch: &str) -> bool {
+        let draft = self.threads.draft_mut(thread);
+        let Some(draft) = draft.filter(|draft| draft.stage == super::threads::Stage::Writing)
+        else {
+            return false;
+        };
+        draft.base = Some(threads::Ref {
+            name: branch.to_owned(),
+            ..threads::Ref::default()
+        });
+        self.ask_refs(thread);
+        true
+    }
+
     fn action_news(&mut self, cwd: &str, news: News) {
         let Some(index) = self.commits.runs.iter().position(|run| run.cwd == cwd) else {
             return;
@@ -621,7 +636,11 @@ impl Main {
                 let said_in = run.thread.clone();
                 // A branch made in a listed repository is not the thread's.
                 let own = run.name.is_none();
-                if let Some((thread, branch)) = run.thread.zip(done.branch).filter(|_| own) {
+                let made = run.thread.zip(done.branch).filter(|_| own);
+                // The server has not got a new thread yet: the branch is written down here
+                // (`persistThreadBranchSync`).
+                let made = made.filter(|(thread, branch)| !self.draft_got_branch(thread, branch));
+                if let Some((thread, branch)) = made {
                     let command = self.new_id("command");
                     let payload = commands::branch(&command, &thread, &branch);
                     self.call(Call::command(payload), |main, answer| {

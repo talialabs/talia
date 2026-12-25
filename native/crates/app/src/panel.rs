@@ -337,6 +337,11 @@ fn of_branch(
 /// What a block that is not a row of the tray draws.
 fn standing(look: &Look, app: &App, main: &Main, now: Millis, block: &str) -> Vec<El> {
     let mut drawn = Vec::new();
+    // Nothing can have come of a thread that was not started.
+    let of_a_started_one = matches!(block, "servers" | "relationships" | "automations");
+    if of_a_started_one && main.new_draft().is_some() {
+        return drawn;
+    }
     match block {
         "usage" if main.card_shows("usage") => {
             drawn.extend(limits::section(look, main, now));

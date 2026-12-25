@@ -43,9 +43,16 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main, draft: &Draft, room: f32
         let (words, title) = match (without, there) {
             (true, _) => (starts::NO_PROJECT.to_owned(), None),
             (false, true) => (name.clone(), Some(name.clone())),
-            (false, false) => ("Choose a project".to_owned(), None),
+            (false, false) if picks => ("Choose a project".to_owned(), None),
+            (false, false) => ("Add a project".to_owned(), None),
         };
-        self::picker(look, main, words, title, picks, style)
+        // It stands in the same row whatever form the sentence has, which changes with the room.
+        let picker = self::picker(look, main, words, title, picks, style);
+        row()
+            .key("draft-picks")
+            .min_w(0.0)
+            .max_w_full()
+            .child(picker)
     };
     let sentence = |words: String, style: TextStyle| text(words).font(style).color(look.title);
     let heading = if without {
@@ -60,7 +67,7 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main, draft: &Draft, room: f32
                 .gap(7.0)
                 .child(sentence(IN.into(), LARGE));
             let end = sentence("?".into(), LARGE);
-            line.child(row().min_w(0.0).child(picker(LARGE_NAME)).child(end))
+            line.child(picker(LARGE_NAME).child(end))
         } else {
             col()
                 .items_center()
@@ -79,7 +86,8 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main, draft: &Draft, room: f32
     let said = match (without, there) {
         (true, _) => "What should we work on?".to_owned(),
         (false, true) => format!("{IN} {name}?"),
-        (false, false) => "Choose a project to start".to_owned(),
+        (false, false) if picks => "Choose a project to start".to_owned(),
+        (false, false) => "Add a project to start".to_owned(),
     };
     let under = if without {
         Some(picker(SMALL_MEDIUM))

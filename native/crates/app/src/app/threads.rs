@@ -253,6 +253,10 @@ impl State {
         self.drafts.iter_mut().find(|draft| draft.row.id == id)
     }
 
+    pub(super) fn each_draft(&mut self, change: impl FnMut(&mut Draft)) {
+        self.drafts.iter_mut().for_each(change);
+    }
+
     fn prepares(&self, id: &str) -> bool {
         self.find(id)
             .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
@@ -664,7 +668,7 @@ impl Main {
         }
     }
 
-    fn ask_refs(&mut self, id: &str) {
+    pub(super) fn ask_refs(&mut self, id: &str) {
         self.ask_repositories(id);
         // Nothing can answer now: [`Main::follow_drafts`] asks once something can.
         if !matches!(self.view.connection, Connection::Connected { .. }) {

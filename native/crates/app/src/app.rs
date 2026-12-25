@@ -389,7 +389,7 @@ pub struct App {
     pub machines: machines::State,
     renaming: Option<rename::Renaming>,
     /// The folder of threads without a project that another server makes.
-    scratch: Option<scratch::Asked>,
+    scratch: Vec<scratch::Asked>,
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
@@ -925,7 +925,7 @@ impl App {
             pages_here: false,
             machines: machines::State::default(),
             renaming: None,
-            scratch: None,
+            scratch: Vec::new(),
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),

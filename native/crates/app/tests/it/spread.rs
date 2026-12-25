@@ -310,7 +310,7 @@ fn a_project_of_one_server_has_no_button_in_its_pane_beside_another() {
 }
 
 fn of_the_card(key: Option<&str>) -> bool {
-    key == Some("card-machine")
+    matches!(key, Some("card-machine" | "environment"))
 }
 
 /// Of what says the machine, only what can be pressed.
@@ -474,6 +474,38 @@ fn a_thread_that_went_on_meanwhile_is_not_moved_to_the_folder_of_the_other_machi
     assert_eq!(shown(&runtime), "Desk");
     let main = runtime.state.main().expect("main");
     assert!(!main.draft_is_scratch());
+    assert_eq!(words(&runtime), "coil the rope");
+}
+
+/// The last choice counts: a machine that was taken back does not get the thread when it has its
+/// folder, and until then nothing is sent from the machine it is to leave.
+#[test]
+fn a_machine_that_was_taken_back_does_not_get_the_thread() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| app.set_balancing(false));
+    scratch(&mut runtime);
+    type_words(&mut runtime, "coil the rope");
+    settle(&mut runtime);
+    runtime.click("no-project");
+    settle(&mut runtime);
+    scratch_made(&mut runtime, "env-desk");
+    runtime.click("run-on");
+    settle(&mut runtime);
+    runtime.click("run-on:env-tower");
+    settle(&mut runtime);
+    assert_eq!(choices(&runtime), ["Run on: Preparing machine\u{2026}"]);
+    send(&mut runtime);
+    let launched = asked(&mut runtime, "env-desk", "orchestration.launchThread");
+    assert!(launched.is_empty(), "{launched:?}");
+    assert_eq!(words(&runtime), "coil the rope");
+
+    runtime.click("run-on");
+    settle(&mut runtime);
+    runtime.click("run-on:env-desk");
+    settle(&mut runtime);
+    assert_eq!(choices(&runtime), ["Run on: Desk"]);
+    scratch_made(&mut runtime, "env-tower");
+    assert_eq!(shown(&runtime), "Desk");
     assert_eq!(words(&runtime), "coil the rope");
 }
 

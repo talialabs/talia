@@ -46,6 +46,8 @@ pub struct State {
     /// The project without a project, until the list has it.
     wanted: Option<Wanted>,
     asking: bool,
+    /// Who gets the folder that is asked for: the last one that wanted it.
+    whose: Option<Whose>,
     /// The pull requests a thread can start from.
     pub pulls: pull::Pulls,
     /// A new project, or a repository looked up to clone it.
@@ -111,7 +113,7 @@ impl Main {
         let Some(draft) = self.new_draft() else {
             return;
         };
-        if self.starts.asking || self.draft_is_scratch() {
+        if self.draft_is_scratch() {
             return;
         }
         let moved = (draft.row.id.clone(), draft.row.project_id.clone());
@@ -130,9 +132,7 @@ impl Main {
             }
             return;
         }
-        if !self.starts.asking {
-            self.ensure_scratch(Whose::New);
-        }
+        self.ensure_scratch(Whose::New);
     }
 
     /// Makes that folder for the window, which looks for it with [`Main::scratch_made`].
@@ -159,6 +159,28 @@ impl Main {
         self.starts.wanted.take().map(|wanted| wanted.project)
     }
 
+    /// The new thread with this id does not go there any more.
+    pub(super) fn forget_scratch_for(&mut self, id: &str) {
+        let of_it = |whose: &Whose| matches!(whose, Whose::Draft(draft, _) if draft == id);
+        let starts = &mut self.starts;
+        starts.whose = starts.whose.take().filter(|whose| !of_it(whose));
+        starts.wanted = starts.wanted.take().filter(|one| !of_it(&one.whose));
+    }
+
+    pub(super) fn forget_scratch_for_window(&mut self) {
+        let of_it = |whose: &Whose| matches!(whose, Whose::Window);
+        let starts = &mut self.starts;
+        starts.whose = starts.whose.take().filter(|whose| !of_it(whose));
+        starts.wanted = starts.wanted.take().filter(|one| !of_it(&one.whose));
+    }
+
+    /// The new threads that wait for another machine's folder.
+    pub(super) fn drafts_moving(&mut self, ids: &[String]) {
+        self.threads.each_draft(|draft| {
+            draft.route.preparing = ids.contains(&draft.row.id);
+        });
+    }
+
     /// The server or its list has yet to say something of the folder.
     pub(super) fn makes_scratch(&self) -> bool {
         self.starts.asking || self.starts.wanted.is_some()
@@ -172,10 +194,18 @@ impl Main {
     }
 
     fn ensure_scratch(&mut self, whose: Whose) {
-        self.starts.asking = true;
+        self.starts.wanted = None;
+        self.starts.whose = Some(whose);
+        if std::mem::replace(&mut self.starts.asking, true) {
+            return;
+        }
         let call = Call::change("projects.ensureScratch", starts::ensure_scratch());
         self.call(call, move |main, answer| {
             main.starts.asking = false;
+            // Nobody waits for it any more.
+            let Some(whose) = main.starts.whose.take() else {
+                return;
+            };
             match answer {
                 Ok(answer) => {
                     let Some(project) = answer["projectId"].as_str() else {
