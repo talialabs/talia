@@ -115,6 +115,7 @@ pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pill;
 pub mod pins;
 pub mod places;
 pub(crate) mod pointer;
@@ -153,6 +154,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub(crate) mod reading_place;
 pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
@@ -532,6 +534,8 @@ pub struct Main {
     pub settled_open: Option<bool>,
     /// Threads and pages left behind, and those gone back from: of every server, the window's.
     trail: going::Trail,
+    /// Where the reader left each thread.
+    pub(crate) readings: reading_place::Readings,
     /// The environment of this screen's server, which its places carry.
     machine: String,
     /// Of the threads that are not open.
@@ -1300,6 +1304,7 @@ impl App {
                 .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.put_away_ages_at(self.now))
+                .chain(main.pill_due(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
                 .min();
@@ -1889,6 +1894,7 @@ impl Main {
             snoozed_open: None,
             settled_open: None,
             trail: going::Trail::default(),
+            readings: reading_place::Readings::default(),
             machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
@@ -2218,7 +2224,7 @@ impl Main {
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            if found.is_none() {
+            if found.is_none() && !self.goes_somewhere() {
                 tx.scroll_to_bottom_instant(self.scroll_key());
             }
         }

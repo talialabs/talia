@@ -2,14 +2,14 @@
 //! for every machine or the one picked in the head (`picker.rs`), and for all projects or one. In a
 //! project, a setting that only all projects share says so instead of taking a change.
 
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::tools;
-use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming, Report};
+use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming};
 
 use crate::app::settings::{Choice, Page};
-use crate::app::upkeep::{Field, age_key};
+use crate::app::upkeep::{Cleaner, Field, age_key};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
@@ -113,11 +113,10 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
         .into_iter()
         .map(|age| age_row(look, main, layer, age))
         .collect();
-    let run = main
-        .can_clean("storageCleanupRun")
-        .then(|| run_section(look, main, app.now));
+    let cleaners = main.cleaners();
+    let run = (!cleaners.is_empty()).then(|| run_section(look, main, &cleaners, app.now));
     if main.asking_cleanup() {
-        layer.push(question(look, main));
+        layer.push(question(look, main, &cleaners));
     }
     page.child(worktrees)
         .child(section(
@@ -901,21 +900,22 @@ fn ruled(look: &Look, main: &Main, name: &str, rows: Vec<El>) -> El {
     marked(look, main, "storage-worktrees", all)
 }
 
-fn run_section(look: &Look, main: &Main, now: Millis) -> El {
-    let report = main.cleanup_report();
-    let (loading, lost) = main.cleanup_report_state();
-    let about = if !upkeep::any_rule(&main.machine_settings()) {
+/// The names of the servers.
+fn names<'a>(all: impl Iterator<Item = &'a Cleaner>) -> String {
+    let names: Vec<String> = all.map(|one| one.name.clone()).collect();
+    listed(&names)
+}
+
+fn run_section(look: &Look, main: &Main, all: &[Cleaner], now: Millis) -> El {
+    let about = if !all.iter().any(|one| upkeep::any_rule(&one.rules)) {
         "Turn on a cleanup rule to use this.".to_owned()
-    } else if let Some(why) = main.why_not_delete() {
-        why.to_owned()
-    } else if let Some(report) = report {
-        report.words(now)
-    } else if lost {
-        "Could not load the last run.".to_owned()
-    } else if loading {
-        "Loading last run…".to_owned()
+    } else if let [one] = all {
+        one.words(now)
     } else {
-        "Cleanup hasn't run yet.".to_owned()
+        let lines = all
+            .iter()
+            .map(|one| format!("{}: {}", one.name, one.words(now)));
+        lines.collect::<Vec<_>>().join("\n")
     };
     let words = if main.cleaning() {
         "Deleting…"
@@ -932,58 +932,87 @@ fn run_section(look: &Look, main: &Main, now: Millis) -> El {
         })
         .build(&look.kit)
         .key("delete-now");
-    // On a page about all servers this still is of one.
-    let title = if main.settings_go_to().is_empty() {
+    // Not all servers a page is about can be cleaned.
+    let title = if all.len() > main.settings_go_to().len() {
         "Delete now".to_owned()
     } else {
-        format!("Delete now on {}", main.machine_name())
+        format!("Delete now on {}", names(all.iter()))
     };
     let row = setting(look, &title, &about, None, vec![button]);
-    let mut all = section(
+    let section = section(
         look,
         "storage-cleanup",
         "Cleanup",
         vec![marked(look, main, "storage-delete-now", row)],
     );
-    if let Some(report) = report {
-        all = all.child(last_run(look, main, report));
+    if all.iter().any(|one| one.report.is_some()) {
+        section.child(last_run(look, main, all))
+    } else {
+        section
     }
-    all
 }
 
-fn last_run(look: &Look, main: &Main, report: &Report) -> El {
+/// What the last runs did, in short (`lastRunSummary`).
+fn last_run_words(all: &[Cleaner], machines: usize) -> String {
+    let said: Vec<(&str, String)> = { all.iter() }
+        .filter_map(|one| Some((&*one.name, one.report.as_ref()?.counts_words())))
+        .collect();
+    match &said[..] {
+        [(_, words)] if machines == 1 => words.clone(),
+        [(_, first), rest @ ..]
+            if said.len() == machines && rest.iter().all(|(_, words)| words == first) =>
+        {
+            format!("{first} on every machine")
+        }
+        _ => { said.iter() }
+            .map(|(name, words)| format!("{name}: {words}"))
+            .collect::<Vec<_>>()
+            .join(" · "),
+    }
+}
+
+fn last_run(look: &Look, main: &Main, all: &[Cleaner]) -> El {
     let open = main.last_run_open();
-    let head = fold(look, "last-run", "Last run", open, report.counts_words()).on_press(
-        |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_last_run();
-            }
-        },
-    );
+    let machines = main.settings_go_to().len() + 1;
+    let head = fold(
+        look,
+        "last-run",
+        "Last run",
+        open,
+        last_run_words(all, machines),
+    )
+    .on_press(|app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.toggle_last_run();
+        }
+    });
     let mut rows = vec![head];
-    if open {
-        let machine = main.machine_name();
-        rows.extend(
-            report
-                .entries
-                .iter()
-                .enumerate()
-                .map(|(at, entry)| result(look, machine, at, entry)),
-        );
+    for one in all.iter().filter(|_| open) {
+        let Some(report) = &one.report else { continue };
+        let machine = &one.name;
+        let key = |what: &str| match &one.id {
+            None => what.to_owned(),
+            Some(id) => format!("{what}@{id}"),
+        };
+        rows.extend({ report.entries.iter().enumerate() }.map(|(at, entry)| {
+            let key = key(&format!("result-{at}"));
+            result(look, machine, entry).key(key)
+        }));
         if let Some(more) = report.omitted_words() {
             let words = format!("{machine}: {more}");
-            rows.push(note(look, "last-run-more", &words).px(16.0).py(10.0));
+            rows.push(note(look, &key("last-run-more"), &words).px(16.0).py(10.0));
         }
         if report.entries.is_empty() && report.omitted_count == 0 {
             let words = format!("{machine}: Nothing needed cleanup.");
-            rows.push(note(look, "last-run-nothing", &words).px(16.0).py(10.0));
+            let note = note(look, &key("last-run-nothing"), &words);
+            rows.push(note.px(16.0).py(10.0));
         }
     }
     card(look, rows).key("storage-cleanup-last-run")
 }
 
 /// One thing the run removed, kept or could not remove.
-fn result(look: &Look, machine: &str, at: usize, entry: &Entry) -> El {
+fn result(look: &Look, machine: &str, entry: &Entry) -> El {
     let reason = if entry.outcome == "failed" {
         look.failed
     } else {
@@ -1019,7 +1048,6 @@ fn result(look: &Look, machine: &str, at: usize, entry: &Entry) -> El {
         .into_iter()
         .map(|one| text(one).font(TINY).color(look.muted));
     row()
-        .key(format!("result-{at}"))
         .role("listitem")
         .label(format!("{}: {}", entry.name(), entry.reason))
         .px(16.0)
@@ -1049,16 +1077,12 @@ fn result(look: &Look, machine: &str, at: usize, entry: &Entry) -> El {
 
 /// What is asked before a run. The web app runs at once; this window asks, because what is deleted
 /// is gone.
-fn question(look: &Look, main: &Main) -> El {
-    let asked_of = upkeep::question(&main.machine_settings());
-    let changed = main.cleanup_question_changed().then(|| {
-        let words = "The rules changed while you were asked. This is what goes by them now.";
-        note(look, "delete-now-changed", words)
-    });
-    let saving = main
-        .why_not_delete()
-        .map(|why| note(look, "delete-now-saving", why));
-    let title = format!("Delete now on {}?", main.machine_name());
+fn question(look: &Look, main: &Main, all: &[Cleaner]) -> El {
+    let changed = main.cleanup_question_changed();
+    let changed = changed.map(|words| note(look, "delete-now-changed", words));
+    let goes = || all.iter().filter(|one| one.allowed);
+    let saving = { goes().find_map(|one| one.why) }.map(|why| note(look, "delete-now-saving", why));
+    let title = format!("Delete now on {}?", names(goes()));
     let list = |key: &str, head: &str, lines: Vec<String>| {
         col()
             .key(key.to_owned())
@@ -1072,6 +1096,38 @@ fn question(look: &Look, main: &Main) -> El {
                     .key(format!("{key}-{at}"))
             }))
     };
+    // What goes is said of each: every server deletes by its own rules.
+    let mut parts = Vec::new();
+    for one in goes() {
+        let key = |what: &str| match &one.id {
+            None => what.to_owned(),
+            Some(id) => format!("{what}@{id}"),
+        };
+        let asked_of = upkeep::question(&one.rules);
+        if all.len() > 1 {
+            let name = text(one.name.clone()).font(TITLE).color(look.text);
+            parts.push(name.key(key("delete-on")).wrap());
+        }
+        parts.push(list(&key("delete-goes"), "Deleted for good", asked_of.goes));
+        parts.push(list(&key("delete-stays"), "Kept", asked_of.stays));
+    }
+    for one in all.iter().filter(|one| !one.allowed) {
+        let words = format!(
+            "Nothing is deleted on {}. {}",
+            one.name,
+            one.why.unwrap_or("")
+        );
+        let key = format!("delete-not-{}", one.id.as_deref().unwrap_or("here"));
+        parts.push(note(look, &key, words.trim_end()));
+    }
+    let parts = col()
+        .key("delete-now-what")
+        .max_h(420.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .gap(12.0)
+        .children(parts);
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Neutral)
         .on_press(|app: &mut App| {
@@ -1101,10 +1157,7 @@ fn question(look: &Look, main: &Main) -> El {
         title,
         changed
             .into_iter()
-            .chain([
-                list("delete-goes", "Deleted for good", asked_of.goes),
-                list("delete-stays", "Kept", asked_of.stays),
-            ])
+            .chain([parts])
             .chain(saving)
             .chain([
                 // A key: the note above it is only sometimes there.

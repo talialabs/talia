@@ -133,6 +133,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::task_line_scenes::ALL,
+    crate::pill_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -1007,6 +1008,10 @@ const FIRST: &[(&str, Scene)] = &[
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
         open(app, &["turn-fold:r1", "group:thought", "run-tests", "edit"]);
+        // A new thread is not sent before the server has told them.
+        if let Some(main) = app.main_mut() {
+            main.set_config(&serde_json::json!({"settings": {}}));
+        }
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),

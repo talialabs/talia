@@ -371,9 +371,9 @@ impl App {
             return;
         }
         self.machines.revealed = None;
-        if let Some(main) = self.main() {
+        if let Some(main) = self.main_mut() {
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
             crate::composer::focus(main, tx);
         }
     }
@@ -407,13 +407,12 @@ impl App {
         });
         // What the server merely had open leaves the filter as it is.
         self.seen_as_it_was();
-        let Some((tx, main)) = tx.zip(self.main()) else {
+        let Some((tx, main)) = tx.zip(self.main_mut()) else {
             return;
         };
         if !was_there {
-            // What came in meanwhile is at the end.
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
         }
         crate::composer::focus(main, tx);
     }

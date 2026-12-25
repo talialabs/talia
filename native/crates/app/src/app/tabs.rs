@@ -215,6 +215,7 @@ impl Main {
         });
         self.tabs.layout = Some(layout);
         self.tabs.companions = companions;
+        self.follow_conversation();
         if self.give_row() {
             if let Some(before) = &before {
                 self.follow_drag(before);
@@ -638,6 +639,16 @@ impl Main {
             // `sync_panes` has left the thread.
             Some(Content::Page { .. }) | None => {}
         }
+        self.follow_conversation();
+    }
+
+    /// The conversation is drawn anew when its tab comes back.
+    fn follow_conversation(&mut self) {
+        // A tab of another server is not drawn by this one.
+        let shows = self
+            .shown_tab()
+            .is_none_or(|tab| matches!(tab.content, Content::Chat(_)) && self.is_mine(tab));
+        self.conversation_shows(shows);
     }
 
     /// The pane shows a surface: its conversation is left, and the thread is the surface's.

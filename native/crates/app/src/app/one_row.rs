@@ -614,11 +614,11 @@ pub(crate) fn pass_keyboard(app: &mut App, tx: &mut Tx) -> bool {
         passes |= main.beside.passes.take();
         main.beside.arrived.set(false);
     }
-    if passes && let Some(main) = app.main() {
+    if passes && let Some(main) = app.main_mut() {
         if arrived {
-            // What came in meanwhile is at the end. One that was in sight stays where it was read.
+            // One that was in sight stays as it is.
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
         }
         crate::tabs_view::focus(main, tx);
         // One that has nothing to go to yet would ask again at every turn.

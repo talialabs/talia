@@ -54,6 +54,7 @@ pub mod device_settings_clouds;
 pub mod devices;
 pub mod dictation;
 pub mod directives;
+pub mod doing;
 pub mod earlier;
 pub mod effort_button;
 pub mod emoji;

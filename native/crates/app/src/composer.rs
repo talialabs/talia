@@ -32,7 +32,7 @@ use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, icons, keys, mentions, palette_view,
-    pane_view, pasted_view, queue_view, surfaces, task_line_view,
+    pane_view, pasted_view, queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
@@ -218,8 +218,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::sign_in_view::notice(look, main))
         .children(crate::limits_panel_view::view(app, look, main))
         .children(crate::banners_view::lines(look, main, app.now))
-        .children(crate::background_view::lines(look, main, app.now))
-        .children(task_line_view::view(look, main, narrow))
         .children(queue_view::view(look, main))
         .children(attachments::kept(look, main))
         .children(
@@ -323,7 +321,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
-        .children(dictation_view::level(look, main).map(|line| line.max_w(look.column)))
+        .children(dictation_view::level(look, main, app.now).map(|line| line.max_w(look.column)))
         .child(drag_view::field(look, main, card))
 }
 
