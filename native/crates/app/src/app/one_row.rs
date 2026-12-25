@@ -448,9 +448,12 @@ impl App {
                 moved |= self.put_all_aside(&[]);
                 break;
             };
-            let waits = self
-                .main()
-                .is_some_and(|main| main.tabs.kept || main.tabs.wants);
+            let state = self.main().map(|main| (main.tabs.kept, main.tabs.wants));
+            let (kept, wants) = state.unwrap_or_default();
+            let waits = kept || wants;
+            // One that was gone to and has nothing to show yet is alone on the window: the others
+            // are not drawn, and what they say is brought to it.
+            let servers = if wants { Vec::new() } else { servers };
             let goes = front != current && !waits && self.machines.parked(&front).is_some();
             moved |= self.put_all_aside(&servers);
             for server in &servers {

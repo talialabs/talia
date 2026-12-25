@@ -1270,15 +1270,15 @@ fn going_to_a_tab_of_the_other_server_makes_none_on_the_one_that_is_left() {
             of_server.next().expect("its tab").0.clone()
         };
         let (own, other) = (of(A), of(B));
-        let pressed = match closes {
-            true => two.find(A, "close").expect("a cross"),
-            false => {
-                let key = format!("thread-tab:{other}");
-                let elements = two.runtime.elements();
-                let mut paths = elements.iter().map(|one| &*one.path);
-                let found = paths.find(|path| path.ends_with(&key));
-                found.expect("the other's tab").to_owned()
-            }
+        let (inside, end) = match closes {
+            true => (format!("thread-tab:{own}/"), "/close".to_owned()),
+            false => (String::new(), format!("thread-tab:{other}")),
+        };
+        let pressed = {
+            let elements = two.runtime.elements();
+            let mut paths = elements.iter().map(|one| &*one.path);
+            let found = paths.find(|path| path.contains(&inside) && path.ends_with(&end));
+            found.expect("a tab or its cross").to_owned()
         };
         two.runtime.click(&pressed);
         two.until("the other", |two| {
