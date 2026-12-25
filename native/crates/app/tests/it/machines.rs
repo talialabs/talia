@@ -80,8 +80,15 @@ pub(crate) fn pair_another(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-/// "Switch to" of the settings.
+/// Another server's screen, as a press on something of it brings it.
 pub(crate) fn switch_to(runtime: &mut Runtime<App>, id: &str) {
+    let id = id.to_owned();
+    runtime.update(move |app, tx| app.switch_machine(&id, tx));
+    settle(runtime);
+}
+
+/// "Open" of the settings, for a server that has no screen.
+pub(crate) fn open_unopened(runtime: &mut Runtime<App>, id: &str) {
     environments(runtime);
     runtime.click(&format!("machine-show:{id}"));
     settle(runtime);
@@ -204,16 +211,15 @@ fn two_servers_are_switched_between_and_removed() {
 
 /// The sidebar has no list of the servers, and no sign while all is well.
 #[test]
-fn the_settings_switch_between_the_servers_and_the_sidebar_does_not() {
+fn nothing_switches_between_connected_servers_and_the_sidebar_names_none() {
     let mut runtime = scene("environments");
     for key in ["environments", "environments-lost"] {
         assert!(runtime.find(key).is_none(), "{key}");
     }
     environments(&mut runtime);
-    for key in ["machine:workshop", "machine:laptop", "machine-show:laptop"] {
-        assert!(runtime.find(key).is_some(), "{key}");
+    for id in ["workshop", "laptop"] {
+        assert!(runtime.find(&format!("machine:{id}")).is_some(), "{id}");
     }
-    // The shown one is there already.
     assert!(runtime.find("machine-show:workshop").is_none());
 }
 

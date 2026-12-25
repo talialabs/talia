@@ -136,13 +136,13 @@ fn the_window_goes_on_while_the_keychain_asks_and_a_no_is_not_a_sign_out() {
 
     // Another server that is refused does not take the first one away, which needs no asking.
     keychain.refuses_get.store(true, Ordering::SeqCst);
-    crate::machines::switch_to(&mut runtime, &id_a);
+    crate::machines::open_unopened(&mut runtime, &id_a);
     until(&mut runtime, "the refusal", unopened);
     runtime.click(&format!("open:{id_b}"));
     assert_eq!(open(&runtime), Some("one"));
 
     // And it can be let go of from there.
-    crate::machines::switch_to(&mut runtime, &id_a);
+    crate::machines::open_unopened(&mut runtime, &id_a);
     until(&mut runtime, "the refusal", unopened);
     runtime.click("forget");
     assert_eq!(store.machines().len(), 2);
