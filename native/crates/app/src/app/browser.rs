@@ -513,11 +513,11 @@ impl Main {
     /// A page lost to a restart of the server opens again, in its tab's place.
     fn reopen_lost(&mut self, thread: &str, lost: Tab) {
         let here = lost.here && self.why_not_here().is_none();
-        self.open_in_place(thread, lost, here);
+        self.open_as_another(thread, lost, here);
     }
 
     /// The page of a tab opens as another one, in its place and `here` or in the server's browser.
-    fn open_in_place(&mut self, thread: &str, old: Tab, here: bool) {
+    fn open_as_another(&mut self, thread: &str, old: Tab, here: bool) {
         if !self.browser.reopening.insert(old.id.clone()) {
             return;
         }

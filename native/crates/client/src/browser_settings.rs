@@ -35,7 +35,8 @@ pub fn offered(id: &str) -> bool {
     match id {
         "browser-recording-key-presses" | "browser-recording-mouse-presses" => PRESSES_RECORDED,
         "browser-auto-show-floating-preview" => PREVIEW_FLOATS,
-        "browser-on-this-computer" => cfg!(any(target_os = "macos", target_os = "linux")),
+        // The Mac's web engine has no tabs yet.
+        "browser-on-this-computer" => cfg!(target_os = "linux"),
         _ => true,
     }
 }

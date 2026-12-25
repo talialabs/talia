@@ -111,7 +111,7 @@ fn folder(address: &str) -> &str {
 }
 
 /// Whether the person's browser may be given this address.
-fn is_web(address: &str) -> bool {
+pub(crate) fn is_web(address: &str) -> bool {
     ["http://", "https://"]
         .iter()
         .any(|scheme| address.starts_with(scheme))

@@ -126,7 +126,8 @@ impl Store {
             Some(at) => {
                 let mut entry = visits.remove(at);
                 // The way this machine is named is kept: it means the same on every device.
-                let stable = |address: &str| Url::parse(address).is_ok_and(|url| local(&url));
+                let stable =
+                    |address: &str| Url::parse(address).is_ok_and(|url| is_own_machine(&url));
                 if !stable(&entry.url) && stable(url.as_str()) {
                     entry.url = url.into();
                 }

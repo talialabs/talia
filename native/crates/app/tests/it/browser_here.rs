@@ -1,0 +1,361 @@
+//! A browser's tab in this computer's web engine: what the server is told of it, what the person
+//! does to it and what its page asks. The engine is a scripted one.
+
+use std::rc::Rc;
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::browser::PAGE;
+use talia_native::app::{App, Server, poll};
+use talia_native::web_engine::tab::{Clear, Does, Failed, News, Place, Profile, Question};
+use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
+use talia_native_client::{Action, Event, Store};
+use tempfile::TempDir;
+
+use crate::{enter, goes_on, later, scene_timed, settle};
+
+struct Trial {
+    runtime: Runtime<App>,
+    engine: Scripted,
+    folder: TempDir,
+}
+
+/// The number and what is asked, of the calls of this method.
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => {
+                Some((*number, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn on() -> Trial {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_timed("browser", goes_on);
+    let engine = Scripted::default();
+    let store = Store::new(folder.path().join("talia"));
+    let mine = engine.clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.load_preferences(store);
+        main.set_web_engine(Some(Rc::new(mine)), None);
+        main.keep_preference("browserOnThisComputer", json!(true));
+    });
+    settle(&mut runtime);
+    Trial {
+        runtime,
+        engine,
+        folder,
+    }
+}
+
+impl Trial {
+    fn tick(&mut self) {
+        self.runtime.update(|app, tx| {
+            poll(app, 0.0, tx);
+        });
+        settle(&mut self.runtime);
+    }
+
+    /// Opens a tab and has the server name it `id`.
+    fn opens(&mut self, url: Option<&str>, id: &str) -> Value {
+        let url = url.map(str::to_owned);
+        self.runtime.update(move |app, _| {
+            { app.main_mut() }.expect("main").new_browser_tab(url);
+        });
+        self.names(id)
+    }
+
+    /// Answers the last `preview.open`.
+    fn names(&mut self, id: &str) -> Value {
+        let (number, asked) = calls(&self.runtime, "preview.open").pop().expect("asked");
+        let status = asked["url"].as_str().map_or_else(
+            || json!({"_tag": "Idle"}),
+            |url| json!({"_tag": "Loading", "url": url, "title": ""}),
+        );
+        let snapshot = json!({"tabId": id, "threadId": asked["threadId"], "runtime":
+            asked["runtime"], "navStatus": status, "profileId": asked["profileId"],
+            "canGoBack": false, "canGoForward": false});
+        self.runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Answered {
+                number,
+                answer: Ok(snapshot),
+            });
+        });
+        self.tick();
+        asked
+    }
+
+    fn page(&self, at: usize) -> Rc<Browsed> {
+        Rc::clone(&self.engine.1.borrow()[at])
+    }
+
+    fn says(&mut self, at: usize, news: Vec<News>) {
+        self.page(at).says.borrow_mut().extend(news);
+        self.tick();
+    }
+
+    fn did(&self, at: usize) -> Vec<Does> {
+        self.page(at).did.take()
+    }
+
+    fn named(&self, words: &str) -> bool {
+        let all = self.runtime.elements();
+        { all.iter() }
+            .flat_map(|one| [&one.label, &one.text])
+            .flatten()
+            .any(|said| said.contains(words))
+    }
+}
+
+fn place(begun: u32, url: &str, title: &str) -> News {
+    News::At(Place {
+        begun,
+        url: url.to_owned(),
+        title: title.to_owned(),
+        loading: false,
+        back: begun > 1,
+        forward: false,
+    })
+}
+
+#[test]
+fn a_tab_runs_here_and_the_server_knows_where_it_is() {
+    let mut trial = on();
+    let asked = trial.opens(Some("https://a.example/"), "tab_5");
+    assert_eq!(asked["runtime"], "desktop");
+    let page = trial.page(0);
+    assert_eq!(page.opened.address, "https://a.example/");
+    let Profile::Kept(folder, _) = &page.opened.profile else {
+        panic!("a profile that is kept")
+    };
+    assert!(folder.starts_with(trial.folder.path()));
+    assert!(trial.did(0).contains(&Does::Seen(true)));
+    assert!(trial.runtime.find(PAGE).is_some());
+    // No picture is asked of the server for it, and nobody has to take control.
+    assert!(!trial.named("Release control") && !trial.named("Loading the page"));
+
+    trial.says(0, vec![place(2, "https://a.example/b", "A lamp")]);
+    assert!(trial.named("A lamp"));
+    let live = trial.runtime.state.main().expect("main");
+    assert_eq!(*live.page.address.text, *"https://a.example/b");
+    later(0.3);
+    trial.tick();
+    let (_, told) = calls(&trial.runtime, "preview.reportStatus")
+        .pop()
+        .expect("told");
+    assert_eq!(told["tabId"], "tab_5");
+    assert_eq!(
+        told["navStatus"],
+        json!({"_tag": "Success", "url": "https://a.example/b", "title": "A lamp"})
+    );
+
+    trial.runtime.click("browser:Back");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::Back]);
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "b.example");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::Go("https://b.example/".to_owned())]);
+
+    // Another tab in front: the page goes on, unseen. Closing it ends it.
+    trial.opens(Some("https://c.example/"), "tab_6");
+    assert_eq!(trial.did(0), [Does::Seen(false)]);
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").close_surface("browser:tab_5");
+    });
+    trial.tick();
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+    let closed = calls(&trial.runtime, "preview.close")
+        .pop()
+        .expect("closed");
+    assert_eq!(closed.1["tabId"], "tab_5");
+}
+
+#[test]
+fn what_a_page_asks_and_hands_out_is_answered_here() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_5");
+    trial.did(0);
+    let question = |kind, message: &str| {
+        News::Asks(Question {
+            kind,
+            message: message.to_owned(),
+            default: String::new(),
+        })
+    };
+    trial.says(0, vec![question("confirm", "Light the lamp?")]);
+    assert!(trial.named("Light the lamp?"));
+    trial.runtime.click("browser-dialog:Dismiss");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::Answer(false, String::new())]);
+    trial.says(0, vec![News::Asked]);
+    assert!(!trial.named("Light the lamp?"));
+
+    let host = "a.example:443".to_owned();
+    let (realm, again) = ("Lamp room".to_owned(), false);
+    trial.says(0, vec![News::SignIn { host, realm, again }]);
+    assert!(trial.named("a.example:443 asks you to sign in. It says: Lamp room"));
+    // A tab that comes back in front still asks.
+    trial.opens(Some("https://c.example/"), "tab_6");
+    assert!(!trial.named("Lamp room"));
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(talia_native::app::right::Surface::Browser("tab_5".into()));
+    });
+    trial.tick();
+    assert!(trial.named("Lamp room"));
+    trial.says(0, vec![News::SignedIn]);
+
+    let file = trial.folder.path().join("7");
+    let name = "../lamp.csv".to_owned();
+    trial.says(
+        0,
+        vec![News::Downloaded {
+            number: 7,
+            name,
+            size: 12,
+            file,
+        }],
+    );
+    assert!(trial.named("lamp.csv"));
+    trial.did(0);
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let id = main.browser_extras.offered[0].download.id.clone();
+        assert_eq!(main.browser_extras.offered[0].download.name, "lamp.csv");
+        main.dismiss_browser_download(&id);
+    });
+    assert_eq!(trial.did(0), [Does::Drop(7)]);
+}
+
+#[test]
+fn a_page_opens_another_tab_in_its_own_profile() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_5");
+    let opened = trial.page(0);
+    let new = Browsed::new(talia_native::web_engine::tab::Opened {
+        address: "https://a.example/new".to_owned(),
+        profile: opened.opened.profile.clone(),
+        downloads: trial.folder.path().to_owned(),
+        waker: None,
+    });
+    trial.says(0, vec![News::Popup(Rc::new(Rc::clone(&new)))]);
+    let asked = trial.names("tab_6");
+    assert_eq!(
+        (&asked["runtime"], &asked["url"]),
+        (&json!("desktop"), &Value::Null)
+    );
+    assert_eq!(asked["profileId"], "default");
+    new.says
+        .borrow_mut()
+        .push(place(1, "https://a.example/new", "New lamp"));
+    trial.tick();
+    assert!(trial.named("New lamp"));
+    assert_eq!(trial.engine.1.borrow().len(), 1, "it runs already");
+    assert!(new.did.borrow().contains(&Does::Seen(true)));
+    // The page closes itself.
+    new.says.borrow_mut().push(News::Closed);
+    trial.tick();
+    assert_eq!(Rc::strong_count(&new), 1);
+}
+
+#[test]
+fn a_page_that_fails_or_ends_says_so_and_can_be_tried_again() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_5");
+    trial.did(0);
+    let failed = |begun| {
+        News::Failed(Failed {
+            begun,
+            url: "https://gone.example/".to_owned(),
+            code: -105,
+            description: "ERR_NAME_NOT_RESOLVED".to_owned(),
+        })
+    };
+    // The engine is at the page before again: the tab stays where it failed.
+    trial.says(0, vec![failed(2), place(2, "https://a.example/", "Before")]);
+    assert!(trial.named("DNS address could not be found") && !trial.named("Before"));
+    trial.runtime.click("browser-again");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::Go("https://gone.example/".to_owned())]);
+    trial.says(0, vec![place(3, "https://gone.example/", "There")]);
+    assert!(trial.named("There") && !trial.named("DNS address"));
+
+    trial.says(0, vec![News::Crashed]);
+    assert!(trial.named("This page stopped."));
+    trial.runtime.click("browser-again");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::Go("https://gone.example/".to_owned())]);
+
+    // The engine does not run at all: the tab says why, and new ones are the server's.
+    *trial.page(0).ends.borrow_mut() = Some(Lost::Engine("No WebKitGTK.".to_owned()));
+    trial.tick();
+    assert!(trial.named("No WebKitGTK."));
+    let asked = trial.opens(Some("https://a.example/"), "tab_7");
+    assert_eq!(asked["runtime"], "server");
+}
+
+#[test]
+fn what_is_not_of_this_computer_stays_the_servers() {
+    let mut trial = on();
+    for address in [
+        "http://localhost:5173/",
+        "http://127.0.0.1:1/",
+        "http://[::1]/",
+    ] {
+        assert_eq!(trial.opens(Some(address), "tab_s")["runtime"], "server");
+    }
+    assert!(trial.engine.1.borrow().is_empty());
+    // An empty tab that is sent there goes on in the server's browser, in its place.
+    assert_eq!(trial.opens(None, "tab_5")["runtime"], "desktop");
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "localhost:3000");
+    settle(&mut trial.runtime);
+    let asked = trial.names("tab_t");
+    assert_eq!(asked["runtime"], "server");
+    assert!(trial.engine.1.borrow().is_empty());
+    let closed = calls(&trial.runtime, "preview.close")
+        .pop()
+        .expect("closed");
+    assert_eq!(closed.1["tabId"], "tab_5");
+    // Off again, and nothing opens here.
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference("browserOnThisComputer", json!(false));
+    });
+    let asked = trial.opens(Some("https://a.example/"), "tab_u");
+    assert_eq!(asked["runtime"], "server");
+}
+
+#[test]
+fn zoom_words_and_what_is_cleared_reach_the_engine() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_5");
+    trial.did(0);
+    trial.runtime.update(|app, _| {
+        use talia_native_client::browser_extras::Adjust;
+        let main = app.main_mut().expect("main");
+        main.browser_adjust("tab_5", Adjust::HardReload);
+        main.browser_adjust("tab_5", Adjust::ClearCookies);
+        main.browser_adjust("tab_5", Adjust::Zoom(1.25));
+    });
+    assert_eq!(trial.did(0), [Does::HardReload]);
+    let cleared = trial.engine.2.take();
+    assert_eq!(
+        cleared,
+        [(trial.page(0).opened.profile.clone(), Clear::Cookies)]
+    );
+    let (_, zoom) = calls(&trial.runtime, "preview.adjust")
+        .pop()
+        .expect("asked");
+    assert_eq!(zoom["zoomFactor"], 1.25);
+}

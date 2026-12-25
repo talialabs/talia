@@ -94,13 +94,15 @@ struct Kept {
 }
 
 #[derive(Default)]
-pub(in crate::app) struct State {
+pub(crate) struct State {
     pages: HashMap<Key, Page>,
     files: HashMap<String, Kept>,
     /// Counts what pages ask and hand out.
     count: u64,
     /// Why the engine does not run, once it was tried.
     gone: Option<String>,
+    /// When the pages were heard last.
+    now: Millis,
     downloads: Option<PathBuf>,
     /// The server is on this computer: its `localhost` is this one's.
     with_server: bool,
@@ -179,7 +181,7 @@ impl Main {
     }
 
     /// Whether the watched tab is one of these.
-    pub(super) fn watches_here(&self) -> bool {
+    pub(in crate::app) fn watches_here(&self) -> bool {
         self.page.live.as_ref().is_some_and(|live| live.here)
     }
 
@@ -320,6 +322,7 @@ impl Main {
         let url = known.map(|tab| tab.url.clone()).unwrap_or_default();
         let key = (thread, tab);
         self.page.live = Some(Live::here(key.0.clone(), key.1.clone(), number));
+        let is_elsewhere = self.is_of_the_server(&url);
         let pages = &mut self.browser.here.pages;
         match pages.get_mut(&key) {
             Some(page) => {
@@ -327,7 +330,7 @@ impl Main {
                 page.does(Does::Seen(true));
                 self.fit_here();
             }
-            None if url.is_empty() || self.is_of_the_server(&url) => {}
+            None if url.is_empty() || is_elsewhere => {}
             None => {
                 let mut page = Page::new(None, Place::default());
                 page.watcher = Some(number);
@@ -460,10 +463,11 @@ impl Main {
 
     /// A page is somewhere else than it was.
     fn is_at(&mut self, key: &Key) {
+        let due = self.browser.here.now + REPORT_AFTER;
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;
         };
-        page.report.get_or_insert(self.page.clock + REPORT_AFTER);
+        page.report.get_or_insert(due);
         let place = page.place.clone();
         let Some(tabs) = self.browser.threads.get_mut(&key.0) else {
             return;
@@ -543,7 +547,7 @@ impl Main {
         if let Some(url) = url {
             old.url = url;
         }
-        self.open_in_place(&thread, old, false);
+        self.open_as_another(&thread, old, false);
     }
 
     /// Whether the server could draw the page instead.
@@ -582,6 +586,7 @@ impl Main {
 
     /// Hears what the pages said. Whether there is something to draw, and when to come again.
     pub(in crate::app) fn tick_here(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        self.browser.here.now = now;
         if self.browser.here.pages.is_empty() {
             return (false, None);
         }
