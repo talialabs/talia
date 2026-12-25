@@ -2675,6 +2675,11 @@ What the app costs while nobody touches it is decided in four places.
   nothing, but a snooze still ends to the moment. A thread that works in a group is in sight under a
   closed shelf. A side chat or linked thread in a tab asks for its own seconds
   (`Main::counts_beside`): it has no row that would.
+- **What the providers offer in each folder** is not in the configuration: with several accounts it
+  is megabytes, sent whole at each change of a usage limit (47 blocks of 4.6 MB were counted in 20
+  minutes). The app asks with `workspaceSnapshotsOnDemand` and gets one folder of one provider when a
+  message field or a sent `$skill` needs it (`places::scan`). That answer leaves out what the
+  provider has everywhere, so where it names no folder the configuration's list counts.
 - **Messages of a server** (`Main::draws_as`, `client/src/shell/unseen.rs`). Of 227 messages of ten
   busy threads 221 changed only when the thread was written last, which nothing shows. The window is
   built anew only if something drawn differs. Both comparisons name every field, so a new one does

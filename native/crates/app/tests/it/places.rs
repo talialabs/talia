@@ -289,6 +289,7 @@ fn a_dollar_sign_lists_the_skills_and_the_folder_is_scanned_once() {
     let scans = asked(&runtime, "server.refreshProviders");
     assert_eq!(scans.len(), 1);
     assert_eq!(scans[0].1["cwd"], "/work/lighthouse");
+    assert_eq!(scans[0].1["workspaceSnapshotsOnDemand"], true);
     press(&mut runtime, Key::Tab);
     assert_eq!(main_of(&runtime).draft_words(), "Use $tide-tables ");
 }

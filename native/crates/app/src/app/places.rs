@@ -19,8 +19,8 @@ use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_F
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::pulls;
 use talia_native_client::places::{
-    self, Abilities, Found, Kind, Machine, Mention, Offer, Pick, Project, Provided, Row, Skill,
-    Trigger, detect, trigger,
+    self, Abilities, Found, Kind, Machine, Mention, Offer, Pick, Project, Row, Skill, Trigger,
+    detect, trigger,
 };
 use talia_native_client::pull_list;
 use talia_native_client::send::{MOST_PICTURES, Picture};
@@ -192,7 +192,8 @@ struct Scan {
     /// There was no answer, so it is asked again after the next letter and with the next
     /// connection.
     failed: bool,
-    provided: Option<Provided>,
+    /// What the provider offers in the folder, by the last answer.
+    offers: Option<Abilities>,
 }
 
 /// The open list, as it is drawn.
@@ -392,14 +393,14 @@ impl Main {
         if old.is_some_and(|one| one.under_way || lasts(one)) {
             return;
         }
-        let provided = scans.remove(&key).and_then(|one| one.provided);
+        let offers = scans.remove(&key).and_then(|one| one.offers);
         scans.insert(
             key.clone(),
             Scan {
                 asked: now,
                 under_way: true,
                 failed: false,
-                provided,
+                offers,
             },
         );
         let (method, payload) = places::scan(&key.0, &key.1);
@@ -511,11 +512,10 @@ impl Main {
         if let Some(scan) = self.places.mentions.scans.get_mut(&key) {
             scan.under_way = false;
             scan.failed = answer.is_err();
-            if let Ok(answer) = answer
-                && let Some(provided) = places::scanned(&answer, &key.0)
-            {
-                learned = scan.provided.as_ref() != Some(&provided);
-                scan.provided = Some(provided);
+            if let Ok(answer) = answer {
+                let offers = places::scanned(&answer, &key.0, &key.1);
+                learned = scan.offers != offers;
+                scan.offers = offers;
             }
         }
         // A `$skill` that was written before the provider's skills were known.
@@ -545,14 +545,8 @@ impl Main {
         let open = mentions.open.as_ref()?;
         let side = mentions.beside.as_deref();
         let (thread, field) = (self.listed_row()?, self.listed_field()?);
-        let instance = &self.selection_of(thread).instance_id;
-        let provider = self.catalog().provider(instance);
-        let scan = mentions.scans.get(&(instance.clone(), thread.cwd.clone()));
-        let provided = scan
-            .and_then(|scan| scan.provided.as_ref())
-            .or_else(|| provider.map(|provider| &provider.provided));
         let none = Abilities::default();
-        let abilities = provided.map_or(&none, |one| one.in_folder(&thread.cwd).0);
+        let abilities = self.offered_to(thread).unwrap_or(&none);
         let projects: Vec<Project<'_>> = self
             .view
             .shell
@@ -697,13 +691,19 @@ impl Main {
 
     /// The same for another thread, such as a side chat.
     pub(crate) fn skill_of(&self, thread: &ThreadRow, name: &str) -> Option<&Skill> {
+        let skills = &self.offered_to(thread)?.skills;
+        skills.iter().find(|skill| skill.name == name)
+    }
+
+    /// The commands and skills of the thread's provider in the thread's folder, and until the
+    /// server has looked into that those it has everywhere.
+    fn offered_to(&self, thread: &ThreadRow) -> Option<&Abilities> {
         let instance = &self.selection_of(thread).instance_id;
         let scan = (self.places.mentions.scans).get(&(instance.clone(), thread.cwd.clone()));
-        let provided = scan
-            .and_then(|scan| scan.provided.as_ref())
-            .or_else(|| Some(&self.catalog().provider(instance)?.provided))?;
-        let skills = &provided.in_folder(&thread.cwd).0.skills;
-        skills.iter().find(|skill| skill.name == name)
+        scan.and_then(|scan| scan.offers.as_ref()).or_else(|| {
+            let provider = self.catalog().provider(instance)?;
+            Some(provider.provided.in_folder(&thread.cwd).0)
+        })
     }
 
     /// The side chat `beside` that something is in, else the open thread.
