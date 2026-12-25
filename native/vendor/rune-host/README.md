@@ -1,10 +1,10 @@
-# rune-host, with one repair
+# rune-host, with two repairs
 
 The crate `crates/rune-host` of [Rune](https://github.com/anomalyco/rune) (MIT, see `LICENSE`)
 at revision `45b360cafadc85dfea7727e9eb6ed7bcc23b887c`, the one `native/Cargo.toml` pins.
 `[patch]` there puts it in place of the crate from git.
 
-**Delete this folder and the `[patch]` when Rune has the repair.** When the pinned revision
+**Delete this folder and the `[patch]` when Rune has both repairs.** When the pinned revision
 moves, copy the crate again.
 
 ## What differs
@@ -14,6 +14,12 @@ moves, copy the crate again.
   lays out, so `follow_font_families` stays true from the moment a late fallback font (emoji,
   CJK) arrives, and each redraw asked for led to the next: a whole core, until the window
   showed again. Uncovering a window asks for a redraw of its own, which draws the late font.
+- `src/platform/xauthority.rs` (new, and its line in `src/platform.rs`), which the app's `main`
+  calls before it starts a thread: on Linux it names the X authority file in the environment, so that two threads that
+  connect to X at once do not corrupt the heap in libXau. Rune has the repair when its event loop
+  and its GPU prewarm no longer connect at the same time, or when it does this itself; the call in
+  `crates/app/src/main.rs` and the app's `rune-host` dependency go then too. It is talia's own code and has one `unsafe` block,
+  `set_var`, which the app's crates may not have: it runs only while the process has one thread.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
 - The files that only hold tests are gone.
