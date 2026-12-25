@@ -1,6 +1,7 @@
 //! The draft of the icon picker (`ProjectIconPickerDialog`), and the choosing of an icon.
 
 use rune::TextEdit;
+use serde_json::Value;
 use talia_native_client::project_setup::icon::{self, Chosen};
 
 use super::super::Main;
@@ -169,37 +170,45 @@ impl Main {
         self.give_icon(&id, None, chosen.as_ref());
     }
 
-    /// One change of the icon is on its way at a time.
+    /// Gives the other machines that have the project the icon it has here.
+    pub fn use_icon_everywhere(&mut self) {
+        let Some((_, project)) = self.project_page() else {
+            return;
+        };
+        let (id, picture) = (project.id.clone(), project.favicon_path.clone());
+        // As it is, also when a newer server keeps what this app cannot read.
+        let icon = project.project_icon.clone();
+        self.change_icon(&id, picture, icon);
+    }
+
     pub(crate) fn give_icon(
         &mut self,
         project: &str,
         picture: Option<&str>,
         chosen: Option<&Chosen>,
     ) {
-        if self.project_setup.giving {
+        self.change_icon(
+            project,
+            picture.map(str::to_owned),
+            chosen.map(Chosen::value),
+        );
+    }
+
+    /// One change of the icon is on its way at a time.
+    fn change_icon(&mut self, project: &str, picture: Option<String>, icon: Option<Value>) {
+        if self.giving_icon() {
             self.notify(Notice::warning("The last icon is still being saved"));
             return;
         }
-        self.project_setup.giving = true;
-        // What the server answered before may not hold now.
+        self.give_icon_to(project, picture, icon);
+    }
+
+    /// What the server answered for this picture before may not hold now.
+    pub(crate) fn forget_picture(&mut self, project: &str, picture: Option<&str>) {
         let found = { self.view.shell.projects.iter() }.find(|one| one.id == project);
         if let Some(mut found) = found.map(|one| (**one).clone()) {
             found.favicon_path = picture.map(str::to_owned);
             self.project_setup.pictures.forget(&found);
         }
-        let command = self.new_id("command");
-        let call = icon::update(&command, project, picture, chosen);
-        self.call(call, |main, answer| {
-            main.project_setup.giving = false;
-            if let Err(refusal) = answer {
-                let notice = Notice::error("Failed to update project icon");
-                main.notify(notice.text(refusal.text));
-            }
-        });
-    }
-
-    #[must_use]
-    pub fn giving_icon(&self) -> bool {
-        self.project_setup.giving
     }
 }

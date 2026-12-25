@@ -448,12 +448,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             )
             .chain(scheduled_view::dialogs(look, app, main, window))
             .chain(task_dialogs(look, app, main, window))
-            .chain(project_setup_view::dialogs(
-                look,
-                main,
-                app.shown_server(),
-                window,
-            ))
+            .chain(project_setup_view::dialogs(look, app, main, window))
             .collect()
     });
     let linking = app.of_machine(about, || crate::linking_view::dialog(app, subject, dark));

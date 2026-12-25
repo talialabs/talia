@@ -1,9 +1,11 @@
-//! The name and the pin of a project that two machines have: "Desk" is shown.
+//! The name, icon, pin and archiving of a project that two machines have: "Desk" is shown.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use rune::Runtime;
 use serde_json::{Value, json};
+use talia_native::app::project_setup::picker::Tab;
 use talia_native::app::{App, Main, Server};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread_pulls::identity::Identity;
@@ -96,7 +98,7 @@ fn a_name_goes_to_every_machine_and_the_page_says_so_before() {
     let mut runtime = page();
     let id = project(&runtime);
     assert!(shows(&runtime, "thread lists. Also changed on Tower."));
-    assert!(shows(&runtime, "Changed on Desk only."), "the icon");
+    assert!(shows(&runtime, "Automatic. Also changed on Tower."));
     rename(&mut runtime, "Harbour");
     let here = sent(main_of(&runtime));
     let there = tower(&mut runtime, |main| sent(main));
@@ -276,4 +278,167 @@ fn the_button_sends_the_name_that_is_written() {
     assert_eq!(here[1].1["title"], "Harbour");
     let there = tower(&mut runtime, |main| sent(main));
     assert_eq!(there.last().expect("a name").1["title"], "Harbour");
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.update(|_, tx| tx.scroll_into_view(key));
+    settle(runtime);
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Picks an emoji and saves it.
+fn choose(runtime: &mut Runtime<App>, emoji: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_icon_picker();
+        let picker = main.icon_picker_mut().expect("the picker");
+        picker.tab = Tab::Emoji;
+        picker.pick_emoji(emoji);
+        main.save_icon();
+    });
+    settle(runtime);
+}
+
+/// Picks a file with the dialog of this machine's files, from a place in the project's folder or
+/// from anywhere.
+fn choose_file(runtime: &mut Runtime<App>, path: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_icon_files();
+        let folder = main.icon_files().expect("the dialog").cwd.clone();
+        main.pick_icon_file_here(&Path::new(&folder).join(path));
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_icon_goes_to_every_machine_and_one_that_refused_it_can_be_told_again() {
+    let mut runtime = page();
+    let id = project(&runtime);
+    let rocket = json!({"kind": "emoji", "emoji": "🚀"});
+    choose(&mut runtime, "🚀");
+    let here = sent(main_of(&runtime));
+    let there = tower(&mut runtime, |main| sent(main));
+    assert_eq!((here.len(), there.len()), (1, 1));
+    assert_eq!(here[0].1["projectIcon"], rocket);
+    assert_eq!(there[0].1["projectId"], format!("tower-{id}"));
+    assert_eq!(there[0].1["projectIcon"], rocket);
+    assert_eq!(there[0].1["faviconPath"], Value::Null);
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    answer(main, Ok(json!({})));
+    change_project(main, &id, |one| one.project_icon = Some(rocket.clone()));
+    settle(&mut runtime);
+    assert!(runtime.find("icon-everywhere").is_none(), "not answered");
+    tower(&mut runtime, |main| {
+        answer(main, Err(refusal("The list is read only.")));
+    });
+    settle(&mut runtime);
+    let title = "Failed to update project icon on Tower";
+    assert_eq!(notices(&runtime)[0].0, title);
+    assert!(shows(&runtime, "Another icon on Tower."));
+    press(&mut runtime, "icon-everywhere");
+    let there = tower(&mut runtime, |main| sent(main));
+    assert_eq!(there.len(), 2);
+    assert_eq!(there[1].1["projectIcon"], rocket);
+}
+
+/// A file of the project is one on every machine; one from elsewhere is only on this one's disk.
+#[test]
+fn a_picture_from_outside_the_project_stays_on_its_machine() {
+    let mut runtime = page();
+    choose_file(&mut runtime, "art/mark.png");
+    let here = sent(main_of(&runtime));
+    let there = tower(&mut runtime, |main| sent(main));
+    assert_eq!(here[0].1["faviconPath"], "art/mark.png");
+    assert_eq!(there[0].1["faviconPath"], "art/mark.png");
+    let main = runtime.state.main_mut().expect("the main screen");
+    answer(main, Ok(json!({})));
+    tower(&mut runtime, |main| answer(main, Ok(json!({}))));
+    settle(&mut runtime);
+
+    choose_file(&mut runtime, "/srv/pictures/mark.png");
+    let here = sent(main_of(&runtime));
+    assert_eq!(here.len(), 2);
+    assert_eq!(here[1].1["faviconPath"], "/srv/pictures/mark.png");
+    assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 1);
+
+    let id = project(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    answer(main, Ok(json!({})));
+    change_project(main, &id, |one| {
+        one.favicon_path = Some("/srv/pictures/mark.png".to_owned());
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "This picture is used on Desk only."));
+    assert!(shows(&runtime, "Another icon on Tower."));
+    assert!(runtime.find("icon-everywhere").is_none());
+}
+
+#[test]
+fn a_machine_that_is_away_keeps_the_icon_and_the_archive_from_all() {
+    let mut runtime = page();
+    leave(&mut runtime);
+    choose(&mut runtime, "🚀");
+    press(&mut runtime, "archive-project");
+    assert!(sent(main_of(&runtime)).is_empty());
+    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+    let why = Some("Connect Tower and try again.".to_owned());
+    let said = notices(&runtime);
+    for title in ["Failed to update project icon", "Failed to archive project"] {
+        assert!(said.contains(&(title.to_owned(), why.clone())), "{said:?}");
+    }
+    // Neither is held back for later.
+    tower(&mut runtime, |main| {
+        main.view.connection = Connection::Connected { failures: 0 };
+    });
+    settle(&mut runtime);
+    assert!(sent(main_of(&runtime)).is_empty());
+    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+}
+
+#[test]
+fn a_project_is_archived_on_every_machine_and_taken_back_the_same_way() {
+    let mut runtime = page();
+    let id = project(&runtime);
+    let other = format!("tower-{id}");
+    let last = |sent: Vec<(u64, Value)>| sent.last().expect("a change").1.clone();
+    press(&mut runtime, "archive-project");
+    let there = last(tower(&mut runtime, |main| sent(main)));
+    assert_eq!(last(sent(main_of(&runtime)))["archived"], true);
+    assert_eq!(there["archived"], true);
+    assert_eq!(there["type"], "project.update");
+    assert_eq!(there["projectId"], other);
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    answer(main, Ok(json!({})));
+    change_project(main, &id, |one| one.archived = true);
+    tower(&mut runtime, |main| {
+        answer(main, Ok(json!({})));
+        change_project(main, &other, |one| one.archived = true);
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Hidden from project pickers."));
+    assert!(runtime.find("unarchive-project").is_none());
+    press(&mut runtime, "archive-project");
+    assert_eq!(last(sent(main_of(&runtime)))["archived"], false);
+    let there = last(tower(&mut runtime, |main| sent(main)));
+    assert_eq!(there["archived"], false);
+
+    // One refuses: it is named, and both ways are there.
+    let main = runtime.state.main_mut().expect("the main screen");
+    answer(main, Ok(json!({})));
+    change_project(main, &id, |one| one.archived = false);
+    tower(&mut runtime, |main| {
+        answer(main, Err(refusal("The list is read only.")));
+    });
+    settle(&mut runtime);
+    let title = "Failed to unarchive project on Tower";
+    assert_eq!(notices(&runtime)[0].0, title);
+    assert!(shows(&runtime, "Archived on Tower only."));
+    press(&mut runtime, "unarchive-project");
+    assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 3);
+    let there = last(tower(&mut runtime, |main| sent(main)));
+    assert_eq!(there["archived"], false);
 }

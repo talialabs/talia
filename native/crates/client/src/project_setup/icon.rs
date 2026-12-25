@@ -205,10 +205,10 @@ pub fn unchosen(scratch: bool) -> Option<Chosen> {
 
 /// Gives a project an icon, a picture, or neither (`project.update`).
 #[must_use]
-pub fn update(command: &str, project: &str, picture: Option<&str>, icon: Option<&Chosen>) -> Call {
+pub fn update(command: &str, project: &str, picture: Option<&str>, icon: Option<&Value>) -> Call {
     let payload = json!({
         "type": "project.update", "commandId": command, "projectId": project,
-        "faviconPath": picture, "projectIcon": icon.map(Chosen::value),
+        "faviconPath": picture, "projectIcon": icon,
     });
     Call::change("projects.mutate", payload)
 }

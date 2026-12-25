@@ -3904,13 +3904,20 @@ Missing or not tried:
   whole, a cleanup policy goes over the stored rules). A project's setting goes to the servers that
   have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
   save a shared setting has to call `share`, with the project it is for.
-- **The name and the pin of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`) go to every machine that
-  has it, from its page, the palette, the folders and the filter alike, and to none while one of them is away or keeps no
-  pins: that one is named. One that refuses is named and the others keep the change (upstream stops at
-  the first). The page says before where a change goes, and afterwards where the name or the pin is not the same. Unlike
-  upstream a name goes only to the same folder of the repository, one on each machine: another folder is a project with a
-  name of its own. Icon and archive are still changed on one machine, which the page names (upstream: on all). A machine
-  that was never reached has no list here, so nothing can be said of it.
+- **The name, the icon, the pin and the archiving of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`)
+  go to every machine that has it, from its page, the palette, the folders and the filter alike, and to none while one of
+  them is away or (pin, archive) cannot keep it: that one is named. One that refuses is named and the others keep the
+  change (upstream stops at the first). The page says before where a change goes, and afterwards where it is not the
+  same. Unlike upstream a name and an icon go only to the same folder of the repository, one on each machine: another
+  folder is a project with a name of its own. Pin and archive go to all that the lists show as one project; the archive
+  row names the other folders. A machine that was never reached has no list here, so nothing can be said of it.
+- An archive is a mark (`archivedAt`) and deletes nothing. A project counts as archived when every copy is; where they
+  differ the row has both buttons. Adding the folder of an archived project again brings it back on that machine alone,
+  as upstream.
+- A picture as the icon is a path in the project's folder. A machine without that file shows its automatic icon
+  (`ProjectFaviconResolver`). A picture from outside the folder (only from this machine's own file dialog) is a path of
+  one disk, so it is set on that machine alone and the dialog says so (upstream has no such choice with several
+  machines). One picked there that is inside the folder is saved by its place in it.
 - **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
   as upstream's: another folder is another project. The project's page names the machines that are not connected and so
   left out.
