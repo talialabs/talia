@@ -15,6 +15,7 @@ moves, copy the crate again.
   removed line's old one and else the new one, as Pierre draws it.
 - `src/diff/`: `DiffState::set_unknown_rest` shows a row after the last hunk of a changed file
   whose whole text is unknown, "More unchanged context may be available"; it can be pressed.
+  `DiffState::gap_folds` and `set_gap_folds` keep what was opened over a `set_files`.
 - `src/code_editor/`: `CodeEditor::line_room` leaves room under a line for an element. Rune has
   that for a text field (`El::line_widget`), but the editor's line numbers did not move with it.
   `line_button` shows an element at a line's number, and `on_line_hover` says which line the

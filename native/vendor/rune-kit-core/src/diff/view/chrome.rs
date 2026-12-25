@@ -147,7 +147,7 @@ impl View {
                 }
             }
         }
-        let buttons = row().key("expand").w(self.gutter_w(st, f)).h(l.gap_h()).center().gap(2.0).children(buttons);
+        let buttons = row().key("expand").min_w(self.gutter_w(st, f)).h(l.gap_h()).center().gap(2.0).children(buttons);
         let mut inner = row().key("inner").h(l.gap_h()).items_center().gap(12.0).child(buttons);
         if let Some(w) = self.view_w(st, false) {
             inner = inner.max_w(w).sticky_left(0.0);

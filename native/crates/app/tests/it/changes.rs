@@ -1306,4 +1306,36 @@ fn the_lines_after_the_last_change_open() {
     settle(&mut runtime);
     assert!(reads(&runtime, "The end."));
     assert!(!reads(&runtime, rest));
+    // Another file is opened: what was opened here stays.
+    let closed = main_of(&runtime)
+        .diff_files()
+        .iter()
+        .position(|file| !file.open);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_file(closed.expect("a closed file"));
+        let patch = "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n\
+                     +++ b/notes.txt\n@@ -0,0 +1 @@\n+low tide\n";
+        let read = json!({"sources": [{"kind": "branch-range", "diff": patch}]});
+        diff_scenes::answer(main, "review.getDiffPreview", read);
+    });
+    settle(&mut runtime);
+    assert!(reads(&runtime, "low tide"));
+    assert!(reads(&runtime, "The end."));
+}
+
+#[test]
+fn the_lines_around_a_tool_calls_changes_have_no_buttons() {
+    let runtime = scene("diff-call");
+    let elements = runtime.elements();
+    let labels: Vec<_> = elements
+        .iter()
+        .filter_map(|one| one.label.as_deref())
+        .collect();
+    assert!(
+        !labels
+            .iter()
+            .any(|label| label.starts_with("Show ") && label.contains("lines")),
+        "{labels:?}"
+    );
 }

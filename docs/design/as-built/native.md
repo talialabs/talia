@@ -3022,7 +3022,9 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   and what the editor needs for comments between its lines.
 - Lines around the changes of the checkout open in the Diff tab too
   (`Main::read_diff_context`, `review.getDiffFileContents`); of a turn and of a tool call they do
-  not, as in the web app. The kit forgets `set_unknown_rest` with each `set_files`.
+  not, as in the web app. The kit forgets `set_unknown_rest` with each `set_files`, and what
+  was opened too: `draw_diff` opens it again where the patch is the same (`gap_folds`). A line
+  that was opened takes no comment, unlike in the web app: a comment quotes the patch.
 - "Files" is a tab of the panel and the tree beside an open file: filter, git's marks, ignored
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked

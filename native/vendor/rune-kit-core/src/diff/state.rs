@@ -24,6 +24,7 @@ mod prepared;
 mod selection;
 
 pub use cursor::DiffAction;
+pub use display::GapFolds;
 pub use prepared::{DiffHighlightProvider, DiffRowKind, DiffRowMeta, PreparedDiff, ProvidedHighlights};
 
 /// UI-thread shared file-diff vector: O(1) clone across viewers/caches and O(1) unwrap for off-UI drop.

@@ -389,6 +389,11 @@ impl CodeEditor {
             .multi_caret_click(self.multi_caret_click)
             .invalid(self.invalid)
             .read_only(self.read_only);
+        // Rune takes a field inside a read-only element for read-only too. What stands in a room is
+        // not the text, so only the text's own input says it then.
+        if self.read_only && !line_rooms.is_empty() {
+            field.cold.get_mut().a11y.more().set_read_only(false);
+        }
         field = name_field(
             field,
             self.surface.label.as_deref(),

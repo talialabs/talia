@@ -1,5 +1,6 @@
 //! The Diff tab: which changes, the files they are in, and their patches.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use rune::{
@@ -536,17 +537,17 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             broadcast_view::shown(app, header)
         })
     })
-    .on_fetch_text(move |app: &mut App, file, _| {
-        pane_view::act_in(app, pane, |app| {
-            if let Some(main) = app.main_mut() {
-                main.read_diff_context(file);
-            }
-        });
-    })
     // "+" beside a line, while no comment is being written.
     .comment_filter({
         let free = main.writing_line_comment().is_none();
-        move |_, _| free
+        let patches = main.lines_of_patches();
+        move |file, at| {
+            let side = usize::from(at.side == rune_kit::diff::Side::New);
+            let within = |hunk: &[Range<u32>; 2]| hunk[side].contains(&at.line);
+            free && patches
+                .get(&file)
+                .is_none_or(|hunks| hunks.iter().any(within))
+        }
     })
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| {
         pane_view::act_in(app, pane, |app| {
@@ -566,10 +567,23 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         let note = pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)));
         broadcast_view::shown(app, note)
-    })
-    .build(app, &look.kit)
-    // The keyboard stands on it as a whole.
-    .label("Changes");
+    });
+    // Of a turn and of a tool call there is only the patch.
+    let list = if main.diff_opens_lines() {
+        list.on_fetch_text(move |app: &mut App, file, _| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.read_diff_context(file);
+                }
+            });
+        })
+    } else {
+        list
+    };
+    let list = list
+        .build(app, &look.kit)
+        // The keyboard stands on it as a whole.
+        .label("Changes");
     let diff = col()
         .key("diff-files")
         .grow(1.0)

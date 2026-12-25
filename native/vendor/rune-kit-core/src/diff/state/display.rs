@@ -9,6 +9,10 @@ use super::{
 };
 use crate::syntax::Highlighter;
 
+/// How far the unchanged ranges of one file are open ([`DiffState::gap_folds`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GapFolds(Vec<GapFold>);
+
 impl DiffState {
     pub fn rev(&self) -> u64 {
         self.rev
@@ -172,6 +176,24 @@ impl DiffState {
             self.ui.iter_mut().for_each(|u| u.rest = on);
             self.rebuild();
         }
+    }
+
+    /// How far the unchanged ranges of `file` are open, or wait for its text. `None` where none is.
+    pub fn gap_folds(&self, file: usize) -> Option<GapFolds> {
+        let folds = &self.ui.get(file)?.folds;
+        let shut = |fold: &GapFold| matches!(fold, GapFold::Folded { top: 0, bottom: 0 });
+        (!folds.iter().all(shut)).then(|| GapFolds(folds.clone()))
+    }
+
+    /// Opens the ranges of `file` as they were in the same patch before
+    /// [`set_files`](Self::set_files). Attach its text first.
+    pub fn set_gap_folds(&mut self, file: usize, folds: GapFolds) {
+        let Some(ui) = self.ui.get_mut(file).filter(|ui| ui.folds.len() == folds.0.len()) else { return };
+        ui.folds = folds.0;
+        if self.can_expand(file) {
+            self.step_file_gaps(file, GapEvent::TextArrived);
+        }
+        self.rebuild_file(file);
     }
 
     /// Whether `gap` of `file` is waiting on deferred whole-file text fetch.
