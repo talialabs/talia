@@ -388,6 +388,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .chain(crate::device_settings_clouds_view::dialogs(
                 look, main, window,
             ))
+            .chain(crate::snapshot_settings_view::dialog(look, app, window))
             .chain(scheduled_view::dialogs(look, app, main, window))
             .chain(task_dialogs(look, app, main, window))
             .chain(project_setup_view::dialogs(

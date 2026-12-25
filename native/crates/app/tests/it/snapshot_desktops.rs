@@ -64,6 +64,19 @@ fn gnome_s_first_step_installs_the_extension_and_a_first_set_up_given_up_turns_i
     assert!(status.contains("Turn this on"), "{status}");
 }
 
+/// The set-up lies over the window: Escape ends it as "Finish later" does, and leaves the settings.
+#[test]
+fn escape_ends_the_set_up_and_not_the_settings() {
+    let mut runtime = scene("snapshot-settings-linux-gnome");
+    settle(&mut runtime);
+    assert!(there(&runtime, "snap-shot-setup"));
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert!(!there(&runtime, "snap-shot-setup"));
+    let status = said(&runtime, "snap-shot-status");
+    assert!(status.contains("Turn this on"), "{status}");
+}
+
 #[test]
 fn niri_s_change_is_shown_line_by_line_before_it_is_saved() {
     let mut runtime = scene("snapshot-settings-linux-niri");
