@@ -204,7 +204,7 @@ impl Main {
     }
 
     /// What the server answered for this picture before may not hold now.
-    pub(crate) fn forget_picture(&mut self, project: &str, picture: Option<&str>) {
+    pub(crate) fn forget_project_picture(&mut self, project: &str, picture: Option<&str>) {
         let found = { self.view.shell.projects.iter() }.find(|one| one.id == project);
         if let Some(mut found) = found.map(|one| (**one).clone()) {
             found.favicon_path = picture.map(str::to_owned);

@@ -138,7 +138,9 @@ impl Main {
         };
         match written {
             Some(path) => self.pick_icon_file(&path),
-            None => self.notify(Notice::warning("This path cannot be used")),
+            None => {
+                self.notify(Notice::warning("This path cannot be used"));
+            }
         }
     }
 

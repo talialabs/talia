@@ -365,7 +365,7 @@ impl Main {
 
     fn change_copy(&mut self, project: &str, change: Change, several: bool) {
         if let Change::Icon { picture, .. } = &change {
-            self.forget_picture(project, picture.as_deref());
+            self.forget_project_picture(project, picture.as_deref());
         }
         let call = change.call(&self.new_id("command"), project);
         *self.project_setup.copies.waiting(&change) += 1;

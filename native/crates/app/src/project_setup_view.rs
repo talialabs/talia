@@ -28,7 +28,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::{around, differs, listed, switch_of, with_machines};
 use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset, setting,
+    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset,
     setting_noted, switch,
 };
 use crate::sign_in_view::button;
