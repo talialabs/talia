@@ -150,6 +150,7 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Focus Next Workspace Area",
             "Focus Previous Workspace Area",
             "Show every shortcut",
+            "Report a problem with talia",
             "Open settings",
             "Project settings",
         ]

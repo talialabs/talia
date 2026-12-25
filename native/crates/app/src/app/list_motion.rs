@@ -1,35 +1,41 @@
 //! When the list of threads moves (`Sidebar.motion.ts`), decided in one place for every way a row
-//! can come, go or change its place.
+//! can come, go or change its place, in the cards and in the short list.
 //!
-//! What a server says reaches the window without a press, and such a change lands at once unless
-//! it asks to move. Here it asks, when the news change the list the person looks at: not for a list
-//! that is loaded or comes whole again, nor for a shelf that opens or closes, nor under a row
-//! that is dragged. Everything beside the list still lands at once ([`super::news`]): what
-//! is streamed, and the buttons of a question, never move under the pointer.
+//! It moves with every change of what is listed: what a server says, what the person folds,
+//! settles or begins to write, and a snooze that is over. It does not where it is loaded or comes
+//! whole again, where a shelf or a section opens or closes, where one list takes the place of the
+//! other, nor under a row that is dragged or let go ([`super::shift_guard`]).
+//!
+//! What a press changes Rune moves by itself. What a server says or a timer brings reaches the
+//! window without one, and lands at once unless it asks to move: here it asks. Everything beside the
+//! list still lands at once ([`super::news`]): what is streamed, and the buttons of a question,
+//! never move under the pointer.
 
 use rune::Tx;
 use talia_native_parts::list;
 
 use super::news::Place;
-use super::{App, short_list, tidy};
+use super::{App, tidy};
 
 /// Whether anything moves in this window's list now.
-fn may_move(app: &App) -> bool {
+pub(crate) fn may_move(app: &App) -> bool {
     !app.still.get() && !app.away && !app.is_dragging_row()
 }
 
-/// After every server on the window was heard: a list the news changed moves. Whether it does.
-pub(super) fn tick(app: &App, tx: &mut Tx) -> bool {
+/// After every server on the window was heard, `changed`: there is something new to draw. A list
+/// that is another now moves there. Whether it does.
+pub(super) fn tick(app: &App, changed: bool, tx: &mut Tx) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
-    // The short list still lands at once.
-    let short = short_list::on(main);
-    if short || !may_move(app) || main.sidebar_hidden || !main.list_is_told() {
+    // What was found stands in the place of the list, and the welcome in that of the window.
+    let welcomed = main.first_run.welcome.is_some() && main.settings_page().is_none();
+    let listed = !main.sidebar_hidden && !welcomed && main.thread_query().is_empty();
+    if !listed || !may_move(app) || !(changed || main.list_has_news()) {
         return false;
     }
-    let order = tidy::drawn(app);
-    let moves = main.list_would_move(&order, tidy::open_shelves(main, &app.one_list(main)));
+    let shape = tidy::shape(app, main, &app.one_list(main));
+    let moves = main.list_would_move(&tidy::placed(app), shape);
     if moves {
         app.news.places.ask(Place::Threads, tx, list::curve());
     }

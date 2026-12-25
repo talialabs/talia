@@ -112,7 +112,7 @@ pub fn defaults(config: &Value, project: &str, root: &str, has_threads: bool) ->
         from_origin: *settings.get("newWorktreesStartFromOrigin") != json!(false),
         access: access.unwrap_or("full-access").to_owned(),
         model: configured_model(config, project),
-        first_model: first_model(config),
+        first_model: first_model(config, |_| true),
     }
 }
 
@@ -136,11 +136,15 @@ fn is_child(root: &str, folder: &str) -> bool {
 }
 
 /// `resolveProjectDefaultProviderModelSelection`: the first provider that can work, and its
-/// default model.
-fn first_model(config: &Value) -> Option<ModelSelection> {
+/// default model. `takes`: which providers may be it at all.
+pub(crate) fn first_model(
+    config: &Value,
+    takes: impl Fn(&Value) -> bool,
+) -> Option<ModelSelection> {
     let providers = config["providers"].as_array()?;
     let usable = |provider: &&Value| {
-        provider["enabled"] != json!(false)
+        takes(provider)
+            && provider["enabled"] != json!(false)
             && provider["installed"] != json!(false)
             && provider["availability"] != json!("unavailable")
     };

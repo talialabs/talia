@@ -346,7 +346,7 @@ index 2a1fdc3356..89ccb5aaaf 100644
    Effect.flatMap((publisher) => publisher.endIdleLiveActivities),
    Effect.catchCause((cause) =>
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index 4e2cefc54b..a3da49e5ac 100644
+index 3082d1b259..8bd2bdc2a6 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -432,6 +432,7 @@ export const layer = Api.make(

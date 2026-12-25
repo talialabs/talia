@@ -1,5 +1,7 @@
 //! `POST /api/talia/reports` lists the reports with their exact public text,
-//! `POST /api/talia/reports/send` sends one. Upstream has no such routes.
+//! `POST /api/talia/reports/send` sends one. `POST /api/talia/report-box/look`,
+//! `/check` and `/send` are for the issue a person reads in the app's report
+//! box. Upstream has no such routes.
 //!
 //! They answer talia's app for the desktop only. The sessions of this
 //! program's commands, of agents (`/mcp`) and of browsers are refused, a
@@ -15,6 +17,7 @@ use axum::extract::Request;
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::Need;
 use talia_auth::SessionCheck;
@@ -90,29 +93,73 @@ impl Reports {
         }
     }
 
-    pub async fn send(&self, request: Request) -> Response {
+    /// The JSON the app sent, and nothing that a page of another site can send.
+    async fn read<T: DeserializeOwned>(
+        &self,
+        request: Request,
+        scope: Scope,
+    ) -> Result<T, Response> {
         let (parts, body) = request.into_parts();
-        if let Err(refusal) = self.only_the_app(&parts, Scope::OrchestrationOperate).await {
-            return refusal;
-        }
+        self.only_the_app(&parts, scope).await?;
         // A page of another site cannot send this type without being asked.
         let kind = parts.headers.get(header::CONTENT_TYPE);
         if !kind.is_some_and(|it| it.as_bytes().starts_with(b"application/json")) {
-            return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+            return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
         }
         let Ok(body) = axum::body::to_bytes(body, MOST).await else {
-            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            return Err(StatusCode::PAYLOAD_TOO_LARGE.into_response());
         };
-        let Ok(shown) = serde_json::from_slice::<Shown>(&body) else {
-            return StatusCode::BAD_REQUEST.into_response();
-        };
-        // The press is over when the window is gone, sending is not: a report
-        // must not stay between noted and sent.
-        let sender = Arc::clone(&self.sender);
-        let sent = tokio::spawn(async move { sender.send(shown).await }).await;
-        let sent = sent.unwrap_or_else(
-            |_| json!({ "sent": false, "why": "It is not known whether the report was sent." }),
-        );
-        Json::<Value>(sent).into_response()
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST.into_response())
     }
+
+    pub async fn send(&self, request: Request) -> Response {
+        let shown = match self
+            .read::<Shown>(request, Scope::OrchestrationOperate)
+            .await
+        {
+            Ok(shown) => shown,
+            Err(refusal) => return refusal,
+        };
+        let sender = Arc::clone(&self.sender);
+        to_the_end(async move { sender.send(shown).await }).await
+    }
+
+    /// What an agent that writes such an issue is told of talia.
+    pub async fn look(&self, request: Request) -> Response {
+        let (parts, _) = request.into_parts();
+        if let Err(refusal) = self.only_the_app(&parts, Scope::OrchestrationRead).await {
+            return refusal;
+        }
+        Json(self.sender.look().await).into_response()
+    }
+
+    /// What there is to change in the issue before it can be filed.
+    pub async fn check(&self, request: Request) -> Response {
+        match self.read::<Shown>(request, Scope::OrchestrationRead).await {
+            Ok(shown) => Json(self.sender.check(shown).await).into_response(),
+            Err(refusal) => refusal,
+        }
+    }
+
+    pub async fn send_box(&self, request: Request) -> Response {
+        let shown = match self
+            .read::<Shown>(request, Scope::OrchestrationOperate)
+            .await
+        {
+            Ok(shown) => shown,
+            Err(refusal) => return refusal,
+        };
+        let sender = Arc::clone(&self.sender);
+        to_the_end(async move { sender.send_box(shown).await }).await
+    }
+}
+
+/// The press is over when the window is gone, sending is not: a report must not
+/// stay between noted and sent.
+async fn to_the_end(sending: impl Future<Output = Value> + Send + 'static) -> Response {
+    let sent = tokio::spawn(sending).await;
+    let sent = sent.unwrap_or_else(
+        |_| json!({ "sent": false, "why": "It is not known whether the report was sent." }),
+    );
+    Json(sent).into_response()
 }

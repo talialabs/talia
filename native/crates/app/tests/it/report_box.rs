@@ -1,0 +1,329 @@
+//! The report box: an agent writes, a person reads and files by one press, and nothing is lost.
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::report_box_scenes::{READY, checked};
+use talia_native_client::report_box::{LOOK, SEND, THREAD, WRITING, words};
+use talia_native_client::requests::Decision;
+use talia_native_client::{Action, Call, Event, Refusal, Store};
+
+use crate::window::{actions, main_of};
+use crate::{FRAME, scene, scene_in, settle};
+
+pub(crate) const LAUNCH: &str = "orchestration.launchThread";
+const PERSIST: &str = "assets.persistChatAttachments";
+pub(crate) const WORDS: &str =
+    "The send button stays grey when I paste a picture and write nothing.";
+
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
+    (actions(runtime).iter())
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => Some((*number, call.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+    let number = asked(runtime, method).last().expect("a call").0;
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    settle(runtime);
+}
+
+/// A press that is not the second of a double one.
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
+    for _ in 0..90 {
+        runtime.frame(FRAME);
+    }
+    runtime.click(key);
+    settle(runtime);
+}
+
+pub(crate) fn type_in(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+pub(crate) fn there(runtime: &Runtime<App>, key: &str) -> bool {
+    runtime.find(key).is_some()
+}
+
+pub(crate) fn said(runtime: &Runtime<App>) -> String {
+    let words = runtime.elements().into_iter().filter_map(|one| one.text);
+    words.collect::<Vec<_>>().join("\n")
+}
+
+pub(crate) fn looked() -> Value {
+    json!({"repository": "talialabs/talia", "version": "0.1.0", "system": "macos aarch64",
+        "issues": [{"number": 12, "title": "The list is empty"}]})
+}
+
+fn refused(why: &str) -> Refusal {
+    Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: why.to_owned(),
+    }
+}
+
+/// With a server that has an agent and a folder for threads without a project.
+pub(crate) fn writing() -> Runtime<App> {
+    let mut runtime = scene("report-writing");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(
+        &json!({"scratchWorkspaceRoot": "/home/keeper/scratch", "settings": {},
+        "providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent", "models": [{"slug": "claude-opus-5-5"}]}]}),
+    );
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn what_is_written_goes_to_an_agent_that_only_reads() {
+    let mut runtime = writing();
+    press(&mut runtime, "report-send");
+    assert!(!there(&runtime, "report-box"), "the box closes at once");
+    assert!(main_of(&runtime).pictures_for(WRITING).is_empty());
+    answer(&mut runtime, LOOK, Ok(looked()));
+    answer(
+        &mut runtime,
+        "projects.ensureScratch",
+        Ok(json!({"projectId": "scratch"})),
+    );
+    answer(
+        &mut runtime,
+        PERSIST,
+        Ok(
+            json!({"attachments": [{"id": "a1", "type": "image", "name": "a.png", "mimeType": "image/png", "sizeBytes": 8}]}),
+        ),
+    );
+    let launches = asked(&runtime, LAUNCH);
+    let [(_, call)] = &launches[..] else {
+        panic!("one launch, not {}", launches.len());
+    };
+    let payload = &call.payload;
+    assert!(
+        payload["threadId"]
+            .as_str()
+            .expect("an id")
+            .starts_with(THREAD)
+    );
+    assert_eq!(payload["runtimeMode"], "approval-required");
+    assert_eq!(
+        payload["generateTitle"], false,
+        "no title is made of the words"
+    );
+    assert_eq!(payload["projectId"], "scratch");
+    let message = &payload["initialMessage"];
+    assert_eq!(message["attachments"][0]["id"], "a1");
+    let text = message["text"].as_str().expect("a text");
+    assert_eq!(words(text), Some(WORDS));
+    assert!(text.contains("#12 The list is empty"));
+    assert!(asked(&runtime, SEND).is_empty());
+    answer(&mut runtime, LAUNCH, Ok(json!({})));
+    assert_eq!(main_of(&runtime).reports_under_way().len(), 2);
+}
+
+#[test]
+fn a_start_that_fails_brings_everything_back_and_says_why() {
+    for method in [LOOK, "projects.ensureScratch", PERSIST, LAUNCH] {
+        let mut runtime = writing();
+        press(&mut runtime, "report-send");
+        let steps = [
+            (LOOK, looked()),
+            ("projects.ensureScratch", json!({"projectId": "scratch"})),
+            (PERSIST, json!({"attachments": []})),
+        ];
+        for (step, good) in steps.into_iter().take_while(|(step, _)| *step != method) {
+            answer(&mut runtime, step, Ok(good));
+        }
+        answer(&mut runtime, method, Err(refused("The disk is full.")));
+        press(&mut runtime, "report-button");
+        assert_eq!(main_of(&runtime).report_words().text, WORDS, "{method}");
+        assert_eq!(main_of(&runtime).pictures_for(WRITING).len(), 1, "{method}");
+        assert!(
+            said(&runtime).contains("Not sent. The disk is full."),
+            "{method}"
+        );
+    }
+}
+
+#[test]
+fn an_older_server_is_said_to_be_one() {
+    let mut runtime = writing();
+    press(&mut runtime, "report-send");
+    answer(&mut runtime, LOOK, Ok(json!("<html>")));
+    press(&mut runtime, "report-button");
+    assert!(said(&runtime).contains("Update it."));
+    assert_eq!(main_of(&runtime).report_words().text, WORDS);
+}
+
+#[test]
+fn the_exact_text_in_view_is_filed_by_one_press_of_a_person() {
+    let mut runtime = scene("report-ready");
+    let public = main_of(&runtime).report_shown().expect("a report").public();
+    assert!(public.body.starts_with("### Kind\n\nSomething is wrong\n"));
+    let words = said(&runtime);
+    assert!(
+        words.contains(&public.title) && words.contains(&public.body),
+        "{words}"
+    );
+    assert!(asked(&runtime, SEND).is_empty(), "nothing goes by itself");
+    press(&mut runtime, "report-file");
+    press(&mut runtime, "report-file");
+    let sent = asked(&runtime, SEND);
+    let [(_, call)] = &sent[..] else {
+        panic!("one call, not {}", sent.len());
+    };
+    assert_eq!(
+        call.payload,
+        json!({"id": "1", "title": public.title, "body": public.body})
+    );
+    assert!(!call.asks_again(), "never sent twice by itself");
+    let issue = "https://github.example/talialabs/talia/issues/8";
+    answer(
+        &mut runtime,
+        SEND,
+        Ok(json!({"sent": true, "issue": issue})),
+    );
+    assert!(there(&runtime, "report-issue") && !there(&runtime, "report-file"));
+    assert!(said(&runtime).contains(issue));
+    // Seen, it is done with.
+    press(&mut runtime, "report-button");
+    assert!(main_of(&runtime).reports_under_way().is_empty());
+}
+
+#[test]
+fn what_is_private_is_not_filed() {
+    let mut runtime = scene("report-blocked");
+    assert!(said(&runtime).contains("Rocket Launchpad, ada@hooli.example"));
+    press(&mut runtime, "report-file");
+    assert!(asked(&runtime, SEND).is_empty());
+    // Changed, the server looks at it again.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_checked(READY, Ok(checked(&[], &["Zorblatt"])));
+    settle(&mut runtime);
+    press(&mut runtime, "report-file");
+    assert_eq!(
+        asked(&runtime, SEND).len(),
+        1,
+        "a doubtful word is the person's to judge"
+    );
+}
+
+#[test]
+fn without_a_sign_in_the_text_stays_and_github_has_a_page() {
+    let mut runtime = scene("report-ready");
+    let before = main_of(&runtime).report_shown().expect("a report").public();
+    press(&mut runtime, "report-file");
+    let why = json!({"sent": false, "why": "Sign in to GitHub first.",
+        "page": "https://github.com/talialabs/talia/issues/new?title=x"});
+    answer(&mut runtime, SEND, Ok(why));
+    assert!(said(&runtime).contains("Sign in to GitHub first."));
+    assert!(there(&runtime, "report-page"));
+    let report = main_of(&runtime).report_shown().expect("a report");
+    assert_eq!(report.public(), before);
+}
+
+/// What an agent asks to do is declined, so it can only read.
+#[test]
+fn an_agent_that_asks_for_more_is_told_no() {
+    let runtime = scene("report-greedy");
+    let declined = actions(&runtime).iter().any(|action| {
+        matches!(action, Action::Decide { thread, decision: Decision::Decline, .. }
+            if thread == READY)
+    });
+    assert!(declined);
+}
+
+#[test]
+fn a_question_is_answered_in_the_box() {
+    let mut runtime = scene("report-asks");
+    assert!(said(&runtime).contains("Which button stayed grey"));
+    runtime.click("report-reply");
+    type_in(&mut runtime, "The one that sends");
+    press(&mut runtime, "report-answer");
+    let sent = actions(&runtime).iter().any(|action| {
+        matches!(action, Action::Send { thread, message }
+            if thread == READY && message.text == "The one that sends")
+    });
+    assert!(sent);
+    assert!(said(&runtime).contains("An agent is writing the issue."));
+}
+
+#[test]
+fn what_was_written_is_there_after_a_restart() {
+    let home = tempfile::tempdir().expect("a folder");
+    let store = Store::new(home.path().join("app"));
+    let mut runtime = scene("report-writing");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_unsent_of(&store, "server", false);
+    settle(&mut runtime);
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .flush_unsent();
+    drop(runtime);
+
+    let mut runtime = scene("light");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_unsent_of(&store, "server", true);
+    settle(&mut runtime);
+    press(&mut runtime, "report-button");
+    assert_eq!(main_of(&runtime).report_words().text, WORDS);
+    assert_eq!(main_of(&runtime).pictures_for(WRITING).len(), 1);
+}
+
+#[test]
+fn escape_closes_it_and_keeps_the_words() {
+    let mut runtime = scene("report-writing");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!there(&runtime, "report-box"));
+    press(&mut runtime, "report-button");
+    assert_eq!(main_of(&runtime).report_words().text, WORDS);
+}
+
+/// Beside a conversation's message field, and under whatever else is in that corner.
+#[test]
+fn the_button_covers_nothing() {
+    let apart = |a: [f32; 4], b: [f32; 4]| {
+        a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]
+    };
+    for name in [
+        "report-button",
+        "report-terminal",
+        "report-beside",
+        "report-browser",
+        "diff",
+    ] {
+        for size in [(1360.0, 860.0), (900.0, 640.0), (640.0, 480.0)] {
+            let runtime = scene_in(name, size, || talia_native::scenes::NOW);
+            let all = runtime.elements();
+            let button = all.iter().find(|one| one.path.ends_with("report-button"));
+            let button = button.unwrap_or_else(|| panic!("no button: {name}")).rect;
+            assert!(button[0] + button[2] <= size.0 && button[1] + button[3] <= size.1);
+            let talks = |panel: &str| {
+                let mut within = all.iter().filter(|one| one.path.starts_with(panel));
+                within.any(|one| one.path.ends_with("/composer"))
+            };
+            for one in &all {
+                let taken = match one.path.rsplit('/').next() {
+                    Some("composer" | "details-scroll") => true,
+                    // A conversation has the button in the margin of its message field.
+                    Some("panel") => !talks(&one.path),
+                    _ => false,
+                };
+                assert!(
+                    !taken || apart(button, one.rect),
+                    "{name} {size:?} {}",
+                    one.path
+                );
+            }
+        }
+    }
+}

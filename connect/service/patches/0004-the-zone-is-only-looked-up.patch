@@ -24,11 +24,11 @@ index f7c34bb851..9c39ce2e0b 100644
    const stageSlug = relayStageSlug(stage);
    const relayLabel = stage === "prod" ? "relay" : `relay-${stageSlug}`;
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index 5b69835dc0..9da7786b58 100644
+index c3de06ec39..0254b5a089 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -65,6 +65,8 @@ export const layer = Api.make(
-       // to PlanetScale `eu-central` the request pays that distance once.
+       // to the database, in Frankfurt, the request pays that distance once.
        placement: { region: "aws:eu-central-1" },
        domain: relayPublicDomain,
 +      // One address only: without this the Worker also answers under workers.dev.

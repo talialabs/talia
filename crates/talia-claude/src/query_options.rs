@@ -38,7 +38,12 @@ pub struct Input<'a> {
 
 /// The handlers are the caller's to add.
 pub fn build(input: Input<'_>) -> Options {
-    let launch_args = &input.settings.launch_args;
+    // They can lift every limit, and load tools and rules.
+    let only_reads = input.runtime.only_reads();
+    let launch_args = match only_reads {
+        true => "",
+        false => &input.settings.launch_args,
+    };
     let mut extra = launch::flags(launch_args);
     extra.shift_remove("add-dir");
     extra.shift_remove("settings");
@@ -146,6 +151,9 @@ pub fn build(input: Input<'_>) -> Options {
             .collect(),
         additional_directories: directories,
         extra_args,
+        // The user's rules, hooks and MCP servers stay out.
+        setting_sources: only_reads.then(Vec::new),
+        strict_mcp_config: only_reads,
         ..Options::new(input.settings.binary_path.clone())
     }
 }

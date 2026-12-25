@@ -794,7 +794,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         && main.reaches(&command, Reach::Everywhere)
     {
         if !tx.key_repeat() {
-            app.back_in_settings();
+            app.back_in_settings(tx);
         }
         return true;
     }

@@ -40,6 +40,23 @@ fn known(private: &[String]) -> impl Iterator<Item = &str> {
         .filter(|name| !is_public(name))
 }
 
+/// Those of the names that a part of `text` can have. There may be thousands,
+/// and each part is asked about on its own.
+pub(crate) fn that_may_be_in<'a>(
+    text: &str,
+    private: impl Iterator<Item = &'a String>,
+) -> Vec<String> {
+    let text = joined(text);
+    let is_there = |name: &str| {
+        let name = joined(name);
+        !name.is_empty() && text.contains(&name)
+    };
+    private
+        .filter(|name| is_there(name) || last_part(name).is_some_and(is_there))
+        .cloned()
+        .collect()
+}
+
 /// A pattern for each name that may be in `text`.
 pub(crate) fn patterns(text: &str, private: &[String]) -> Vec<String> {
     let text = joined(text);

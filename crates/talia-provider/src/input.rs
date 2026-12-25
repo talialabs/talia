@@ -36,6 +36,20 @@ pub struct RuntimePolicy {
     pub environment: BTreeMap<String, Secret>,
 }
 
+impl RuntimePolicy {
+    /// The sandbox of an agent that reads what strangers wrote, which upstream
+    /// does not have: its reading tools and nothing else, whatever the user's
+    /// own settings, launch arguments and MCP servers would give it. Only an
+    /// adapter that keeps to [`Self::only_reads`] may get it.
+    pub fn reading_only() -> Value {
+        serde_json::json!({ "type": "readOnly", "nothingElse": true })
+    }
+
+    pub fn only_reads(&self) -> bool {
+        self.sandbox_policy.as_ref() == Some(&Self::reading_only())
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Workspace {
     pub folders: Vec<WorkspaceFolder>,

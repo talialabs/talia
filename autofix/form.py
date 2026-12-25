@@ -15,7 +15,7 @@ HEADINGS = [("kind", "Kind"), ("place", "Where"), ("version", "Version"), ("happ
 NONE = "_No response_"
 MOST = {"happened": 3000, "steps": 3000, "more": 2000}
 # Not seen by the person who reads the issue, but by an agent.
-HIDDEN = re.compile("[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\ufff9-\ufffb\U000e0000-\U000e0fff]")
+HIDDEN = re.compile("[\u00ad\u034f\u061c\u115f-\u1160\u17b4-\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e0fff]")
 
 
 class NoForm(Exception):

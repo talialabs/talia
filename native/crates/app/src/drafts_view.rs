@@ -13,43 +13,62 @@ use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
 use crate::row_layout_view::{self, Pieces};
-use crate::sidebar::{CARD, CARD_TOP, PITCH};
+use crate::sidebar::{CARD, CARD_TOP, PITCH, Stretch};
 use crate::{composer, glance_view, icons, pane_view, sidebar};
 
 pub const KEY: &str = "draft-menu";
 
+/// Each with the server it is written on.
+pub(crate) type Drafts = Arc<[(Arc<str>, DraftRow)]>;
+
+/// The room of the line under them.
+const LINE: f32 = 5.0;
+
 /// The rows, and a line under them; none without drafts.
-pub(crate) fn rows(
-    app: &App,
-    look: &Look,
-    shown: &Main,
-    drafts: &[(Arc<str>, DraftRow)],
-    hints: &RowHints,
-) -> Option<El> {
-    if drafts.is_empty() {
-        return None;
+pub(crate) fn rows(drafts: &Drafts, hints: &RowHints, dark: bool) -> Stretch {
+    let mut names: Vec<String> = { drafts.iter() }
+        .map(|(_, draft)| format!("draft-{}", draft.id))
+        .collect();
+    // Of one line each, as the title is but in a layout that wraps it.
+    let mut heights = vec![PITCH; drafts.len()];
+    if !drafts.is_empty() {
+        names.push("draft-line".to_owned());
+        heights.push(LINE);
     }
-    let names = app.project_names(shown);
-    let line = el().key("draft-line").mt(4.0).h(1.0).fill(look.line);
-    let list = col()
-        .key("drafts")
-        .role("list")
-        .label("Drafts")
-        .children(drafts.iter().filter_map(|(server, draft)| {
-            let main = if **server == *app.shown_server() {
-                shown
-            } else {
-                app.server_screen(server)?
-            };
-            let hint = hints.of(server, &draft.id);
-            let mut thread = main.draft_thread(&draft.id)?.clone();
-            if let Some(name) = names.title(server, &draft.project) {
-                name.clone_into(&mut thread.project);
-            }
-            Some(one(look, (shown, main), &thread, server, draft, hint))
-        }))
-        .child(line);
-    Some(list)
+    let (drafts, hints) = (Arc::clone(drafts), hints.clone());
+    Stretch {
+        names,
+        heights,
+        block: 0,
+        heading: false,
+        draw: Box::new(move |app, at| drawn(app, drafts.get(at), &hints, dark).unwrap_or_else(el)),
+    }
+}
+
+/// The row of a draft, or without one the line under the last.
+fn drawn(
+    app: &App,
+    draft: Option<&(Arc<str>, DraftRow)>,
+    hints: &RowHints,
+    dark: bool,
+) -> Option<El> {
+    let look = app.look(dark);
+    let Some((server, draft)) = draft else {
+        let line = el().mt(4.0).h(1.0).fill(look.line);
+        return Some(col().h(LINE).child(line));
+    };
+    let shown = app.main()?;
+    let main = if **server == *app.shown_server() {
+        shown
+    } else {
+        app.server_screen(server)?
+    };
+    let hint = hints.of(server, &draft.id);
+    let mut thread = main.draft_thread(&draft.id)?.clone();
+    if let Some(name) = app.project_names(shown).title(server, &draft.project) {
+        name.clone_into(&mut thread.project);
+    }
+    Some(one(look, (shown, main), &thread, server, draft, hint))
 }
 
 /// A row, whose thread is on `main`, the screen of its server; `shown` has the window's own choices.

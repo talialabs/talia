@@ -6,6 +6,7 @@
 //! - [`look`] has the colours and the type; [`keys`] what a key does outside a control.
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -296,6 +297,8 @@ mod recording_view;
 mod release_scenes;
 mod release_view;
 mod rename_view;
+pub mod report_box_scenes;
+mod report_box_view;
 pub mod rest_scenes;
 mod restore_view;
 pub mod rewind_scenes;
@@ -668,6 +671,7 @@ fn panes(
     dark: bool,
     beside: Option<app::PaneId>,
     (window, room): (f32, f32),
+    in_pane: &Cell<bool>,
 ) -> El {
     let columns = app.window_columns(front);
     let shares: f32 = columns.iter().map(|column| column.width).sum();
@@ -678,6 +682,7 @@ fn panes(
         split: front.splits(),
         // The columns grow by this, so that each share is one of them.
         grows: share(columns.len()) / shares.max(f32::EPSILON),
+        in_pane,
     };
     let drawn = columns.iter().enumerate();
     let drawn =
@@ -698,7 +703,7 @@ fn share(columns: usize) -> f32 {
 }
 
 /// How the columns stand on the window.
-struct Columns {
+struct Columns<'a> {
     /// How wide the window is.
     window: f32,
     last: usize,
@@ -706,9 +711,11 @@ struct Columns {
     /// There is more than one pane on the window.
     split: bool,
     grows: f32,
+    /// The pane in the corner has the button of the report box.
+    in_pane: &'a Cell<bool>,
 }
 
-impl Columns {
+impl Columns<'_> {
     /// A column with what is between it and those beside it.
     fn beside(&self, index: usize, column: El) -> El {
         column
@@ -740,6 +747,9 @@ impl Columns {
             .enumerate()
             .flat_map(|(at, (pane, height))| {
                 let height = *height;
+                // The button of the report box is in the window's corner, beside the message field
+                // of a conversation. What fills its pane ends above it.
+                let corner = index == last && at == below;
                 let gaps = |pane: El| {
                     pane.grow(height)
                         .flex_basis(0.0)
@@ -754,15 +764,26 @@ impl Columns {
                     Shown::Open(server, main, id) => (*server, *main, *id),
                     Shown::Closed(server, place, tab) => {
                         let closed = beside_view::closed(app, server, tab, dark);
-                        let closed = gaps(col().key(format!("pane:{place}"))).child(closed);
+                        let closed = gaps(col().key(format!("pane:{place}")))
+                            .pb(if corner {
+                                report_box_view::BELOW
+                            } else if at < below {
+                                HALF_GAP
+                            } else {
+                                0.0
+                            })
+                            .child(closed);
                         return [Some(closed), edge(place)];
                     }
                 };
                 let draw = |main: &Main| {
+                    let mut fills = false;
                     let shown = if let Some(held) = main.held() {
+                        fills = true;
                         tabs_view::held(app, main, dark, held, wide)
                     } else if let Some(page) = pages_view::view(app, main, dark, self.window, wide)
                     {
+                        fills = true;
                         page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
@@ -785,13 +806,27 @@ impl Columns {
                     // row is there either way, so that nothing in the pane changes its place.
                     let card = (beside == Some(id) && split)
                         .then(|| panel::column(app, main, dark).pr(0.0).pb(0.0));
+                    // Without a key: the scrolled place of what is in it is found by the keys from
+                    // the pane on (`Main::scroll_key`).
                     let shown = row()
                         .grow(1.0)
                         .min_h(0.0)
                         .w_full()
                         .child(shown.grow(1.0).min_w(0.0))
                         .children(card.map(|card| pane_view::own(id, card).key("details-column")));
-                    let pane = gaps(col().key(main.pane_key())).child(shown);
+                    let pane = gaps(col().key(main.pane_key()));
+                    let (pane, button) = match corner && fills {
+                        // Under what the page floats over the pane, such as an open list.
+                        true => {
+                            self.in_pane.set(true);
+                            let button = report_box_view::button(app, look, None);
+                            (pane.pb(report_box_view::BELOW), button)
+                        }
+                        false => (pane, None),
+                    };
+                    // Its place is there without it too: the row stays the second child.
+                    let button = button.unwrap_or_else(|| el().absolute(0.0, 0.0));
+                    let pane = pane.child(button).child(shown);
                     let pane = drag_view::pane(main, pane);
                     let pane = if split {
                         claims(pane, id)
@@ -985,7 +1020,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
     let shared = std::cell::RefCell::new(&mut *cx);
-    let thread = panes(app, &shared, main, dark, beside, (width, room));
+    let in_pane = Cell::new(false);
+    let thread = panes(app, &shared, main, dark, beside, (width, room), &in_pane);
     let card = |talk| {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
@@ -1117,6 +1153,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // The details' column is the right part of the thread's panel, and its margin.
         .child(under(if details { thread.pr(0.0) } else { thread }))
         .children(beside.filter(|_| alone).and_then(card).map(under))
+        // Under the card that floats, and gone under the settings, whose controls reach the corner.
+        .children(
+            (!covered && !in_pane.get())
+                .then(|| report_box_view::button(app, look, Some(cx.window_size())))
+                .flatten(),
+        )
         .children(floating.into_iter().flatten().map(under))
         .children(corner_view::buttons(look, main, width, expanded).map(under))
         // What the parts float over the window, such as the lists of the message field: over the
@@ -1133,7 +1175,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(app, look, main))
-        .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
@@ -1154,7 +1195,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(background_view::dialog(app, main, dark, cx.window_size()))
         .children((!covered).then(settings_page::away))
         .children(settings.into_iter().flatten())
+        .children(report_box_view::overlay(app, dark, cx.window_size()))
         .child(hears_every_press())
+        // Wider than the list it belongs to, which stays in use beside the settings.
+        .children(
+            find_view::scope_menu(app, main, dark)
+                .filter(|_| !settings_page::covers_threads(main, width)),
+        )
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(removing)

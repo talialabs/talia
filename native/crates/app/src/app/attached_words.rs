@@ -23,6 +23,7 @@ use super::quotes::{written, written_before};
 use super::turns::is_edit_key;
 use crate::look::Look;
 use crate::{file_icons, icons};
+use talia_native_client::report_box::WRITING;
 
 /// How many attachments whose chips were deleted are kept for an undo.
 const GONE: usize = 20;
@@ -389,7 +390,8 @@ impl Main {
 
     fn put_link(&mut self, thread: &str, link: &str, after: &str) {
         // The edit of a queued message shows what it adds beside its words, which are no draft.
-        if is_edit_key(thread) {
+        // Neither has the report box, which shows what is attached over its words.
+        if is_edit_key(thread) || thread == WRITING {
             return;
         }
         let mut then = String::new();

@@ -111,7 +111,8 @@ fn not_saved(refusal: &Refusal) -> &'static str {
     }
 }
 
-fn maybe_done(refusal: &Refusal) -> bool {
+/// Whether the change may have been made all the same: the connection broke after it was sent.
+pub(super) fn maybe_done(refusal: &Refusal) -> bool {
     refusal.tag == NOT_REACHED && !refusal.never_sent()
 }
 

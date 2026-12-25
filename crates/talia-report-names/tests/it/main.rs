@@ -142,6 +142,7 @@ async fn server() -> (tempfile::TempDir, Names) {
             ),
             ("three", "Test", None, json!({ "branch": null })),
             ("four", "New thread", None, json!({})),
+            ("report-box:5", "Report of a grey button", None, json!({})),
         ] {
             tx.execute(
                 "INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, \

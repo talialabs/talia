@@ -9,6 +9,7 @@ mod about;
 mod access;
 mod access_extras;
 mod acp_registry;
+mod action_copies;
 mod action_terminals;
 mod actions;
 mod activity;
@@ -208,6 +209,8 @@ mod recall;
 mod recent_searches;
 mod refused;
 mod releases;
+mod report_box;
+mod report_box_kept;
 mod requests;
 mod restored;
 mod restoring;
@@ -401,8 +404,15 @@ fn comes(runtime: &Runtime<App>) -> bool {
 fn settle(runtime: &mut Runtime<App>) {
     // The first frame after a change always draws.
     runtime.update(|_, _| ());
+    let mut rests = 0;
     for _ in 0..600 {
+        // Twice: what a frame sets going while it is laid out, as the rows of a list, wakes the window
+        // for the next one, and this one does not tell. Not in a row: a sign that turns in steps
+        // rests between them.
         if !runtime.frame(FRAME) && !comes(runtime) {
+            rests += 1;
+        }
+        if rests == 2 {
             still::watch(runtime);
             return;
         }

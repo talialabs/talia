@@ -53,6 +53,8 @@ pub struct Facts {
     subagent: bool,
     side_chat: bool,
     workflow_step: bool,
+    /// It writes a report, which the box of the reports tells of.
+    report: bool,
     /// A subagent that its provider runs, which asks on its parent.
     provider_native: bool,
 }
@@ -127,6 +129,7 @@ impl Facts {
             subagent,
             side_chat: lineage.side_chat == Some(true),
             workflow_step: lineage.workflow_step == Some(true),
+            report: crate::report_box::is_report(&thread.id),
             provider_native: subagent && thread.creation_source.as_deref() == Some("provider"),
         }
     }
@@ -235,7 +238,7 @@ impl Facts {
 
     /// Shown in thread lists, not inside a parent's view (`isListedThreadLineage`).
     fn listed(&self) -> bool {
-        !self.subagent && !self.side_chat && !self.workflow_step
+        !self.subagent && !self.side_chat && !self.workflow_step && !self.report
     }
 
     /// What the thread's own open card asks, where an expired login is no question of the agent's.

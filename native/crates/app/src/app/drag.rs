@@ -342,6 +342,11 @@ impl App {
         });
         let after = { settled.as_ref().zip(self.main()) }
             .map(|(thread, main)| self.listed_after(main, thread));
+        // The row is on the pointer until now: it does not fade into its place, nor do others make
+        // room for it. The short list has made it already.
+        if let Some(main) = self.main() {
+            main.list_lands();
+        }
         self.dragging.drops += 1;
         self.dragging.held = Some((self.dragging.drops, held));
         self.tell(self.dragging.drops, steps.into());

@@ -37,6 +37,18 @@ Every address of a repository is held back, known or not, as `owner/name` is no 
 
 There is none on this machine. An agent with a shell runs as its user: it can write a switch's file, make itself a sign-in as the command does, and fake a terminal; with `gh` it can file issues without talia. So there is no switch for sending, and no command: every report waits for a press of its own in the app.
 
+## A report that a person writes in the app
+
+The bug in the app's lower right corner. The person writes; an agent reads the words, pictures and files and answers with the form's fields; the person reads, changes and files that exact text. `boxed.rs` checks it, `talia-report-sender` serves it (`/api/talia/report-box/look`, `check`, `send`, behind the same gate as the reports in the settings).
+
+- **The filter is turned round once more.** For a text that nobody read, the word list decides. Here a person reads it, so a word that is not on the list is only marked (`doubtful`). What `clean` takes out, a name the server knows, and `@name` (GitHub writes to that person) keep it from being filed (`private`), and so does a text that `autofix/form.py` would not read (`problem`). The server checks again when it is sent. The two filters above are as they were.
+- **The form's checks are written twice,** in `form.py` and `boxed.rs`. `autofix/testdata/report-box.md` is read by the tests of both and of the app.
+- **Filed once:** `<state>/reports/box/<id>.json` is written before GitHub is asked. If its answer never comes, the same report is not sent again, and the app says that it does not know. 20 a day.
+- **The agent may do nothing but read**, because strangers write part of what it reads (the titles of open issues). Its thread's id begins with `report-box:`. For such an id `talia-session-effects` (`policy.rs`) gives a sandbox of its own, `RuntimePolicy::reading_only()`, whatever the client asked for, and refuses every driver but Claude: no other can be kept to it. `talia-claude` then starts the CLI with Read, Glob and Grep, asks nobody for more, takes none of the launch arguments of the settings, and loads none of the user's and the folder's settings (rules, hooks, plugins) and none of the MCP servers. So a sign-in that stands only in `~/.claude/settings.json` (`apiKeyHelper`, `env`) does not work for a report. `talia-mcp` offers such a thread no tool. It can still read what the server's user can read and put it into its answer; that is why the text is checked and read by a person. A fork of such a thread has an id of its own: it is an ordinary thread, without these limits.
+- **What nobody can see is not filed**: `check` refuses the characters of `HIDDEN` in `autofix/form.py` (tests hold the three lists together: there, here and in the app) and control characters, and looks for names and keys as if they were not there. The app takes them out of what is typed, pasted or answered.
+- "No project" is no name here: talia gives that title to its own folder for threads without one. The reports of the settings keep it.
+- Titles of such threads are no private names (`talia-report-names`), or the words of a report would keep that report back.
+
 ## What is missing
 
 - Hearing what became of a report that was sent.

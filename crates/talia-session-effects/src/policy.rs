@@ -10,6 +10,7 @@ use talia_kernel::{
 };
 use talia_model::*;
 use talia_provider::{RuntimePolicy, Secret, Workspace};
+use talia_reports::REPORT_THREAD;
 
 /// Where the parts of a policy come from.
 pub struct PolicySources {
@@ -32,6 +33,15 @@ pub struct PolicyError {
     #[source]
     pub cause: Cause,
 }
+
+/// The only driver that can be held to reading ([`RuntimePolicy::only_reads`]).
+const READS: &str = "claudeAgent";
+
+/// The agent of a report may not run with a driver that cannot be held to
+/// reading. talia's own, not upstream's.
+#[derive(Clone, Debug, thiserror::Error)]
+#[error("Only Claude can write a report: other agents cannot be kept to reading.")]
+pub struct NotHeldToReading;
 
 impl Policy {
     pub fn new(sources: PolicySources) -> Self {
@@ -65,6 +75,15 @@ impl Policy {
             thread.runtime_mode
         } else {
             RuntimeMode::ApprovalRequired
+        }
+    }
+
+    /// An instance without an entry has the name of its driver.
+    fn driver(&self, instance: &ProviderInstanceId) -> String {
+        let settings = self.0.settings.get().current();
+        match settings.provider_instances.get(instance) {
+            Some(own) => own.driver.to_string(),
+            None => instance.to_string(),
         }
     }
 
@@ -116,6 +135,11 @@ impl PolicyResolver for Policy {
     ) -> Result<RuntimePolicy, Cause> {
         let max_runtime_mode = self.ceiling(thread).map_err(cause)?;
         let instance = &selection.instance_id;
+        // Its prompt has what strangers wrote, and nobody watches it.
+        let writes_report = thread.id.as_str().starts_with(REPORT_THREAD);
+        if writes_report && self.driver(instance) != READS {
+            return Err(cause(NotHeldToReading));
+        }
         let cwd = match &thread.worktree_path {
             Some(path) => path.to_string(),
             None => {
@@ -129,6 +153,18 @@ impl PolicyResolver for Policy {
                 })?
             }
         };
+        if writes_report {
+            return Ok(RuntimePolicy {
+                runtime_mode: RuntimeMode::ApprovalRequired,
+                interaction_mode: ProviderInteractionMode::Default,
+                cwd: Some(cwd),
+                approval_policy: None,
+                sandbox_policy: Some(RuntimePolicy::reading_only()),
+                max_runtime_mode,
+                workspace: None,
+                environment: BTreeMap::new(),
+            });
+        }
         let (workspace, environment) = if include_workspace {
             let workspace = self.workspace(thread).await;
             (workspace, self.environment(instance, &cwd).await)
