@@ -1877,3 +1877,63 @@ fn a_settings_page_of_the_server_that_is_not_shown_saves_on_that_one() {
     assert_eq!(two.front(), here);
     two.end();
 }
+
+/// Whichever of the two has the keyboard, and whatever stands beside the thread.
+#[test]
+fn a_looked_at_thread_of_either_server_closes_by_its_cross() {
+    let mut stayed = Vec::new();
+    for at in [A, B] {
+        for front in [A, B] {
+            for diff in [None, Some(A), Some(B)] {
+                let mut two = Two::side_by_side();
+                if let Some(of) = diff {
+                    two.click(of, "message");
+                    two.change(of, |main| main.open_surface(Surface::Diff));
+                    settle(&mut two.runtime);
+                    two.runtime.click(&{
+                        let row = format!("{}/card", THREADS[of]);
+                        row
+                    });
+                    settle(&mut two.runtime);
+                }
+                two.click(front, "message");
+                settle(&mut two.runtime);
+                let tab_of = |two: &Two| {
+                    let layout = two.of(front).and_then(Main::layout).expect("tabs");
+                    let is_its = |content: &Content| match content {
+                        Content::Chat(talia_native_client::tabs::Target::Thread(thread)) => {
+                            thread.thread == THREADS[at]
+                        }
+                        _ => false,
+                    };
+                    let mut tabs = layout.tabs();
+                    tabs.find(|tab| is_its(&tab.content))
+                        .map(|tab| tab.id.clone())
+                };
+                let id = tab_of(&two).expect("its tab");
+                let inside = format!("thread-tab:{id}/");
+                let elements = two.runtime.elements();
+                let path = { elements.iter() }
+                    .find(|one| one.path.contains(&inside) && one.path.ends_with("/close"))
+                    .map(|one| one.path.clone());
+                two.runtime.click(&path.expect("a cross"));
+                for _ in 0..40 {
+                    two.runtime.frame(FRAME);
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                let layout = two.shown().and_then(|at| two.of(at)).and_then(Main::layout);
+                let left: Vec<String> = { layout.into_iter().flat_map(Layout::tabs) }
+                    .map(|tab| format!("{:?}", tab.content))
+                    .collect();
+                if left
+                    .iter()
+                    .any(|one| one.starts_with("Chat") && one.contains(&format!("{:?}", THREADS[at])))
+                {
+                    stayed.push(format!("{at} closed, {front} in front, changes {diff:?}: {left:?}"));
+                }
+                two.end();
+            }
+        }
+    }
+    assert!(stayed.is_empty(), "{}", stayed.join("\n"));
+}

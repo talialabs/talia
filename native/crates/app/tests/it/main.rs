@@ -42,6 +42,7 @@ mod calls;
 mod card_keys;
 mod cards_beside;
 mod changes;
+mod closing_tabs;
 mod code_blocks;
 mod codex_setup;
 mod comment_help;
