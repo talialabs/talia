@@ -159,6 +159,7 @@ mod preferences;
 mod pressure;
 mod proactive;
 mod project_account;
+mod project_copies;
 mod project_setup;
 mod prose;
 mod provider_models;

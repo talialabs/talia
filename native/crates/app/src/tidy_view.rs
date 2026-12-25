@@ -336,23 +336,17 @@ fn pinnable(app: &App, members: &[(Arc<str>, String)]) -> Vec<(Arc<str>, String)
     kept.cloned().collect()
 }
 
-fn pin_all(app: &mut App, kept: &[(Arc<str>, String)], pinned: bool) {
-    for (server, project) in kept {
-        if let Some(main) = app.server_mut(server) {
-            main.pin_project(project, pinned);
-        }
-    }
-}
-
 /// What a press of that line's pin does.
 pub(crate) fn toggle_pins(app: &mut App, members: &[(Arc<str>, String)]) {
     let kept = pinnable(app, members);
     let pinned = pinned(app, &kept);
-    pin_all(app, &kept, !pinned);
+    if !kept.is_empty() {
+        app.pin_projects(members, !pinned);
+    }
 }
 
-/// The pin of a line of the filter's list, for the projects of it whose server keeps pins. It
-/// shows under the pointer, and stays on a pinned one.
+/// The pin of a line of the filter's list, where a server of its projects keeps pins; a press says
+/// which does not. It shows under the pointer, and stays on a pinned one.
 #[must_use]
 pub fn project_pin(
     app: &App,
@@ -370,6 +364,7 @@ pub fn project_pin(
     } else {
         format!("Pin {name}")
     };
+    let members = members.to_vec();
     let button = el()
         .key(format!("pin:{}", kept[0].1))
         .size(22.0, 22.0)
@@ -382,7 +377,7 @@ pub fn project_pin(
         .label(words)
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 14.0).color(look.muted))
-        .on_press(move |app: &mut App| pin_all(app, &kept, !pinned));
+        .on_press(move |app: &mut App| app.pin_projects(&members, !pinned));
     Some(if pinned { button } else { list::over(button) })
 }
 

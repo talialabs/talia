@@ -417,11 +417,7 @@ impl App {
     }
 
     pub(crate) fn pin_folder(&mut self, folder: &Folder, pinned: bool) {
-        for (server, project) in &folder.members {
-            if let Some(main) = self.server_mut(server) {
-                main.pin_project(project, pinned);
-            }
-        }
+        self.pin_projects(&folder.members, pinned);
     }
 
     pub(crate) fn open_folder_menu(&mut self, key: &str, at: PointerPress) {

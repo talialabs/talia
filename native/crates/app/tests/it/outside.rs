@@ -555,7 +555,7 @@ fn a_link_to_a_pull_request_shows_the_thread_or_asks() {
     // A project that was put away is not brought back by a link: the repository is not here.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a server");
-        main.organize_project(PROJECT, "archived", true);
+        main.archive_project(PROJECT, true);
     });
     until(&mut runtime, "the project put away", |runtime| {
         put_away(runtime, PROJECT)
@@ -708,7 +708,7 @@ fn the_command_opens_a_folder_and_is_told_the_ids() {
     let tower = ids(&added).0;
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a server");
-        main.organize_project(&tower, "archived", true);
+        main.archive_project(&tower, true);
     });
     until(&mut runtime, "the project put away", |runtime| {
         put_away(runtime, &tower)
