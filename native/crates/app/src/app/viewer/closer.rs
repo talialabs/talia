@@ -12,8 +12,8 @@ const MOST: f32 = 8.0;
 /// What "Zoom in" and "Zoom out" change it by, and what a press on it does.
 const STEP: f32 = 1.5;
 const PRESSED: f32 = 2.0;
-/// The room kept for the bar and the tiles.
-const KEPT_FREE: f32 = 200.0;
+/// The room kept for the bar.
+const KEPT_FREE: f32 = 160.0;
 /// How far an arrow key moves an enlarged picture.
 const ARROW: f32 = 40.0;
 /// A press that moved farther than this moved the picture.
@@ -46,8 +46,6 @@ pub enum Zoom {
     Fit,
     /// A press on the picture: closer, or back.
     Press,
-    /// One pixel of the picture on one point.
-    Own,
     By(f32),
 }
 
@@ -146,22 +144,15 @@ impl Main {
         let Some(before) = open.drawn(room) else {
             return;
         };
-        let own = before.zoom / before.scale;
         let zoom = match how {
             Zoom::In => before.zoom * STEP,
             Zoom::Out => before.zoom / STEP,
             Zoom::Press if before.zoom > 1.0 => 1.0,
             Zoom::Press => PRESSED,
             Zoom::Fit => 1.0,
-            Zoom::Own => own,
             Zoom::By(factor) => before.zoom * factor,
         };
-        let most = if matches!(how, Zoom::Own) {
-            MOST.max(own)
-        } else {
-            MOST.max(before.zoom)
-        };
-        let zoom = zoom.clamp(1.0, most);
+        let zoom = zoom.clamp(1.0, MOST);
         if (zoom - before.zoom).abs() < f32::EPSILON {
             return;
         }

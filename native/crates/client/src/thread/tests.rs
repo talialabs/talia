@@ -842,3 +842,21 @@ fn an_ended_subagents_row_tells_what_it_came_to_until_it_is_started_again() {
     let told = shown("completed", before, task).map(|(title, ..)| title);
     assert_eq!(told.as_deref(), Some("Second"));
 }
+
+/// What refurnish's own code gives (`tests/upstream/account.mjs`).
+#[test]
+fn a_thread_can_be_handed_over_where_refurnish_says_so() {
+    let text = include_str!("../../tests/upstream/expected/hands-over.json");
+    let cases: Vec<(Value, bool)> = serde_json::from_str(text).unwrap();
+    assert!(cases.len() > 500, "{}", cases.len());
+    for (mut projection, can) in cases {
+        let whole = projection.as_object_mut().unwrap();
+        whole.insert("turnItems".into(), json!([]));
+        whole.insert("visibleTurnItems".into(), json!([]));
+        let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection});
+        let mut fold = ThreadFold::new("lamp");
+        fold.apply(serde_json::from_value(snapshot).unwrap())
+            .unwrap();
+        assert_eq!(fold.view().origins.hands_over, can, "{projection}");
+    }
+}

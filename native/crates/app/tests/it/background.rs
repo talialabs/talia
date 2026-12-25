@@ -50,11 +50,15 @@ fn followed(runtime: &rune::Runtime<talia_native::app::App>) -> Vec<(String, boo
 
 #[test]
 fn a_command_that_still_runs_is_named_with_its_time() {
-    let runtime = scene("background");
+    let mut runtime = scene("background");
     let (user, own) = main_of(&runtime).background_lines();
     assert!(user.is_none());
     let own = own.expect("a line");
     assert_eq!(own.title, "Running pnpm dev --port 4000");
+    let closed = "Running pnpm dev --port 4000 1m 23s";
+    assert!(names(&runtime).iter().any(|name| name == closed));
+    runtime.click("pill-line");
+    settle(&mut runtime);
     assert!(runtime.find("background-line").is_some());
     assert!(runtime.find("background-line-stop").is_some());
 }
@@ -151,6 +155,8 @@ fn what_an_agent_leaves_running_is_seen_and_stopped() {
             ended && title(runtime).as_deref() == Some("Waiting on 1 command and 1 monitor")
         },
     );
+    runtime.click("pill-line");
+    runtime.frame(FRAME);
     runtime.click("background-line-details");
     until(&mut runtime, "the two in the details", |runtime| {
         let said = names(runtime);
@@ -161,7 +167,7 @@ fn what_an_agent_leaves_running_is_seen_and_stopped() {
     });
     runtime.click("background-line-stop");
     until(&mut runtime, "the work to be gone", |runtime| {
-        runtime.find("background-line").is_none()
+        title(runtime).is_none()
     });
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(main.notice, None);

@@ -128,6 +128,25 @@ static LINK: LazyLock<Option<Regex>> =
 static MARK: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?m)^[ \t]*(?:#{1,6}|[-*+]|[0-9]+\.)[ \t]+").ok());
 
+/// The words of a text without the marks of its headings, lists, links and heavy letters.
+fn plain(words: &str) -> String {
+    let swap = |pattern: &LazyLock<Option<Regex>>, words: &str, with: &str| {
+        let pattern = pattern.as_ref();
+        pattern.map_or_else(
+            || words.to_owned(),
+            |pattern| pattern.replace_all(words, with).into_owned(),
+        )
+    };
+    let words = swap(&MARK, &swap(&LINK, words, "$1"), "");
+    let words = words.replace("**", "").replace("~~", "").replace('`', "");
+    words.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The beginning of a thought, of which a row shows one line.
+fn head(text: &str) -> &str {
+    &text[..text.floor_char_boundary(2_048)]
+}
+
 /// The line of what is being thought, over the step under way: the heading the thought begins with,
 /// or its first sentence (`liveThoughtLine`).
 #[must_use]
@@ -137,18 +156,6 @@ pub fn thought_line(thought: &str) -> String {
     let heading = { first.strip_prefix("**") }
         .and_then(|rest| rest.strip_suffix("**"))
         .filter(|words| !words.is_empty() && !words.contains('*'));
-    let plain = |words: &str| {
-        let swap = |pattern: &LazyLock<Option<Regex>>, words: &str, with: &str| {
-            let pattern = pattern.as_ref();
-            pattern.map_or_else(
-                || words.to_owned(),
-                |pattern| pattern.replace_all(words, with).into_owned(),
-            )
-        };
-        let words = swap(&MARK, &swap(&LINK, words, "$1"), "");
-        let words = words.replace("**", "").replace("~~", "").replace('`', "");
-        words.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
     if let Some(heading) = heading {
         return plain(heading);
     }
@@ -172,7 +179,7 @@ pub fn thought_line(thought: &str) -> String {
 pub fn line(item: &Item, root: Option<&str>) -> String {
     match &item.kind {
         Kind::Reasoning { text, streaming } => {
-            let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let words = plain(head(text));
             match words.is_empty() {
                 false => words,
                 true if *streaming => "Thinking".to_owned(),
@@ -187,7 +194,8 @@ pub fn line(item: &Item, root: Option<&str>) -> String {
 
 fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
     if let Some(call) = &tool.own {
-        return call.sentence();
+        let title = call.thread_read().and_then(|(_, title)| title);
+        return title.map_or_else(|| call.sentence(), |title| call.thread_sentence(title));
     }
     if let Some(words) = tool.other.as_ref().and_then(|other| other.heading.clone()) {
         return words;
@@ -201,9 +209,9 @@ fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
         // The command says more than "Ran command"; a description stands alone.
         Action::Command if tool.kind == ToolKind::Command => match subject.is_empty() {
             true => words.into_owned(),
-            false => subject.to_owned(),
+            false => subject.into_owned(),
         },
-        Action::Edit if !subject.is_empty() => format!("{words} {}", seen_from(subject, root)),
+        Action::Edit if !subject.is_empty() => format!("{words} {}", seen_from(&subject, root)),
         Action::Read => match argument(tool, &["file_path", "path", "filePath"]) {
             Some(path) => format!("Read {}", seen_from(path, root)),
             None => "Read file".to_owned(),

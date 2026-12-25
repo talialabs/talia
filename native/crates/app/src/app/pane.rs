@@ -51,6 +51,10 @@ pub struct Pane {
     pub details: HashMap<String, u64>,
     pub draft: TextEdit,
     pub notice: Option<String>,
+    /// The words of a failure over the field of which all is shown.
+    pub told_whole: Option<String>,
+    /// What stands over the message field.
+    pub pill: pill::State,
     /// The list that is open under the message field, and where the list of models is.
     pub(crate) menu: Option<crate::field::Menu>,
     /// The side chat from whose field the list was opened; none for the thread's own.
@@ -154,6 +158,8 @@ impl Pane {
             details: HashMap::new(),
             draft: TextEdit::new(""),
             notice: None,
+            told_whole: None,
+            pill: pill::State::default(),
             menu: None,
             menu_of: None,
             line_focused: None,

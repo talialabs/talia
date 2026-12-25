@@ -3,15 +3,18 @@
 #
 #   assemble server <platform> <version> <source checkout> <package folder> <upstream licence> <out>
 #   assemble mac-app <platform> <version> <source checkout> <talia.app> <upstream licence> <out>
-#   assemble linux-app <platform> <version> <source checkout> <talia-native> <upstream licence> <out>
+#   assemble linux-app <platform> <version> <source checkout> <talia-native> <upstream licence> <out> <server program>
 #
+# The Linux app's server becomes `talia` beside `talia-desktop`: the app starts the one that lies there, and its update
+# replaces the two together (native/crates/client/src/updater/pair.rs), so an archive without one is not made.
 # <package folder> is what scripts/package.sh made. The result is <out>/talia-<platform>.tar.gz or,
 # for the Mac app, .zip (which keeps what a Mac needs of a bundle); what is in it is also left in
 # <out>/staging for the checks. The source checkout gives talia's licence and the crates.
 set -euo pipefail
 tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-[ $# = 7 ] || { sed -n 2,10p "$0" >&2; exit 2; }
-kind=$1 platform=$2 version=$3 source=$4 built=$5 upstream=$6 out=$7
+given=7; [ "${1:-}" != linux-app ] || given=8
+[ $# = $given ] || { sed -n 2,13p "$0" >&2; exit 2; }
+kind=$1 platform=$2 version=$3 source=$4 built=$5 upstream=$6 out=$7 server=${8:-}
 case $platform in
   linux-x64) target=x86_64-unknown-linux-gnu; readme=linux; arch=x64 ;;
   linux-arm64) target=aarch64-unknown-linux-gnu; readme=linux; arch=arm64 ;;
@@ -26,6 +29,13 @@ out=$(cd "$out" && pwd)
 folder=$out/staging/talia-$platform
 rm -rf "$folder"
 commit=$(git -C "$source" rev-parse --short HEAD)
+# The licences of what the server that comes with an app compiles in.
+server_licences() {
+  "$tools/third-party" "$folder/THIRD-PARTY-server.txt" --workspace "$source" --package talia-server --target "$target" \
+    --also "$source/crates/talia-preview/data/playwright/LICENSE" \
+    --also "$source/crates/talia-preview/data/playwright/NOTICE" \
+    --also "$source/crates/talia-workflows/host/LICENSE-vendor"
+}
 case $kind in
   server)
     cp -R "$built" "$folder"
@@ -48,15 +58,15 @@ case $kind in
       --note "Rune's notices and the licences of its fonts and grammars are in talia.app/Contents/Resources."
     # The app carries talia's server too, with what that compiles in.
     if [ -f "$folder/talia.app/Contents/MacOS/talia" ]; then
-      "$tools/third-party" "$folder/THIRD-PARTY-server.txt" --workspace "$source" --package talia-server --target "$target" \
-        --also "$source/crates/talia-preview/data/playwright/LICENSE" \
-        --also "$source/crates/talia-preview/data/playwright/NOTICE" \
-        --also "$source/crates/talia-workflows/host/LICENSE-vendor"
+      server_licences
     fi
     ;;
   linux-app)
     mkdir "$folder"
     cp "$built" "$folder/talia-desktop"
+    strip --strip-debug -o "$folder/talia" "$server"
+    chmod 755 "$folder/talia-desktop" "$folder/talia"
+    server_licences
     cp "$source/assets/icon.svg" "$folder/talia-desktop.svg"
     cp "$tools/talia-desktop.desktop" "$tools/talia-desktop-url.desktop" "$folder/"
     printf 'talia %s\nrelease %s\n' "$commit" "$version" >"$folder/VERSION"
@@ -64,7 +74,7 @@ case $kind in
     rune=$(cd "$source/native" && cargo metadata --format-version 1 --locked |
       python3 -c 'import json, os, sys
 for package in json.load(sys.stdin)["packages"]:
-    if package["name"] in ("rune-ui-kit-core", "rune-kit-core"):
+    if package["name"] == "rune-core":
         print(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"]))))')
     cp "$rune/LICENSE" "$folder/LICENSE-rune"
     cp "$rune/THIRD_PARTY_NOTICES.md" "$folder/"

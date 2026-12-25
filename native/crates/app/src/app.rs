@@ -46,6 +46,7 @@ pub mod details_card;
 mod device;
 pub mod device_settings;
 pub mod device_settings_clouds;
+pub mod device_settings_machines;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_rename;
@@ -114,6 +115,7 @@ pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pill;
 pub mod pins;
 pub mod places;
 pub(crate) mod pointer;
@@ -152,6 +154,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub(crate) mod reading_place;
 pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
@@ -175,6 +178,7 @@ pub(crate) mod selected_place;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
+pub(crate) mod settings_scope;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -530,6 +534,8 @@ pub struct Main {
     pub settled_open: Option<bool>,
     /// Threads and pages left behind, and those gone back from: of every server, the window's.
     trail: going::Trail,
+    /// Where the reader left each thread.
+    pub(crate) readings: reading_place::Readings,
     /// The environment of this screen's server, which its places carry.
     machine: String,
     /// Of the threads that are not open.
@@ -789,6 +795,8 @@ pub struct Aside {
     pub reading: Option<Option<read_aloud::Status>>,
     /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
     pub call: Option<String>,
+    /// Of a call that read a thread this server has: the line that names it as it is called now.
+    pub reads: Option<String>,
     /// Of a message, a made thread or what woke the agent.
     pub events: events_view::Told,
     /// Of an approval that another thread asks, under this one.
@@ -818,6 +826,7 @@ impl PartialEq for Aside {
             && self.link == other.link
             && self.reading == other.reading
             && self.call == other.call
+            && self.reads == other.reads
             && self.events == other.events
             && self.child == other.child
             && self.opening == other.opening
@@ -1155,7 +1164,9 @@ impl App {
         let known: Vec<String> = { self.machines.known.iter() }
             .map(|one| one.environment_id.clone())
             .collect();
-        let known = (!self.store.machines_damaged()).then_some(&*known);
+        // The file may have been written anew since it was found damaged.
+        let damaged = self.machines.damaged.is_some() || self.store.machines_damaged();
+        let known = (!damaged).then_some(&*known);
         self.window.row.read(&self.store, &environment_id, known);
         main.load_tabs(
             self.store.clone(),
@@ -1296,6 +1307,7 @@ impl App {
                 .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.put_away_ages_at(self.now))
+                .chain(main.pill_due(self.now))
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
                 .min();
@@ -1885,6 +1897,7 @@ impl Main {
             snoozed_open: None,
             settled_open: None,
             trail: going::Trail::default(),
+            readings: reading_place::Readings::default(),
             machine: String::new(),
             drafts: HashMap::new(),
             doubts: HashMap::new(),
@@ -2214,7 +2227,7 @@ impl Main {
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            if found.is_none() {
+            if found.is_none() && !self.goes_somewhere() {
                 tx.scroll_to_bottom_instant(self.scroll_key());
             }
         }

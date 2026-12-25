@@ -1,0 +1,68 @@
+# The Linux app replaces itself and the server beside it out of a folder of versions (native/scripts/linux-update-trial),
+# and with a step made to fail the pair before is still there. By a push to ci-linux-update/<name>. Nothing is released.
+name: Linux update trial
+
+on:
+  push:
+    branches: ["ci-linux-update/**"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_AGENT_SCOPES: ""
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+  # The folder's own setting is for a machine that is shared.
+  CARGO_BUILD_JOBS: "4"
+
+jobs:
+  linux:
+    # Where the release is built.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      # A round that changes only a script has its programs already.
+      - id: programs
+        uses: actions/cache/restore@v4
+        with:
+          path: programs
+          key: linux-update-trial-${{ hashFiles('native/**', '!native/scripts/**', '!native/looks/**', 'crates/**', 'Cargo.*', '.cargo/**', 'rust-toolchain.toml') }}
+      - name: The server, and the app for the trial
+        if: steps.programs.outputs.cache-hit != 'true'
+        env:
+          TALIA_TRIAL_SIGNATURES: "yes"
+          TALIA_RELEASE_VERSION: 0.1.0-rehearsal.91
+        run: |
+          mkdir -p programs
+          rustup show
+          cargo build --locked -p talia-server --bin talia && cp target/debug/talia programs/server && rm -rf target
+          cd native
+          cargo build --locked -p talia-native --bin talia-native
+          strip --strip-debug -o ../programs/trial target/debug/talia-native && rm -rf target
+      - uses: actions/cache/save@v4
+        if: steps.programs.outputs.cache-hit != 'true'
+        with:
+          path: programs
+          key: ${{ steps.programs.outputs.cache-primary-key }}
+      - name: What a desktop has, and a screen that is none
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y xvfb x11-utils imagemagick strace libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0
+      - name: Upstream's licence
+        run: |
+          . scripts/upstream-pin.sh
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      - name: The trial
+        timeout-minutes: 30
+        run: python3 -u native/scripts/linux-update-trial programs/trial programs/server "$RUNNER_TEMP/LICENSE-upstream" out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: linux-update-trial
+          path: out
+          if-no-files-found: warn
+          retention-days: 3

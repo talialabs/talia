@@ -215,6 +215,7 @@ impl Main {
         });
         self.tabs.layout = Some(layout);
         self.tabs.companions = companions;
+        self.follow_conversation();
         if self.give_row() {
             if let Some(before) = &before {
                 self.follow_drag(before);
@@ -607,7 +608,10 @@ impl Main {
 
     pub(super) fn follow_tab(&mut self) {
         self.drop_file_head();
-        let shown = self.shown_tab().map(|tab| tab.content.clone());
+        // A pane that is worked for until its press is done may have closed, with a tab of another
+        // server in its place.
+        let shown = self.shown_tab().filter(|tab| self.is_mine(tab));
+        let shown = shown.map(|tab| tab.content.clone());
         match shown {
             // A press in the conversation can have opened something in another pane, which has the
             // keyboard now: opening the same thread again would take it back.
@@ -635,6 +639,16 @@ impl Main {
             // `sync_panes` has left the thread.
             Some(Content::Page { .. }) | None => {}
         }
+        self.follow_conversation();
+    }
+
+    /// The conversation is drawn anew when its tab comes back, or its pane from behind another.
+    pub(super) fn follow_conversation(&mut self) {
+        // A tab of another server is not drawn by this one.
+        let shows = self
+            .shown_tab()
+            .is_none_or(|tab| matches!(tab.content, Content::Chat(_)) && self.is_mine(tab));
+        self.conversation_shows(shows && self.is_drawn());
     }
 
     /// The pane shows a surface: its conversation is left, and the thread is the surface's.
@@ -845,7 +859,11 @@ impl Main {
         let written = self.threads.row(id);
         let row = row.or_else(|| written.filter(|_| self.is_unlisted(id)));
         Name {
-            title: row.map_or("New thread", |row| &row.title).into(),
+            title: match row {
+                Some(row) if row.kin.agent => agent::title(&row.title).into(),
+                Some(row) => row.title.as_str().into(),
+                None => "New thread".into(),
+            },
             project: { row.or(written) }.map(|row| &*row.project),
             project_id: { row.or(written) }.map(|row| &*row.project_id),
             draft: row.is_none(),

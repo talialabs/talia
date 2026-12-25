@@ -1,4 +1,4 @@
-// Writes expected/mentions.json: the threads the redesigned web app's `@` and `#` menus offer, in
+// Writes expected/mentions.json: the threads the redesigned web app's `@` menu offers, in
 // order, from its own `matchComposerThreadItems`, and the machines `@` offers, from
 // `matchComposerEnvironmentItems` and `linkedEnvironmentNames`. Needs `. scripts/upstream-env.sh`, then
 // `node mentions.mjs`.
@@ -103,23 +103,21 @@ try {
   };
   const cases = [];
   for (const query of QUERIES) {
-    for (const recent of [false, true]) {
-      const found = matchComposerThreadItems(
-        {
-          shells,
-          environmentId: "here",
-          linkedEnvironments: new Map(),
-          excludeThreadId: "open",
-          query,
-          allowEmptyQuery: recent,
-          now: NOW,
-          threadOpens,
-          describe: () => "Lighthouse",
-        },
-        (text) => text,
-      );
-      cases.push({ query, recent, ids: found.map((one) => one.thread.threadId) });
-    }
+    const found = matchComposerThreadItems(
+      {
+        shells,
+        environmentId: "here",
+        linkedEnvironments: new Map(),
+        excludeThreadId: "open",
+        query,
+        allowEmptyQuery: false,
+        now: NOW,
+        threadOpens,
+        describe: () => "Lighthouse",
+      },
+      (text) => text,
+    );
+    cases.push({ query, ids: found.map((one) => one.thread.threadId) });
   }
   // Invented machines: the ones this device is paired with, and the server's links.
   const paired = [["here", "Lighthouse desk"], ["p1", "Harbour box"], ["p2", "Keeper's laptop"]];

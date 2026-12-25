@@ -31,8 +31,8 @@ use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, mentions, palette_view,
-    pane_view, pasted_view, queue_view, surfaces, task_line_view,
+    ask, attachments, choose, dictation_view, drag_view, failed, icons, keys, mentions,
+    palette_view, pane_view, pasted_view, queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
@@ -189,34 +189,26 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         // A page's own writing in the web app, not a form field.
         .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
-    // A column, here and in every line over the field: in a row, words keep their one line and
-    // run out of a narrow pane.
-    let notice = main.notice.as_ref().map(|notice| {
-        col()
-            .key("notice")
-            .role("alert")
-            .px(14.0)
-            .py(8.0)
-            .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
-    });
+    let notice = { main.notice.as_deref() }.map(|notice| failed::notice(look, main, notice));
     // The card has the branches' list while it is there, beside the conversation or over it.
     let on_card = (details || main.card_floats()) && main.card_shows("branch");
     let elsewhere = on_card && main.menu() == Some(Menu::Branch);
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.
     let over = pane_view::way_back(main, "written");
-    let written = col().key(over.clone()).radius(18.0);
+    // While a list is open it is the upper part of the card.
+    let listed = main.suggestions();
+    let corners = mentions::corners(listed.is_some());
+    let written = col().key(over.clone()).corners(corners);
     let written = look
         .composer_face(written)
         .children(crate::offline_view::banner(look, main))
-        .children(crate::failed::strip(look, main))
+        .children(failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(crate::limits_panel_view::view(app, look, main))
         .children(crate::banners_view::lines(look, main, app.now))
-        .children(crate::background_view::lines(look, main, app.now))
-        .children(task_line_view::view(look, main, narrow))
         .children(queue_view::view(look, main))
         .children(attachments::kept(look, main))
         .children(
@@ -280,7 +272,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .key("composer")
         .w_full()
         .max_w(look.column)
-        .radius(18.0)
+        .corners(corners)
         .fill(look.strip)
         .box_shadow(look.raised_shadow)
         .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
@@ -301,10 +293,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             main.thread_id()
                 .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
         )
-        .children(
-            main.suggestions()
-                .map(|shown| mentions::view(look, main, &shown, over)),
-        )
+        .children(listed.map(|shown| {
+            let room = pane_view::way_back(main, "room");
+            mentions::view(look, main, &shown, over, room)
+        }))
         .on_key(choose::key);
     let card = if main.draft.focused {
         card.on_escape(escape).escape_band(LAST)
@@ -320,7 +312,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
-        .children(dictation_view::level(look, main).map(|line| line.max_w(look.column)))
+        .children(dictation_view::level(look, main, app.now).map(|line| line.max_w(look.column)))
         .child(drag_view::field(look, main, card))
 }
 

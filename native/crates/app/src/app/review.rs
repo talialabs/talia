@@ -131,6 +131,12 @@ impl Main {
         self.review.writing.get(&self.writing_key()?)
     }
 
+    /// The last line, counted from zero, of the comment that is being written on this file.
+    pub(super) fn writing_file_comment(&self, path: &str) -> Option<usize> {
+        let writing = self.writing_line_comment()?;
+        (writing.on_file() && writing.path == path).then_some(writing.excerpt.end_index)
+    }
+
     /// The field of a comment, for what is typed.
     pub(crate) fn line_comment_field(&mut self, place: &Place) -> Option<&mut TextEdit> {
         let writing = self.review.writing.get_mut(place)?;

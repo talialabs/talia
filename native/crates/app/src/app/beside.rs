@@ -371,9 +371,9 @@ impl App {
             return;
         }
         self.machines.revealed = None;
-        if let Some(main) = self.main() {
+        if let Some(main) = self.main_mut() {
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
             crate::composer::focus(main, tx);
         }
     }
@@ -393,7 +393,10 @@ impl App {
         self.machines.open = false;
         self.machines.turn += 1;
         let was_there = self.main().is_some() && self.on_window(server);
-        if self.main().is_none() && !self.show_parked(server, None) {
+        // Before the pairing screen, or a scene that is no server's, another one can only be shown.
+        if (self.main().is_none() || self.machines.current.is_none())
+            && !self.show_parked(server, None)
+        {
             return;
         }
         self.there(server, |main| {
@@ -404,13 +407,12 @@ impl App {
         });
         // What the server merely had open leaves the filter as it is.
         self.seen_as_it_was();
-        let Some((tx, main)) = tx.zip(self.main()) else {
+        let Some((tx, main)) = tx.zip(self.main_mut()) else {
             return;
         };
         if !was_there {
-            // What came in meanwhile is at the end.
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
         }
         crate::composer::focus(main, tx);
     }
@@ -499,7 +501,9 @@ impl App {
             let server = server.to_owned();
             self.front_server(&server, Some(tx));
         }
-        if let Some(main) = self.main_mut().filter(|main| !main.has_keyboard(pane)) {
+        // The tab with the keyboard may be of a server that is not there.
+        let away = |main: &&mut Main| !main.has_keyboard(pane) || !main.has_focus();
+        if let Some(main) = self.main_mut().filter(away) {
             main.focus_pane(pane);
         }
     }

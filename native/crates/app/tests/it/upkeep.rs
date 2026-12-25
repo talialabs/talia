@@ -1269,7 +1269,9 @@ fn picking_another_machine_shows_its_page_and_leaves_the_window_where_it_is() {
     let workshop = Some("environment-workshop".to_owned());
     let mut runtime = two_machines();
     click(&mut runtime, "delete-now");
-    assert!(said(&runtime).contains("Delete now on workshop?"));
+    // Nothing is picked: it is asked about both.
+    let words = said(&runtime);
+    assert!(words.contains(" and attic?"), "{words}");
     runtime.update(|app, _| app.open_settings_of("environment-attic", Page::Maintenance));
     settle(&mut runtime);
     let about = Some("environment-attic".to_owned());

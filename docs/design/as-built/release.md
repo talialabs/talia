@@ -23,7 +23,7 @@ one whose `.github/workflows` are not `main`'s, which the run's token may not ta
 | `talia-macos-arm64.tar.gz` | macos-15 | the same |
 | `talia-mac-app-arm64.zip` | macos-15 | drawn and started, also with the hardened runtime |
 | `talia-mac-app-arm64.dmg` | macos-15 | opened, and its app compared with the zip's |
-| `talia-desktop-linux-x64.tar.gz` | ubuntu-22.04 | its window opens under Xvfb |
+| `talia-desktop-linux-x64.tar.gz` | ubuntu-22.04 | its window opens under Xvfb, and the server beside it is started and answers |
 
 The server's are `scripts/package.sh`'s folder, with upstream's web app as `ci.yml` builds it, once
 for all of them. `smoke.mjs` unpacks the archive, starts talia with a temporary HOME and the scripted
@@ -37,6 +37,10 @@ A server's download also holds `scripts/install`, so that it installs itself: `s
 `check-private` refuses a path below `/home` or `/Users` that is not the runner's, and what looks like
 a key or token; given words as well, on a developer's machine, it refuses those too. SHA256SUMS goes with them, and published files that this workflow built have GitHub's
 build attestation.
+
+The Linux app's download holds `talia` beside `talia-desktop` (without `web/`, by which the app's update tells it from a server's own
+download), and the licences of what that compiles in as `THIRD-PARTY-server.txt`. The two are updated together (native.md, "The app
+updates itself"): an archive without `talia` is refused by an app that has one, so `assemble linux-app` asks for the server.
 
 A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
 as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches. Every image is opened

@@ -64,6 +64,7 @@ impl Main {
         let known = |thread: &str| self.view.shell.thread(thread);
         let mut told = Told::default();
         match &item.kind {
+            Kind::Question(_) => told.files = self.open.contains(&media::files_key(&item.id)),
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
                 told.told = self.open.contains(&annotation_card::fold_key(&item.id));

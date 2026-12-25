@@ -391,6 +391,7 @@ fn a_file_and_a_shell_are_those_of_the_panes_server() {
     let mut two = Two::side_by_side();
     // Both have the same file open, and each changes its own.
     for at in [A, B] {
+        two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::File("notes.txt".to_owned()));
         });
@@ -969,6 +970,7 @@ fn a_shell_gets_the_keyboard_back_from_its_search_and_its_menu_and_a_late_paste(
     let mut two = Two::side_by_side();
     // The web app's name for the first terminal of a thread, so that both have the same.
     for at in [A, B] {
+        two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });
@@ -1248,6 +1250,85 @@ fn in_one_pane() -> Two {
     two
 }
 
+/// The tab of the other server's thread is pressed, or comes forward when the one before it is
+/// closed: it is gone to, and no tab is made for its thread on the server that was left.
+#[test]
+fn going_to_a_tab_of_the_other_server_makes_none_on_the_one_that_is_left() {
+    let tabs = |two: &Two| -> Vec<(String, Option<String>)> {
+        let main = two.of(B).expect("a server");
+        let tabs = main.layout().into_iter().flat_map(Layout::tabs);
+        tabs.map(|tab| (tab.id.clone(), main.server_of(tab).map(str::to_owned)))
+            .collect()
+    };
+    for closes in [false, true] {
+        let mut two = in_one_pane();
+        let before = tabs(&two);
+        let of = |at: usize| {
+            let mut of_server = before
+                .iter()
+                .filter(|(_, of)| of.as_ref() == Some(&two.ids[at]));
+            of_server.next().expect("its tab").0.clone()
+        };
+        let (own, other) = (of(A), of(B));
+        let (inside, end) = match closes {
+            true => (format!("thread-tab:{own}/"), "/close".to_owned()),
+            false => (String::new(), format!("thread-tab:{other}")),
+        };
+        let pressed = {
+            let elements = two.runtime.elements();
+            let mut paths = elements.iter().map(|one| &*one.path);
+            let found = paths.find(|path| path.contains(&inside) && path.ends_with(&end));
+            found.expect("a tab or its cross").to_owned()
+        };
+        two.runtime.click(&pressed);
+        two.until("the other", |two| {
+            two.front() == B && two.find(B, "message").is_some()
+        });
+        settle(&mut two.runtime);
+        let mut left = before.clone();
+        left.retain(|(tab, _)| !closes || *tab != own);
+        assert_eq!(tabs(&two), left);
+        assert_eq!(two.of(B).and_then(Main::thread_id), Some("two"));
+        two.end();
+    }
+}
+
+/// The tab with the keyboard is of a server that could not be reached. Who presses in another pane
+/// works there from then on: a new tab comes there too.
+#[test]
+fn a_press_takes_the_keyboard_from_the_tab_of_a_server_that_is_not_there() {
+    let mut runtime = crate::scene("two-servers-away");
+    let main = |runtime: &Runtime<App>| runtime.state.main().expect("a server").pane_key();
+    let own = main(&runtime);
+    let away = {
+        let main = runtime.state.main().expect("a server");
+        let mut tabs = main.layout().into_iter().flat_map(Layout::tabs);
+        let away = tabs.find(|tab| main.server_of(tab) == Some("env-cellar"));
+        away.expect("the tab of the one that is away").id.clone()
+    };
+    runtime.update(|app, _| app.main_mut().expect("a server").show_tab(&away));
+    settle(&mut runtime);
+    let focused = |runtime: &Runtime<App>| {
+        let layout = runtime.state.main().and_then(Main::layout).expect("tabs");
+        let pane = layout.pane().expect("a pane");
+        (format!("pane:{}", pane.id), pane.tabs.len())
+    };
+    let (elsewhere, _) = focused(&runtime);
+    assert_ne!(elsewhere, own);
+
+    let elements = runtime.elements();
+    let mut paths = elements.iter().map(|one| one.path.to_string());
+    let field = paths.find(|path| path.contains(&own) && path.ends_with("/message"));
+    drop(elements);
+    runtime.click(&field.expect("its field"));
+    runtime.frame(FRAME);
+    let (there, tabs) = focused(&runtime);
+    assert_eq!(there, own);
+    runtime.update(|app, _| app.main_mut().expect("a server").new_tab());
+    settle(&mut runtime);
+    assert_eq!(focused(&runtime), (own, tabs + 1));
+}
+
 /// An answer that comes late opens something on a server that is out of sight: beside the thread
 /// a person is typing in, not in its place.
 #[test]
@@ -1416,6 +1497,7 @@ fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
     for secondly in [false, true] {
         let mut two = Two::side_by_side();
         ask_for_the_link(&mut two, B);
+        two.click(A, "message");
         two.change(A, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });
@@ -1430,7 +1512,8 @@ fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
         let main = two.of(A).expect("the first stays on the window");
         let shell = main.terminal("term-1").expect("its shell stays");
         assert!(!shell.screen.text().contains("stray"));
-        assert!(two.find(A, "screen:term-1").is_some());
+        // The keyboard may be in the pane of its thread now.
+        assert!(two.runtime.find("screen:term-1").is_some());
         two.end();
     }
 }

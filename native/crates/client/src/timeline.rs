@@ -587,10 +587,15 @@ pub fn rows_folded(
             own.and_then(|run| Some(run.completed? - run.started?))
                 .or_else(|| turns.whole(first.run.as_deref()?))
         };
+        // Its server may have gone away instead.
+        let stopped = run.is_some_and(|run| {
+            turn_fold::stopped_by_user(&thread.items, Some(&run.id))
+                .unwrap_or(run.stop_asked || run.status == RunStatus::Interrupted)
+        });
         segment_rows(
             &mut rows,
             segment,
-            run,
+            (run, stopped),
             latest,
             continued,
             // "Zen" has nothing to fold.
@@ -598,12 +603,18 @@ pub fn rows_folded(
             (diff, took),
         );
     }
-    // One the server makes before the cache runs out has a line of its own while it runs.
+    // One that does not hold back a message has a line of its own while it runs, and nothing says
+    // that a turn works which has only compacted (`workingRowSuppressed`).
     let ahead = |run: &str| {
-        { thread.items.iter() }.any(|item| {
-            item.run.as_deref() == Some(run)
-                && matches!(item.kind, Kind::Compaction { ahead: true, .. })
-        })
+        let of_run = |item: &&Arc<Item>| item.run.as_deref() == Some(run);
+        let (mut typed, mut said, mut ahead) = (false, false, false);
+        for item in thread.items.iter().filter(of_run) {
+            typed |= is_compact_command(item);
+            if let Kind::Compaction { ahead: own, .. } = item.kind {
+                (said, ahead) = (true, ahead || own);
+            }
+        }
+        ahead || (typed && !said) || has_only_compacted(thread, run)
     };
     let worked = latest.filter(|run| run.status == RunStatus::Running && !ahead(&run.id));
     // Work of the running turn that stands under its line, apart from the rows until the end.
@@ -673,6 +684,7 @@ pub fn rows_folded(
         };
         !matches!(row, Row::Item(item) if running(item))
     });
+    compaction_rows(&mut rows, thread);
     mark_answers(&mut rows, thread);
     if folds != Folds::TurnsAndRunning {
         limit_agents(&mut rows, open, asking);
@@ -687,6 +699,43 @@ pub fn rows_folded(
     rows.extend(thinking);
     rows.extend(unread.into_iter().map(Row::Item));
     rows
+}
+
+/// A message that only asks to compact: its turn is the compaction (`isCompactionCommandMessage`).
+fn is_compact_command(item: &Item) -> bool {
+    item.run.is_some()
+        && matches!(&item.kind, Kind::User { text, attachments, .. }
+            if compact::is_command(text, !attachments.is_empty()))
+}
+
+/// In place of such a message stands the line of the compaction: the server's own, or one that is
+/// made of what the turn does.
+fn compaction_rows(rows: &mut Vec<Row>, thread: &ThreadView) {
+    let said: HashSet<&str> = (thread.items.iter())
+        .filter(|item| matches!(item.kind, Kind::Compaction { .. }))
+        .filter_map(|item| item.run.as_deref())
+        .collect();
+    rows.retain_mut(|row| {
+        let Row::Item(item) = row else { return true };
+        let Some(run) = item.run.as_deref().filter(|_| is_compact_command(item)) else {
+            return true;
+        };
+        if said.contains(run) {
+            return false;
+        }
+        let times = thread.runs.iter().rfind(|times| times.id == run);
+        let status = times.map_or(RunStatus::Completed, |times| times.status);
+        let mut line = Item::clone(item);
+        line.status = compact::asked_status(status);
+        line.kind = Kind::Compaction {
+            words: compact::asked_words(status, "Compacting context").to_owned(),
+            failure: None,
+            running: line.status == Status::Running,
+            ahead: line.status == Status::Running,
+        };
+        *row = Row::Item(Arc::new(line));
+        true
+    });
 }
 
 /// Whether a turn has ended so that its work may be folded, in every way but "Fold each turn's
@@ -752,15 +801,15 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
                     && answered == item.run
                     && (item.status == Status::Running || work::failed(&item));
                 if alone || steps.first().is_some_and(|first| first.run != item.run) {
-                    push_steps(&mut gathered, &mut steps, false, open);
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 }
                 steps.push(item);
                 if alone {
-                    push_steps(&mut gathered, &mut steps, false, open);
+                    push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 }
             }
             row => {
-                push_steps(&mut gathered, &mut steps, false, open);
+                push_steps(&mut gathered, &thread.stamps, &mut steps, false, open);
                 if let Row::Answer(item) = &row {
                     answered.clone_from(&item.run);
                 }
@@ -772,16 +821,36 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     let live = steps
         .last()
         .is_some_and(|last| at_work(last.run.as_deref()) && !work::failed(last));
-    push_steps(&mut gathered, &mut steps, live, open);
+    push_steps(&mut gathered, &thread.stamps, &mut steps, live, open);
     gathered
 }
 
-fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
+/// Ends a run of steps. A line holds what is of one attempt (`nextEntry.attempt?.id`), and of a
+/// call that came with a page of older rows none is known, while most providers' thoughts always
+/// tell theirs: there each stands apart, in the order they came.
+fn push_steps(
+    rows: &mut Vec<Row>,
+    stamps: &Stamps,
+    steps: &mut Vec<Arc<Item>>,
+    live: bool,
+    open: &HashSet<String>,
+) {
+    let made_in = |item: &Item| stamps.get(item.id.as_str()).and_then(|stamp| stamp.made_in);
+    while let Some(first) = steps.first() {
+        let first = made_in(first);
+        let next = steps.iter().position(|item| made_in(item) != first);
+        let mut alike: Vec<_> = steps.drain(..next.unwrap_or(steps.len())).collect();
+        push_line(rows, &mut alike, live && steps.is_empty(), open);
+    }
+}
+
+fn push_line(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
     let (Some(first), Some(last)) = (steps.first(), steps.last()) else {
         return;
     };
     let viewed = viewed_under(steps);
-    if steps.len() == 1 {
+    // What a turn does right now has its line also when it is the first step (`work-live`).
+    if steps.len() == 1 && !live {
         rows.extend(steps.drain(..).map(Row::Item));
         rows.extend(viewed);
         return;
@@ -1040,7 +1109,7 @@ pub fn meta_last(rows: &mut Vec<Row>, thread: &ThreadView) {
 fn segment_rows(
     rows: &mut Vec<Row>,
     segment: &[Arc<Item>],
-    run: Option<&RunTimes>,
+    (run, stopped): (Option<&RunTimes>, bool),
     latest: Option<&RunTimes>,
     continued: bool,
     (open, asking, unfolded): (&HashSet<String>, &HashSet<String>, bool),
@@ -1114,7 +1183,6 @@ fn segment_rows(
     }
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
-    let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
     let label = fold_label(took, stopped, continued);
     let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
     rows.extend(segment[..woke].iter().cloned().map(Row::Item));
@@ -1239,6 +1307,7 @@ mod tests {
             task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
+            alone: None,
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -1305,7 +1374,7 @@ mod tests {
         ];
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["group:one", "viewed:one"]);
         assert!(matches!(&lines[1], Row::Viewed { pictures: seen, .. } if *seen == pictures));
@@ -1313,12 +1382,12 @@ mod tests {
         let mut steps = view.items.to_vec();
         let mut lines = Vec::new();
         let open = HashSet::from(["group:one".to_owned()]);
-        push_steps(&mut lines, &mut steps, false, &open);
+        push_line(&mut lines, &mut steps, false, &open);
         assert_eq!(lines.len(), 6);
         assert_eq!(lines.last().map(Row::key), Some("viewed:one"));
         let mut steps = vec![looked("two", "a.png", Status::Done)];
         let mut lines = Vec::new();
-        push_steps(&mut lines, &mut steps, false, &HashSet::new());
+        push_line(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["two", "viewed:two"]);
     }
@@ -1990,6 +2059,55 @@ mod tests {
         assert_eq!(rows[2..], steps);
     }
 
+    /// Calls of which no attempt is known stand apart from the thoughts between them; where all
+    /// tell the same, they are one line.
+    #[test]
+    fn a_thought_of_the_attempt_ends_the_line_of_the_calls() {
+        let thought = |id: &str| {
+            let kind = Kind::Reasoning {
+                text: format!("about {id}"),
+                streaming: false,
+            };
+            item(id, "a", kind)
+        };
+        let items = vec![
+            user("ask", "a"),
+            tool("one", "a"),
+            tool("two", "a"),
+            thought("first"),
+            tool("alone", "a"),
+            thought("second"),
+            thought("third"),
+            tool("last", "a"),
+            answer("answer", "a"),
+        ];
+        let open = ["turn-fold:a"];
+        let mut thread = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(by_turn(&thread, &open)[2..], ["group:one", "answer"]);
+        let stamps = ["first", "second", "third"].map(|id| {
+            let stamp = times::Stamp {
+                created: Some(1_000),
+                updated: Some(3_000),
+                end: Some(3_000),
+                made_in: Some(1),
+                ..Default::default()
+            };
+            (Arc::from(id), stamp)
+        });
+        thread.stamps = Arc::new(times::Stamps::from(stamps));
+        assert_eq!(
+            by_turn(&thread, &open)[2..],
+            [
+                "group:one",
+                "first",
+                "alone",
+                "group:second",
+                "last",
+                "answer"
+            ]
+        );
+    }
+
     #[test]
     fn the_two_switches_choose_how_work_is_folded() {
         let home = tempfile::tempdir().unwrap();
@@ -2047,7 +2165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_compaction_shows_as_work_until_it_is_over_and_then_as_a_line() {
+    fn a_typed_compaction_is_one_line_from_the_start() {
         let asked = |id: &str, run: &str| {
             let kind = Kind::User {
                 steer: None,
@@ -2065,30 +2183,41 @@ mod tests {
         let compaction = |running: bool| {
             let kind = Kind::Compaction {
                 words: "Context compacted".into(),
-                ahead: false,
+                ahead: running,
                 failure: None,
                 running,
             };
             item("done", "a", kind)
         };
+        // The lines of the conversation, and whether something says that the turn works.
         let shown = |items: Vec<Arc<Item>>, status| {
             let rows = rows(&thread(items, &[("a", status)]), &HashSet::new(), false);
-            let compacting = rows.iter().find_map(|row| match row {
-                Row::Working { compacting, .. } => Some(*compacting),
+            let works = { rows.iter() }.any(|row| matches!(row, Row::Working { .. }));
+            let lines = rows.iter().filter_map(|row| match row {
+                Row::Item(item) => match &item.kind {
+                    Kind::Compaction { words, .. } => Some(words.clone()),
+                    other => Some(format!("{other:?}")),
+                },
                 _ => None,
             });
-            (rows.iter().any(|row| row.key() == "done"), compacting)
+            (lines.collect::<Vec<_>>(), works)
         };
+        let said = |words: &str| (vec![words.to_owned()], false);
         let running = RunStatus::Running;
         // Asked for, under way, and over while the turn still ends.
         let asked = asked("ask", "a");
-        assert_eq!(shown(vec![asked.clone()], running), (false, Some(true)));
+        let only = |status| shown(vec![asked.clone()], status);
+        assert_eq!(only(running), said("Compacting context"));
+        assert_eq!(only(RunStatus::Failed), said("Context compaction failed"));
         let under_way = vec![asked.clone(), compaction(true)];
-        assert_eq!(shown(under_way, running), (false, Some(true)));
-        let ended = vec![asked, compaction(false)];
-        assert_eq!(shown(ended.clone(), running), (true, Some(false)));
+        assert_eq!(shown(under_way, running), said("Context compacted"));
+        let ended = vec![asked.clone(), compaction(false)];
+        assert_eq!(shown(ended.clone(), running), said("Context compacted"));
         // Its line stays in sight when the turn's work is folded away.
-        assert_eq!(shown(ended, RunStatus::Completed), (true, None));
+        assert_eq!(
+            shown(ended, RunStatus::Completed),
+            said("Context compacted")
+        );
     }
 
     #[test]

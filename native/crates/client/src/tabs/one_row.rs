@@ -273,8 +273,6 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
     use crate::Store;
 
@@ -347,7 +345,7 @@ mod tests {
             ]
         );
         assert_eq!(all.tab().unwrap().id, issues);
-        assert_eq!(opened.owners, BTreeMap::from([(issues, "here".to_owned())]));
+        assert_eq!(opened.owners[&issues], "here");
         let hidden: Vec<_> = opened.beside.hidden.keys().collect();
         assert_eq!(hidden, ["away:c", "beside:a", "here:a"]);
         // From then on they are the window's, and what each server had stays in the file.

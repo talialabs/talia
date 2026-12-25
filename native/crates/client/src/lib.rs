@@ -10,6 +10,7 @@
 
 pub mod about_licenses;
 pub mod access;
+pub mod account;
 pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
@@ -54,6 +55,7 @@ pub mod device_settings_clouds;
 pub mod devices;
 pub mod dictation;
 pub mod directives;
+pub mod doing;
 pub mod earlier;
 pub mod effort_button;
 pub mod emoji;
@@ -154,6 +156,7 @@ pub mod pull_list;
 pub mod pull_list_rest;
 pub mod pull_list_stack;
 pub mod pull_media;
+pub mod pull_need;
 pub mod pull_query;
 pub mod pull_review;
 pub mod pull_reviews;

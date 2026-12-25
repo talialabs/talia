@@ -1,10 +1,11 @@
-//! Made-up task lists for the line over the message field (`scenes.rs`).
+//! Made-up task lists for their line in the pill over the message field (`scenes.rs`).
 
 use talia_native_client::details_card::tasks::{Progress, Step};
 use talia_native_client::thread::RunStatus;
 use talia_native_client::thread::task_line::TaskLine;
 
 use crate::app::App;
+use crate::app::pill::About;
 use crate::scenes::{Scene, answer, show, thread_of, user};
 
 pub const ALL: &[(&str, Scene)] = &[
@@ -79,4 +80,7 @@ fn task_line(app: &mut App, dark: bool, steps: &[(&str, Progress)], over: bool) 
         settled: over,
     });
     show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.turn_pill(About::Work);
+    }
 }

@@ -212,6 +212,8 @@ mod pasted_view;
 pub mod pdf;
 pub mod pdf_scenes;
 mod pdf_view;
+mod pill_scenes;
+mod pill_view;
 mod pin_view;
 pub mod plan;
 mod preferences_scenes;
@@ -252,6 +254,7 @@ pub mod pull_list_rest_scenes;
 mod pull_list_rest_view;
 pub mod pull_media_scenes;
 mod pull_media_view;
+mod pull_need_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
@@ -645,6 +648,7 @@ pub fn clock() -> Millis {
 /// of. `beside`: the pane whose thread has the card right of it.
 fn panes(
     app: &App,
+    cx: &pill_view::Frame,
     front: &Main,
     dark: bool,
     beside: Option<app::PaneId>,
@@ -661,7 +665,8 @@ fn panes(
         grows: share(columns.len()) / shares.max(f32::EPSILON),
     };
     let drawn = columns.iter().enumerate();
-    let drawn = drawn.flat_map(|(at, column)| all.column(app, front, dark, beside, (at, column)));
+    let drawn =
+        drawn.flat_map(|(at, column)| all.column(app, cx, front, dark, beside, (at, column)));
     row()
         .key("main-column")
         .on_key(left::into_card)
@@ -702,6 +707,7 @@ impl Columns {
     fn column(
         &self,
         app: &App,
+        cx: &pill_view::Frame,
         front: &Main,
         dark: bool,
         beside: Option<app::PaneId>,
@@ -750,7 +756,7 @@ impl Columns {
                     } else {
                         let beside = beside == Some(id);
                         let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;
-                        thread::view(app, main, dark, beside, narrow)
+                        thread::view(app, cx, main, dark, beside, narrow)
                     };
                     let shown = pane_view::own(id, shown.pr(0.0).pb(0.0));
                     // Alone, the card is right of the whole column; above a terminal, here. The
@@ -945,7 +951,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let alone = main.is_alone();
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
-    let thread = panes(app, main, dark, beside, (width, room));
+    let shared = std::cell::RefCell::new(&mut *cx);
+    let thread = panes(app, &shared, main, dark, beside, (width, room));
     let card = |talk| {
         let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
         drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))

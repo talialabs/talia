@@ -25,7 +25,7 @@ use talia_native_client::tabs::{
 };
 
 use super::carry::Places;
-use super::{App, Main, Screen};
+use super::{App, Main, Screen, linked};
 
 /// What is open on the window, shared by all servers.
 #[derive(Clone, Default)]
@@ -279,9 +279,12 @@ impl Main {
         let page = self.pages.open;
         let moving = std::mem::replace(&mut self.pages.moving, true);
         self.sync_panes();
-        if self.selected != self.tab_thread() || self.selected.is_none() {
-            self.follow_tab();
-        }
+        // Not where a press is still worked on, which may be a pane that has just closed.
+        self.in_pane(self.keyboard_pane(), |main| {
+            if main.selected != main.tab_thread() || main.selected.is_none() {
+                main.follow_tab();
+            }
+        });
         self.follow_turned();
         self.follow_drawn_pages();
         self.pages.moving = moving;
@@ -345,7 +348,8 @@ impl Main {
         let tab = seen.or_else(|| last().filter(own)).or_else(any);
         let tab = tab.map(|tab| tab.id.clone());
         if let Some(tab) = tab {
-            self.walk_behind(&tab);
+            // Nobody chose its thread anew: one that moved to another machine is not followed again.
+            linked::State::keeping_gone_to(self, |main| main.walk_behind(&tab));
             return;
         }
         if !self.view.shell.loaded {
@@ -444,9 +448,12 @@ impl App {
                 moved |= self.put_all_aside(&[]);
                 break;
             };
-            let waits = self
-                .main()
-                .is_some_and(|main| main.tabs.kept || main.tabs.wants);
+            let state = self.main().map(|main| (main.tabs.kept, main.tabs.wants));
+            let (kept, wants) = state.unwrap_or_default();
+            let waits = kept || wants;
+            // One that was gone to and has nothing to show yet is alone on the window: the others
+            // are not drawn, and what they say is brought to it.
+            let servers = if wants { Vec::new() } else { servers };
             let goes = front != current && !waits && self.machines.parked(&front).is_some();
             moved |= self.put_all_aside(&servers);
             for server in &servers {
@@ -607,11 +614,11 @@ pub(crate) fn pass_keyboard(app: &mut App, tx: &mut Tx) -> bool {
         passes |= main.beside.passes.take();
         main.beside.arrived.set(false);
     }
-    if passes && let Some(main) = app.main() {
+    if passes && let Some(main) = app.main_mut() {
         if arrived {
-            // What came in meanwhile is at the end. One that was in sight stays where it was read.
+            // One that was in sight stays as it is.
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
         }
         crate::tabs_view::focus(main, tx);
         // One that has nothing to go to yet would ask again at every turn.

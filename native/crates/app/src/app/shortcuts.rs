@@ -708,6 +708,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return true;
     }
     let several = app.several_servers();
+    let records = app.recording(tx).is_some();
     // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
     let claimed = app.main().is_some_and(|main| !main.welcome_shown())
         && (app
@@ -718,7 +719,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         let Some(main) = app.main_mut() else {
             return false;
         };
-        if main.records(tx) {
+        if records {
         } else if main.shortcut_of(event, tx, true).as_deref() == Some("thread.undo") {
             let free = main.reaches("thread.undo", Reach::List) && main.menu() != Some(Menu::Model);
             if free && (tx.key_repeat() || app.undo_newest()) {
@@ -730,20 +731,26 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     let by_list = several || app.lists_groups() || app.lists_folders();
     // Behind the welcome no command runs: nothing of what it would change is seen.
-    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
+    if app.main().is_none_or(Main::welcome_shown) {
         return false;
-    };
+    }
     // A key that is being recorded is nothing else.
-    if first && main.records(tx) {
+    if first && records {
         if tx.key_repeat() {
             return true;
         }
         if let Some(name) = name(&event.key) {
             let code = tx.physical_key().map(|code| format!("{code:?}"));
-            main.record_key(stroke(&name, code.as_deref(), event, tx));
+            let stroke = stroke(&name, code.as_deref(), event, tx);
+            if let Some(main) = app.recording(tx) {
+                main.record_key(stroke);
+            }
         }
         return true;
     }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
     let command = main.shortcut(event, tx);
     // The sheet of shortcuts is a dialog: its own keys close it, and no other command runs.
     if main.shortcuts.sheet {
@@ -900,6 +907,23 @@ fn taken_from_program(command: &str, terminal: bool) -> bool {
                 || command.starts_with("thread.jump."))
 }
 
+impl App {
+    /// The server whose page of the settings is waiting for the keys of a binding.
+    pub(crate) fn recording(&mut self, tx: &Tx) -> Option<&mut Main> {
+        let main = self.main()?;
+        if main.settings_page() != Some(SettingsPage::Keybindings)
+            || tx.focused() != Some(settings::CAPTURE)
+        {
+            return None;
+        }
+        let subject = match main.settings_about().map(str::to_owned) {
+            Some(machine) => self.server_mut(&machine),
+            None => self.main_mut(),
+        };
+        subject.filter(|main| main.binding_edit().is_some_and(|edit| edit.recording))
+    }
+}
+
 impl Main {
     /// On the page or in the annotation's panel over it, the dictation keys are the annotation's,
     /// as in the web app, and the keyboard goes to the comment. Asked of the pane that has the
@@ -911,13 +935,6 @@ impl Main {
         tx.focus_in(self.pane_key(), browser_mark_view::FIELD, false);
         self.press_field_dictation(Field::Mark);
         true
-    }
-
-    /// Whether the settings are waiting for the keys of a binding.
-    pub(crate) fn records(&self, tx: &Tx) -> bool {
-        self.own_settings_page() == Some(SettingsPage::Keybindings)
-            && self.binding_edit().is_some_and(|edit| edit.recording)
-            && tx.focused() == Some(settings::CAPTURE)
     }
 
     /// The sheet of every shortcut is over the window.

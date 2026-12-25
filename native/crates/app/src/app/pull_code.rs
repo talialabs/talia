@@ -1061,6 +1061,7 @@ impl Main {
         diff.set_files(files.iter().map(|file| file.patch.clone()).collect());
         diff.set_mode(mode);
         diff.set_wrap(wrap);
+        diff.set_unknown_rest(true);
         diff.clear_attached_texts();
         for (index, file) in files.iter().enumerate() {
             diff.set_collapsed(index, file.folded);

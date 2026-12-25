@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::{Loaded, Opened};
 use talia_native::scenes::NOW;
-use talia_native_client::thread::ThreadView;
+use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
@@ -291,12 +291,12 @@ fn scroll_to_end_names_the_error_that_is_out_of_sight() {
     let mut runtime = scene("run-failed");
     retell(&mut runtime, |_, thread| {
         let mut items: Vec<_> = thread.items.to_vec();
-        let answer = items[1].clone();
-        for at in 0..40 {
-            let mut more = (*answer).clone();
-            more.id = format!("more-{at}");
-            items.insert(1, Arc::new(more));
-        }
+        // One long answer: of several the turn's line would hide all but the last.
+        let answer = Arc::make_mut(&mut items[1]);
+        let Kind::Assistant { text, .. } = &mut answer.kind else {
+            panic!("the answer");
+        };
+        *text = "I'll read the logs one after the other.\n\n".repeat(60);
         thread.items = items.into();
     });
     runtime.update(|app, tx| {

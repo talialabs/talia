@@ -38,6 +38,15 @@ impl Mode {
         }
     }
 
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OnReturn => "When you return",
+            Self::BeforeExpiry => "Before the cache expires (beta)",
+            Self::Off => "Never",
+        }
+    }
+
     fn parse(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|mode| mode.wire() == word)
     }
