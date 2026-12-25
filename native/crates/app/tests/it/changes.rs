@@ -827,21 +827,11 @@ fn marked_words_are_copied_and_not_the_lines_chosen_before() {
     assert_eq!(copied(&board).as_deref(), Some(silent));
 }
 
-/// The pointer is over an added line first, and over a removed one: neither says what is copied.
+/// The pointer begins over the removed line, then over the added one: neither says what is copied.
 #[test]
 fn text_marked_over_a_change_is_copied_with_its_removed_lines() {
-    let mut runtime = scene("diff");
     let old = "The signal starts after two readings of fog.";
     let new = "The signal starts with the first reading of fog and stops after two clear ones.";
-    runtime.update(|app, tx| {
-        let main = app.main_mut().expect("the main screen");
-        assert!(!main.changes.split);
-        let file = { main.diff_files().iter() }.position(|one| one.entry.path == "README.md");
-        main.diff_mut()
-            .view
-            .scroll_to_file(file.expect("the file"), tx);
-    });
-    settle(&mut runtime);
     let edge = |runtime: &Runtime<App>, words: &str, end: bool| {
         let path = format!("{}/code/text", line_of(runtime, words));
         let elements = runtime.elements();
@@ -854,6 +844,16 @@ fn text_marked_over_a_change_is_copied_with_its_removed_lines() {
         }
     };
     for backwards in [false, true] {
+        let mut runtime = scene("diff");
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            assert!(!main.changes.split);
+            let file = { main.diff_files().iter() }.position(|one| one.entry.path == "README.md");
+            main.diff_mut()
+                .view
+                .scroll_to_file(file.expect("the file"), tx);
+        });
+        settle(&mut runtime);
         let board = clipboard::memory();
         runtime.use_clipboard(&board);
         let (mut from, mut to) = (edge(&runtime, old, false), edge(&runtime, new, true));

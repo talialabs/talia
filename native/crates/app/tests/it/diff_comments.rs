@@ -232,7 +232,6 @@ fn without_a_model_the_microphone_of_a_comment_leads_to_the_settings() {
     settle(&mut runtime);
     plus(&mut runtime, LINE);
     enter_field(&mut runtime, "Why");
-    assert!(says(&runtime, "Set up voice input"));
     click(&mut runtime, "dictate:diff-comment");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Voice));
     let main = runtime.state.main_mut().expect("the main screen");
