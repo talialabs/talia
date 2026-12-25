@@ -12,7 +12,7 @@ use crate::appearance::click;
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene, scene_with, settle};
 
-const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
+pub(crate) const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
 const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
 
 /// One press as the machine sends it; `repeat` for the ones that come while the key is down.

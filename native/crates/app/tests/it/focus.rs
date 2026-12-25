@@ -92,6 +92,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         2,
         "the foot of the list of threads is there once, and its list lies over the window",
     ),
+    (
+        "usage_segment_view.rs",
+        2,
+        "the usage page lies over the window",
+    ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
     (
         "preferences_view.rs",

@@ -1738,7 +1738,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
   A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
-  under a resting pointer a hover card, after a press a popover that takes the keyboard.
+  under a resting pointer, or when the keyboard comes onto it, a hover card, after a press a
+  popover that takes the keyboard and goes when the keyboard leaves it.
   One of several parts that is less than 72 points wide has no words, and its pop-up tells them
   (`SEGMENT_LABEL_MIN_WIDTH`); the ticket of its banked credits needs 120, the time of its reset 172.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
@@ -1749,7 +1750,9 @@ counted from its lines, not measured (scene `usage-pointed`).
 - `/usage-limits` is the app's own command where something is known of the provider's
   limits (`app/limits_panel.rs`, `limits_panel_view.rs`; accounts from
   `client/src/usage/pools/panel.rs`, recorded by `tests/upstream/limits_panel.mjs`):
-  the limits open over the message field and nothing is sent. A reset credit is used on the
+  the limits open over the message field and nothing is sent. It is there too where the thread's
+  own account reports nothing and has no models (`panel::offered_to`), and shows the others then.
+  An account that is signed in here goes by its own name there ("Claude · Work"). A reset credit is used on the
   Usage page only: its button there goes to that page, which asks once it is known whether the
   session may (`App::wish_credit`); where it may not, the login's pop-up opens and says why.
 - Which account counts is `Main::usage_account`: another provider chosen for a
@@ -3617,17 +3620,40 @@ Missing or not tried:
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
 - Threads, Browser, Source control and Voice have the picker of a project
-  (`app::preferences::SCOPED_PAGES`). Projects are the shown server's, one by one, not grouped by
-  repository. A value that a project's `t3.json` gives is not shown as such.
+  (`app::preferences::SCOPED_PAGES`). For all servers it has the projects of every server that is
+  there, copies of one repository on several of them once. A value that a project's `t3.json` gives
+  is not shown as such.
 - **All environments** (`client/everywhere.rs`, `app/everywhere.rs`; `scopedSettings.ts`): Threads,
-  Browser, Source control, Voice, Labs, Worktrees and Maintenance (`everywhere::SHARED`) are about
-  every connected server until one is picked in the head, which then stays picked from one of these
-  pages to the next. The page is drawn from the shown server and changed there as ever. Whatever
+  Browser, Source control, Voice, Labs, Keybindings, Devices, Worktrees and Maintenance
+  (`everywhere::SHARED`) are about every connected server until one is picked in the head. Whatever
   saves a setting also calls `Main::share` with a `Change`, and `App::tend_everywhere` makes that
   change on the others, each payload from that server's own settings (a project's entry is replaced
   whole, a cleanup policy goes over the stored rules). A project's setting goes to the servers that
   have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
   save a shared setting has to call `share`, with the project it is for.
+- **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
+  and the project are remembered on the shown server's screen until the settings close, also past
+  pages without a picker. A page about all is drawn from one server that stands for them: the shown
+  one, or while that is away (or has not the chosen project) the first that is there. It goes back
+  by itself, but never while something is typed or a dialog is open.
+- A switch that is not the same everywhere stands in the middle and counts as off, so the first
+  press turns it on everywhere (`preferences_view::switch_of`). Selects and texts show what the
+  page's server has, with the note under them. The switches of a rule that deletes show
+  the page's server's value and send its opposite to all, so that no press on one in the middle turns
+  it on elsewhere (upstream the same).
+- A project's cleanup rules have their rows only where its mode is the same on all servers, and a
+  rule is refused by a server on which the project's mode is not "Custom": it would turn it on.
+- Bindings, and the switches of Devices, are calls of their own (`SharedBinding`,
+  `share_device_switch`). A **device host over SSH** (`app/device_settings_machines.rs`) is tried
+  from every server the page is about, one that is away counting as failed; it is saved on each that
+  is there, in that server's own list and under its own id, and removed where it is. The dialog
+  closes when all have it. The page lists the hosts of all, with "only on …" where not all have one.
+  Hosts that cannot be told apart in every list (the same id or destination, otherwise different)
+  are a row for each server, changed there alone (`groupDeviceHosts`).
+  Its other rows (how a source stands, tool versions, Expo and Simlock hosts) are those of the
+  page's server, and it says so; upstream saves the last two everywhere.
+- "Restore device defaults" puts the servers' settings back on every one that is there, or the
+  picked one alone; the question names them. Only what the question listed is put back.
 - Rules saved quickly one after the other: each server keeps the rules it was sent until it answers
   (`hold_upkeep`), so the second is made from the first.
 - "Custom" for a project's cleanup starts on each server from the rules that hold for it there
@@ -3637,13 +3663,13 @@ Missing or not tried:
   state is marked `alone` on every pass, whatever page it was left on.
 - Source control says whose tools and accounts it shows: those are of one machine.
 - Of Providers only "Advanced" is for all servers, whichever machine is picked; its rows say so.
-  Upstream keeps those to one environment. Accounts, secrets, tools, name and icon, the tunnel and
-  "Restore defaults" change one server.
+  Upstream keeps those to one environment. Accounts, secrets, tools, name and icon and the tunnel
+  change one server.
 - A server that refuses a change, silently drops the key or has not the chosen model or account is
   named in a message; the others keep the change. One that is **not connected** is skipped without a
   word, as upstream, and nothing is sent later: the difference then stands at the row.
-- A row whose value is not the same everywhere says where, with "Use this everywhere" (upstream says
-  "Mixed" and has no button). Of a project it compares what the project has of its own. While a
+- A row whose value is not the same everywhere says where and what it is there, with "Use this
+  everywhere" (upstream says "Mixed" and has no button). Of a project it compares what the project has of its own. While a
   change is under way nothing is compared, or every save would flash the line. A row that draws
   itself says it with `preferences_view::source` or `differs`, and its key is in `everywhere::ROWS`.
 - A change the server refuses is said under the page's head, and a typed field shows again what

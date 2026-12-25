@@ -376,8 +376,8 @@ fn field(
         .on_submit(move |app: &mut App, _: &mut Tx| commit(app, key))
         .build(&look.kit)
         .key(format!("{id}-{key}"))
-        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-            if !focused {
+        .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+            if !within {
                 commit(app, key);
             }
         })

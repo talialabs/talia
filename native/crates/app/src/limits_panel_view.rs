@@ -12,13 +12,15 @@ use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::pane_view::way_back;
 use crate::sign_in_view::redacted;
-use crate::usage_limits_view::{layer, manage, pace_words, provider, share};
+use crate::usage_limits_view::{layer, manage, pace_icon, pace_words, provider, share};
 use crate::{icons, usage_chart};
 
 /// Under this much left the panel warns.
 const LOW: u8 = 25;
 const BAR: f32 = 12.0;
 const TRACK: f32 = 6.0;
+/// The column of the pace and the time until the reset.
+const RESETS: f32 = 124.0;
 
 /// The accounts, whose keys are told from those of another pane.
 struct Shown<'a> {
@@ -73,7 +75,6 @@ impl<'a> Shown<'a> {
             .flex_wrap()
             .min_w(0.0)
             .child(label)
-            .children(one.provider.as_deref().map(|words| self.small(words)))
             .children(one.plan.as_deref().map(|words| self.small(words)))
     }
 
@@ -100,7 +101,8 @@ impl<'a> Shown<'a> {
         help.extend(
             { window.resets_at }.map(|at| format!("Resets {}", limits::clock_time(at, self.now))),
         );
-        help.extend(resets);
+        help.extend(resets.clone());
+        let when = resets;
         let tick = time.map(|time| {
             let at = f64::from(limits::share_shown(time).clamp(2, 98));
             layer()
@@ -141,17 +143,22 @@ impl<'a> Shown<'a> {
             .flex_wrap()
             .child(self.small(period))
             .children(parts.map(|model| text(model).font(TINY).color(look.text).wrap()));
+        let pace = limits::pace(window, self.now).map(|pace| pace_icon(look, pace));
         row()
             .min_h(20.0)
             .gap(12.0)
             .items_center()
             .child(label)
+            .child(text(words).font(TINY_MEDIUM).color(look.text))
             .child(bar)
             .child(
                 row()
-                    .w(60.0)
-                    .justify_end()
-                    .child(text(words).font(TINY).color(look.text)),
+                    .w(RESETS)
+                    .gap(6.0)
+                    .items_center()
+                    .children(pace)
+                    .child(el().grow(1.0))
+                    .children(when.map(|when| text(when).font(TINY).color(look.muted))),
             )
     }
 
