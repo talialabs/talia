@@ -168,8 +168,10 @@ fn tools(look: &Look, main: &Main, wide: f32) -> Vec<El> {
         });
         tools.push(counts(look, added, removed));
     }
-    let refresh = sign(look, "diff-refresh", "Refresh diff", &icons::SYNC);
-    tools.push(press(refresh, Main::refresh_diff));
+    if main.can_refresh_diff() {
+        let refresh = sign(look, "diff-refresh", "Refresh diff", &icons::SYNC);
+        tools.push(press(refresh, Main::refresh_diff));
+    }
     if !files.is_empty() {
         let (words, which) = if files.iter().any(|file| file.open) {
             ("Collapse all files", &icons::CHEVRONS_IN)
