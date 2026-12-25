@@ -6,7 +6,7 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-use crate::pull_list::Entry;
+use crate::pull_list::{Entry, Group, GroupKey};
 use crate::pull_stack::{Layer, Stack};
 use crate::thread_pulls;
 use crate::time::{Millis, millis};
@@ -56,6 +56,18 @@ pub fn folded(entries: &[Entry]) -> Vec<Item<'_>> {
         }
     }
     items
+}
+
+impl Group {
+    /// Its rows as they are drawn: what needs the viewer is said of each one by itself, anywhere
+    /// else a stack is one item.
+    #[must_use]
+    pub fn items(&self) -> Vec<Item<'_>> {
+        if self.key == GroupKey::Needs {
+            return self.entries.iter().map(Item::Row).collect();
+        }
+        folded(&self.entries)
+    }
 }
 
 /// How far it is from being merged, the farthest first.

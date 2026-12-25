@@ -634,15 +634,24 @@ fn a_files_lines_wrap_until_asked_not_to_and_the_whole_file_is_copied() {
 
 /// The middle of the line number of line `number`, counted from 1, of the editor.
 fn number_of(runtime: &Runtime<App>, number: u8) -> (f32, f32) {
-    let elements = runtime.elements();
-    let gutter = elements
-        .iter()
-        .find(|one| one.key.as_deref() == Some("gutter-numbers"))
-        .expect("line numbers");
-    let [x, y, width, height] = gutter.rect;
-    let rows = gutter.text.as_deref().expect("numbers").lines().count();
-    let line = height / f32::from(u8::try_from(rows).expect("a short file"));
-    (x + width / 2.0, y + line * (f32::from(number) - 0.5))
+    // In parts, where comments stand between the lines.
+    let is_numbers = |key: &str| key == "gutter-numbers" || key.starts_with("part-");
+    for one in runtime.elements() {
+        let numbers = one
+            .text
+            .as_deref()
+            .filter(|_| one.key.as_deref().is_some_and(is_numbers));
+        let Some(numbers) = numbers else { continue };
+        let rows: Vec<&str> = numbers.lines().collect();
+        let Some(at) = rows.iter().position(|row| row.trim() == number.to_string()) else {
+            continue;
+        };
+        let [x, y, width, height] = one.rect;
+        let small = |count: usize| f32::from(u8::try_from(count).expect("a short file"));
+        let line = height / small(rows.len());
+        return (x + width / 2.0, y + line * (small(at) + 0.5));
+    }
+    panic!("no line {number}");
 }
 
 fn shift_press_number(runtime: &mut Runtime<App>, number: u8) {
@@ -670,6 +679,11 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     let mut runtime = reading_of(false);
     drag_numbers(&mut runtime, 2, 3);
     assert!(shows(&runtime, "L2 to L3"), "{:?}", labels(&runtime));
+    // The box is under the last of the lines, and what follows is under the box.
+    let (_, card) = runtime.find("diff-comment-new").expect("the box");
+    let (above, below) = (number_of(&runtime, 3).1, number_of(&runtime, 4).1);
+    assert!(above < card && card < below, "{above} {card} {below}");
+    assert!(below - above > 100.0, "{above} {below}");
     enter_slowly(&mut runtime, "Why twice?");
     // Shift and a press on another number: the same comment reaches to it.
     shift_press_number(&mut runtime, 1);
@@ -711,13 +725,44 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     );
     click(&mut runtime, &delete);
     assert!(!draft(&runtime).contains("t3-context"));
-    assert!(runtime.find("file-comments").is_none());
+    assert!(!shows(&runtime, "Why twice?"));
+    let apart = number_of(&runtime, 4).1 - number_of(&runtime, 3).1;
+    assert!(apart < 40.0, "{apart}");
 
     // One line, quoted with nothing said: a chip and no card.
     drag_numbers(&mut runtime, 1, 1);
     click(&mut runtime, "comment-quote");
     assert!(draft(&runtime).contains("[lamp.rs L1]"));
-    assert!(runtime.find("file-comments").is_none());
+    assert!(runtime.find("diff-comment-new").is_none());
+    let main = main_of(&runtime);
+    assert!(main.file_comments("src/lamp.rs").is_empty());
+}
+
+#[test]
+fn a_plus_beside_the_line_under_the_pointer_begins_a_comment() {
+    let mut runtime = reading_of(false);
+    assert!(runtime.find("comment-line").is_none());
+    let (x, y) = number_of(&runtime, 2);
+    // Far to the right of the words, too.
+    runtime.pointer_move(x + 150.0, y);
+    settle(&mut runtime);
+    let (_, plus) = runtime.find("comment-line").expect("a plus");
+    assert!((plus - y).abs() < 4.0, "{plus} {y}");
+    click(&mut runtime, "comment-line");
+    assert!(shows(&runtime, "L2"), "{:?}", labels(&runtime));
+    assert!(runtime.find("comment-line").is_none());
+    enter_slowly(&mut runtime, "Why\there?");
+    // What is typed is the comment's, not the file's.
+    let main = main_of(&runtime);
+    let file = &main.editing("src/lamp.rs").expect("the editor").edit;
+    assert_eq!(&*file.text, "fn lamp() {\n    let Lamp = lamps;\n}\n");
+    click(&mut runtime, "comment-done");
+    // The line below it, past the comment.
+    let (x, y) = number_of(&runtime, 3);
+    runtime.pointer_move(x + 150.0, y);
+    settle(&mut runtime);
+    let (_, plus) = runtime.find("comment-line").expect("a plus");
+    assert!((plus - y).abs() < 4.0, "{plus} {y}");
 }
 
 #[test]

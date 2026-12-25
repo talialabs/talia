@@ -284,20 +284,13 @@ fn a_list_of_the_changes_tab_that_the_keyboard_opens_is_worked_with_it() {
         let path = focused(runtime).0;
         assert!(path.ends_with(key), "at {path:?}, not {key}");
     };
-    tab_to(&mut runtime, "diff-more");
-    press(&mut runtime, Key::Enter);
-    at(&runtime, "diff-refresh");
-    press(&mut runtime, Key::Down);
-    at(&runtime, "diff-all");
-    press(&mut runtime, Key::Up);
-    at(&runtime, "diff-refresh");
-    press(&mut runtime, Key::Escape);
-    assert!(runtime.find("diff-refresh").is_none());
-    at(&runtime, "diff-more");
-
     tab_to(&mut runtime, "diff-scope");
     press(&mut runtime, Key::Enter);
     at(&runtime, "scope:uncommitted");
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("scope:uncommitted").is_none());
+    at(&runtime, "diff-scope");
+    press(&mut runtime, Key::Enter);
     press(&mut runtime, Key::End);
     at(&runtime, "scope:commits");
     press(&mut runtime, Key::Enter);

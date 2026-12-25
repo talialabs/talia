@@ -263,6 +263,23 @@ pub fn file(
     payload
 }
 
+pub const CONTENTS: &str = "review.getDiffFileContents";
+
+/// What [`CONTENTS`] is asked with, for both texts of a file of a [`preview`]: how it changed, and
+/// its old and its new path.
+#[must_use]
+pub fn contents(
+    cwd: &str,
+    against: Against,
+    of: &Preview,
+    (change, old, new): (&str, &str, &str),
+) -> Value {
+    json!({
+        "cwd": cwd, "sourceKind": against.kind(), "changeType": change,
+        "baseRef": of.base, "headRef": of.head, "oldPath": old, "newPath": new,
+    })
+}
+
 /// The patch a [`file`] was answered with, as git writes one. Every kind of source is answered,
 /// and the one asked for has it.
 #[must_use]

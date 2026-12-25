@@ -142,6 +142,67 @@ fn a_quick_merge_reads_it_first_and_names_the_head_it_read() {
 }
 
 #[test]
+fn a_row_that_is_ready_merges_on_a_second_press_and_the_others_open() {
+    let mut runtime = timed_scene("pulls-ready");
+    let need = |number: u64| format!("pull-need:github.com:Harbour/Lighthouse#{number}");
+    let sent = |runtime: &Runtime<App>| asked(runtime, "pullRequests.detail").len();
+    press(&mut runtime, &need(42));
+    assert_eq!(sent(&runtime), 0);
+    assert!(says(&runtime, "Confirm merge #42?"));
+    // The question ends by itself, and the next press asks again.
+    pass(&mut runtime, 3_001);
+    assert!(says(&runtime, "Merge #42") && !says(&runtime, "Confirm merge"));
+    press(&mut runtime, &need(42));
+    pass(&mut runtime, 1_000);
+    // A press elsewhere takes the question back.
+    press(&mut runtime, "pulls-refresh");
+    assert!(!says(&runtime, "Confirm merge #42?"));
+    pass(&mut runtime, 1_000);
+    press(&mut runtime, &need(42));
+    pass(&mut runtime, 1_000);
+    press(&mut runtime, &need(42));
+    assert_eq!(sent(&runtime), 1);
+    assert!(main_of(&runtime).pulls.chosen().is_none());
+    // The host says that new checks fail: nothing is merged.
+    let mut now = detail(false);
+    now["baseBranch"] = "main".into();
+    now["updatedAt"] = "2026-12-21T09:30:00.000Z".into();
+    now["checks"] = json!([{"name": "build", "status": "failure"}]);
+    answered(&mut runtime, "pullRequests.detail", Ok(now.clone()));
+    assert!(asked(&runtime, "pullRequests.runAction").is_empty());
+    assert_eq!(newest(&runtime).1, "Could not merge this pull request");
+    now["checks"] = json!([{"name": "build", "status": "success"}]);
+    pass(&mut runtime, 1_000);
+    press(&mut runtime, &need(42));
+    pass(&mut runtime, 1_000);
+    press(&mut runtime, &need(42));
+    answered(&mut runtime, "pullRequests.detail", Ok(now));
+    let merged = asked(&runtime, "pullRequests.runAction");
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0]["number"], 42);
+    assert_eq!(merged[0]["action"], "merge");
+    assert_eq!(merged[0]["expectedHeadSha"], "4f1c2ab");
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+
+    // With Shift held the row's quick actions are there instead.
+    speed(&mut runtime, true);
+    assert!(runtime.find(&need(44)).is_none());
+    speed(&mut runtime, false);
+    press(&mut runtime, &need(44));
+    let chosen = main_of(&runtime).pulls.chosen().map(|one| one.number);
+    assert_eq!(chosen, Some(44));
+}
+
+#[test]
+fn a_drag_from_close_does_not_reach_the_layers_a_stack_folds_away() {
+    let mut runtime = scene("pulls-stack");
+    let key = |number: u64| format!("github.com:Harbour/Lighthouse#{number}");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.sweep_pulls(&key(35), Some(-1));
+    assert!(main.pull_swept(&key(35)) && !main.pull_swept(&key(37)));
+}
+
+#[test]
 fn a_stack_is_not_merged_from_its_row() {
     let mut runtime = scene("pulls-quick");
     press(&mut runtime, &button("merge", 44));

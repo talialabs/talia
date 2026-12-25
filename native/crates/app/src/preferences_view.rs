@@ -200,6 +200,13 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
     if names.is_empty() {
         return None;
     }
+    // Pressed: the line says so until the servers have answered, and the button is not there to
+    // be pressed again.
+    if main.handed_out(key) {
+        let saving = format!("Saving on {}…", listed(names));
+        let saving = text(saving).font(TINY).color(look.muted);
+        return Some(row().key("differs").gap(6.0).items_center().child(saving));
+    }
     let said = format!("Different on {}", listed(names));
     let key = key.to_owned();
     let button = Button::new("Use this everywhere")

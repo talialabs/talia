@@ -245,7 +245,6 @@ fn a_read_that_overtakes_another_waits_for_answers_of_its_own() {
     assert_eq!(main_of(&runtime).diff_waits(), 2);
 
     // Read again before either patch has arrived: the list, and after it both patches anew.
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     late(&mut runtime, first);
     late(&mut runtime, second);
@@ -404,11 +403,10 @@ fn test_files_are_hidden_counted_and_brought_back() {
     let shown = ["README.md", "src/signal.rs"];
     assert_eq!(paths(&runtime), shown);
     assert_eq!(main_of(&runtime).diff_tests(), 2);
-    // The switch of the menu is the pull requests' own setting.
-    press(&mut runtime, "Hide test files (2)");
+    // The switch is the pull requests' own setting.
+    press(&mut runtime, "Hide test files");
     assert_eq!(paths(&runtime).len(), 4);
-    press(&mut runtime, "More diff actions");
-    press(&mut runtime, "Hide test files (2)");
+    press(&mut runtime, "Hide test files");
     assert_eq!(paths(&runtime), shown);
 
     // Of a diff of tests alone, only that they are hidden is said.
@@ -534,7 +532,6 @@ fn a_turn_is_read_as_one_patch() {
     );
 
     // A patch the server cut short says so.
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     let cut = format!("{PATCH}\n\n[truncated]");
     answer(
@@ -556,14 +553,13 @@ fn a_turn_is_read_as_one_patch() {
 }
 
 #[test]
-fn the_menu_opens_all_files_and_escape_closes_it() {
+fn a_button_opens_all_files_and_escape_closes_a_list() {
     let mut runtime = scene("panel");
-    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Diff scope: Branch changes");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find("diff-menu").is_none());
 
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Expand all files");
     for file in ["notes.txt", "README.md", "src/signal.rs"] {
         assert!(says(&runtime, &format!("Collapse {file}")), "{file}");
@@ -765,7 +761,7 @@ fn selected_lines_are_copied_with_the_keys_and_the_menu() {
     runtime.secondary_down(code_x, code_y);
     runtime.secondary_up(code_x, code_y);
     settle(&mut runtime);
-    assert!(runtime.popup_menu().is_none());
+    assert!(main_of(&runtime).small_menu().is_none());
 
     runtime.pointer_down(from_x, from_y);
     runtime.pointer_move(from_x, to_y);
@@ -782,8 +778,8 @@ fn selected_lines_are_copied_with_the_keys_and_the_menu() {
     runtime.secondary_down(from_x, from_y);
     runtime.secondary_up(from_x, from_y);
     settle(&mut runtime);
-    assert!(runtime.popup_menu().is_some());
-    runtime.resolve_popup(Some("copy")).expect("the menu");
+    assert_eq!(main_of(&runtime).small_menu_entries(), ["Copy"]);
+    runtime.click_by_role("menuitem", "Copy");
     settle(&mut runtime);
     assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
 }
@@ -920,7 +916,7 @@ fn a_narrow_panel_keeps_the_buttons_of_the_diff_in_reach() {
         settle(&mut runtime);
         let elements = runtime.elements();
         let mut from = 0.0;
-        for button in ["diff-tree-toggle", "diff-split", "diff-more"] {
+        for button in ["diff-refresh", "diff-wrap", "diff-tree-toggle"] {
             let found = { elements.iter() }.find(|one| one.key.as_deref() == Some(button));
             let Some([left, _, wide, _]) = found.map(|one| one.rect) else {
                 assert_eq!(button, "diff-tree-toggle", "{screen} {size:?}");
@@ -1144,7 +1140,6 @@ fn a_large_diff_is_read_whole() {
     });
 
     let asked = Instant::now();
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Expand all files");
     let mut slowest = Duration::ZERO;
     read_to_the_end(&mut runtime, &mut slowest);
@@ -1178,7 +1173,6 @@ fn a_large_diff_is_read_whole() {
     println!("read in {read:?}, slowest frame {slowest:?}, split in {split:?}");
 
     // Read again, the same is there once.
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     let start = Instant::now();
     let mut again = Duration::ZERO;
@@ -1222,7 +1216,6 @@ fn a_diff_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
             })
             .collect::<Vec<_>>()
     };
-    press(&mut runtime, "More diff actions");
     press(&mut runtime, "Refresh diff");
     let before = previews(&runtime);
     let number = *before.last().expect("a request");
@@ -1277,5 +1270,65 @@ fn a_files_header_copies_its_path_and_its_name_opens_it() {
     assert_eq!(
         main.surface().map(|surface| surface.id()),
         Some(format!("file:{path}"))
+    );
+}
+
+#[test]
+fn the_lines_after_the_last_change_open() {
+    let mut runtime = scene("diff");
+    let rest = "More unchanged context may be available";
+    assert!(reads(&runtime, rest));
+    press(&mut runtime, rest);
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let (_, payload) = diff_scenes::asked(main, "review.getDiffFileContents").expect("a question");
+    assert_eq!(payload["sourceKind"], "branch-range");
+    assert_eq!(payload["changeType"], "change");
+    assert_eq!(payload["baseRef"], "main");
+    assert_eq!(payload["newPath"], "README.md");
+    let (old, new) = (
+        "# Lighthouse\n\nThe signal starts after two readings of fog.\nThe end.\n",
+        "# Lighthouse\n\nThe signal starts with the first reading of fog and stops after two \
+         clear ones.\nThe end.\n",
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let texts = json!({"oldContents": old, "newContents": new});
+        diff_scenes::answer(main, "review.getDiffFileContents", texts);
+    });
+    settle(&mut runtime);
+    assert!(reads(&runtime, "The end."));
+    assert!(!reads(&runtime, rest));
+    // Another file is opened: what was opened here stays.
+    let closed = main_of(&runtime)
+        .diff_files()
+        .iter()
+        .position(|file| !file.open);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_file(closed.expect("a closed file"));
+        let patch = "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n\
+                     +++ b/notes.txt\n@@ -0,0 +1 @@\n+low tide\n";
+        let read = json!({"sources": [{"kind": "branch-range", "diff": patch}]});
+        diff_scenes::answer(main, "review.getDiffPreview", read);
+    });
+    settle(&mut runtime);
+    assert!(reads(&runtime, "low tide"));
+    assert!(reads(&runtime, "The end."));
+}
+
+#[test]
+fn the_lines_around_a_tool_calls_changes_have_no_buttons() {
+    let runtime = scene("diff-call");
+    let elements = runtime.elements();
+    let labels: Vec<_> = elements
+        .iter()
+        .filter_map(|one| one.label.as_deref())
+        .collect();
+    assert!(
+        !labels
+            .iter()
+            .any(|label| label.starts_with("Show ") && label.contains("lines")),
+        "{labels:?}"
     );
 }

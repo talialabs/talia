@@ -4,9 +4,9 @@ use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
-use talia_native::app::App;
 use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Session, Store};
@@ -365,10 +365,14 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
     until(&mut runtime, "its page on its server", |runtime| {
         runtime.find("project-name").is_some()
     });
-    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
-    // The settings did not stay open on the server that was left.
-    let left = runtime.state.machines.parked(&id_b).expect("beside");
-    assert!(left.settings_page().is_none());
+    // The window stays on the server that is shown; the page is that of the project's server,
+    // which has the project open, and the settings that are shown are about it.
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    let shown = runtime.state.main().expect("the screen");
+    assert_eq!(shown.settings_about(), Some(id_a.as_str()));
+    let far = runtime.state.machines.parked(&id_a).expect("beside");
+    assert!(far.project_page().is_some());
+    assert!(shown.project_page().is_none());
 
     drop(runtime);
     tokio.block_on(async {
@@ -543,6 +547,14 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         open(runtime) == Some("two") && runtime.find("one/card").is_some()
     });
 
+    // Whether a server has its data on this computer is read from its configuration, which comes
+    // after its threads on a stream of its own: a line read before says "Also on" of it.
+    until(&mut runtime, "both configurations", |runtime| {
+        let known =
+            |main: &Main| main.server_config().value()["environment"]["environmentId"].is_string();
+        let far = runtime.state.machines.parked(&id_a);
+        runtime.state.main().is_some_and(known) && far.is_some_and(known)
+    });
     runtime.click("project-list");
     // Each server says which repository its project is only after its list.
     until(&mut runtime, "one project", |runtime| {

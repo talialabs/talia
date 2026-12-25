@@ -151,11 +151,31 @@ impl Main {
             .then(|| format!("Opens over SSH. Needs your key on {}", self.environment))
     }
 
-    pub(super) fn open_over_ssh(&mut self, host: &Host, folder: &str, editor: &'static str) {
+    /// Opens the file at `full` of the host: in an editor of the host where that is this computer,
+    /// and else in one of this computer.
+    pub(super) fn open_file_there(&mut self, full: String, editor: &'static str, failed: String) {
+        match self.folder_reach() {
+            Reach::Here => {
+                self.used_editor(editor);
+                self.open_full(full, editor, false, failed);
+            }
+            Reach::Over(host) => self.open_over_ssh(&host, &full, editor, true),
+            // The list says why, and offers no editor.
+            Reach::Nowhere => {}
+        }
+    }
+
+    pub(super) fn open_over_ssh(
+        &mut self,
+        host: &Host,
+        path: &str,
+        editor: &'static str,
+        is_file: bool,
+    ) {
         let failed = |main: &mut Main, why: String| {
             main.notify(Notice::error("Unable to open").text(why));
         };
-        let Some(url) = remote_open::url(editor, host, folder, false) else {
+        let Some(url) = remote_open::url(editor, host, path, is_file) else {
             let why = format!("\"{}\" is not a name that can be given to ssh.", host.name);
             return failed(self, why);
         };
