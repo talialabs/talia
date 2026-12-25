@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::usage::Metric;
 use talia_native::app::usage_segment::part_of;
@@ -14,7 +14,7 @@ use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use tempfile::TempDir;
 
-use crate::double_press::{middle, places, wait};
+use crate::double_press::{self, middle, places, wait};
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene_with, settle};
 
@@ -69,6 +69,12 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
 /// Opens the pop-up of the login that offer `at` is of, over its first bar, and presses its
 /// credit's button there.
 pub(crate) fn press_credit(runtime: &mut Runtime<App>, at: usize) {
+    let key = credit_button(runtime, at);
+    press(runtime, &key);
+}
+
+/// Opens that pop-up. The key of the button.
+fn credit_button(runtime: &mut Runtime<App>, at: usize) -> String {
     let offer = runtime.state.credit_offers().swap_remove(at);
     let card = format!("usage-card-{}-", offer.driver);
     let windows: Vec<String> = (runtime.elements().iter())
@@ -81,7 +87,7 @@ pub(crate) fn press_credit(runtime: &mut Runtime<App>, at: usize) {
         main.press_segment(&part_of(&offer.driver, &window, &offer.login));
         settle(runtime);
         if runtime.find(&key).is_some() {
-            return press(runtime, &key);
+            return key;
         }
     }
     panic!("no bar has a part of offer {at}");
@@ -653,25 +659,45 @@ fn a_question_goes_when_the_credit_is_no_longer_offered_as_it_was() {
     assert_eq!(said, Some("The limits have changed. Nothing was sent."));
 }
 
+/// The question has just come up, a tenth of a second ago. The key of "Use credit".
+fn just_asked() -> (Runtime<App>, String) {
+    let mut runtime = scene("usage-limits");
+    let button = credit_button(&mut runtime, 0);
+    runtime.click(&button);
+    wait(&mut runtime, 0.1);
+    let key = confirm_key(&runtime);
+    (runtime, key)
+}
+
 #[test]
 fn quick_presses_where_use_credit_comes_up_do_not_use_it() {
-    let mut runtime = scene("usage-limits");
-    press_credit(&mut runtime, 0);
-    let key = confirm_key(&runtime);
+    let (mut runtime, key) = just_asked();
     let [x, y] = middle(places(&runtime, &key)[0]);
-    let click = |runtime: &mut Runtime<App>| {
-        runtime.pointer_move(x, y);
-        runtime.pointer_down(x, y);
-        runtime.pointer_up(x, y);
-        settle(runtime);
-    };
-    for _ in 0..4 {
-        click(&mut runtime);
-        assert!(main_of(&runtime).credit_asked().is_some());
+    // The row goes on for longer than the question has to stand.
+    for _ in 0..12 {
+        double_press::press(&mut runtime, [x, y]);
+        wait(&mut runtime, 0.1);
+        assert!(double_press::has(places(&runtime, &key)[0], [x, y]));
         assert!(sent(&runtime, CONSUME).is_empty());
     }
     wait(&mut runtime, 1.1);
-    click(&mut runtime);
+    double_press::press(&mut runtime, [x, y]);
+    assert_eq!(sent(&runtime, CONSUME).len(), 1);
+}
+
+#[test]
+fn a_key_right_after_the_question_came_up_does_not_use_it() {
+    let (mut runtime, key) = just_asked();
+    let confirm = key.clone();
+    runtime.update(move |_, tx| tx.focus(confirm, true));
+    wait(&mut runtime, 0.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    wait(&mut runtime, 0.1);
+    assert!(main_of(&runtime).credit_asked().is_some());
+    assert!(sent(&runtime, CONSUME).is_empty());
+    wait(&mut runtime, 1.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    wait(&mut runtime, 0.1);
     assert_eq!(sent(&runtime, CONSUME).len(), 1);
 }
 
