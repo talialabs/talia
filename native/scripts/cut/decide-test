@@ -48,8 +48,6 @@ class World:
         self.repo = f"{top}/repo"
         for command in (["remote", "add", "origin", f"{top}/origin"], ["config", "user.name", "x"], ["config", "user.email", "x@example.com"]):
             self.git(*command)
-        os.makedirs(f"{self.repo}/docs")
-        self.write("docs/findings.tsv", "# none\n")
         self.write(decide.PATHS, "app/updater\n")
         self.write(decide.TRIAL, "name: Update trial\n")
         self.write("app/updater", "1")
@@ -62,14 +60,14 @@ class World:
         with open(f"{self.repo}/{name}", "w") as file:
             file.write(text)
 
-    def commit(self, name, text, hours_ago, line="main"):
+    def commit(self, name, text, hours_ago):
         self.write(name, text)
         self.git("add", "-A")
         self.git("commit", "-qm", text)
         sha = self.git("rev-parse", "HEAD")
         self.git("push", "-q", "origin", "HEAD:refs/heads/main")
         self.git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main")
-        self.pushed.append({"ref": f"refs/heads/{line}", "after": sha, "timestamp": stamp(hours_ago)})
+        self.pushed.append({"ref": "refs/heads/main", "after": sha, "timestamp": stamp(hours_ago)})
         return sha
 
     def ref(self, name, sha):
@@ -82,9 +80,9 @@ class World:
         self.runs.setdefault(workflow, []).append(run)
         return run
 
-    def complete(self, number, sha, hours_ago, conclusion="success", attempt=2, jobs=None, **more):
-        jobs = [job("result", conclusion or None, attempt=attempt)] if jobs is None else jobs
-        return self.run("task", number, sha, hours_ago, conclusion, jobs, attempt, **more)
+    def complete(self, number, sha, hours_ago, conclusion="success"):
+        """A complete run of all tests. Nothing here asks for one."""
+        return self.run("task", number, sha, hours_ago, conclusion, [job("result", conclusion)], 2)
 
     def api(self, path):
         path, _, query = path.partition("?")
@@ -98,6 +96,8 @@ class World:
             return {"content": base64.b64encode(self.git("cat-file", "blob", path.split("/")[-1]).encode()).decode()}
         if path == "releases":
             return self.releases
+        if "task.yml" in path or "again.yml" in path:
+            raise AssertionError(f"it asks for the complete run: {path}")
         words = path.split("/")
         if words[:2] == ["actions", "workflows"]:
             found = [r for r in self.runs.get(words[2].removesuffix(".yml"), []) if asked.get("branch", r["head_branch"]) == r["head_branch"]]
@@ -116,12 +116,6 @@ class World:
         raise AssertionError(path)
 
     def gh(self, *given, text=True):
-        if "POST" in given:
-            words = [g.split("=", 1)[1] for g in given if "=" in g]
-            if given[2].endswith("/git/blobs"):
-                made = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=words[0], cwd=self.repo, check=True, capture_output=True, text=True)
-                return json.dumps({"sha": made.stdout.strip()})
-            return self.ref(words[0].removeprefix("refs/"), words[1])
         path = given[-1].removeprefix(f"repos/{R}/")
         if path.endswith("/logs"):
             return next(j["log"] for runs in self.runs.values() for r in runs for j in r["its"] or [] if str(j["id"]) == path.split("/")[2])
@@ -130,12 +124,8 @@ class World:
         return json.dumps(self.api(path))
 
 
-def red_test(name="talia-auth::it a::a_token_ends"):
-    return f"        FAIL [   0.8s] (2/30) {name}\n"
-
-
 class Decide(unittest.TestCase):
-    """The usual case: .20 was made of `old`, `mid` had a green complete run and `new` came after it."""
+    """The usual case: .20 was made of `old`, and `mid` and `new` came after it."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -143,13 +133,9 @@ class Decide(unittest.TestCase):
         self.w = w = World(folder.name)
         self.old, self.mid = w.commit("app/a", "old", 9), w.commit("app/a", "mid", 6)
         self.new = w.commit("app/a", "new", 1)
-        w.pushed.append({"ref": "refs/heads/rewrite", "after": "0" * 40, "timestamp": stamp(50)})
         w.ref("published/0.1.0-rehearsal.9", self.old)
         w.ref("published/0.1.0-rehearsal.20", self.old)
-        self.whole = w.complete(50, self.mid, 5)
-        for number, sha, hours_ago in (38, self.old, 9), (39, self.new, 1):
-            w.complete(number, sha, hours_ago, "skipped", 1)  # the empty one of the push
-        w.runs["version"], w.runs["sign"], w.runs["again"] = [], [], []
+        w.runs["version"], w.runs["sign"] = [], []
         self.trial = w.run("update-trial", 60, self.mid, 4, branch="ci-update/daily", jobs=[job("mac", log=MAC, ended=3)])
         decide.TOP, decide.api, decide.gh, decide.pause = w.repo, w.api, w.gh, lambda _: None
         os.environ.pop("GITHUB_RUN_ID", None)
@@ -166,9 +152,8 @@ class Decide(unittest.TestCase):
 
     # ask
 
-    def test_a_new_commit_is_built_and_the_green_run_gets_its_mark(self):
+    def test_a_new_commit_is_built(self):
         self.assertEqual(decide.ask(self.new), {"build": True, "trial": False, "sign": ""})
-        self.assertIn("refs/looked/50-2", self.w.git("ls-remote", "origin"))
 
     def test_words_alone_are_no_version(self):
         self.w.ref("published/0.1.0-rehearsal.21", self.new)
@@ -177,37 +162,22 @@ class Decide(unittest.TestCase):
         logo = self.w.commit("docs/design/logo/a", "logo", 0.4)
         self.assertTrue(decide.ask(logo)["build"])
 
-    def test_the_last_complete_run_decides(self):
-        self.w.complete(51, self.new, 0.6, "failure")
-        self.no("is red")
-        self.w.complete(52, self.new, 0.5, attempt=3, attempts={"2": {"conclusion": "skipped"}})
-        self.assertTrue(decide.ask(self.new)["build"])
-
-    def test_empty_and_cancelled_runs_say_nothing_until_the_third_attempt(self):
-        self.w.complete(51, self.new, 0.9, "skipped", 1)
-        self.assertTrue(decide.ask(self.new)["build"])
-        self.w.runs["task"][-1].update(run_attempt=3, conclusion="cancelled")
-        self.no("is red")
-        self.w.runs["task"][-1].update(status="in_progress", conclusion=None)
-        self.no("tried again and not done")
-
-    def test_a_green_run_whose_job_result_is_not_there_is_none(self):
-        self.whole["its"][0]["conclusion"] = "skipped"
-        self.no("is red")
-
-    def test_what_came_after_the_green_one_does_not_wait_for_ever(self):
-        self.w.pushed[2]["timestamp"] = stamp(11)
-        self.w.pushed[1]["timestamp"] = stamp(12)
-        self.w.pushed[0]["timestamp"] = stamp(13)
-        self.no("waits more than 10 hours", tell=True)
-
-    def test_an_old_commit_that_is_pushed_again_counts_where_it_was_first(self):
-        self.w.complete(51, self.new, 0.6, "failure")
-        self.w.pushed.append({"ref": "refs/heads/main", "after": self.mid, "timestamp": stamp(0.1)})
-        self.no("is red", self.mid)
+    def test_a_complete_run_stops_nothing_whatever_it_says(self):
+        for number, conclusion in enumerate(("failure", "cancelled", "skipped", None)):
+            self.w.complete(50 + number, self.new, 0.5, conclusion)
+            self.assertTrue(decide.ask(self.new)["build"])
 
     def test_a_commit_that_was_never_the_head_is_none(self):
-        self.no("does not come after", self.w.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other"))
+        self.no("was never the head", self.w.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other"), tell=True)
+
+    def test_a_commit_before_the_last_version_is_none(self):
+        self.w.ref("published/0.1.0-rehearsal.21", self.new)
+        self.no("does not come after", self.mid, tell=True)
+
+    def test_without_the_list_of_pushes_there_is_no_answer(self):
+        self.w.pushed.clear()
+        with self.assertRaises(decide.Broken):
+            decide.ask(self.new)
 
     def test_the_update_has_to_be_tried(self):
         self.w.runs["update-trial"] = []
@@ -253,101 +223,6 @@ class Decide(unittest.TestCase):
         run["its"] = None
         self.assertTrue(decide.ask(self.new)["build"])
 
-    # Red first, green later.
-
-    def first_red(self, log=None, conclusion="failure", name="test (1)", **more):
-        """Before the green run, a red one of the commit before."""
-        return self.w.complete(49, self.old, 7, "failure", jobs=[job(name, conclusion, log=red_test() if log is None else log, attempt=2)], **more)
-
-    def test_a_dangerous_test_that_was_red_first_waits_for_a_finding(self):
-        self.first_red()
-        self.no("run 49: server talia-auth::it a::a_token_ends (not asked alone)", tell=True)
-        self.assertNotIn("refs/looked", self.w.git("ls-remote", "origin"))
-        done = subprocess.run([f"{HERE}/looked", "49", "x", "y"], capture_output=True)
-        self.assertEqual(done.returncode, 2)
-        self.w.write("docs/findings.tsv", "2026-12-24T00:00:00Z\t49\ttalia-auth::it a::a_token_ends\tsomebody\tthe clock of the test\n")
-        self.assertTrue(decide.ask(self.new)["build"])
-
-    def test_an_empty_finding_is_none(self):
-        self.first_red()
-        self.w.write("docs/findings.tsv", "2026-12-24T00:00:00Z\t49\ttalia-auth::it a::a_token_ends\tsomebody\t \n")
-        self.no("not asked alone")
-
-    def asked_alone(self, said):
-        body = {"tests": [{"kind": "server", "crate": "talia-auth", "target": "it", "name": "a::a_token_ends"}]}
-        self.w.extra["contents/.github/again.json"] = {"content": base64.b64encode(json.dumps(body).encode()).decode()}
-        self.w.run("again", 90, "x", 6.5, jobs=[job("again (server)", log=f'=== again {{"at": 0, "said": "{said}"}}\n')], branch="ci-again/49-2-again-abc")
-
-    def test_red_alone_too_was_a_fault_and_is_repaired(self):
-        self.first_red()
-        self.asked_alone("red")
-        self.assertTrue(decide.ask(self.new)["build"])
-
-    def test_green_alone_waits(self):
-        self.first_red()
-        self.asked_alone("green")
-        self.no("green alone")
-
-    def test_red_and_green_at_a_later_attempt_of_the_same_commit_waits(self):
-        self.whole["run_attempt"] = 3
-        self.whole["its"] = [job("result", attempt=3), job("native (2/7)", "failure", "test keys::a ... FAILED\n", attempt=2)]
-        self.whole["attempts"] = {"2": {"conclusion": "failure", "run_attempt": 2}}
-        self.no("native talia-native::it keys::a (green at a later attempt")
-
-    def test_a_second_try_inside_the_green_run_waits(self):
-        self.whole["its"].append(job("test (2)", log="   TRY 2 PASS [   1.2s] (3/9) talia-auth::it b::pairs\n", attempt=2))
-        self.no("talia-auth::it b::pairs (needed a second try)")
-
-    def test_a_harmless_test_waits_for_nobody(self):
-        self.first_red(red_test("talia-search::it finds::words"))
-        self.whole["its"].append(job("test (2)", log="   FLAKY 2/2 [   1.2s] (3/9) talia-search::it finds::more\n", attempt=2))
-        self.assertTrue(decide.ask(self.new)["build"])
-
-    def test_red_without_a_name_and_a_log_that_is_gone_wait(self):
-        run = self.first_red("something broke\n")
-        self.no("the whole run")
-        run["its"][0]["log"] = ""
-        self.no("the whole run")
-
-    def test_a_cancelled_run_may_hide_a_red_test(self):
-        run = self.first_red(conclusion="cancelled")
-        run["conclusion"] = "cancelled"
-        self.no("red in a run that was cancelled")
-        run["its"][0]["log"] = "nothing\n"
-        self.assertTrue(decide.ask(self.new)["build"])
-
-    def test_what_was_before_the_last_mark_is_not_asked_again(self):
-        self.w.complete(48, self.old, 7.5)
-        self.w.ref("looked/48-2", self.old)
-        run = self.first_red()
-        self.no("run 49")
-        run["updated_at"] = stamp(8)
-        self.assertTrue(decide.ask(self.new)["build"])
-
-    def test_what_was_red_before_the_mark_and_turned_green_after_it_waits(self):
-        self.w.complete(48, self.old, 6)
-        self.w.ref("looked/48-2", self.old)
-        run = self.first_red()
-        run["attempts"] = {"2": {"conclusion": "failure", "run_attempt": 2, "updated_at": run["updated_at"]}}
-        self.assertTrue(decide.waiting(self.whole) == {})
-        run.update(run_attempt=3, conclusion="success", updated_at=stamp(1))
-        self.no("run 49: server talia-auth::it a::a_token_ends (green at a later attempt")
-
-    def test_what_waits_does_not_end_by_falling_off_the_list(self):
-        self.first_red()
-        for n in range(150):
-            self.w.complete(1000 + n, "x", 5.5, "skipped", 1, jobs=[])
-        self.w.complete(3000, self.mid, 4.5)
-        self.no("run 49")
-        for n in range(1100):
-            self.w.complete(4000 + n, "x", 5.5, "skipped", 1, jobs=[])
-        self.no("not among the last thousand", tell=True)
-
-    def test_a_log_that_is_empty_proves_nothing(self):
-        self.whole["its"].append(job("test (2)", log="\n", attempt=2))
-        with self.assertRaises(decide.Broken):
-            decide.ask(self.new)
-
     def test_a_good_package_waits_also_when_the_next_one_cannot_be_built(self):
         self.built()
         newer = self.w.commit("app/a", "newer", 0.4)
@@ -387,7 +262,6 @@ class Decide(unittest.TestCase):
     def ready(self, **more):
         run = self.built(**more)
         self.package()
-        self.w.ref("looked/50-2", self.mid)
         return run
 
     def test_a_good_package_may_be_signed(self):
@@ -411,7 +285,8 @@ class Decide(unittest.TestCase):
 
     def test_what_was_given_out_is_noted_in_a_file(self):
         self.ready()
-        decide.note("refs/published/0.1.0-rehearsal.22", self.mid)
+        made = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=self.mid, cwd=self.w.repo, check=True, capture_output=True, text=True)
+        self.w.ref("published/0.1.0-rehearsal.22", made.stdout.strip())
         self.assertEqual(decide.highest(), ("0.1.0-rehearsal.22", self.mid))
         self.refused("is not higher than 0.1.0-rehearsal.22")
 
@@ -433,7 +308,7 @@ class Decide(unittest.TestCase):
         run["head_sha"] = self.w.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "other")
         self.refused("was never its head")
         run["head_sha"] = self.old
-        self.refused("is newer than")
+        self.refused("does not come after")
         run["head_sha"] = self.new
         for version, words in (("0.1.0-rehearsal.20", "is not higher"), ("0.1.0-rehearsal.3", "is not higher"), ("1.0", "does not say its version")):
             self.package(version)
@@ -454,17 +329,7 @@ class Decide(unittest.TestCase):
         self.w.releases.clear()
         self.sign()
         self.w.complete(51, self.new, 0.3, "failure")
-        self.refused("is red")
-
-    def test_the_run_of_the_push_is_missing(self):
-        self.ready()
-        self.w.runs["task"] = [r for r in self.w.runs["task"] if r["id"] != 39]
-        self.refused("does not name the run", decide.Broken)
-
-    def test_nobody_looked(self):
-        self.built()
-        self.package()
-        self.refused("was looked at")
+        self.sign()
 
     def test_the_commit_of_what_was_given_out_is_before_it(self):
         self.ready()
@@ -491,7 +356,7 @@ class Decide(unittest.TestCase):
         run["its"][-1]["conclusion"] = "failure"
         self.refused("was red while")
 
-    def test_again_waits_for_a_trial_and_sets_the_mark(self):
+    def test_again_waits_for_a_trial(self):
         self.built()
         going = self.w.run("update-trial", 61, self.new, 0.5, None, [job("mac", None)], branch="ci-update/x")
         waits = []
@@ -503,7 +368,6 @@ class Decide(unittest.TestCase):
         decide.pause = pause
         decide.again("70")
         self.assertEqual(len(waits), 1)
-        self.assertIn("refs/looked/50-2", self.w.git("ls-remote", "origin"))
 
 
 if __name__ == "__main__":

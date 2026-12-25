@@ -7,7 +7,8 @@ The machine on which talia is written does only quick checks; all others run on 
 | --- | --- | ---- |
 | somebody who is still writing | `scripts/heavy cargo test ...` | that one command, `command.yml`, also with uncommitted work |
 | a finished change of high risk (AGENTS.md) | `~/talia-restart/bin/ci-task` | lint, the tests of what the branch changed and of what depends on it |
-| the newest commit of `main` | by itself, every four hours, counted from the start of the last one, when there is something new | everything; only such a green run counts for a version |
+| the newest commit of `main` | by itself, every four hours, counted from the start of the last one, when there is something new | everything; what is red is repaired beside the other work. It stops no merge and no version |
+| the newest commit of `main` | by itself, every two hours, when there is something new for the app | a new version (`version.yml`, docs/design/as-built/versions.md) |
 
 `ci-task` returns at once. `ci-task result` reads the answer: exit code 0 green, 1 red, 3 still at work.
 `ci-task last-green` prints the last commit of `main` whose complete run is green.
@@ -20,8 +21,7 @@ default branch, may come late or not at all, and its runs carry the default bran
 A merge starts `task.yml` (that empty run) and `warm.yml`, nothing else, and no Mac (`scripts/ci-test` tries it).
 
 **The line was `rewrite` until December 24, 2026.** The first commit of `main` as the line has the tree of the last one of `rewrite`, which is its
-first parent, so `git log --first-parent main` goes on through the older merges. A green complete run of `rewrite` counts until `main` has
-finished its first. `rewrite` stays as it is and takes nothing more.
+first parent, so `git log --first-parent main` goes on through the older merges. `rewrite` stays as it is and takes nothing more.
 
 ## The pipeline
 
@@ -56,7 +56,7 @@ Not on GitHub: the walk of the redesigned web app (not public), whatever needs a
 - Without either, the older way: `rust-cache`, dependencies only. Nothing fills those caches since `main` is the line; GitHub drops one that nobody read for a week.
 
 Artifacts and not caches: a cache is seen by its own branch and `main` only, and all of them together have 10 GB. Artifacts
-of forks are never used. A run of `main`, whose green decides what is signed, takes only what earlier runs of the same branch left, of
+of forks are never used. A run of `main` takes only what earlier runs of the same branch left, of
 commits that GitHub's list of pushes names as its head (`scripts/ci-kept`).
 
 All of it runs on Ubuntu 24.04, as the shared machine: a program built on a newer one does not start there.

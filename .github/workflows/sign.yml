@@ -49,7 +49,7 @@ jobs:
       sum: ${{ steps.check.outputs.sum }}
       new: ${{ steps.check.outputs.new }}
     steps:
-      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      # A second attempt would go on from what the first one had checked, whatever was found since. Start a new run instead.
       - name: Only the first attempt
         run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -79,7 +79,7 @@ jobs:
     outputs:
       sums: ${{ steps.finish.outputs.sums }}
     steps:
-      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      # A second attempt would go on from what the first one had checked, whatever was found since. Start a new run instead.
       - name: Only the first attempt
         run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -131,7 +131,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      # A second attempt would go on from what the first one had checked, whatever was found since. Start a new run instead.
       - name: Only the first attempt
         run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -162,7 +162,7 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       COMMIT: ${{ needs.check.outputs.commit }}
     steps:
-      # A second attempt would go on from what the first one had checked, whatever turned red since. Start a new run instead.
+      # A second attempt would go on from what the first one had checked, whatever was found since. Start a new run instead.
       - name: Only the first attempt
         run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -207,7 +207,7 @@ jobs:
           if [ "$draft" != false ]; then
             gh release delete "v$VERSION" --yes
             gh api -X DELETE "repos/$GH_REPO/git/refs/published/$VERSION"
-            echo "::error::v$VERSION could not be published. It is asked for again within the hour."
+            echo "::error::v$VERSION could not be published. It is asked for again within two hours."
             exit 1
           fi
           gh release view "v$VERSION" --json url,isDraft,isPrerelease,assets --jq '[.url, .isDraft, .isPrerelease, (.assets | map(.name) | join(" "))] | @tsv'

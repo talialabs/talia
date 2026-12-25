@@ -1,5 +1,5 @@
-# Every hour the newest commit of `main` as a version of the Mac app: built, tried, signed, notarized and published as a pre-release,
-# from which the app updates itself. No person, no agent and no other machine has a part in it. docs/design/as-built/versions.md
+# Every two hours the newest commit of `main` as a version of the Mac app: built, tried, signed, notarized and published as a pre-release,
+# from which the app updates itself. The complete run of all tests (task.yml) goes on beside it and stops nothing here. No person, no agent and no other machine has a part in it. docs/design/as-built/versions.md
 #
 # On and off: the repository variable VERSIONS. Only `on` is on: gh variable set VERSIONS --body off -R talialabs/talia
 # By hand: gh workflow run version.yml -R talialabs/talia. It asks the same questions.
@@ -17,7 +17,7 @@ name: Version
 on:
   schedule:
     # Not at the full hour: GitHub is late or leaves out runs then.
-    - cron: "23 * * * *"
+    - cron: "23 */2 * * *"
   workflow_dispatch:
   push:
     branches: ["version-try/**"]
@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: write # the mark that a green complete run was looked at
+      contents: read
       actions: read
       checks: read # what was told today already
     outputs:
@@ -167,7 +167,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     permissions:
-      contents: write # the mark, when a complete run ended meanwhile
+      contents: read
       actions: write # starts sign.yml
       checks: read
     env:
