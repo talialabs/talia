@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
 use talia_native_client::shortcuts::page::{self, Row, Source};
 
 use crate::app::shortcuts::settings::{CAPTURE, Edit};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::settings_page::{card, heading};
@@ -31,30 +31,15 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
 }
 
 fn search_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => main.binding_search_mut(),
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| Some(main.binding_search_mut()))
 }
 
 fn when_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.binding_edit_mut() {
-            Some(edit) => &mut edit.when,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.binding_edit_mut().map(|edit| &mut edit.when))
 }
 
 fn pick_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.binding_edit_mut().and_then(|e| e.picking.as_mut()) {
-            Some(search) => search,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.binding_edit_mut()?.picking.as_mut())
 }
 
 pub(crate) fn page(look: &Look, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
