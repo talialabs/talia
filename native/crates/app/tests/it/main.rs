@@ -267,6 +267,7 @@ mod usage_last;
 mod usage_rest;
 mod viewer;
 mod visits;
+mod voice_destination;
 mod voice_engines;
 mod waiting;
 mod waits;

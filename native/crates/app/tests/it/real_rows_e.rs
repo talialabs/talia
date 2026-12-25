@@ -237,6 +237,15 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     reach(runtime, key);
 }
 
+/// Opens the select `key` and takes the option `id`, whose list stands by it.
+fn choose(runtime: &mut Runtime<App>, key: &str, id: &str) {
+    press(runtime, &format!("{key}-trigger"));
+    let option = format!("{key}-option-{id}");
+    until(runtime, &option, |runtime| runtime.find(&option).is_some());
+    runtime.click(&option);
+    settle(runtime);
+}
+
 fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
     let elements = runtime.elements();
     let one = elements
@@ -336,10 +345,10 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
     });
 
     // The provider, after its consent; its models and voices come from the service.
-    press(&mut runtime, "reader-elevenlabs");
+    choose(&mut runtime, "reader", "elevenlabs");
     press(&mut runtime, "reader-use");
-    press(&mut runtime, "model-eleven_flash_v2_5");
-    press(&mut runtime, "voice-voice-bo");
+    choose(&mut runtime, "reader-model", "eleven_flash_v2_5");
+    choose(&mut runtime, "reader-voice", "voice-bo");
     let settings = runtime.state.main().expect("main").read_aloud_settings();
     assert_eq!(
         (settings.model.as_str(), settings.voice.as_str()),

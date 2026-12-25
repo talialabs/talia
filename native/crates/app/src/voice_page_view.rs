@@ -123,7 +123,10 @@ pub fn page(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
                 .color(look.failed)
                 .wrap()
         }))
-        .children(raw_audio_view::section(look, main))
+        .children({
+            raw_audio_view::section(look, main)
+                .map(|part| around(look, main, "voice-raw-audio", part))
+        })
         .children(voice_keys_view::section(look, main))
 }
 
