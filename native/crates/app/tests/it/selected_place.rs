@@ -676,3 +676,42 @@ fn a_press_on_a_heading_that_a_sent_message_moved_opens_no_shelf() {
     press(&mut runtime);
     assert_eq!(working(&runtime), Some(true), "it is meant now");
 }
+
+/// The same with the first message of a new thread, whose row stands above all others.
+#[test]
+fn a_press_on_a_heading_that_a_new_thread_moved_opens_no_shelf() {
+    static AFTER: AtomicI64 = AtomicI64::new(0);
+    let clock = || scenes::NOW + AFTER.load(Ordering::SeqCst);
+    let mut runtime = crate::scene_timed("drafts", clock);
+    close_shelf(&mut runtime, "Working");
+    runtime.state.shift_guard = true;
+    let working = |runtime: &Runtime<App>| heading(runtime, "Working").map(|it| it.1);
+    let drafts = |runtime: &Runtime<App>| main_of(runtime).listed_drafts().len();
+    crate::keyboard::letter(&mut runtime, '1');
+    settle(&mut runtime);
+    AFTER.fetch_add(5_000, Ordering::SeqCst);
+    let before = drafts(&runtime);
+    // It is sent, and the server lists it among those that work.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let id = main.thread_id().expect("the draft").to_owned();
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    let mut row = (*shell.threads[0]).clone();
+    row.id = id;
+    let row = in_section(Section::Working)(row);
+    shell.threads.push(Arc::new(row));
+    main.show_at_once(view);
+    settle(&mut runtime);
+    assert_eq!(drafts(&runtime), before - 1, "it is no draft any more");
+
+    let press = |runtime: &mut Runtime<App>| {
+        let (path, _) = heading(runtime, "Working").expect("the heading");
+        runtime.click(&path);
+        settle(runtime);
+    };
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(false), "it had just moved");
+    AFTER.fetch_add(1_000, Ordering::SeqCst);
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(true), "it is meant now");
+}

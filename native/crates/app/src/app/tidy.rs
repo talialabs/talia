@@ -289,18 +289,25 @@ pub(crate) fn placed(app: &App) -> Vec<Pick> {
     }
 }
 
-/// Where the headings of the shelves are in a list that draws so many rows.
-pub(crate) fn headings(main: &Main, all: &[Listed], drawn: usize) -> Headings {
+/// Where the headings of the shelves are in a list that draws these rows, below so many drafts.
+pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick], drafts: usize) -> Headings {
     let shelves = shelves(main, all);
     let mut above = [0; 3];
-    // From the last row up.
+    // From the last row up. Of a shelf's rows a closed group hides some: those are not drawn.
     let mut rows = drawn;
     for (at, (_, _, on)) in shelves.iter().enumerate().rev() {
-        rows = rows.saturating_sub(on.len());
-        above[at] = rows;
+        let on: HashSet<(&str, &str)> = { on.iter() }
+            .map(|it| (&*it.server, it.row.id.as_str()))
+            .collect();
+        while let Some((last, before)) = rows.split_last()
+            && on.contains(&(&*last.server, last.thread.as_str()))
+        {
+            rows = before;
+        }
+        above[at] = rows.len();
     }
     // A shelf with nothing on it has no heading either.
-    let mut heads = 0;
+    let mut heads = drafts;
     for (at, (section, ..)) in shelves.iter().enumerate() {
         above[at] += heads;
         heads += usize::from(all.iter().any(|it| it.row.section == *section));

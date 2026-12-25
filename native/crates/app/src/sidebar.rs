@@ -115,19 +115,19 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let hints = app.row_hints();
     // The short list draws its own rows.
     let short_on = short_rules::on(main);
+    // What is written and not sent stands above the threads.
+    let drafts = app.every_draft(main);
     // How the rows get to where they are now, if any of them has to.
     let may = !searching && {
         let order = app_tidy::placed(app);
         let shelves = app_tidy::open_shelves(main, &all);
         if !short_on {
-            let headings = app_tidy::headings(main, &all, order.len());
+            let headings = app_tidy::headings(main, &all, &order, drafts.len());
             main.headings_seen(headings, app.time());
         }
         // What the person opens, folds or lets go lands at once, and so does what a timer brings.
         main.list_seen(order, shelves, app.time()) && app.news.places.asked(&Place::Threads)
     };
-    // What is written and not sent stands above the threads.
-    let drafts = app.every_draft(main);
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && drafts.is_empty()
