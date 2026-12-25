@@ -147,7 +147,7 @@ async fn claim(folder: &str) -> std::io::Result<bool> {
     }
 }
 
-async fn real_path(path: &str) -> String {
+pub(crate) async fn real_path(path: &str) -> String {
     tokio::fs::canonicalize(path)
         .await
         .ok()

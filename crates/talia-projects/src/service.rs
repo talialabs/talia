@@ -540,7 +540,7 @@ impl Projects {
     }
 
     /// Releases what the settings of a deleted project kept alive. Best effort.
-    async fn clear_settings(&self, project_id: &ProjectId) {
+    pub(crate) async fn clear_settings(&self, project_id: &ProjectId) {
         let Some(settings) = self.settings.get() else {
             return;
         };
