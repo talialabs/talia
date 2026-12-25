@@ -45,15 +45,21 @@ What it takes care of, each once an error:
 
 - A wish that goes while the service is still at it (linking and repairing can
   take minutes): the way in closes at once, the answer is waited for, and a
-  machine that was linked meanwhile is taken out of the account again. `unlink`
-  had asked for that before the account had the machine.
+  machine that was linked meanwhile is taken out of the account again, with some
+  tries if the service is away. `unlink` had asked for that before the account
+  had the machine.
 - A link that cannot be written: each one makes a tunnel at Cloudflare, so the
   next waits two minutes and then longer. That the link is gone counts from
   memory, also when the file cannot say so.
 - Another account: the link with the one before ends at once, not when the new
-  one is there. With the same account it holds until then.
-- A 401 while this machine's clock is wrong (by the `Date` of the answer) is no
-  word about the link: it stays, and `status` says that the clock is wrong.
+  one is there. With the same account it holds until then, and is asked about,
+  repaired and ended like any other (`Course.former`), however often the service
+  says no to the new one. After `talia connect login` alone it stays, and `login`
+  and `status` say so.
+- A 401 while this machine's clock is wrong (by the `Date` of the answer) may
+  mean the clock or the link, and the service does not say which. So it is asked
+  once more with a note that has the service's own time: a second 401 is about
+  the link. While the clock is wrong, `status` says so.
 
 **What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
 `/api/t3-connect/mint-credential` for a code for one device's key. Both take

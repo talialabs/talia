@@ -41,6 +41,8 @@ const REFUSED: Duration = Duration::from_mins(30);
 /// not be kept: each makes a tunnel at Cloudflare.
 const REPAIR_FIRST: Duration = Duration::from_mins(2);
 const REPAIR_MOST: Duration = Duration::from_mins(30);
+/// The first pause when a machine could not be taken out of the account again.
+const TAKE_OUT: Duration = Duration::from_secs(5);
 /// A tunnel that has been open for so long was repaired.
 const SETTLED: Duration = Duration::from_mins(10);
 /// Cloudflare's settings of a tunnel come with its first connection.
@@ -57,7 +59,7 @@ const REPAIRS: &str = "Its tunnel does not lead here any more. talia has asked f
 const SIGNED_OUT: &str = "This machine is not signed in. Run `talia connect`.";
 
 /// When something may be tried again.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Pause {
     /// On the clock that never goes back.
     until: Duration,
@@ -103,6 +105,11 @@ struct Course {
     unrouted_since: Option<Duration>,
     /// As the status file has it.
     told: Option<Told>,
+    /// That of the link there was before this wish. It holds until there is
+    /// another, and is looked after like any other until then.
+    former: Option<Box<Course>>,
+    /// This is a former one, about which nobody is told.
+    quiet: bool,
 }
 
 /// Why something was not done, and whether it is worth another try.
@@ -126,7 +133,7 @@ impl From<LinkError> for Trouble {
             why: error.to_string(),
             after: said.and_then(|said| said.after),
             heard: said.is_some_and(|said| said.heard),
-            clock: said.is_some_and(|said| said.clock),
+            clock: said.is_some_and(|said| said.clock.is_some()),
         }
     }
 }
@@ -191,6 +198,9 @@ impl Keeper {
     }
 
     fn tell(&self, course: &mut Course, state: Word, host: Option<&str>, why: Option<String>) {
+        if course.quiet {
+            return;
+        }
         let told = Told {
             pid: std::process::id(),
             wish: course.wish.clone(),
@@ -242,13 +252,22 @@ impl Keeper {
         if course.wish.as_ref() != Some(&wish.since) {
             // Said again: whatever was given up is tried anew, and at once,
             // but for the first look after a start.
-            let first = course.wish.is_none() && link.is_some();
-            let asking = std::mem::take(&mut course.asking);
-            *course = Course {
-                wish: Some(wish.since.clone()),
-                asking: if first { asking } else { Pause::default() },
-                told: course.told.take(),
-                ..Course::default()
+            let mut was = std::mem::take(course);
+            let first = was.wish.is_none() && link.is_some();
+            course.wish = Some(wish.since.clone());
+            course.told = was.told.take();
+            if first {
+                course.asking = was.asking;
+            }
+            // What is known of the link stays with it.
+            let former = was.former.take();
+            let of_link = link
+                .as_ref()
+                .is_some_and(|link| was.wish.as_ref() == Some(&link.wish));
+            course.former = if first || of_link {
+                Some(Box::new(was))
+            } else {
+                former
             };
         }
         match link {
@@ -282,22 +301,33 @@ impl Keeper {
         Ok(())
     }
 
-    fn is_unwanted(&self) -> bool {
-        matches!(self.files.wish(), Ok(None))
+    /// Whether the way in has to close: nobody wants a link any more, or one with
+    /// another account since `wish`.
+    fn is_unwanted(&self, wish: Option<&str>) -> bool {
+        match self.files.wish() {
+            Ok(None) => true,
+            Ok(Some(now)) if wish != Some(now.since.as_str()) => {
+                let link = self.files.link().ok().flatten();
+                link.is_some_and(|link| self.is_anothers(&link, &now))
+            }
+            _ => false,
+        }
     }
 
-    /// What comes of `asked`, and whether a link was still wanted then. When it
-    /// is not, the way in is closed at once and not only after the answer, which
-    /// can take minutes; the answer is waited for all the same, as the service
-    /// goes on with what it has begun.
+    /// What comes of `asked`, and whether the link was still wanted then. When
+    /// it is not, the way in is closed at once and not only after the answer,
+    /// which can take minutes; the answer is waited for all the same, as the
+    /// service goes on with what it has begun.
     async fn while_wanted<T>(
         &self,
         course: &mut Course,
         linked: bool,
         asked: impl Future<Output = T>,
     ) -> (T, bool) {
+        let wish = course.wish.clone();
+        let wish = wish.as_deref();
         let unwanted = async {
-            while !self.is_unwanted() {
+            while !self.is_unwanted(wish) {
                 self.env.clock.sleep(LOOK).await;
             }
         };
@@ -307,7 +337,7 @@ impl Keeper {
             () = unwanted => None,
         };
         let brought = match brought {
-            Some(brought) if !self.is_unwanted() => return (brought, true),
+            Some(brought) if !self.is_unwanted(wish) => return (brought, true),
             brought => brought,
         };
         if let Err(error) = self.end(course, linked).await {
@@ -344,8 +374,8 @@ impl Keeper {
     fn is_anothers(&self, link: &Link, wish: &Wish) -> bool {
         let signed_in = self.files.sign_in().ok().flatten();
         let signed_in = signed_in.filter(|signed_in| signed_in.place == wish.place);
-        let user = signed_in.and_then(|signed_in| signed_in.user);
-        link.service != wish.place.service || user.is_some_and(|user| user != link.user)
+        link.service != wish.place.service
+            || signed_in.is_some_and(|signed_in| link.is_anothers(&signed_in))
     }
 
     /// Links the server. What it had stays until there is another, unless it was
@@ -362,14 +392,15 @@ impl Keeper {
                 self.close(true).await?;
                 None
             }
-            before => before.filter(|link| self.fits(link)),
+            before => before,
         };
-        match &before {
-            Some(link) => self.lend(link)?,
-            None => self.lent.end(),
-        }
         if course.gave_up.is_some() || !course.asking.is_over(self.now()) {
-            return Ok(());
+            return self.meanwhile(course, before).await;
+        }
+        let gone = course.former.as_ref().and_then(|former| former.revoked);
+        match &before {
+            Some(link) if self.fits(link) && gone != Some(true) => self.lend(link)?,
+            _ => self.lent.end(),
         }
         if course.trouble.is_none() {
             self.tell(course, Word::Linking, None, None);
@@ -377,17 +408,16 @@ impl Keeper {
         let bearer = match self.bearer(wish).await {
             Ok(bearer) => bearer,
             Err(trouble) => {
-                self.not_linked(course, before.as_ref(), trouble);
+                self.not_linked(course, trouble);
                 return Ok(());
             }
         };
         let asked = self.linker.link(wish, &bearer);
-        let (linked, wanted) = self.while_wanted(course, before.is_some(), asked).await;
+        // Also one that leads nowhere, or that nobody can read, has to go.
+        let linked = !matches!(self.files.link(), Ok(None));
+        let (linked, wanted) = self.while_wanted(course, linked, asked).await;
         if !wanted {
-            // `unlink` was there first, when the account did not have it yet.
-            if let Err(error) = self.linker.unlink(wish, &bearer).await {
-                tracing::warn!("The account may still list this machine. {error}");
-            }
+            self.take_out(wish, &bearer).await;
             return Ok(());
         }
         match linked {
@@ -399,24 +429,70 @@ impl Keeper {
                 self.lend(&link)?;
                 self.tell(course, Word::Opening, Some(&link.host), None);
             }
-            Err(error) => self.not_linked(course, before.as_ref(), error.into()),
+            Err(error) => self.not_linked(course, error.into()),
         }
         Ok(())
     }
 
-    /// `before` is the link that holds until there is another.
-    fn not_linked(&self, course: &mut Course, before: Option<&Link>, trouble: Trouble) {
-        let host = before.map(|link| link.host.as_str());
-        let mut why = trouble.why.clone();
-        if let Some(host) = host {
-            why += &format!(" Until there is another link, https://{host} leads here.");
-        }
+    fn not_linked(&self, course: &mut Course, trouble: Trouble) {
         if trouble.kind == Kind::Later {
             self.later(course, trouble);
-            self.tell(course, Word::Retrying, host, Some(why));
         } else {
-            course.gave_up = Some(why.clone());
-            self.tell(course, Word::Failed, host, Some(why));
+            course.gave_up = Some(trouble.why);
+        }
+        self.tell_not_linked(course);
+    }
+
+    /// Why there is no such link as was wanted, and whether the one before it
+    /// leads here.
+    fn tell_not_linked(&self, course: &mut Course) {
+        let (state, why) = match (&course.gave_up, &course.trouble) {
+            (Some(why), _) => (Word::Failed, why),
+            (None, Some(why)) => (Word::Retrying, why),
+            (None, None) => return,
+        };
+        let mut why = why.clone();
+        let link = self.files.link().ok().flatten();
+        let link = link.filter(|link| self.state(link) == Some(State::Connected));
+        let host = link.map(|link| link.host);
+        if let Some(host) = &host {
+            why += &format!(" Until there is another link, https://{host} leads here.");
+        }
+        self.tell(course, state, host.as_deref(), Some(why));
+    }
+
+    /// Looks after the link there was `before`, while there is no other yet.
+    async fn meanwhile(&self, course: &mut Course, before: Option<Link>) -> Result<(), FileError> {
+        if let Some(before) = before {
+            let mut former = course.former.take().unwrap_or_default();
+            former.quiet = true;
+            let held = self.hold(&mut former, before).await;
+            course.former = Some(former);
+            held?;
+        } else {
+            self.lent.end();
+        }
+        self.tell_not_linked(course);
+        Ok(())
+    }
+
+    /// Takes the machine out of the account again: `talia connect unlink` had
+    /// asked for that when the account did not have it yet.
+    async fn take_out(&self, wish: &Wish, bearer: &str) {
+        let mut pause = Pause::default();
+        while let Err(error) = self.linker.unlink(wish, bearer).await {
+            tracing::warn!("The account may still list this machine. {error}");
+            if error.kind() != Kind::Later || pause.last == PAUSE_MOST {
+                return;
+            }
+            pause.grow(self.now(), TAKE_OUT, PAUSE_MOST);
+            while !pause.is_over(self.now()) {
+                // Another link is wanted, which takes its place there.
+                if !matches!(self.files.wish(), Ok(None)) {
+                    return;
+                }
+                self.env.clock.sleep(LOOK).await;
+            }
         }
     }
 
@@ -438,6 +514,7 @@ impl Keeper {
         course.clock = false;
         course.broken = false;
         course.revoked = None;
+        course.former = None;
         course.asking = Pause::default();
         course.asking.wait(self.now(), SOON);
     }
@@ -543,19 +620,20 @@ impl Keeper {
                 return Ok(());
             }
         }
-        let clock = course.trouble.clone().filter(|_| course.clock);
-        let why = clock.unwrap_or_else(|| REVOKED.to_owned());
-        self.tell(course, Word::Failed, Some(&link.host), Some(why));
+        let why = Some(REVOKED.to_owned());
+        self.tell(course, Word::Failed, Some(&link.host), why);
         Ok(())
     }
 
     async fn register(&self, course: &mut Course, link: &mut Link) -> Result<(), FileError> {
         match self.linker.register(link).await {
-            Ok(registered) => {
-                course.trouble = None;
-                course.clock = false;
+            Ok((registered, clock)) => {
+                course.clock = clock.is_some();
+                // `status` says it until somebody has put it right.
+                let holds = if course.clock { PAUSE_MOST } else { HOLDS };
+                let holds = holds.mul_f64(1.0 + self.random.next_f64() / 4.0);
+                course.trouble = clock;
                 course.asking = Pause::default();
-                let holds = HOLDS.mul_f64(1.0 + self.random.next_f64() / 4.0);
                 course.asking.wait(self.now(), holds);
                 course.broken = registered == Registered::RecoveryRequired;
                 self.is_known(course, link, true)?;

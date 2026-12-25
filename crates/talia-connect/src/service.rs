@@ -18,8 +18,8 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// Making a tunnel takes several calls to Cloudflare.
 const MAKES: Duration = Duration::from_mins(2);
 const LONGEST_WAIT: Duration = Duration::from_mins(15);
-/// A machine whose clock differs by more, in milliseconds, is not believed: its
-/// notes are good for a minute, and the service lets another one pass.
+/// A machine whose clock differs by more, in milliseconds, may not be believed:
+/// its notes are good for a minute, and the service lets another one pass.
 const CLOCK: i64 = 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,18 +43,33 @@ pub struct ServiceError {
     pub after: Option<Duration>,
     /// It may have begun with what it was asked.
     pub heard: bool,
-    /// It did not believe this machine, whose clock is wrong.
-    pub clock: bool,
+    /// The time there, if it may be that it did not believe this machine, whose
+    /// clock is wrong.
+    pub clock: Option<DateTimeUtc>,
 }
 
 impl ServiceError {
+    /// The answer to a note that had the service's own time: it is about the
+    /// link, whatever the clock here says.
+    pub(crate) fn in_time(self) -> Self {
+        if self.clock.is_none() {
+            return self;
+        }
+        Self {
+            kind: Kind::Unknown,
+            said: "Talia Connect does not accept the link of this machine.".to_owned(),
+            clock: None,
+            ..self
+        }
+    }
+
     fn later(why: &str) -> Self {
         Self {
             kind: Kind::Later,
             said: format!("Talia Connect did not answer: {why}."),
             after: None,
             heard: true,
-            clock: false,
+            clock: None,
         }
     }
 }
@@ -336,12 +351,12 @@ fn wrong_clock(status: StatusCode, now: DateTimeUtc, there: DateTimeUtc) -> Opti
     Some(ServiceError {
         kind: Kind::Later,
         said: format!(
-            "This machine's clock is {long} min {how}. Talia Connect does not believe the machine, \
-             and no new device can come in, until its date and time are right."
+            "This machine's clock is {long} min {how}. No new device can come in until its date \
+             and time are right."
         ),
         after: None,
         heard: true,
-        clock: true,
+        clock: Some(there),
     })
 }
 
@@ -387,7 +402,7 @@ fn refusal(answer: &Answer, now: DateTimeUtc) -> ServiceError {
         said,
         after,
         heard: true,
-        clock: false,
+        clock: None,
     }
 }
 
@@ -452,8 +467,11 @@ mod tests {
             ("Sat, 03 Jan 2026 03:04:05 GMT", "clock is 1440 min behind"),
         ] {
             let error = at(time, 401);
-            assert_eq!((error.kind, error.clock), (Kind::Later, true), "{time}");
+            assert_eq!((error.kind, error.clock.is_some()), (Kind::Later, true));
             assert!(error.to_string().contains(how), "{error}");
+            // Said again to a note with the right time, it is about the link.
+            let error = error.in_time();
+            assert_eq!((error.kind, error.clock), (Kind::Unknown, None), "{time}");
             // Any other answer means what it says.
             assert_eq!(at(time, 403).kind, Kind::Refused);
         }

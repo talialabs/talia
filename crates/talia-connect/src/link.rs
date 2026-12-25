@@ -87,6 +87,32 @@ struct TunnelClaims<'a> {
     origin: Origin,
 }
 
+/// The time for a note about the tunnel. With a wrong clock here the service
+/// takes the note for a forged one, and says the same as when the link has
+/// ended. So it is asked once more, with its own time.
+#[derive(Default)]
+struct Time {
+    there: Option<DateTimeUtc>,
+    /// What is wrong with this machine's clock, for people.
+    wrong: Option<String>,
+}
+
+impl Time {
+    fn or(&self, here: DateTimeUtc) -> DateTimeUtc {
+        self.there.unwrap_or(here)
+    }
+
+    /// Whether to ask once more.
+    fn is_wrong(&mut self, error: ServiceError) -> Result<(), ServiceError> {
+        if self.there.is_some() || error.clock.is_none() {
+            return Err(error.in_time());
+        }
+        self.there = error.clock;
+        self.wrong = Some(error.to_string());
+        Ok(())
+    }
+}
+
 /// This server, for what it asks of the service.
 pub(crate) struct Linker {
     pub web: Web,
@@ -171,9 +197,14 @@ impl Linker {
         signed(key, jwt::LINK, &claims)
     }
 
-    async fn tunnel_proof(&self, link: &Link, register: Option<&str>) -> Result<String, LinkError> {
+    async fn tunnel_proof(
+        &self,
+        link: &Link,
+        register: Option<&str>,
+        now: DateTimeUtc,
+    ) -> Result<String, LinkError> {
         let (id, key) = (&self.server.environment_id, self.key().await?);
-        let now = jwt::seconds(self.now());
+        let now = jwt::seconds(now);
         let claims = TunnelClaims {
             iss: &format!("t3-env:{id}"),
             aud: &link.issuer,
@@ -237,28 +268,46 @@ impl Linker {
         }
     }
 
-    /// Whether the service still has the link and a good tunnel for it.
-    pub(crate) async fn register(&self, link: &Link) -> Result<Registered, LinkError> {
+    /// Whether the service still has the link and a good tunnel for it, and what
+    /// is wrong with this machine's clock.
+    pub(crate) async fn register(
+        &self,
+        link: &Link,
+    ) -> Result<(Registered, Option<String>), LinkError> {
         let tunnel = link.tunnel.id.as_str();
-        let proof = self.tunnel_proof(link, Some(tunnel)).await?;
         let service = Service {
             web: &self.web,
             address: &link.service,
         };
         let (machine, origin) = (self.machine(link), self.origin());
-        let asked = service.register(&machine, tunnel, &origin, &proof);
-        Ok(asked.await?)
+        let mut time = Time::default();
+        loop {
+            let now = time.or(self.now());
+            let proof = self.tunnel_proof(link, Some(tunnel), now).await?;
+            let asked = service.register(&machine, tunnel, &origin, &proof);
+            match asked.await {
+                Ok(registered) => return Ok((registered, time.wrong)),
+                Err(error) => time.is_wrong(error)?,
+            }
+        }
     }
 
     /// `link` with a tunnel that leads here, and its token.
     pub(crate) async fn recover(&self, link: &Link) -> Result<(Link, String), LinkError> {
-        let proof = self.tunnel_proof(link, None).await?;
         let service = Service {
             web: &self.web,
             address: &link.service,
         };
-        let machine = self.machine(link);
-        let given = service.recover(&machine, &self.origin(), &proof).await?;
+        let (machine, origin) = (self.machine(link), self.origin());
+        let mut time = Time::default();
+        let given = loop {
+            let now = time.or(self.now());
+            let proof = self.tunnel_proof(link, None, now).await?;
+            match service.recover(&machine, &origin, &proof).await {
+                Ok(given) => break given,
+                Err(error) => time.is_wrong(error)?,
+            }
+        };
         let (host, tunnel, token) = checked(&given)?;
         let link = Link {
             host: host.to_string(),

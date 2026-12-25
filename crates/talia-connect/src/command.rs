@@ -189,13 +189,25 @@ pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Re
             let place = Place::read(around.variable)?;
             let browser = browser.unwrap_or(around.browser);
             let signed_in = sign_in(around, &place, browser, true).await?;
-            Ok(format!("✓ Signed in{}\n", by(&signed_in)))
+            let mut said = format!("✓ Signed in{}\n", by(&signed_in));
+            let link = around.files().link().ok().flatten();
+            if link.is_some_and(|link| is_open_to_another(&link, &signed_in)) {
+                said += &format!("{ANOTHERS}\n");
+            }
+            Ok(said)
         }
         Command::Link(browser) => link(around, browser.unwrap_or(around.browser)).await,
         Command::Status { json } => status(around, json),
         Command::Unlink => leave(around, false).await,
         Command::Logout => leave(around, true).await,
     }
+}
+
+const ANOTHERS: &str = "This machine is still linked with another account, whose devices can come \
+    in. `talia connect` links it with this one instead, `talia connect unlink` only ends that link.";
+
+fn is_open_to_another(link: &Link, signed_in: &SignedIn) -> bool {
+    !link.revoked && link.is_anothers(signed_in)
 }
 
 fn by(signed_in: &SignedIn) -> String {
@@ -340,6 +352,8 @@ struct Status<'a> {
     identity: Option<&'a str>,
     linked: bool,
     revoked: bool,
+    /// The link is with another account than the one that is signed in.
+    other_account: bool,
     service: Option<&'a str>,
     page: Option<&'a str>,
     address: Option<String>,
@@ -357,6 +371,10 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     let host = link.as_ref().map(|link| link.host.as_str());
     let identity = signed_in.as_ref().and_then(|it| it.identity.as_deref());
     let why = told.as_ref().and_then(|told| told.why.as_deref());
+    let other_account = link
+        .as_ref()
+        .zip(signed_in.as_ref())
+        .is_some_and(|(link, signed_in)| is_open_to_another(link, signed_in));
     if json {
         let place = wish.as_ref().map(|wish| &wish.place);
         let status = Status {
@@ -365,6 +383,7 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
             identity,
             linked: link.is_some(),
             revoked: link.as_ref().is_some_and(|link| link.revoked),
+            other_account,
             service: place.map(|place| place.service.as_str()),
             page: place.map(|place| place.page.as_str()),
             address: host.map(|host| format!("https://{host}")),
@@ -397,9 +416,14 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         (Some(_), Some(told)) => format!("{}, since {}", told.state.words(), told.since),
     };
     let why = why.map_or_else(String::new, |why| format!("\n{why}"));
+    let whose = if other_account {
+        format!("\n{ANOTHERS}")
+    } else {
+        String::new()
+    };
     Ok(format!(
         "Talia Connect\n  Account: {account}\n  Address: {address}\n  This machine: \
-         {state}.{why}\n"
+         {state}.{why}{whose}\n"
     ))
 }
 

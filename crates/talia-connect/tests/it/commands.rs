@@ -505,6 +505,55 @@ async fn a_machine_that_another_account_has_is_not_silently_left_there() {
 }
 
 #[tokio::test]
+async fn a_link_with_another_account_is_named_as_long_as_it_is_there() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    let open = "still linked with another account, whose devices can come in";
+    assert!(!machine.says().await.contains(open));
+    let sign_in = "secrets/connect-sign-in.bin";
+    let mut signed_in = machine.read(sign_in);
+    signed_in["user"] = "user_1".into();
+    let write = |value: &Value| std::fs::write(machine.path(sign_in), value.to_string()).unwrap();
+    write(&signed_in);
+    assert!(!machine.says().await.contains(open));
+    signed_in["user"] = "user_2".into();
+    write(&signed_in);
+    let status = machine.says().await;
+    assert!(status.contains(open), "{status}");
+    let status = machine.run(Command::Status { json: true }).await.unwrap();
+    assert!(status.contains("\"otherAccount\":true"), "{status}");
+    machine.linked(true);
+    write(&signed_in);
+    assert!(!machine.says().await.contains(open));
+
+    // Signing in as somebody else says it at once. The link was made for a
+    // service at another address, which is as good as another account.
+    machine.linked(false);
+    let mut link = machine.read("secrets/connect-link.bin");
+    link["service"] = "https://another.example".into();
+    let path = machine.path("secrets/connect-link.bin");
+    std::fs::write(path, link.to_string()).unwrap();
+    let code = json!({ "body": {
+        "device_code": "the-device-code", "user_code": "ABCD-EFGH", "expires_in": 600,
+        "interval": 1, "verification_uri": "https://page.example/device",
+    } });
+    machine.service.answers([code, granted(None)]);
+    let login = machine.run(Command::Login(Some(Browser::Elsewhere)));
+    let time = async {
+        loop {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+    };
+    let said = tokio::select! {
+        said = login => said.unwrap(),
+        () = time => unreachable!(),
+    };
+    assert!(said.contains("✓ Signed in"), "{said}");
+    assert!(said.contains(open), "{said}");
+}
+
+#[tokio::test]
 async fn what_a_killed_server_said_counts_no_more() {
     let machine = Machine::new().await;
     machine.linked(false);
@@ -542,7 +591,10 @@ async fn the_tunnel_of_a_killed_server_is_ended_before_anything_is_said() {
     let mut program = std::process::Command::new("sleep");
     let mut program = program.arg("1000").process_group(0).spawn().unwrap();
     let clock = Arc::new(machine.clock.clone());
-    let ledger = Ledger::of(&machine.path(""), "relay-clients", "a relay client", clock);
+    // That talia named its folder in another way.
+    let folder = machine.path("the-same");
+    std::os::unix::fs::symlink(machine.path(""), &folder).unwrap();
+    let ledger = Ledger::of(&folder, "relay-clients", "a relay client", clock);
     let entry = ledger.track(program.id(), 3773, &["1000".to_owned()]).await;
     let entry = entry.unwrap();
     let text = std::fs::read_to_string(&entry).unwrap();

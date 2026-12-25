@@ -77,6 +77,15 @@ pub struct Link {
     pub revoked: bool,
 }
 
+impl Link {
+    /// Whether it is with another account than `signed_in`.
+    #[must_use]
+    pub fn is_anothers(&self, signed_in: &SignedIn) -> bool {
+        let user = signed_in.user.as_ref();
+        self.service != signed_in.place.service || user.is_some_and(|user| *user != self.user)
+    }
+}
+
 /// The tunnel the service gave. Its run token is in [`Files::tunnel_token`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

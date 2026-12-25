@@ -61,7 +61,7 @@ fn then(server: &Linked, recorded: &Value, note: &str) {
 }
 
 /// Head and claims of a note.
-fn opened(note: &str) -> [String; 2] {
+pub fn opened(note: &str) -> [String; 2] {
     let mut parts = note.split('.');
     [(); 2].map(|()| {
         let part = URL_SAFE_NO_PAD.decode(parts.next().unwrap()).unwrap();
