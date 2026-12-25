@@ -570,7 +570,13 @@ impl Main {
     }
 
     pub fn choose_access(&mut self, access: &'static str) {
-        if let Some(thread) = self.menu_target() {
+        // A press on what already counts chooses nothing (`handleRuntimeModeChange`): it would go
+        // along to a machine that has another. Before the settings are there it does.
+        let same = self.menu_row().is_some_and(|row| {
+            let chosen = self.field.chosen.get(&row.id).and_then(|one| one.access);
+            chosen.unwrap_or(mode(row.access)) == access && self.knows_access(&row.id)
+        });
+        if let Some(thread) = self.menu_target().filter(|_| !same) {
             self.field.chosen.entry(thread).or_default().access = Some(access);
         }
         self.close_menu();

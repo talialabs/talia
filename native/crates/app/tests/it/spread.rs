@@ -1065,6 +1065,16 @@ fn a_picked_access_goes_along_to_a_machine_chosen_by_hand() {
     assert_eq!(access(&runtime), "full-access");
 }
 
+/// A press on what was shown already picks nothing (`handleRuntimeModeChange`).
+#[test]
+fn the_shown_access_pressed_again_does_not_go_along() {
+    let mut runtime = scene("spread");
+    defaults_of_their_own(&mut runtime);
+    pick_access(&mut runtime, "auto-accept-edits");
+    run_on_tower(&mut runtime);
+    assert_eq!(access(&runtime), "approval-required");
+}
+
 /// Until then the field says "Full access", which that machine may not allow.
 #[test]
 fn nothing_starts_on_a_machine_that_has_not_told_its_settings() {
@@ -1079,16 +1089,17 @@ fn nothing_starts_on_a_machine_that_has_not_told_its_settings() {
     refs(&mut runtime, "env-tower");
     type_words(&mut runtime, "light the lamp");
     send(&mut runtime);
-    no_commands(&mut runtime, "env-tower");
+    poll(&mut runtime);
     assert!(asked(&mut runtime, "env-tower", LAUNCH).is_empty());
     assert_eq!(words(&runtime), "light the lamp");
-    let why = "Not sent. The server has not told its settings yet.";
+    let why = "Not sent. The server has not told its settings yet. \
+               Choose an access to send without them.";
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(main.notice.as_deref(), Some(why));
     // What the person picked needs no settings.
     pick_access(&mut runtime, "auto");
     send(&mut runtime);
-    no_commands(&mut runtime, "env-tower");
+    poll(&mut runtime);
     let started = asked(&mut runtime, "env-tower", LAUNCH);
     assert_eq!(started.len(), 1, "{:?}", said(&runtime));
     assert_eq!(started[0].1["runtimeMode"], "auto");

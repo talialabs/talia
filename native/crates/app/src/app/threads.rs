@@ -230,7 +230,8 @@ impl Draft {
     }
 }
 
-pub(super) const ACCESS_UNKNOWN: &str = "Not sent. The server has not told its settings yet.";
+pub(super) const ACCESS_UNKNOWN: &str = "Not sent. The server has not told its settings yet. \
+     Choose an access to send without them.";
 pub(super) const UNKNOWN_LAUNCH: &str = "It is not known whether the thread was started.";
 pub(super) const STARTED_BEFORE: &str =
     "The thread was started. Look at it before you send these words.";
@@ -638,19 +639,24 @@ impl Main {
 
     /// What the settings say changed: the threads being written start with it.
     pub(super) fn aim_drafts(&mut self) {
-        let drafts: Vec<(String, String)> = { self.threads.drafts.iter() }
+        let drafts: Vec<String> = { self.threads.drafts.iter() }
             .filter(|draft| draft.stage == Stage::Writing)
-            .map(|draft| (draft.row.id.clone(), draft.row.project_id.clone()))
+            .map(|draft| draft.row.id.clone())
             .collect();
-        for (id, project) in drafts {
-            let Some(project) = self.project(&project) else {
-                continue;
-            };
-            let has_threads = self.has_threads(&project.id);
-            let config = self.settings.config().value();
-            if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
-                draft.aim(&project, config, has_threads);
-            }
+        for id in drafts {
+            self.aim_draft(&id);
+        }
+    }
+
+    fn aim_draft(&mut self, id: &str) {
+        let project = self.threads.find(id).map(|draft| &draft.row.project_id);
+        let Some(project) = project.and_then(|project| self.project(project)) else {
+            return;
+        };
+        let has_threads = self.has_threads(&project.id);
+        let config = self.settings.config().value();
+        if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
+            draft.aim(&project, config, has_threads);
         }
     }
 
@@ -750,7 +756,7 @@ impl Main {
 
     /// Whether the new thread's access is the person's own pick or that of its machine. Before the
     /// server has told its settings, what the field says is neither.
-    pub(super) fn knows_access(&self, id: &str) -> bool {
+    pub(crate) fn knows_access(&self, id: &str) -> bool {
         let chosen = self.field.chosen.get(id).and_then(|one| one.access);
         chosen.is_some() || self.server_config().value()["settings"].is_object()
     }
@@ -951,6 +957,8 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Writing;
         }
+        // What the settings said since the launch was not taken in: it goes with what they say now.
+        self.aim_draft(id);
         self.forget_sent(id);
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);

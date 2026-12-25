@@ -543,6 +543,12 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            if self.settings.config.value()["settings"].is_object() {
+                self.every_pane(|main| {
+                    let waited = main.notice.as_deref() == Some(super::threads::ACCESS_UNKNOWN);
+                    main.notice.take_if(|_| waited);
+                });
+            }
             self.aim_new_task();
             self.sync_fields();
             self.sync_sign_in();
