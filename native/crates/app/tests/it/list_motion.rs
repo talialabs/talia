@@ -7,6 +7,7 @@ use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::{self, App};
 use talia_native_client::shell::{Section, ShellView};
 
+use crate::find::searching;
 use crate::short_drag::{names, rect, short, short_in, under};
 use crate::threads::{choose, right_click};
 use crate::tidy::{full_list, list_rect};
@@ -427,6 +428,61 @@ fn the_short_list_moves_as_the_cards_do() {
     at(rect(&runtime, &next)[1], to);
     settle(&mut runtime);
     at(rect(&runtime, &next)[1], to);
+}
+
+/// Its rows are folded away: nothing changes its place but the headings.
+#[test]
+fn a_folder_that_a_server_brings_to_the_top_goes_there_as_a_row_does() {
+    let mut runtime = scene("folders-closed");
+    settle(&mut runtime);
+    let stood = lines(&runtime);
+    told(&mut runtime, |shell| {
+        let project = shell.projects.iter_mut().find(|one| one.id == "p2");
+        Arc::make_mut(project.expect("the project")).pinned = true;
+    });
+    frames(&mut runtime, 1);
+    let starts = lines(&runtime);
+    let went = |all: &[(String, f32)]| -> Vec<String> {
+        let gone = |name: &str| stood.iter().all(|one| one.0 != name);
+        let new = all.iter().filter(|one| gone(&one.0));
+        new.map(|one| one.0.clone()).collect()
+    };
+    let went = went(&starts);
+    assert!(!went.is_empty(), "{stood:?} {starts:?}");
+    for (name, was) in &starts {
+        if let Some((_, stood)) = stood.iter().find(|one| one.0 == *name) {
+            at(*was, *stood);
+        }
+    }
+    let seen = |runtime: &Runtime<App>, name: &str| {
+        let mut all = runtime.elements().into_iter();
+        let row = all.find(|one| one.path.ends_with(&format!("/{name}")));
+        row.expect("the row").opacity
+    };
+    for name in &went {
+        assert!(
+            seen(&runtime, name) < 0.05,
+            "{name} stands among the others"
+        );
+    }
+    settle(&mut runtime);
+    for name in &went {
+        assert!(seen(&runtime, name) > 0.95, "{name}");
+    }
+}
+
+/// What was found stands there, and the list behind it asks for no picture.
+#[test]
+fn a_list_that_is_searched_does_not_move() {
+    let mut runtime = searching("lamp");
+    told(&mut runtime, |shell| put(shell, "t2", Section::Settled));
+    frames(&mut runtime, 1);
+    let mut again = true;
+    for _ in 0..3 {
+        runtime.update(|app, tx| again = app::poll(app, 0.0, tx));
+        frames(&mut runtime, 1);
+    }
+    assert!(!again, "nothing is new any more");
 }
 
 /// No server says that a snooze is over.

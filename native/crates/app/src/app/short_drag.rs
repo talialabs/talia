@@ -599,7 +599,12 @@ impl App {
             })
         });
         match plan {
-            Some((Some(next), _)) => self.keep_short(|kept| kept.pinned_groups = Some(next)),
+            Some((Some(next), _)) => {
+                if let Some(main) = self.main() {
+                    main.list_lands();
+                }
+                self.keep_short(|kept| kept.pinned_groups = Some(next));
+            }
             Some((None, Some((pending, steps)))) => self.hold_drop(pending, steps),
             _ => {}
         }

@@ -148,7 +148,17 @@ fn a_heading_dragged_to_the_top_is_pinned_on_this_device_alone() {
     let top = listed(&runtime)[0].1[1];
     let x = hold(&mut runtime, "group-active-g-lamps", top - 4.0);
     runtime.pointer_up(x, top - 4.0);
+    runtime.frame(1.0 / 60.0);
+    // It is there at once, and does not come as something new.
+    let heading = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| !one.exiting && one.path.ends_with("/group-pinned-g-lamps"));
+        let one = one.expect("the pinned heading");
+        (one.rect, one.opacity)
+    };
+    let landed = heading(&runtime);
     settle(&mut runtime);
+    assert_eq!(heading(&runtime), landed);
     assert!(told(&runtime).is_empty(), "no server is told");
     let all = names(&runtime);
     assert_eq!(

@@ -28,7 +28,9 @@ pub(super) fn tick(app: &App, changed: bool, tx: &mut Tx) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
-    if main.sidebar_hidden || !may_move(app) || !(changed || main.list_has_news()) {
+    // What was found stands in the place of the list, and is not the list.
+    let listed = !main.sidebar_hidden && main.thread_query().is_empty();
+    if !listed || !may_move(app) || !(changed || main.list_has_news()) {
         return false;
     }
     let shape = tidy::shape(app, main, &app.one_list(main));

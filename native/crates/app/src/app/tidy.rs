@@ -29,6 +29,7 @@ use crate::app::shift_guard::{self, Headings, Shape};
 use crate::app::short_list;
 use crate::app::thread_groups::{Asks, Entry as Line, Grouping};
 use crate::app::{App, Main};
+use crate::{folders_view, thread_groups_view};
 
 /// What the window knows of the selection.
 #[derive(Default)]
@@ -280,7 +281,8 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
     due
 }
 
-/// The lines of the list by which a row counts as moved: in the short one its headings too.
+/// The lines of the list by which it counts as another: its rows, and the headings of folders and
+/// groups, which can change places while every row is folded away.
 pub(crate) fn placed(app: &App) -> Vec<Pick> {
     let Some(main) = app.main().filter(|main| main.thread_query().is_empty()) else {
         return Vec::new();
@@ -294,7 +296,7 @@ pub(crate) fn placed(app: &App) -> Vec<Pick> {
         server,
         thread: draft.id,
     });
-    drafts.chain(drawn(app)).collect()
+    drafts.chain(in_the_cards(app, main, false)).collect()
 }
 
 /// Where the headings of the shelves are in a list that draws these rows.
@@ -302,7 +304,8 @@ pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick]) -> Headings 
     let shelves = shelves(main, all);
     let mut above = [0; 3];
     // From the last row up. Of a shelf's rows a closed group hides some: those are not drawn.
-    let mut rows = drawn;
+    let rows: Vec<&Pick> = drawn.iter().filter(|pick| !is_heading(pick)).collect();
+    let mut rows = &rows[..];
     for (at, (_, _, on)) in shelves.iter().enumerate().rev() {
         let on: HashSet<(&str, &str)> = { on.iter() }
             .map(|it| (&*it.server, it.row.id.as_str()))
@@ -365,39 +368,62 @@ fn in_the_list(app: &App, closed: bool) -> Vec<Pick> {
     if short_list::on(main) {
         return app.short_list(main).picks();
     }
-    let all = app.one_list(main);
-    let of = |rows: Vec<Listed>, section| match app.group_lines(main, &rows, section) {
-        // What is under a heading that is closed is not drawn.
-        Some(lines) if !closed => { lines.iter() }
-            .filter_map(|line| match line {
-                Line::Row(at) => rows.get(*at).cloned(),
-                _ => None,
-            })
-            .collect(),
-        _ => rows,
-    };
-    let mut rows = if folders::on(main) {
-        // What a closed group hides of the pinned ones is not drawn.
-        let top = top_rows(&all, false);
-        let pinned: Vec<Listed> = top.iter().filter(|it| it.pinned).cloned().collect();
-        let drawn: HashSet<String> = of(pinned.clone(), Section::Active)
-            .into_iter()
-            .map(|it| it.key)
-            .collect();
-        let hidden = |key: &str| !drawn.contains(key) && pinned.iter().any(|it| it.key == key);
-        app.folder_rows(main, &all, hidden)
-    } else {
-        of(top_rows(&all, working_shelf(main)), Section::Active)
-    };
-    for (section, _, shelf) in shelves(main, &all) {
-        rows.extend(of(shelf, section));
+    let mut rows = in_the_cards(app, main, closed);
+    rows.retain(|pick| !is_heading(pick));
+    rows
+}
+
+/// Stands for the server of a heading of a folder or a group among the rows: no server is called so.
+const HEADING: &str = "a heading";
+
+fn heading(name: &str) -> Pick {
+    Pick {
+        server: HEADING.into(),
+        thread: name.to_owned(),
     }
-    { rows.into_iter() }
-        .map(|it| Pick {
-            server: it.server,
-            thread: it.row.id.clone(),
-        })
-        .collect()
+}
+
+fn is_heading(pick: &Pick) -> bool {
+    &*pick.server == HEADING
+}
+
+/// The rows of the cards from the top, and the headings of folders and groups between them.
+fn in_the_cards(app: &App, main: &Main, closed: bool) -> Vec<Pick> {
+    let all = app.one_list(main);
+    let row = |it: &Listed| Pick {
+        server: Arc::clone(&it.server),
+        thread: it.row.id.clone(),
+    };
+    let of = |rows: &[Listed], lines: Option<&[Line]>| -> Vec<Pick> {
+        match lines {
+            // What is under a heading that is closed is not drawn.
+            Some(lines) if !closed => { lines.iter() }
+                .filter_map(|line| match line {
+                    Line::Row(at) | Line::Folded(at) => rows.get(*at).map(row),
+                    Line::Head(head) => {
+                        let key = thread_groups_view::key(head.part, &head.group.id);
+                        Some(heading(&key))
+                    }
+                    Line::Folder(folder) => Some(heading(&folder.key)),
+                    Line::More(_) => None,
+                })
+                .collect(),
+            _ => rows.iter().map(row).collect(),
+        }
+    };
+    let mut picks = if folders::on(main) {
+        let (rows, lines) = folders_view::lines(app, main, &all, app.folder_tree(main, &all));
+        of(&rows, Some(&lines))
+    } else {
+        let rows = top_rows(&all, working_shelf(main));
+        let lines = app.group_lines(main, &rows, Section::Active);
+        of(&rows, lines.as_deref())
+    };
+    for (section, _, rows) in shelves(main, &all) {
+        let lines = app.group_lines(main, &rows, section);
+        picks.extend(of(&rows, lines.as_deref()));
+    }
+    picks
 }
 
 /// The selected threads that the list has and that are not being deleted, in the order in which
