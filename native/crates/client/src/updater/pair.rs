@@ -200,6 +200,7 @@ const COMMANDS: [&str; 30] = [
     "usage",
     "workflow",
     // talia_server::options.
+    "connect",
     "import",
     "install",
     "methods",
