@@ -14,7 +14,7 @@ use talia_native_client::dictation::{
 };
 use talia_native_client::time::Millis;
 
-use super::{Main, Notice, Open, Page, Pick};
+use super::{Main, Notice, Open, Pick};
 use crate::microphone::{Hear, Opened, REFUSED};
 
 const INTERRUPTED: &str = "Voice recording was interrupted.";
@@ -154,6 +154,7 @@ impl Main {
     /// The page is left: nothing is looked at again, and nothing records.
     pub fn leave_voice_engines(&mut self) {
         self.close_model_test();
+        self.dictation.advanced = false;
         self.dictation.engines.browser = Browser::default();
         if std::mem::take(&mut self.dictation.engines.watching) {
             self.dictation.models_asked = 0;
@@ -555,7 +556,7 @@ impl Main {
             return false;
         }
         // The microphone is open only while its row is looked at.
-        if self.own_settings_page() != Some(Page::Voice) {
+        if !self.voice_looked_at() {
             self.close_model_test();
             return true;
         }

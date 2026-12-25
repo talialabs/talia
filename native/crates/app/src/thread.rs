@@ -5,14 +5,14 @@ use rune::{
 };
 use talia_native_client::glance;
 use talia_native_client::issues::ago;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main, quotes};
 use crate::broadcast_view;
-use crate::look::{COLUMN_PAD, Look, SMALL, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::rows::{self, Shown};
 use crate::{
     agent_sign, browser_float_view, composer, find_view, icons, navigate_view, pane_view,
@@ -76,6 +76,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
 /// the line that says so.
 fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
+    // There is nobody to write to in a thread the server no longer has.
+    if main.thread_row().is_none() && main.thread().is_some_and(ThreadView::is_gone) {
+        return el();
+    }
     let alone = main
         .thread_row()
         .and_then(|row| Some((row, row.runs_under.as_deref()?)));
@@ -202,8 +206,50 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 tx.live_only();
             }
         })
+        .children(delegated(app, main, dark))
         .child(rows)
         .children(put_away(app, main, dark))
+}
+
+/// Over the first message of a thread that an agent on another machine delegated: whose subagent it
+/// is, and the way there where this app has that machine (`TimelineSystemDivider`).
+fn delegated(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let parent = app.delegator(main)?;
+    let look = app.look(dark);
+    let named = match &parent.on {
+        Some(on) => format!("{} on {on}", parent.title),
+        None => parent.title.clone(),
+    };
+    let line = rows::work_line(&icons::AGENT, look.muted)
+        .key("subagent-of")
+        .label(format!("Subagent of {named}"))
+        .child(text("Subagent of").font(WORK).color(look.muted))
+        .child(
+            text(named)
+                .font(WORK)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        );
+    let line = match parent.paired {
+        true => line
+            .role("button")
+            .focusable(true)
+            .help("Open parent thread")
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                app.open_delegator(tx, &parent.machine, &parent.thread);
+            }),
+        false => line.role("note"),
+    };
+    let lane = col()
+        .key("delegated")
+        .w_full()
+        .max_w(look.column + 2.0 * COLUMN_PAD)
+        .px(COLUMN_PAD)
+        .pt(8.0)
+        .pb(8.0);
+    Some(lane.child(line))
 }
 
 /// Under the last message of a thread that is put away: that it is, and the way back. Under one

@@ -86,6 +86,7 @@ use crate::usage_many_scenes;
 use crate::usage_rest_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::ways_on_scenes;
 use crate::ways_scenes;
 use crate::workflows_scenes;
 use crate::writing_scenes;
@@ -729,6 +730,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("ways-on", |app| ways_on_scenes::wrong(app, false)),
+    ("ways-on-dark", |app| ways_on_scenes::wrong(app, true)),
     ("events-answer", |app| events_scenes::answered(app, false)),
     ("events-answer-dark", |app| {
         events_scenes::answered(app, true)
@@ -1553,6 +1556,7 @@ pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        found: Vec::new(),
         own: None,
         other: None,
     }
@@ -2256,8 +2260,14 @@ fn folder_missing(app: &mut App, dark: bool) {
     let Some(main) = app.main_mut() else { return };
     let shell = Arc::make_mut(&mut main.view.shell);
     if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
-        Arc::make_mut(row).cwd = "/home/keeper/code/lighthouse".to_owned();
+        let row = Arc::make_mut(row);
+        row.cwd = "/home/keeper/code/lighthouse".to_owned();
+        row.menu.movable = true;
+        row.menu.refolds = true;
     }
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["threadWorkspaceMoves"] = serde_json::json!(true);
+    main.set_config(&config);
     let view = main.view.clone();
     main.show_at_once(view);
     let gone = serde_json::json!({"entries": [null]});

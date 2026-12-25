@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use talia_native_client::connection::State;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
-    ApiKey, Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, ModelChange, Offer,
-    Options, Provider, Spoken, Way, commit, request_body,
+    ApiKey, Ask, Capabilities, Capture, Chosen, Destination, Draft, Engine, Failure, Heard,
+    ModelChange, Offer, Options, Provider, Spoken, Way, commit, request_body,
 };
 use talia_native_client::{Action, Client, Event, Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -268,7 +268,13 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
         engine: None,
         keys: vec![Provider::Openai],
         no_model: node,
-        spoken: None,
+        // What the model that is offered speaks, before it is there.
+        spoken: node.then(|| Spoken {
+            model: "Parakeet Unified English 0.6B".to_owned(),
+            languages: vec!["en".to_owned()],
+            detects: false,
+            translates: false,
+        }),
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 
@@ -805,24 +811,41 @@ async fn a_dropped_recording_is_not_sent_and_is_silent() {
 }
 
 #[test]
-fn the_choice_of_where_sound_may_go_is_kept_by_server() {
+fn one_choice_of_where_sound_goes_holds_for_all_servers_and_the_earlier_ones_until_then() {
     let folder = tempfile_folder("voice-choice");
     let store = Store::new(folder.clone());
-    assert_eq!(store.voice_choice("one"), Chosen::Nothing);
+    assert_eq!(store.voice_chosen("one"), (Chosen::Nothing, None));
+    assert!(!store.has_voice_choice());
+    // As versions before wrote it, for each server by itself.
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let earlier = r#"{"one":{"way":"cloud","provider":"openai"},"two":null}"#;
+    std::fs::write(folder.join("voice.json"), earlier).expect("written");
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
-    store.keep_voice_choice("one", openai).expect("written");
-    store
-        .keep_voice_choice("two", Chosen::Off)
-        .expect("written");
-    let again = Store::new(folder.clone());
-    assert_eq!(again.voice_choice("one"), openai);
-    assert_eq!(again.voice_choice("two"), Chosen::Off);
-    assert_eq!(again.voice_choice("three"), Chosen::Nothing);
-    again
-        .keep_voice_choice("one", Chosen::Way(Way::Server))
-        .expect("written");
-    assert_eq!(store.voice_choice("one"), Chosen::Way(Way::Server));
-    assert_eq!(store.voice_choice("two"), Chosen::Off);
+    assert_eq!(store.voice_chosen("one"), (openai, None));
+    assert_eq!(store.voice_chosen("two"), (Chosen::Off, None));
+    assert_eq!(store.voice_chosen("three"), (Chosen::Nothing, None));
+    assert_eq!(store.voice_destination(), None);
+    assert!(store.has_voice_choice());
+    let xai = Way::Cloud(Provider::Xai);
+    for way in [xai, Way::Server] {
+        let at = Destination::Server {
+            environment: "two".to_owned(),
+            way,
+        };
+        store.keep_voice_destination(&at).expect("written");
+        let again = Store::new(folder.clone());
+        assert_eq!(again.voice_destination(), Some(at));
+        assert_eq!(again.voice_chosen("two"), (Chosen::Way(way), None));
+        let away = (Chosen::Way(way), Some("two".to_owned()));
+        assert_eq!(again.voice_chosen("one"), away);
+    }
+    let kept = store.keep_voice_destination(&Destination::Off);
+    kept.expect("written");
+    assert_eq!(store.voice_chosen("one"), (Chosen::Off, None));
+    // Of a later version, or broken: nothing goes anywhere, also not where it went before.
+    let later = r#"{"environment":"two","way":"cloud","provider":"new"}"#;
+    std::fs::write(folder.join("voice-destination.json"), later).expect("written");
+    assert_eq!(store.voice_chosen("one"), (Chosen::Off, None));
     std::fs::remove_dir_all(folder).expect("removed");
 }
 
@@ -859,6 +882,16 @@ fn the_model_browser_lists_and_recommends_as_the_web_app_does() {
             .collect();
         if json!(roles) != case["roles"] {
             wrong.push(format!("{case}: {roles:?}"));
+        }
+    }
+    for case in expected["setups"].as_array().expect("cases") {
+        let selected = case["selectedModelId"].as_str().expect("an id");
+        let intent = case["intent"].as_str().expect("a language");
+        let preferred = strings(&case["preferred"]);
+        let tier = tier(&case["benchmarkTier"]);
+        let setup = browser::choose_setup(&models, selected, intent, &preferred, tier);
+        if json!(setup.map(|model| &model.id)) != case["id"] {
+            wrong.push(format!("{case}: {:?}", setup.map(|model| &model.id)));
         }
     }
     for case in expected["filters"].as_array().expect("cases") {

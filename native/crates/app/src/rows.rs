@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use std::collections::HashMap;
 
@@ -15,9 +16,9 @@ use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
 use talia_native_client::quotes;
 use talia_native_client::store::Machine;
-use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
+use talia_native_client::thread::{Ending, Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
-use talia_native_client::timeline::turn_fold::History;
+use talia_native_client::timeline::turn_fold::{History, by_user};
 use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
@@ -31,14 +32,15 @@ use crate::app::secrets;
 use crate::app::viewer;
 use crate::app::{App, Aside, Main, PaneId};
 use crate::failed;
-use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE, WORK, WORK_MEDIUM};
+use crate::look::{Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE, WORK, WORK_MEDIUM};
 use crate::media;
 use crate::read_aloud_view;
 use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, context_handoff_view, diff_stat,
     events_view, forks_view, handoff_card, icons, link_card, links_view, mcp_sign_in_card,
-    navigate_view, plan, printed, quotes_view, secret_card, subagent, tables, warnings_view,
+    navigate_view, plan, printed, quotes_view, readable_error_view, secret_card, subagent, tables,
+    warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -123,17 +125,44 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             }
             apart(head, shown.tight || shown.open)
         }
-        Row::Live { key, item, .. } => {
-            let words = work::line(item, shown.root);
+        Row::Live {
+            key, item, thought, ..
+        } => {
+            let over = thought.as_ref().filter(|_| !shown.open);
+            let over = over.and_then(|thought| match &thought.kind {
+                Kind::Reasoning { text, .. } => Some((thought, work::thought_line(text))),
+                _ => None,
+            });
+            // The thought is all there is to say: the line only says that it is one.
+            let itself = over
+                .as_ref()
+                .is_some_and(|(thought, _)| Arc::ptr_eq(thought, item));
+            let words = match itself {
+                true => thought_word(item).to_owned(),
+                false => work::line(item, shown.root),
+            };
             let line = Line {
                 icon: sign_icon(work::sign(item)),
                 words: &words,
                 failed: false,
             };
             let head = step(look, &line, key, shown.open).hover_fill(look.hover);
-            apart(head, shown.tight)
+            let Some((_, over)) = over else {
+                return apart(head, shown.tight);
+            };
+            let over = thought_over(look, over, key);
+            apart(col().child(over).child(head), shown.tight)
         }
         Row::Answer(item) => answer(item, shown),
+        Row::Meta { item, .. } => match &item.kind {
+            Kind::Assistant { text, .. } => col().pt(2.0).pb(16.0).child(meta(
+                item,
+                text,
+                item.ending != Some(Ending::Interrupted),
+                shown,
+            )),
+            _ => col(),
+        },
         Row::Card { item, .. } => events_view::created(look, item, true, shown.aside.events.opens),
         Row::Fold {
             key,
@@ -188,6 +217,28 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
+}
+
+/// The latest thought of a turn over the line of its step under way.
+fn thought_over(look: &Look, words: String, key: &str) -> El {
+    let toggles = key.to_owned();
+    let sign = icon(&icons::BRAIN, 16.0).color(look.muted);
+    row()
+        .key("thought")
+        .gap(6.0)
+        .items_start()
+        .child(row().w(24.0).h(24.0).center().child(sign))
+        .child(
+            text(words)
+                .font(WORK)
+                .color(look.muted)
+                .py(2.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap()
+                .max_lines(4),
+        )
+        .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
 }
 
 /// The line at the head of a running turn, with what the turn warns of at its end.
@@ -350,8 +401,11 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             said(look, &item.id, text, false, false, shown),
         )),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
-        Kind::Reasoning { text, .. } => {
-            let words = work::line(item, shown.root);
+        Kind::Reasoning { text, streaming } => {
+            let words = match shown.open {
+                true => thought_word(item).to_owned(),
+                false => work::line(item, shown.root),
+            };
             let line = Line {
                 icon: sign_icon(Sign::Thought),
                 words: &words,
@@ -359,7 +413,17 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             };
             let detail = (!text.is_empty()).then(|| {
                 // Built only for an open row.
-                if shown.open { prose(look, text) } else { el() }
+                if !shown.open {
+                    return el();
+                }
+                // Of a long thought that is over the server sends only the beginning. What was
+                // fetched while it was thought is behind what has come since.
+                let whole = shown.aside.details.first().and_then(Option::as_deref);
+                let whole = whole.map(|detail| detail.output.text.as_str());
+                let text = whole
+                    .filter(|whole| whole.len() > text.len())
+                    .unwrap_or(text);
+                thought(&item.id, text, *streaming, shown)
             });
             worked(item, shown, &line, detail)
         }
@@ -392,15 +456,12 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
-        Kind::Stopped(text) => {
-            let row = notice(
-                look,
-                &icons::STOPPED,
-                "Run interrupted",
-                text,
-                look.muted,
-                None,
-            );
+        Kind::Stopped(why) => {
+            let (title, words) = match by_user(why) {
+                true => (&**why, ""),
+                false => ("Run interrupted", &**why),
+            };
+            let row = notice(look, &icons::STOPPED, title, words, look.muted, None);
             events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Error(failed) => {
@@ -412,8 +473,18 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             events_view::retriable(look, row, shown.aside.events.retry.as_ref(), shown.pane)
         }
         Kind::Notice {
-            words, info, count, ..
-        } => warning(look, words, *info, *count),
+            words,
+            info,
+            count,
+            asks,
+            ..
+        } => {
+            let told = shown.aside.mcp.as_ref();
+            let sign_in = asks.as_ref().zip(told).and_then(|(asked, told)| {
+                mcp_sign_in_card::action(look, &item.id, asked, told, shown.pane)
+            });
+            warning(look, words, *info, *count, sign_in)
+        }
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Page(page) => {
@@ -434,7 +505,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             app.side = shown.beside.map(str::to_owned);
             crate::mcp_frame_view::row_of(look, &app, apps, live, spot, shown.dark)
         }
-        Kind::Wake(wake) => events_view::woken(item, wake, shown),
+        Kind::Wake(wake) => match &wake.report {
+            Some(report) => subagent::reported(item, report, shown),
+            None => events_view::woken(item, wake, shown),
+        },
         Kind::Compaction { words, failure, .. } => {
             let took = item.started.zip(item.completed).map(|(from, to)| to - from);
             compaction::line(look, words, failure.as_deref(), took)
@@ -746,15 +820,31 @@ fn answer(item: &Item, shown: &Shown) -> El {
     let Kind::Assistant { text: words, .. } = &item.kind else {
         return item_row(item, shown);
     };
-    let at = item.completed.or(item.started);
-    let meta = row()
-        .key("meta")
+    let meta = meta(item, words, true, shown)
         .mt(6.0)
+        .group_opacity(0.0, 1.0);
+    col()
+        .hover_group()
+        .pb(16.0)
+        .child(events_view::answered(
+            shown,
+            &item.id,
+            words,
+            said(look, &item.id, words, false, true, shown),
+        ))
+        .child(meta)
+}
+
+/// What can be done with an answer, and when it was said. `ended`: also how it was cut off.
+fn meta(item: &Item, words: &str, ended: bool, shown: &Shown) -> El {
+    let look = shown.look;
+    let at = item.completed.or(item.started);
+    row()
+        .key("meta")
         .h(24.0)
         .gap(8.0)
         .items_center()
-        .group_opacity(0.0, 1.0)
-        .children(events_view::ended(look, item))
+        .children(events_view::ended(look, item).filter(|_| ended))
         .children(
             shown
                 .aside
@@ -774,17 +864,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
                 .font(TINY)
                 .color(look.muted)
                 .font_features([(*b"tnum", 1)])
-        }));
-    col()
-        .hover_group()
-        .pb(16.0)
-        .child(events_view::answered(
-            shown,
-            &item.id,
-            words,
-            said(look, &item.id, words, false, true, shown),
-        ))
-        .child(meta)
+        }))
 }
 
 pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &str) -> El {
@@ -982,11 +1062,48 @@ pub(crate) fn prose(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
-/// The agent's list of what it means to do: how far it is, and on request the list.
+/// What an opened thought is called, whose words stand under it.
+fn thought_word(item: &Item) -> &'static str {
+    let thinks = matches!(
+        item.kind,
+        Kind::Reasoning {
+            streaming: true,
+            ..
+        }
+    );
+    match thinks || item.status == Status::Running {
+        true => "Thinking",
+        false => "Thought",
+    }
+}
+
+/// All of a thought, written out as an answer is (`ReasoningTraceContent`).
+fn thought(id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
+    let (look, main) = (shown.look, shown.links);
+    let key = format!("text:{id}");
+    let written = markdown(look, key.clone(), words, streaming, false);
+    let written = links_view::wire(look, main, words, written);
+    code_blocks_view::answer_frames(written, look, &key, words, streaming, &main.code_blocks)
+        .build(&look.kit)
+        .selection_group(false)
+}
+
+/// The agent's list of what it means to do: the step it is at, or when all is done how much that
+/// was, and on request the list.
 fn todo(item: &Item, shown: &Shown, steps: &[(String, Status)]) -> El {
     let look = shown.look;
     let done = { steps.iter() }.filter(|(_, status)| *status == Status::Done);
-    let words = format!("Tasks {}/{}", done.count(), steps.len());
+    // One that is still to come is kept as cancelled.
+    let of = |wanted: Status| { steps.iter() }.find(|(_, status)| *status == wanted);
+    let at = of(Status::Running).or_else(|| of(Status::Cancelled));
+    let at = at
+        .map(|(words, _)| words.trim())
+        .filter(|words| !words.is_empty());
+    let count = format!("Tasks {}/{}", done.count(), steps.len());
+    let words = match at {
+        Some(at) => format!("{count} \u{b7} {at}"),
+        None => count,
+    };
     let line = Line {
         icon: &icons::TODO,
         words: &words,
@@ -1069,13 +1186,8 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         )
         .children(time);
     let detail = (!failed.limit).then(|| {
-        col().pl(30.0).py(4.0).child(
-            text(failed.detail.as_str())
-                .font(BODY.lh(FIRST))
-                .color(look.text.alpha(0.8))
-                .wrap_anywhere()
-                .selectable(true),
-        )
+        let words = readable_error_view::plain(look, &failed.detail);
+        col().pl(30.0).py(4.0).child(words)
     });
     let verify = failed.verify.clone().map(|url| {
         let button = Button::new("Verify Google account")
@@ -1142,8 +1254,8 @@ fn home_widget(look: &Look) -> El {
         )
 }
 
-/// A notice of the server: what it warns of, or only tells.
-fn warning(look: &Look, words: &str, info: bool, count: u32) -> El {
+/// A notice of the server: what it warns of, or only tells, and under it what one can do.
+fn warning(look: &Look, words: &str, info: bool, count: u32, action: Option<El>) -> El {
     let (sign, ink) = match info {
         true => (&icons::ZAP, look.muted),
         false => (&icons::ERROR, look.waiting),
@@ -1154,12 +1266,16 @@ fn warning(look: &Look, words: &str, info: bool, count: u32) -> El {
             .color(look.faint)
             .label(format!("Repeated {count} times"))
     });
-    notice(look, sign, "", words, ink, repeats)
-        .role("article")
-        .label(match info {
-            true => "Notice",
-            false => "Warning",
-        })
+    let line = notice(look, sign, "", words, ink, repeats);
+    let line = match action {
+        // Level with the words.
+        Some(action) => line.child(action.pl(30.0).pt(2.0)),
+        None => line,
+    };
+    line.role("article").label(match info {
+        true => "Notice",
+        false => "Warning",
+    })
 }
 
 /// What stands where the app has nothing to show, so that nobody waits for an agent that waits.

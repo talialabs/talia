@@ -5,7 +5,7 @@ Upstream `6deba9acf3` (`VoiceSettingsPanel.tsx`, `CloudVoiceConfiguration.tsx`,
 `useDictationShortcut.ts`), read on Dec 23. Reading aloud and raw audio are left
 out. "same" is from reading both, not from running them side by side.
 
-57 lines: 37 same, 8 differ, 12 missing.
+57 lines: 41 same, 6 differ, 10 missing. The settings were brought in line on Dec 25.
 
 ## Message field and other fields
 
@@ -57,32 +57,58 @@ screen lock.
 
 | Web | Here | Where (native/crates) |
 |---|---|---|
-| Transcribe with: Off, servers, providers | differs: this server only; no other servers, no Apple Speech | dictation_view.rs:278 |
-| "X can't transcribe audio locally. Choose another destination." | same | dictation_view.rs:278 |
-| Consent before a provider hears anything | same | dictation_view.rs:385 |
-| Manage key: save, enable, remove | differs: rows "API keys" at the foot, not a button by the choice | app/src/voice_keys_view.rs:213 |
+| Transcribe with: Off, every server, the providers through each; with nothing chosen the server on this machine | differs: no Apple Speech, one sign for all providers | app/src/voice_page_view.rs `destination` |
+| "X can't transcribe audio locally. Choose another destination." | same | voice_page_view.rs `destination` |
+| Consent before a provider hears anything | same | voice_page_view.rs `consent` |
+| Manage key: save, enable, remove | same; the rows "API keys" below as well | voice_page_view.rs `manage_key`, app/src/voice_keys_view.rs |
 | OpenRouter's model, as a row and in the dialog | missing |  |
-| "Model" row: the model offered for the language, Download / Use / Ready | missing: only the list | app/src/speech_models_view.rs:224 |
-| Language, its list and what is said of it | same | app/src/voice_device_view.rs:15 |
-| "Checking which languages the model supports…" | missing | voice_device_view.rs:213 |
-| Advanced fold: Microphone, Recognition, Models, Dictionary, Cleanup | differs: one flat page, other order | dictation_view.rs:278 |
-| Microphone order: move, drag, forget | same | app/src/voice_mic_view.rs:231 |
-| Refresh microphones | same | voice_mic_view.rs:405 |
+| "Model" row: the model offered for the language, Download / Use / Ready | same | voice_page_view.rs `summary` |
+| Language, its list and what is said of it | same | app/src/voice_device_view.rs |
+| "Checking which languages the model supports…" | same | voice_device_view.rs `language` |
+| Advanced fold: Microphone, Recognition, Models, Dictionary, Cleanup | same | voice_page_view.rs `groups` |
+| Microphone order: move, drag, forget | same | app/src/voice_mic_view.rs |
+| Refresh microphones | same | voice_mic_view.rs |
 | Test microphone: ten seconds, played back | same | app/src/app/dictation/mic_test.rs |
-| Dictation shortcut mode | same | app/src/voice_words_view.rs:395 |
-| Translate, silence filtering, filler words | same | voice_words_view.rs:231 |
-| Device settings locked, with the reason, while a project is picked | differs: only the dictionary says it | voice_words_view.rs:173 |
-| Streaming, hardware, unload model | same | app/src/voice_engines_view.rs:83 |
-| Model memory, Unload now | differs: asked while the page is open (no fold) | voice_engines_view.rs:163 |
+| Dictation shortcut mode | same | app/src/voice_words_view.rs |
+| Translate, silence filtering, filler words | same, also with "Off" | voice_words_view.rs `recognition` |
+| Device settings locked, with the reason, while a project is picked | differs: only the dictionary says it | voice_words_view.rs |
+| Streaming, hardware, unload model | same | app/src/voice_engines_view.rs |
+| Model memory, Unload now | differs: asked while the page is open (no fold) | voice_engines_view.rs |
 | Models: search, languages, order, downloaded only, benchmarks | same | app/src/voice_models_view.rs:151 |
 | Badges: Recommended, Faster, More accurate, Streaming, Translate | same | voice_models_view.rs:249 |
-| Download progress | same | speech_models_view.rs:40 |
-| Download, cancel, use, delete, stop using a file | same | speech_models_view.rs:40 |
-| Use a file that is already there | same | voice_engines_view.rs:190 |
-| Test model, its words, close | same | voice_engines_view.rs:226 |
-| Test model: why it cannot, in place of the button | missing | voice_engines_view.rs:226 |
-| Your dictionary, aliases | same | voice_words_view.rs:111 |
-| Shared and project dictionary | same | voice_words_view.rs:184 |
-| Clean up transcripts; separate cleanup model and effort | same | voice_words_view.rs:279 |
-| Cleanup instructions: built-in or own | same | voice_words_view.rs:334 |
-| Correction cue | same | voice_words_view.rs:376 |
+| Download progress | same | speech_models_view.rs |
+| Download, cancel, use, delete, stop using a file | same | speech_models_view.rs |
+| Use a file that is already there | same | voice_engines_view.rs |
+| Test model, its words, close | same | voice_engines_view.rs |
+| Test model: why it cannot, in place of the button | missing | voice_engines_view.rs |
+| Your dictionary, aliases | same | voice_words_view.rs |
+| Shared and project dictionary | same | voice_words_view.rs |
+| Clean up transcripts; separate cleanup model and effort | same | voice_words_view.rs |
+| Cleanup instructions: built-in or own | same | voice_words_view.rs |
+| Correction cue | same | voice_words_view.rs |
+
+## Where the sound goes
+
+One choice for the device, `voice-destination.json` in the app's folder (`Destination` in
+client/src/dictation.rs). What earlier versions chose for single servers (`voice.json`) is read, and
+never written, until the first choice for all. With nothing chosen the first server on this machine
+that has an engine is ready, and the first press of the microphone keeps it as the choice; a provider
+is never a default.
+
+The destination may be another server than the thread's (app/src/app/dictation/destination.rs). The
+thread's server keeps the recording, its draft and the cleanup; what it asks of the transcription is
+carried by `App::relay_voice` to the destination's screen, which sends it over its own connection
+under a number of its own (`Guest`), and what comes back is carried the other way. `App::tend_voice`
+tells every screen what the destination offers. A destination that was paired again or removed ends
+the recordings it had with a message that says so.
+
+On the page, the engine's rows (Model, Streaming, Hardware, Models) are drawn from the destination's
+screen and pressed there (`own_machine`); while they are shown that server is asked for its models as
+if the page were its own (`look_at_voice`). A provider's key is saved on the server it is used
+through.
+
+Read aloud reads through the thread's own server: no choice of another server, no local voices and no
+row for word timing, which a talia server does not have.
+
+The rows and their order are also refurnish's; from it come Raw audio as a row above Advanced and the
+words of "Streaming transcription". Its switch "Show words while dictating" is missing here.

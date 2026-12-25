@@ -45,7 +45,7 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_related(&thread);
+                    main.open_subagent(&thread);
                 }
             })
             .build(&look.kit)

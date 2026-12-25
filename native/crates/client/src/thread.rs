@@ -27,7 +27,7 @@ use crate::forks;
 use crate::forks::lineage;
 use crate::mcp_sign_in;
 use crate::other_tools;
-use crate::output::arguments;
+use crate::output::called_with;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
@@ -39,11 +39,15 @@ use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, FileOperation, HistoryPage, ProviderThread, ProviderTurn,
-    Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, FileOperation, ForkSource, HistoryPage, ProviderThread,
+    ProviderTurn, Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem,
+    VisibleItem,
 };
 use crate::workflows::tool::Workflow;
 use crate::{handoff_request, link_request};
+
+/// What is said in place of a thread that the server no longer has.
+pub const GONE: &str = "This thread is no longer available.";
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -276,6 +280,8 @@ pub enum Kind {
         title: Option<String>,
         /// It says that a server needs a sign-in: it stays in its place, where one can answer.
         sign_in: bool,
+        /// That sign-in, where this client can begin it.
+        asks: Option<Box<mcp_sign_in::Asked>>,
     },
     /// A thread the agent made.
     Created {
@@ -335,10 +341,62 @@ pub struct Tool {
     pub viewed: Option<String>,
     /// Of a file change that says more than the one file: see [`crate::work::changed`].
     pub changes: Vec<FileOperation>,
+    /// Of a search of the web.
+    pub found: Vec<Found>,
     /// Of a tool of the server itself: see [`crate::tool_sentences`].
     pub own: Option<Box<crate::tool_sentences::Call>>,
     /// Of a tool of another server: see [`crate::other_tools`].
     pub other: Option<Box<crate::other_tools::Another>>,
+}
+
+/// One thing a search of the web found, or the page a fetch asked for: then the snippet is what it
+/// answered, or why it failed. What was not said is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+}
+
+impl Found {
+    fn read(results: &Value) -> Vec<Self> {
+        let words = |value: &Value| value.as_str().unwrap_or_default().trim().to_owned();
+        let all = results.as_array().into_iter().flatten();
+        all.map(|one| Self {
+            title: words(&one["title"]),
+            url: words(&one["url"]),
+            snippet: cut(words(&one["snippet"])),
+        })
+        .collect()
+    }
+
+    /// What it is called where it is a line.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match (&*self.title, &*self.url) {
+            ("", "") => "Search result",
+            ("", url) => url,
+            (title, _) => title,
+        }
+    }
+}
+
+/// Why a search of files failed: it stands as the one thing it found (`fileSearchFailureText`).
+fn search_failure(status: &str, results: &Value) -> Option<String> {
+    let [only] = results.as_array()?.as_slice() else {
+        return None;
+    };
+    if status != "failed" || !only["line"].is_null() || !only["column"].is_null() {
+        return None;
+    }
+    let said = only["preview"].as_str()?.trim();
+    let error: Option<serde_json::Map<String, Value>> = serde_json::from_str(said).ok();
+    let message = error.filter(|error| error.len() == 1);
+    let message = message
+        .as_ref()
+        .and_then(|error| error.get("message")?.as_str());
+    let words = message.map(str::trim).filter(|message| !message.is_empty());
+    Some(words.unwrap_or(said).to_owned()).filter(|words| !words.is_empty())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,6 +410,14 @@ pub enum ToolKind {
 
 /// A row shows the beginning of an output; keeping megabytes of it would only cost memory.
 pub const LONGEST_OUTPUT: usize = 20_000;
+
+impl ThreadView {
+    /// The server has no such thread: there is nothing to read here and nobody to write to.
+    #[must_use]
+    pub fn is_gone(&self) -> bool {
+        !self.loaded && self.problem.as_deref() == Some(GONE)
+    }
+}
 
 /// Whether a text ends here because no more of it is kept.
 #[must_use]
@@ -446,6 +512,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            found: Vec::new(),
             own: None,
             other: None,
         }))
@@ -484,7 +551,10 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "command_execution" => tool(
             ToolKind::Command,
             "Ran command",
-            as_text(item.input.take()),
+            match item.input.take() {
+                Value::String(command) => cut(background::command_text(&command)),
+                input => as_text(input),
+            },
             as_text(item.output.take()),
             None,
             item.exit_code,
@@ -513,18 +583,19 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             ToolKind::Search,
             "Searched files",
             text(&mut item.pattern),
-            String::new(),
+            search_failure(&item.status, &item.results).map_or_else(String::new, cut),
             None,
             None,
         ),
-        "web_search" => tool(
-            ToolKind::Web,
-            "Searched the web",
-            item.patterns.take().unwrap_or_default().join(", "),
-            String::new(),
-            None,
-            None,
-        ),
+        "web_search" => {
+            let patterns = item.patterns.take().unwrap_or_default().join(", ");
+            let title = "Searched the web";
+            let mut search = tool(ToolKind::Web, title, patterns, String::new(), None, None);
+            if let Some(Kind::Tool(tool)) = &mut search {
+                tool.found = Found::read(&item.results);
+            }
+            search
+        }
         "subagent" => Some(Kind::Agent(Box::new(Agent {
             id: text(&mut item.subagent_id),
             app_owned: item.origin.as_deref() == Some("app_owned"),
@@ -574,6 +645,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             };
             let named = name.as_deref().filter(|name| !name.is_empty());
             let named = named.or(item.title.as_deref());
+            let skill = named.and_then(|name| other_tools::skill(name, &item.input));
             let own = named.and_then(|name| {
                 let status = item.status.as_str();
                 tool_sentences::read(name, status, declined, &item.input, &item.output)
@@ -581,6 +653,14 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             let other = named
                 .filter(|_| own.is_none())
                 .and_then(|name| other_tools::read(name, item.title.as_deref(), &item.tool_source));
+            let other = match skill {
+                Some((skill, _)) => Some(Box::new(other_tools::Another {
+                    heading: Some(format!("Skill: {skill}")),
+                    source: other.and_then(|other| other.source),
+                })),
+                None => other,
+            };
+            let args = called_with(named, &item.input);
             Some(Kind::Tool(Tool {
                 own,
                 other,
@@ -596,12 +676,13 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 }),
                 lines: None,
                 exit_code: None,
-                args: arguments(&item.input),
+                args,
                 // A long input is sent as a summary of it.
                 omitted: omitted || item.input.get("truncated").is_some(),
                 description: String::new(),
                 declined,
                 changes: Vec::new(),
+                found: Vec::new(),
             }))
         }
         "todo_list" => {
@@ -624,14 +705,15 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             &item.retry,
         ))),
         "system_notice" => Some(match mcp_sign_in::read(item) {
-            Some(asked) => Kind::McpSignIn(Box::new(asked)),
-            None => {
+            Some((asked, true)) => Kind::McpSignIn(Box::new(asked)),
+            asked => {
                 let server = item.mcp_sign_in["server"].as_str();
                 let words = events::notice_words(&text(&mut item.message), server);
                 let title = item.title.take().map(|title| title.trim().to_owned());
                 Kind::Notice {
                     title: title.filter(|title| !title.is_empty() && *title != words.trim()),
                     sign_in: server.is_some(),
+                    asks: asked.map(|(asked, _)| Box::new(asked)),
                     info: item.level.as_deref() == Some("info"),
                     words,
                     count: 1,
@@ -679,7 +761,13 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 item.summary.as_deref().unwrap_or_default(),
                 item.detail.as_str(),
             );
-            wake.child = source.and_then(|source| source.child_thread_id.clone());
+            let subagent = |source: &&ForkSource| {
+                matches!(source.work.as_str(), "subagent" | "delegated_task")
+            };
+            if let Some(source) = source.filter(subagent) {
+                wake.child.clone_from(&source.child_thread_id);
+                wake.tasks = (source.work == "delegated_task").then(|| source.task_ids.clone());
+            }
             Some(Kind::Wake(wake))
         }
         "approval_request" => Some(Kind::Approval(Approval {
@@ -803,6 +891,8 @@ struct Wire {
     files: Vec<File>,
     /// Of a request to stop: when it was asked, and whether it went unanswered.
     asked: Option<Millis>,
+    /// Only the beginning of the text is here.
+    text_omitted: bool,
     unresponsive: bool,
     /// Of a `/compact` that was sent by itself.
     idle: Option<resume::Reason>,
@@ -895,6 +985,7 @@ impl Entry {
             asked: asked
                 .filter(|_| interrupt)
                 .and_then(|at| crate::time::millis(at)),
+            text_omitted: item.text_omitted == Some(true),
             unresponsive: interrupt && item.unresponsive_at.is_some(),
             id: item.id.clone(),
             kind: item.kind,
@@ -1080,13 +1171,21 @@ impl ThreadFold {
     pub(crate) fn fetchable(&self, item: &str) -> Option<Fetchable> {
         let entry = self.entries.iter().rfind(|entry| entry.wire.id == item)?;
         let item = entry.item.as_ref()?;
-        let Kind::Tool(tool) = &item.kind else {
-            return None;
+        let (command, omitted) = match &item.kind {
+            Kind::Tool(tool) => (
+                tool.kind == ToolKind::Command,
+                // A change never carries its diff unless it failed, and a read file's lines are
+                // only in a whole answer.
+                tool.omitted
+                    || tool.kind == ToolKind::Edit
+                    || crate::work::action(tool) == crate::work::Action::Read,
+            ),
+            Kind::Reasoning { .. } => (false, entry.wire.text_omitted),
+            _ => return None,
         };
         Some(Fetchable {
-            command: tool.kind == ToolKind::Command,
-            // A change never carries its diff unless it failed.
-            omitted: tool.omitted || tool.kind == ToolKind::Edit,
+            command,
+            omitted,
             revision: match item.status {
                 Status::Running => "live".to_owned(),
                 _ => format!("{:?}", item.completed),
@@ -1275,6 +1374,17 @@ impl ThreadFold {
                     new.told(record);
                     (new != *agent).then_some(Kind::Agent(new))
                 }),
+                Kind::Wake(wake) if wake.child.is_some() => {
+                    let records = self.subagents.values().map(|record| &**record);
+                    let report = agent::report(records, wake, item.started.or(item.completed));
+                    let report = report.map(Box::new);
+                    (report != wake.report).then(|| {
+                        Kind::Wake(Wake {
+                            report,
+                            ..wake.clone()
+                        })
+                    })
+                }
                 _ => None,
             };
             if let (Some(kind), Some(item)) = (kind, &mut self.entries[index].item) {
@@ -2167,7 +2277,10 @@ fn once(items: impl Iterator<Item = Arc<Item>>) -> Vec<Arc<Item>> {
     let mut out: Vec<Arc<Item>> = Vec::new();
     let mut said: HashMap<(Option<String>, bool, String), usize> = HashMap::new();
     for item in items {
-        let Kind::Notice { words, info, .. } = &item.kind else {
+        let Kind::Notice {
+            words, info, asks, ..
+        } = &item.kind
+        else {
             out.push(item);
             continue;
         };
@@ -2178,8 +2291,15 @@ fn once(items: impl Iterator<Item = Arc<Item>>) -> Vec<Arc<Item>> {
         match first {
             Some(at) => {
                 let first = Arc::make_mut(&mut out[at]);
-                if let Kind::Notice { count, .. } = &mut first.kind {
+                if let Kind::Notice {
+                    count, asks: held, ..
+                } = &mut first.kind
+                {
                     *count += 1;
+                    // A sign-in from before the last of them does not answer it.
+                    if asks.is_some() {
+                        held.clone_from(asks);
+                    }
                 }
             }
             None => {
