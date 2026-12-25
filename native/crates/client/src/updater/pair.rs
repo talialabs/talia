@@ -181,7 +181,7 @@ impl Pair {
 /// The first words with which `talia` is no server: its commands for a terminal, and the helpers that
 /// a server or an agent starts, which end with those. Every other word is a folder that it is to
 /// serve. A test compares this with the server's own code.
-const COMMANDS: [&str; 30] = [
+const COMMANDS: [&str; 31] = [
     // talia_cli's.
     "app",
     "auth",
