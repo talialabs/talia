@@ -39,7 +39,6 @@ use crate::app::{App, Main, Screen};
 use crate::broadcast_view;
 use crate::composer;
 use crate::drafts_view;
-use crate::environments;
 use crate::find_view;
 use crate::folders_view;
 use crate::glance_card_view;
@@ -253,7 +252,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         }))
         .children(updates_view::sidebar(look, main))
         .children(low_limits_view::view(app, look, main))
-        .child(environments::switcher(app, main, dark).key("machines"))
         .child(
             pages_view::footer(app, look, main)
                 .key("footer")
@@ -401,7 +399,6 @@ fn rail(main: &Main, look: &Look) -> El {
             },
             hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
-        .child(environments::sign(main, look))
 }
 
 /// After a press of the keyboard it goes on from the button that stands in this one's place.

@@ -193,9 +193,7 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
 
     // Removing the server removes what was kept of it.
     let id = session.environment_id.clone();
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id}"));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &id);
     until(&mut runtime, "the copy gone", |_| {
         copies(&folder).is_empty()
     });

@@ -149,6 +149,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
         );
     let (again, renamed, asked, connected) =
         (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
+    let there = (app.machines.current.as_deref() != Some(id)).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
     let asks = (app.machines.removing.as_deref() == Some(id))
         .then(|| environments::confirm(app, look, machine));
@@ -172,6 +173,15 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .focusable(true)
                 .checked(pinned),
         )
+        .children(there.map(|there| {
+            of_row(
+                look,
+                format!("machine-show:{there}"),
+                "Switch to",
+                format!("Switch to {label}"),
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| app.go_to_machine(&there, tx))
+        }))
         .children(pair.then(|| {
             of_row(
                 look,

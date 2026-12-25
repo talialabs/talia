@@ -215,14 +215,11 @@ fn a_second_key_does_not_delete_a_side_chat() {
 #[test]
 fn a_second_key_does_not_remove_a_machine() {
     let mut runtime = scene("environments");
-    if runtime.find("environment-list").is_none() {
-        click(&mut runtime, "environments");
-    }
+    crate::machines::environments(&mut runtime);
     let elements = runtime.elements();
     let opener = elements.iter().find_map(|one| {
         let last = one.path.rsplit('/').next().unwrap_or_default();
-        last.starts_with("remove-environment:")
-            .then(|| last.to_owned())
+        last.starts_with("machine-remove:").then(|| last.to_owned())
     });
     let opener = opener.expect("a machine that can go");
     asks_and_says_no(&mut runtime, &opener, "remove-cancel", "remove-confirm");
@@ -234,10 +231,8 @@ fn a_second_key_does_not_remove_a_machine() {
 #[test]
 fn a_held_key_does_not_remove_a_machine() {
     let mut runtime = scene("environments");
-    if runtime.find("environment-list").is_none() {
-        click(&mut runtime, "environments");
-    }
-    let row = "environment:laptop";
+    crate::machines::environments(&mut runtime);
+    let row = "machine:laptop";
     let hold = |runtime: &mut Runtime<App>, code| {
         for _ in 0..5 {
             stroke(runtime, code, true);
@@ -245,13 +240,13 @@ fn a_held_key_does_not_remove_a_machine() {
         assert!(runtime.find(row).is_some());
     };
     for code in [SPACE, ENTER] {
-        tab_to(&mut runtime, "remove-environment:laptop");
+        tab_to(&mut runtime, "machine-remove:laptop");
         stroke(&mut runtime, code, false);
         hold(&mut runtime, code);
     }
     // The question stands, from Space; "Cancel" has the keyboard.
     if runtime.find("remove-confirm").is_none() {
-        tab_to(&mut runtime, "remove-environment:laptop");
+        tab_to(&mut runtime, "machine-remove:laptop");
         stroke(&mut runtime, SPACE, false);
     }
     tab_to(&mut runtime, "remove-confirm");

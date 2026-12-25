@@ -29,7 +29,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
+| Several servers | one list of all their threads; Settings, "Environments": switch, "Add environment", remove. The sidebar names none; a sign at its foot says when one out of sight is not reached | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
 
@@ -1849,8 +1849,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   is pinned from its row (kept among this computer's preferences as
   `pinnedEnvironmentIds`; removing the machine drops it). One pin counts in
   every list of machines (`app/pins.rs`, `pin_view.rs`): here, "Run on" of a new
-  thread, the list at the foot of the sidebar (under "Pinned" and "Other
-  environments", as the web's Settings lists saved machines) and load balancing.
+  thread, the settings' saved machines (under "Pinned" and "Other
+  environments") and load balancing.
   An open list keeps its order until it is opened again. The pin shortcut
   (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
   The sidebar's filter by machine lists them first too. The web's settings scope

@@ -1,5 +1,5 @@
 //! Pinned machines. One pin counts in every list of machines: the usage page's, "Run on" of a new
-//! thread, the list at the foot of the sidebar (which is this app's list of saved machines) and the
+//! thread, the settings' list of saved machines and the
 //! preferences of load balancing (`useEnvironmentPin.ts`, `orderPinnedEnvironmentsFirst`).
 
 use rune::Tx;
@@ -67,7 +67,6 @@ impl App {
             let run_on = key.strip_prefix("run-on:").filter(|id| *id != "auto");
             run_on
                 .or_else(|| key.strip_prefix("usage-machine-"))
-                .or_else(|| key.strip_prefix("environment:"))
                 .or_else(|| key.strip_prefix("machine-pin:"))
         }) else {
             return false;

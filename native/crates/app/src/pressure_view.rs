@@ -5,6 +5,7 @@ use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use talia_native_client::pressure::{self, Agent, Hide, KINDS, Kind, Strained};
 
 use crate::app::{App, Main};
+use crate::environments;
 use crate::icons;
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -16,13 +17,28 @@ const SIGN: &str = "host-pressure";
 /// And of its list.
 const LIST: &str = "pressure-list";
 
-/// What goes at the right end of the sidebar's foot: the warning, and after it what `release` has
-/// there, so that the arrow of an update always stands in the corner.
+/// What goes at the right end of the sidebar's foot: that a server is not reached, the warning, and
+/// after them what `release` has there, so that the arrow of an update always stands in the corner.
 pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El> {
-    let shown = app.strained(main);
-    let Some(words) = pressure::sign_words(&shown) else {
+    let signs: Vec<El> = { environments::lost(app, look).into_iter() }
+        .chain(sign(app, main, look))
+        .collect();
+    if signs.is_empty() {
         return release;
-    };
+    }
+    // What `release` ends with stands last. One gap pushes both to the end; it brings its own.
+    let last = release.len().saturating_sub(1);
+    if release.is_empty() && !pages_view::covered(main) {
+        release.push(el().key("pressure-gap").grow(1.0));
+        release.extend(signs);
+    } else {
+        release.splice(last..last, signs);
+    }
+    release
+}
+
+fn sign(app: &App, main: &Main, look: &Look) -> Option<El> {
+    let words = pressure::sign_words(&app.strained(main))?;
     let sign = foot_button(look, SIGN)
         .label(words.clone())
         .help(words)
@@ -36,15 +52,7 @@ pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El
                 tx.focus(LIST, false);
             }
         });
-    // What `release` ends with stands last. One gap pushes both to the end; it brings its own.
-    let last = release.len().saturating_sub(1);
-    if release.is_empty() && !pages_view::covered(main) {
-        release.push(el().key("pressure-gap").grow(1.0));
-        release.push(sign);
-    } else {
-        release.insert(last, sign);
-    }
-    release
+    Some(sign)
 }
 
 fn close(app: &mut App) {

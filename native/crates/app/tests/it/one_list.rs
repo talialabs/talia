@@ -64,8 +64,7 @@ pub(crate) fn pair_both(store: &Store, link_a: &str, link_b: &str) -> (String, S
         open(runtime) == Some("one")
     });
     let id_a = store.load().expect("a session").environment_id;
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, link_b);
     until(&mut runtime, "both in the list", |runtime| {
@@ -1269,9 +1268,7 @@ fn back_and_forward_go_through_the_places_of_every_server() {
     // A server that is removed takes its places with it.
     goes(&mut runtime, "one/card", "first", "one");
     assert!(runtime.state.main().expect("shown").can_go(true));
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id_b}"));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &id_b);
     assert!(runtime.state.machines.parked(&id_b).is_none());
     assert_eq!(open(&runtime), Some("one"));
     // What stays is the first server's own places.

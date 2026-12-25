@@ -21,11 +21,7 @@ fn started(store: &Store) -> Runtime<App> {
 }
 
 fn page(runtime: &mut Runtime<App>) {
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.open_settings(Page::Environments);
-    });
-    settle(runtime);
+    crate::machines::environments(runtime);
 }
 
 fn on_page(runtime: &Runtime<App>) -> bool {
@@ -486,7 +482,6 @@ fn palette(runtime: &mut Runtime<App>, words: &str) {
 #[test]
 fn the_palette_finds_the_page_and_what_is_done_there() {
     let mut runtime = scene("environments");
-    runtime.update(|app, _| app.machines.open = false);
     palette(&mut runtime, "connections");
     assert!(on_page(&runtime));
 

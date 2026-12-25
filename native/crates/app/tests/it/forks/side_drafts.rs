@@ -118,8 +118,7 @@ fn a_side_draft_outlives_a_restart_a_message_on_its_way_and_a_new_pairing() {
     holds(&mut runtime, &chat, "notes.txt · 8 B half written");
 
     // The same server paired again.
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     pair(&mut runtime, &links[1]);
     open_side(&mut runtime, &chat);
     holds(&mut runtime, &chat, "notes.txt · 8 B half written");
