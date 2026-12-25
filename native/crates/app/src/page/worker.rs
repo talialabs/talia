@@ -220,6 +220,7 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
         }));
         let why = match opened {
             Ok(Ok(opened)) => {
+                let lacks = opened.lacks().map(ToString::to_string);
                 let shown = Shown {
                     page: opened,
                     held: 0..0,
@@ -228,7 +229,10 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                     is_touched: true,
                 };
                 self.pages.insert(page, shown);
-                return Ok(());
+                return match lacks {
+                    Some(why) => Said::Lacks { page, why }.send(self.to),
+                    None => Ok(()),
+                };
             }
             Ok(Err(why)) => why.to_string(),
             Err(_) => "it could not be read".to_owned(),

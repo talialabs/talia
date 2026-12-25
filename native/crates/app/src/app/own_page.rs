@@ -1,8 +1,8 @@
-//! The pages an agent showed, drawn on this computer (`crate::page`) instead of by the server: which
-//! are open, what of them is painted, and what a person does to them.
+//! The pages an agent showed, drawn on this computer (`crate::page`): which are open, what of them is
+//! painted, and what a person does to them.
 //!
-//! One worker draws all pages of a server. A page it cannot draw as a browser does, or that brought
-//! it down twice, is the server's picture again (`super::html`), for as long as the app runs.
+//! One worker draws all pages of a server. A page that brought it down twice is not opened again
+//! until the person asks for that. No browser is started for one, here or on the server.
 //!
 //! A page is a column of strips ([`STRIP`] of the screen's rows each). Only those on the screen and
 //! next to it are painted, and the strips of the last few pages are kept when they leave it.
@@ -45,7 +45,7 @@ const HINT: Millis = 400;
 const TURNING: Millis = 150;
 /// A page that brought the worker down so often is not opened again.
 const STRIKES: u32 = 2;
-/// After so many workers in a row that ended with nothing to do, pages are the server's.
+/// After so many workers in a row that ended with nothing to do, none is started any more.
 const LOSSES: u32 = 3;
 /// Longer than any page the server takes.
 const LONGEST: usize = 32 * 1024 * 1024;
@@ -53,12 +53,12 @@ const LONGEST: usize = 32 * 1024 * 1024;
 /// A page as one spot shows it.
 pub type Key = (Spot, String);
 
-/// Why a page is the server's to draw.
+/// Why a page is not shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Refused {
-    /// The worker cannot draw it, or did not live through it.
-    Unfit,
-    /// Its text could not be had: trying again may help.
+pub enum Failed {
+    /// There is nothing in it, the worker did not live through it, or there is no worker.
+    Undrawn,
+    /// Its text could not be had.
     Unread,
 }
 
@@ -220,8 +220,11 @@ pub struct State {
     /// What the pages say, as the server has them, and those that were asked for.
     texts: HashMap<String, Arc<str>>,
     asking: HashSet<String>,
-    /// The pages the server draws after all.
-    refused: HashMap<String, Refused>,
+    failed: HashMap<String, Failed>,
+    /// No worker can be started, or none lives.
+    is_broken: bool,
+    /// What the worker said of pages that it does not show as a browser does.
+    lacks: HashMap<String, String>,
     /// How often the worker was lost over a page.
     strikes: HashMap<String, u32>,
     /// How often it was lost over none since one last painted something.
@@ -250,7 +253,9 @@ impl Default for State {
             pages: HashMap::new(),
             texts: HashMap::new(),
             asking: HashSet::new(),
-            refused: HashMap::new(),
+            failed: HashMap::new(),
+            is_broken: false,
+            lacks: HashMap::new(),
             strikes: HashMap::new(),
             losses: 0,
             heights: HashMap::new(),
@@ -274,10 +279,17 @@ fn whole(width: f32) -> u32 {
 }
 
 impl State {
-    /// Whether this page is drawn here.
+    /// Why this page is not shown.
     #[must_use]
-    pub fn draws(&self, attachment: &str) -> bool {
-        self.on && !self.refused.contains_key(attachment)
+    pub fn failed(&self, attachment: &str) -> Option<Failed> {
+        let is_broken = self.is_broken.then_some(Failed::Undrawn);
+        self.failed.get(attachment).copied().or(is_broken)
+    }
+
+    /// What of this page is not shown as in a browser.
+    #[must_use]
+    pub fn lacks(&self, attachment: &str) -> Option<&str> {
+        self.lacks.get(attachment).map(String::as_str)
     }
 
     #[must_use]
@@ -304,11 +316,12 @@ impl State {
         found.map(|(key, _)| key.clone())
     }
 
-    /// Forgets that a page's text could not be had.
+    /// Forgets that a page could not be shown.
     pub(super) fn try_again(&mut self, attachment: &str) {
-        if self.refused.get(attachment) == Some(&Refused::Unread) {
-            self.refused.remove(attachment);
-        }
+        self.failed.remove(attachment);
+        self.strikes.remove(attachment);
+        self.is_broken = false;
+        self.losses = 0;
     }
 
     /// Closes a page in the worker. What was painted of it stays.
@@ -493,7 +506,7 @@ impl Main {
     /// Takes a page one step on: its text, then the worker, then the strips.
     fn tend_own_page(&mut self, key: &Key) {
         let own = &mut self.html.own;
-        if self.aside || !own.draws(&key.1) {
+        if self.aside || !own.on || own.failed(&key.1).is_some() {
             return;
         }
         let text = own.texts.get(&key.1).cloned();
@@ -551,7 +564,7 @@ impl Main {
         self.html.version += u64::from(let_go);
     }
 
-    /// Whether there is a worker now. Without one all pages are the server's.
+    /// Whether there is a worker now.
     fn start_page_worker(&mut self) -> bool {
         let own = &mut self.html.own;
         // A page needs it now, though none may be on the screen yet: its rest begins anew.
@@ -563,9 +576,10 @@ impl Main {
         let program = program.or_else(|| host::this_program(own.began).ok());
         let started = program
             .and_then(|program| Worker::start(&program, own.patience, own.waker.clone()).ok());
-        own.on = started.is_some();
         own.worker = started;
         if own.worker.is_none() {
+            own.stop();
+            own.is_broken = true;
             self.html.version += 1;
         }
         self.html.own.worker.is_some()
@@ -606,7 +620,7 @@ impl Main {
         let own = &mut self.html.own;
         own.asking.remove(attachment);
         let Some(text) = text else {
-            self.refuse_own_page(attachment, Refused::Unread);
+            self.refuse_own_page(attachment, Failed::Unread);
             return;
         };
         own.texts.insert(attachment.to_owned(), text.into());
@@ -635,10 +649,10 @@ impl Main {
             })
     }
 
-    /// From now on the server draws this page.
-    fn refuse_own_page(&mut self, attachment: &str, why: Refused) {
+    /// This page is not shown until the person asks for it again.
+    fn refuse_own_page(&mut self, attachment: &str, why: Failed) {
         let own = &mut self.html.own;
-        own.refused.insert(attachment.to_owned(), why);
+        own.failed.insert(attachment.to_owned(), why);
         own.texts.remove(attachment);
         let same = |key: &&Key| key.1 == attachment;
         let keys: Vec<Key> = own.pages.keys().filter(same).cloned().collect();
@@ -684,6 +698,7 @@ impl Main {
             Said::Laid { page, .. }
             | Said::Drawn { page, .. }
             | Said::Told { page, .. }
+            | Said::Lacks { page, .. }
             | Said::Refused { page, .. } => *page,
         };
         // One that was closed in the meantime.
@@ -729,7 +744,11 @@ impl Main {
                 self.tend_own_page(&key);
             }
             Said::Told { told, .. } => self.own_page_told(&key, told, now),
-            Said::Refused { .. } => self.refuse_own_page(&key.1, Refused::Unfit),
+            Said::Lacks { why, .. } => {
+                own.lacks.insert(key.1, why);
+                self.html.version += 1;
+            }
+            Said::Refused { .. } => self.refuse_own_page(&key.1, Failed::Undrawn),
         }
     }
 
@@ -795,7 +814,7 @@ impl Main {
         own.stop();
         self.html.version += 1;
         if own.losses >= LOSSES {
-            own.on = false;
+            own.is_broken = true;
             return;
         }
         let mut given_up = Vec::new();
@@ -807,7 +826,7 @@ impl Main {
             }
         }
         for name in given_up {
-            self.refuse_own_page(&name, Refused::Unfit);
+            self.refuse_own_page(&name, Failed::Undrawn);
         }
         let waits = |one: &Shown| !one.visible.is_empty() || one.wanted.is_some();
         let pages = self.html.own.pages.iter();

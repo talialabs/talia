@@ -2,9 +2,10 @@
 
 `html_render` and `html_preview` leave a whole HTML page behind. The web shows it in a frame. The
 native app draws it itself, with [Blitz](https://github.com/DioxusLabs/blitz) (HTML, CSS and
-JavaScript without a browser), and falls back to the server's picture of it
-(`crates/talia-preview`, "A page an agent showed, run" in [native.md](native.md)) for a page Blitz
-cannot show as a browser does.
+JavaScript without a browser). No browser is started for a page, here or on the server: what Blitz
+cannot show is left out or stands in a plain box (`STANDS_IN`), a line under the page names the first
+such thing (`Page::lacks`), and a page that is empty or brought the worker down twice says that it could
+not be drawn, with "Try again".
 
 ## Parts
 
@@ -24,8 +25,8 @@ cannot show as a browser does.
   script asks for is bounded, because the painter takes any number at its word: far points, thin
   dashes, wide shadows, clips in clips, and 64 million pixels in all. Boa does not say which canvases
   a script has let go of, so the ones longest unused and not in the page are emptied first; a page
-  that asks for such a one again is refused.
-- `Unsupported` refuses a page: elements and styles without a counterpart (`<video>`, `<select>`,
+  that asks for such a one again when it is opened says that it lacks it.
+- `Unsupported` is what a page lacks, and the rest of it is shown: elements and styles without a counterpart (`<video>`, `<select>`,
   a slider that is styled part by part, container queries, 3D), WebGL and filters on a canvas, an
   address outside the page (`//cdn…` too), a script that fails or never ends. A file beside the page
   (`css/style.css`) is not outside: a browser that has the same text cannot find it either.
@@ -34,13 +35,13 @@ cannot show as a browser does.
   (`wire.rs`). It names the page it works on (`Said::At`), also for a timer, layout and painting, and
   is killed when it is busy for longer than `PATIENCE` without a word; the page it named is to blame.
   It may use 4 GiB of address space (not on a Mac) and has no environment. A panic over a page only
-  refuses that page.
+  ends that page.
 - `app/own_page.rs`: which pages are open, their strips (512 rows of the screen each), what is
   painted. Only strips on the screen and next to it are; those of the last eight pages are kept.
   After two minutes without a page on the screen the process ends, and at once when its server is put
   aside. The pages of a pane that closes are closed with it. A page that brought the process down
-  twice is the server's picture for as long as the app runs; when the process ends by itself three
-  times in a row before anything was painted, all pages are.
+  twice is not opened again until "Try again" is pressed; when the process ends by itself three times
+  in a row before anything was painted, or cannot be started, no page is.
 - `own_page_view.rs`: strips as `Pixels`, one of theirs to one of the screen's, and the mouse, wheel
   and keys to the page. Keys are the app's, but for a field for text, the arrows of a focused slider
   and a page whose script listens for keys (`Told::Typing`, `Told::Keys`). `page_look.rs` turns the

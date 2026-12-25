@@ -1,12 +1,42 @@
-//! A page that would not be what a browser shows is refused, and nothing is fetched for one.
+//! A page that is not what a browser shows says so, the rest of it is shown, and nothing is fetched
+//! for one.
 
 use talia_native_page::Unsupported;
 
-use crate::open;
+use crate::{open, open_anyway, place, words};
 
 fn refused(body: &str) -> Unsupported {
     let html = format!("<!doctype html><html><head></head><body>{body}</body></html>");
     open(&html, 400.0).err().expect("it is refused")
+}
+
+#[test]
+fn the_rest_of_such_a_page_is_shown() {
+    for (part, what) in [
+        ("<video src=x></video>", "video"),
+        ("<iframe src='https://example.com'></iframe>", "iframe"),
+        (
+            "<img src='https://example.com/a.png' width=9 height=9>",
+            "img",
+        ),
+        ("<script>nothing.here()</script>", "p"),
+        ("<script>while(true){}</script>", "p"),
+        ("<script src='https://example.com/a.js'></script>", "p"),
+        (
+            "<select><option>a</option><option selected>b</option></select>",
+            "select",
+        ),
+    ] {
+        let html = format!(
+            "<!doctype html><html><body><p>before</p>{part}\
+             <h1>x</h1><script>document.querySelector('h1').textContent = 'after'</script></body></html>"
+        );
+        let mut page = open_anyway(&html, 400.0).expect(part);
+        assert!(page.lacks().is_some(), "{part}");
+        assert_eq!(words(&mut page, "h1"), "after", "{part}");
+        let [_, _, wide, tall] = place(&mut page, what);
+        assert!(wide > 0.0 && tall > 0.0, "{part}: {wide} {tall}");
+    }
 }
 
 #[test]

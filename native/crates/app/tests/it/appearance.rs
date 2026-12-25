@@ -929,18 +929,18 @@ fn a_wide_html_preview_reaches_past_the_messages_and_goes_back() {
     let folder = home.path().to_path_buf();
     let mut runtime = scene_with(folder, "html-page", SIZE, || scenes::NOW);
     settle(&mut runtime);
-    let page = width(&runtime, "page-light");
+    let page = width(&runtime, "own-page");
     let messages = width(&runtime, "composer");
     runtime.state.set_look("htmlPreviewWidth", json!("full"));
     settle(&mut runtime);
-    let wide = width(&runtime, "page-light");
+    let wide = width(&runtime, "own-page");
     // With the details' column beside it there is not much more room than that.
     assert!(wide > page + 40.0, "{wide} {page}");
     // The messages and the field stay as wide as they were.
     assert!((width(&runtime, "composer") - messages).abs() < 1.0);
     runtime.state.set_look("htmlPreviewWidth", json!("chat"));
     settle(&mut runtime);
-    assert!((width(&runtime, "page-light") - page).abs() < 1.0);
+    assert!((width(&runtime, "own-page") - page).abs() < 1.0);
 }
 
 #[test]

@@ -82,12 +82,19 @@ pub enum Said {
         page: u64,
         told: Told,
     },
+    /// Something in the page is not shown as a browser would show it.
+    Lacks {
+        page: u64,
+        why: String,
+    },
     /// The page cannot be shown here.
     Refused {
         page: u64,
         why: String,
     },
 }
+
+const LONGEST_WHY: usize = 160;
 
 fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
@@ -182,6 +189,7 @@ impl Said {
                 rgba,
             ),
             Self::Told { page, told } => send(to, &json!({"told": page, "what": told}), &[]),
+            Self::Lacks { page, why } => send(to, &json!({"lacks": page, "why": why}), &[]),
             Self::Refused { page, why } => send(to, &json!({"refused": page, "why": why}), &[]),
         }
     }
@@ -227,6 +235,12 @@ impl Said {
         if let Some(page) = number("told") {
             let told = part(&head["what"])?;
             return Ok(Self::Told { page, told });
+        }
+        if let Some(page) = number("lacks") {
+            // It names what the page says, which may be long.
+            let why: String = part(&head["why"])?;
+            let why = why.chars().take(LONGEST_WHY).collect();
+            return Ok(Self::Lacks { page, why });
         }
         if let Some(page) = number("refused") {
             let why = part(&head["why"])?;
@@ -300,6 +314,10 @@ mod tests {
             Said::Told {
                 page: 3,
                 told: Told::Hint(None),
+            },
+            Said::Lacks {
+                page: 4,
+                why: "it has a <video>".into(),
             },
             Said::Refused {
                 page: 4,

@@ -1852,11 +1852,9 @@ impl Main {
             wakes.at(crate::terminal_view::WAKE, due);
         });
         self.close_loose_file_pages();
-        let (ran, due) = self.rest_tick(now);
-        wakes.at(live_html::REST_WAKE, due);
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
-        changed | ran | synced | turned
+        changed | synced | turned
     }
 }
 
@@ -2306,7 +2304,6 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written();
-            main.ask_pages();
             main.tend_own_pages();
             if !was {
                 main.voice_reconnected();
