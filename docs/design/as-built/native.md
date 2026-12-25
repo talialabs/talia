@@ -2718,7 +2718,7 @@ app does not update itself).
   aloud, players and recordings of the browser end; the diagnostics and the load of the machine are not
   asked for; an HTML page's worker goes after two minutes. The menu's View entries do nothing, ⌘Q quits
   without the hold, as upstream. An update that waits for the agents goes on waiting until the window is
-  back: whether somebody is in the middle of something is read from what is drawn.
+  back (`restart_that_waited`): the restart would open a window that the person has closed.
   In full screen the window leaves that first, because macOS keeps the empty black screen otherwise.
   `scripts/mac-close` tries it on GitHub's Mac. On Linux the app ends with its window as before.
 

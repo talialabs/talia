@@ -8,8 +8,9 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell};
-use talia_native::app::App;
+use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::settings::Page;
+use talia_native::app::{App, closing};
 use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
@@ -519,6 +520,25 @@ fn a_restart_that_waited_begins_only_when_somebody_is_there_and_pauses() {
     folder.runtime.state.presence.idle = || Some(Duration::from_secs(8));
     folder.pass(60_000);
     folder.is_restarting("the pause");
+}
+
+#[test]
+fn a_restart_that_waited_opens_no_closed_window() {
+    let mut folder = waiting();
+    folder.runtime.update(|app, tx| {
+        app.outlives_window(|| ());
+        closing::closed(app, tx);
+    });
+    begins_not(&mut folder, "closed");
+    let told = Told {
+        server: "gone".to_owned(),
+        thread: "gone".to_owned(),
+    };
+    folder
+        .runtime
+        .update(move |app, tx| clicked(app, &told, tx));
+    folder.pass(60_000);
+    folder.is_restarting("the window is back");
 }
 
 #[test]

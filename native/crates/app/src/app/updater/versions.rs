@@ -174,6 +174,10 @@ impl App {
 
     /// The restart that waited, unless something came between.
     pub(in crate::app) fn restart_that_waited(&mut self) {
+        // It would open a window that the person has closed.
+        if self.is_window_closed() {
+            return;
+        }
         let versions = &self.updater.versions;
         let interrupts = versions.interrupts;
         if !versions.waits() || !(interrupts || self.is_quiet()) || self.is_dictated_to() {

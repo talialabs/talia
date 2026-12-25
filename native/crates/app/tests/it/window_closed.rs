@@ -175,7 +175,16 @@ fn a_window_in_full_screen_leaves_that_first() {
     };
     at(&mut window, true);
     assert_eq!(window.ask(), CloseResponse::Defer);
-    assert!(!window.runtime.state.is_window_closed());
     at(&mut window, false);
+    assert_eq!(window.ask(), CloseResponse::Defer, "it is still leaving");
+    assert!(!window.runtime.state.is_window_closed());
+    // Something wants the window before it is gone: it stays, and the next press is a new one.
+    window.runtime.update(|app, tx| {
+        let told = Told {
+            server: "gone".to_owned(),
+            thread: "gone".to_owned(),
+        };
+        clicked(app, &told, tx);
+    });
     assert_eq!(window.ask(), CloseResponse::Close);
 }

@@ -449,7 +449,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
 
 /// A notification was clicked: the window comes forward and shows its server and thread.
 pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
-    if app.is_window_closed() {
+    if app.is_window_going() {
         app.come_forward(tx);
     } else {
         rune_notify::bring_to_front();

@@ -36,9 +36,15 @@ impl App {
         self.closing.closed
     }
 
+    /// The window is closed, or will be once it has left full screen.
+    pub(super) fn is_window_going(&self) -> bool {
+        self.closing.closed || self.closing.due.is_some()
+    }
+
     /// The window in front of everything, also one that is closed, hidden or minimised.
     pub(crate) fn come_forward(&mut self, tx: &mut Tx) {
         tx.unhide_app();
+        self.closing.due = None;
         if self.closing.closed {
             self.window_is_back();
             if let Some(open) = &self.closing.open {
@@ -71,15 +77,17 @@ impl App {
     /// Where the app outlives its window, what a press on the red button comes to.
     pub(super) fn put_away(&mut self, tx: &mut Tx) -> Option<CloseResponse> {
         self.closing.open.as_ref()?;
+        // A second press while it leaves full screen, which the system calls left from the start.
+        if self.closing.due.is_some() {
+            return Some(CloseResponse::Defer);
+        }
         if !self.window_frame.is_full_screen() {
             return Some(CloseResponse::Close);
         }
-        if self.closing.due.is_none() {
-            tx.set_full_screen(false);
-            let due = self.time() + LEAVES_FULL_SCREEN;
-            self.closing.due = Some(due);
-            tx.wake_at_unix_key(FULL_SCREEN_LEFT, due);
-        }
+        tx.set_full_screen(false);
+        let due = self.time() + LEAVES_FULL_SCREEN;
+        self.closing.due = Some(due);
+        tx.wake_at_unix_key(FULL_SCREEN_LEFT, due);
         Some(CloseResponse::Defer)
     }
 
@@ -134,6 +142,7 @@ pub fn closed(app: &mut App, tx: &mut Tx) {
         app.stay(tx);
     }
     app.closing.closed = true;
+    app.closing.due = None;
     app.window_focus(false);
     // As when the screen is locked: what was said goes into its message.
     app.close_microphones();

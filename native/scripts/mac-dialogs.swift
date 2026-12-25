@@ -2,6 +2,7 @@
 //   ax trusted | tree <pid> | press <pid> <label, or its beginning and *> [last] | wait <pid> <text> <seconds>
 //   ax panel <pid> <seconds> | key <code> [cmd] [shift] [ctrl] | type <text>
 //   ax close <pid>, the red button | windows <pid>, how many are on the screen
+//   ax full <pid>, whether a window of it is in full screen
 import ApplicationServices
 import Foundation
 
@@ -120,6 +121,9 @@ case "close":
     // An app that ends at the press gives no answer.
     if said != .success && said != .cannotComplete { fail("the red button takes no press: \(said.rawValue)") }
   }
+case "full":
+  let full = all(process()).contains { read($0.element, "AXFullScreen") as? Bool == true }
+  print(full ? "yes" : "no")
 case "windows":
   let seen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
   print(seen.filter { $0["kCGWindowOwnerPID"] as? Int == Int(process()) && $0["kCGWindowLayer"] as? Int == 0 }.count)
