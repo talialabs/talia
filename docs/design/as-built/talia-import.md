@@ -250,6 +250,9 @@ note comes first, so a stop in between leaves a thread without a shell, which th
   imported again: before, whole threads only; afterwards the same database as without the kill, and the first copy still there. Also joined projects, deleted
   ones, a thread that went on, ids that are taken. `talia-server`, `tests/it/first_turn/import_app.rs`: an agent asks, no, nothing; yes, everything, seen without
   reloading.
+- By hand on December 25, 2026, in a browser on a made-up home of 0.1.17: a real Claude Code (2.1.353, Sonnet 4.6, asking for approval)
+  given the words of the app's button looked, said what would come, asked with the card, imported, told what came and what did not and
+  why, and began with the first step that is left.
 - `tests/it/newer.rs`: a database with more than talia knows, and one that lost something.
 - Old threads: `upstream/legacy.mjs` records what upstream's importer makes of the rows of `legacy-seed.mjs`,
   `tests/it/legacy.rs` compares talia's row for row. `talia-server`, `tests/it/legacy.rs`: import, open, write.
@@ -270,6 +273,9 @@ note comes first, so a stop in between leaves a thread without a shell, which th
 - `tests/home/make <folder> [--turns N] [--threads N]` makes the home of these; `--home <folder>` uses it again.
 
 ## Not confirmed
+
+No real Codex has been asked to import; that its question reaches the person is tested with a scripted one. The run of
+`import-versions.yml` at GitHub has never been started.
 
 No real `agy` has reopened a copied conversation. From the text in the program of 1.6.1: it keeps an index of the
 conversations (`conversation_summaries.db`) and reconciles it with them, so the index is not copied. Whether a
