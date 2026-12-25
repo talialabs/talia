@@ -59,6 +59,8 @@ const PLAIN_AGENT: &[(&str, usize)] = &[
     ("settings_page.rs", 1),
     // The panel of the subagents and of a linked thread.
     ("surfaces.rs", 3),
+    // "Subagent of" over a thread that an agent delegated.
+    ("thread.rs", 1),
     // A step of a workflow whose thread is not on this machine.
     ("workflows_view/run.rs", 1),
 ];

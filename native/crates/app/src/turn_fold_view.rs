@@ -75,6 +75,15 @@ pub(crate) fn view(
                 .child(diff_stat::view(look, added, removed))
         }));
     let under = match end.ending {
+        // It was not the user: its server went away, or the provider ended it.
+        Ending::Stopped if end.interrupted.is_some() => end.interrupted.as_deref().map(|why| {
+            let kept = if diff.is_some() {
+                ". Changes so far are kept."
+            } else {
+                ""
+            };
+            (format!("Run interrupted: {why}{kept}"), look.muted)
+        }),
         Ending::Stopped if diff.is_some() => Some((
             "Stopped by you. Changes so far are kept.".to_owned(),
             look.muted,

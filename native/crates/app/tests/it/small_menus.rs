@@ -15,7 +15,7 @@ use crate::window::{actions, main_of};
 use crate::{dictation, find, scene, settle, workflows};
 
 /// Right presses the first element with `key` anywhere in its path.
-fn right(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn right(runtime: &mut Runtime<App>, key: &str) {
     // A picture is decoded on a thread of its own, which in a scene wakes nothing.
     let start = std::time::Instant::now();
     let found = loop {
@@ -32,7 +32,7 @@ fn right(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
-fn entries(runtime: &Runtime<App>) -> Vec<String> {
+pub(crate) fn entries(runtime: &Runtime<App>) -> Vec<String> {
     main_of(runtime).small_menu_entries()
 }
 

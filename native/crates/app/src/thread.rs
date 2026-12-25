@@ -433,6 +433,7 @@ pub(crate) fn row_at(
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
+        pill: main.pill_tells(),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -471,7 +472,7 @@ pub(crate) fn row_at(
         entry.version,
         (dark, shown.look.math, shown.look.stamp, written),
         now,
-        tight,
+        (tight, shown.pill),
         (
             drawn,
             around.clone(),

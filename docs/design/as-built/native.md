@@ -4926,7 +4926,9 @@ at its end while a pill stands there.
   web app's rule, but the list is there only while the pill is: it goes when the turn is over or stopped.
 - The conversation leaves out what the pill says (`Main::leave_to_pill`): "Thinking" and the running
   turn's subagents, but for those that failed or need the user. While find is open they are there. The line
-  "Working for" stays, by the decision on turns, which refurnish does not have.
+  "Working for" stays, by the decision on turns, which refurnish does not have. What the turn does right
+  now is the line "Activity" (`Row::Live`, also for its first step), which opens the steps since its last
+  words; without a pill, as in a side chat, that line names the step.
 - Scrolled up, the pill has a round arrow to the end. "Approval waiting" and "Provider error" keep their
   own button, above it.
 
@@ -4979,6 +4981,11 @@ later, comes without. Most providers hang a thought on the turn's own node and e
 of the calls of such a page no attempt is known, so a thought ends the line of the calls before it, and a
 call alone between two thoughts has its own words. Codex gives its thoughts nodes too: there they stay in
 the line of the calls. Upstream does the same, so a long turn looks different from a short one in both.
+
+Who stopped a turn its items say (`turn_fold::stopped_by_user`); without a word it was the user. One whose
+server went away has "Worked for" and its own row "Run interrupted Server restarted" (refurnish); with
+"Fold each turn's work" the reason stands under the line in place of "Stopped by you.", which upstream says
+of every one.
 
 `turn_fold::elsewhere` finds the items that are not of the turn whose run they name. The server puts the
 line of a context handoff right before the message whose turn makes it, with that turn's run: it is of no

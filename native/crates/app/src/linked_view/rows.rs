@@ -42,6 +42,7 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
+        pill: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
