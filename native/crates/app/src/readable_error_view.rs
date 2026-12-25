@@ -12,20 +12,13 @@ use crate::{code_blocks_view, icons, pane_view};
 /// How high the box with all of it gets before it scrolls.
 const DETAILS: f32 = 240.0;
 
-/// The same as plain text and no more, as refurnish has it on the error's own row.
+/// All of it as plain text, as refurnish has it on the error's own row.
 pub(crate) fn plain(look: &Look, error: &str) -> El {
-    let read = readable_error::parse(error);
-    let line = |words: &str| {
-        text(words)
-            .font(BODY.lh(22.75))
-            .color(look.text.alpha(0.8))
-            .wrap_anywhere()
-            .selectable(true)
-    };
-    col()
-        .gap(6.0)
-        .child(line(&read.summary))
-        .children(read.guidance.as_deref().map(line))
+    text(error.trim())
+        .font(BODY.lh(22.75))
+        .color(look.text.alpha(0.8))
+        .wrap_anywhere()
+        .selectable(true)
 }
 
 /// `key` names the row, by which its details stay open and its button says "Copied".

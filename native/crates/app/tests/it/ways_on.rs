@@ -71,10 +71,10 @@ fn a_servers_warning_signs_in_and_is_turned_off() {
 }
 
 #[test]
-fn a_providers_raw_error_is_a_sentence() {
+fn an_errors_own_row_has_all_that_the_provider_said() {
     let runtime = scene("ways-on");
     assert!(on_screen(&runtime, "The lamp room is overloaded."));
-    assert!(!on_screen(&runtime, "req_made_up"));
+    assert!(on_screen(&runtime, "req_made_up"));
     assert!(!on_screen(&runtime, "Show details"));
 }
 

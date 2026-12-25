@@ -499,7 +499,12 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
     let streaming = item.streaming;
     let omitted = item.output_omitted == Some(true) || item.result_omitted == Some(true);
     let declined = item.tool_non_execution_kind.as_deref() == Some("declined");
-    let description = item.description.take().unwrap_or_default();
+    // A search is told by the words its provider gave it.
+    let words = match item.kind.as_str() {
+        "file_search" | "web_search" => item.title.take(),
+        _ => item.description.take(),
+    };
+    let description = words.unwrap_or_default();
     let description = description.trim().to_owned();
     let tool = |kind, title: &str, subject, output, lines, exit_code| {
         Some(Kind::Tool(Tool {
