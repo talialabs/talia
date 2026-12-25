@@ -2133,7 +2133,7 @@ impl Main {
             }
         }
         // Once a thread is open: opening the first one clears what was said.
-        let back = self.selected.is_some() && self.hear_closing() | self.hear_behind();
+        let back = self.thread_id().is_some() && self.hear_closing() | self.hear_behind();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }

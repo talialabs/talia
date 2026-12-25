@@ -234,6 +234,14 @@ impl Main {
         std::mem::take(&mut self.picked_by_key)
     }
 
+    /// The keyboard was brought to the question in the pill: a second press right after that is not
+    /// one on its answer.
+    pub(crate) fn question_reached(&mut self, clock: f64) {
+        if let Some(shown) = self.question_since(None) {
+            *shown = Some(clock);
+        }
+    }
+
     fn question_since(&mut self, side: Option<&str>) -> Option<&mut Option<f64>> {
         match side {
             Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),

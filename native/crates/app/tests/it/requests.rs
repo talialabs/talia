@@ -414,10 +414,23 @@ fn the_line_of_what_waits_brings_the_keyboard_to_the_pill() {
         let mut runtime = scene(name);
         open_question(&mut runtime);
         let before = actions(&runtime).len();
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.answer_field.insert("800 m");
+        });
+        settle(&mut runtime);
         click(&mut runtime, line);
         let on = { runtime.elements().into_iter() }.find(|one| one.focused);
         let on = on.map(|one| one.path).unwrap_or_default();
         assert!(on.contains(lands), "{name}: the keyboard is on {on:?}");
+        // The second of two quick presses is not one on the answer that stands there.
+        let at = |runtime: &Runtime<App>| {
+            { main_of(runtime).ask() }.map(|ask| (ask.index, ask.responding))
+        };
+        let step = at(&runtime);
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        assert_eq!(at(&runtime), step, "{name}");
         assert_eq!(
             actions(&runtime).len(),
             before,

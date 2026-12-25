@@ -610,7 +610,8 @@ pub(crate) fn seen(
 
 /// The keyboard goes to what waits in the pill, which stands open already most of the time: into
 /// the field for an answer, or else on the pill's own line. Never on something that answers.
-pub(crate) fn to_pill(main: &Main, tx: &mut Tx) {
+pub(crate) fn to_pill(main: &mut Main, tx: &mut Tx) {
+    main.question_reached(tx.clock());
     let writes = |question: &Question| question.allow_custom_answer != Some(false);
     let field =
         { main.asks() }.is_some_and(|(_, ask, question)| !ask.responding && writes(question));

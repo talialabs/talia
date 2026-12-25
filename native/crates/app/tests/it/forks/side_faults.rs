@@ -518,8 +518,13 @@ fn a_question_from_below_says_whose_it_is_and_is_answered_there() {
     }
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.pick("Blue", 0);
-        main.advance();
+        // The panel is a pane of its own, with the keyboard.
+        let talk = main.talk_pane();
+        let answered = main.in_pane(talk, |main| {
+            main.pick("Blue", 0);
+            main.advance();
+        });
+        answered.expect("the conversation");
     });
     settle(&mut runtime);
     let sent: Vec<_> = { actions(&runtime).iter() }
