@@ -103,10 +103,8 @@ Cloudflare's queue is not there (the timers do its work), and nothing is sent to
 
 ## Putting it up
 
-**Not done yet, by anyone**, except for Clerk: a development instance set up as in step 3 was tried with
-the real talia, this service run here and the built page (25 December 2026). What follows is otherwise from
-the providers' documentation and from the rehearsal; "to be confirmed" marks what we could not see without an
-account.
+**Done on 25 December 2026**, in this order, with a development instance of Clerk. "To be confirmed" marks what
+only a production instance shows.
 
 It costs 5 dollars a month, for [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/),
 and nothing more in an account that has that plan already. **Workers Paid has no ceiling by itself**: much use
@@ -138,10 +136,7 @@ names that begin with `prod-` must be free, since the service makes those.
   of the first token: whoever gets it can change or delete whatever else runs there. An account of its own
   for this service avoids that.
 
-  To be confirmed: the exact word for Secrets Store in that form. If the deployment is refused at the
-  service's own address (`workers/domains`), add Workers Routes Edit for the zone;
-  [the documentation](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/index.md)
-  says that Workers Scripts is enough. Cloudflare cannot limit DNS Edit to some records of a zone: the
+  These rights were enough for the first deployment and for linking, repairing and unlinking machines. Cloudflare cannot limit DNS Edit to some records of a zone: the
   second token could change the website's. The code only touches records that it made itself, but whoever
   gets this token could do more. With a separate domain for the machines the token gets only that zone.
 
@@ -160,13 +155,14 @@ it"). Neon's and Prisma's free plans are too small for a timer that asks every m
 
 1. Make an organization on the free plan, and in it a project `talia-connect`, region **Central EU
    (Frankfurt)**: the Worker runs next to it. Let the database password be made up, of letters and digits only.
-2. Switch the **Data API** off (Integrations > Data API). It would serve the
-   tables over HTTP to whoever has the project's public key; nothing here needs it. `tables.ts` also takes the
+2. Leave the **Data API** off when the project is made, or switch it off later (Integrations > Data API). It
+   would serve the tables over HTTP to whoever has the project's public key; nothing here needs it. `tables.ts` also takes the
    rights on our tables from the users it works with.
 3. **Connect > Session pooler**: its address, with the password in it, is `DATABASE_URL`:
    `postgresql://postgres.<project>:<password>@aws-<n>-eu-central-1.pooler.supabase.com:5432/postgres`. Not the
    direct one, which has no IPv4 address in the free plan, so GitHub's machines cannot reach it. And not the
    transaction pooler (6543): it forgets the prepared statements that Hyperdrive uses. `deploy` refuses that one.
+   For some minutes after the project is made the pooler answers "tenant not found".
    Cloudflare [advises the direct one](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/supabase/)
    for Hyperdrive, as it pools by itself; two pools in a row should only cost a little time.
 
@@ -284,14 +280,19 @@ zone, because the free certificate covers no deeper name; `deploy` refuses anoth
 
 ### 6. The first deployment
 
-**Actions > Connect > Run workflow**, on `main`, four times, each allowed by the owner:
+**Actions > Connect > Run workflow**, on `main`, three times, each allowed by the owner ("Review
+deployments", which appears after some minutes of rehearsal):
 
-1. `check`: are the settings there and right? It asks no account.
-2. `prepare`: makes the Worker `talia-connect-state`, where the state is kept. Only this once.
-3. `plan`: read it. It changes nothing, and ends if `prepare` never ran. It must want to create a Worker,
+1. `prepare`: makes the Worker `talia-connect-state`, where the state is kept. Only this once.
+2. `plan`: read it. It changes nothing, and ends if `prepare` never ran. It must want to create a Worker,
    its queues and one Hyperdrive, and must not name a zone, a DNS record or a token. The last line says which
    steps the tables need: at first all of them.
-4. `deploy`: ends when `https://relay.<zone>/health` answers.
+3. `deploy`: ends when `https://relay.<zone>/health` answers.
+
+Each begins with what `check` does alone: are the settings there and right?
+
+Cloudflare took about an hour until it ran the timers of a new Worker (seen on 25 December 2026). Until then
+nothing is cleaned up: the data of a deleted account, the tunnels of machines that are gone.
 
 The same by hand, with the settings in the environment: `connect/service/deploy check`, and so on.
 
@@ -387,6 +388,11 @@ agreed on. A new address that upstream adds is refused by a closed service by it
 
 ## Not tried
 
-A real deployment, and with it: `connect.yml` itself, the permissions of the tokens, the way to Supabase
-through Hyperdrive, the store of the state, and ending a connected tunnel at the real Cloudflare. A production
-instance of Clerk: its allowed subdomains, and its sign-in on our own domain.
+A second deployment over the first, `CONNECT_CLOSED`, and taking everything down. A production instance of
+Clerk: its allowed subdomains, and its sign-in on our own domain.
+
+What was tried with the real service, once it was up, with a test account and a talia that was thrown away: the
+sign-in with a code; a machine linked within seconds; the page on a phone-sized screen connected to it; the
+tunnel led to another port, closed by talia at once and put right by the service; "Revoke", which ends the open
+connection; `logout`, after which the tunnel is gone at Cloudflare and the machine from the account; and an
+account deleted at Clerk, whose machines and keys the service then removed from its tables.

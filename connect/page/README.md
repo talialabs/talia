@@ -43,11 +43,11 @@ After the pin moves, run the build. It stops at a patch that no longer applies, 
 
 A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in `_headers`, every address answered by the one page. There is no worker script, so a tab of an older build that asks for a file that is gone gets the page instead of a 404.
 
-1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and a public OAuth application (authorization code with PKCE) with the redirect `http://127.0.0.1:34338/callback`. Leave its consent screen on, and make no second OAuth application. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` (pull request 45) has the whole set-up and why.
+1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and a public OAuth application (authorization code with PKCE) with the redirect `http://127.0.0.1:34338/callback`. Leave its consent screen on, and make no second OAuth application. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` has the whole set-up and why.
 2. Put the account service online first, at the address you will build with.
 3. Build, as above, with the real settings.
 4. `cd connect/page && wrangler deploy`
-5. Once: in Cloudflare, Workers & Pages → `talia-connect-page` → Settings → Domains & Routes, add `app.talialabs.dev` as a custom domain.
+   The first time `wrangler deploy --domain app.talialabs.dev`, which gives the Worker its address; later ones keep it.
 
 The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt`, those of its libraries in Settings → About.
 
