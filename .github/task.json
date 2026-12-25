@@ -1,0 +1,24 @@
+{
+ "commit": "5d28b98fa74386df907e62f75d892d2b459b0c22",
+ "base": "f1029ca0529ec2f9dc262e9aa408466179be5645",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "everywhere::",
+  "preferences::",
+  "settings::",
+  "upkeep::",
+  "providers::",
+  "tools::",
+  "appearance::",
+  "modal_keys::",
+  "narrow::",
+  "snapshot::",
+  "scheduled::",
+  "trackers::",
+  "browser_settings::",
+  "secrets_page::",
+  "app_sign_in::"
+ ]
+}
