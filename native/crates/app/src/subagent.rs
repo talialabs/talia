@@ -14,7 +14,7 @@ use talia_native_client::workflows::tool::Member;
 use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, WORK};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -374,7 +374,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
                 main.open_subagent(&thread);
             }
         });
-    col().items_center().px(COLUMN_PAD).pb(6.0).child(
+    col().items_center().px(main.lane_pad()).pb(6.0).child(
         row()
             .key("subagent-asks")
             .role("status")
@@ -440,7 +440,7 @@ pub(crate) fn bar(
             })
     });
     let foot = col().key("subagent-foot").items_center();
-    foot.px(COLUMN_PAD).pb(12.0).child(
+    foot.px(main.lane_pad()).pb(12.0).child(
         row()
             .key("subagent-bar")
             .role("group")

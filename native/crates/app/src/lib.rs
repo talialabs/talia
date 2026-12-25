@@ -753,10 +753,14 @@ impl Columns {
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
                     } else if let Some(draft) = main.new_draft() {
+                        // All of it stands as near to the sides as in a narrow pane.
+                        main.conversation_is(0.0);
                         new_thread::view(app, main, draft, dark, narrow)
                     } else {
                         let beside = beside == Some(id);
-                        let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;
+                        let details = if beside && split { panel::WIDTH } else { 0.0 };
+                        let narrow = wide - details < NARROW;
+                        main.conversation_is(wide - details);
                         thread::view(app, cx, main, dark, beside, narrow)
                     };
                     let shown = pane_view::own(id, shown.pr(0.0).pb(0.0));

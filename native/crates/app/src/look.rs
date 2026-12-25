@@ -122,6 +122,17 @@ pub const ACCOUNT: TextStyle = TextStyle::new(9.0, 700.0);
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;
 
+/// The same beside a conversation and its message field in a pane this wide (`.chat-composer-lane`):
+/// where the pane has room for it, enough for the marks of the user's messages (`TimelineMinimap`).
+#[must_use]
+pub fn lane_pad(wide: f32) -> f32 {
+    if wide < 360.0 {
+        COLUMN_PAD
+    } else {
+        2.0 * COLUMN_PAD
+    }
+}
+
 /// Gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet,
 /// purple, fuchsia, pink, rose.
 const PROJECT: [(&str, &str); 18] = [
