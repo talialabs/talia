@@ -329,7 +329,8 @@ fn a_canvas_that_is_asked_for_too_much_is_still_painted() {
         "<canvas id=c width=100 height=100></canvas><script>\
          const g = c.getContext('2d');\
          g.save(); g.setLineDash([1e-6, 1e-6]); g.moveTo(0, 0); g.lineTo(1e6, 1e6); g.stroke();\
-         g.shadowBlur = 1e6; g.shadowColor = 'red'; g.fillRect(10, 10, 50, 50); g.restore();\
+         g.shadowBlur = 1e6; g.shadowColor = 'red'; g.shadowOffsetY = 1e20;\
+         g.fillRect(10, 10, 50, 50); g.restore();\
          g.beginPath(); g.arc(0, 0, 1e308, 0, 6); g.fill(); g.stroke();\
          for (let i = 0; i < 5000; i++) { g.beginPath(); g.arc(50, 50, 45, 0, 7); g.clip(); }\
          for (let i = 0; i < 5000; i++) { g.save(); g.beginPath();\

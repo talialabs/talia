@@ -447,5 +447,7 @@
     ImageData, OffscreenCanvas, Path2D, TextMetrics, createImageBitmap,
   })) {
     if (!(name in globalThis)) Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+    // Chart.js knows a gradient by what `toString` says.
+    if (value.prototype) Object.defineProperty(value.prototype, Symbol.toStringTag, { value: name, configurable: true });
   }
 })();

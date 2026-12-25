@@ -67,7 +67,7 @@ draw("saved", (g) => { g.fillStyle = "red"; g.save(); g.translate(20, 20); g.fil
 draw("shadow", (g) => { g.shadowColor = "rgba(0, 0, 0, .6)"; g.shadowBlur = 10; g.shadowOffsetX = g.shadowOffsetY = 8; g.fillStyle = "#48f"; g.fillRect(10, 10, 30, 30); }, 10);
 draw("clips", (g) => { g.save(); g.beginPath(); g.arc(32, 32, 26, 0, 7); g.clip(); g.beginPath(); g.rect(20, 0, 44, 40); g.clip(); g.fillStyle = "teal"; g.fillRect(0, 0, 64, 64); g.clearRect(30, 10, 10, 10); g.restore(); g.fillRect(0, 56, 64, 8); });
 draw("path", (g) => { const path = new Path2D("M4 4h30v30h-30z M10 10h18v18h-18z"); const both = new Path2D(path); both.addPath(path, new DOMMatrix().translate(28, 28)); g.fill(both, "evenodd"); g.lineWidth = 3; g.stroke(new Path2D("M4 60 Q 20 40 30 60")); });
-draw("broken paths", (g) => { g.lineWidth = 4; g.stroke(new Path2D("M4 4L40 4L20 NaNL60 60")); g.stroke(new Path2D("M4 14h30v10h-30z nothing")); g.stroke(new Path2D("M4 40L40 40A5 5 0 2 1 9 9")); g.stroke(new Path2D("nothing")); });
+draw("broken paths", (g) => { g.lineWidth = 4; g.stroke(new Path2D("M4 4L40 4L20 NaNL60 60")); g.stroke(new Path2D("M4 14h30v10h-30z nothing")); g.stroke(new Path2D("M4 40L40 40A5 5 0 2 1 9 9")); g.stroke(new Path2D("nothing")); g.stroke(new Path2D("M4 56L30 56 60 56 60 NaN 9 9")); });
 draw("far away", (g) => { g.lineWidth = 6; g.beginPath(); g.moveTo(-1e9, 10); g.lineTo(1e30, 10); g.stroke(); g.beginPath(); g.moveTo(0, 64); g.lineTo(1e9, 64 - 1e9); g.stroke(); g.globalAlpha = 0.5; g.fillRect(20, 20, 1e12, 1e12); });
 draw("glass", (g) => { back(g); g.globalAlpha = 0.4; g.fillStyle = "blue"; g.fillRect(20, 20, 40, 40); });
 for (const way of ["source-in", "source-out", "source-atop", "destination-over", "destination-in", "destination-out", "destination-atop", "lighter", "copy", "xor", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"]) {
@@ -102,6 +102,8 @@ const now = g.getTransform();
 say("transform", 0.01, [now.a, now.b, now.c, now.d, now.e, now.f]);
 small.height = 120;
 say("anew", 0, [g.getTransform().a, g.lineWidth, g.getImageData(0, 0, 1, 1).data[3], small.width, plain.width, plain.height]);
+
+said.push([g, g.createLinearGradient(0, 0, 1, 1), g.createPattern(tile, "repeat"), new Path2D(), g.getImageData(0, 0, 1, 1), g.measureText("x"), new OffscreenCanvas(1, 1)].map(String).join(" "));
 
 // How values are written once they are set.
 const written = (name, values) => values.map((value) => { g[name] = value; return `${name} ${value} is ${g[name]}`; });

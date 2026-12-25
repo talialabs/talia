@@ -6,8 +6,9 @@ use kurbo::{Affine, Arc, BezPath, ParamCurve as _, PathEl, Point, Rect, Shape as
 
 use super::Given;
 
-/// As far as anything is drawn. Of what is farther away only the direction counts.
-pub(super) const FAR: f64 = 1e7;
+/// As far as anything is drawn: the painter's numbers are exact enough up to there. Of what is
+/// farther away only the direction counts.
+pub(super) const FAR: f64 = 1e6;
 /// What is this near to an axis stays beside it, however far it is moved along.
 const BESIDE: f64 = 1e5;
 /// How many lines and bends a path may have.
@@ -32,16 +33,31 @@ fn near(point: Point) -> Point {
     Point::new(at(point.x), at(point.y))
 }
 
+/// Where a line to a point that is too far may end as well.
+fn on_the_way(from: Option<Point>, to: Point) -> Point {
+    let is_far = |point: Point| point.x.abs().max(point.y.abs()) > FAR;
+    match from {
+        Some(from) if is_far(to) && !is_far(from) && to.is_finite() => {
+            let way = to - from;
+            from + way * (FAR / way.x.abs().max(way.y.abs()))
+        }
+        _ => near(to),
+    }
+}
+
 /// Brings what was added to a path since then within reach.
 fn bring_near(path: &mut BezPath, since: usize) {
-    for element in &mut path.elements_mut()[since..] {
+    let (before, new) = path.elements_mut().split_at_mut(since);
+    let mut from = before.last().and_then(|element| element.end_point());
+    for element in new {
         *element = match *element {
             PathEl::MoveTo(a) => PathEl::MoveTo(near(a)),
-            PathEl::LineTo(a) => PathEl::LineTo(near(a)),
+            PathEl::LineTo(a) => PathEl::LineTo(on_the_way(from, a)),
             PathEl::QuadTo(a, b) => PathEl::QuadTo(near(a), near(b)),
             PathEl::CurveTo(a, b, c) => PathEl::CurveTo(near(a), near(b), near(c)),
             PathEl::ClosePath => PathEl::ClosePath,
         };
+        from = element.end_point();
     }
 }
 
@@ -239,14 +255,22 @@ fn from_svg(text: &str) -> BezPath {
     if let Ok(path) = BezPath::from_svg(text) {
         return path;
     }
-    let commands: Vec<usize> = text
-        .match_indices(|c: char| "MmLlHhVvCcSsQqTtAaZz".contains(c))
+    // It ends before a command, or before something that is none.
+    let is_in_number =
+        |c: char| c.is_ascii_digit() || c.is_ascii_whitespace() || "+-.,eE".contains(c);
+    let ends: Vec<usize> = text
+        .match_indices(|c: char| !is_in_number(c))
         .map(|(at, _)| at)
         .collect();
     let is_right = |at: &usize| BezPath::from_svg(&text[..*at]).is_ok();
-    let right = commands.partition_point(is_right);
-    let last = right.checked_sub(1).map(|last| commands[last]);
-    last.and_then(|at| BezPath::from_svg(&text[..at]).ok())
+    let right = ends.partition_point(is_right);
+    let last = right.checked_sub(1).map_or(0, |last| ends[last]);
+    let wrong = ends.get(right).copied().unwrap_or(text.len());
+    // The first numbers of the wrong command may be good for a few more lines.
+    let is_between = |c: char| c.is_ascii_whitespace() || c == ',';
+    let numbers = text[last..wrong].rmatch_indices(is_between).take(16);
+    let mut ends = numbers.map(|(at, _)| last + at).chain([last]);
+    ends.find_map(|at| BezPath::from_svg(&text[..at]).ok())
         .unwrap_or_default()
 }
 
