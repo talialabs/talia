@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -18,7 +18,7 @@ use futures_util::stream::BoxStream;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_app::{
-    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, Want, assemble,
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble,
 };
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;

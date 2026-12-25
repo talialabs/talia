@@ -53,7 +53,6 @@ async fn a_blocked_sandbox_names_the_command() -> anyhow::Result<()> {
 async fn missing_libraries_name_the_command() -> anyhow::Result<()> {
     let said = "x: error while loading shared libraries: libnss3.so: cannot open";
     let (message, reason, _) = told(said).await?;
-    let command = message["command"].as_str().unwrap_or_default();
     assert_eq!(message["need"], "libraries");
     assert_eq!(reason["need"], "libraries");
     Ok(())

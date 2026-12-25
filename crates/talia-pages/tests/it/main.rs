@@ -1,6 +1,8 @@
 //! Pages drawn as the server draws them. This test program stands in for `talia`: a shell starts
 //! it on [`the_drawing_process`].
 
+#![allow(clippy::unwrap_used, reason = "tests")]
+
 use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::Duration;
@@ -122,8 +124,8 @@ async fn the_viewers_colours_and_letters_are_in_the_picture() {
     let (width, _, all) = pixels(&picture);
     assert_eq!(all[..4], [0x10, 0x20, 0x30, 0xff]);
     // Letters are there on a machine without any font too.
-    let below = all[width as usize * 4 * 40..].chunks_exact(4);
-    assert!(below.filter(|pixel| pixel[0] > 200).count() > 50);
+    let (pixels, _) = all[width as usize * 4 * 40..].as_chunks::<4>();
+    assert!(pixels.iter().filter(|pixel| pixel[0] > 200).count() > 50);
 }
 
 #[tokio::test]
