@@ -51,7 +51,7 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// The server that was shown when "Add environment" was pressed in the settings: once one is
     /// paired the settings are there again.
-    return_to: Option<String>,
+    pub(super) return_to: Option<String>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
     /// The pairing requests under way, by number. Each one's answer is taken, whether or not the

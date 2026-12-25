@@ -35,7 +35,7 @@ pub struct Window {
     /// The parked server that is drawn now ([`App::drawn_in`]).
     drawing: Cell<Option<usize>>,
     /// The server with the keyboard, while something is done in a pane of another one.
-    lender: Option<String>,
+    pub(super) lender: Option<String>,
     /// How wide it was last laid out.
     pub(super) width: Option<f32>,
     /// Where the user has been, on every server.
@@ -92,8 +92,7 @@ impl App {
     }
 
     pub(crate) fn on_window(&self, server: &str) -> bool {
-        server == self.fronted()
-            || { self.machines.parked(server) }.is_some_and(|main| !main.aside)
+        server == self.fronted() || { self.machines.parked(server) }.is_some_and(|main| !main.aside)
     }
 
     /// It is so of a server on the window.
@@ -420,7 +419,9 @@ impl App {
         if self.window.lender.is_some() {
             return false;
         }
-        let shown = self.main_mut().map(|main| std::mem::take(&mut main.beside.ask));
+        let shown = self
+            .main_mut()
+            .map(|main| std::mem::take(&mut main.beside.ask));
         let shown = shown.zip(self.machines.current.clone());
         let parked = { self.machines.parked_mut() }
             .map(|(id, main)| (std::mem::take(&mut main.beside.ask), id.to_owned()));
@@ -442,7 +443,10 @@ impl App {
     fn close_elsewhere(&mut self, asker: &str, tabs: Vec<String>) {
         let mut by_server: Vec<(String, Vec<String>)> = Vec::new();
         for tab in tabs {
-            let Some(server) = self.server_screen(asker).and_then(|main| main.owner_of(&tab)) else {
+            let Some(server) = self
+                .server_screen(asker)
+                .and_then(|main| main.owner_of(&tab))
+            else {
                 continue;
             };
             match by_server.iter_mut().find(|(of, _)| *of == server) {
@@ -520,7 +524,7 @@ impl App {
     pub(super) fn window_forgets(&mut self, id: &str) -> Option<String> {
         let store = self.store.clone();
         if let Some(main) = self.main() {
-            self.window.row = main.row();
+            self.window.row = main.window_row();
         }
         self.window.row.forget(&store, id);
         let mut left = self.window.row.on_screen().into_iter();

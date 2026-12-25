@@ -771,12 +771,9 @@ impl Main {
     /// No tab of this server is on the screen: it has one pane, which shows nothing and has no
     /// place among those that are drawn.
     fn stand_blank(&mut self) {
-        let mut open = self.panes.open();
-        let first = open.next();
-        let is_blank = first.is_some_and(|pane| {
-            pane.place.is_empty() && pane.selected.is_none() && pane.held.is_none()
-        });
-        if is_blank && open.next().is_none() {
+        let blank =
+            |pane: &Pane| pane.place.is_empty() && pane.selected.is_none() && pane.held.is_none();
+        if self.panes.open().count() == 1 && self.panes.open().all(blank) {
             self.sync_pages();
             return;
         }

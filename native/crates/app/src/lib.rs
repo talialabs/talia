@@ -930,7 +930,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // Where the card has no column of its own, its button lies over the last strip's end.
         let column = inline && !main.details_hidden;
         let has_corner = matches!(&corner, Some(Shown::Open(of, ..)) if *of == server);
-        each.card_corner.set(!column && talk.is_some() && has_corner);
+        each.card_corner
+            .set(!column && talk.is_some() && has_corner);
     }
     let beside = talk.filter(|_| inline && !main.details_hidden);
     let details = beside.is_some();
@@ -1102,7 +1103,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
-        .children(app.on_screen(main).find_map(|(_, main)| drag_view::overlay(app, main, dark)))
+        .children(
+            app.on_screen(main)
+                .find_map(|(_, main)| drag_view::overlay(app, main, dark)),
+        )
         .children(themes_view::editor(app, dark, cx.window_size().1))
         .children(
             app.main()

@@ -203,7 +203,7 @@ impl Main {
 impl Main {
     #[must_use]
     pub fn is_tab_picked(&self, tab: &str) -> bool {
-        self.picked(|picked| picked.has(tab))
+        self.with_picked(|picked| picked.has(tab))
     }
 
     /// Some tabs of the pane are chosen.
@@ -222,7 +222,7 @@ impl Main {
         let Some(layout) = self.tabs.layout() else {
             return;
         };
-        self.picked(|picked| {
+        self.with_picked(|picked| {
             if range {
                 picked.range(layout, tab);
             } else {
@@ -232,12 +232,13 @@ impl Main {
     }
 
     pub fn unpick_tabs(&mut self) {
-        self.picked(Picked::clear);
+        self.with_picked(Picked::clear);
     }
 
     /// Closes the chosen tabs. False when there are none.
     pub fn close_picked(&mut self) -> bool {
-        let picked = { self.tabs.layout() }.map(|layout| self.picked(|picked| picked.tabs(layout)));
+        let picked =
+            { self.tabs.layout() }.map(|layout| self.with_picked(|picked| picked.tabs(layout)));
         let picked = picked.unwrap_or_default();
         if picked.is_empty() {
             return false;
@@ -303,7 +304,7 @@ impl Main {
             return;
         }
         let all = if self.is_tab_picked(tab) {
-            self.picked(|picked| picked.tabs(layout))
+            self.with_picked(|picked| picked.tabs(layout))
         } else {
             vec![tab.to_owned()]
         };
@@ -456,7 +457,7 @@ impl Main {
             self.drag = State::default();
             return;
         };
-        self.picked(|picked| picked.follow(before, now));
+        self.with_picked(|picked| picked.follow(before, now));
         let drawn = self.drawn_at();
         drawn.panes.retain(|pane| now.find_pane(pane).is_some());
         drawn.strips.retain(|pane| now.find_pane(pane).is_some());

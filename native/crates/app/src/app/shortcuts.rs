@@ -543,7 +543,8 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.tokens", Reach::List, |main, tx| {
         commands::usage_metric(main, tx, Metric::Tokens)
     }),
-    ("view.reopenClosed", Reach::List, tabs_view::reopen),
+    // Done in [`press`]: the tab may be of another server.
+    ("view.reopenClosed", Reach::List, |_, _| false),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
@@ -790,6 +791,9 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
             app.new_thread_asked(tx);
         }
         return true;
+    }
+    if command == "view.reopenClosed" && main.reaches(&command, Reach::List) {
+        return tx.key_repeat() || tabs_view::reopen(app, tx);
     }
     if command == "themeEditor.toggle" {
         if !tx.key_repeat() {

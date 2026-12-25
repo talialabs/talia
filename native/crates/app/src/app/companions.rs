@@ -695,7 +695,10 @@ impl Main {
 
     /// The file tab of a thread that the next file takes the place of.
     pub(super) fn preview_of(&self, thread: &str) -> Option<&String> {
-        self.companions().0.previews.get(&self.thread_ref(thread).key())
+        self.companions()
+            .0
+            .previews
+            .get(&self.thread_ref(thread).key())
     }
 
     #[must_use]

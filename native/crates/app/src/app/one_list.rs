@@ -265,7 +265,7 @@ impl App {
             main.close_row_menu();
         }
         for main in self.machines.every_parked() {
-            if main.row_menu().is_some() {
+            if main.row_menu().is_some() || main.tab_menu().is_some() {
                 main.close_row_menu();
             }
         }

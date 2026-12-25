@@ -11,7 +11,7 @@ use crate::app::companions::Held;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::tabs::Name;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::palette_view::keys_of;
 use crate::{
@@ -162,6 +162,12 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
     let preview = held.as_ref().is_some_and(|held| of.is_preview(held));
     let ghost = tab.is_ghost() || preview;
     let sign = sign(look, of, tab, &name);
+    // Its fields are its server's, whichever pane it stands in.
+    let server = main.server_of(tab).map(str::to_owned);
+    let own = |title: El| match &server {
+        Some(server) if !std::ptr::eq(main, of) => pane_view::own_machine(server, title),
+        _ => title,
+    };
     let closes = main.can_close_tab(&tab.id);
     let hides = if closes { 0.0 } else { 1.0 };
     let id = tab.id.clone();
@@ -210,7 +216,7 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
                 )
                 .children(cross),
         )
-        .child(match of.renaming_device(&tab.id) {
+        .child(own(match of.renaming_device(&tab.id) {
             Some(renaming) => device_name_field(look, &renaming.text),
             None => crate::thread_menu_view::tab_title(
                 look,
@@ -222,7 +228,7 @@ fn tab(look: &Look, main: &Main, of: &Main, tab: &Tab, shown: bool) -> El {
                     .max_w(if shown { TITLES.1 } else { TITLES.0 })
                     .truncate(),
             ),
-        })
+        }))
         .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, of, held)));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     row()
@@ -294,13 +300,7 @@ fn device_name_field(look: &Look, name: &TextEdit) -> El {
         .height(22.0)
         .text_style(SMALL)
         .select_all_on_focus(true)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.device_name_text() {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(Main::device_name_text))
         .on_submit(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_device_rename();

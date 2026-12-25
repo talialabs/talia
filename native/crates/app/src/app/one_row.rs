@@ -19,9 +19,7 @@ use std::rc::Rc;
 
 use rune::Tx;
 use talia_native_client::Store;
-use talia_native_client::tabs::{
-    Closed, ClosedTabs, Joins, Layout, Opened, Pane, Picked, Tab, server_of,
-};
+use talia_native_client::tabs::{Closed, ClosedTabs, Joins, Opened, Pane, Picked, Tab, server_of};
 
 use super::carry::Places;
 use super::{App, Main, Screen};
@@ -144,7 +142,7 @@ impl Main {
         }
     }
 
-    pub(super) fn picked<T>(&self, run: impl FnOnce(&mut Picked) -> T) -> T {
+    pub(super) fn with_picked<T>(&self, run: impl FnOnce(&mut Picked) -> T) -> T {
         run(&mut self.tabs.row.0.picked.borrow_mut())
     }
 }
@@ -211,7 +209,9 @@ impl Main {
 
     /// What was changed here is so for all. True when something was.
     pub(super) fn give_row(&mut self) -> bool {
-        let (tabs, row) = (&mut self.tabs, &self.tabs.row.0);
+        let tabs = &mut self.tabs;
+        let row = tabs.row.clone();
+        let row = &row.0;
         if let Some(layout) = &tabs.layout {
             let mut owners = std::collections::BTreeMap::new();
             for tab in layout.tabs() {
@@ -282,7 +282,7 @@ impl Main {
         self.show_page_again(page);
     }
 
-    pub(super) fn row(&self) -> Row {
+    pub(super) fn window_row(&self) -> Row {
         self.tabs.row.clone()
     }
 
@@ -332,7 +332,11 @@ impl Main {
             { layout.find_tab(&tab.id) }.is_some_and(|at| layout.pane_at(at).id == front)
         });
         let seen = seen.or_else(|| layout.visible().find(own));
-        let last = || layout.tabs().find(|tab| Some(&tab.id) == self.tabs.last.as_ref());
+        let last = || {
+            layout
+                .tabs()
+                .find(|tab| Some(&tab.id) == self.tabs.last.as_ref())
+        };
         let any = || layout.tabs().filter(own).last();
         let tab = seen.or_else(|| last().filter(own)).or_else(any);
         let tab = tab.map(|tab| tab.id.clone());
@@ -363,11 +367,7 @@ impl Main {
 impl App {
     /// Does something on a server that changes what is open, for a person who asked for it: the
     /// window goes where that led. None when the server has no screen.
-    pub(crate) fn there<T>(
-        &mut self,
-        server: &str,
-        act: impl FnOnce(&mut Main) -> T,
-    ) -> Option<T> {
+    pub(crate) fn there<T>(&mut self, server: &str, act: impl FnOnce(&mut Main) -> T) -> Option<T> {
         self.stop_lending();
         if !matches!(self.screen, Screen::Main(_)) {
             return None;
@@ -574,6 +574,8 @@ pub(crate) fn pass_keyboard(app: &mut App, tx: &mut Tx) -> bool {
         tx.settle();
         tx.scroll_to_bottom_instant(main.scroll_key());
         crate::tabs_view::focus(main, tx);
+        // One that has nothing to go to yet would ask again at every turn.
+        main.beside.passes.set(false);
     }
     went | passes
 }

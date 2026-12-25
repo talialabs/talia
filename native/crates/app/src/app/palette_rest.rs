@@ -78,7 +78,7 @@ fn change(command: &str, layout: &mut Layout, context: Option<Held>, ids: Ids) {
 }
 
 /// The parts of the window the keys go round (`workspaceFocus.ts`).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 enum Area {
     Sidebar,
     /// A conversation, or what stands beside one, of whichever server: its place.
@@ -260,10 +260,15 @@ impl Main {
         let sidebar = (!self.sidebar_hidden).then_some(Area::Sidebar);
         let columns = self.columns(|pane| Some(pane.id.clone())).into_iter();
         let panes = columns.flat_map(|column| column.panes);
+        let mut panes: Vec<String> = panes.map(|(pane, _)| pane).collect();
+        if panes.is_empty() {
+            // Nothing was opened yet.
+            panes.push(String::new());
+        }
         // The messages are the last, while one is shown.
         let messages = self.any_notice_shown().then_some(Area::Messages);
         let areas: Vec<Area> = { sidebar.into_iter() }
-            .chain(panes.map(|(pane, _)| Area::Pane(pane)))
+            .chain(panes.into_iter().map(Area::Pane))
             .chain(messages)
             .collect();
         if areas.len() < 2 {

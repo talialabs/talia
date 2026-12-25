@@ -545,7 +545,7 @@ impl Main {
                 tracks: false,
                 no_project: false,
                 route: Route::default(),
-                    begun: self.next_begun(),
+                begun: self.next_begun(),
                 read_for: None,
             };
             draft.aim(

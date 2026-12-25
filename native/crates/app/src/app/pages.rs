@@ -152,7 +152,10 @@ impl Main {
         let Some(kind) = page.kind() else { return };
         let layout = self.layout().into_iter();
         let tab = { layout.flat_map(Layout::tabs) }.find(|tab| shows(tab, kind));
-        let Some(tab) = tab.filter(|tab| !self.is_mine(tab)).map(|tab| tab.id.clone()) else {
+        let Some(tab) = tab
+            .filter(|tab| !self.is_mine(tab))
+            .map(|tab| tab.id.clone())
+        else {
             return;
         };
         let content = self.page_content(page);
@@ -208,7 +211,9 @@ impl Main {
         let any = || {
             let mut tabs = self.layout()?.tabs();
             tabs.find_map(|tab| match &tab.content {
-                Content::Chat(target) if self.is_mine(tab) => Some(super::tabs::id_of(target).to_owned()),
+                Content::Chat(target) if self.is_mine(tab) => {
+                    Some(super::tabs::id_of(target).to_owned())
+                }
                 _ => None,
             })
         };

@@ -215,7 +215,9 @@ impl Main {
         let places: Vec<String> = places.map(|pane| pane.id.clone()).collect();
         let focused = &layout.pane()?.id;
         let front = self.panes.front().place();
-        let front = [focused.as_str(), front].into_iter().find(|one| places.iter().any(|it| it == *one));
+        let front = [focused.as_str(), front]
+            .into_iter()
+            .find(|one| places.iter().any(|it| it == *one));
         let front = front.or(places.first().map(String::as_str));
         let front = front.unwrap_or_default().to_owned();
         Some((places, front))
@@ -836,9 +838,8 @@ impl Main {
         let chat = self.chat(id);
         let layout = self.tabs.layout.as_ref();
         let there = was.filter(|was| {
-            layout.is_some_and(|all| {
-                all.find_tab(was).is_some() && all.find_content(&chat).is_none()
-            })
+            layout
+                .is_some_and(|all| all.find_tab(was).is_some() && all.find_content(&chat).is_none())
         });
         match there {
             Some(tab) => self.rearrange(|layout, ids| {
@@ -1317,9 +1318,7 @@ impl Main {
     fn is_held_elsewhere(&self, tab: &str) -> bool {
         let layout = self.tabs.layout.as_ref();
         let tab = layout.and_then(|layout| Some(layout.tab_at(layout.find_tab(tab)?)));
-        tab.is_some_and(|tab| {
-            matches!(tab.content, Content::Surface { .. }) && !self.is_mine(tab)
-        })
+        tab.is_some_and(|tab| matches!(tab.content, Content::Surface { .. }) && !self.is_mine(tab))
     }
 
     /// The tab of a surface is about to be closed. A shell does not come back, and so is not
