@@ -275,7 +275,7 @@ fn a_new_thread_is_started_in_the_background() {
 fn the_usage_page_and_the_card_answer_their_keys() {
     let mut runtime = scene("tools");
     press(&mut runtime, shift(letter('b')));
-    assert!(main_of(&runtime).details_hidden);
+    assert!(main_of(&runtime).details_hidden());
     press(&mut runtime, letter('u'));
     let typed = |runtime: &mut Runtime<App>, letter: &str| {
         press(runtime, KeyEvent::from(Key::Text(letter.to_owned())));

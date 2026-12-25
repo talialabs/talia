@@ -13,32 +13,6 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{composer, icons};
 
-/// The row under the list of projects that adds one.
-pub(crate) fn add_project(look: &Look) -> El {
-    row()
-        .key(super::ADD_PROJECT)
-        .role("listitem")
-        .focusable(true)
-        .press_on_return()
-        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
-        .label("Add project\u{2026}")
-        .h(34.0)
-        .px(10.0)
-        .gap(10.0)
-        .items_center()
-        .radius(8.0)
-        .hover_fill(look.hover)
-        .child(icon(&icons::FOLDER_PLUS, 16.0).color(look.muted))
-        .child(
-            text("Add project\u{2026}")
-                .font(SMALL_MEDIUM)
-                .color(look.text),
-        )
-        .on_press(|app: &mut App| {
-            app.add_project();
-        })
-}
-
 /// The rows of the first step of the dialog that adds a project.
 pub(crate) fn sources(look: &Look, main: &Main, highlighted: Option<usize>) -> Vec<El> {
     let all = main.add_sources().into_iter().enumerate();

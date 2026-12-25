@@ -68,6 +68,7 @@ mod browser_view;
 mod callouts;
 pub mod choose;
 pub mod clipboard;
+pub mod clips;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
@@ -100,6 +101,7 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+mod draft_heading_view;
 mod drafts_view;
 mod drag_scenes;
 mod drag_view;
@@ -216,6 +218,8 @@ mod pill_scenes;
 mod pill_view;
 mod pin_view;
 pub mod plan;
+pub mod player_scenes;
+mod player_view;
 mod preferences_scenes;
 mod preferences_view;
 mod pressure_view;
@@ -306,8 +310,10 @@ mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
 mod server_themes_scenes;
+mod settings_list_view;
 pub mod settings_page;
 pub mod settings_scenes;
+mod settings_scope_view;
 mod setup_card;
 mod short_list;
 mod short_list_scenes;
@@ -494,6 +500,7 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        app.clips = notify.then(clips::machine);
         app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;
@@ -752,7 +759,10 @@ impl Columns {
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark, wide)
                     } else if let Some(draft) = main.new_draft() {
-                        new_thread::view(app, main, draft, dark, narrow)
+                        let beside = beside == Some(id);
+                        let taken = if beside && split { panel::WIDTH } else { 0.0 };
+                        let narrow = narrow || beside && split && wide - taken < NARROW;
+                        new_thread::view(app, main, draft, dark, narrow, wide - taken)
                     } else {
                         let beside = beside == Some(id);
                         let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;
@@ -904,7 +914,13 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Nor from a card that is answered, in whichever pane it is.
     let asked = main.is_asked();
     let just_asked = app.asked.replace(asked);
-    if pane_view::loses_focus(app) || app.answering.is_some() || asked || just_asked {
+    // Nor within the settings: a control of the next page would have it unasked.
+    if main.settings_page().is_some()
+        || pane_view::loses_focus(app)
+        || app.answering.is_some()
+        || asked
+        || just_asked
+    {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.
@@ -937,16 +953,18 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // of the server with the keyboard, and its button is in the window's corner.
     let talk = main.card_pane();
     let inline = columns.len() == 1 && width >= panel::FITS;
+    let hidden = talk.and_then(|pane| main.with_pane(pane, Main::details_hidden));
+    let hidden = hidden.unwrap_or_else(|| main.details_hidden());
     for (server, each) in app.on_screen(main) {
         each.drawn_still(cx.is_reduced_motion());
         each.card_inline.set(inline);
         // Where the card has no column of its own, its button lies over the last strip's end.
-        let column = inline && !main.details_hidden;
+        let column = inline && !hidden;
         let has_corner = matches!(&corner, Some(Shown::Open(of, ..)) if *of == server);
         each.card_corner
             .set(!column && talk.is_some() && has_corner);
     }
-    let beside = talk.filter(|_| inline && !main.details_hidden);
+    let beside = talk.filter(|_| inline && !hidden);
     let details = beside.is_some();
     let alone = main.is_alone();
     let taken = if details && alone { panel::WIDTH } else { 0.0 };
@@ -1037,6 +1055,17 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let removing = subject
         .and_then(|main| app.of_machine(about, || project_menu::dialog(look, app, main)))
         .map(of_page);
+    // The settings stand in the place of the thread: what they cover is drawn and does nothing.
+    let settings = settings_page::view(app, main, dark, cx.window_size());
+    let covered = settings.is_some();
+    let under = |drawn: El| if covered { drawn.inert() } else { drawn };
+    let threads = sidebar::view(app, main, app.chrome_dark(dark), width);
+    let threads =
+        if covered && main.writing_in_settings() || settings_page::covers_threads(main, width) {
+            threads.inert()
+        } else {
+            threads
+        };
     let window = drag_view::takes_rows(row());
     // News of the threads move their list, and nothing the pointer may be over.
     let window = app.news.places.window(window);
@@ -1068,12 +1097,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .fill(app.look(app.chrome_dark(dark)).window)
-        .child(sidebar::view(app, main, app.chrome_dark(dark), width))
+        .child(threads)
         // The details' column is the right part of the thread's panel, and its margin.
-        .child(if details { thread.pr(0.0) } else { thread })
-        .children(beside.filter(|_| alone).and_then(card))
-        .children(floating.into_iter().flatten())
-        .children(talk.map(|_| panel::toggle(look, width, expanded)))
+        .child(under(if details { thread.pr(0.0) } else { thread }))
+        .children(beside.filter(|_| alone).and_then(card).map(under))
+        .children(floating.into_iter().flatten().map(under))
+        .children(talk.map(|_| under(panel::toggle(look, width, expanded))))
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())
@@ -1082,6 +1111,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main, cx.window_size()))
+        .children(player_view::full(main))
         .children(diff_comments::peek(look, main))
         .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
@@ -1105,7 +1135,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
-        .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children((!covered).then(settings_page::away))
+        .children(settings.into_iter().flatten())
         .child(hears_every_press())
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))

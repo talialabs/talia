@@ -14,13 +14,13 @@ case $1 in
     api="repos/$GITHUB_REPOSITORY"
     found=$(gh api "$api/actions/artifacts?name=$2&per_page=100" --jq \
       '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | "\(.workflow_run.id) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"')
-    case $GITHUB_REF in refs/heads/rewrite | refs/heads/main) line=${GITHUB_REF#refs/heads/} ;; *) line= ;; esac
+    case $GITHUB_REF in refs/heads/main) line=${GITHUB_REF#refs/heads/} ;; *) line= ;; esac
     if [ -n "$line" ]; then
       heads=$(gh api "$api/activity?ref=$GITHUB_REF&per_page=100" --jq ".[] | select(.ref == \"$GITHUB_REF\") | .after") || exit 1
       found=$(while read -r run branch commit; do
         [ "$branch" = "$line" ] && grep -qxF "$commit" <<<"$heads" || continue
         how=$(gh api "$api/actions/runs/$run" --jq '"\(.event) \(.path)"') || continue
-        case $how in "push .github/workflows/task.yml"* | "push .github/workflows/warm.yml"*) echo "$run $branch $commit"; break ;; esac
+        case $how in "push .github/workflows/warm.yml"* | "schedule .github/workflows/ci.yml"*) echo "$run $branch $commit"; break ;; esac
       done <<<"$found")
     fi
     run=${found%% *}

@@ -202,9 +202,10 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     (
+        // Done in [`press`]: it starts on the server that is this computer's.
         "chat.newWithoutProject",
         Reach::List,
-        commands::new_without_project,
+        |_, _| false,
     ),
     ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
@@ -332,10 +333,6 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
-        if main.settings_page().is_some() {
-            main.close_settings();
-            return true;
-        }
         let there = main.can_go(true);
         if there {
             main.go(true);
@@ -794,9 +791,24 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
+    if command == "navigation.back"
+        && main.settings_page().is_some()
+        && main.reaches(&command, Reach::Everywhere)
+    {
+        if !tx.key_repeat() {
+            app.back_in_settings();
+        }
+        return true;
+    }
     if command == "chat.new" && main.reaches(&command, Reach::List) {
         if !tx.key_repeat() {
             app.new_thread_asked(tx);
+        }
+        return true;
+    }
+    if command == "chat.newWithoutProject" && main.reaches(&command, Reach::List) {
+        if !tx.key_repeat() {
+            app.new_without_project(tx);
         }
         return true;
     }
@@ -818,7 +830,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return !asked;
     }
-    if name == "thread.pin" && app.pin_highlighted_machine(tx) {
+    if name == "thread.pin" && (app.pin_highlighted_machine(tx) || app.pin_lit_project(tx)) {
         return true;
     }
     let Some(main) = app.main_mut() else {

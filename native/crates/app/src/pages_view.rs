@@ -209,6 +209,7 @@ fn entry(look: &Look, main: &Main, page: Page) -> El {
         .child(icon(sign(page), 16.0).color(look.muted))
         .on_press(move |app: &mut App| {
             let now = app.time();
+            app.leave_settings_for();
             if let Some(main) = app.main_mut() {
                 match page {
                     Page::Issues | Page::Pulls | Page::Workflows => main.open_page(page),
@@ -241,6 +242,7 @@ fn back(look: &Look) -> El {
             .child(icon(&icons::BACK, 16.0).color(look.muted))
             .child(text("Back").font(SMALL_MEDIUM).color(look.text))
             .on_press(|app: &mut App, tx: &mut Tx| {
+                app.leave_settings_for();
                 if let Some(main) = app.main_mut() {
                     main.back_from_page();
                     tabs_view::focus(main, tx);

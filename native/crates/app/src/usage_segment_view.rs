@@ -223,7 +223,7 @@ pub(crate) fn pop_up(
         let back = key.to_owned();
         Popover::new("usage-segment")
             .anchor_key(key)
-            .label(label)
+            .label(label.clone())
             .placement(Placement::Top)
             .width(WIDTH)
             .open(true)
@@ -238,6 +238,8 @@ pub(crate) fn pop_up(
             .child(
                 col()
                     .key(BODY)
+                    .role("group")
+                    .label(label)
                     .focusable(true)
                     .on_escape(move |app: &mut App, tx: &mut Tx| {
                         let within = tx.focus_within(BODY);

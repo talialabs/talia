@@ -14,22 +14,55 @@
 //!
 //! The corner turns on a spring of [`GROW_CORNER`], since Rune has no curve for a corner alone.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::rc::Rc;
+use std::time::Duration;
 
-use rune::{Beat, Cx, Easing, El, Sequence, Spring, Transition, TxHandler, Vec2, col, el, row};
+use rune::{Cx, El, Spring, Transition, Tween, TxHandler, Vec2, col, el, row};
 
 use crate::values::{
     GROW_CORNER, GROW_HIGH, GROW_WIDE, NEW, NEW_LOWER, SURFACE_GONE, SURFACE_LOWER, SURFACE_SEEN,
     SURFACE_SMALLER, ease, glide,
 };
 
-/// What is new in it: from below, on the browser's `ease-out`.
-const NEW_FROM: &[Beat] = &[
-    Beat::new(0.0).opacity(0.0).translate(0.0, NEW_LOWER),
-    Beat::new(NEW as f64).easing(Easing::EASE_OUT),
-];
+/// What fades in when it comes into the window, from `lower` points below. Evenly, where the
+/// browser has its `ease-out`: Rune has a curve for what begins by itself only in a sequence.
+///
+/// And a [`rune::Sequence`] will not do: one that is over still counts as a loop for Rune, for as long as its
+/// element is there, and then no spinner anywhere in the window can be drawn alone.
+#[derive(Default)]
+struct Comes(RefCell<Option<Coming>>);
+
+/// One coming, which begins when it is first drawn.
+struct Coming {
+    name: u64,
+    seen: Tween<f32>,
+    place: Tween<[f32; 2]>,
+}
+
+impl Comes {
+    /// `new` is called `name`: another name comes anew.
+    fn draw(&self, name: u64, new: El, lower: f32) -> El {
+        let mut coming = self.0.borrow_mut();
+        let coming = match &mut *coming {
+            Some(coming) if coming.name == name => coming,
+            other => {
+                let time = Duration::from_secs_f32(NEW);
+                other.insert(Coming {
+                    name,
+                    seen: Tween::linear(0.0, 1.0, time),
+                    place: Tween::linear([0.0, lower], [0.0; 2], time),
+                })
+            }
+        };
+        new.live_opacity(&coming.seen).live_offset(&coming.place)
+    }
+
+    fn gone(&self) {
+        self.0.take();
+    }
+}
 
 /// Room on either side in which the content lies, so that the width of the box never wraps it: only
 /// the line it stands on does.
@@ -47,6 +80,9 @@ struct Kept {
     drawn: Cell<Option<Drawn>>,
     /// When the last movement is over, on Rune's clock.
     rests: Cell<f64>,
+    /// What is new in it, and what opens in that.
+    new: Comes,
+    opens: Comes,
 }
 
 /// What of a drawing moves something when it changes.
@@ -100,6 +136,15 @@ impl Surface {
         (self.0.drawn.get().is_some() && now >= rests).then_some(rests)
     }
 
+    /// The part of the content that opens, which fades in where it does. `None` while it is shut.
+    #[must_use]
+    pub fn opens(&self, part: Option<El>) -> Option<El> {
+        if part.is_none() {
+            self.0.opens.gone();
+        }
+        part.map(|part| self.0.opens.draw(0, part, 0.0))
+    }
+
     /// The surface where it is put, with `content` in `frame`, which is keyed `key` and has the
     /// look (ground, line, shadow) and the name. `content` is named, so that another name is new
     /// content, and has its own width where it is not to be as wide as its longest line. `None`
@@ -122,6 +167,8 @@ impl Surface {
         let Some((name, content)) = content else {
             self.0.size.set(None);
             self.0.drawn.set(None);
+            self.0.new.gone();
+            self.0.opens.gone();
             return holder;
         };
         let reduced = cx.is_reduced_motion();
@@ -151,7 +198,7 @@ impl Surface {
             .child(if reduced {
                 content
             } else {
-                content.sequence(Sequence::new(NEW_FROM))
+                self.0.new.draw(face, content, NEW_LOWER)
             });
         let mut frame = frame
             .key(key.to_owned())

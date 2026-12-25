@@ -634,6 +634,18 @@ impl App {
 }
 
 impl App {
+    /// A name that is being typed over a thread's stays when the keyboard goes elsewhere at once.
+    pub(crate) fn keep_typed_names(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.commit_rename();
+            main.commit_title_rename();
+        }
+        for (_, main) in self.machines.parked_mut() {
+            main.commit_rename();
+            main.commit_title_rename();
+        }
+    }
+
     /// Makes the title of a row a field, of whichever server (a double press on the row, F2), and
     /// gives it the keyboard; not where the session may not change threads (`startThreadRename`).
     pub(crate) fn rename_row(&mut self, server: &str, thread: &str, tx: &mut Tx) {

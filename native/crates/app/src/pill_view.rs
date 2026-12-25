@@ -4,16 +4,13 @@
 
 use std::cell::RefCell;
 
-use rune::{
-    Beat, Cx, Easing, El, Icon, ScrollSpec, Sequence, Shadow, TextStyle, col, el, icon, row, text,
-};
+use rune::{Cx, El, Icon, ScrollSpec, Shadow, TextStyle, col, el, icon, row, text};
 use talia_native_client::background::{Kind as Work, Line as Background, elapsed_seconds};
 use talia_native_client::doing::{Changed, Step};
 use talia_native_client::thread::agent::State;
 use talia_native_client::thread::panel::Line as Helper;
 use talia_native_client::time::Millis;
 use talia_native_client::work::seen_from;
-use talia_native_parts::values::NEW;
 
 use crate::app::pill::{About, Face};
 use crate::app::right::Surface;
@@ -49,12 +46,6 @@ const HELPERS: usize = 4;
 
 const COMMAND: TextStyle = TextStyle::new(11.0, 400.0).mono();
 
-/// What opens fades in.
-const OPENS: &[Beat] = &[
-    Beat::new(0.0).opacity(0.0),
-    Beat::new(NEW as f64).easing(Easing::EASE_OUT),
-];
-
 /// The pill of the pane, to be put right above the part with the message field. It takes no room there.
 pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
@@ -64,13 +55,11 @@ pub(crate) fn view(app: &App, cx: &Frame, main: &Main, dark: bool) -> El {
         .is_some_and(|face| main.pill_is_open(face.about));
     let mut cx = cx.borrow_mut();
     let content = face.as_ref().map(|face| {
-        let more = open.then(|| {
-            let more = more(app, look, main, face, room(look, main));
-            match cx.is_reduced_motion() {
-                true => more,
-                false => more.sequence(Sequence::new(OPENS)),
-            }
-        });
+        let more = open.then(|| more(app, look, main, face, room(look, main)));
+        let more = match cx.is_reduced_motion() {
+            true => more,
+            false => main.pill.surface.opens(more),
+        };
         let content = col()
             .items_center()
             .children(more)
@@ -128,7 +117,7 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
     let sign = match about {
         About::ForUser => Some(icon(&icons::WARNING, 14.0).color(look.waiting)),
         _ if face.rests => None,
-        _ => Some(look.spinner(15.0, look.muted)),
+        _ => Some(look.resting_spinner(15.0, look.muted)),
     };
     let time = face.since.map(|since| elapsed_seconds(now - since));
     let changed = { main.changed_now() }.filter(|_| about == About::Changed);
@@ -167,9 +156,6 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         .children(changed.and_then(|changed| lines(look, &changed)))
         .children(open.then(|| icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted)));
     // One who has scrolled up gets to the end from here; an approval there says so itself.
-    if !main.pill_leads_to_end() {
-        return line;
-    }
     let to_end = row()
         .key("pill-to-end")
         .role("button")
@@ -188,7 +174,13 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         .on_press(|app: &mut App, tx: &mut rune::Tx| {
             navigate_view::then_show(app, tx, Main::go_to_end);
         });
-    row().items_center().min_w(0.0).child(line).child(to_end)
+    // The line stays the same one when a button comes beside it.
+    row()
+        .key("pill-foot")
+        .items_center()
+        .min_w(0.0)
+        .child(line)
+        .children(main.pill_leads_to_end().then_some(to_end))
 }
 
 fn counted(look: &Look, time: String) -> El {
@@ -353,7 +345,7 @@ fn helper(look: &Look, line: &Helper, now: Millis) -> El {
     let sign = match line.shown() {
         State::Completed => icon(&icons::CIRCLE_CHECK, 14.0).color(look.done),
         State::Failed => icon(&icons::WARNING, 14.0).color(look.failed),
-        _ if line.active => look.spinner(14.0, look.muted),
+        _ if line.active => look.resting_spinner(14.0, look.muted),
         _ => icon(&icons::AGENT, 14.0).color(look.muted),
     };
     let state = match line.shown() {

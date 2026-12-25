@@ -153,6 +153,7 @@ mod pasted;
 mod pasted_files;
 mod pdf;
 mod places;
+mod players;
 mod preferences;
 mod pressure;
 mod proactive;

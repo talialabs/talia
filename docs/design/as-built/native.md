@@ -25,7 +25,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
-| A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
+| A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said ("Videos and sounds") | `app/src/player_view.rs`, `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
@@ -1008,10 +1008,26 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 `app/src/app/starts.rs`, `starts_view.rs`, `starts_scenes.rs`, `new_thread.rs`,
 `tests/it/starts.rs` (one walk through all of it on the real server).
 
-- Without a project ("No project" in the list of projects):
+- Over the field stands refurnish's heading, "What should we build in <project>?"
+  (`draft_heading_view.rs`, `DraftHeroHeadline.tsx`). The project's name opens one
+  list of every machine's projects with a search, pins and "Add project". What is
+  only on another machine takes the new thread there with its words
+  (`App::choose_project_on`). Whether the sentence fits on one line is estimated
+  from its letters. With one machine every project has its own row, as in the app's
+  other lists of projects.
+- Without a project ("or start without a project" under the heading):
   `projects.ensureScratch`; the draft moves once the list has that project, and
-  not if another thread or project was chosen since. The row is not there when the
-  server has no `scratchWorkspaceRoot`.
+  not if another thread or project was chosen since. The line is not there when no
+  machine has a `scratchWorkspaceRoot`. It starts on this computer; where that has
+  no folder for it, on the machine shown; else on the only one that has
+  (`app/scratch.rs`, `useScratchProject.ts`). Until another machine has made its
+  folder the button says "Preparing machine…" and the thread is not sent; the last
+  choice counts, and a machine that is lost meanwhile gets nothing. "Run on" then offers every machine
+  with such a folder. "No project" of the New tab page stays on that page's machine.
+- The lists under the field ("Work in", "Branch", "Run on") float at their button and
+  push nothing (`starts_view::float`), and so they do at the rows of the details
+  card, which stands beside a new thread too: machine (where there are several),
+  checkout, branch, changes, actions and limits (`panel.rs`).
 - The machine stands in the strip as soon as a second one is known: a button where
   the project is on several, else only its name, also without a project
   (`spread_view::chip`). The web app leaves the name out for the machine it is
@@ -1041,7 +1057,7 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   off for a session without the right to write: the server's refusal is shown. A
   worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
-- "Add project…" under the list of projects, and in the dialog that adds one: a new
+- "Add project" at the end of the list of projects, and in the dialog that adds one: a new
   project from a name (`projects.createNew`, with a private repository on a code
   host if switched on), and a repository of a code host looked up
   (`sourceControl.lookupRepository`) and then cloned through the dialog's
@@ -1079,7 +1095,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `app/src/app/starts/repositories.rs`, `starts_view/repositories.rs`. The
   control's tooltip says where they start.
 - `chat.newWithoutProject` opens a new thread without a project, or says why the
-  server has none.
+  server has none. A name that is being typed over a thread is kept first
+  (`App::keep_typed_names`). `composer.workspace` opens "Work in" of a new thread; of
+  a started one nothing, as in refurnish.
 - A publish of a new project's repository that failed offers "Try again" on its
   notice. A folder with no `origin` is published from the git control (below,
   `app/src/app/publish.rs`).
@@ -1728,7 +1746,8 @@ scrolls with the wheel and the trackpad; the "+" stands after it, always in sigh
 
 ## Pages, and usage
 
-`app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.
+`app/src/app/pages.rs` and `pages_view.rs`. Usage lies over the window, the settings take
+the place of the panes ("Settings beside the threads").
 Issues, pull requests and workflows are tabs (`Content::Page`), one of each for a server's
 whole layout: the foot of the sidebar, the palette and a new tab go to the one that is there.
 
@@ -1821,7 +1840,9 @@ counted from its lines, not measured (scene `usage-pointed`).
 - A new thread that load moves keeps the model that was shown, with every option
   (`Draft::brought`). Its access is that of the machine it goes to, by load and
   by hand; only one the person picked for it goes along, as in refurnish
-  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). It
+  (`composerRuntimeMode ?? defaultRuntimeMode` of the draft's environment). But a
+  send that waits for the choice of a machine runs with no more than the field
+  showed as it was pressed (`Main::keep_access_within`); a narrower access counts. It
   is not sent before that machine has told its settings. A machine is
   taken for it only if it has the account and the model; the web app looks at the
   account alone and starts with another model where that one is missing. After
@@ -2461,8 +2482,8 @@ wrote into a message's words: those come back as the conversation shows them.
 
 ## Escape in a field of the settings
 
-It saves what was typed and closes the settings, as in the web app: `close_settings`
-sends it (`Main::commit_typed`), since a field that is taken down with the keyboard in
+It saves what was typed and goes a step back in the settings: `open_settings` and `close_settings`
+send it (`Main::commit_typed`), since a field that is taken down with the keyboard in
 it is never told that it was left. Fields of days take it back and stay. Unlike the web
 app, so do how many skipped runs are kept (the rest is deleted) and what a server runs (a
 provider's binary, launch arguments and ACP agent, a local command and its arguments).
@@ -2644,7 +2665,11 @@ What the app costs while nobody touches it is decided in four places.
   Anything else is a whole frame at each step. They rest while another app has the keyboard, and in
   rows that a list built beyond its edges (`sight.rs`). A sign
   that rests has another key: an element that only loses its movement goes on asking for frames.
-- **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty.
+- **Rune's spinner** is made by `Look::spinner`, ten steps a second instead of thirty. One in a
+  part that is not memoised is a `Look::resting_spinner`, which stands still while another app has the
+  keyboard.
+- **What appears once** (the pill's list) moves with a `Tween`, not a `Sequence`: for Rune a sequence
+  goes on for as long as its element is there, and every step of a sign is then a whole frame.
 - **Times on the rows** (`app/label_times.rs`) change together: seconds at each whole second, all
   others at each tenth second, so an age is up to ten seconds late. Rows in a closed shelf ask for
   nothing, but a snooze still ends to the moment. A thread that works in a group is in sight under a
@@ -3029,7 +3054,7 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
 
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
-  `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+  `sign_in_view.rs`), scheduled tasks. The pages are listed in `settings_list_view.rs` (`GROUPS`).
 - Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
   `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
@@ -3059,6 +3084,35 @@ A session without the source-control write scope is offered no change to an issu
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
 Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
+
+## Settings beside the threads
+
+As in the redesigned web app (`_chat.settings.tsx`, `SettingsColumn.tsx`): the settings stand in the place of the
+panes, which stay drawn and do nothing (`inert`), and the list of the threads stays usable. A press on a thread, a page
+or "New thread" leaves the settings (`App::leave_settings_for`); while a form of a page is not saved the list asks first
+(`settings-unsaved`). Under 768 the settings take the whole window.
+
+- They begin with the list of the pages (`settings_list_view.rs`), each with its state. With at least 1280 beside the
+  threads (1024 without them) the list stands at the left of the page, without the states.
+- The arrow, Escape and Back go one step back (`State::trail`, else `Page::parent`), from the list out of the settings;
+  the cross leaves from anywhere.
+- The search draws the found rows themselves: the page is drawn whole and its row `setting-<id>` taken out (`taken`), for
+  the pages in `ROWS`; what waits for something that only its page asks for is a line that leads there (`stands_alone`).
+  Every shortcut of the Keybindings page is found as `keybinding-<command>` and leads to its line.
+- For whom a page is stands over it as a sentence (`settings_scope_view.rs`, `SettingsScopeSentence.tsx`): "Applying
+  settings for [project] on [machine] in [checkout]", each part a menu, with a search from seven lines on. The copies of
+  one repository are one line, named with their machines where two are called the same. "in" is there when the machine has
+  several folders of the project; unlike the web app it has no "All checkouts", since a change here is made in one.
+- A machine that is away says "Offline" in the menu, "All environments" names those it leaves out, and a page about one
+  that is away says "Reconnect ... to change its settings." in place of its rows (`away`).
+- Under a value that is not the default stands "Default: ...". "2 project overrides" opens to the projects, what each
+  has, the way to its settings, and "Reset all" (`preferences_view::overriders`). They are those of the machine the page
+  is drawn from, also under "All environments", and only they are reset. Of a setting of several fields only the row's
+  field is compared and put back (`preferences::take_over`).
+- "Open thread details by default" is the start for each thread; what the button does holds for that thread until the
+  app is closed (`details_put`). "Show words while dictating" is of the device. Two rows of refurnish are left out:
+  "Glass opacity", since nothing here is see-through, and "Composer context", which nothing in refurnish reads.
+- Ours alone: the pages Layout, Reports and Linked machines.
 
 ## Settings: defaults, theme, accounts
 
@@ -3397,7 +3451,6 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   viewer are in the menu of a right press (`MediaActions`). Its pictures are the whole thread's;
   refurnish has only those of one message.
 - Rune draws only block pictures of Markdown: a picture inside a link stays its alt text.
-- Decided, not missing: video and audio stay with the system's player (Rune's media crates are off).
 - The marks are painted into the picture through an SVG of them (`svg-text`, `jpeg-encode`), words in Rune's Inter.
   A picture over 4096 points on a side is not drawn on. The picture is fitted while it is drawn on.
 - Under a line of steps, opened or not, stand the pictures they looked at (`Row::Viewed`); one a
@@ -3408,6 +3461,41 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   (`pictures::written_mark`, upstream's `deriveWorkspaceMutationId`), and got again only if the
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
+
+## Videos and sounds
+
+`client/src/media_relay.rs`, `app/src/clips.rs`, `app/src/app/players.rs`, `app/src/player_view.rs`; scenes `players*`.
+
+- What a message brings and what an answer names (`![](run.mp4)`) has its player in its place. None starts by
+  itself. One is heard at a time in the whole window: `clips::begin` counts, and whoever has not the last number
+  falls silent, the voice messages and the answer that is read aloud too.
+- Who decodes: the system. `AVFoundation` on a Mac, on Linux the GStreamer 1.0 that is installed (Rune opens it
+  when the first is played), both through `rune::Player`, which was in the app already for the voice messages.
+  No library is added. A sound up to 8 MB that the system cannot read (Ogg and Opus on a Mac) is fetched and
+  decoded by the app itself (`AudioClip`); a video it cannot read is a card with "Open" and "Retry".
+- They look as the app's file cards and pictures do: a corner of 16, a square grey tile with the sign, grey small
+  buttons. A video nobody has touched shows its first picture, its length and one button; its controls come with
+  the pointer or the keyboard, in one dark strip.
+- A file that is gone says "Video unavailable" or "Audio unavailable" at once, with its caption and "Retry", as the
+  web app does for a video. It is asked for again only by that button and by a new connection.
+- Where the bytes come from: the system's player gets an address on `127.0.0.1` with 128 random bits for one
+  file. The app passes each range it asks for on to the checked server and streams the answer back, so a large
+  file of another machine is never loaded whole and the player never sees the session or the signed address.
+  Not Rune's `MediaStream`: on a Mac its loader reads one after another on one queue, and "to the end of the
+  file" loads the rest whole.
+- The server's address of a file lasts an hour. One that breaks off after that is asked for again and goes on at
+  its second.
+- A row is drawn again when its player shows something else (`players_version`), a long sound once a second. A
+  video whose controls are gone (2.5 s after the pointer rests) draws its pictures alone; one that stands still
+  draws nothing.
+- Keys, where one of its controls has the keyboard: K or Space plays, Left and Right move 5 s, Home and End, M is
+  the sound, F the full window.
+- The waveform of a sound comes with sounds up to 2 MB, which are got whole for it; a longer one has a bar.
+- The settings, another page and a server put aside pause them; another thread ends them; a video also pauses
+  while the window is not seen.
+- The Mac app allows plain http on this machine for this (`NSAllowsLocalNetworking`, `scripts/mac-app`). A
+  video with an `http://` address of the web is not played there: it has the card.
+- Not there: picture in picture, volume, captions.
 
 ## Pictures that move, and formats
 
@@ -4416,8 +4504,9 @@ and what a folder says are recorded from the web app's own code
   so it fails with "The server closed the connection before anything was sent."
 - Left open: a server that copies the public id still gets the token, and plain
   http is open to anybody on the way. https is the answer to both.
-- A video or a sound is played by the system's program from a signed address. The
-  server is checked just before; the program's own connections are not.
+- A video or a sound that is played here is got over the checked connection (`media_relay.rs`). "Open" on
+  one that cannot be gives the system's program a signed address: the server is checked just before, the
+  program's own connections are not.
 - TCP keepalive ends a request on a dead connection in about a minute while it
   waits for the answer. One that is still sending ends when the system gives up
   retransmitting, or when its own time is over.

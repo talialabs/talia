@@ -101,7 +101,7 @@ fn typed(runtime: &Runtime<App>) -> String {
 
 #[test]
 fn the_page_is_reached_from_the_settings_and_says_how_things_stand() {
-    let mut runtime = scene("settings");
+    let mut runtime = scene("settings-home");
     press(&mut runtime, "nav-source-control");
     assert_eq!(sent(&runtime, trackers::DISCOVER).len(), 1);
     assert_eq!(sent(&runtime, trackers::LIST).len(), 1);
@@ -167,7 +167,7 @@ fn a_login_is_neither_drawn_nor_said_until_it_is_pressed() {
     press(&mut runtime, "pin:github.com");
 
     // Forgotten with the page.
-    press(&mut runtime, "nav-general");
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "nav-source-control");
     answer(
         &mut runtime,

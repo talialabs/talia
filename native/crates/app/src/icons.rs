@@ -136,6 +136,7 @@ icons! {
     FOLDER_TREE r#"<path d="M3 2.5v8.75a1 1 0 0 0 1 1h3M3 6h4M9.5 4h3.5v4H9.5zM9.5 10.25h3.5v3.5H9.5z"/>"#
     CHEVRONS_OUT r#"<path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>"#
     CHEVRONS_IN r#"<path d="M5 3l3 3 3-3M5 13l3-3 3 3"/>"#
+    FOLDER_GIT r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/><circle cx="5.75" cy="9.75" r="1"/><circle cx="10.25" cy="8" r="1"/><path d="M6.75 9.75h1.75A1.75 1.75 0 0 0 10.25 9"/>"#
     FOLDER_X r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25zM6.5 7.25l3 3M9.5 7.25l-3 3"/>"#
     FOLDER r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/>"#
     AUDIO_LINES r#"<path d="M1.75 6.75v2.5M4.25 4.25v7.5M6.75 2v12M9.25 5v6M11.75 3.5v9M14.25 6.75v2.5"/>"#
@@ -156,8 +157,8 @@ icons! {
     CHECK r#"<path d="M3.5 8.5l3 3 6-7"/>"#
     MINUS r#"<path d="M4 8h8"/>"#
     PAUSE r#"<rect x="4.5" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/><rect x="9" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/>"#
-    VOLUME_OFF r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10.25 6.25l3.5 3.5M13.75 6.25l-3.5 3.5"/>"#
     VOLUME r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10 5.75a3.25 3.25 0 0 1 0 4.5M11.75 3.75a5.75 5.75 0 0 1 0 8.5"/>"#
+    VOLUME_OFF r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10.25 6.25l3.5 3.5M13.75 6.25l-3.5 3.5"/>"#
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
     RESUME r#"<path d="M5 3.5v9l7.25-4.5z" fill="currentColor"/>"#
     PLUS r#"<path d="M8 3.25v9.5M3.25 8h9.5"/>"#
@@ -228,6 +229,13 @@ icons! {
     AT r#"<circle cx="8" cy="8" r="2.5"/><path d="M10.5 5.5v3.25a1.65 1.65 0 0 0 3.25 0V8a5.75 5.75 0 1 0-2.25 4.55"/>"#
     MAIL_OPEN r#"<path d="M2 6l6-3.75L14 6v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 6.5l6 3.75L14 6.5"/>"#
 }
+
+/// Rune's spinner as it stands under reduced motion: its dots, and how strong each is there.
+pub static SPINNER_RESTS: Icon = Icon {
+    name: "talia-SPINNER_RESTS",
+    view: 16.0,
+    body: r#"<path fill="currentColor" d="M1 7h2v2h-2zM4 7h2v2h-2zM1 10h2v2h-2zM4 10h2v2h-2zM7 10h2v2h-2zM10 10h2v2h-2zM13 10h2v2h-2zM1 13h2v2h-2zM4 13h2v2h-2zM7 13h2v2h-2zM10 13h2v2h-2zM13 13h2v2h-2zM1 4h2v2h-2z" opacity="0.2"/><path fill="currentColor" d="M1 1h2v2h-2zM4 4h2v2h-2zM4 1h2v2h-2z" opacity="0.24"/><path fill="currentColor" d="M7 1h2v2h-2zM7 4h2v2h-2z" opacity="0.34"/><path fill="currentColor" d="M10 1h2v2h-2zM13 1h2v2h-2zM10 4h2v2h-2z" opacity="0.56"/><path fill="currentColor" d="M7 7h2v2h-2z" opacity="0.64"/><path fill="currentColor" d="M13 4h2v2h-2z" opacity="0.83"/><path fill="currentColor" d="M10 7h2v2h-2zM13 7h2v2h-2z"/>"#,
+};
 
 /// The web app's penguin (`LinuxIcon`), filled and not stroked, on its own square.
 pub static LINUX: Icon = Icon {

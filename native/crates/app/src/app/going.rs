@@ -287,6 +287,10 @@ impl Main {
         // A queued message being edited leaves the field with its thread.
         self.swap_queued_edit();
         self.leave_quotes();
+        // The tab may show another thread at once, and its field is then never left.
+        if self.title_rename().map(|one| &one.thread) == self.selected.as_ref() {
+            self.commit_title_rename();
+        }
         let draft = self.draft_words();
         let old = self.selected.take();
         self.leave_keys(old.as_deref());
@@ -359,6 +363,7 @@ impl Main {
 impl App {
     /// Shows another server because the user goes to something there.
     pub(crate) fn go_to_machine(&mut self, server: &str, tx: &mut Tx) {
+        self.leave_settings_for();
         self.leave_for(server);
         self.switch_machine(server, tx);
     }

@@ -453,9 +453,7 @@ fn at_end(
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(None, event, tx)
-            || crate::ways_view::key(main, event)
-            || crate::new_thread::field_key(main, event, tx))
+        && (main.suggestion_key(None, event, tx) || crate::ways_view::key(main, event))
     {
         return true;
     }

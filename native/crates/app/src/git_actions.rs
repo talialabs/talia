@@ -26,6 +26,8 @@ pub const MESSAGE: &str = "commit-message";
 fn toggle_editors(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.commits.editors_open = !main.commits.editors_open;
+        // One list at a time, so that Escape closes the one that was opened last.
+        main.close_git_menus();
     }
 }
 
@@ -77,6 +79,14 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         .grow(1.0)
         .min_w(0.0)
         .on_press(toggle_editors);
+    machine(look, main, name)
+}
+
+/// The same for a `name` that is a button of its own, or none.
+pub fn machine(look: &Look, main: &Main, name: El) -> El {
+    if !opens(main) {
+        return name;
+    }
     let open = main.folder_preferred().map(|(_, editor)| {
         // No editor's own icon is drawn: each would need its notice.
         let name = format!("Open in {editor}");
@@ -353,6 +363,19 @@ pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         rows.push(menu(look, main, status, cwd));
     }
     rows
+}
+
+/// The folder has nothing to commit, to push or to pull, and nothing of it goes on: a new thread's
+/// card then has no buttons for that (`quietEmptyDraft`).
+pub fn nothing_to_do(main: &Main) -> bool {
+    let idle = !main.git_busy() && main.git_progress().is_none() && main.git_error().is_none();
+    idle && main.git().is_none_or(|status| {
+        status.is_repo
+            && !status.has_changes
+            && status.ahead == 0
+            && status.behind == 0
+            && !status.open_request
+    })
 }
 
 /// How an action goes on, or what it has done.

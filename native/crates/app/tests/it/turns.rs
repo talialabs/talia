@@ -332,14 +332,28 @@ fn the_context_is_compacted_from_its_button_once_there_is_something_to_compact()
     runtime.click("compact");
     until(
         &mut runtime,
-        "the working line of a compaction",
+        "the line of a compaction under way",
         |runtime| {
             let mut shown = runtime.elements().into_iter();
             shown.any(|one| {
-                one.text
-                    .is_some_and(|words| words.starts_with("Compacting for"))
+                one.role == "separator" && one.label.as_deref() == Some("Compacting context")
             })
         },
+    );
+    // Its line is the only one that says so.
+    let shown = runtime.elements();
+    let works = |one: &&str| one.starts_with("Compacting for") || one.starts_with("Working for");
+    assert_eq!(
+        shown
+            .iter()
+            .filter_map(|one| one.text.as_deref())
+            .find(works),
+        None
+    );
+    assert!(
+        !shown
+            .iter()
+            .any(|one| one.text.as_deref() == Some("/compact"))
     );
     assert_eq!(
         unavailable(&runtime),

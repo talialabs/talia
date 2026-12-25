@@ -1,5 +1,5 @@
 # After every push to `main`: its build folders, compiled, for all runs that build something close to it (scripts/ci-warm).
-# Nobody waits for it, and nothing is tested here: that is task.yml.
+# Nobody waits for it, and nothing is tested here: that is ci.yml.
 name: Warm
 
 on:
@@ -22,7 +22,7 @@ env:
 
 jobs:
   warm:
-    # The one that command.yml and task.yml use, and as old as the shared machine.
+    # The one that ci.yml uses, and as old as the shared machine.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:

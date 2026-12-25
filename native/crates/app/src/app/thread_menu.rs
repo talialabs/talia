@@ -267,6 +267,9 @@ impl Main {
             self.notify(Notice::error("Could not create thread"));
             return;
         }
+        if !self.writing_in_settings() && self.settings_page().is_some() {
+            self.close_settings();
+        }
         if self.pane_of(thread).is_some() {
             self.go_to(thread);
         }
