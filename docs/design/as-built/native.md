@@ -439,6 +439,12 @@ The page runs in the system's WebKitGTK and no picture comes from the server: `a
 - After a load that failed WebKit is at the page before. The tab stays where it failed: every place
   carries the number of the load it is of.
 - Light or dark counts for all tabs of a profile: GTK has one setting for the process.
+- While the page asks something, keys do not go to it: they would come out in the page after the
+  answer. The question has the keyboard where the page had it.
+- Over the chat the page is laid out anew at the player's width; the server's tab is drawn smaller.
+- A size of a device's is reached by zoom where the panel has less room, so a page can measure a
+  point more than was asked (1281 for 1280).
+- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen.
 - Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
   of phones, and `localhost` of another machine. It has a find bar, sound and the system's scrolling.
 
