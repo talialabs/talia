@@ -375,6 +375,8 @@ impl<'a> CodeView<'a> {
                 explicit_gutter_width: self.gutter_width.is_some_and(|w| w.is_finite() && w > 0.0),
                 stretch_body: true,
                 editor_select: None,
+                line_button: None,
+                on_line_hover: None,
                 disabled: false,
             },
         );

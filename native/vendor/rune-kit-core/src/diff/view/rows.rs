@@ -160,10 +160,13 @@ impl View {
             .items_stretch()
             .fill(gutter_fill)
             .child(self.bar(c.kind, mk))
-            .child(self.number(st, i, f, c.old, Side::Old, c.kind, lit, is_cursor, digits).key("no"))
-            .child(self.number(st, i, f, c.new, Side::New, c.kind, lit, is_cursor, digits).key("nn"));
+            // One column of numbers, as Pierre draws it: a removed line has its old one.
+            .child(match c.kind {
+                LineKind::Removed => self.number(st, i, f, c.old, Side::Old, c.kind, lit, is_cursor, digits).key("no"),
+                _ => self.number(st, i, f, c.new, Side::New, c.kind, lit, is_cursor, digits).key("nn"),
+            });
         if let Some(at) = self.unified_comment_target(f, c) {
-            gutter = gutter.child(self.plus(f, at, is_cursor).absolute(BAR + 2.0 * l.number_w(digits) - 10.0, l.plus_y()));
+            gutter = gutter.child(self.plus(f, at, is_cursor).absolute(BAR + l.number_w(digits) - 10.0, l.plus_y()));
         }
         if !st.wraps() {
             gutter = gutter.sticky_left(0.0);
@@ -347,7 +350,8 @@ impl View {
         if !highlights.is_empty() {
             t = t.text_highlights(highlights);
         }
-        t = if st.wraps() { t.w_full() } else { t.nowrap() };
+        // A run of letters wider than its column goes on in the next row, as in browsers.
+        t = if st.wraps() { t.w_full().wrap_anywhere() } else { t.nowrap() };
         if split_unwrapped {
             t = t.live_offset(st.split_scroll_x());
         }
@@ -378,19 +382,17 @@ impl View {
     }
 
     pub(super) fn gutter_w(&self, st: &DiffState, f: usize) -> f32 {
-        let n = self.look.number_w(st.digits(f));
-        BAR + if st.mode() == DiffMode::Unified { 2.0 * n } else { n }
+        BAR + self.look.number_w(st.digits(f))
     }
 }
 impl<S: 'static> DiffView<S> {
-    /// Exact annotation gutter width in points (`BAR + 2 * number_w` unified, `BAR + number_w` split).
+    /// Exact annotation gutter width in points (`BAR + number_w`).
     pub fn annotation_gutter_w(&self, st: &DiffState, file: usize) -> f32 {
         let adv = self
             .look
             .resolved_code_font()
             .map_or_else(|| st.resolved_mono_advance(), crate::diff::state::mono_advance);
-        let n = (st.digits(file) as f32 * adv + 16.0).ceil();
-        BAR + if st.mode() == DiffMode::Unified { 2.0 * n } else { n }
+        BAR + (st.digits(file) as f32 * adv + 16.0).ceil()
     }
     /// Clamps and sticks a full-width annotation to the viewport when unwrapped (`!st.wrap()`).
     pub fn sticky_annotation(st: &DiffState, el: El) -> El {

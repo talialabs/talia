@@ -66,6 +66,9 @@ pub enum DiffLabel<'a> {
         count: u32,
         header: &'a str,
     },
+    /// Visible words of the row after the last hunk while the rest of the file is unknown
+    /// (English: `"More unchanged context may be available"`).
+    UnknownRest,
     /// Accessible name of the expand-all button on a short fold row
     /// (English: `"Show N hidden lines"`).
     ShowHiddenLines(u32),
@@ -143,6 +146,7 @@ pub(super) fn fingerprint(namer: Option<&LabelsFn>) -> u64 {
         DiffLabel::UnmodifiedLines(1),
         DiffLabel::UnmodifiedLines(2),
         DiffLabel::UnmodifiedLines(5),
+        DiffLabel::UnknownRest,
         DiffLabel::UnchangedLinesBefore { count: 2, header: "" },
         DiffLabel::ShowHiddenLines(2),
         DiffLabel::ShowMoreLinesAbove(2),
@@ -180,6 +184,7 @@ pub(super) fn english(label: DiffLabel<'_>) -> String {
         DiffLabel::UnchangedLines(1) => "1 unchanged line".into(),
         DiffLabel::UnchangedLines(n) => format!("{n} unchanged lines"),
         DiffLabel::UnmodifiedLines(1) => "1 unmodified line".into(),
+        DiffLabel::UnknownRest => "More unchanged context may be available".into(),
         DiffLabel::UnmodifiedLines(n) => format!("{n} unmodified lines"),
         DiffLabel::UnchangedLinesBefore { count, header } => format!("{count} unchanged lines, then {header}"),
         DiffLabel::ShowHiddenLines(n) => format!("Show {n} hidden lines"),

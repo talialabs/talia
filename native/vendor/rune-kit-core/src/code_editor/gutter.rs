@@ -120,6 +120,9 @@ pub(in crate::code_editor) fn erase_gutter_press<S: 'static>(
     Rc::new(move |s: StateAccess<'_>, ev, tx| s.cast::<S>().is_some_and(|state| f(state, ev, tx)))
 }
 
+/// Type-erased callback for the `0`-based source line the pointer is over.
+pub(in crate::code_editor) type LineHoverFn = Rc<dyn Fn(StateAccess<'_>, Option<usize>, &mut Tx)>;
+
 /// Optional built-in `CodeEditor` line-selection wiring attached to an interactive gutter.
 pub(super) struct EditorGutterSelect {
     pub(super) lens: EditLens,
@@ -431,24 +434,63 @@ pub(super) fn build_gutter(
     let number_colors = resolve_gutter_number_colors(&plan, active_vis, k.c.text_base, gutter_fills);
     let number_spans = if has_aligned { Vec::new() } else { build_gutter_number_spans(&plan, &number_colors) };
     let gutter_text = std::mem::take(&mut plan.gutter_text);
-    let mut numbers = text(gutter_text)
-        .key("gutter-numbers")
-        .dir(Direction::Ltr)
-        .font(style)
-        .align(Align::End)
-        .color(if has_aligned { Color::TRANSPARENT } else { k.c.text_faint })
-        .w_full()
-        .by_line()
-        .motion(Spring::NONE)
-        .motion_intent(MotionIntent::STEP);
-    if has_aligned && plan.total_height > 0.0 {
-        numbers = numbers.h(plan.total_height);
-    } else if plan.total_height > 0.0 {
-        numbers = numbers.min_h(plan.total_height);
-    }
-    if !number_spans.is_empty() {
-        numbers = numbers.spans(number_spans);
-    }
+    let column = |words: El| {
+        words
+            .dir(Direction::Ltr)
+            .font(style)
+            .align(Align::End)
+            .color(if has_aligned { Color::TRANSPARENT } else { k.c.text_faint })
+            .w_full()
+            .by_line()
+            .motion(Spring::NONE)
+            .motion_intent(MotionIntent::STEP)
+    };
+    let mut numbers = if plan.rooms.is_empty() || has_aligned {
+        let mut numbers = column(text(gutter_text)).key("gutter-numbers");
+        if has_aligned && plan.total_height > 0.0 {
+            numbers = numbers.h(plan.total_height);
+        } else if plan.total_height > 0.0 {
+            numbers = numbers.min_h(plan.total_height);
+        }
+        if !number_spans.is_empty() {
+            numbers = numbers.spans(number_spans);
+        }
+        numbers
+    } else {
+        // The numbers up to each room, the room, and the rest.
+        let mut parts = col().key("gutter-numbers").w_full().h(plan.total_height);
+        let (mut from, mut top) = (0usize, 0.0f32);
+        let ends = plan.rooms.iter().map(|&(vis, room)| (Some(vis), room)).chain([(None, 0.0)]);
+        for (part, (under, room)) in ends.enumerate() {
+            let next = under.map_or(plan.vis_count, |vis| vis + 1);
+            let end = plan.visible_num_range(next).map_or(gutter_text.len(), |(start, _)| start);
+            let bottom = under.and_then(|vis| plan.visible_line_bounds(vis)).map_or(plan.total_height, |(y, h, _)| y + h);
+            if from < end {
+                // Without the break that led to the next part.
+                let words = &gutter_text[from..end];
+                let words = if next < plan.vis_count { words.strip_suffix('\n').unwrap_or(words) } else { words };
+                let own = number_spans.iter().filter(|s| s.start as usize >= from && s.end as usize <= from + words.len());
+                let own: Vec<_> = own
+                    .map(|s| {
+                        let mut s = s.clone();
+                        s.start -= from as u32;
+                        s.end -= from as u32;
+                        s
+                    })
+                    .collect();
+                let mut words = column(text(words.to_owned())).key(format!("part-{part}")).h((bottom - top).max(0.0));
+                if !own.is_empty() {
+                    words = words.spans(own);
+                }
+                parts = parts.child(words);
+            }
+            if room > 0.0 {
+                parts = parts.child(el().key(format!("room-{part}")).h(room));
+            }
+            (from, top) = (end, bottom + room);
+        }
+        parts
+    };
 
     let mut gutter = col()
         .key("gutter")

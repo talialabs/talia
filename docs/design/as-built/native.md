@@ -2986,16 +2986,24 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   keyboard whenever it gets it (`surfaces::field`).
 - "Default diff file state" also acts on the diffs that are open (`Open::fold_all`), but not on one in which a person
   opened or closed a file, nor on a tool call's, whose files are always open.
+- `native/vendor/rune-kit-core` is Rune's kit with repairs its README lists: long words wrap in a
+  diff, the stacked diff has one column of numbers, "More unchanged context may be available",
+  and what the editor needs for comments between its lines.
+- Lines around the changes of the checkout open in the Diff tab too
+  (`Main::read_diff_context`, `review.getDiffFileContents`); of a turn and of a tool call they do
+  not, as in the web app. The kit forgets `set_unknown_rest` with each `set_files`.
 - "Files" is a tab of the panel and the tree beside an open file: filter, git's marks, ignored
   files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
   A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
   out when the tree changes (5,100 of them took 8 ms in a release build).
 - Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
-- Comments on lines: a press or a drag over the editor's line numbers. The record is the diff
+- Comments on lines: "+" beside the line under the pointer, or a press or a drag over the
+  editor's line numbers. The record is the diff
   comment's (`client/src/review.rs`), under `file:<path>`, and it moves with its lines as the
-  file is typed in (`tests/upstream/review.mjs`).
-- Different from the web app: comments stand beneath the file, not under their lines (Rune's
-  `CodeEditor` has no room between lines). A regex with lookaround finds nothing (`regex`).
+  file is typed in (`tests/upstream/review.mjs`). Each stands under its last line
+  (`Main::comment_rooms`, the kit's `line_room`). The kit wants a room's height as a number, so
+  a card is drawn at a guess first, says its own height and is drawn again.
+- Different from the web app: a regex with lookaround finds nothing (`regex`).
   There is no "go to line" field, as the web app has none: links and search results do it.
 - Not built: "Quote" and "Comment" over a text selection (only the line numbers start one),
   comments on a file that is only shown (cut off, outside the project). A file starts as the

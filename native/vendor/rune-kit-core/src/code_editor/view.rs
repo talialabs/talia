@@ -6,8 +6,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rune::{
-    Color, Direction, El, KeyHandler, MotionIntent, ScrollPos, ScrollSpec, Spring, TextEdit, TextHighlight, TextStyle,
-    col, el, row,
+    BoolHandler, Color, Direction, El, KeyHandler, MotionIntent, PointerEvent, PointerHandler, ScrollPos, ScrollSpec,
+    Spring, StateAccess, TextEdit, TextHighlight, TextStyle, Tx, col, el, row,
 };
 
 use super::anchor::{
@@ -17,7 +17,7 @@ use super::brackets::find_matching_bracket;
 use super::edit::{EditOptions, handle_code_key};
 use super::fold::{FoldMap, resolve_line_starts};
 use super::gutter::{
-    EditorGutterSelect, GutterCaches, GutterLineFill, GutterOptions, GutterPlan, ProjectedRowFill, active_line_bg,
+    EditorGutterSelect, GutterCaches, GutterLineFill, GutterOptions, GutterPlan, LineHoverFn, ProjectedRowFill, active_line_bg,
     build_code_pane_row_fills, build_gutter, gutter_caches_slot, project_display_line_fills, project_line_fills,
 };
 use super::{CodeEditor, CodeSurfaceOpts};
@@ -141,6 +141,22 @@ impl CodeEditor {
             Vec::new()
         };
 
+        // The rooms under lines, each with the byte its line ends at. One of a line that is not there,
+        // or is folded away, is left out.
+        let line_rooms: Vec<(usize, f32, (usize, El))> = if self.line_rooms.is_empty() || is_secure {
+            Vec::new()
+        } else {
+            let starts = resolve_line_starts(&edit.text, None);
+            std::mem::take(&mut self.line_rooms)
+                .into_iter()
+                .filter(|(line, _, _)| *line < starts.len() && (!has_folds || fold_map.visible_source_lines().contains(line)))
+                .map(|(line, height, child)| {
+                    let end = starts.get(line + 1).map_or(edit.text.len(), |next| next - 1);
+                    (line, height, (end, child))
+                })
+                .collect()
+        };
+
         let pad_x = self.surface.pad_x;
         let pad_y = self.surface.pad_y;
         let explicit_wrap_width = self.surface.wrap_width;
@@ -242,6 +258,8 @@ impl CodeEditor {
                     active_byte_map,
                 )
             };
+            let mut plan = plan;
+            plan.add_rooms(line_rooms.iter().map(|(line, height, _)| (*line, *height)));
             let row_fills = if project_line_fills_on {
                 if edit.has_display_transforms() || edit.preedit().is_some() {
                     let display_edit: &TextEdit = match &display_edit_tmp {
@@ -396,6 +414,9 @@ impl CodeEditor {
             self.surface.layout_handle.clone(),
         );
         field = spans.apply_to_el(field);
+        for (_, height, (end, child)) in line_rooms {
+            field = field.line_widget(end, height, child);
+        }
         let field_line_fills = if self.surface.line_fills_include_gutter { Vec::new() } else { line_fills };
         let text_decorations = std::mem::take(&mut self.surface.text_decorations);
         with_some!(field:
@@ -534,6 +555,8 @@ impl CodeEditor {
                 explicit_gutter_width: self.gutter_width.is_some_and(|w| w.is_finite() && w > 0.0),
                 stretch_body: false,
                 editor_select: gutter_select,
+                line_button: self.line_button,
+                on_line_hover: self.on_line_hover,
                 disabled,
             },
         );
@@ -646,6 +669,8 @@ pub(super) struct SurfaceBody {
     pub(super) explicit_gutter_width: bool,
     pub(super) stretch_body: bool,
     pub(super) editor_select: Option<EditorGutterSelect>,
+    pub(super) line_button: Option<(usize, El)>,
+    pub(super) on_line_hover: Option<LineHoverFn>,
     pub(super) disabled: bool,
 }
 
@@ -688,6 +713,14 @@ pub(super) fn build_surface_content(k: &Kit, surface: &CodeSurfaceOpts, b: Surfa
 
     let mut body = row().key("body").dir(Direction::Ltr).w_full();
     body = if b.stretch_body { body.items_stretch() } else { body.items_start() };
+    let (pad_y, on_line_hover) = (b.pad_y, b.on_line_hover);
+    let hovered = on_line_hover.map(|f| (f, b.plan.clone()));
+    let line_button = b.line_button.filter(|_| surface.line_numbers).and_then(|(line, child)| {
+        let (vis, _) = b.plan.visible_range_for_source_lines(line, line)?;
+        let (y, _, first) = b.plan.visible_line_bounds(vis)?;
+        let slot = row().key("line-button").w(b.plan.gutter_width).h(first).justify_end().items_center();
+        Some(slot.pin(Some(0.0), Some(pad_y + y), None, None).child(child))
+    });
     if surface.line_numbers {
         body = body.child(build_gutter(
             k,
@@ -713,6 +746,19 @@ pub(super) fn build_surface_content(k: &Kit, surface: &CodeSurfaceOpts, b: Surfa
         ));
     }
     body = body.child(code_slot);
+    if let Some(button) = line_button {
+        body = body.child(button);
+    }
+    if let Some((f, plan)) = hovered {
+        let left = f.clone();
+        body = body
+            .on_pointer_move_local_handler(PointerHandler::from_erased(
+                move |s: StateAccess<'_>, p: PointerEvent, tx: &mut Tx| f(s, plan.hit_source_line(p.y, pad_y), tx),
+            ))
+            .on_hover_change_handler(BoolHandler::from_erased(move |s, over, tx| {
+                if over { tx.live_only() } else { left(s, None, tx) }
+            }));
+    }
 
     wrap_scroll_content(
         body,

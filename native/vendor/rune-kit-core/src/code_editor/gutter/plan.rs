@@ -52,6 +52,7 @@ fn effective_row_h(default_h: f32, line_px: f32) -> f32 {
 }
 
 /// Geometry shared between the line-number gutter and the active-line band behind the editor.
+#[derive(Clone)]
 pub(in crate::code_editor) struct GutterPlan {
     pub(in crate::code_editor) gutter_width: f32,
     pub(in crate::code_editor) gutter_text: TextStr,
@@ -73,6 +74,9 @@ pub(in crate::code_editor) struct GutterPlan {
     pub(in crate::code_editor) vis_sources: Rc<[usize]>,
     pub(in crate::code_editor) num_ranges: Rc<[(u32, u32)]>,
     pub(in crate::code_editor) line_bounds: Rc<[(f32, f32, f32)]>,
+    /// Empty rooms: the visible line each is under, and its height. In the order of the lines, one
+    /// for a line. What `line_bounds` and `row_ys` say is without them.
+    pub(in crate::code_editor) rooms: Vec<(usize, f32)>,
 }
 
 impl Default for GutterPlan {
@@ -98,6 +102,7 @@ impl Default for GutterPlan {
             vis_sources: empty_rows(),
             num_ranges: empty_num_ranges(),
             line_bounds: empty_line_bounds(),
+            rooms: Vec::new(),
         }
     }
 }
@@ -142,9 +147,59 @@ impl GutterPlan {
         self.vis_count
     }
 
+    /// Leaves room under source lines (`(line, height)`, `0`-based): what is below moves down.
+    pub(in crate::code_editor) fn add_rooms(&mut self, rooms: impl Iterator<Item = (usize, f32)>) {
+        let mut own: Vec<(usize, f32)> = rooms
+            .filter(|&(_, h)| h.is_finite() && h > 0.0)
+            .filter_map(|(line, h)| self.visible_range_for_source_lines(line, line).map(|(vis, _)| (vis, h)))
+            .collect();
+        if own.is_empty() {
+            return;
+        }
+        own.sort_by_key(|&(vis, _)| vis);
+        own.dedup_by(|next, one| {
+            let same = next.0 == one.0;
+            if same {
+                one.1 += next.1;
+            }
+            same
+        });
+        self.rooms = own;
+        if let Some(active) = self.active_vis {
+            self.active_y += self.room_above(active);
+        }
+        self.total_height += self.room_above(usize::MAX);
+        if !self.aligned_lines.is_empty() {
+            let moved = |(vis, &line): (usize, &AlignedGutterLine)| AlignedGutterLine {
+                y: line.y + self.room_above(vis),
+                ..line
+            };
+            self.aligned_lines = self.aligned_lines.iter().enumerate().map(moved).collect();
+        }
+        if !self.fold_markers.is_empty() {
+            let moved = |marker: &FoldMarker| {
+                let vis = self.visible_range_for_source_lines(marker.start_line, marker.start_line);
+                let mut marker = marker.clone();
+                marker.y += vis.map_or(0.0, |(vis, _)| self.room_above(vis));
+                marker
+            };
+            self.fold_markers = self.fold_markers.iter().map(moved).collect();
+        }
+    }
+
+    /// The height of the rooms above visible line `vis_idx`.
+    pub(in crate::code_editor) fn room_above(&self, vis_idx: usize) -> f32 {
+        self.rooms.iter().take_while(|&&(under, _)| under < vis_idx).map(|&(_, h)| h).sum()
+    }
+
     /// Returns `(y, height, first_subrow_h)` in logical points for 0-based visible line `vis_idx`.
     #[inline]
     pub(in crate::code_editor) fn visible_line_bounds(&self, vis_idx: usize) -> Option<(f32, f32, f32)> {
+        self.roomless_line_bounds(vis_idx).map(|(y, h, first)| (y + self.room_above(vis_idx), h, first))
+    }
+
+    #[inline]
+    fn roomless_line_bounds(&self, vis_idx: usize) -> Option<(f32, f32, f32)> {
         if vis_idx >= self.vis_count {
             return None;
         }
@@ -197,11 +252,22 @@ impl GutterPlan {
         if !self.line_px.is_finite() || self.line_px <= 0.0 {
             return None;
         }
-        let rel_y = if local_y.is_finite() && pad_y.is_finite() {
+        let mut rel_y = if local_y.is_finite() && pad_y.is_finite() {
             (local_y - pad_y).max(0.0)
         } else {
             0.0
         };
+        // A room belongs to the line above it.
+        for &(vis, room) in self.rooms.iter().rev() {
+            let Some((y, h, _)) = self.visible_line_bounds(vis) else { continue };
+            if rel_y >= y + h {
+                if rel_y < y + h + room {
+                    return Some(self.vis_sources.get(vis).copied().unwrap_or(vis));
+                }
+                rel_y = (rel_y - room - self.room_above(vis)).max(0.0);
+                break;
+            }
+        }
         if let Some((count, row_h)) = self.uniform_rows {
             if count == 0 || !row_h.is_finite() || row_h <= 0.0 {
                 return None;
@@ -481,6 +547,7 @@ impl GutterPlan {
                 vis_sources: hit.vis_sources,
                 num_ranges: hit.num_ranges,
                 line_bounds: hit.line_bounds,
+                rooms: Vec::new(),
             };
         }
 
@@ -707,6 +774,7 @@ impl GutterPlan {
             vis_sources,
             num_ranges,
             line_bounds,
+            rooms: Vec::new(),
         }
     }
 }

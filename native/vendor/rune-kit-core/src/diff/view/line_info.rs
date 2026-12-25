@@ -50,17 +50,18 @@ impl View {
     pub(super) fn line_info(&self, st: &DiffState, f: usize, gap: usize) -> El {
         let l = &self.look;
         let file = &st.files()[f];
-        let hidden = st.hidden(f, gap).unwrap_or(0);
+        let known = st.hidden(f, gap);
+        let (hidden, unknown) = (known.unwrap_or(0), known.is_none());
         let (first, last) = (gap == 0, gap == file.hunks.len());
         // Pierre's words, which OpenCode Desktop shows untranslated by default.
-        let count = self.label(DiffLabel::UnmodifiedLines(hidden));
+        let count = self.label(if unknown { DiffLabel::UnknownRest } else { DiffLabel::UnmodifiedLines(hidden) });
         let mut inner = row().key("inner").h(l.gap_h()).min_w(0.0);
         let content = || row().key("content").h(l.gap_h()).px(l.adv).items_center();
         let faint = |e: El| e.font(l.separator_text).color(l.faint);
         let count_text = faint(text(count.clone()).key("count"));
         let mut single_expand = false;
-        if hidden > 0 && (st.can_expand(f) || self.bind.has_fetch_text()) {
-            let n = hidden.min(EXPAND_STEP);
+        if (unknown || hidden > 0) && (st.can_expand(f) || self.bind.has_fetch_text()) {
+            let n = if unknown { EXPAND_STEP } else { hidden.min(EXPAND_STEP) };
             let step = |how: Expand, glyph: &'static Icon, label| (how, glyph, self.label(label));
             let steps = match (first, last) {
                 (true, _) => vec![step(Expand::Up, &LINE_INFO_DOWN, DiffLabel::ShowMoreLinesAbove(n))],

@@ -214,7 +214,7 @@ impl DiffState {
         self.digits[f] = digits(&file, None);
         self.sole_sides[f] = file.sole_side();
         self.ui[f] =
-            FileUi { collapsed: false, folds: vec![GapFold::Folded { top: 0, bottom: 0 }; self.gaps[f].len()] };
+            FileUi { collapsed: false, folds: vec![GapFold::Folded { top: 0, bottom: 0 }; self.gaps[f].len()], rest: self.ui[f].rest };
         Rc::make_mut(&mut self.files)[f] = file;
         if keep_expanded {
             self.reveal_all(f);

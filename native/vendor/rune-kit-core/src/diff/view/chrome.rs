@@ -112,7 +112,8 @@ impl View {
     pub(super) fn gap(&self, st: &DiffState, f: usize, gap: usize) -> El {
         let l = &self.look;
         let file = &st.files()[f];
-        let hidden = st.hidden(f, gap).unwrap_or(0);
+        let known = st.hidden(f, gap);
+        let (hidden, unknown) = (known.unwrap_or(0), known.is_none());
         let last = gap == file.hunks.len();
         let expandable = st.can_expand(f) || self.bind.has_fetch_text();
         let mut buttons = Vec::new();
@@ -133,7 +134,9 @@ impl View {
                 buttons.push(self.bind.bind_expand(btn, f, gap, how, false));
             };
             let step = hidden.min(EXPAND_STEP);
-            if hidden <= EXPAND_STEP {
+            if unknown {
+                add(Expand::Down, &EXPAND_DOWN, self.label(DiffLabel::ShowMoreLinesBelow(EXPAND_STEP)));
+            } else if hidden <= EXPAND_STEP {
                 add(Expand::All, &EXPAND_ALL, self.label(DiffLabel::ShowHiddenLines(hidden)));
             } else {
                 if gap > 0 {
@@ -170,12 +173,23 @@ impl View {
             };
             inner = inner.child(count);
         }
+        if unknown {
+            let words = text(self.label(DiffLabel::UnknownRest)).font(l.small).color(l.muted).key("count");
+            let words = row().key("rest").px(6.0).child(words);
+            let words = if expandable {
+                self.bind.bind_expand(words.cursor(Cursor::Pointer).a11y_hidden(), f, gap, Expand::Down, false)
+            } else {
+                words
+            };
+            inner = inner.child(words);
+        }
         let header = file.hunks.get(gap).map(|h| h.header());
         if let Some(header) = &header {
             inner = inner.child(text(header.clone()).font(l.small).color(l.faint).single_line().key("header"));
         }
         let label = match header.as_deref() {
             Some(header) => self.label(DiffLabel::UnchangedLinesBefore { count: hidden, header }),
+            None if unknown => self.label(DiffLabel::UnknownRest),
             None => self.label(DiffLabel::UnchangedLines(hidden)),
         };
         row().w_full().h(l.gap_h()).items_center().fill(l.gap_bg).role("group").label(label).child(inner)

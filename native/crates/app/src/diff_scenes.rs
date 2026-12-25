@@ -184,6 +184,20 @@ pub fn split(app: &mut App) {
     }
 }
 
+/// A run of letters wider than its half, side by side.
+pub fn word(app: &mut App) {
+    branch(app);
+    let patch = format!(
+        "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n\
+         @@ -1,2 +1,2 @@\n # Lighthouse\n-short\n+{}\n",
+        "fog".repeat(60)
+    );
+    if let Some(main) = app.main_mut() {
+        open(main, "README.md", &patch);
+        main.toggle_split();
+    }
+}
+
 /// A long file, open: its name stays at the top of the list while its lines scroll under it.
 pub fn long(app: &mut App) {
     branch(app);

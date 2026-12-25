@@ -164,6 +164,16 @@ impl DiffState {
         self.ui[file].folds[gap].hidden(g.len)
     }
 
+    /// Whether a row after the last hunk of each changed file says that more lines may follow,
+    /// while its whole text is unknown. For a diff whose texts can be fetched
+    /// ([`DiffView::on_fetch_text`](crate::diff::DiffView::on_fetch_text)). Off for files set later.
+    pub fn set_unknown_rest(&mut self, on: bool) {
+        if self.ui.iter().any(|u| u.rest != on) {
+            self.ui.iter_mut().for_each(|u| u.rest = on);
+            self.rebuild();
+        }
+    }
+
     /// Whether `gap` of `file` is waiting on deferred whole-file text fetch.
     pub fn gap_pending(&self, file: usize, gap: usize) -> bool {
         self.ui.get(file).and_then(|u| u.folds.get(gap)).is_some_and(|f| matches!(f, GapFold::Pending { .. }))

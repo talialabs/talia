@@ -38,7 +38,7 @@ pub(super) fn estimate_file_rows(
         let top = g.len.map_or(top, |n| top.min(n));
         let bottom = g.len.map_or(0, |n| bottom.min(n.saturating_sub(top)));
         let hidden = g.len.map(|n| n.saturating_sub(top.saturating_add(bottom)));
-        est_rows += top as usize + bottom as usize + usize::from(hidden.is_some_and(|n| n > 0));
+        est_rows += top as usize + bottom as usize + usize::from(hidden.map_or(says_rest(file, ui, gap), |n| n > 0));
         if editing_total.is_some() {
             if top > 0 {
                 last_new = last_new.max(g.new.saturating_add(top - 1));
@@ -58,6 +58,11 @@ pub(super) fn estimate_file_rows(
         est_rows += total.saturating_sub(last_new) as usize;
     }
     (est_rows, est_hunks)
+}
+
+/// Whether `gap` is the unknown rest of a changed file, and a row says so.
+fn says_rest(file: &FileDiff, ui: &FileUi, gap: usize) -> bool {
+    ui.rest && gap == file.hunks.len() && file.sole_side().is_none()
 }
 
 /// Appends file `f`'s rows, duplicate-disambiguated base keys (before stamping
@@ -96,7 +101,7 @@ pub(super) fn build_file_layout_into(
                 rows.extend((0..top).map(ctx));
                 let hidden = g.len.map(|n| n.saturating_sub(top.saturating_add(bottom)));
                 let first_rel = rows.len();
-                if hidden.is_some_and(|n| n > 0) {
+                if hidden.map_or(says_rest(file, ui, gap), |n| n > 0) {
                     rows.push(Row::Gap { f: fu, gap: gap as u32 });
                 }
                 if let Some(n) = g.len {

@@ -1,12 +1,13 @@
-//! The cards of comments under the lines of the diff and beneath a file, and the diff's tray
+//! The cards of comments under the lines of the diff and of a file, and the diff's tray
 //! (`DiffCommentAnnotation`, `DiffReviewTray`).
 
-use rune::{Align, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{Align, Cursor, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
 use talia_native_client::review::{self, Record};
 
+use crate::app::file_tools::Room;
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -96,28 +97,52 @@ fn kept(look: &Look, record: &Record) -> El {
         .child(text(&record.text).font(SMALL).color(look.text).wrap())
 }
 
-/// What stands beneath a file: its comments, and the one being written. The editor has no room
-/// between its lines, so they are not under them.
-pub(crate) fn of_file(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
-    let look = app.look(dark);
-    let kept: Vec<El> = main
-        .file_comments(path)
-        .into_iter()
-        .map(|record| kept(look, record))
-        .collect();
-    let writing = main.writing_line_comment();
-    if kept.is_empty() && writing.is_none() {
-        return None;
-    }
-    Some(
-        col()
-            .key("file-comments")
-            .max_h(260.0)
-            .scroll(ScrollSpec::default())
-            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-            .children(kept)
-            .children(writing.map(|writing| field(look, main, writing))),
-    )
+/// What stands in a room between the lines of a file: a comment, or the one being written.
+pub(crate) fn in_room(look: &Look, main: &Main, room: &Room) -> El {
+    let card = match &room.comment {
+        Some(id) => main.line_comment(id).map(|record| kept(look, record)),
+        None => { main.writing_line_comment() }.map(|writing| field(look, main, writing)),
+    };
+    let key = room.key.clone();
+    // Free of the room's height, so that it says its own.
+    let own = col()
+        .key("measured")
+        .absolute(0.0, 0.0)
+        .w(main.room_width())
+        .on_layout_tx(move |app: &mut App, [_, _, _, height], tx: &mut Tx| {
+            if !{ app.main_mut() }.is_some_and(|main| main.measured(&key, height)) {
+                tx.live_only();
+            }
+        })
+        .children(card);
+    let name = room.comment.as_deref().unwrap_or("new");
+    col()
+        .key(format!("room:{name}"))
+        .w_full()
+        .h_full()
+        .child(own)
+}
+
+/// "+" beside a line of a file, as beside one of the diff.
+pub(crate) fn plus(look: &Look, path: &str, line: usize) -> El {
+    let number = u32::try_from(line + 1).unwrap_or(u32::MAX);
+    let path = path.to_owned();
+    row()
+        .key("comment-line")
+        .role("button")
+        .label(format!("Comment on line {number}"))
+        .size(16.0, 16.0)
+        .center()
+        .radius(4.0)
+        .fill(look.kit.c.info.icon)
+        .cursor(Cursor::Pointer)
+        .child(icon(&icons::PLUS, 12.0).color(look.kit.c.white))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.start_file_comment(&path, number, number);
+                pane_view::focus(main, tx, FIELD);
+            }
+        })
 }
 
 fn field(look: &Look, main: &Main, writing: &Writing) -> El {

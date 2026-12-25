@@ -54,7 +54,7 @@ mod view;
 use std::panic::Location;
 
 use rune::{
-    BoolHandler, CaretStyle, ClipboardContent, Color, EditLens, FieldMenuBuildHandler, FieldMenuContext,
+    BoolHandler, CaretStyle, ClipboardContent, Color, EditLens, El, FieldMenuBuildHandler, FieldMenuContext,
     FieldMenuPickHandler, InputCopyHandler, InputPasteHandler, InputPress, InputPressHandler, KeyEvent, KeyHandler,
     MultiCaretClick, PointerHandler, PointerPress, PopupMenu, TextEdit, Tx, TxHandler,
 };
@@ -144,6 +144,9 @@ pub struct CodeEditor {
     pub(super) field_menu_disabled: bool,
     pub(super) on_blur: Option<TxHandler>,
     pub(super) on_focus_change: Option<BoolHandler>,
+    pub(super) line_rooms: Vec<(usize, f32, El)>,
+    pub(super) line_button: Option<(usize, El)>,
+    pub(super) on_line_hover: Option<gutter::LineHoverFn>,
 }
 
 impl CodeEditor {
@@ -163,6 +166,9 @@ impl CodeEditor {
             placeholder: String::new(),
             gutter_line_selection: true,
             highlight_active_line: true,
+            line_rooms: Vec::new(),
+            line_button: None,
+            on_line_hover: None,
             highlight_matching_brackets: true,
             indent: IndentStyle::default(),
             indent_with_tab: true,
@@ -205,6 +211,32 @@ impl CodeEditor {
     /// Disable when handling gutter gestures exclusively via [`Self::on_gutter_press`].
     pub fn gutter_line_selection(mut self, on: bool) -> Self {
         self.gutter_line_selection = on;
+        self
+    }
+
+    /// Leaves `height` points under a `0`-based source line and shows `child` there. The lines
+    /// below, their numbers and what is pressed on them move down with it. Not for a secure field.
+    pub fn line_room(mut self, line: usize, height: f32, child: El) -> Self {
+        if height.is_finite() && height > 0.0 {
+            self.line_rooms.push((line, height, child));
+        }
+        self
+    }
+
+    /// Shows `child` at the first row of a `0`-based source line, over the end of its number.
+    pub fn line_button(mut self, line: usize, child: El) -> Self {
+        self.line_button = Some((line, child));
+        self
+    }
+
+    /// Called with the `0`-based source line whenever the pointer moves over the numbers or the
+    /// text, blank space included, and with `None` when it leaves.
+    pub fn on_line_hover<S: 'static>(mut self, f: impl Fn(&mut S, Option<usize>, &mut Tx) + 'static) -> Self {
+        self.on_line_hover = Some(std::rc::Rc::new(move |s: rune::StateAccess<'_>, line, tx: &mut Tx| {
+            if let Some(state) = s.cast::<S>() {
+                f(state, line, tx);
+            }
+        }));
         self
     }
 

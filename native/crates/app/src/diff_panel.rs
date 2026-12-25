@@ -536,6 +536,13 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             broadcast_view::shown(app, header)
         })
     })
+    .on_fetch_text(move |app: &mut App, file, _| {
+        pane_view::act_in(app, pane, |app| {
+            if let Some(main) = app.main_mut() {
+                main.read_diff_context(file);
+            }
+        });
+    })
     // "+" beside a line, while no comment is being written.
     .comment_filter({
         let free = main.writing_line_comment().is_none();

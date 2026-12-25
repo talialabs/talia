@@ -77,6 +77,20 @@ pub struct Editing {
     refusals: u32,
 }
 
+/// What the line numbers take of the editor's width, about.
+const NUMBERS: f32 = 72.0;
+
+/// Room under a line of the editor for a comment.
+pub struct Room {
+    /// Counted from zero.
+    pub line: usize,
+    pub height: f32,
+    /// What its height is measured by.
+    pub key: String,
+    /// The comment's id; none for the one being written.
+    pub comment: Option<String>,
+}
+
 fn indented_with_tabs(contents: &str) -> bool {
     contents.lines().any(|line| line.starts_with('\t'))
 }
@@ -308,6 +322,11 @@ impl Main {
             let before = editing.edit.text.get(..at).unwrap_or_default();
             [0.0, before.matches('\n').count() as f32 * high]
         });
+        let line = editing.edit.text.get(..at).unwrap_or_default();
+        let line = line.matches('\n').count();
+        let rooms = self.comment_rooms(&key.1);
+        let above = rooms.iter().filter(|room| room.line < line);
+        let y = y + above.map(|room| room.height).sum::<f32>();
         // Something of what stands before it and above it stays in sight.
         let x = if x > SIDEWAYS {
             x - SIDEWAYS / 2.0
@@ -316,6 +335,80 @@ impl Main {
         };
         let editor = format!("{}/{SCROLL}", self.pane_key());
         tx.scroll_to(editor, x, (y - 3.0 * high).max(0.0));
+    }
+
+    /// The rooms between the lines of a file that is in the editor: its comments, each under its
+    /// last line, and the one being written.
+    #[must_use]
+    pub fn comment_rooms(&self, path: &str) -> Vec<Room> {
+        let Some(editing) = self.editing(path) else {
+            return Vec::new();
+        };
+        let kept = self.file_comments(path).into_iter();
+        let kept = kept.map(|record| (record.end_index, Some(record.context_id.clone())));
+        let writing = self.writing_file_comment(path).map(|line| (line, None));
+        let places: Vec<_> = kept.chain(writing).collect();
+        if places.is_empty() {
+            return Vec::new();
+        }
+        let last = editing.edit.text.matches('\n').count();
+        let room = |(line, comment): (usize, Option<String>)| {
+            let key = self.room_key(comment.as_deref());
+            let measured = self.file_tools.measured.get(&key).copied();
+            Room {
+                line: line.min(last),
+                height: measured.unwrap_or(if comment.is_some() { 80.0 } else { 150.0 }),
+                key,
+                comment,
+            }
+        };
+        places.into_iter().map(room).collect()
+    }
+
+    fn room_key(&self, comment: Option<&str>) -> String {
+        format!("{}/{}", self.pane_key(), comment.unwrap_or("new"))
+    }
+
+    /// The width a comment between the lines has: what is in sight beside the numbers.
+    #[must_use]
+    pub fn room_width(&self) -> f32 {
+        let wide = self.file_tools.measured.get(&self.pane_key()).copied();
+        (wide.unwrap_or(560.0) - NUMBERS).clamp(180.0, 720.0)
+    }
+
+    /// A room, or the editor of a pane, was laid out. Says whether that changes anything.
+    pub(crate) fn measured(&mut self, key: &str, points: f32) -> bool {
+        let known = self.file_tools.measured.get(key);
+        if points <= 0.0 || known.is_some_and(|known| (known - points).abs() < 0.5) {
+            return false;
+        }
+        self.file_tools.measured.insert(key.to_owned(), points);
+        true
+    }
+
+    /// The pointer is over this line of the editor, or over none. Says whether that is news.
+    pub(crate) fn point_at_line(&mut self, pane: &str, path: &str, line: Option<usize>) -> bool {
+        let over = { self.key_of(path).zip(line) }.map(|(key, line)| (pane.to_owned(), key, line));
+        let left = over.is_none()
+            && self
+                .file_tools
+                .over
+                .as_ref()
+                .is_some_and(|one| one.0 != pane);
+        if left || self.file_tools.over == over {
+            return false;
+        }
+        self.file_tools.over = over;
+        true
+    }
+
+    /// The line "+" stands beside: the one the pointer is over, while no comment is being written.
+    #[must_use]
+    pub fn line_to_comment(&self, path: &str) -> Option<usize> {
+        let (pane, key, line) = self.file_tools.over.as_ref()?;
+        let here = *pane == self.pane_key() && self.key_of(path).as_ref() == Some(key);
+        let free = self.thread_id().is_some() && self.writing_line_comment().is_none();
+        (here && free).then_some(*line)
     }
 
     /// The file is shown: its writes go on.

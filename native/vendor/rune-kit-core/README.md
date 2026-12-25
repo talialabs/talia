@@ -9,6 +9,16 @@ moves, copy the crate again.
 
 ## What differs
 
+- `src/diff/view/rows.rs`: with lines wrapped, a run of letters wider than its column goes on in
+  the next row instead of being cut off.
+- `src/diff/view/rows.rs` and `view.rs`: the stacked view has one column of line numbers, a
+  removed line's old one and else the new one, as Pierre draws it.
+- `src/diff/`: `DiffState::set_unknown_rest` shows a row after the last hunk of a changed file
+  whose whole text is unknown, "More unchanged context may be available"; it can be pressed.
+- `src/code_editor/`: `CodeEditor::line_room` leaves room under a line for an element. Rune has
+  that for a text field (`El::line_widget`), but the editor's line numbers did not move with it.
+  `line_button` shows an element at a line's number, and `on_line_hover` says which line the
+  pointer is over.
 - `Cargo.toml`: each `workspace = true` is written out, siblings as git dependencies of the
   same revision, and the dev-dependencies are gone.
 - The files that only hold tests are gone.

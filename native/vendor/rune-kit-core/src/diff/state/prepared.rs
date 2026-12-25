@@ -178,6 +178,7 @@ impl FileMetrics {
                 .map(|f| FileUi {
                     collapsed: false,
                     folds: vec![GapFold::Folded { top: 0, bottom: 0 }; f.hunks.len() + 1],
+                    rest: false,
                 })
                 .collect(),
             hunks_ordered: files.iter().enumerate().map(|(i, f)| hunks_ordered(f, &sl, i)).collect(),

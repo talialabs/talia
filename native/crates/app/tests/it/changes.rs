@@ -1279,3 +1279,31 @@ fn a_files_header_copies_its_path_and_its_name_opens_it() {
         Some(format!("file:{path}"))
     );
 }
+
+#[test]
+fn the_lines_after_the_last_change_open() {
+    let mut runtime = scene("diff");
+    let rest = "More unchanged context may be available";
+    assert!(reads(&runtime, rest));
+    press(&mut runtime, rest);
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let (_, payload) = diff_scenes::asked(main, "review.getDiffFileContents").expect("a question");
+    assert_eq!(payload["sourceKind"], "branch-range");
+    assert_eq!(payload["changeType"], "change");
+    assert_eq!(payload["baseRef"], "main");
+    assert_eq!(payload["newPath"], "README.md");
+    let (old, new) = (
+        "# Lighthouse\n\nThe signal starts after two readings of fog.\nThe end.\n",
+        "# Lighthouse\n\nThe signal starts with the first reading of fog and stops after two \
+         clear ones.\nThe end.\n",
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let texts = json!({"oldContents": old, "newContents": new});
+        diff_scenes::answer(main, "review.getDiffFileContents", texts);
+    });
+    settle(&mut runtime);
+    assert!(reads(&runtime, "The end."));
+    assert!(!reads(&runtime, rest));
+}

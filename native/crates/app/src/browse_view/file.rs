@@ -336,16 +336,15 @@ pub(crate) fn listing(
                     .min_w(0.0)
                     .selectable(true);
                 let code = lit.fold(code, El::text_highlight);
+                let mut place = row().w(gutter + 13.0).self_stretch().justify_end().pr(5.0);
+                if marked == Some(at) {
+                    place = place.fill(marks(look, dark).1);
+                }
                 let line = row()
                     .min_h(high)
-                    .px(8.0)
-                    .gap(10.0)
-                    .child(
-                        row()
-                            .w(gutter)
-                            .justify_end()
-                            .child(text(at.to_string()).font(look.code_font).color(look.muted)),
-                    )
+                    .pr(8.0)
+                    .gap(5.0)
+                    .child(place.child(text(at.to_string()).font(look.code_font).color(look.muted)))
                     .child(if wrapped { code.wrap_anywhere() } else { code });
                 let line = if marked == Some(at) {
                     line.fill(marks(look, dark).0)

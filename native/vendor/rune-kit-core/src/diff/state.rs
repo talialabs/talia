@@ -168,6 +168,8 @@ impl Row {
 struct FileUi {
     collapsed: bool,
     folds: Vec<GapFold>,
+    /// A row says that lines may follow the last hunk while nobody knows how many.
+    rest: bool,
 }
 
 /// An unchanged range before a hunk: its first old and new line numbers and its length

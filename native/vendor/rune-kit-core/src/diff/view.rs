@@ -574,7 +574,7 @@ impl View {
                     let col_w = if st.single_column(f).is_some() { w } else { half_w };
                     (code_w - (col_w - self.gutter_w(st, f)).max(0.0)).max(0.0)
                 } else {
-                    BAR + 2.0 * l.number_w(st.digits(f)) + code_w
+                    BAR + l.number_w(st.digits(f)) + code_w
                 }
             })
             .fold(0.0f32, f32::max);
