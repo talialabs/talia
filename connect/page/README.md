@@ -55,6 +55,18 @@ The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt
 
 Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Answer `{"available": false, "link": null}` for upstream's default of 3, or add `"maxTunnelsOverride": <n>`. The page offers no plan to buy.
 
+## Signing in on one machine, with the real Clerk
+
+Done on 25 December 2026 with a development instance, before anything was online: the page was signed in to at a phone's size, listed a linked talia and connected to it, and `talia connect --browser` signed in through `/connect`. To repeat it:
+
+- Build with the final addresses, and in a copy of `dist` replace the service's address with `https://127.0.0.1:<port>` (it is in two scripts).
+- Serve that copy over HTTPS on 127.0.0.1 and start the browser with `--host-resolver-rules=MAP app.talialabs.dev:443 127.0.0.1:<port>`: Clerk then sees the page's real address, which the service checks in each token. The same rule leads `*.connect.test` to the `edgeUrl` of `connect/service/local --tls`.
+- Give `connect/service/src/main.ts`, in a copy too, the real keys instead of the stand-in's, and let its `fetch` through to `https://api.clerk.com`. The secret key comes from a file, never from an argument.
+- talia trusts the certificate through `SSL_CERT_FILE`, with the system's own certificates in the same file.
+- An address with `+clerk_test` in it signs in with the code 424242 and gets no mail.
+
+Besides our addresses and Clerk's own (`<instance>.clerk.accounts.dev`, later `clerk.talialabs.dev`), Clerk's code in the page asks `img.clerk.com`, `cdn.protect.clerk.com` and `*.client.protect.clerk.com`, the last also on the ports 992, 2082, 8443 and 18443. A content security policy has to allow these, and a privacy page has to name them.
+
 ## Signing in on one machine, with a stand-in for Clerk
 
 Without Clerk the page shows everything up to signing in, and no further. A stand-in on 127.0.0.1 would need:
