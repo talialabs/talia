@@ -419,26 +419,30 @@ impl Main {
         }
         let own = &row.selection;
         let opened = self.thread().filter(|thread| thread.id == row.id);
+        let opened = opened.or_else(|| self.side_chat(&row.id)?.view());
         let begun = self.view.shell.thread(&row.id).is_some()
             && (row.run.requested.is_some()
                 || opened.is_some_and(|thread| !thread.items.is_empty()));
-        let begun = begun.then(|| account::Begun {
+        // Else the conversation is handed over, as where a person picks another program.
+        let bound = begun && !opened.is_some_and(|thread| thread.origins.hands_over);
+        let bound = bound.then(|| account::Bound {
             own: &own.instance_id,
             driver: opened.and_then(|thread| thread.origins.driver.as_deref()),
         });
         let usual = talia_native_client::threads::configured_model(config, project);
         let usual = usual.as_ref().map_or("", |one| one.instance_id.as_str());
         let accounts = [&wanted.instance_id, &own.instance_id, usual];
-        let to = account::taken(config, project, &accounts, begun)?;
-        if to == own.instance_id {
-            return Some(self.catalog().taken(own, begun.is_some()).into_owned());
-        }
-        // A pick for an account that is gone says nothing any more; the thread's own model does.
+        let to = account::taken(config, project, &accounts, bound)?;
         let catalog = self.catalog();
-        let known = catalog
-            .moved(wanted, to)
-            .filter(|_| catalog.of_one_program(&wanted.instance_id, to));
-        known.or_else(|| catalog.moved(own, to))
+        // A pick for an account that is gone, or of another program, says nothing here any more;
+        // the thread's own model does.
+        if catalog.of_one_program(&wanted.instance_id, to) {
+            catalog.moved(wanted, to)
+        } else if to == own.instance_id {
+            Some(catalog.taken(own, begun).into_owned())
+        } else {
+            catalog.moved(own, to)
+        }
     }
 
     /// The same as it is sent: with its options as the model takes them now.

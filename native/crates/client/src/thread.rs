@@ -1771,13 +1771,53 @@ impl ThreadFold {
         }
     }
 
-    fn lineage_sessions(&self) -> lineage::Sessions {
-        let at_work = self.runs.iter().rfind(|run| {
+    /// The run that is at work (`resolveActiveThreadRun`).
+    fn active_run(&self) -> Option<&Run> {
+        self.runs.iter().rfind(|run| {
             matches!(
                 run.status.as_str(),
                 "preparing" | "starting" | "running" | "waiting"
             )
-        });
+        })
+    }
+
+    /// Whether another program can go on with the conversation (`threadSupportsProviderHandoff`).
+    fn hands_over(&self) -> bool {
+        let active = self.active_run();
+        let agents = || self.agents.iter();
+        let current = self.record.active_provider_thread_id.as_ref();
+        let agent = active
+            .and_then(|run| run.provider_thread_id.as_ref())
+            .or(current);
+        let own = |agent: &&ProviderThread| agent.app_thread_id.as_ref() == Some(&self.id);
+        let agent = agent
+            .and_then(|id| agents().find(|agent| agent.id == *id))
+            .or_else(|| agents().find(|one| own(one) && one.provider_session_id.is_some()));
+        let mut sessions = self.sessions.iter();
+        let session = match agent.and_then(|agent| agent.provider_session_id.as_ref()) {
+            Some(id) => sessions.find(|session| session.id == *id),
+            None => {
+                sessions.rfind(|session| !matches!(session.status.as_str(), "stopped" | "error"))
+            }
+        };
+        if let Some(session) = session {
+            let able = session.capabilities.as_ref();
+            return able.is_some_and(|able| able.sessions.supports_provider_switching_via_handoff);
+        }
+        if active.is_some() {
+            return false;
+        }
+        // Without a session the server hands over what it has kept, of the agent it was with.
+        let instance = &self.record.model_selection.instance_id;
+        self.record.history_origin.as_deref() == Some("v1_import")
+            || self.runs.is_empty()
+            || agents().filter(own).any(|agent| {
+                Some(&agent.id) == current && agent.provider_instance_id.as_ref() == Some(instance)
+            })
+    }
+
+    fn lineage_sessions(&self) -> lineage::Sessions {
+        let at_work = self.active_run();
         lineage::Sessions {
             at_work: at_work.and_then(|run| run.provider_thread_id.clone()),
             agents: { self.agents.iter() }
@@ -1799,6 +1839,7 @@ impl ThreadFold {
         let session = { session }.rfind(|one| one.provider_instance_id == *instance);
         let mut origins = forks::Origins {
             driver: session.map(|one| one.driver.clone()),
+            hands_over: self.hands_over(),
             transfers: self.transfers.clone(),
             merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
             sessions: self.lineage_sessions(),

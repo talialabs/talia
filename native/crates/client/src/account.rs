@@ -1,13 +1,13 @@
 //! The account a message goes to where the wanted one is gone or turned off, by refurnish's rules
-//! (`resolveComposerProviderSelection`, `deriveLockedProvider`).
+//! (`resolveComposerProviderSelection`, `deriveLockedProvider`, `threadSupportsProviderHandoff`).
 
 use serde_json::Value;
 
 use crate::spread;
 
-/// What binds a thread that has begun: its history is one program's.
+/// What binds a thread that has begun and that no other program can go on with.
 #[derive(Clone, Copy, Debug)]
-pub struct Begun<'a> {
+pub struct Bound<'a> {
     /// The account it is on.
     pub own: &'a str,
     /// The program behind its session, where that is known.
@@ -34,15 +34,15 @@ fn healthy(one: &Value) -> bool {
     }
 }
 
-/// The first of the `wanted` accounts that can be used, else another that takes its place: for a
-/// thread that has begun one of the same program, and of the same session where that is known.
-/// None where there is none.
+/// The first of the `wanted` accounts that can be used, else another that takes its place, of the
+/// same program if there is one: for a thread that is `bound` only such a one, and of the same
+/// session where that is known. None where there is none.
 #[must_use]
 pub fn taken<'a>(
     config: &'a Value,
     project: &str,
     wanted: &[&str],
-    begun: Option<Begun<'_>>,
+    bound: Option<Bound<'_>>,
 ) -> Option<&'a str> {
     let told: Vec<&Value> = config["providers"].as_array()?.iter().collect();
     let find = |id: &str| told.iter().find(|one| one["instanceId"] == id).copied();
@@ -60,24 +60,24 @@ pub fn taken<'a>(
     }
 
     // An account that is gone does not say its program; then only its own name can.
-    let bound = begun.map(|begun| {
-        (begun.driver.filter(|driver| !driver.is_empty()))
-            .or_else(|| driver_of(begun.own))
-            .unwrap_or(begun.own)
+    let program = bound.map(|bound| {
+        (bound.driver.filter(|driver| !driver.is_empty()))
+            .or_else(|| driver_of(bound.own))
+            .unwrap_or(bound.own)
     });
     let first = wanted.iter().find(|id| !id.is_empty());
-    let driver = bound
+    let driver = program
         .or_else(|| first.and_then(|id| driver_of(id)))
         .or_else(|| all.first().map(|one| text(one, "driver")))?;
-    let session = begun.and_then(|begun| find(begun.own));
+    let session = bound.and_then(|bound| find(bound.own));
     let session = session.and_then(|own| own["continuation"]["groupKey"].as_str());
     let session = session.filter(|key| !key.is_empty());
     // One's history must not get into another profile of Google's.
-    let exact = begun.filter(|_| bound == Some("antigravity") && session.is_none());
+    let exact = bound.filter(|_| program == Some("antigravity") && session.is_none());
     let fits: Vec<&Value> = (all.into_iter())
-        .filter(|one| bound.is_none_or(|driver| one["driver"] == driver))
+        .filter(|one| program.is_none_or(|driver| one["driver"] == driver))
         .filter(|one| session.is_none_or(|key| one["continuation"]["groupKey"] == key))
-        .filter(|one| exact.is_none_or(|begun| one["instanceId"] == begun.own))
+        .filter(|one| exact.is_none_or(|bound| one["instanceId"] == bound.own))
         .filter(|one| spread::on(config, project, one))
         .collect();
     let named = |id: &&str| fits.iter().find(|one| one["instanceId"] == **id).copied();
@@ -99,7 +99,7 @@ pub fn taken<'a>(
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Begun, taken};
+    use super::{Bound, taken};
 
     /// What refurnish's own code gives (`tests/upstream/account.mjs`).
     #[test]
@@ -113,11 +113,11 @@ mod tests {
             let config = json!({"providers": all["accounts"][at]});
             let wanted = case[1].as_array().expect("wanted").iter();
             let wanted: Vec<&str> = wanted.filter_map(Value::as_str).collect();
-            let begun = case[2].as_str().map(|own| Begun {
+            let bound = case[2].as_str().map(|own| Bound {
                 own,
                 driver: case[3].as_str(),
             });
-            let found = taken(&config, "lamp", &wanted, begun);
+            let found = taken(&config, "lamp", &wanted, bound);
             assert_eq!(found, case[4].as_str(), "{case}");
         }
     }

@@ -24,6 +24,8 @@ pub struct Origins {
     pub sessions: lineage::Sessions,
     /// The program behind the session of the account that the thread is on.
     pub driver: Option<String>,
+    /// Another program can go on with the conversation.
+    pub hands_over: bool,
 }
 
 /// Where a fork starts: after this run of that thread.
@@ -80,10 +82,17 @@ pub struct Session {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Capabilities {
+    pub sessions: SessionCapabilities,
     pub threads: ThreadCapabilities,
     pub identity: Identity,
     pub context: ContextCapabilities,
     pub turns: TurnCapabilities,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionCapabilities {
+    pub supports_provider_switching_via_handoff: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

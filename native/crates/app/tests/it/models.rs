@@ -351,7 +351,13 @@ fn the_model_in_the_place_of_one_that_is_gone_keeps_the_effort() {
 }
 
 /// The open thread is on an account that the machine no longer has, whose program was `driver`.
-fn on_a_gone_account(runtime: &mut Runtime<App>, model: &str, driver: Option<&str>) {
+/// `hands_over`: another program can go on with it.
+fn on_a_gone_account(
+    runtime: &mut Runtime<App>,
+    model: &str,
+    driver: Option<&str>,
+    hands_over: bool,
+) {
     runtime.update(|app, _| app.main_mut().expect("the main screen").close_menu());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -359,6 +365,7 @@ fn on_a_gone_account(runtime: &mut Runtime<App>, model: &str, driver: Option<&st
         let thread = view.thread.as_mut().expect("a thread");
         let origins = Origins {
             driver: driver.map(str::to_owned),
+            hands_over,
             ..Origins::default()
         };
         std::sync::Arc::make_mut(thread).origins = std::sync::Arc::new(origins);
@@ -377,7 +384,7 @@ fn a_thread_whose_account_is_gone_goes_on_with_another_of_its_program() {
         ("claude-opus-3", "claude-opus-5-5"),
     ] {
         let mut runtime = scene("model-favourites");
-        on_a_gone_account(&mut runtime, own, Some("claudeAgent"));
+        on_a_gone_account(&mut runtime, own, Some("claudeAgent"), false);
         assert_eq!(model(&runtime), ("claudeAgent".into(), taken.into()));
         assert!(given(&runtime).is_empty(), "looking changes nothing");
         let sent = sent_selection(&mut runtime).expect("a model");
@@ -385,15 +392,64 @@ fn a_thread_whose_account_is_gone_goes_on_with_another_of_its_program() {
     }
 }
 
-/// Its history is not given to another program unasked.
+/// The server hands the conversation over, as where a person picks another program.
 #[test]
-fn a_thread_of_a_program_without_an_account_changes_to_none() {
+fn a_thread_of_a_program_without_an_account_goes_on_with_another_program() {
+    let mut runtime = scene("model-favourites");
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["providers"][0]["enabled"] = json!(false);
+    config["settings"]["providerInstances"]["claudeAgent"] =
+        json!({"driver": "claudeAgent", "enabled": false});
+    on_a_gone_account(&mut runtime, "claude-sonnet-5-5", Some("claudeAgent"), true);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let sent = sent_selection(&mut runtime).expect("a model");
+    assert_eq!(sent, json!({"instanceId": "codex", "model": "gpt-6"}));
+}
+
+/// Where no other program can go on with it.
+#[test]
+fn a_thread_that_cannot_be_handed_over_keeps_its_account() {
     for driver in [None, Some("grok")] {
         let mut runtime = scene("model-favourites");
-        on_a_gone_account(&mut runtime, "claude-sonnet-5-5", driver);
+        on_a_gone_account(&mut runtime, "claude-sonnet-5-5", driver, false);
         let own = ("claude_work".into(), "claude-sonnet-5-5".into());
         assert_eq!(model(&runtime), own);
     }
+}
+
+/// The person picked another account of the same program, which was turned off since.
+#[test]
+fn a_pick_for_an_account_that_is_off_keeps_its_model() {
+    let mut runtime = scene("model-favourites");
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let mut work = config["providers"][0].clone();
+    work["instanceId"] = json!("claude_work");
+    config["providers"]
+        .as_array_mut()
+        .expect("providers")
+        .push(work);
+    config["settings"]["providerInstances"]["claude_work"] =
+        json!({"driver": "claudeAgent", "enabled": true});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.choose_model("claude_work", "claude-haiku-5-5");
+    });
+    assert_eq!(model(&runtime).0, "claude_work");
+    let last = config["providers"].as_array().expect("providers").len() - 1;
+    config["providers"][last]["enabled"] = json!(false);
+    config["settings"]["providerInstances"]["claude_work"]["enabled"] = json!(false);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let kept = ("claudeAgent".into(), "claude-haiku-5-5".into());
+    assert_eq!(model(&runtime), kept);
 }
 
 #[test]
