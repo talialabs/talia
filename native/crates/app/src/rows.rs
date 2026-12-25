@@ -1166,6 +1166,14 @@ fn line_of(item: &Item, shown: &Shown) -> String {
     named.unwrap_or_else(|| work::line(item, shown.root))
 }
 
+/// The name of a step that opens. A named button is read by its name alone, so the name says too
+/// what the line shows beside its words.
+fn read_as(words: &str, lines: Option<(i64, i64)>, failed: bool) -> String {
+    let lines = lines.map(|(added, removed)| format!(", {added} additions, {removed} deletions"));
+    let failed = if failed { ", tool call failed" } else { "" };
+    format!("{words}{}{failed}", lines.unwrap_or_default())
+}
+
 fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     let look = shown.look;
     let words = line_of(item, shown);
@@ -1196,7 +1204,8 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
         .map(|body| body.unwrap_or_else(el));
     let lines = tool.lines.filter(|lines| *lines != (0, 0));
     let head = head(look, &line);
-    opening(item, shown, head, words, lines, detail)
+    let label = read_as(&words, lines, line.failed);
+    opening(item, shown, head, label, lines, detail)
 }
 
 pub(crate) fn prose(look: &Look, words: &str) -> El {

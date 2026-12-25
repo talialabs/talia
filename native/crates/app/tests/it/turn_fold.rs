@@ -335,7 +335,7 @@ fn a_long_unfolded_group_scrolls_by_itself_and_a_step_tells_its_time_on_the_poin
         .expect("the room of the steps");
     let high = room.rect[3];
     assert!((200.0..=288.0).contains(&high), "{high} points high");
-    // The last steps are in sight; the time of the last stands ready, and shows under the pointer.
+    // The time of each step stands ready, and shows only under the pointer.
     let time = talia_native_client::time::clock(scenes::NOW - 80_000, scenes::NOW);
     let shows = |runtime: &Runtime<App>| -> Vec<(String, bool)> {
         (runtime.elements().iter())
@@ -348,7 +348,12 @@ fn a_long_unfolded_group_scrolls_by_itself_and_a_step_tells_its_time_on_the_poin
         !rest.is_empty() && rest.iter().all(|(_, seen)| !seen),
         "{rest:?}"
     );
-    let [x, y, w, h] = room.rect;
+    let (top, bottom) = (room.rect[1], room.rect[1] + high);
+    let step = { elements.iter() }
+        .filter(|one| one.path.contains("/step-") && one.path.ends_with("/work"))
+        .find(|one| one.rect[1] >= top && one.rect[1] + one.rect[3] <= bottom)
+        .expect("a step in sight");
+    let [x, y, w, h] = step.rect;
     runtime.pointer_move(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     let seen = shows(&runtime);
