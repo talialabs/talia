@@ -254,6 +254,8 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
 struct Found {
     wrong: BTreeSet<String>,
     dialogs: BTreeSet<String>,
+    /// The screens without threads: nothing was tried on them.
+    passed_over: BTreeSet<String>,
 }
 
 /// Whether the app knows of a dialog wherever the screen has one, and of none where it has none.
@@ -296,6 +298,7 @@ fn sweep(
     };
     let mut first = open();
     if first.state.main().is_none_or(Main::welcome_shown) {
+        found.passed_over.insert(screen.to_owned());
         return found;
     }
     agrees(&first, screen, &mut found);
@@ -334,26 +337,64 @@ fn sweep(
     found
 }
 
-/// Every scene and every control in it, so that a new dialog or a new command cannot be forgotten.
-#[test]
-fn whatever_dialog_is_open_no_command_acts_behind_it() {
+/// Every scene, so that a new one cannot be forgotten. A dark one has the dialogs of its light one,
+/// and the longest thread only takes long.
+fn screens() -> Vec<&'static str> {
+    let all: BTreeSet<_> = scenes::ALL.iter().map(|(screen, _)| *screen).collect();
+    let light = |screen: &str| match screen {
+        "dark" => all.contains("light"),
+        _ => { screen.strip_suffix("-dark") }.is_some_and(|light| all.contains(light)),
+    };
+    { scenes::ALL.iter() }
+        .map(|(screen, _)| *screen)
+        .filter(|screen| !light(screen) && *screen != "very-long")
+        .collect()
+}
+
+/// The screens without threads and their list: what connects, signs in or sets up the app.
+const NO_THREADS: &[&str] = &[];
+
+/// In each part are at least so many dialogs. Fewer: the controls are no longer found or pressed.
+const DIALOGS: usize = 1000;
+
+/// One test for each name. Together they go over every screen, whatever their number: each takes
+/// the screens whose place in the list, divided by the number of names, leaves its own place.
+macro_rules! in_parts {
+    ($($name:ident)*) => {
+        const PARTS: &[&str] = &[$(stringify!($name)),*];
+        $(#[test]
+        fn $name() {
+            no_command_acts_behind_a_dialog_of(stringify!($name));
+        })*
+    };
+}
+
+// They run on different machines.
+in_parts! {
+    whatever_dialog_is_open_no_command_acts_behind_it_part_1
+    whatever_dialog_is_open_no_command_acts_behind_it_part_2
+    whatever_dialog_is_open_no_command_acts_behind_it_part_3
+    whatever_dialog_is_open_no_command_acts_behind_it_part_4
+}
+
+/// Every scene of this part, every control in it, and every command behind each dialog.
+fn no_command_acts_behind_a_dialog_of(part: &str) {
+    let part = { PARTS.iter() }.position(|name| *name == part);
     let commands = &every_command();
     let [pressed, tried] = &[(); 2].map(|()| Mutex::new(BTreeSet::new()));
     let next = &AtomicUsize::new(0);
-    let screens: Vec<_> = { scenes::ALL.iter() }
-        .map(|(screen, _)| *screen)
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+    let screens: Vec<_> = { screens().into_iter() }
+        .skip(part.expect("one of the parts"))
+        .step_by(PARTS.len())
         .collect();
     let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
     let found: Vec<Found> = std::thread::scope(|scope| {
         let threads: Vec<_> = (0..workers)
             .map(|_| {
                 let work = || {
-                    let mut all = Found::default();
+                    let mut all = Vec::new();
                     while let Some(screen) = screens.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let one = sweep(screen, commands, [pressed, tried]);
-                        all.wrong.extend(one.wrong);
-                        all.dialogs.extend(one.dialogs);
+                        all.push(sweep(screen, commands, [pressed, tried]));
                     }
                     all
                 };
@@ -362,22 +403,30 @@ fn whatever_dialog_is_open_no_command_acts_behind_it() {
             })
             .collect();
         { threads.into_iter() }
-            .map(|thread| thread.join().expect("a sweep"))
+            .flat_map(|thread| thread.join().expect("a sweep"))
             .collect()
     });
+    // Each screen was looked at, or is known to have nothing to look at.
+    assert_eq!(found.len(), screens.len());
     let mut all = Found::default();
     for one in found {
         all.wrong.extend(one.wrong);
         all.dialogs.extend(one.dialogs);
+        all.passed_over.extend(one.passed_over);
     }
     println!(
-        "{} commands, {} dialogs: {:#?}",
+        "{} screens, {} commands, {} dialogs: {:#?}",
+        screens.len(),
         commands.len(),
         all.dialogs.len(),
         all.dialogs
     );
+    println!("passed over: {:?}", all.passed_over);
     assert!(all.wrong.is_empty(), "{:#?}", all.wrong);
-    assert!(all.dialogs.len() >= 30, "{}", all.dialogs.len());
+    assert!(all.dialogs.len() >= DIALOGS, "{}", all.dialogs.len());
+    let known = { screens.iter() }.filter(|screen| NO_THREADS.contains(screen));
+    let known: BTreeSet<_> = known.map(|screen| (*screen).to_owned()).collect();
+    assert_eq!(all.passed_over, known, "nothing was tried on these screens");
 }
 
 /// The web app keeps these keys from the thread while a list is open, and lets the waiting message
