@@ -5,7 +5,6 @@ use rune::Tx;
 use serde_json::json;
 use talia_native_client::forks::lineage;
 use talia_native_client::palette_rest::{self as copy, PromptContext, Shown, Target};
-use talia_native_client::places::projects;
 use talia_native_client::settings as server_settings;
 use talia_native_client::tabs::{Content, Direction, Ids, Layout, NewTabAt, Open, Target as Held};
 use talia_native_client::thread_pulls;
@@ -350,25 +349,10 @@ impl Main {
             self.copied_reference(done, &text);
         }
     }
-
-    /// "Pin project" and "Unpin project".
-    pub(crate) fn pin_project(&mut self, project: &str, pinned: bool) {
-        let call = projects::organize(&self.new_id("command"), project, "pinned", pinned);
-        self.call(call, move |main, answer| {
-            if let Err(refusal) = answer {
-                let title = if pinned {
-                    "Failed to pin project"
-                } else {
-                    "Failed to unpin project"
-                };
-                main.notify(Notice::error(title).text(why(&refusal)));
-            }
-        });
-    }
 }
 
 /// A call that was sent and not answered may well have been done.
-fn why(refusal: &Refusal) -> String {
+pub(super) fn why(refusal: &Refusal) -> String {
     if refusal.tag == NOT_REACHED && !refusal.never_sent() {
         "No answer came; it may have been done".to_owned()
     } else {

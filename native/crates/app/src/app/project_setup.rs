@@ -34,8 +34,9 @@ pub struct State {
     adding: Option<folders::Adding>,
     /// An icon was sent and not answered.
     giving: bool,
-    /// A pin or an archive was sent and not answered.
+    /// An archive was sent and not answered.
     organizing: bool,
+    pub(super) copies: super::project_copies::State,
     /// The scripts of the page's `t3.json` are listed, to import one.
     importing: bool,
 }
@@ -45,6 +46,8 @@ pub struct Open {
     pub name: TextEdit,
     /// The name the server has, or was last sent.
     saved: String,
+    /// The last written name that was not taken here.
+    refused: Option<String>,
 }
 
 impl Main {
@@ -65,6 +68,7 @@ impl Main {
             project: id.to_owned(),
             name: TextEdit::new(&title),
             saved: title,
+            refused: None,
         });
         self.close_choice();
         self.look_up_project_account(id);
@@ -126,21 +130,20 @@ impl Main {
 
     #[must_use]
     pub fn organizing_project(&self) -> bool {
-        self.project_setup.organizing
+        self.project_setup.organizing || self.pinning_project()
     }
 
-    /// Pins the project or puts it away, or takes that back; `what` is `pinned` or `archived`.
-    pub fn organize_project(&mut self, project: &str, what: &'static str, on: bool) {
+    /// Puts the project away on this server, or takes that back.
+    pub fn archive_project(&mut self, project: &str, on: bool) {
         self.project_setup.organizing = true;
-        let call = projects::organize(&self.new_id("command"), project, what, on);
+        let call = projects::organize(&self.new_id("command"), project, "archived", on);
         self.call(call, move |main, answer| {
             main.project_setup.organizing = false;
             if let Err(refusal) = answer {
-                let title = match (what, on) {
-                    ("pinned", true) => "Failed to pin project",
-                    ("pinned", false) => "Failed to unpin project",
-                    (_, true) => "Failed to archive project",
-                    (_, false) => "Failed to unarchive project",
+                let title = if on {
+                    "Failed to archive project"
+                } else {
+                    "Failed to unarchive project"
                 };
                 main.notify(Notice::error(title).text(refusal.text));
             }
@@ -151,7 +154,7 @@ impl Main {
     pub(super) fn bring_project_back(&mut self, project: &str) {
         let mut projects = self.view.shell.projects.iter();
         if projects.any(|one| one.id == project && one.archived) {
-            self.organize_project(project, "archived", false);
+            self.archive_project(project, false);
         }
     }
 
@@ -170,24 +173,13 @@ impl Main {
             return;
         }
         open.saved.clone_from(&title);
+        open.refused = None;
         let project = open.project.clone();
         self.rename_project_to(&project, &title);
     }
 
-    fn rename_project_to(&mut self, project: &str, title: &str) {
-        let command = self.new_id("command");
-        let call = projects::rename(&command, project, title);
-        let (project, title) = (project.to_owned(), title.to_owned());
-        self.call(call, move |main, answer| {
-            if let Err(refusal) = answer {
-                main.rename_refused(&project, &title);
-                main.notify(Notice::error("Failed to rename project").text(refusal.text));
-            }
-        });
-    }
-
     /// The name was not taken: the same one can be sent again.
-    fn rename_refused(&mut self, project: &str, title: &str) {
+    pub(super) fn rename_refused(&mut self, project: &str, title: &str) {
         let mut projects = self.view.shell.projects.iter();
         let has = projects.find(|one| one.id == project);
         let has = has.map(|one| one.title.clone());
@@ -197,7 +189,26 @@ impl Main {
             && let Some(has) = has
         {
             open.saved = has;
+            open.refused = Some(title.to_owned());
         }
+    }
+
+    /// The written name that is in the field and that the server does not have.
+    #[must_use]
+    pub fn unsaved_title(&self) -> Option<&str> {
+        let (open, project) = self.project_page()?;
+        let refused = open.refused.as_deref()?;
+        let stands = open.name.text.trim() == refused && project.title != refused;
+        stands.then_some(refused)
+    }
+
+    /// The name the open project has here goes to every machine that has it.
+    pub fn use_title_everywhere(&mut self) {
+        let Some((_, project)) = self.project_page() else {
+            return;
+        };
+        let (project, title) = (project.id.clone(), project.title.clone());
+        self.rename_project_to(&project, &title);
     }
 
     /// The folder without a project gets its own name back.

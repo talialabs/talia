@@ -364,6 +364,17 @@ fn is_subfolder(key: &str, project: &Project) -> bool {
         })
 }
 
+/// Whether two members of a group are the same folder of the repository. Those that are not are
+/// projects of their own, each with its name.
+#[must_use]
+pub fn same_folder(one: &Project, other: &Project) -> bool {
+    let place = |project: &Project| {
+        let identity = project.repository_identity.as_ref();
+        relative(identity, &project.workspace_root).unwrap_or_default()
+    };
+    place(one) == place(other)
+}
+
 /// Where in its repository a folder is: `""` at its top (`deriveRepositoryRelativeProjectPath`).
 fn relative(identity: Option<&Identity>, folder: &str) -> Option<String> {
     let root = identity?.root_path.as_deref()?.trim();

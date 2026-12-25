@@ -3796,6 +3796,13 @@ Missing or not tried:
   whole, a cleanup policy goes over the stored rules). A project's setting goes to the servers that
   have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
   save a shared setting has to call `share`, with the project it is for.
+- **The name and the pin of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`) go to every machine that
+  has it, from its page, the palette, the folders and the filter alike, and to none while one of them is away, may not be
+  changed or keeps no pins: that one is named. One that refuses is named and the others keep the change (upstream stops at
+  the first). The page says before where a change goes, and afterwards where the name or the pin is not the same. Unlike
+  upstream a name goes only to the same folder of the repository, one on each machine: another folder is a project with a
+  name of its own. Icon and archive are still changed on one machine, which the page names (upstream: on all). A machine
+  that was never reached has no list here, so nothing can be said of it.
 - **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
   and the project are remembered on the shown server's screen until the settings close, also past
   pages without a picker. A page about all is drawn from one server that stands for them: the shown

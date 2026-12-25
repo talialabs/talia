@@ -87,6 +87,24 @@ fn maintenance(app: &mut App) {
     }
 }
 
+/// The page of a project that both have, whose servers keep pins.
+fn project(app: &mut App) {
+    page(app, false, Page::Projects);
+    let give = |main: &mut Main| {
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["projectOrganization"] = json!(true);
+        main.set_config(&config);
+    };
+    if let Some(main) = app.main_mut() {
+        give(main);
+        let first = main.view.shell.projects[0].id.clone();
+        main.open_project_page(&first);
+    }
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        give(tower);
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-everywhere-threads", threads),
     ("settings-everywhere-threads-dark", threads_dark),
@@ -94,4 +112,5 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-everywhere-providers", providers),
     ("settings-everywhere-devices", devices),
     ("settings-everywhere-maintenance", maintenance),
+    ("settings-everywhere-project", project),
 ];

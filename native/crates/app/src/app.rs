@@ -129,6 +129,7 @@ pub mod presence;
 mod pressure;
 mod proactive;
 pub mod project;
+pub(crate) mod project_copies;
 pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
@@ -1512,6 +1513,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     });
     // What was typed on a page about all servers goes to the others too.
     app.hand_out_settings();
+    app.tend_project_copies();
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();
@@ -1610,6 +1612,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     // After the servers, shown or not, were heard.
     changed |= app.tend_everywhere();
+    changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
     changed |= app.pass_mark_on(tx);

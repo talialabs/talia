@@ -19,6 +19,7 @@ use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
 
+use crate::app::project_copies::Copied;
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::choose::access_sign;
@@ -219,11 +220,11 @@ fn detail(
     below.extend(part("project-checkouts", checkouts));
     below.extend(part("project-danger", places::danger(look, main, project)));
     let mut first = vec![
-        name_row(look, main, open, project),
-        icon_row(look, main, project),
+        name_row(look, app, main, open, project),
+        icon_row(look, app, main, project),
     ];
     if main.organizes_projects() {
-        first.extend(organize_rows(look, main, project));
+        first.extend(organize_rows(look, app, main, project));
     }
     col()
         .key(format!("project-{id}"))
@@ -253,8 +254,106 @@ fn title_lens(app: &mut App) -> &mut rune::TextEdit {
     app.field(Main::project_title_mut)
 }
 
+/// The machines of these copies, each once and without the shown one.
+fn others(app: &App, copies: &[Copied]) -> Vec<String> {
+    let shown = app.shown_server();
+    let mut names: Vec<String> = Vec::new();
+    for one in copies.iter().filter(|one| one.server != shown) {
+        if !names.contains(&one.machine) {
+            names.push(one.machine.clone());
+        }
+    }
+    names
+}
+
+/// `about`, and where else a change of the row goes, or which machines keep it from being made.
+fn also_on(about: &str, app: &App, copies: &[Copied]) -> String {
+    let there = others(app, copies);
+    if there.is_empty() {
+        return about.to_owned();
+    }
+    let away: Vec<String> = { copies.iter().filter(|one| one.away) }
+        .map(|one| one.machine.clone())
+        .collect();
+    let there = listed(&there);
+    match &away[..] {
+        [] => format!("{about} Also changed on {there}."),
+        [one] => format!(
+            "{about} Also changed on {there}. {one} is not connected; until it is, this cannot be \
+             changed."
+        ),
+        _ => format!(
+            "{about} Also changed on {there}. {} are not connected; until they are, this cannot be \
+             changed.",
+            listed(&away)
+        ),
+    }
+}
+
+/// `about`, and that a change of the row stays on the shown machine where others have the project.
+fn only_on(about: &str, app: &App, copies: &[Copied]) -> String {
+    match copies.first() {
+        Some(own) if !others(app, copies).is_empty() => {
+            let about = about.trim_end_matches('.');
+            format!("{about}. Changed on {} only.", own.machine)
+        }
+        _ => about.to_owned(),
+    }
+}
+
+/// A line under a row's words.
+fn line(look: &Look, key: &'static str, words: String) -> El {
+    let words = text(words).font(TINY).color(look.muted).wrap_anywhere();
+    col().key(key).child(words)
+}
+
+/// That the written name was not taken, and what the project is called on other machines, with the
+/// button that gives them this one's name.
+fn name_note(look: &Look, app: &App, main: &Main, copies: &[Copied], title: &str) -> Option<El> {
+    let unsaved = main.unsaved_title();
+    let unsaved = unsaved.map(|name| {
+        let said = format!("“{name}” is not saved. The name is still “{title}”.");
+        line(look, "name-unsaved", said)
+    });
+    let shown = app.shown_server();
+    let named: Vec<String> = { copies.iter() }
+        .filter(|one| one.server != shown && one.title != title)
+        .map(|one| format!("“{}” on {}", one.title, one.machine))
+        .collect();
+    // Between the answers of two machines they differ for a moment.
+    let screens = copies
+        .iter()
+        .filter_map(|one| app.server_screen(&one.server));
+    let saving = main.naming_project() || { screens }.any(Main::naming_project);
+    let differs = (!named.is_empty() && !saving).then(|| {
+        let said = format!("Called {}.", listed(&named));
+        row()
+            .key("name-differs")
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .child(line(look, "name-elsewhere", said))
+            .child(button(
+                look,
+                "name-everywhere",
+                "Use this name everywhere",
+                ButtonVariant::Ghost,
+                false,
+                Main::use_title_everywhere,
+            ))
+    });
+    (unsaved.is_some() || differs.is_some()).then(|| {
+        col()
+            .key("name-note")
+            .gap(3.0)
+            .children(unsaved)
+            .children(differs)
+    })
+}
+
 fn name_row(
     look: &Look,
+    app: &App,
     main: &Main,
     open: &crate::app::project_setup::Open,
     project: &wire::Project,
@@ -286,10 +385,13 @@ fn name_row(
             Main::reset_scratch_title,
         )
     });
-    setting(
+    let copies = app.named_with(main, &project.id);
+    let about = "Shared name for this project in the sidebar and thread lists.";
+    setting_noted(
         look,
         "Name",
-        "Shared name for this project in the sidebar and thread lists.",
+        &also_on(about, app, &copies),
+        name_note(look, app, main, &copies, &project.title),
         back,
         vec![field],
     )
@@ -305,7 +407,7 @@ fn icon_words(project: &wire::Project) -> String {
     }
 }
 
-fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
+fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El {
     let chosen = project.project_icon.as_ref().and_then(Chosen::read);
     let unchosen = icons_of::unchosen(main.is_scratch(project));
     let changed = project.favicon_path.is_some() || chosen != unchosen;
@@ -324,7 +426,11 @@ fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
     setting(
         look,
         "Project icon",
-        &icon_words(project),
+        &only_on(
+            &icon_words(project),
+            app,
+            &app.named_with(main, &project.id),
+        ),
         back,
         vec![
             col()
@@ -347,9 +453,14 @@ fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
 }
 
 /// The Pin switch and the Archive button (`organize`).
-fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
-    let busy = main.organizing_project();
-    let (id, pinned) = (project.id.clone(), project.pinned);
+fn organize_rows(look: &Look, app: &App, main: &Main, project: &wire::Project) -> [El; 2] {
+    let copies = app.pinned_with(main, &project.id);
+    let there = |one: &Copied| app.server_screen(&one.server);
+    let busy = main.organizing_project() || { copies.iter() }
+        .any(|one| there(one).is_some_and(Main::pinning_project));
+    // Pinned on one machine it stands first in the lists, as if it were on all.
+    let id = project.id.clone();
+    let pinned = project.pinned || copies.iter().any(|one| one.pinned);
     let pin = switch(look, pinned)
         .key("pin-project")
         .label("Pin project")
@@ -359,7 +470,7 @@ fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
     } else {
         pin.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.organize_project(&id, "pinned", !pinned);
+                main.pin_project(&id, !pinned);
             }
         })
     };
@@ -380,15 +491,43 @@ fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
         .disabled(busy)
         .on_press(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.organize_project(&id, "archived", !archived);
+                main.archive_project(&id, !archived);
             }
         })
         .build(&look.kit)
         .key("archive-project");
     let pin_about = "Pinned projects come first in project pickers.";
+    // Only where they do not agree, and not while they are being told.
+    let mixed = pinned && !busy && copies.iter().any(|one| !one.pinned);
+    let note = mixed.then(|| {
+        let mut on: Vec<String> = Vec::new();
+        for one in copies.iter().filter(|one| one.pinned) {
+            if !on.contains(&one.machine) {
+                on.push(one.machine.clone());
+            }
+        }
+        line(
+            look,
+            "pin-differs",
+            format!("Pinned on {} only.", listed(&on)),
+        )
+    });
     [
-        setting(look, "Pin", pin_about, None, vec![pin]),
-        setting(look, "Archive", about, None, vec![archive]),
+        setting_noted(
+            look,
+            "Pin",
+            &also_on(pin_about, app, &copies),
+            note,
+            None,
+            vec![pin],
+        ),
+        setting(
+            look,
+            "Archive",
+            &only_on(about, app, &copies),
+            None,
+            vec![archive],
+        ),
     ]
 }
 
