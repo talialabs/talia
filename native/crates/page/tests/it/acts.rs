@@ -259,6 +259,32 @@ fn a_press_written_in_the_text_finds_what_a_later_script_makes() {
 }
 
 #[test]
+fn a_drawing_that_is_observed_anew_each_time_does_not_pile_up() {
+    let mut page = page(
+        "<div id=d style='height:50px'></div><p id=p></p><script>\
+         let told = 0, same = 0;\
+         const say = () => { p.textContent = `${told} ${same}` };\
+         const all = new ResizeObserver(() => { told += 1; say(); all.disconnect(); all.observe(d) });\
+         all.observe(d);\
+         const one = new ResizeObserver(() => { same += 1; say(); one.observe(d) });\
+         one.observe(d);\
+         try { one.observe(null) } catch { p.title = 'none' }</script>",
+    );
+    let end = Duration::from_secs(2);
+    let mut rounds = 0;
+    while let Some(due) = page.wakes_at().filter(|due| *due <= end) {
+        page.tick(due);
+        rounds += 1;
+        assert!(rounds < 300, "it never rests");
+    }
+    let said = words(&mut page, "p");
+    let (told, same) = said.split_once(' ').expect("two numbers");
+    let told: u32 = told.parse().expect("a number");
+    assert!((1..300).contains(&told), "{said}");
+    assert_eq!(same, "1");
+}
+
+#[test]
 fn a_drawing_as_tall_as_the_window_stays_so() {
     let text = "<!doctype html><html><head></head><body onresize='draw()' style='margin:0'>\
         <canvas id=c style='display:block'></canvas><p id=p></p><script>\

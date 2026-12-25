@@ -541,11 +541,17 @@
   let began = 0;
   const soon = (call) => setTimeout(call, 0);
   // Some pages want to know what comes of each layout. `Page` asks `laid` after it from then on.
+  // Once at a time, and not for what is asked while it is told: `laid` sees to that itself, and a
+  // page that observes anew each time it is told would ask more often with every round.
   let looks = false;
+  let isAsked = false;
+  let isTelling = false;
   const look = () => {
     if (!looks) tell("looks");
     looks = true;
-    soon(() => page.laid());
+    if (isAsked || isTelling) return;
+    isAsked = true;
+    soon(() => { isAsked = false; page.laid(); });
   };
 
   // Who observes sizes: by element, which of its boxes counts, and how large that was.
@@ -605,6 +611,8 @@
   class ResizeObserver {
     constructor(call) { this.call = call; this.seen = new Map(); }
     observe(el, { box = "content-box" } = {}) {
+      if (el?.nodeType !== 1) throw new TypeError("ResizeObserver.observe: this is no element");
+      if (this.seen.get(el)?.box === box) return;
       this.seen.set(el, { box, long: null });
       observers.add(this);
       look();
@@ -724,10 +732,15 @@
     },
     late: 0,
     laid() {
-      // One that is opened may close the others.
-      for (let round = 0; round < 8 && tellOpened(); round += 1);
-      // A page that grows by it each time does so in a browser, too, but not here for ever.
-      this.late = observe() ? this.late + 1 : 0;
+      isTelling = true;
+      try {
+        // One that is opened may close the others.
+        for (let round = 0; round < 8 && tellOpened(); round += 1);
+        // A page that grows by it each time does so in a browser, too, but not here for ever.
+        this.late = observe() ? this.late + 1 : 0;
+      } finally {
+        isTelling = false;
+      }
       if (this.late && this.late < 60) nextFrame(() => {});
     },
   };
