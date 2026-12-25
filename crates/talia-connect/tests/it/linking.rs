@@ -78,8 +78,22 @@ fn compare(server: &Linked, recorded: &Value, got: &[Got], note: &str) {
             continue;
         };
         let [head, claims] = opened(text(&ours));
-        let [expected_head, expected_claims] = opened(text(&theirs));
+        let [expected_head, mut expected_claims] = opened(text(&theirs));
         assert_eq!(head, expected_head, "{note}");
+        // Upstream registered at once. Here the test's time goes on until then.
+        let time = |claims: &str, name: &str| {
+            let claims: Value = serde_json::from_str(claims).unwrap();
+            claims[name].as_i64().unwrap()
+        };
+        let passed = time(&claims, "iat") - time(&expected_claims, "iat");
+        let passes = !note.starts_with("link");
+        assert!(passed == 0 || passes && passed > 0, "{note}: {passed}");
+        for name in ["iat", "exp"] {
+            let then = time(&expected_claims, name);
+            let now = then + passed;
+            expected_claims = expected_claims
+                .replace(&format!("\"{name}\":{then}"), &format!("\"{name}\":{now}"));
+        }
         // A link answers with the name of the service it is with; before that
         // the address is taken.
         let address = format!("\"aud\":\"{}\"", server.service.address);
@@ -154,9 +168,14 @@ async fn it_registers_and_recovers_as_upstream_does() {
     server.clock.advance(SPREAD).await;
     let got = server.service.hears(1).await;
     compare(&server, &recorded, &got, "register: ready");
-    server.clock.advance(60 * MINUTE).await;
+    // And again after an hour, or a little more.
+    play(&server, &recorded, "register: ready");
+    server.clock.advance(59 * MINUTE).await;
     a_moment().await;
     assert_eq!(server.service.count(), 0);
+    server.clock.advance(17 * MINUTE).await;
+    let got = server.service.hears(1).await;
+    compare(&server, &recorded, &got, "register: ready");
     server.stop().await;
 
     // The service says that the tunnel is no longer good.
@@ -271,13 +290,18 @@ async fn a_tunnel_that_leads_elsewhere_is_replaced_with_growing_pauses() {
     .await;
 
     // The one after that takes four, unless a tunnel was good for a while.
-    server.service.answers([given("tunnel-4")]);
+    server
+        .service
+        .answers([json!({ "body": { "status": "ready" } }), given("tunnel-4")]);
     server.clock.advance(LOOK).await;
     server.tunnel_is(State::Connected).await;
     server.says("open").await;
-    server.clock.advance(10 * MINUTE + LOOK).await;
+    // The service hears of a new tunnel that it is in use.
+    server.clock.advance(MINUTE).await;
+    assert_eq!(paths(&server.service.hears(1).await), ["recovery"]);
+    server.clock.advance(10 * MINUTE).await;
     server.tunnel_is(elsewhere()).await;
-    server.service.hears(1).await;
+    assert_eq!(paths(&server.service.hears(1).await), ["tunnel"]);
     server.stop().await;
 }
 

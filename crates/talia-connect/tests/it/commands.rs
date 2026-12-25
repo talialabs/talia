@@ -266,7 +266,7 @@ async fn a_code_signs_in_from_any_device() {
         "verification_uri": "https://page.example/device",
         "verification_uri_complete": "https://page.example/device?user_code=ABCD-EFGH",
         "expires_in": 600,
-        "interval": 5,
+        "interval": 4,
     } });
     let machine = Machine::new().await;
     let person = Person {
@@ -293,7 +293,7 @@ async fn a_code_signs_in_from_any_device() {
         });
         assert_eq!(got[0].body, asked);
         soon("the code", || person.said().contains("Code: ABCD-EFGH")).await;
-        for pause in [5, 5, 10, 15].map(Duration::from_secs) {
+        for pause in [4, 4, 9, 14].map(Duration::from_secs) {
             a_moment().await;
             machine
                 .clock
@@ -332,7 +332,7 @@ async fn a_code_signs_in_from_any_device() {
         let time = async {
             machine.service.hears(1).await;
             a_moment().await;
-            machine.clock.advance(Duration::from_secs(5)).await;
+            machine.clock.advance(Duration::from_secs(4)).await;
         };
         let (login, ()) = tokio::join!(login, time);
         let refused = login.unwrap_err();

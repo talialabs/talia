@@ -27,6 +27,13 @@ const PAUSE_FIRST: Duration = Duration::from_secs(1);
 const PAUSE_MOST: Duration = Duration::from_mins(5);
 /// A service that comes back is not asked by every machine at once.
 const SPREAD: Duration = Duration::from_secs(30);
+/// How long after a new tunnel the service is told that it is in use. Before
+/// that it does not clean it up when the machine is gone for good.
+const SOON: Duration = Duration::from_mins(1);
+/// How often it is asked whether the link still holds, and up to a quarter
+/// more: somebody may have taken this machine out of the account while its
+/// tunnel was open, which Cloudflare then does not end.
+const HOLDS: Duration = Duration::from_hours(1);
 /// How soon a link is tried again that the service said no to. A wrong clock
 /// is put right by itself, and somebody may look into the matter there.
 const REFUSED: Duration = Duration::from_mins(30);
@@ -82,8 +89,6 @@ struct Course {
     /// The last thing the service said that was not a yes.
     trouble: Option<String>,
     asking: Pause,
-    /// The tunnel (by [`crate::Tunnel::since`]) the service has called good.
-    registered: Option<String>,
     /// The service said that the tunnel needs a repair.
     broken: bool,
     repair: Pause,
@@ -286,8 +291,7 @@ impl Keeper {
         let trouble = match self.linked(wish).await {
             Ok((link, token)) => {
                 self.files.set_link_and_token(&link, &token)?;
-                course.registered = Some(link.tunnel.since.clone());
-                course.trouble = None;
+                self.is_new(course);
                 self.lend(&link)?;
                 self.tell(course, Word::Opening, Some(&link.host), None);
                 return Ok(());
@@ -313,6 +317,14 @@ impl Keeper {
             after: None,
         })?;
         Ok(self.linker.link(wish, &signed_in.access_token).await?)
+    }
+
+    /// There is a tunnel that the service has just made.
+    fn is_new(&self, course: &mut Course) {
+        course.trouble = None;
+        course.broken = false;
+        course.asking = Pause::default();
+        course.asking.wait(self.now(), SOON);
     }
 
     /// The service may do it later.
@@ -345,8 +357,7 @@ impl Keeper {
         if ill && course.repair.is_over(now) {
             return self.repair(course, link).await;
         }
-        let known = course.registered.as_ref() == Some(&link.tunnel.since);
-        if !ill && !known && course.asking.is_over(now) {
+        if !ill && course.asking.is_over(now) {
             self.register(course, &mut link).await?;
             if link.revoked {
                 return self.revoked(course, link).await;
@@ -425,7 +436,8 @@ impl Keeper {
             Ok(registered) => {
                 course.trouble = None;
                 course.asking = Pause::default();
-                course.registered = Some(link.tunnel.since.clone());
+                let holds = HOLDS.mul_f64(1.0 + self.random.next_f64() / 4.0);
+                course.asking.wait(self.now(), holds);
                 course.broken = registered == Registered::RecoveryRequired;
                 if link.revoked {
                     link.revoked = false;
@@ -470,9 +482,7 @@ impl Keeper {
         match self.linker.recover(&link).await {
             Ok((link, token)) => {
                 self.files.set_link_and_token(&link, &token)?;
-                course.registered = Some(link.tunnel.since.clone());
-                course.broken = false;
-                course.trouble = None;
+                self.is_new(course);
                 self.lend(&link)?;
                 self.tell(course, Word::Opening, Some(&link.host), None);
             }

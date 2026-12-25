@@ -104,10 +104,13 @@ fn runs_with(bench: &Bench, name: &str) -> bool {
 #[tokio::test]
 async fn a_lent_tunnel_is_held_open_and_makes_way_for_the_users_own() {
     let bench = Bench::new().await;
-    let service = format!("http://127.0.0.1:{PORT}");
-    bench.metrics.leads(&format!(
-        r#"{{"hostname":"{HOST}","service":"{service}"}},{{"hostname":"{LENT}","service":"{service}"}},"#
-    ));
+    // What the program says that it hands on, for the one that comes next.
+    let leads = |host: &str| {
+        bench.metrics.leads(&format!(
+            r#"{{"hostname":"{host}","service":"http://127.0.0.1:{PORT}"}},"#
+        ));
+    };
+    leads(LENT);
     let server = server(&bench).await;
     assert_eq!(server.held(), None);
     assert_eq!(server.public.configured(), None);
@@ -130,6 +133,7 @@ async fn a_lent_tunnel_is_held_open_and_makes_way_for_the_users_own() {
     assert!(runs_with(&bench, "/secrets/two"));
     assert_eq!(bench.read("ends").lines().count(), 1);
 
+    leads(HOST);
     let own = json!({ "host": HOST, "setUpAt": "then" });
     std::fs::write(bench.path("setting.json"), own.to_string()).unwrap();
     bench.clock.advance(LOOK).await;
@@ -143,6 +147,7 @@ async fn a_lent_tunnel_is_held_open_and_makes_way_for_the_users_own() {
         (&own, &json!("connected"))
     );
 
+    leads(LENT);
     std::fs::remove_file(bench.path("setting.json")).unwrap();
     bench.clock.advance(LOOK).await;
     until("the lent one again", || server.held() == open("two")).await;

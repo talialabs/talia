@@ -33,10 +33,13 @@ does, so that `unlink` and a new link need no other sign-in.
 
 **The keeper** (`keeper.rs`) looks at the files every two seconds and does one
 thing at a time from what lies there, so nothing depends on the order of
-events. It makes the link, lends the tunnel to `talia-tunnel` (`Lent`), tells
-the service at each start that the machine is here, and has a tunnel repaired
-that no longer leads here. A link that the service no longer knows closes the
-way in at once; half-hourly it asks again whether that was a mistake.
+events. It makes the link, lends the tunnel to `talia-tunnel` (`Lent`), and has
+a tunnel repaired that no longer leads here. It registers the tunnel with the
+service at each start, a minute after a new one, and then every hour. Upstream
+does so only at a start; but a machine that is taken out of the account while
+its connector runs keeps its tunnel, since Cloudflare does not delete one in use,
+and only this question tells it. A link that the service no longer knows closes
+the way in at once; half-hourly it asks again whether that was a mistake.
 
 **What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
 `/api/t3-connect/mint-credential` for a code for one device's key. Both take
