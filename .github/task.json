@@ -1,0 +1,11 @@
+{
+ "commit": "1e5b81e5fe7a09cbd300a7d040efeb2b8a49fbf8",
+ "base": "ebd54d5fa97659e1672c616160efe01da555ccc4",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "everywhere::",
+  "upkeep::"
+ ]
+}
