@@ -174,7 +174,7 @@ pub(crate) fn next(at: Option<usize>, down: bool, count: usize) -> usize {
 /// Where the thread will work: the folder or a new worktree, and the branch.
 fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     let mode = draft.mode();
-    let open = main.threads.menu;
+    let open = main.draft_menu();
     let button = |key: &str, menu: Menu, name: &str, sign: &'static Icon, words: String| {
         let button = row()
             .key(key.to_owned())
