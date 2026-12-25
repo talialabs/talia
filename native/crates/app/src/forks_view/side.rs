@@ -532,11 +532,11 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
                 || composer::paste(app, event, &pasted)
         })
-        .on_input_selection(move |app: &mut App, tx: &mut Tx| {
+        .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
             }
-            composer::follow_lists(app, Some(&typed), tx);
+            composer::follow_lists(app, Some(&typed));
         })
         // Delete takes out the chip behind the caret, which stays where it is.
         .on_change(move |app: &mut App, _: &mut Tx| {
@@ -560,13 +560,17 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                     { main.side_field(&secret) }
                         .and_then(|field| crate::writing_view::with_links(content, field))
                 });
-                match linked {
+                let written = match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);
                         true
                     }
                     None => main.paste_side_keys(&secret, content.text()),
+                };
+                if written {
+                    composer::follow_lists(app, Some(&secret));
                 }
+                written
             },
         )
         .on_submit(move |app: &mut App, tx: &mut Tx| {
@@ -660,7 +664,7 @@ fn attach(look: &Look, thread: &str) -> El {
         })
 }
 
-/// What has the size of that, by the pane.
+/// The key, by the pane, of what is as large as the box round a side chat's field.
 const WRITTEN: &str = "side-written";
 
 /// The key of what holds a side chat's field. The server is in it: a copy of a server has the same

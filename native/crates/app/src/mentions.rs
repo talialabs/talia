@@ -1,7 +1,7 @@
 //! The list over the message field for `@`, `#`, `/` and `$`: rows under their headings, the one the
 //! keys are on, and which keys there are.
 
-use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::places::{self, Kind, Sign, State};
 
 use crate::agent_sign;
@@ -64,12 +64,12 @@ fn state(state: State) -> (&'static str, bool) {
 }
 
 /// The key of the row with this id.
-pub(crate) fn row_key(id: &str) -> String {
+fn row_key(id: &str) -> String {
     format!("suggestion:{id}")
 }
 
 /// The key of what scrolls. With the pane: another can have a list of the same rows.
-pub(crate) fn list_key(main: &Main) -> String {
+fn list_key(main: &Main) -> String {
     pane_view::way_back(main, "suggestions-list")
 }
 
@@ -183,7 +183,21 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
                     main.choose_suggestion(&pressed, tx);
                 }
             });
-        let line = if active { line.fill(look.hover) } else { line };
+        let line = if active {
+            let (key, list) = (row_key(&one.id), list_key(main));
+            // What Return takes is always in sight: another line, or other lines round it, mount
+            // this anew. Over the first line stands its heading.
+            let shows = el()
+                .key(format!("suggestion-reveal:{}:{index}", shown.version))
+                .absolute(0.0, 0.0)
+                .on_mount(move |_: &mut App, tx: &mut Tx| match index {
+                    0 => tx.scroll_to_y(list.clone(), 0.0),
+                    _ => tx.scroll_into_view_in(list.clone(), key.clone()),
+                });
+            line.fill(look.hover).child(shows)
+        } else {
+            line
+        };
         rows.push(line);
     }
     let empty = shown.rows.is_empty();

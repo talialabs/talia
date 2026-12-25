@@ -329,7 +329,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 
 /// The text or the caret of the message field changed, or that of the side chat `side`: its lists
 /// follow, with what the app knows of the other machines now.
-pub(crate) fn follow_lists(app: &mut App, side: Option<&str>, tx: &mut Tx) {
+pub(crate) fn follow_lists(app: &mut App, side: Option<&str>) {
     let now = app.time();
     let paired: Vec<(String, String)> = (app.machines.known.iter())
         .map(|one| (one.environment_id.clone(), one.label.clone()))
@@ -340,14 +340,12 @@ pub(crate) fn follow_lists(app: &mut App, side: Option<&str>, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
         main.places.mentions.elsewhere = elsewhere;
-        if main.typed_in(side, now) {
-            tx.scroll_to_y(mentions::list_key(main), 0.0);
-        }
+        main.typed_in(side, now);
     }
 }
 
 /// The field's text or caret changed.
-fn typed(app: &mut App, tx: &mut Tx) {
+fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
@@ -357,7 +355,7 @@ fn typed(app: &mut App, tx: &mut Tx) {
             main.follow_chips(&thread);
         }
     }
-    follow_lists(app, None, tx);
+    follow_lists(app, None);
 }
 
 /// What is typed or pasted while nothing has the keyboard, such as after a press on the

@@ -36,7 +36,7 @@ use super::moving;
 use super::{Main, PaneId};
 use crate::composer::FIELD;
 use crate::field::Menu;
-use crate::{mentions, model_picker_view, pane_view};
+use crate::{model_picker_view, pane_view};
 
 /// How long the linked machines' names are taken as they were read.
 const NAMES_LAST: Millis = 10_000;
@@ -129,14 +129,15 @@ pub(crate) struct Mentions {
     /// The trigger whose list is open, and the thread it was typed in.
     open: Option<Trigger>,
     thread: Option<String>,
-    /// That is a side chat, or another thread read beside this one, and the pane its field is in;
-    /// none for the message field.
-    beside: Option<(String, PaneId)>,
-    /// Escape closed the list of this one.
-    dismissed: Option<(Kind, usize)>,
-    /// The field's text when it was last looked at: the caret moving alone opens nothing.
-    seen: String,
+    /// That is a side chat, or another thread read beside this one; none for the message field.
+    beside: Option<String>,
+    /// The pane the field is in.
+    pane: Option<PaneId>,
+    /// What is known of each field, by its thread, and whether it is one beside another.
+    fields: HashMap<(String, bool), Looked>,
     rows: Vec<Row>,
+    /// Counts the changes of `rows`: what draws them brings the chosen one into sight then.
+    version: u64,
     /// The row the keys are on, if it was moved.
     highlighted: Option<String>,
     /// The machines this device is paired with, and those the server links: ids and names.
@@ -154,10 +155,19 @@ pub(crate) struct Mentions {
     /// The one looked up by its number: of which project, and none where there is no such one.
     exact: Option<(String, u64, Option<pull_list::Entry>)>,
     looking: bool,
-    /// When the field was last typed in, which a thread's age is counted to.
+    /// When the field was last typed in, by which threads are ranked.
     now: Millis,
     /// By provider and folder.
     scans: HashMap<(String, String), Scan>,
+}
+
+/// A field as it was last looked at.
+#[derive(Default)]
+struct Looked {
+    /// Escape closed the list of this one.
+    dismissed: Option<(Kind, usize)>,
+    /// Its text: the caret moving alone opens nothing.
+    seen: String,
 }
 
 struct Listed {
@@ -178,7 +188,8 @@ impl Listed {
 struct Scan {
     asked: Millis,
     under_way: bool,
-    /// There was no answer, so it is asked again with the next connection.
+    /// There was no answer, so it is asked again after the next letter and with the next
+    /// connection.
     failed: bool,
     provided: Option<Provided>,
 }
@@ -188,17 +199,30 @@ pub struct Suggestions<'a> {
     pub kind: Kind,
     pub rows: &'a [Row],
     pub active: usize,
+    /// Another one whenever the rows are.
+    pub version: u64,
     /// An answer is under way, so an empty list is not the last word.
     pub loading: bool,
     /// What an empty list says once nothing is under way.
     pub empty: String,
 }
 
+impl Mentions {
+    /// What is known of the field that was typed in last.
+    fn looked(&mut self) -> &mut Looked {
+        let of = (
+            self.thread.clone().unwrap_or_default(),
+            self.beside.is_some(),
+        );
+        self.fields.entry(of).or_default()
+    }
+}
+
 impl Main {
     /// The field the lists are for.
     fn listed_field(&self) -> Option<&TextEdit> {
         match &self.places.mentions.beside {
-            Some((side, _)) => self.side_chat(side).map(|chat| &chat.field),
+            Some(side) => self.side_chat(side).map(|chat| &chat.field),
             None => Some(&self.draft),
         }
     }
@@ -206,31 +230,30 @@ impl Main {
     /// The thread that is written to in it.
     fn listed_row(&self) -> Option<&ThreadRow> {
         match &self.places.mentions.beside {
-            Some((side, _)) => self.view.shell.thread(side).map(|row| &**row),
+            Some(side) => self.view.shell.thread(side).map(|row| &**row),
             None => self.thread_row(),
         }
     }
 
-    /// The text of the field changed, or its caret moved. True when other words are looked for, so
-    /// that the list stands at its top again.
-    pub fn typed(&mut self, now: Millis) -> bool {
-        self.typed_in(None, now)
+    /// The text of the field changed, or its caret moved.
+    pub fn typed(&mut self, now: Millis) {
+        self.typed_in(None, now);
     }
 
     /// The same for the message field, or for that of the side chat `side`.
-    pub(crate) fn typed_in(&mut self, side: Option<&str>, now: Millis) -> bool {
+    pub(crate) fn typed_in(&mut self, side: Option<&str>, now: Millis) {
         let thread = side.or(self.thread_id()).map(str::to_owned);
-        let pane = self.pane();
+        let of = (thread.clone().unwrap_or_default(), side.is_some());
+        let (beside, pane) = (side.map(str::to_owned), Some(self.pane()));
         let mentions = &mut self.places.mentions;
-        if mentions.thread != thread {
-            // What was closed in another field says nothing of this one.
-            (mentions.open, mentions.dismissed) = (None, None);
+        if mentions.thread != thread || mentions.beside != beside || mentions.pane != pane {
+            // The list of another field.
+            mentions.open = None;
             mentions.highlighted = None;
         }
-        mentions.thread = thread;
-        mentions.beside = side.map(|side| (side.to_owned(), pane));
+        (mentions.thread, mentions.beside, mentions.pane) = (thread, beside, pane);
         let Some(field) = self.listed_field() else {
-            return false;
+            return;
         };
         let text = field.text.to_string();
         let candidate = detect(&text, field.focus);
@@ -241,13 +264,18 @@ impl Main {
             None => self.ask().is_some(),
         };
         let mentions = &mut self.places.mentions;
-        let edited = mentions.seen != text;
-        mentions.seen = text;
-        if key.is_none() || key != mentions.dismissed {
-            mentions.dismissed = None;
+        let looked = mentions.fields.entry(of).or_default();
+        let edited = looked.seen != text;
+        // More than one letter fewer: what was written was sent or taken away, and another trigger
+        // at its place is a new one.
+        let anew = looked.seen.chars().count() > text.chars().count() + 1;
+        looked.seen = text;
+        if anew || key.is_none() || key != looked.dismissed {
+            looked.dismissed = None;
         }
+        let dismissed = looked.dismissed.is_some();
         let open_key = mentions.open.as_ref().map(|one| (one.kind, one.start));
-        let next = if mentions.dismissed.is_some() || answering {
+        let next = if dismissed || answering {
             None
         } else if edited || open_key == key {
             candidate
@@ -255,8 +283,7 @@ impl Main {
             None
         };
         let words = |one: &Trigger| (one.kind, one.query.clone());
-        let others = next.as_ref().map(words) != mentions.open.as_ref().map(words);
-        if others {
+        if next.as_ref().map(words) != mentions.open.as_ref().map(words) {
             mentions.highlighted = None;
         }
         if next.is_none() {
@@ -266,7 +293,17 @@ impl Main {
         mentions.now = now;
         self.fetch(now);
         self.list();
-        others
+    }
+
+    /// An answer came, perhaps in another pane: the open list asks for what it still needs, and
+    /// its rows are made again.
+    fn follow_open(&mut self) {
+        if let Some(pane) = self.places.mentions.pane {
+            self.in_pane(pane, |main| {
+                main.fetch(0);
+                main.list();
+            });
+        }
     }
 
     /// Asks for what the open list needs and does not have.
@@ -309,7 +346,10 @@ impl Main {
             });
             return;
         }
-        self.scan_folder((instance, cwd), now);
+        // Zero is what an answer passes: the letter before it has asked already.
+        if now != 0 {
+            self.scan_folder((instance, cwd), now);
+        }
     }
 
     /// The thread's folder and the provider its next turn goes to.
@@ -320,9 +360,10 @@ impl Main {
     }
 
     /// A sent message names what may be a skill of the thread's folder, so the folder's list is
-    /// asked for, as the web app asks when it opens a thread.
-    pub(crate) fn want_skills(&mut self, now: Millis) {
-        if let Some((cwd, instance)) = self.thread_row().and_then(|row| self.scanned_for(row)) {
+    /// asked for, as the web app asks when it opens a thread. `beside` is the side chat it is in.
+    pub(crate) fn want_skills(&mut self, beside: Option<&str>, now: Millis) {
+        let row = self.row_or_beside(beside);
+        if let Some((cwd, instance)) = row.and_then(|row| self.scanned_for(row)) {
             self.scan_folder((instance, cwd), now);
         }
     }
@@ -344,7 +385,8 @@ impl Main {
     fn scan_folder(&mut self, key: (String, String), now: Millis) {
         let scans = &mut self.places.mentions.scans;
         let old = scans.get(&key);
-        if old.is_some_and(|one| one.under_way || !one.failed && now - one.asked < SCAN_LASTS) {
+        let lasts = |one: &Scan| !one.failed && now - one.asked < SCAN_LASTS;
+        if old.is_some_and(|one| one.under_way || lasts(one)) {
             return;
         }
         let provided = scans.remove(&key).and_then(|one| one.provided);
@@ -363,8 +405,8 @@ impl Main {
         });
     }
 
-    /// The project of the thread that is written to, and its repository as its forge names it: none where its
-    /// pull requests cannot be listed.
+    /// The project of the thread that is written to, and its repository as its forge names it: none
+    /// where its pull requests cannot be listed.
     fn pull_scope(&self) -> Option<(String, String)> {
         let row = self.listed_row()?;
         let mut projects = self.view.shell.projects.iter();
@@ -402,8 +444,7 @@ impl Main {
                     asked: now,
                     listing,
                 });
-                main.fetch(0);
-                main.list();
+                main.follow_open();
             });
         }
         let mentions = &mut self.places.mentions;
@@ -430,8 +471,7 @@ impl Main {
             mentions.looking = false;
             let found = answer.ok().and_then(|one| pulls::detailed(&one));
             mentions.exact = Some((project, number, found));
-            main.fetch(0);
-            main.list();
+            main.follow_open();
         });
     }
 
@@ -447,7 +487,7 @@ impl Main {
         self.call(handoff::linked_names(), |main, answer| {
             if let Ok(answer) = answer {
                 main.places.mentions.linked = handoff::names(&answer);
-                main.list();
+                main.follow_open();
             }
         });
     }
@@ -460,8 +500,7 @@ impl Main {
             .map(|answer| places::found(&answer))
             .unwrap_or_default();
         mentions.found = (cwd, query, found);
-        self.fetch(0);
-        self.list();
+        self.follow_open();
     }
 
     fn scanned(&mut self, key: (String, String), answer: Result<Value, Refusal>) {
@@ -477,11 +516,11 @@ impl Main {
             }
         }
         // A `$skill` that was written before the provider's skills were known.
-        self.chips_for_links();
-        if let Some((side, _)) = self.places.mentions.beside.clone() {
+        self.each_pane(Self::chips_for_links);
+        if let Some(side) = self.places.mentions.beside.clone() {
             self.chips_in_side(&side);
         }
-        self.list();
+        self.follow_open();
         // And one that stands in the conversation.
         if learned {
             self.each_pane(Self::refold);
@@ -491,13 +530,15 @@ impl Main {
     /// Makes the rows of the open list again.
     fn list(&mut self) {
         let rows = self.rows_now().unwrap_or_default();
-        self.places.mentions.rows = rows;
+        let mentions = &mut self.places.mentions;
+        mentions.version += u64::from(mentions.rows != rows);
+        mentions.rows = rows;
     }
 
     fn rows_now(&self) -> Option<Vec<Row>> {
         let mentions = &self.places.mentions;
         let open = mentions.open.as_ref()?;
-        let side = mentions.beside.as_ref().map(|(side, _)| side.as_str());
+        let side = mentions.beside.as_deref();
         let (thread, field) = (self.listed_row()?, self.listed_field()?);
         let instance = &self.selection_of(thread).instance_id;
         let provider = self.catalog().provider(instance);
@@ -659,6 +700,12 @@ impl Main {
         skills.iter().find(|skill| skill.name == name)
     }
 
+    /// The side chat `beside` that something is in, else the open thread.
+    pub(crate) fn row_or_beside(&self, beside: Option<&str>) -> Option<&ThreadRow> {
+        let side = beside.and_then(|side| self.view.shell.thread(side));
+        side.map(|row| &**row).or_else(|| self.thread_row())
+    }
+
     /// The open list of the message field: only while that has the keyboard and still holds its
     /// trigger.
     #[must_use]
@@ -671,9 +718,8 @@ impl Main {
     pub(crate) fn suggestions_in(&self, side: Option<&str>) -> Option<Suggestions<'_>> {
         let mentions = &self.places.mentions;
         let open = mentions.open.as_ref()?;
-        let here = side.map(|side| (side, self.pane()));
-        let of = mentions.beside.as_ref();
-        if of.map(|(side, pane)| (side.as_str(), *pane)) != here
+        if mentions.beside.as_deref() != side
+            || mentions.pane != Some(self.pane())
             || mentions.thread.as_deref() != side.or(self.thread_id())
         {
             return None;
@@ -716,6 +762,7 @@ impl Main {
             kind: open.kind,
             rows,
             active: active.unwrap_or(0),
+            version: mentions.version,
             loading,
             empty,
         })
@@ -764,14 +811,8 @@ impl Main {
             Key::Down | Key::Up if count > 0 => {
                 let step = if event.key == Key::Down { 1 } else { count - 1 };
                 let next = (active + step) % count;
-                let list = mentions::list_key(self);
                 let mentions = &mut self.places.mentions;
                 mentions.highlighted = mentions.rows.get(next).map(|row| row.id.clone());
-                // The row Return takes is always in sight; over the first stands its heading.
-                match &mentions.highlighted {
-                    Some(id) if next > 0 => tx.scroll_into_view_in(list, mentions::row_key(id)),
-                    _ => tx.scroll_to_y(list, 0.0),
-                }
                 true
             }
             Key::Enter | Key::Tab if count > 0 => {
@@ -795,8 +836,7 @@ impl Main {
     pub(crate) fn field_takes_tab(&self, back: bool) -> bool {
         let field = self.help_focused_field();
         let help = field.and_then(|field| self.help_list(field));
-        let beside = self.places.mentions.beside.as_ref();
-        let listed = self.suggestions_in(beside.map(|(side, _)| side.as_str()));
+        let listed = self.suggestions_in(self.places.mentions.beside.as_deref());
         let listed = listed.is_some_and(|list| !list.rows.is_empty())
             || help.is_some_and(|list| !list.rows.is_empty());
         let offered = self.draft.focused && self.prompt_suggestion().is_some();
@@ -805,16 +845,20 @@ impl Main {
 
     pub fn dismiss_suggestions(&mut self) {
         let mentions = &mut self.places.mentions;
-        mentions.dismissed = mentions.open.take().map(|one| (one.kind, one.start));
+        let dismissed = mentions.open.take().map(|one| (one.kind, one.start));
+        mentions.looked().dismissed = dismissed;
         mentions.rows.clear();
     }
 
     /// The app wrote the message itself: nothing in it is being typed.
     pub(super) fn close_suggestions(&mut self) {
-        let text = self.draft.text.to_string();
+        let seen = self.draft.text.to_string();
+        let thread = self.thread_id().unwrap_or_default().to_owned();
         let mentions = &mut self.places.mentions;
-        mentions.seen = text;
-        (mentions.open, mentions.dismissed) = (None, None);
+        let dismissed = None;
+        let looked = Looked { dismissed, seen };
+        mentions.fields.insert((thread, false), looked);
+        mentions.open = None;
         mentions.rows.clear();
     }
 
@@ -825,7 +869,7 @@ impl Main {
             return;
         };
         let pick = row.pick.clone();
-        let side = mentions.beside.as_ref().map(|(side, _)| side.clone());
+        let side = mentions.beside.clone();
         // One that cannot be used says why, and stays.
         if side.is_none() && self.side_barred(&pick) {
             return;
@@ -879,7 +923,7 @@ impl Main {
         let seen = { self.listed_field() }.map(|field| field.text.to_string());
         let seen = seen.unwrap_or_default();
         let mentions = &mut self.places.mentions;
-        mentions.seen = seen;
+        mentions.looked().seen = seen;
         mentions.open = None;
         mentions.highlighted = None;
         mentions.rows.clear();

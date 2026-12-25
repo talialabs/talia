@@ -248,6 +248,20 @@ fn the_lists_open_in_a_side_chats_field_too() {
 }
 
 #[test]
+fn a_list_closed_in_one_field_stays_closed_after_a_visit_to_the_other() {
+    let (mut runtime, child) = in_side_chat();
+    runtime.click("message");
+    typed(&mut runtime, "/rev");
+    key(&mut runtime, Key::Escape);
+    runtime.click(&format!("side-field-{child}"));
+    typed(&mut runtime, "/");
+    assert!(runtime.find("suggestions").is_some());
+    runtime.click("message");
+    typed(&mut runtime, "i");
+    assert!(runtime.find("suggestions").is_none());
+}
+
+#[test]
 fn a_side_chats_field_has_chips_and_sends_the_source() {
     let (mut runtime, child) = in_side_chat();
     typed(&mut runtime, &format!("Read {FILE} now"));

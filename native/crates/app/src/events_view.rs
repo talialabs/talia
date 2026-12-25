@@ -59,7 +59,8 @@ pub struct Told {
 }
 
 impl Main {
-    pub(crate) fn told_events(&self, item: &Item) -> Told {
+    /// `beside` is the side chat the item is in, whose provider's skills count.
+    pub(crate) fn told_events(&self, item: &Item, beside: Option<&str>) -> Told {
         let known = |thread: &str| self.view.shell.thread(thread);
         let mut told = Told::default();
         match &item.kind {
@@ -68,24 +69,26 @@ impl Main {
                 told.told = self.open.contains(&annotation_card::fold_key(&item.id));
                 told.files = self.open.contains(&media::files_key(&item.id));
                 // Its skills are chips once the provider's are known, so its row is drawn anew then.
-                if let Kind::User { text, context, .. } = &item.kind
-                    && (told.held || text.contains('$'))
-                {
-                    let skill = |name: &str| self.called(name);
+                if let (false, Kind::User { text, .. }) = (told.held, &item.kind) {
+                    let names = sent::named(text);
+                    told.named = names
+                        .filter_map(|name| Some((self.called(beside, name)?, name.to_owned())))
+                        .collect();
+                }
+                if let (true, Kind::User { text, context, .. }) = (told.held, &item.kind) {
+                    let skill = |name: &str| self.called(beside, name);
                     let known = sent::Known {
                         cwd: "",
                         skill: &skill,
                     };
                     let words = sent::sent(text, context, &[], known, |_| false);
                     told.named = (words.skills.into_iter())
-                        .filter_map(|name| Some((self.called(&name)?, name)))
+                        .filter_map(|name| Some((self.called(beside, &name)?, name)))
                         .collect();
-                    if told.held {
-                        let held = events::held(context).into_iter();
-                        let names = held.filter_map(|held| held.skill);
-                        let named = told.named.iter().map(|(_, name)| name.clone());
-                        told.skills = self.skill_abouts(names.chain(named));
-                    }
+                    let held = events::held(context).into_iter();
+                    let names = held.filter_map(|held| held.skill);
+                    let named = told.named.iter().map(|(_, name)| name.clone());
+                    told.skills = self.skill_abouts(beside, names.chain(named));
                 }
                 match author {
                     Author::Agent(sender) => {
@@ -107,15 +110,15 @@ impl Main {
                 }
             }
             Kind::Assistant { text, .. } | Kind::SentMessage(text) => {
-                let skill = |name: &str| self.called(name);
+                let skill = |name: &str| self.called(beside, name);
                 let (_, names) = sent::answered(text, &skill);
                 told.named = (names.into_iter())
-                    .filter_map(|name| Some((self.called(&name)?, name)))
+                    .filter_map(|name| Some((self.called(beside, &name)?, name)))
                     .collect();
                 if !told.named.is_empty() && self.open.contains(&held_key(&item.id)) {
                     told.held = true;
                     told.skills =
-                        self.skill_abouts(told.named.iter().map(|(_, name)| name.clone()));
+                        self.skill_abouts(beside, told.named.iter().map(|(_, name)| name.clone()));
                 }
             }
             Kind::Created { thread, .. } => told.opens = known(thread).is_some(),
@@ -134,10 +137,11 @@ impl Main {
     /// Of each of these skills the provider has: its name, what it is for, and its file.
     fn skill_abouts(
         &self,
+        beside: Option<&str>,
         names: impl Iterator<Item = String>,
     ) -> Vec<(String, Option<String>, Option<String>)> {
         names
-            .filter_map(|name| self.skill_named(&name))
+            .filter_map(|name| self.skill_of(self.row_or_beside(beside)?, &name))
             .map(|skill| {
                 let about = [&skill.description, &skill.short].into_iter().flatten();
                 let about = { about.map(|about| about.trim()) }.find(|about| !about.is_empty());
@@ -153,8 +157,9 @@ impl Main {
     }
 
     /// What the skill of this name is called, if the thread's provider has it.
-    fn called(&self, name: &str) -> Option<String> {
-        self.skill_named(name).map(|skill| skill.label().to_owned())
+    fn called(&self, beside: Option<&str>, name: &str) -> Option<String> {
+        let skill = self.skill_of(self.row_or_beside(beside)?, name)?;
+        Some(skill.label().to_owned())
     }
 }
 
@@ -616,7 +621,7 @@ fn written(
     let attached = carried(item);
     let pictures = shown.pictures;
     let cwd = main.folder_of(beside).unwrap_or_default();
-    let skill = |name: &str| main.called(name);
+    let skill = |name: &str| main.called(beside, name);
     let known = sent::Known {
         cwd: &cwd,
         skill: &skill,
@@ -697,13 +702,14 @@ fn written(
     .selection_group(false);
     let mut part = col().key(format!("sent-{index}")).child(written);
     // It may name a skill that only the folder's own list has.
-    let names = words.contains('$');
+    let names = sent::named(words).next().is_some();
     if !sent.markdown.contains("![") {
         if names {
-            part = part.on_mount(|app: &mut App, _| {
+            let of = beside.map(str::to_owned);
+            part = part.on_mount(move |app: &mut App, _| {
                 let now = app.now;
                 if let Some(main) = app.main_mut() {
-                    main.want_skills(now);
+                    main.want_skills(of.as_deref(), now);
                 }
             });
         }
@@ -717,7 +723,7 @@ fn written(
         if let Some(main) = app.main_mut() {
             main.retry_answer_media(of.as_deref(), &again);
             if names {
-                main.want_skills(now);
+                main.want_skills(of.as_deref(), now);
             }
         }
     })
@@ -830,13 +836,14 @@ pub(crate) fn answered(shown: &Shown, item: &str, words: &str, answer: El) -> El
     if !words.contains('$') {
         return answer;
     }
+    let beside = shown.beside.map(str::to_owned);
     col()
         .child(answer)
         .children(held(shown, item, &Value::Null))
-        .on_mount(|app: &mut App, _| {
+        .on_mount(move |app: &mut App, _| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.want_skills(now);
+                main.want_skills(beside.as_deref(), now);
             }
         })
 }

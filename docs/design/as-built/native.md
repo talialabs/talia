@@ -1586,8 +1586,8 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
   machines (paired ones and those this server links), files and projects.
 - `#` offers the project's pull requests (`places/pulls.rs`), then threads.
 - A thread in these lists says "Thread", "Thread on <machine>" or "Side chat" and no age, and
-  commands and skills have no sign, as in refurnish. The arrows keep the chosen row in sight; other
-  words begin at the top.
+  commands and skills have no sign, as in refurnish. The chosen row is brought into sight
+  whenever it or the rows change (`mentions.rs`), so an answer that comes late hides nothing.
 - The four lists also open in the field of a side chat, a subagent or a thread beside a workflow,
   with what that thread's folder and provider have (`Mentions::beside`). `/fork`, `/clear`,
   `/secret` and `/usage-limits` act on the open thread and its field, so they are missing there.
