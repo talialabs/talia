@@ -14,6 +14,12 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-media", |app| pictured(app, false)),
     ("pull-media-dark", |app| pictured(app, true)),
     ("pull-media-coming", |app| open(app, false)),
+    ("pull-media-screens", |app| screens(app, false, &shots())),
+    ("pull-media-screens-dark", |app| {
+        screens(app, true, &shots());
+    }),
+    ("pull-media-lines", |app| screens(app, false, &lines())),
+    ("pull-media-said", |app| screens(app, false, &captions())),
     ("pull-media-two-servers", beside),
     ("pull-media-two-servers-below", below),
 ];
@@ -118,6 +124,84 @@ pub fn key(main: &Main, source: &str) -> Key {
         cwd: "/work/lighthouse".to_owned(),
         repository: "Harbour/Lighthouse".to_owned(),
         source: source.to_owned(),
+    }
+}
+
+/// Where the pictures of [`shots`] are.
+pub const SHOTS: &str = "https://pictures.invalid/shots/";
+
+/// A description with its screens in tables, as tools write them. Six pictures: a page gets no
+/// more at once.
+#[must_use]
+pub fn shots() -> String {
+    let shot = |name: &str, wide: u32| {
+        let at = format!("{SHOTS}{}.png", name.replace(' ', "-"));
+        format!(
+            "<td valign=\"top\"><a href=\"{at}\"><img src=\"{at}\" width=\"{wide}\" \
+             alt=\"{name}\"></a></td>"
+        )
+    };
+    let head = |name: &str| format!("<tr><td valign=\"top\"><b>{name}</b></td>");
+    let day = |name: &str| format!("{}{}</tr>\n", head(name), shot(&format!("Day {name}"), 720));
+    let night = |name: &str| {
+        let [app, phone] = ["App", "Phone"].map(|one| shot(&format!("{one} {name}"), 180));
+        format!("{}{app}{phone}</tr>\n", head(name))
+    };
+    format!(
+        "## Screens\n\n#### The lamp by day\n\n<table>\n{}{}</table>\n\n#### The lamp by night\n\n\
+         <table>\n<tr><th></th><th>App</th><th>Phone</th></tr>\n{}{}</table>\n",
+        day("Before"),
+        day("After"),
+        night("Before"),
+        night("After"),
+    )
+}
+
+/// One with pictures in a table of Markdown, in a link and side by side.
+#[must_use]
+pub fn lines() -> String {
+    format!(
+        "| Old | New |\n|---|---|\n| ![Old one]({SHOTS}old.png) | ![New one]({SHOTS}new.png)<br>\
+         Brighter |\n\nSee [![The run]({SHOTS}run.png)](https://example.invalid/run)\n\n\
+         <img src=\"{SHOTS}left.png\" width=\"120\" alt=\"Left\"> \
+         <img src=\"{SHOTS}right.png\" width=\"120\" alt=\"Right\">\n"
+    )
+}
+
+/// Screens with a line under each, in more columns than have room for them.
+#[must_use]
+pub fn captions() -> String {
+    let row = |name: &str| {
+        let cells = [("App", 180), ("Phone", 180), ("Computer", 720)].map(|(one, wide)| {
+            let at = format!("{SHOTS}{one}-{name}.png");
+            format!(
+                "<td><a href=\"{at}\"><img src=\"{at}\" width=\"{wide}\" alt=\"{one} {name}\">\
+                 </a><br><sub>The lamp takes {wide} of the screen</sub></td>"
+            )
+        });
+        format!("<tr><td><b>{name}</b></td>{}</tr>\n", cells.concat())
+    };
+    format!(
+        "<table>\n<tr><th></th><th>App</th><th>Phone</th><th>Computer</th></tr>\n{}{}</table>\n",
+        row("Before"),
+        row("After"),
+    )
+}
+
+/// The page of it, its pictures here.
+fn screens(app: &mut App, dark: bool, body: &str) {
+    let mut detail = detail();
+    detail["body"] = body.into();
+    let mut quiet = activity();
+    quiet["reviewThreads"] = json!([]);
+    said(app, dark, &detail, &quiet);
+    if let Some(main) = app.main_mut() {
+        for source in talia_native_client::pull_media::sources(
+            &talia_native_client::pull_html::readable(body),
+        ) {
+            main.want_pull_picture(&key(main, &source));
+        }
+        viewer_scenes::serve(main);
     }
 }
 

@@ -5,7 +5,7 @@
 //! app's own answers.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -32,8 +32,6 @@ const UNDRAWN: [&str; 9] = [
 ];
 /// Read by the system on a Mac; a Linux may have no library for it.
 const AVIF: &str = ".avif";
-/// Sets apart the places of one picture that lead to different places.
-const PLACE: &str = "#talia-place-";
 
 /// Whether a picture by this address can be drawn, as far as its ending tells.
 #[must_use]
@@ -44,12 +42,10 @@ pub fn drawable(address: &str) -> bool {
     avif && !UNDRAWN.iter().any(|ending| path.ends_with(ending))
 }
 
-/// The source of a picture as [`placed`] wrote it.
+/// Whether a link leads to the picture `source` that stands in it: a press shows it large then.
 #[must_use]
-pub fn source_of(written: &str) -> &str {
-    written
-        .rsplit_once(PLACE)
-        .map_or(written, |(source, _)| source)
+pub fn itself(link: &str, source: &str) -> bool {
+    link == source || hosted(link).is_some_and(|link| hosted(source) == Some(link))
 }
 
 /// `isWorkspaceImagePreviewPath`: a file of the diff that is shown as a picture.
@@ -414,41 +410,19 @@ fn places(text: &str) -> Places<'_> {
     found
 }
 
-/// `text` (as [`shown`] writes it) ready to be drawn, with where a press on each linked picture
-/// leads, by the picture as the text now writes it. A picture that is named twice and leads
-/// elsewhere the second time is set apart there, so that each place keeps its own link. One that
-/// cannot be drawn becomes its link.
+/// `text` (as [`shown`] writes it) ready to be drawn: a picture that cannot be drawn becomes its
+/// link.
 #[must_use]
-pub fn placed(text: &str) -> (Cow<'_, str>, HashMap<String, String>) {
-    let mut links = HashMap::new();
-    let mut first: HashMap<String, Option<String>> = HashMap::new();
+pub fn placed(text: &str) -> Cow<'_, str> {
     let mut changes: Vec<(Range<usize>, String)> = Vec::new();
-    let mut link: Option<String> = None;
+    let mut linked = false;
     let mut undrawn: Option<(Range<usize>, String, String)> = None;
-    for (index, (event, range)) in Parser::new_ext(text, Options::all())
-        .into_offset_iter()
-        .enumerate()
-    {
+    for (event, range) in Parser::new_ext(text, Options::all()).into_offset_iter() {
         match event {
-            Event::Start(Tag::Link { dest_url, .. }) => link = Some(dest_url.to_string()),
-            Event::End(TagEnd::Link) => link = None,
-            Event::Start(Tag::Image { dest_url, .. }) => {
-                let source = dest_url.to_string();
-                if !drawable(&source) {
-                    undrawn = Some((range, source, String::new()));
-                    continue;
-                }
-                let before = first.entry(source.clone()).or_insert_with(|| link.clone());
-                let mut written = source.clone();
-                if *before != link
-                    && let Some(at) = text[range.clone()].rfind("](")
-                {
-                    written = format!("{source}{PLACE}{index}");
-                    changes.push((range.start + at + 2..range.end - 1, format!("<{written}>")));
-                }
-                if let Some(link) = &link {
-                    links.insert(written, link.clone());
-                }
+            Event::Start(Tag::Link { .. }) => linked = true,
+            Event::End(TagEnd::Link) => linked = false,
+            Event::Start(Tag::Image { dest_url, .. }) if !drawable(&dest_url) => {
+                undrawn = Some((range, dest_url.to_string(), String::new()));
             }
             Event::Text(words) | Event::Code(words) => {
                 if let Some((_, _, alt)) = &mut undrawn {
@@ -466,7 +440,7 @@ pub fn placed(text: &str) -> (Cow<'_, str>, HashMap<String, String>) {
                     &alt
                 };
                 // A link holds no other link.
-                let written = if link.is_some() {
+                let written = if linked {
                     words.to_owned()
                 } else {
                     format!("[{words}](<{source}>)")
@@ -476,7 +450,7 @@ pub fn placed(text: &str) -> (Cow<'_, str>, HashMap<String, String>) {
             _ => {}
         }
     }
-    (rewritten(text, changes), links)
+    rewritten(text, changes)
 }
 
 /// `text` with each range written as its words.
@@ -590,26 +564,13 @@ mod tests {
     }
 
     #[test]
-    fn pull_media_each_place_of_a_picture_keeps_its_own_link() {
-        let text = "[![badge](https://x.invalid/b.svg)](https://x.invalid/one) \
-            [![badge](https://x.invalid/b.svg)](https://x.invalid/two) ![free](https://x.invalid/b.svg)";
-        let (written, links) = placed(text);
-        let images = pictures::sources(&written);
-        assert_eq!(images.len(), 3, "{written}");
-        let leads: Vec<Option<&str>> = (images.iter())
-            .map(|one| links.get(one).map(String::as_str))
-            .collect();
-        assert_eq!(
-            leads,
-            [
-                Some("https://x.invalid/one"),
-                Some("https://x.invalid/two"),
-                None
-            ]
-        );
-        for one in &images {
-            assert_eq!(source_of(one), "https://x.invalid/b.svg");
-        }
+    fn pull_media_a_link_to_the_picture_itself_is_told() {
+        let raw = "https://github.com/o/r/raw/shots/a%20b/a.png";
+        let blob = "https://github.com/o/r/blob/shots/a%20b/a.png";
+        assert!(itself(raw, raw) && itself(blob, raw));
+        assert!(itself("https://x.invalid/a.png", "https://x.invalid/a.png"));
+        assert!(!itself("https://github.com/o/r/pull/1", raw));
+        assert!(!itself("https://x.invalid/run", "https://x.invalid/a.png"));
     }
 
     #[test]
@@ -621,8 +582,7 @@ mod tests {
             https://x.invalid/d.tif";
         assert!(sources(text).is_empty(), "{:?}", sources(text));
         let shown = shown(text, |_| true);
-        let (written, links) = placed(&shown);
-        assert!(links.is_empty());
+        let written = placed(&shown);
         assert!(pictures::sources(&written).is_empty(), "{written}");
         for link in [
             "[a](<https://x.invalid/a.heif>)",

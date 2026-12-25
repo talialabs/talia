@@ -6,6 +6,7 @@ use rune_markdown::{Event, Options, Parser};
 
 use crate::emoji;
 use crate::file_tools::markdown::with_task;
+use crate::pictures::held;
 
 /// Where the `[` of each task box of `text` is, as a Markdown reader finds them: none in code or
 /// in a comment.
@@ -17,10 +18,10 @@ fn boxes(text: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The words behind the box at `at`.
+/// The words behind the box at `at`, without the marks of the pictures in them.
 fn label(text: &str, at: usize) -> String {
     let line = { text.get(at + 3..) }.and_then(|rest| rest.lines().next());
-    emoji::markdown(line.unwrap_or_default())
+    emoji::markdown(&held::unmarked(line.unwrap_or_default()))
         .trim()
         .trim_end_matches('…')
         .to_owned()

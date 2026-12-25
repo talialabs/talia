@@ -52,6 +52,102 @@ fn from_web(runtime: &Runtime<App>) -> Vec<String> {
     fetches.collect()
 }
 
+/// The pictures that are named `words`: where each is and how large.
+fn drawn(runtime: &Runtime<App>, words: &str) -> Vec<[f32; 4]> {
+    let all = runtime.elements().into_iter();
+    let named = all.filter(|one| one.accessible_name.as_deref() == Some(words));
+    named.map(|one| one.rect).collect()
+}
+
+/// The one picture of that name.
+fn shot(runtime: &Runtime<App>, name: &str) -> [f32; 4] {
+    let found = drawn(runtime, &format!("Preview {name}"));
+    assert_eq!(found.len(), 1, "{name}: {found:?}");
+    found[0]
+}
+
+/// The screens of a description stand in tables, in links: each is drawn there, in its column and
+/// at the size its tag gives it, as far as the page has room.
+#[test]
+fn the_pictures_in_an_html_table_are_drawn_in_their_columns() {
+    let mut runtime = scene_in("pull-media-screens", (1400.0, 2400.0), || NOW);
+    for name in ["Day After", "App Before", "App After", "Phone After"] {
+        until(&mut runtime, &format!("Preview {name}"));
+    }
+    settle(&mut runtime);
+    let shot = |name: &str| shot(&runtime, name);
+    for side in ["Before", "After"] {
+        let [app, phone] = ["App", "Phone"].map(|one| shot(&format!("{one} {side}")));
+        assert!(app[0] + app[2] <= phone[0], "{app:?} {phone:?}");
+        assert!((app[1] - phone[1]).abs() < 1.0, "{app:?} {phone:?}");
+        assert!((app[2] - 180.0).abs() < 1.0, "{app:?}");
+        assert!((app[2] / app[3] - 4.0 / 3.0).abs() < 0.05, "{app:?}");
+        // The wide ones take the room of the page and no more.
+        let day = shot(&format!("Day {side}"));
+        assert!(day[2] > 300.0 && day[0] + day[2] < 1400.0, "{day:?}");
+    }
+    let [before, after] = ["App Before", "App After"].map(shot);
+    assert!((before[0] - after[0]).abs() < 1.0, "one column");
+    assert!(before[1] + before[3] <= after[1], "{before:?} {after:?}");
+    // Its link leads to the picture itself, so a press shows it large.
+    runtime.click_by_role("button", "Preview App Before");
+    settle(&mut runtime);
+    let viewer = main_of(&runtime).viewer().expect("a viewer");
+    assert_eq!(viewer.entry().name, "App Before");
+}
+
+#[test]
+fn the_pictures_in_a_line_are_drawn_beside_each_other() {
+    let mut runtime = scene_in("pull-media-lines", (1400.0, 2400.0), || NOW);
+    for name in [
+        "Preview Old one",
+        "Preview New one",
+        "The run",
+        "Preview Right",
+    ] {
+        until(&mut runtime, name);
+    }
+    settle(&mut runtime);
+    for (one, other) in [("Old one", "New one"), ("Left", "Right")] {
+        let (one, other) = (shot(&runtime, one), shot(&runtime, other));
+        assert!((one[1] - other[1]).abs() < 1.0, "{one:?} {other:?}");
+        assert!(one[0] + one[2] <= other[0], "{one:?} {other:?}");
+    }
+    assert!((shot(&runtime, "Left")[2] - 120.0).abs() < 1.0);
+    // Those under the words stay in the page too.
+    for name in ["Image 1", "Image 5"] {
+        assert!(says(&runtime, name), "{name}");
+    }
+    for picture in drawn(&runtime, "Preview image") {
+        assert!(picture[0] + picture[2] <= 1400.0, "{picture:?}");
+    }
+    // A link that leads elsewhere is followed.
+    let run = drawn(&runtime, "The run, opens https://example.invalid/run");
+    assert_eq!(run.len(), 1, "{run:?}");
+}
+
+/// Words under the pictures of a table widen no column at the cost of another's picture.
+#[test]
+fn pictures_with_words_under_them_share_the_room_of_a_table() {
+    let mut runtime = scene_in("pull-media-said", (1400.0, 2400.0), || NOW);
+    for side in ["Before", "After"] {
+        until(&mut runtime, &format!("Preview Computer {side}"));
+    }
+    settle(&mut runtime);
+    for side in ["Before", "After"] {
+        let [app, phone, computer] =
+            ["App", "Phone", "Computer"].map(|one| shot(&runtime, &format!("{one} {side}")));
+        assert!(app[2] > 80.0, "{app:?}");
+        for (one, other) in [(app, phone), (phone, computer)] {
+            assert!((one[2] - other[2]).abs() < 1.0, "{one:?} {other:?}");
+            assert!((one[1] - other[1]).abs() < 1.0, "{one:?} {other:?}");
+            // The padding of both cells stays between them.
+            assert!(one[0] + one[2] + 20.0 <= other[0], "{one:?} {other:?}");
+        }
+        assert!(computer[0] + computer[2] < 1380.0, "{computer:?}");
+    }
+}
+
 fn resources(runtime: &Runtime<App>) -> Vec<Value> {
     let calls = asked(runtime, "assets.createUrl").into_iter();
     calls

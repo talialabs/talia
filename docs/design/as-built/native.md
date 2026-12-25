@@ -1370,6 +1370,12 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   drawn: what no drawn part covers is dropped (link definitions, uncited
   footnotes, extra cells, words after a fence's language, a link's title, a
   picture's words), and the invisible, bidi and tag letters.
+- A `<table>` becomes a table of Markdown (`client/pull_html/table.rs`), with
+  empty cells where one spans others. It stays its rows' words, one row a line,
+  where a table cannot stand (in a list, a quote or an open link), where a cell
+  holds code, lists or tables, and past 128 columns. `<b>` in a cell is not bold.
+  One without head cells has its first row in the head, drawn like the others;
+  a text with such a table loses the fill of its other tables' heads.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1417,7 +1423,14 @@ timeline and body previews are held against the web's code by
   `pull_media_view.rs`, scenes `pull-media*`): a changed picture of the diff as
   it stands in the shown commit (GitHub only, and no "before", as in the web
   app), and the pictures a text names, fetched by the server where the host asks
-  for a sign-in. Videos stay links, and a picture's authored width is not kept.
+  for a sign-in. Videos stay links. A picture that is not alone in its
+  paragraph (in a table, a link, a heading, beside another) stands in its line,
+  as in a chat (`media/lined.rs`), as wide as its tag says or it is, and no wider
+  than the text; in a table the columns with pictures share what the words of the
+  others leave. The width of a text is known only once it was laid out, so its
+  first frame counts with 480 points. A link that holds one picture and nothing
+  else has no sign beside it, also in a chat; pressed, it opens the picture if it
+  leads to it, else its address. The bodies of issues still show no pictures.
   The web app has no upload into a comment, and no edit of a held one.
   The addresses are a stranger's, so (`client/src/pull_shelf.rs`): a text's
   pictures are got when it is on the screen (a whole text at once, where the web
