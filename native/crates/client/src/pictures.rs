@@ -178,7 +178,8 @@ pub fn named(source: &str, cwd: Option<&str>) -> Named {
             }
         };
     }
-    if file.is_some() || file_link::has_scheme_word(&path) || path.starts_with("~/") {
+    let share = path.starts_with(r"\\");
+    if share || file.is_some() || file_link::has_scheme_word(&path) || path.starts_with("~/") {
         return Named::Blocked;
     }
     match cwd.filter(|cwd| !cwd.is_empty()) {
@@ -363,6 +364,7 @@ mod tests {
             "mailto:a@b.c",
             "blob:x",
             "file:x.png",
+            r"\\host\share\x.png",
             "data:text/html,x",
         ] {
             assert_eq!(named(blocked, cwd), Named::Blocked, "{blocked}");

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
 use talia_native_client::shortcuts::page::{self, Row, Source};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use crate::app::shortcuts::settings::{CAPTURE, Edit};
 use crate::app::{App, Main};
@@ -126,30 +127,22 @@ fn toolbar(look: &Look, main: &Main) -> El {
         .map(str::to_owned);
     // As in the web app: off where there is no editor to open it with.
     let closed = file.is_none() || main.preferred_editor().is_none();
-    let open = el()
+    let open = IconButton::new(&icons::FILE, "Open keybindings.json")
+        .size(Square::Lg)
+        .icon_size(14.0)
+        .variant(Variant::Outline)
+        .unavailable(closed)
+        .build(look.paint())
         .key("keybinding-file")
-        .size(32.0, 32.0)
-        .radius(8.0)
-        .center()
-        .border(1.0, look.line)
-        .role("button")
-        .focusable(true)
-        .label("Open keybindings.json")
         .help("Open keybindings.json")
-        .child(icon(&icons::FILE, 14.0).color(look.muted));
-    let open = if closed {
-        open.aria_disabled(true).opacity(0.45)
-    } else {
-        open.hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                if let Some(path) = &file {
-                    act(app, |main| {
-                        main.open_path(path, None, "Unable to open keybindings file");
-                    });
-                }
-            })
-            .press_on_return()
-    };
+        .on_press(move |app: &mut App| {
+            if let Some(path) = &file {
+                act(app, |main| {
+                    main.open_path(path, None, "Unable to open keybindings file");
+                });
+            }
+        })
+        .press_on_return();
     let adding = main.binding_edit().is_some_and(|edit| edit.row.is_none());
     let add = Button::new("Add keybinding")
         .icon(&icons::PLUS)
@@ -486,23 +479,20 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row) -> Option<El>
     }
     let label = format!("Actions for {}", page::label(&line.command));
     let busy = main.saving_binding() == Some(line.command.as_str());
-    let trigger = el()
-        .key("more")
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label.clone())
-        .child(icon(&icons::DOTS, 14.0).color(look.muted));
+    let trigger = IconButton::new(&icons::DOTS, label.clone())
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .unavailable(busy)
+        .build(look.paint())
+        .key("more");
     if busy {
-        return Some(trigger.aria_disabled(true).opacity(0.45));
+        return Some(trigger);
     }
     let open = main.binding_menu() == Some(id.as_str());
     let (toggled, first, second, third) = (id.clone(), id.clone(), id.clone(), id.clone());
     let mut menu = Menu::new(format!("binding-menu-{id}"))
         .label(label)
-        .trigger(trigger.hover_fill(look.hover))
+        .trigger(trigger)
         .open(open)
         .on_toggle(move |app: &mut App| act(app, |main| main.toggle_binding_menu(&toggled)))
         .on_close(|app: &mut App| act(app, Main::close_binding_menu));

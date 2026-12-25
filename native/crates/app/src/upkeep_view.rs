@@ -2,11 +2,12 @@
 //! for every machine or the one picked in the head, and for all projects or one. In a
 //! project, a setting that only all projects share says so instead of taking a change.
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::tools;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::{Cleaner, Field, age_key};
@@ -362,16 +363,12 @@ fn note(look: &Look, key: &str, words: &str) -> El {
 
 /// The arrow that takes a setting back to what it is when never set.
 fn back_to(look: &Look, key: &str, name: &'static str, to: impl Fn(&mut Main) + 'static) -> El {
-    el().key(key.to_owned())
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name)
+    IconButton::new(&icons::RESET, name)
+        .size(Square::Micro)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key(key.to_owned())
         .help(name)
-        .hover_fill(look.hover)
-        .child(icon(&icons::RESET, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 to(main);

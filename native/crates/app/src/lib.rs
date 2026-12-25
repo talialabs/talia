@@ -553,6 +553,7 @@ fn host_in(
         app.unseen = !visible;
         app.hold_pictures(tx);
         if visible {
+            app.window_is_back();
             app.woke(Wake::Seen);
         }
     })
@@ -576,6 +577,7 @@ fn host_in(
     .on_network_change(|app: &mut App, status, _| app.network_changed(status))
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
+    .on_close(app::closing::closed)
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0))
     .on_placement(app::window_frame::placed)

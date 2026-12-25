@@ -1038,8 +1038,9 @@ impl Main {
     /// the end of a worker nobody needs. Whether something changed, and when to look again.
     pub(super) fn own_page_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
         self.drop_loose_own_pages();
+        let closed = self.threads.closed;
         let own = &mut self.html.own;
-        let is_seen = own.pages.values().any(|one| !one.visible.is_empty());
+        let is_seen = !closed && own.pages.values().any(|one| !one.visible.is_empty());
         own.unseen = (!is_seen).then(|| own.unseen.unwrap_or(now));
         let mut next: Option<Millis> = None;
         let mut soon = |at: Millis| next = Some(next.map_or(at, |next| next.min(at)));

@@ -49,6 +49,10 @@ pub struct State {
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
     pub(super) away: bool,
+    /// The window is closed and the app goes on: nobody looks, so nothing is asked again and again.
+    pub(super) closed: bool,
+    /// Something is to be seen in the window that is closed.
+    pub(super) asks_window: bool,
     row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.

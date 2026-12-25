@@ -438,6 +438,9 @@ impl Main {
             self.forget_load();
             return None;
         }
+        if self.threads.closed {
+            return None;
+        }
         let load = &mut self.details_card.load;
         let first = load.due.is_none();
         match load.due {

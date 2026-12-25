@@ -36,6 +36,7 @@ pub mod carry;
 pub mod changes;
 mod children;
 mod chimes;
+pub mod closing;
 pub mod code_blocks;
 pub mod codex_setup;
 pub mod comment_help;
@@ -86,6 +87,7 @@ pub mod layout_page;
 pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
+mod link_seek;
 pub mod link_several;
 pub mod linked;
 pub mod linking;
@@ -423,6 +425,8 @@ pub struct App {
     tidy: tidy::Shared,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
+    /// Whether the app goes on without its window.
+    closing: closing::State,
     /// The window about a group of threads.
     pub(crate) groups: thread_groups::Groups,
     /// What the short thread list keeps.
@@ -962,6 +966,7 @@ impl App {
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
             tidy: tidy::Shared::default(),
+            closing: closing::State::default(),
             away: false,
             still: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
@@ -1245,6 +1250,7 @@ impl App {
         main.watch_clones();
         main.watch_restoring();
         main.window_is(!self.away, self.time());
+        main.threads.closed = self.is_window_closed();
         Ok(Box::new(main))
     }
 
@@ -1424,18 +1430,19 @@ pub enum Parting {
 pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
     // While the files are waited for or asked about, the drafts have been answered.
     if app.leaving().is_none() && app.ask_before(Parting::Quit) {
-        // The question is in the window, which may be hidden or minimised.
-        tx.unhide_app();
-        tx.focus_window("main");
+        // The question is in the window, which may be closed, hidden or minimised.
+        app.come_forward(tx);
         QuitResponse::Defer
     } else {
         app.quit_asked(tx)
     }
 }
 
-/// So does closing the window.
+/// So does closing the window, where the app ends with it.
 pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
-    if app.leaving().is_none() && app.ask_before(Parting::Close) {
+    if let Some(answer) = app.put_away(tx) {
+        answer
+    } else if app.leaving().is_none() && app.ask_before(Parting::Close) {
         CloseResponse::Defer
     } else if app.files_allow(Parting::Close, tx) {
         CloseResponse::Close
@@ -1710,6 +1717,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.each_on_window(|app| updates::tick(app, now, tx));
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
+    closing::tick(app, now, tx);
     changed |= snapshot_settings::tick(app, now, tx);
     app.each_on_window(|app| {
         activity::tick(app, now, tx);

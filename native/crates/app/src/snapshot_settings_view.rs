@@ -2,8 +2,9 @@
 //! system that cannot do a thing has no control for it.
 
 use rune::privacy::{self, Permission};
-use rune::{Color, El, ScrollSpec, ShortcutError, col, el, icon, row, text};
+use rune::{Color, El, ScrollSpec, ShortcutError, col, row, text};
 use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, lacks_text_leave, unfit};
@@ -317,15 +318,11 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
             .checked(chosen)
     };
     let hear = |key: &'static str, label: &'static str, sound: Sound| {
-        el().key(key)
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::PLAY, 12.0).color(look.muted))
+        IconButton::new(&icons::PLAY, label)
+            .size(Square::Xs)
+            .icon_size(12.0)
+            .build(look.paint())
+            .key(key)
             .on_press(move |app: &mut App| app.play_snapshot_sound(sound))
     };
     let choices = row()

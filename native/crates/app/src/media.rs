@@ -192,16 +192,17 @@ fn arm(id: String) -> impl Fn(&mut App, bool, &mut Tx) {
 const INLINE: f32 = 480.0;
 
 /// Whether a picture cannot be had: it was asked for in vain, or nothing is asked for it.
-fn gone(source: &str, seen: &viewer::Seen, beside: Option<&str>) -> bool {
+/// `cwd` is the folder of [`Main::picture_folder`].
+fn gone(source: &str, seen: &viewer::Seen, beside: Option<&str>, cwd: Option<&str>) -> bool {
     let key = viewer::kept(beside, source);
     if seen.gone(&key) {
         return true;
     }
-    // The folder only decides where a path begins. A chip of a sent message is no picture.
+    // Without a folder a path from there leads nowhere. A chip of a sent message is no picture.
     seen.picture(&key).is_none()
         && !source.is_empty()
         && !source.starts_with("t3-context:")
-        && pictures::named(source, Some("/")) == Named::Blocked
+        && pictures::named(source, cwd) == Named::Blocked
 }
 
 /// What stands for a picture that cannot be had (`ChatMarkdownMediaUnavailableLabel`).
@@ -283,6 +284,7 @@ pub fn inline(
     words: &str,
     seen: &viewer::Seen,
     beside: Option<&str>,
+    cwd: Option<&str>,
 ) -> Markdown {
     if !words.contains("![") {
         return markdown;
@@ -300,11 +302,11 @@ pub fn inline(
             ready.insert(source, stand());
             continue;
         }
-        let gone = gone(&source, seen, beside);
+        let gone = gone(&source, seen, beside, cwd);
         let image = seen.picture(&key).filter(|image| image.is_ready());
         if let Some(image) = image.filter(|_| !gone) {
             ready.insert(source, image.clone());
-        } else if gone || viewer::pictured(&source, Some("/")) {
+        } else if gone || viewer::pictured(&source, cwd) {
             absent.insert(source.clone(), gone);
             ready.insert(source, stand());
         }

@@ -69,7 +69,9 @@ with two pages beside each other the words went to the other pull request (322).
 | Upstream | Ours | State |
 |---|---|---|
 | Opened, merged, closed, review requested | `pull_timeline_view.rs:263` | same |
-| Commits, their checks, press to read one | `pull_timeline_view.rs:418` | same |
+| Commits, their checks and changed lines, press to read one | `pull_timeline_view.rs` | as refurnish |
+| Comments and conversations on lines, where they were begun, with reply, Resolve and reactions; several plain comments in a row fold into one line | `client/src/pull_timeline.rs` `with_talk`, `pull_timeline_view.rs` | as refurnish |
+| How many comments and commits there are | `Main::pull_timeline_counts` | as refurnish |
 | Reviews: verdict, "before the latest commits", text folded | `pull_timeline_view.rs:263` | same |
 | A review's conversations, press to read the file | `pull_timeline_view.rs:476` | same |
 | Add to chat, open on the host | `pull_timeline_view.rs:263` | same |

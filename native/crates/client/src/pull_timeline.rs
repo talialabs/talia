@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::lenient;
+use crate::pull_talk::Item;
 use crate::store::Store;
 use crate::time::{Millis, millis};
 
@@ -105,6 +106,8 @@ pub enum Kind {
         headline: String,
         author: Option<String>,
         checks: Option<Checks>,
+        /// Lines added and deleted, where the host says it.
+        lines: Option<(u64, u64)>,
     },
     Requested {
         actor: Option<String>,
@@ -118,6 +121,15 @@ pub enum Kind {
         url: Option<String>,
         outcome: Outcome,
         threads: Vec<Thread>,
+    },
+    /// Comments that followed each other, by their place among what was said.
+    Comments {
+        items: Vec<usize>,
+        authors: Vec<String>,
+    },
+    /// A conversation on lines of the code.
+    Talk {
+        item: usize,
     },
 }
 
@@ -140,6 +152,8 @@ impl Entry {
             Kind::Commit { .. } => "commit",
             Kind::Requested { .. } => "review-request",
             Kind::Review { .. } => "review",
+            Kind::Comments { .. } => "comments",
+            Kind::Talk { .. } => "thread",
         };
         format!("{kind}:{}", self.id)
     }
@@ -194,6 +208,8 @@ struct Commit {
     #[serde(deserialize_with = "lenient::rows")]
     authors: Vec<Actor>,
     checks: Option<Checks>,
+    additions: Option<u64>,
+    deletions: Option<u64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -234,7 +250,7 @@ struct Verdict {
     outcome: Outcome,
 }
 
-/// `buildPullRequestRail`: the newest first. Plain comments are read on the Summary tab.
+/// `buildPullRequestRail`: the newest first. What was said comes in with [`with_talk`].
 #[must_use]
 pub fn rail(life: &Life<'_>, activity: &Value) -> Vec<Entry> {
     let activity = Activity::deserialize(activity).unwrap_or_default();
@@ -268,6 +284,7 @@ pub fn rail(life: &Life<'_>, activity: &Value) -> Vec<Entry> {
             headline: commit.message_headline,
             author: commit.authors.into_iter().next().map(|actor| actor.login),
             checks: commit.checks,
+            lines: commit.additions.zip(commit.deletions),
         },
     }));
 
@@ -362,6 +379,76 @@ pub fn rail(life: &Life<'_>, activity: &Value) -> Vec<Entry> {
     events.sort_by_key(|event| at(&event.at));
     events.reverse();
     events
+}
+
+/// The rail with what was said between its rows, in the order they are shown: comments that follow
+/// each other are one row, a conversation on the code is its own
+/// (`groupPullRequestTimelineConversations`). A verdict is in the rail already.
+#[must_use]
+pub fn with_talk(mut rail: Vec<Entry>, items: &[Item], oldest_first: bool) -> Vec<Entry> {
+    let said = items.iter().enumerate().filter_map(|(index, item)| {
+        let or_place = |id: &str| {
+            if id.is_empty() {
+                index.to_string()
+            } else {
+                id.to_owned()
+            }
+        };
+        match item {
+            Item::Comment(one) if Outcome::of(one.review.as_deref()).is_some() => None,
+            Item::Comment(one) => Some(Entry {
+                id: or_place(&one.id),
+                at: one.at.clone(),
+                kind: Kind::Comments {
+                    items: vec![index],
+                    authors: vec![one.author.clone()],
+                },
+            }),
+            Item::Thread(thread) => Some(Entry {
+                id: or_place(&thread.id),
+                at: thread.comments.first()?.at.clone(),
+                kind: Kind::Talk { item: index },
+            }),
+        }
+    });
+    rail.extend(said);
+    rail.sort_by_key(|entry| std::cmp::Reverse(at(&entry.at)));
+    if oldest_first {
+        rail.reverse();
+    }
+    let mut rows: Vec<Entry> = Vec::new();
+    for entry in rail {
+        if let Kind::Comments { items, authors } = &entry.kind
+            && let Some(Entry {
+                id,
+                at,
+                kind:
+                    Kind::Comments {
+                        items: held,
+                        authors: known,
+                    },
+            }) = rows.last_mut()
+        {
+            held.extend(items);
+            known.extend(
+                authors
+                    .iter()
+                    .filter(|one| !known.contains(one))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            );
+            // A new comment joins at the newest end: by its oldest the row stays the same one.
+            // Its time is that of the newest, so that it counts as new with it.
+            if oldest_first {
+                *at = entry.at;
+            } else {
+                *id = entry.id;
+            }
+            continue;
+        }
+        rows.push(entry);
+    }
+    rows
 }
 
 /// When the newest commit of the rail was made.
@@ -516,7 +603,7 @@ mod tests {
                 let paths: Vec<_> = threads.iter().map(|thread| &thread.path).collect();
                 said["threads"] = json!(paths);
             }
-            Kind::Merged | Kind::Closed | Kind::Commit { .. } => {}
+            _ => {}
         }
         said
     }
@@ -543,6 +630,63 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn what_was_said_stands_between_the_rows_and_comments_in_a_row_are_one() {
+        let said = |id: &str, by: &str, at: &str| {
+            json!({"id": id, "kind": "issue-comment", "author": {"login": by}, "body": "So.",
+                "createdAt": at})
+        };
+        let mut verdict = said("v", "bea", "2026-01-04T00:00:00Z");
+        verdict["reviewState"] = "APPROVED".into();
+        let activity = json!({
+            "comments": [
+                said("a", "bea", "2026-01-02T01:00:00Z"),
+                said("b", "cal", "2026-01-02T02:00:00Z"),
+                said("c", "cal", "2026-01-03T02:00:00Z"),
+                verdict,
+            ],
+            "reviewThreads": [{"id": "t", "path": "src/lamp.ts", "line": 4, "comments": [
+                said("d", "bea", "2026-01-02T03:00:00Z")]}],
+            "commits": [{"oid": "1", "messageHeadline": "Lamp", "additions": 4, "deletions": 1,
+                "committedDate": "2026-01-03T00:00:00Z"}],
+        });
+        let life = Life {
+            created_at: "2026-01-01T00:00:00Z",
+            ..Life::default()
+        };
+        let items = crate::pull_talk::read(&activity).items;
+        let keys = |oldest_first| {
+            let rows = with_talk(rail(&life, &activity), &items, oldest_first);
+            rows.iter().map(Entry::key).collect::<Vec<_>>()
+        };
+        let mut wanted = [
+            "review:v",
+            "comments:c",
+            "commit:1",
+            "thread:t",
+            "comments:a",
+            "opened:created",
+        ];
+        assert_eq!(keys(false), wanted);
+        wanted.reverse();
+        assert_eq!(keys(true), wanted);
+        let turned = with_talk(rail(&life, &activity), &items, true);
+        assert_eq!(turned[1].at, "2026-01-02T02:00:00Z");
+        let rows = with_talk(rail(&life, &activity), &items, false);
+        assert_eq!(rows[4].at, "2026-01-02T02:00:00Z");
+        let Kind::Comments { items, authors } = &rows[4].kind else {
+            panic!("comments");
+        };
+        assert_eq!(
+            (items.len(), &authors[..]),
+            (2, &["cal".to_owned(), "bea".to_owned()][..])
+        );
+        let Kind::Commit { lines, .. } = &rows[2].kind else {
+            panic!("a commit");
+        };
+        assert_eq!(*lines, Some((4, 1)));
     }
 
     #[test]

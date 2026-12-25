@@ -11,6 +11,7 @@ use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::notices::Notice;
 use crate::app::updates::Run;
@@ -159,16 +160,12 @@ fn frame(look: &Look, key: &str) -> El {
 }
 
 fn close(look: &Look, key: &str, label: &str, press: Press) -> El {
-    el().key(key.to_owned())
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label)
+    IconButton::new(&icons::CLOSE, label)
+        .size(Square::Micro)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key(key.to_owned())
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);

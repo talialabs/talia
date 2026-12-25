@@ -28,10 +28,11 @@ use crate::project_setup_view::icon;
 const CARD: &str = "link-card";
 
 /// The link's handlers and the chips of thread links, on a message's words.
-pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
+pub fn wire(look: &Look, main: &Main, item: &str, words: &str, markdown: Markdown) -> Markdown {
     wire_with(
         look,
         main,
+        item,
         words,
         markdown,
         Rc::default(),
@@ -41,9 +42,14 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
 }
 
 /// [`wire`], with `chips` beside the links: by address, what `open` is given on a press.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "what the words of one message are drawn with"
+)]
 pub(crate) fn wire_with(
     look: &Look,
     main: &Main,
+    item: &str,
     words: &str,
     markdown: Markdown,
     chips: Rc<BTreeMap<String, String>>,
@@ -51,7 +57,8 @@ pub(crate) fn wire_with(
     open: fn(&mut App, &str, &mut Tx),
 ) -> Markdown {
     let mut own = DefaultHasher::new();
-    (&chips, signs.keys().collect::<Vec<_>>(), look.kit.dark).hash(&mut own);
+    let signed = signs.keys().collect::<Vec<_>>();
+    (&chips, signed, look.kit.dark, item).hash(&mut own);
     let own = own.finish();
     let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
     let origins: Vec<String> = origin.into_iter().collect();
@@ -67,11 +74,12 @@ pub(crate) fn wire_with(
         .map(|link| link.thread.clone())
         .collect();
     let (pressed, hovered, menued) = (chips.clone(), chips.clone(), chips.clone());
+    let (item, menu_of): (Rc<str>, Rc<str>) = (item.into(), item.into());
     let markdown = markdown
         .on_link_tx(
             move |app: &mut App, url: &str, tx: &mut Tx| match pressed.get(url) {
                 Some(target) => open(app, target, tx),
-                None => press(app, url, tx),
+                None => press_of(app, Some(&item), url, tx),
             },
         )
         .on_link_key(own)
@@ -81,9 +89,9 @@ pub(crate) fn wire_with(
             hover(app, link, rect, tx);
         })
         .on_link_hover_key(own)
-        .on_link_secondary(move |app: &mut App, url: &str, at, tx: &mut Tx| {
+        .on_link_secondary(move |app: &mut App, url: &str, at, _: &mut Tx| {
             if !menued.contains_key(url) {
-                secondary(app, url, at, tx);
+                secondary_of(app, Some(&menu_of), url, at);
             }
         })
         .on_link_secondary_key(own);
@@ -156,6 +164,11 @@ fn code_paths(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Mark
 
 /// With ⌘ or another of the keys, a web page goes to the browser.
 pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
+    press_of(app, None, url, tx);
+}
+
+/// [`press`] on a link of the message `item`.
+fn press_of(app: &mut App, item: Option<&str>, url: &str, tx: &mut Tx) {
     // A run of another server is shown there.
     if let Some((server, run)) = read::workflow_run(url)
         && app.shown_server() != server
@@ -168,7 +181,7 @@ pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
     let held = tx.mods();
     let browser = held.cmd || held.ctrl || held.shift || held.alt;
     let Some(main) = app.main_mut() else { return };
-    let followed = composer::follow(main, tx, |main| main.follow_link(url, browser));
+    let followed = composer::follow(main, tx, |main| main.follow_link_of(item, url, browser));
     let opened = match followed {
         Followed::Done => true,
         Followed::Browser(url) => tx.open_url(&url).is_ok(),
@@ -196,8 +209,12 @@ pub(crate) fn open_web(app: &mut App, url: &str, tx: &mut Tx) -> bool {
 
 /// The menu of a link, on a right press.
 pub(crate) fn secondary(app: &mut App, url: &str, at: PointerPress, _: &mut Tx) {
+    secondary_of(app, None, url, at);
+}
+
+fn secondary_of(app: &mut App, item: Option<&str>, url: &str, at: PointerPress) {
     if let Some(main) = app.main_mut() {
-        main.open_link_menu(url, at);
+        main.open_link_menu_of(item, url, at);
     }
 }
 

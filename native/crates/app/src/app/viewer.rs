@@ -340,6 +340,20 @@ impl Main {
         }
     }
 
+    /// The same for its pictures: what stands for them is not decided while the thread's row is
+    /// still to come.
+    pub(crate) fn picture_folder(&self, beside: Option<&str>) -> Option<String> {
+        let row = match beside {
+            None => self.thread_row().is_some(),
+            Some(thread) => self.view.shell.thread(thread).is_some(),
+        };
+        if row {
+            self.folder_of(beside)
+        } else {
+            Some("/".to_owned())
+        }
+    }
+
     /// The folder from which its paths are told.
     pub(crate) fn folder_of(&self, beside: Option<&str>) -> Option<String> {
         let row = match beside {
@@ -734,7 +748,9 @@ impl Main {
 
     #[must_use]
     pub fn viewer_version(&self) -> u64 {
-        self.seen.version
+        // A row says of a picture that it is to come only where its folder is known.
+        let homeless = self.picture_folder(None).is_none();
+        self.seen.version ^ (u64::from(homeless) << 63)
     }
 
     /// Gets what the answer `item` names and is not here: its row is on screen, as a page's
