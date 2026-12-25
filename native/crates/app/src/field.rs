@@ -57,13 +57,24 @@ pub struct Field {
     pub(crate) chosen: HashMap<String, Chosen>,
 }
 
-fn mode(access: Access) -> &'static str {
+pub(crate) fn mode(access: Access) -> &'static str {
     match access {
         Access::Full => "full-access",
         Access::Auto => "auto",
         Access::Edits => "auto-accept-edits",
         Access::Supervised => "approval-required",
     }
+}
+
+/// The mode of this name.
+pub(crate) fn known_mode(name: &str) -> Option<&'static str> {
+    let all = [
+        Access::Full,
+        Access::Auto,
+        Access::Edits,
+        Access::Supervised,
+    ];
+    all.map(mode).into_iter().find(|one| *one == name)
 }
 
 impl Field {
@@ -123,13 +134,7 @@ impl Field {
         access: Option<&str>,
     ) {
         let model = model.and_then(|model| serde_json::from_value(model).ok());
-        let all = [
-            Access::Full,
-            Access::Auto,
-            Access::Edits,
-            Access::Supervised,
-        ];
-        let access = all.map(mode).into_iter().find(|one| Some(*one) == access);
+        let access = access.and_then(known_mode);
         if model.is_some() || access.is_some() {
             let save = Save::Not;
             let chosen = Chosen {
