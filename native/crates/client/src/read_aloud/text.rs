@@ -273,8 +273,8 @@ fn file(href: &str) -> Option<Run> {
     Some(run)
 }
 
-/// [`file`] of a path inline code names. A bare `Makefile:3` is a file here, where a link of one
-/// word is not.
+/// [`file`] of a path inline code names. A bare `Makefile` is a file here, where a link of one
+/// word without a line is not.
 fn in_code(path: &str) -> Option<Run> {
     if path.contains('/') {
         file(path)

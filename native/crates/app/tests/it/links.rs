@@ -826,6 +826,38 @@ fn a_link_to_a_file_that_is_there_is_not_searched_for() {
 }
 
 #[test]
+fn a_link_of_a_side_chat_is_looked_for_where_its_agent_worked() {
+    let mut runtime = scene("links-aside");
+    click(&mut runtime, "Makefile:12");
+    let nothing = json!({"entries": [null]});
+    let (own, search) = asked(&runtime, "projects.searchEntries")
+        .pop()
+        .expect("a search");
+    assert_eq!(search["cwd"], "/work/lighthouse");
+    answer(&mut runtime, own, found(&[]));
+    answer_last(&mut runtime, "filesystem.getMetadata", nothing);
+    // The server's other projects.
+    for (number, _) in asked(&runtime, "projects.searchEntries") {
+        if number != own {
+            answer(&mut runtime, number, found(&[]));
+        }
+    }
+    let (_, there) = asked(&runtime, "filesystem.getMetadata")
+        .pop()
+        .expect("whether the agent's folder has it");
+    assert_eq!(there, json!({"paths": ["/work/harbour/Makefile"]}));
+    answer_last(
+        &mut runtime,
+        "filesystem.getMetadata",
+        json!({"entries": [{"kind": "file"}]}),
+    );
+    let main = main_of(&runtime);
+    let path = "/work/harbour/Makefile";
+    assert_eq!(main.surface(), Some(&Surface::File(path.into())));
+    assert_eq!(main.opened_line(path), Some(12));
+}
+
+#[test]
 fn what_is_opened_while_a_file_is_looked_for_stays() {
     let mut runtime = naming();
     follow(&mut runtime, "signal.rs");

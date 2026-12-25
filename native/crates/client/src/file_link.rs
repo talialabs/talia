@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::client::Call;
+use crate::code_path;
 
 /// What a link opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,8 +62,8 @@ pub fn parent_suffixes(paths: &[String]) -> BTreeMap<String, String> {
     suffixes
 }
 
-/// The path a link is written with, where it begins at the thread's folder: such a file may be
-/// elsewhere ([`crate::file_by_name`]).
+/// The path a link is written with, where it begins at the thread's folder and stays in it: such a
+/// file may be elsewhere ([`crate::file_by_name`]).
 #[must_use]
 pub fn written(href: &str) -> Option<String> {
     let href = href.trim();
@@ -71,7 +72,8 @@ pub fn written(href: &str) -> Option<String> {
     }
     let path = &href[..href.find(['#', '?']).unwrap_or(href.len())];
     let decoded = decode(path);
-    Some(position(&decoded).0.to_owned()).filter(|path| !crate::code_path::is_absolute(path))
+    let path = position(&decoded).0;
+    (!code_path::is_absolute(path) && !leaves(path)).then(|| path.to_owned())
 }
 
 /// A path of the host as one from the folder `cwd`, where it is in it.
@@ -108,15 +110,37 @@ pub fn target(href: &str, cwd: &str) -> Option<Target> {
             .ok()
     });
     let name = path.rsplit('/').next().unwrap_or_default();
-    // A folder has no name at its end, and a bare word is no file.
-    if name.is_empty() || !(path.contains('/') || name.contains('.')) {
+    // A folder has no name at its end, and a bare word is no file but for a line of `Makefile`.
+    let known = || line.is_some() && code_path::parse(href).is_some();
+    if name.is_empty() || !(path.contains('/') || name.contains('.') || known()) {
         return None;
     }
-    let path = from_folder(path, cwd);
     Some(Target {
-        path: path.strip_prefix("./").unwrap_or(path).to_owned(),
+        path: settled(from_folder(path, cwd)),
         line: line.filter(|line| *line > 0),
     })
+}
+
+/// A path from a folder without its `.` and `..`, where it stays in the folder.
+fn settled(path: &str) -> String {
+    let path = path.strip_prefix("./").unwrap_or(path);
+    let dots = |part: &str| matches!(part, "." | "..");
+    let to_folder = path.rsplit('/').next().is_some_and(dots);
+    let rooted = path.starts_with('~') || code_path::is_absolute(path);
+    if rooted || to_folder || !path.split('/').any(dots) || leaves(path) {
+        return path.to_owned();
+    }
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
 }
 
 /// Whether a path from a folder climbs out of it with `..`.
@@ -253,6 +277,8 @@ mod tests {
             "file:///etc/hosts",
             "https://example.com/a.rs",
             "C:/a.rs",
+            "../a.rs",
+            "a/../../b.rs",
         ] {
             assert_eq!(path(none), None, "{none}");
         }
@@ -271,6 +297,10 @@ mod tests {
         assert_eq!(read_as("/work/app/Makefile:3"), at("Makefile", Some(3)));
         assert_eq!(read_as("file:///work/app/a%20b.txt"), at("a b.txt", None));
         assert_eq!(read_as("/etc/hosts"), at("/etc/hosts", None));
+        assert_eq!(read_as("Makefile:12"), at("Makefile", Some(12)));
+        assert_eq!(read_as("a/../c.ts"), at("c.ts", None));
+        assert_eq!(read_as("src/a/../../c.ts:3"), at("c.ts", Some(3)));
+        assert_eq!(read_as("a/../../x.ts"), at("a/../../x.ts", None));
         for none in [
             "https://example.com/a.rs",
             "mailto:a@b.c",
@@ -278,6 +308,8 @@ mod tests {
             "//host/x",
             "docs/",
             "word",
+            "word:12",
+            "localhost:3000",
         ] {
             assert_eq!(read_as(none), None, "{none}");
         }

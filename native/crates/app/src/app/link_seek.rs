@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use talia_native_client::file_by_name::{self, Seek, Step};
 use talia_native_client::file_link;
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Kind, ThreadView};
 
 use super::Main;
 
@@ -99,17 +99,31 @@ impl Main {
         }
     }
 
-    /// Where the agent that wrote the answer `item` worked.
+    /// Where the agent that wrote the answer `item` worked, of the open thread or of a side chat or
+    /// subagent beside it.
     fn agent_folders(&self, item: Option<&str>, cwd: &str) -> Vec<Vec<String>> {
-        let (Some(id), Some(view)) = (item, self.thread()) else {
+        let Some(id) = item else {
             return Vec::new();
         };
-        let is_answer = (view.items.iter())
-            .any(|one| one.id == id && matches!(one.kind, Kind::Assistant { .. }));
-        let source = view.origins.inherited.get(id).map(String::as_str);
-        let Some(source) = source.or_else(|| self.thread_id()).filter(|_| is_answer) else {
+        let wrote = |view: &&ThreadView| {
+            { view.items.iter() }
+                .any(|one| one.id == id && matches!(one.kind, Kind::Assistant { .. }))
+        };
+        let mut views = self.thread().into_iter().chain(self.side_views());
+        let Some(view) = views.find(wrote) else {
             return Vec::new();
         };
-        file_by_name::agent_folders(&view.items, id, source, cwd, &self.view.shell.threads)
+        let source = view.origins.inherited.get(id).unwrap_or(&view.id);
+        let shell = &self.view.shell;
+        // A subagent may have a worktree of its own.
+        let home = { shell.thread(&view.id) }
+            .map(|row| &*row.cwd)
+            .filter(|home| !home.is_empty())
+            .unwrap_or(cwd);
+        let mut groups = file_by_name::agent_folders(&view.items, id, source, home, &shell.threads);
+        if home != cwd {
+            groups.insert(0, vec![home.to_owned()]);
+        }
+        groups
     }
 }
