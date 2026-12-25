@@ -5,8 +5,10 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
+use talia_native_client::requests::Decision;
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
@@ -43,6 +45,19 @@ pub(crate) fn open_aside(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
+fn snapshot_of(items: &[Value], requests: &Value) -> Value {
+    let rows: Vec<Value> = (items.iter())
+        .map(|item| {
+            json!({"position": 0, "visibility": "local", "sourceThreadId": ASIDE,
+                "sourceItemId": item["id"], "item": item})
+        })
+        .collect();
+    json!({"kind": "snapshot", "snapshotSequence": 100, "projection": {
+        "runs": [{"id": "run", "status": "running", "startedAt": "2026-12-21T10:00:00.000Z"}],
+        "turnItems": items, "visibleTurnItems": rows, "runtimeRequests": requests,
+    }})
+}
+
 /// The server says what is in the side chat.
 pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
     let number = actions(runtime)
@@ -55,16 +70,7 @@ pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value
             _ => None,
         });
     let number = number.expect("the side chat is followed");
-    let rows: Vec<Value> = (items.iter())
-        .map(|item| {
-            json!({"position": 0, "visibility": "local", "sourceThreadId": ASIDE,
-                "sourceItemId": item["id"], "item": item})
-        })
-        .collect();
-    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 100, "projection": {
-        "runs": [{"id": "run", "status": "running", "startedAt": "2026-12-21T10:00:00.000Z"}],
-        "turnItems": items, "visibleTurnItems": rows, "runtimeRequests": requests,
-    }});
+    let snapshot = snapshot_of(items, requests);
     heard(
         runtime,
         Event::Streamed {
@@ -349,6 +355,91 @@ fn a_side_chat_keeps_the_card_of_its_approval() {
     heard(&mut runtime, refused("The connection broke.", true));
     said_again(&mut runtime);
     assert!(says(&runtime, "The connection broke."));
+}
+
+/// The thread above the side chat is told that it asks, and what: its pill could ask the same.
+fn asks_below(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let parent = main.view.shell.thread(ASIDE).expect("its row");
+        let parent = parent.kin.parent.clone().expect("a thread above");
+        let under = std::collections::HashMap::from([(parent, vec![ASIDE.to_owned()])]);
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        shell.approving = Arc::new(under.clone());
+        shell.questioning = Arc::new(under);
+        main.show_at_once(view);
+    });
+    settle(runtime);
+    // The newest stream is the pill's, the one before it the panel's.
+    hear(runtime, items, requests);
+    let all = actions(runtime).iter().filter_map(|action| match action {
+        Action::Follow { number, follow } if follow.payload["threadId"] == ASIDE => Some(*number),
+        _ => None,
+    });
+    let first = all.min().expect("the panel's");
+    let snapshot = snapshot_of(items, requests);
+    heard(
+        runtime,
+        Event::Streamed {
+            number: first,
+            news: News::Values(vec![snapshot]),
+        },
+    );
+}
+
+/// What the pills of the panes ask.
+fn in_pills(runtime: &mut Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let panes = main.panes().into_iter();
+    panes
+        .filter_map(|pane| main.in_pane(pane, |main| main.pill_ask()).flatten())
+        .map(|shown| shown.waits.request)
+        .collect()
+}
+
+#[test]
+fn what_a_side_chat_in_the_panel_asks_is_not_in_the_pill_too() {
+    let may = item(
+        "may",
+        "approval_request",
+        json!({"requestId": "may", "requestKind": "command", "prompt": "make"}),
+    );
+    let question = asked(&[("colour", ["Red", "Blue"])]);
+    let pending = json!([request("may", "command", "pending")]);
+    for (one, waiting, id) in [(may, pending, "may"), (question, waits(), "ask")] {
+        let mut runtime = side_scene("tools");
+        asks_below(&mut runtime, &[one], &waiting);
+        assert_eq!(in_pills(&mut runtime), Vec::<String>::new(), "{id}");
+        // Another tab lies over it: the pill asks.
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_surface(Surface::Diff);
+        });
+        settle(&mut runtime);
+        assert_eq!(in_pills(&mut runtime), [id]);
+    }
+}
+
+#[test]
+fn an_approval_is_decided_once_in_whichever_pane() {
+    let mut runtime = side_scene("tools");
+    let may = item(
+        "may",
+        "approval_request",
+        json!({"requestId": "may", "requestKind": "command", "prompt": "make"}),
+    );
+    let pending = json!([request("may", "command", "pending")]);
+    asks_below(&mut runtime, &[may], &pending);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let panes = main.panes();
+    assert!(panes.len() > 1);
+    for pane in panes {
+        main.in_pane(pane, |main| main.decide("may", Decision::Accept));
+    }
+    let decides = actions(&runtime).iter();
+    let decides = decides.filter(|action| matches!(action, Action::Decide { .. }));
+    assert_eq!(decides.count(), 1);
 }
 
 /// The deletes that were asked for.

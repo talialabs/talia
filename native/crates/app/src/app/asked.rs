@@ -66,10 +66,12 @@ impl Main {
         let Some(thread) = thread else {
             return;
         };
-        let card = self.cards.entry(request.to_owned()).or_default();
-        if card.responding {
+        // A side chat's card can stand in two panes.
+        let sent = |main: &Self| main.cards.get(request).is_some_and(|card| card.responding);
+        if self.of_all_panes(sent).contains(&true) {
             return;
         }
+        let card = self.cards.entry(request.to_owned()).or_default();
         card.responding = true;
         card.decided = Some(decision);
         card.more = false;

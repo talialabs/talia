@@ -89,11 +89,21 @@ impl Main {
         asked.collect()
     }
 
+    /// Whether a panel shows `thread` as a side chat, where what it asks is answered. One without
+    /// a field of its own is answered in the pill.
+    pub(super) fn is_answered_beside(&self, thread: &str) -> bool {
+        let row = self.view.shell.thread(thread);
+        row.is_some_and(|row| row.runs_under.is_none())
+            && self
+                .of_all_panes(|main| main.side_shown() == Some(thread))
+                .contains(&true)
+    }
+
     /// Whether another pane is where a question of `thread`, which is under this pane's, is
     /// answered: it is open there, or an earlier pane asks it. Two fields for one answer would
     /// each know only half of it.
     pub(super) fn is_asked_elsewhere(&self, thread: &str) -> bool {
-        if self.side_shown() == Some(thread) {
+        if self.is_answered_beside(thread) {
             return true;
         }
         let (own, mut before) = (self.pane(), true);
@@ -107,8 +117,7 @@ impl Main {
                 let below = main.view.shell.questioning.get(open);
                 below.is_some_and(|below| below.iter().any(|one| one == thread))
             };
-            main.side_shown() == Some(thread)
-                || main.has_pill() && (open == Some(thread) || before && open.is_some_and(asks))
+            main.has_pill() && (open == Some(thread) || before && open.is_some_and(asks))
         });
         others.into_iter().any(|one| one)
     }
