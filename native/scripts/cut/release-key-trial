@@ -79,6 +79,7 @@ def run(*given, answers=(), stop_at=None):
             break
         said += piece
         if answers and re.search(answers[0][0].encode(), said):
+            time.sleep(0.2)
             os.write(terminal, answers.pop(0)[1].encode() + b"\n")
         if stop_at and stop_at.encode() in said:
             stop_at = None
@@ -165,8 +166,69 @@ check(base64.b64decode(sent["SIGNING_CERTIFICATE"]) == open(CERTIFICATE, "rb").r
 check(sent["NOTARY_ISSUER"] == ISSUER.encode() and sent["NOTARY_KEY_ID"] == b"ABCDE12345", "both numbers")
 check(not os.path.exists(LOGIN), "Apple's key is deleted when that is wanted")
 
+first = dict(sent)
+
+# reuse: a .p12 as Keychain Access writes one, out of a keychain made here.
+P12, WORD = f"{home}/Downloads/talia.p12", "a word of the owner's $(id) %s"
+
+
+def exported(*names, word=WORD, **more):
+    """The identities, of one keychain, in one file. Answers their keys."""
+    chain, keys = f"{top}/made.keychain-db", []
+    subprocess.run(["security", "create-keychain", "-p", "x", chain], check=True)
+    for name in names:
+        certificate(name, **more)
+        keys.append(open(f"{top}/c.pem").read())
+        for one, kind in ((f"{top}/c.pem", ["-t", "priv", "-f", "openssl"]), (CERTIFICATE, [])):
+            subprocess.run(["security", "import", one, "-k", chain, *kind, "-A"], check=True, capture_output=True)
+    subprocess.run(["security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", "x", chain], check=True, capture_output=True)
+    subprocess.run(["security", "export", "-k", chain, "-t", "identities", "-f", "pkcs12", "-P", word, "-o", P12], check=True, capture_output=True)
+    subprocess.run(["security", "delete-keychain", chain], check=True)
+    os.remove(CERTIFICATE)
+    return keys
+
+
+put(LOGIN, openssl("pkcs8", "-topk8", "-nocrypt", "-in", f"{top}/ec.pem").decode(), 0o600)
+password = ("not shown", WORD)
+exported(named)
+no("the password is not right", "reuse", P12, LOGIN, answers=[("not shown", "another")])
+no("the password is not right", "reuse", LOGIN, LOGIN, answers=[password])
+no("no key of Apple's", "reuse", P12, REQUEST, answers=[password, ("Key ID", "ABCDE12345")])
+locks(opened="true true")
+no("is not locked", "reuse", P12, LOGIN)
+locks()
+put(f"{state}/refused", "")
+no("Apple did not take this login", "reuse", P12, LOGIN, answers=[password, issuer])
+os.remove(f"{state}/refused")
+there = files()
+code, said = run("reuse", P12, LOGIN, stop_at="not shown")
+check(code != 0 and "both are secret" in said and files() == there, "stopped at the password: it says what is still there", said)
+exported(named, "Apple Development: Trial")
+no("does not hold exactly one key", "reuse", P12, LOGIN, answers=[password])
+exported("Apple Development: Trial")
+no("another kind", "reuse", P12, LOGIN, answers=[password])
+exported(named, team="OTHER12345")
+no("another team", "reuse", P12, LOGIN, answers=[password])
+exported(named, days="10")
+no("has expired, or does so", "reuse", P12, LOGIN, answers=[password])
+kept, = exported(named)
+wanted = openssl("pkcs12", "-in", P12, "-nokeys", "-clcerts", "-passin", "stdin", input=WORD.encode() + b"\n")
+wanted = openssl("x509", "-outform", "der", input=wanted)
+there = files()
+code, said = run("reuse", P12, LOGIN, answers=[password, ("Issuer ID", ISSUER), (r"\[y/N\]", "y")])
+check(code == 0 and "private history" not in said, "the one that is there is sent", said)
+sent = {name: open(f"{state}/secrets/{name}", "rb").read() for name in os.listdir(f"{state}/secrets")}
+check(len(sent) == 5 and openssl("rsa", input=sent["SIGNING_KEY"]) == openssl("rsa", input=kept.encode()), "its own key")
+check(all(one["SIGNING_KEY"].splitlines()[0].strip(b"-") == b"BEGIN RSA PRIVATE KEY" for one in (sent, first)),
+      "in the same form as a new one, which `signing` takes")
+check(base64.b64decode(sent["SIGNING_CERTIFICATE"]) == wanted and b"\n" not in sent["SIGNING_CERTIFICATE"], "and its certificate")
+check(sent["NOTARY_ISSUER"] == ISSUER.encode() and sent["NOTARY_KEY_ID"] == b"ABCDE12345" and sent["NOTARY_KEY"] == open(LOGIN, "rb").read(), "Apple's key with both numbers")
+check(files() == [one for one in there if one != P12], "the .p12 is deleted when that is wanted, nothing else, and nothing new is there", str(files()))
+check(WORD not in said, "the password was not on the screen")
+
 called = open(f"{state}/called").read()
+check(WORD not in called, "no program was given the password by its words or its environment")
 check(called.count("secret set") >= 6 and "PRIVATE KEY" not in called, "no program was given a key by its words or its environment")
-for name in ("SIGNING_KEY", "NOTARY_KEY"):
-    check(sent[name].decode().splitlines()[1] not in called + said, f"{name} was never to be seen")
+for name, one in (("SIGNING_KEY", first), ("SIGNING_KEY", sent), ("NOTARY_KEY", sent)):
+    check(one[name].decode().splitlines()[1] not in called + said, f"{name} was never to be seen")
 print(f"release-key-trial: {count} passed")
