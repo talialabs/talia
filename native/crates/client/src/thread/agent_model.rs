@@ -212,7 +212,7 @@ pub enum Speed {
 }
 
 /// `serviceTierSpeed`: providers give a faster tier an id of their own.
-fn tier_speed(choice: &Choice) -> Option<Speed> {
+pub(crate) fn tier_speed(choice: &Choice) -> Option<Speed> {
     match choice.value.as_str()? {
         "default" => None,
         "ultrafast" => Some(Speed::Ultrafast),

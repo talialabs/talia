@@ -872,6 +872,7 @@ fn a_thread_named_in_a_sent_message_takes_the_caret_too() {
         author: Author::You,
         fresh: false,
         script: None,
+        switch: None,
     });
     let (left, right) = both(&runtime);
     press(&mut runtime, left, "message");

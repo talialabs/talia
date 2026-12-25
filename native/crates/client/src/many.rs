@@ -334,6 +334,35 @@ impl Descriptor<'_> {
     }
 }
 
+/// The options a message takes along of a chosen model that is listed: those that were set, as the
+/// model takes them now.
+#[must_use]
+pub fn dispatched(config: &Value, chosen: &ModelSelection) -> Option<Vec<OptionValue>> {
+    let provider = provider(config, &chosen.instance_id)?;
+    found(provider, &chosen.model)?;
+    Some(options(provider, &chosen.model, &chosen.options))
+}
+
+/// Every option of a chosen model that is listed, as it stands with those that were set: what is
+/// kept once one of them was picked (`buildProviderOptionSelectionsFromDescriptors`).
+#[must_use]
+pub fn complete(config: &Value, chosen: &ModelSelection) -> Option<Vec<OptionValue>> {
+    let provider = provider(config, &chosen.instance_id)?;
+    found(provider, &chosen.model)?;
+    let set = options(provider, &chosen.model, &chosen.options);
+    let descriptors = descriptors(found(provider, &chosen.model)).into_iter();
+    let each = descriptors.filter_map(|one| {
+        let said = set.iter().find(|option| option.id == one.id).cloned();
+        said.or_else(|| {
+            Some(OptionValue {
+                id: one.id.to_owned(),
+                value: one.value(None)?,
+            })
+        })
+    });
+    Some(each.collect())
+}
+
 /// The options that go with a model: those that were set, as the model takes them now
 /// (`modelOptionsForDispatch`).
 fn options(provider: &Value, slug: &str, set: &[OptionValue]) -> Vec<OptionValue> {
