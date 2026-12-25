@@ -242,6 +242,7 @@ pub fn inline(
                     let of = player_view::Of {
                         key: key.clone(),
                         name,
+                        caption: viewer::name_of(frame.src, frame.alt),
                         video: *said == "video",
                         open: Rc::new(open),
                         save: None,
@@ -608,6 +609,7 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
         let of = player_view::Of {
             key,
             name: file.name.clone(),
+            caption: file.name.clone(),
             video: media == Media::Video,
             open: Rc::new(open),
             save: Some(Rc::new(saves(file))),

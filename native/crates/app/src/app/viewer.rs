@@ -939,7 +939,7 @@ impl Main {
 
     fn want_played(&mut self, beside: Option<&str>, source: &str, cwd: Option<&str>) {
         let key = kept(beside, source);
-        if self.seen.played.contains_key(&key) {
+        if self.seen.played.contains_key(&key) || self.seen.players.is_lost(&key) {
             return;
         }
         let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned) else {
@@ -963,7 +963,7 @@ impl Main {
     /// The same for a video or a sound that was sent with a message.
     pub fn want_attached_media(&mut self, id: &str, media: Media) {
         let key = attached_key(id);
-        if !self.seen.played.contains_key(&key) {
+        if !self.seen.played.contains_key(&key) && !self.seen.players.is_lost(&key) {
             self.play_from(key, media, attached::ask(id));
         }
     }
@@ -993,6 +993,7 @@ impl Main {
     /// Asks where `key` is played from.
     pub(super) fn play_from(&mut self, key: String, media: Media, call: Call) {
         self.player_asked(&key, media, &call);
+        let asked = call.clone();
         self.seen.played.insert(key.clone(), None);
         let origin = self.origin.clone();
         self.call(call, move |main, answer| {
@@ -1003,10 +1004,10 @@ impl Main {
                     main.player_at_path(&key, path);
                     main.seen.played.insert(key, Some(address));
                 }
-                // Asked again when its row is drawn anew.
+                // Its card says so, and has the button that asks again.
                 None => {
                     main.seen.played.remove(&key);
-                    main.lose_player(&key, players::Lost::Gone);
+                    main.refuse_player(&key, media, asked);
                 }
             }
             main.seen.version += 1;

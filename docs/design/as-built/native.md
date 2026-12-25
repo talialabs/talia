@@ -3256,7 +3256,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - Who decodes: the system. `AVFoundation` on a Mac, on Linux the GStreamer 1.0 that is installed (Rune opens it
   when the first is played), both through `rune::Player`, which was in the app already for the voice messages.
   No library is added. A sound up to 8 MB that the system cannot read (Ogg and Opus on a Mac) is fetched and
-  decoded by the app itself (`AudioClip`); a video it cannot read is a card with "Open" and "Try again".
+  decoded by the app itself (`AudioClip`); a video it cannot read is a card with "Open" and "Retry".
+- A file that is gone says "Video unavailable" or "Audio unavailable" at once, with its caption and "Retry", as the
+  web app does for a video. It is asked for again only by that button and by a new connection.
 - Where the bytes come from: the system's player gets an address on `127.0.0.1` with 128 random bits for one
   file. The app passes each range it asks for on to the checked server and streams the answer back, so a large
   file of another machine is never loaded whole and the player never sees the session or the signed address.

@@ -11,7 +11,7 @@ use talia_native::clips::{State, begin};
 use talia_native::player_scenes::{HORN, Made, QUAY, RUN, set_up};
 use talia_native::viewer_scenes::serve;
 use talia_native::{host_with, scenes};
-use talia_native_client::Store;
+use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::window::{actions, main_of, toasted};
 use crate::{scene_folder, settle};
@@ -169,6 +169,63 @@ fn what_the_system_cannot_play_is_read_here_or_says_so() {
     assert!(asked.contains("Reach"), "{asked}");
     assert_eq!(toasted(&runtime), None);
     press(&mut runtime, 1, "again");
+    serve(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    assert_eq!(face(&runtime, RUN).lost, None);
+}
+
+/// How often the address of the last file asked for was asked for, and its number.
+fn asked(runtime: &Runtime<App>) -> (usize, u64) {
+    let all = actions(runtime);
+    let numbers = all.iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == "assets.createUrl" => Some(*number),
+        _ => None,
+    });
+    let numbers: Vec<u64> = numbers.collect();
+    (numbers.len(), *numbers.last().expect("one"))
+}
+
+#[test]
+fn a_file_that_is_gone_says_so_and_is_asked_for_again_only_by_its_button() {
+    let (mut runtime, _made) = ready(|| scenes::NOW);
+    let refuse = |runtime: &mut Runtime<App>, key: &str| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.reopen_player(key);
+        let (_, number) = asked(runtime);
+        let main = runtime.state.main_mut().expect("the main screen");
+        let refusal = Refusal {
+            tag: "AssetWorkspaceContextNotFoundError".to_owned(),
+            text: "No such file.".to_owned(),
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+        settle(runtime);
+    };
+    refuse(&mut runtime, HORN);
+    refuse(&mut runtime, RUN);
+    let (times, _) = asked(&runtime);
+    woken(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(asked(&runtime).0, times, "not over and over");
+    assert_eq!(face(&runtime, RUN).lost, Some(Lost::Gone));
+    for words in [
+        "Audio unavailable",
+        "The horn",
+        "Video unavailable",
+        "The run",
+    ] {
+        assert!(says(&runtime, words), "{words}");
+    }
+    let elements = runtime.elements();
+    assert!(
+        !elements
+            .iter()
+            .any(|one| one.key.as_deref() == Some("open"))
+    );
+    press(&mut runtime, 1, "again");
+    assert_eq!(asked(&runtime).0, times + 1);
     serve(runtime.state.main_mut().expect("the main screen"));
     settle(&mut runtime);
     assert_eq!(face(&runtime, RUN).lost, None);

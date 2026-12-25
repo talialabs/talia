@@ -60,6 +60,8 @@ pub(crate) struct Of {
     /// What the pane keeps its player under.
     pub key: String,
     pub name: String,
+    /// What is said of it where it is missing: the words written for it, else its name.
+    pub caption: String,
     pub video: bool,
     /// Opens it in the system's program.
     pub open: Act,
@@ -575,9 +577,12 @@ fn waveform(face: &Face, bars: &[f32], done: Color, rest: Color) -> El {
 
 /// It cannot be played here: what it is, why, and what can be done.
 fn lost(inks: Inks, of: &Of, face: &Face) -> El {
-    let why = match face.lost {
-        Some(Lost::Gone) => "It could not be loaded.",
-        _ => "This format can’t be played here.",
+    let gone = face.lost == Some(Lost::Gone);
+    let (title, why) = if gone {
+        (format!("{} unavailable", titled(of)), of.caption.clone())
+    } else {
+        let why = "This format can’t be played here.";
+        (of.name.clone(), why.to_owned())
     };
     let word = |key: &'static str, words: &'static str, label: String| {
         row()
@@ -605,17 +610,18 @@ fn lost(inks: Inks, of: &Of, face: &Face) -> El {
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(name_of(inks, &of.name))
-                .child(text(why).font(TINY).color(inks.muted).wrap()),
+                .child(name_of(inks, &title))
+                .child(text(why).font(TINY).color(inks.muted).wrap_anywhere()),
         )
         .child(
-            word("again", "Try again", format!("Try {} again", of.name))
+            word("again", "Retry", format!("Retry {} {}", of.kind(), of.name))
                 .on_press(act(&of.key, Main::reopen_player)),
         )
-        .child(
+        // There is nothing to open of a file that is gone.
+        .children((!gone).then(|| {
             word("open", "Open", format!("Open {} {}", of.kind(), of.name))
-                .on_press(move |app: &mut App| open(app)),
-        )
+                .on_press(move |app: &mut App| open(app))
+        }))
 }
 
 /// The video that fills the window. Its presses act in the pane it is of.
@@ -625,6 +631,7 @@ pub fn full(main: &Main) -> Option<El> {
     let of = Of {
         key: key.to_owned(),
         name: name.to_owned(),
+        caption: name.to_owned(),
         video: true,
         open: Rc::new(|_| {}),
         save: None,

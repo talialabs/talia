@@ -268,6 +268,11 @@ impl Shelf {
         })
     }
 
+    /// It could not be had or not be played: only its button and a new connection ask again.
+    pub(super) fn is_lost(&self, key: &str) -> bool {
+        self.held.get(key).is_some_and(|held| held.lost.is_some())
+    }
+
     pub(super) fn clear(&mut self) {
         if !self.held.is_empty() || !self.asks.is_empty() {
             self.held.clear();
@@ -378,8 +383,28 @@ impl Main {
         self.players_changed();
     }
 
+    /// The server gives no address for it. Said also where nothing plays: there a card stands for
+    /// it that would open another program.
+    pub(super) fn refuse_player(&mut self, key: &str, media: Media, call: Call) {
+        let shelf = &mut self.seen.players;
+        shelf.asks.insert(key.to_owned(), call);
+        let held = shelf.held.entry(key.to_owned());
+        held.or_insert_with(|| Held::new(media));
+        self.lose_player(key, Lost::Gone);
+    }
+
+    /// The server is there again: those it could not be asked for are.
+    pub(super) fn players_reconnected(&mut self) {
+        let held = self.seen.players.held.iter();
+        let gone = held.filter(|(_, held)| held.lost == Some(Lost::Gone));
+        let gone: Vec<String> = gone.map(|(key, _)| key.clone()).collect();
+        for key in gone {
+            self.reopen_player(&key);
+        }
+    }
+
     /// The file could not be had, or not be read.
-    pub(super) fn lose_player(&mut self, key: &str, lost: Lost) {
+    pub(crate) fn lose_player(&mut self, key: &str, lost: Lost) {
         let Some(held) = self.seen.players.held.get_mut(key) else {
             return;
         };
@@ -389,8 +414,9 @@ impl Main {
         self.players_changed();
     }
 
-    /// "Try again" on the card of a lost one, or by itself after it broke off.
+    /// "Retry" on the card of a lost one, or by itself after it broke off.
     pub fn reopen_player(&mut self, key: &str) {
+        let plays = self.plays_media();
         let shelf = &mut self.seen.players;
         let Some(held) = shelf.held.get_mut(key) else {
             return;
@@ -401,6 +427,9 @@ impl Main {
         let place = held.place.clone();
         if let Some(call) = shelf.asks.get(key).cloned() {
             let media = held.media;
+            if !plays {
+                shelf.held.remove(key);
+            }
             self.play_from(key.to_owned(), media, call);
         } else if let Some(place) = place {
             self.place_player(key, place);
