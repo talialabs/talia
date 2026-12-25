@@ -366,10 +366,15 @@ class InFolders(unittest.TestCase):
         def gh(path):
             page = int(path.rsplit("page=", 1)[1])
             return listed[(page - 1) * 100:page * 100]
-        with mock.patch.multiple(issues, KEPT=self.at, gh=gh):
+        settings = self.at / "settings.json"
+        with mock.patch.multiple(issues, KEPT=self.at, SETTINGS=settings, gh=gh):
+            settings.write_text('{"accounts": []}')
             for number in (1, 2, 3):
                 issues.Repair(number, author="x", begun=issues.time.time()).save()
             self.assertEqual([it["number"] for it in issues.waiting()], [151])
+            # The login as GitHub writes it, whatever the settings have.
+            settings.write_text('{"accounts": [], "unlimited": ["X"]}')
+            self.assertEqual([it["number"] for it in issues.waiting()], list(range(4, 152)))
 
     def test_red_checks_are_never_merged(self):
         jobs = [{"id": 1, "name": "Lint server", "conclusion": "failure", "log": "error: x"}]
@@ -551,7 +556,9 @@ class InFolders(unittest.TestCase):
         self.assertEqual(made, [])
 
     def test_the_issues_of_the_fixer_take_no_place_of_a_person(self):
-        with mock.patch.multiple(issues, KEPT=self.at, gh=lambda _: [{"number": 9, "labels": [], "assignees": [], "user": {"login": "x"}}]):
+        settings = self.at / "settings.json"
+        settings.write_text("{}")
+        with mock.patch.multiple(issues, KEPT=self.at, SETTINGS=settings, gh=lambda _: [{"number": 9, "labels": [], "assignees": [], "user": {"login": "x"}}]):
             for number in (1, 2, 3):
                 issues.Repair(number, author="x", begun=issues.time.time(), main=self.of_names).save()
             self.assertEqual([it["number"] for it in issues.waiting()], [9])

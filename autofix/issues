@@ -27,13 +27,13 @@ import gate  # noqa: E402
 
 REPO = "talialabs/talia"
 KEPT = Path(os.environ.get("AUTOFIX_KEPT", Path.home() / ".local/state/talia-autofix"))
-# {"accounts": ["~/.claude-one", …], "model": "…"}: on the machine and not here, as they are names.
+# {"accounts": ["~/.claude-one", …], "model": "…", "unlimited": ["login", …]}: on the machine and not here, as they are names.
 SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/autofix.json"))
 WORDS = Path.home() / ".config/talia/private-words"
-# New issues in a day, those of one person among them, and how often one goes back to the agent: for a reader's no, for GitHub's.
+# New issues of one person in a day, but for those that SETTINGS names as unlimited, and how often one goes back to the agent: for a reader's no, for GitHub's.
 # FAILS: how often Claude may give no answer although it has room; MOST: how often it is asked for one issue. Only an account
 # that says within a minute that it has no room does not count.
-A_DAY, A_PERSON, NOES, REDS, FAILS, MOST = 20, 3, 2, 3, 2, 15
+A_PERSON, NOES, REDS, FAILS, MOST = 3, 2, 3, 2, 15
 # Repairs at a time: the pull requests of agents and of people share GitHub's machines. OF_MAIN: how many of them, and in a day, for a red `main`,
 # so that people's issues and those do not hold each other up; TWICE: issues for the same thing in a week before a person has it.
 AT_ONCE, OF_MAIN, MAIN_A_DAY, TWICE = 3, 2, 6, 2
@@ -458,15 +458,15 @@ def begun_today(of_main=False):
 def waiting():
     """Issues that nobody took yet, the oldest first."""
     today = begun_today()
-    if len(today) >= A_DAY:
-        return
+    free = {it.lower() for it in json.loads(SETTINGS.read_text()).get("unlimited", [])}
     for page in range(1, 51):
         listed = gh(f"issues?state=open&sort=created&direction=asc&per_page=100&page={page}")
         for issue in listed:
             names = {it["name"] for it in issue["labels"]}
             if "pull_request" in issue or names & set(LABELS) or issue["assignees"] or (KEPT / str(issue["number"]) / "state.json").exists():
                 continue
-            if len([it for it in today if it.get("author") == issue["user"]["login"]]) < A_PERSON:
+            who = issue["user"]["login"]
+            if who.lower() in free or len([it for it in today if it.get("author") == who]) < A_PERSON:
                 yield issue
         if len(listed) < 100:
             return
