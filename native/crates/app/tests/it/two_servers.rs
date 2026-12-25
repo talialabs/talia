@@ -276,12 +276,14 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
     }
     two.until("both ask", |two| two.asks(A) && two.asks(B));
     assert_eq!(two.front(), B);
+    crate::stands(&mut two.runtime);
     two.click(A, "approve");
     two.until("the first is allowed", |two| {
         two.has_said(A, "I was allowed to.")
     });
     assert!(two.asks(B));
     two.click(A, "message");
+    crate::stands(&mut two.runtime);
     two.click(B, "decline");
     two.until("the second is not", |two| {
         two.has_said(B, "I was not allowed to.")
@@ -296,6 +298,7 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
     two.until("both questions", |two| {
         two.find(A, "choice:1").is_some() && two.find(B, "choice:1").is_some()
     });
+    crate::stands(&mut two.runtime);
     two.click(A, "choice:1");
     let blue = r#"They said: {"Which colour?":"Blue"}"#;
     two.until("the first's answer", |two| two.has_said(A, blue));
@@ -978,19 +981,21 @@ fn what_is_typed_next_goes_to_the_server_where_the_list_or_the_menu_was() {
         two.runtime.frame(FRAME);
     }
 
-    // "Let me write an answer", while the same question is asked beside it.
+    // An answer in one's own words, while the same question is asked beside it.
     for at in [A, B] {
         two.click(at, "message");
         enter(&mut two.runtime, "wonder Which colour?");
     }
     two.until("both questions", |two| {
-        two.find(A, "own").is_some() && two.find(B, "own").is_some()
+        two.find(A, "pill-answer").is_some() && two.find(B, "pill-answer").is_some()
     });
     for (at, words) in [(A, "Neither"), (B, "Both")] {
-        two.click(at, "own");
+        two.click(at, "pill-answer");
         two.types(words);
     }
-    assert_eq!([two.draft(A), two.draft(B)], ["Neither", "Both"]);
+    let answers = [A, B].map(|at| two.of(at).map(|main| main.answer_field.text.to_string()));
+    assert_eq!(answers, [Some("Neither".into()), Some("Both".into())]);
+    assert_eq!([two.draft(A), two.draft(B)], ["", ""]);
     two.end();
 }
 

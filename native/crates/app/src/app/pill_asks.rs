@@ -9,6 +9,7 @@ use talia_native_client::requests::{Answer, Approval, Reply, verdict};
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::time::Millis;
 
+use super::pasted::Place;
 use super::pill::{About, Face};
 use super::{ChildAsk, Main};
 
@@ -181,6 +182,7 @@ impl Main {
         let next = next.map(|one| one.request.clone());
         if next != self.pill.asks.shown {
             let came = next.is_some();
+            self.pill.answering = false;
             self.pill.asks.shown = next;
             if came {
                 self.pill_is_asked();
@@ -190,12 +192,17 @@ impl Main {
 
     /// Whether the person is at the answer to this question.
     fn has_begun(&self, question: &Waits) -> bool {
+        let has_key = |thread: &str| {
+            let place = Place::answer(thread, &question.request);
+            !self.keys_at(&place).is_empty()
+        };
         self.pill.answering || !self.answer_field.text.is_empty() || self.dictating_answer() || {
             self.asks.get(&question.request)
         }
         .is_some_and(|ask| {
             let given = |answer: &Answer| *answer != Answer::default();
-            ask.responding || ask.index > 0 || ask.answers.values().any(given)
+            let written = ask.index > 0 || ask.answers.values().any(given);
+            ask.responding || written || has_key(&ask.thread)
         })
     }
 

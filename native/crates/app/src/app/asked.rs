@@ -1,6 +1,7 @@
 //! Approvals and questions: what the user does with them.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use talia_native_client::unsent::{Answering, Unsent};
 use talia_native_client::wire::Question;
@@ -361,6 +362,31 @@ impl Main {
         }
     }
 
+    /// The words of the answer to the question that `request` is at, in the field or not.
+    pub(super) fn answer_words(&self, request: &str) -> String {
+        if self.asking.as_deref() == Some(request) {
+            return self.answer_field.text.to_string();
+        }
+        { self.asks.get(request) }
+            .and_then(|ask| ask.answers.get(ask.questions.get(ask.index)?))
+            .map_or_else(String::new, |answer| answer.custom.clone())
+    }
+
+    /// Puts `text` for the bytes `range` of those words.
+    pub(super) fn splice_answer(&mut self, request: &str, range: Range<usize>, text: &str) {
+        if self.asking.as_deref() == Some(request) {
+            self.answer_field.set_selection(range.start, range.end);
+            self.answer_field.insert(text);
+            return;
+        }
+        if let Some(ask) = self.asks.get_mut(request)
+            && let Some(id) = ask.questions.get(ask.index).cloned()
+        {
+            let answer = ask.answers.entry(id).or_default();
+            answer.custom.replace_range(range, text);
+        }
+    }
+
     pub(super) fn current_question(&self) -> Option<String> {
         self.asks().map(|(.., question)| question.id.clone())
     }
@@ -424,12 +450,18 @@ impl Main {
         }
         let (thread, request) = (ask.thread.clone(), asked.request.clone());
         let last = ask.index + 1 >= asked.questions.len();
+        if let Some(why) = self.answer_place().and_then(|at| self.keys_block_at(&at)) {
+            self.notify(Notice::error(why));
+            return;
+        }
         self.store_field();
         if !last {
             if let Some(ask) = self.ask_mut() {
                 ask.index += 1;
                 ask.shown = None;
             }
+            // The caret goes along to the next question's field.
+            self.pill.typed_on |= self.pill.answering;
             self.load_field();
             return;
         }
@@ -450,10 +482,13 @@ impl Main {
     }
 
     pub fn previous(&mut self) {
-        if self.dictating_answer() {
+        // The field stays while a key in it is saved.
+        let saving = { self.answer_place() }.is_some_and(|place| self.is_saving_at(&place));
+        if self.dictating_answer() || saving {
             return;
         }
         self.advance_at = None;
+        self.pill.typed_on |= self.pill.answering;
         self.store_field();
         if let Some(ask) = self.ask_mut() {
             ask.index = ask.index.saturating_sub(1);
@@ -611,6 +646,9 @@ impl Main {
     /// True where words that were typed for it are in the message now: those of answers that were
     /// not sent from here are not lost.
     pub(super) fn forget_ask(&mut self, request: &str) -> bool {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.keys_to_message(request, &thread);
+        }
         let Some(ask) = self.asks.remove(request).filter(|ask| !ask.responding) else {
             return false;
         };

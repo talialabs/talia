@@ -299,7 +299,7 @@ fn a_held_return_does_not_answer_a_workflows_question() {
 /// key; a held key answers nothing at all.
 #[test]
 fn a_held_or_second_key_does_not_answer_the_next_approval() {
-    let mut runtime = scene("approval");
+    let mut runtime = crate::scene_timed("approval", crate::goes_on);
     runtime.state.bare_keys_approve = true;
     runtime.update(|_, tx| tx.blur());
     stroke(&mut runtime, ENTER, false);
@@ -338,6 +338,15 @@ fn a_held_or_second_key_does_not_answer_the_next_approval() {
     thread.items = items.into();
     view.thread = Some(Arc::new(thread));
     main.show_at_once(view);
+    settle(&mut runtime);
+    // "Approved" is said for a moment, and no key answers in it.
+    runtime.frame(1.0);
+    runtime.update(|_, tx| tx.blur());
+    stroke(&mut runtime, ENTER, false);
+    assert_eq!(decided(&runtime), 1, "the next one is not there yet");
+    crate::later(1.3);
+    runtime.update(|_, _| ());
+    runtime.frame(0.01);
     runtime.update(|_, tx| tx.blur());
     stroke(&mut runtime, ENTER, false);
     assert_eq!(decided(&runtime), 1, "it is only now next");

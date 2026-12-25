@@ -11,7 +11,7 @@ use talia_native_client::{Action, Event, Store};
 
 use crate::requests::{ANSWER, change, open_question, resolve};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{scene, settle};
+use crate::{scene, settle, stands};
 
 fn with_main(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main)) {
     runtime.update(|app, _| with(app.main_mut().expect("paired")));
@@ -77,12 +77,13 @@ fn types_in(runtime: &mut Runtime<App>, field: &str, words: &str) {
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    stands(runtime);
     runtime.click(key);
     settle(runtime);
 }
 
 #[test]
-fn a_message_that_comes_back_waits_with_the_thread_while_a_question_has_the_field() {
+fn a_message_that_comes_back_is_in_its_field_while_a_question_waits() {
     let mut runtime = scene("question");
     with_main(&mut runtime, |main| {
         main.heard(Event::NotSent {
@@ -95,7 +96,7 @@ fn a_message_that_comes_back_waits_with_the_thread_while_a_question_has_the_fiel
             maybe_arrived: false,
         });
     });
-    assert_eq!(written(&runtime), "");
+    assert_eq!(written(&runtime), "Check the lamp");
     press(&mut runtime, "choice:1");
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "Check the lamp");

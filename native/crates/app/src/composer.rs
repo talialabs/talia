@@ -397,6 +397,7 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     if ask::takes_digit(main, &letter)
         || surfaces::opens_with(main, event)
         || letter == " " && main.asks().is_some()
+        || ask::repeats_digit(main, &letter, tx)
         || main.shortcut(event, tx).as_deref() == Some("chat.citeSelection")
     {
         return false;

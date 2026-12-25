@@ -127,6 +127,7 @@ fn holding(runtime: &mut Runtime<App>, scene: &str, size: (f32, f32)) {
         view.thread = Some(thread);
         main.show_at_once(view);
     });
+    crate::asks_on_cards(runtime);
     rest(runtime);
 }
 
@@ -222,6 +223,7 @@ fn asking(runtime: &mut Runtime<App>, size: (f32, f32)) {
         }
         main.show_at_once(view);
     });
+    crate::asks_on_cards(runtime);
     rest(runtime);
 }
 
@@ -375,6 +377,7 @@ fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, clock);
     rest(&mut runtime);
     runtime.update(|app, _| scenes::float_connecting(app, device));
+    crate::asks_on_cards(&mut runtime);
     rest(&mut runtime);
     let chat = found(&runtime, "float-chat").expect("the chat").rect;
     let under = found(&runtime, "float-under")

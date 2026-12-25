@@ -81,7 +81,7 @@ fn press(runtime: &mut Runtime<App>, x: f32, y: f32) -> Vec<String> {
 /// The scene, rolled to the end of the transcript.
 fn at_the_end(size: (f32, f32)) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, || scenes::NOW);
-    settle(&mut runtime);
+    crate::asks_on_cards(&mut runtime);
     for _ in 0..3 {
         runtime.wheel(size.0 / 2.0, size.1 / 2.0, -100_000.0);
         settle(&mut runtime);
@@ -203,7 +203,7 @@ enum Over {
 /// The thread of commands that wait, with no find bar, and `over` lying on it.
 fn with(over: Over, size: (f32, f32)) -> Runtime<App> {
     let mut runtime = scene_in("thread-find-approvals", size, clock);
-    settle(&mut runtime);
+    crate::asks_on_cards(&mut runtime);
     runtime.click("thread-find-close");
     settle(&mut runtime);
     for _ in 0..3 {

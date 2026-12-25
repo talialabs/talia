@@ -2,7 +2,7 @@
 //! line in the thread (refurnish's `ComposerPendingUserInputPanel.tsx`). A side chat, which has no
 //! pill, asks over its message field, and that is the answer of one's own there.
 
-use rune::{El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
+use rune::{ClipboardContent, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::requests::{self, Asked, Reply};
 use talia_native_client::wire::{Choice, Question};
@@ -13,7 +13,7 @@ use crate::app::{App, Ask, Main};
 use crate::broadcast_view::Mask;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
-use crate::{dictation_view, icons, keys, pane_view, pill_view, tables};
+use crate::{dictation_view, icons, keys, pane_view, pasted_view, pill_view, tables};
 
 /// The key of the answer's own field.
 pub(crate) const ANSWER: &str = "pill-answer";
@@ -431,6 +431,11 @@ fn own_answer(
                     main.write_own();
                 }
             })
+            // A key is kept out of this field too.
+            .on_input_paste(|app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+                app.main_mut()
+                    .is_some_and(|main| main.paste_answer_keys(content.text()))
+            })
             .on_submit(|app: &mut App, tx: &mut Tx| returned(app, tx))
             .build(&look.field)
             .prose()
@@ -449,6 +454,9 @@ fn own_answer(
             .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.pill.answering = within;
+                    if within {
+                        main.write_own();
+                    }
                 }
             })
             .child(field)
@@ -456,7 +464,10 @@ fn own_answer(
     let speaks = takes_words
         .then(|| dictation_view::answer_button(look, main, !ask.responding))
         .flatten();
-    let ready = requests::answer_of(question, answer).is_some() && !off;
+    let place = main.answer_place();
+    let held = { place.as_ref() }.is_some_and(|place| main.keys_block_at(place).is_some());
+    let ready = requests::answer_of(question, answer).is_some() && !off && !held;
+    let secrets = { place.as_ref() }.and_then(|place| pasted_view::view(look, main, place));
     let send = (takes_words || many).then(|| {
         let label = if last {
             "Submit answer"
@@ -506,7 +517,7 @@ fn own_answer(
         .children(speaks)
         .children(send);
     let heard = dictation_view::answer_preview(look, main);
-    Some(col().gap(4.0).children(heard).child(line))
+    Some(col().gap(4.0).children(heard).children(secrets).child(line))
 }
 
 /// Return in the answer's field: on to the next question, or the answers are sent. Not a key that
@@ -802,6 +813,15 @@ fn chosen(main: &Main, digit: usize) -> Option<Option<String>> {
 /// Whether the question that waits takes `typed` as one of its digits.
 pub(crate) fn takes_digit(main: &Main, typed: &str) -> bool {
     digit_of(typed).is_some_and(|digit| chosen(main, digit).is_some())
+}
+
+/// Whether `typed` is a digit pressed again so soon that it was meant for the question before the
+/// one that has just come, which has no such choice: it is no word of the message.
+pub(crate) fn repeats_digit(main: &mut Main, typed: &str, tx: &Tx) -> bool {
+    let (clock, wait) = (tx.clock(), tx.double_click_interval());
+    digit_of(typed).is_some()
+        && main.asks_in_sight().is_some()
+        && !main.question_settled(None, clock, wait)
 }
 
 /// Whether the key repeats, and when it was pressed: the moment, and how far apart the presses of

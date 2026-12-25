@@ -12,7 +12,7 @@ use talia_native_client::{Action, Event};
 use crate::forks::side_faults::{ASIDE, alt, badge, hear, item, side_scene};
 use crate::panes::{both, press};
 use crate::window::{actions, main_of, stops_of};
-use crate::{enter, scene, settle};
+use crate::{enter, scene, settle, stands};
 
 /// The field of an answer of one's own.
 pub(crate) const ANSWER: &str = "pill-answer";
@@ -29,6 +29,7 @@ fn last(runtime: &Runtime<App>) -> &Action {
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    stands(runtime);
     runtime.click(key);
     settle(runtime);
 }

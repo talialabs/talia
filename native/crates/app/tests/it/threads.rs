@@ -1934,6 +1934,7 @@ fn edited_words_of_a_second_launch_stay_when_the_first_one_started_the_thread() 
 #[test]
 fn words_sent_while_an_answer_to_an_approval_is_on_its_way_stay_in_the_field() {
     let mut runtime = scene("approval");
+    crate::stands(&mut runtime);
     runtime.click("approve");
     settle(&mut runtime);
     let sent = actions(&runtime).len();

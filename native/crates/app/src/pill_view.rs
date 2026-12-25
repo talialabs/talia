@@ -207,9 +207,6 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         .children(changed.and_then(|changed| lines(look, &changed)))
         .children(open.then(|| icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted)));
     // One who has scrolled up gets to the end from here; an approval there says so itself.
-    if !main.pill_leads_to_end() {
-        return line;
-    }
     let to_end = row()
         .key("pill-to-end")
         .role("button")
@@ -228,7 +225,13 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         .on_press(|app: &mut App, tx: &mut Tx| {
             navigate_view::then_show(app, tx, Main::go_to_end);
         });
-    row().items_center().min_w(0.0).child(line).child(to_end)
+    // The line stays the same one when a button comes beside it.
+    row()
+        .key("pill-foot")
+        .items_center()
+        .min_w(0.0)
+        .child(line)
+        .children(main.pill_leads_to_end().then_some(to_end))
 }
 
 fn counted(look: &Look, time: String) -> El {

@@ -257,12 +257,17 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
     let mut runtime = scene_with(home.path().to_path_buf(), "fold-approval", low, || {
         scenes::NOW
     });
-    // The card is at the end. Wheeled up to the line, the window is too low to show it too.
-    runtime.wheel(600.0, 180.0, 200.0);
-    settle(&mut runtime);
+    // Its line is at the end. Wheeled up to that of the turn, the window is too low to show both.
     let at = rows(&runtime).iter().position(|row| row == "publish");
-    let at = at.expect("the card's row");
+    let at = at.expect("the approval's row");
     let seen = |runtime: &Runtime<App>| main_of(runtime).navigate.seen.clone();
+    for _ in 0..20 {
+        if !seen(&runtime).contains(&at) {
+            break;
+        }
+        runtime.wheel(600.0, 180.0, 40.0);
+        settle(&mut runtime);
+    }
     let before = seen(&runtime);
     assert!(!before.contains(&at), "{at} in {before:?}");
     let (path, name) = chip(&runtime);

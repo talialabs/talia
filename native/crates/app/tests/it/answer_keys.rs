@@ -336,13 +336,12 @@ fn a_question_is_answered_by_its_digits_and_its_choices() {
 }
 
 /// In the message field the keys are the field's. With an approval waiting Return declines it with
-/// what is written, as in the web app; with a question it is the answer to it, and the next one is
-/// asked.
+/// what is written, as in the web app; a question has a field of its own, and the message is sent.
 #[test]
 fn in_the_message_field_return_alone_answers_with_what_is_written() {
     for on in [false, true] {
         let mut wrong = differs("approval", on, &[(At::Message, ["", "Decline t1", "", ""])]);
-        let question = [(At::Message, ["", "Pick 1", "", ""])];
+        let question = [(At::Message, ["", "Send t1", "", ""])];
         wrong.extend(differs("question", on, &question));
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
