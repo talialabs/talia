@@ -110,6 +110,10 @@ wait 1500
 wait 700
 > go 1 BASE/zip
 wait 700
+save 1
+> drop 0 3
+wait 300
+save 3
 size 2 300 200 1
 > open 2 BASE/cookie
 > seen 2 1

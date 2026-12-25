@@ -15,19 +15,6 @@ use talia_native_client::browser_extras::Scheme;
 
 use super::Web;
 
-/// So many downloads lie here until the person saves or dismisses them; no more are begun.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) const MOST_DOWNLOADS: usize = 20;
-/// No download is larger.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) const LARGEST_DOWNLOAD: u64 = 1 << 30;
-/// Tabs that pages opened and the app has not taken yet.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) const MOST_NEW: usize = 8;
-/// The longest title and address that are passed on, in signs.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) const LONGEST: (usize, usize) = (512, 16_384);
-
 /// Whose cookies a tab has.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Profile {

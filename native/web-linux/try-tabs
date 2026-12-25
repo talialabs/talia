@@ -42,7 +42,9 @@ heard 'at\|1\|3\|BASE/\|zwei wörter\|0\|0\|1'
 heard 'at\|1\|.*\|confirmed false\|0\|1\|0'
 heard 'downloaded\|1\|1\|a b.txt\|17'
 heard 'downloaded\|1\|3\|zip.zip\|2'
-[ "$(cat "$work/downloads/1")" = "words of the file" ] || fail "the download is not what was sent"
+[ "$(cat "$work/downloads/1.saved")" = "words of the file" ] || fail "the download is not what was sent"
+heard 'no download 3'
+[ "$(ls "$work/downloads")" = 1.saved ] || fail "what was downloaded is still there"
 heard 'at\|1\|4\|BASE/\|a.txt:A,b.txt:B\|0\|0\|1'
 heard 'at\|1\|4\|BASE/\|typed aZ ж\|0\|0\|1'
 heard 'found\|1\|2'

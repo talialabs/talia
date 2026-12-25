@@ -148,6 +148,14 @@ mod linux {
                     Some((_, picture)) => keep(picture, with[1]),
                     None => println!("no picture of {}", with[0]),
                 },
+                // What was downloaded goes with the program, or once it is dropped.
+                "save" => {
+                    let file = Path::new(downloads).join(with[0]);
+                    match std::fs::copy(&file, file.with_extension("saved")) {
+                        Ok(_) => println!("saved {}", with[0]),
+                        Err(_) => println!("no download {}", with[0]),
+                    }
+                }
                 "pictures" => {
                     let count = shown.lock().expect("last").get(&window()).map(|one| one.0);
                     println!("pictures {} {}", with[0], count.unwrap_or(0));
