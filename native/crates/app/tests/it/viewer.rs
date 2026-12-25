@@ -278,6 +278,26 @@ fn the_viewer_goes_when_something_else_comes_in_its_place() {
 }
 
 #[test]
+fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
+    let dialogs = [
+        ("publish", "publish-dialog"),
+        ("issue-picker", "issue-link-picker"),
+        ("link-pull", "link-pull-dialog"),
+    ];
+    for (name, dialog) in dialogs {
+        let mut runtime = scene(name);
+        assert!(runtime.find(dialog).is_some(), "{name}");
+        settings_key(&mut runtime);
+        assert!(main_of(&runtime).settings_page().is_some(), "{name}");
+        assert!(runtime.find(dialog).is_none(), "{name}");
+        main_mut(&mut runtime, Main::close_settings);
+        assert!(runtime.find(dialog).is_some(), "{name}");
+        main_mut(&mut runtime, |main| main.open_usage(NOW));
+        assert!(runtime.find(dialog).is_none(), "{name}");
+    }
+}
+
+#[test]
 fn a_drawing_that_is_not_saved_waits_under_the_settings() {
     let mut runtime = scene("drawing");
     settings_key(&mut runtime);

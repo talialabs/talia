@@ -3640,6 +3640,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - The viewer goes when the settings, the usage, a page or another thread comes in the place it was opened from
   (`tick_viewer`), as upstream's does with its route. A drawing that is not saved is only hidden and comes back
   with that place; upstream loses it.
+- The other dialogs of a thread or a page (`over_the_panes` in `lib.rs`) are not drawn while the settings or the
+  usage are open, and come back with what was typed in them. "Add project" is no thread's: it stays, over
+  them, as in upstream's command palette.
 - The viewer calls a picture of an answer by its own words (`![words](…)`), and by its file's name where
   it has none (refurnish then says "image"). It is saved and added to the chat under the file's name.
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
