@@ -64,8 +64,7 @@ impl Main {
         let Some((instance, _)) = self.usage_account() else {
             return false;
         };
-        let driver = (self.catalog().provider(&instance)).map(|one| one.driver.as_str());
-        driver.is_some_and(|driver| panel::offered(self.server_config().value(), driver))
+        panel::offered_to(self.server_config().value(), &instance)
     }
 
     /// Whether `/usage-limits` is the app's here. With anything beside the words it is a message.

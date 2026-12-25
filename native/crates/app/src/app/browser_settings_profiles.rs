@@ -87,6 +87,12 @@ pub struct State {
     pub listed: bool,
 }
 
+impl State {
+    pub(super) fn typed(&self) -> bool {
+        self.names.values().any(|(_, dirty)| *dirty)
+    }
+}
+
 /// What is asked before a profile's data is deleted.
 #[derive(Clone, Debug)]
 pub struct Asking {

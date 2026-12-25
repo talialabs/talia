@@ -13,12 +13,13 @@ use super::{back_to, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
-use crate::preferences_view::{differs, marked};
-use crate::settings_page::{Pick, pick, setting_noted, switch};
+use crate::preferences_view::{differs, marked, switch_of};
+use crate::settings_page::{Pick, pick, setting_noted};
 
 pub(crate) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let on = main.auto_updates_providers();
-    let control = switch(look, on)
+    let (control, on) = switch_of(look, main, "autoUpdateProviders", on);
+    let control = control
         .key("provider-auto-update")
         .label("Automatically update provider CLIs");
     let control = if main.may_manage_providers() {
@@ -103,18 +104,13 @@ fn for_every(look: &Look, main: &Main, key: &str) -> Option<El> {
 fn compaction(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let write = main.may_write_settings();
     let current = main.idle_compaction();
-    let said = |mode| match mode {
-        Mode::OnReturn => "When you return",
-        Mode::BeforeExpiry => "Before the cache expires (beta)",
-        Mode::Off => "Never",
-    };
     // An older server knows on and off only.
     let never = main.reads_compaction_modes();
     let control = if write {
         let options = Mode::ALL
             .into_iter()
             .map(|mode| {
-                SelectOption::new(mode.wire(), said(mode)).disabled(mode == Mode::Off && !never)
+                SelectOption::new(mode.wire(), mode.label()).disabled(mode == Mode::Off && !never)
             })
             .collect();
         let chosen = Pick {
@@ -133,7 +129,7 @@ fn compaction(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             }
         })
     } else {
-        text(said(current))
+        text(current.label())
             .key("compact-idle-threads-select")
             .role("button")
             .label("Compact idle threads")

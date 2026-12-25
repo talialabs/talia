@@ -3,6 +3,7 @@
 //! press undoes the first, and a change that is refused is taken back.
 
 use std::borrow::Cow;
+use std::rc::Rc;
 use std::time::Duration;
 
 use rune::TextEdit;
@@ -13,6 +14,9 @@ use talia_native_client::upkeep::{self, Age, Flag, Keep, Mode, Naming, Report, R
 use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{preferences, settings};
 
+pub use run::Cleaner;
+pub(super) use run::changes_a_run;
+
 use super::Main;
 use super::notices::Notice;
 use super::settings::{Choice, Page};
@@ -20,6 +24,7 @@ use super::settings::{Choice, Page};
 mod background;
 mod database;
 pub mod diagnostics;
+mod run;
 
 /// A run goes through every worktree and waits for git.
 const LONGEST_RUN: Duration = Duration::from_secs(10 * 60);
@@ -69,22 +74,18 @@ struct Draft {
 struct Asked {
     /// When it was first drawn, or last changed.
     shown: Option<f64>,
-    /// The rules it was asked about.
-    rules: [Value; 3],
-    /// They changed while it was up.
-    changed: bool,
+    /// The servers it was asked about, none for the page's own, and the rules of each.
+    rules: Vec<(Option<String>, Value)>,
+    /// What changed while it was up, once it was asked again.
+    changed: Option<&'static str>,
 }
 
-/// The keys of the settings a run goes by.
-const RUN_KEYS: [&str; 3] = [
-    "storageCleanup",
-    "worktreeCleanup",
-    "projectSettingsOverrides",
-];
-
-/// What of the settings a run goes by.
-fn run_rules(settings: &Value) -> [Value; 3] {
-    RUN_KEYS.map(|key| settings[key].clone())
+/// The key of the row of an age.
+pub(crate) fn age_key(age: Age) -> String {
+    match age {
+        Age::Inactive | Age::Settled => age.key().to_owned(),
+        Age::Artifacts | Age::Logs => format!("storageCleanup.{}", age.key()),
+    }
 }
 
 /// The settings with a change that was sent and not answered yet.
@@ -148,7 +149,7 @@ pub struct State {
     /// The list of what the last run did is open.
     last_run: bool,
     following: Option<u64>,
-    report: Option<Report>,
+    report: Option<Rc<Report>>,
     /// Nothing has come of the report's stream yet.
     loading: bool,
     lost: bool,
@@ -156,6 +157,7 @@ pub struct State {
     may_run: bool,
     running: bool,
     asking: Option<Asked>,
+    shared: run::Shared,
 }
 
 impl Main {
@@ -205,7 +207,8 @@ impl Main {
     }
 
     pub fn set_cleanup_mode(&mut self, mode: Mode) {
-        if self.cleanup_mode().is_none_or(|now| now == mode) {
+        let same = self.differs_on("worktreeCleanup").is_none();
+        if self.cleanup_mode().is_none_or(|now| now == mode && same) {
             return;
         }
         match mode {
@@ -324,6 +327,11 @@ impl Main {
         self.upkeep.drafts[field.at()].typed = true;
     }
 
+    /// The same of any field.
+    pub(super) fn has_typed_upkeep(&self) -> bool {
+        self.upkeep.drafts.iter().any(|draft| draft.typed)
+    }
+
     /// Whether something is typed that is not saved.
     #[must_use]
     pub fn has_typed(&self, field: Field) -> bool {
@@ -355,6 +363,8 @@ impl Main {
             Field::Instructions => "branchNameInstructions",
             Field::Days(age) => {
                 match age.typed(&typed) {
+                    // The number that stands there already goes nowhere, also where another server
+                    // has none: it would delete at once.
                     Some(days) if self.cleanup_rules().age(age) != Some(days) => {
                         self.save_rule(age.key(), json!(days));
                     }
@@ -365,7 +375,7 @@ impl Main {
             }
         };
         let value = typed.trim();
-        if value == self.saved_text(field) {
+        if value == self.saved_text(field) && !self.is_mixed(key) {
             self.fill_upkeep();
         } else {
             self.save_for_page(key, json!(value));
@@ -487,6 +497,7 @@ impl Main {
     pub fn choose_age(&mut self, age: Age, chosen: &str) {
         let saved = self.cleanup_rules().age(age);
         let shown = self.custom_age(age);
+        let mixed = self.is_mixed(&age_key(age));
         self.upkeep.custom.retain(|one| *one != age);
         self.upkeep.drafts[Field::Days(age).at()].typed = false;
         self.upkeep.asked = None;
@@ -496,12 +507,12 @@ impl Main {
                 self.upkeep.custom.push(age);
                 self.upkeep.asked = (!shown).then_some(age);
             }
-            "off" if saved.is_some() => {
+            "off" if saved.is_some() || mixed => {
                 self.save_rule(age.key(), Value::Null);
             }
             days => {
                 let days = days.parse::<u32>().ok();
-                if days.is_some() && days != saved {
+                if days.is_some() && (days != saved || mixed) {
                     self.save_rule(age.key(), json!(days));
                 }
             }
@@ -572,48 +583,7 @@ impl Main {
 
     #[must_use]
     pub fn cleanup_report(&self) -> Option<&Report> {
-        self.upkeep.report.as_ref()
-    }
-
-    /// Whether the last run is still asked for, or could not be.
-    #[must_use]
-    pub fn cleanup_report_state(&self) -> (bool, bool) {
-        (self.upkeep.loading, self.upkeep.lost)
-    }
-
-    #[must_use]
-    pub fn cleaning(&self) -> bool {
-        self.upkeep.running
-    }
-
-    /// Whether "Delete now" can be pressed.
-    #[must_use]
-    pub fn may_delete_now(&self) -> bool {
-        !self.upkeep.running
-            && self.upkeep.may_run
-            && !self.rules_on_their_way()
-            && upkeep::any_rule(&self.machine_settings())
-    }
-
-    /// Whether a change of what a run goes by is not answered yet: the server may still delete by
-    /// the old rules.
-    fn rules_on_their_way(&self) -> bool {
-        self.project_entries_on_their_way() || { self.upkeep.sent.iter() }.any(|(_, payload)| {
-            RUN_KEYS
-                .iter()
-                .any(|key| payload["patch"].get(key).is_some())
-        })
-    }
-
-    /// Why "Delete now" is grey although there is a rule.
-    #[must_use]
-    pub fn why_not_delete(&self) -> Option<&'static str> {
-        match self.upkeep.session {
-            _ if self.upkeep.may_run => self.rules_on_their_way().then_some("Saving the rules…"),
-            Session::Asking => Some("Checking what this connection may do…"),
-            Session::Read => Some("This connection does not have permission to run it."),
-            Session::Lost => Some("Could not check whether this connection may run it."),
-        }
+        self.upkeep.report.as_deref()
     }
 
     /// Whether the session may change settings.
@@ -630,7 +600,7 @@ impl Main {
 
     /// One value of the report's stream. Scenes give their own.
     pub fn set_cleanup_report(&mut self, value: &Value) {
-        self.upkeep.report = Report::read(value);
+        self.upkeep.report = Report::read(value).map(Rc::new);
         self.upkeep.loading = false;
         self.upkeep.lost = false;
     }
@@ -640,21 +610,10 @@ impl Main {
         self.upkeep.asking.is_some()
     }
 
-    /// Whether the rules changed while the question was up.
+    /// What changed while the question was up, when it is asked again.
     #[must_use]
-    pub fn cleanup_question_changed(&self) -> bool {
-        self.upkeep.asking.as_ref().is_some_and(|one| one.changed)
-    }
-
-    /// "Delete now" was pressed: it is asked first.
-    pub fn ask_delete_now(&mut self) {
-        if self.may_delete_now() {
-            self.upkeep.asking = Some(Asked {
-                shown: None,
-                rules: run_rules(&self.machine_settings()),
-                changed: false,
-            });
-        }
+    pub fn cleanup_question_changed(&self) -> Option<&'static str> {
+        self.upkeep.asking.as_ref()?.changed
     }
 
     /// The question is on the screen.
@@ -666,62 +625,6 @@ impl Main {
 
     pub fn keep_everything(&mut self) {
         self.upkeep.asking = None;
-    }
-
-    /// "Delete now" of the question, pressed at `clock`.
-    pub fn confirm_delete_now(&mut self, clock: f64, double_click: f64) {
-        let shown = self.upkeep.asking.as_ref().and_then(|one| one.shown);
-        if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
-            return;
-        }
-        // The question stays up until the server has the rules it names.
-        if self.rules_on_their_way() {
-            return;
-        }
-        if !self.may_delete_now() {
-            self.upkeep.asking = None;
-            return;
-        }
-        let rules = run_rules(&self.machine_settings());
-        if let Some(asked) = &mut self.upkeep.asking
-            && asked.rules != rules
-        {
-            // Asked again, about what would go now.
-            asked.rules = rules;
-            asked.shown = Some(clock);
-            asked.changed = true;
-            return;
-        }
-        self.upkeep.asking = None;
-        self.upkeep.running = true;
-        let call = Call::change(upkeep::RUN, upkeep::nothing()).within(LONGEST_RUN);
-        self.call(call, |main, answer| {
-            main.upkeep.running = false;
-            let machine = main.machine_name().to_owned();
-            match answer {
-                Ok(report) => {
-                    main.set_cleanup_report(&report);
-                    let Some(report) = main.cleanup_report() else {
-                        return;
-                    };
-                    let notice = match report.first_failure() {
-                        Some(why) => {
-                            Notice::error(format!("Cleanup failed on {machine}")).text(why)
-                        }
-                        None => Notice::success("Cleanup finished").text(report.counts_words()),
-                    };
-                    main.notify(notice);
-                }
-                Err(refusal) => {
-                    let title = if maybe_done(&refusal) {
-                        format!("Cleanup may have run on {machine}")
-                    } else {
-                        format!("Could not run cleanup on {machine}")
-                    };
-                    main.notify(Notice::error(title).text(refusal.text));
-                }
-            }
-        });
     }
 
     /// Called when a page of the settings is opened or left.
@@ -748,7 +651,12 @@ impl Main {
         if page == Some(Page::Diagnostics) {
             self.fill_export();
         }
-        let shown = page == Some(Page::Maintenance);
+        self.follow_cleanup();
+    }
+
+    /// Follows how the last run went while a page shows it.
+    fn follow_cleanup(&mut self) {
+        let shown = self.shows_cleanup();
         if shown == self.upkeep.following.is_some() {
             return;
         }

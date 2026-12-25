@@ -8,6 +8,7 @@ use talia_native_client::dictation::vocabulary::{Word, added, aliased};
 use talia_native_client::everywhere::Change;
 use talia_native_client::{preferences, settings};
 
+use crate::app::settings::Page;
 use crate::app::{App, Main};
 
 /// The server's setting of the shared words; a project can have its own.
@@ -81,6 +82,15 @@ impl Main {
         if state.instructions.text != state.device.instructions {
             state.instructions = TextEdit::new(state.device.instructions.clone());
         }
+    }
+
+    /// Whether something is typed on the open page Voice that is not kept: the cue and the
+    /// instructions are, with every letter.
+    pub(crate) fn has_typed_voice(&self) -> bool {
+        let state = &self.dictation;
+        let words =
+            { state.typed.iter() }.any(|one| !one.word.text.is_empty() || one.alias.is_some());
+        self.own_settings_page() == Some(Page::Voice) && (words || state.key_form.is_some())
     }
 
     /// Lets go of what was typed. True when there was anything.

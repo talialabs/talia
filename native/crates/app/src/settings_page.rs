@@ -151,13 +151,14 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let narrow = app.laid_out_width().is_some_and(|width| width < STRIPPED);
+    let records = app.recording(tx).is_some();
     let Some(main) = app.main_mut() else {
         return false;
     };
     let elsewhere = tx.focused().is_some() && !tx.focus_within("settings");
     if main.settings_page().is_none()
         || main.shows_shortcut_sheet()
-        || main.records(tx)
+        || records
         || slash && tx.text_focused()
         || elsewhere
     {
@@ -410,26 +411,6 @@ fn owned_by(machine: Option<&str>, drawn: El) -> El {
     }
 }
 
-/// The project picker, which is of the machine the page is about.
-fn project_picker(
-    look: &Look,
-    app: &App,
-    main: &Main,
-    page: Page,
-    layer: &mut Vec<El>,
-) -> Option<El> {
-    let about = main.settings_about();
-    let subject = about
-        .and_then(|machine| app.server_screen(machine))
-        .unwrap_or(main);
-    let mut lists = Vec::new();
-    let picker = app.of_machine(about, || {
-        preferences_view::scope_picker(look, subject, page, &mut lists)
-    });
-    layer.extend(lists.into_iter().map(|list| owned_by(about, list)));
-    picker.map(|picker| owned_by(about, picker))
-}
-
 fn header(
     look: &Look,
     app: &App,
@@ -456,7 +437,7 @@ fn header(
         .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
         .children(machine_picker(look, app, main, page, layer))
-        .children(project_picker(look, app, main, page, layer))
+        .children(preferences_view::scope_picker(look, app, main, page, layer))
         // Appearance has it beside its first heading.
         .children((page == Page::General).then(|| restore_view::button(look, app, main, narrow)))
         .child(

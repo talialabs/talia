@@ -65,6 +65,12 @@ impl Versions {
         self.look.set_waker(waker);
     }
 
+    /// What the version that lies ready asks for, where it is out of a folder.
+    #[must_use]
+    pub fn needs(&self) -> Option<Needs> {
+        self.needs
+    }
+
     /// The app restarts once no agent works.
     #[must_use]
     pub fn waits(&self) -> bool {
