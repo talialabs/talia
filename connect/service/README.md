@@ -102,8 +102,10 @@ Cloudflare's queue is not there (the timers do its work), and nothing is sent to
 
 ## Putting it up
 
-**Not done yet, by anyone.** What follows is from the providers' documentation and from the rehearsal;
-"to be confirmed" marks what we could not see without an account.
+**Not done yet, by anyone**, except for Clerk: a development instance set up as in step 3 was tried with
+the real talia, this service run here and the built page (25 December 2026). What follows is otherwise from
+the providers' documentation and from the rehearsal; "to be confirmed" marks what we could not see without an
+account.
 
 It costs about 10 dollars a month: [PlanetScale PS-5, single node](https://planetscale.com/docs/postgres/pricing),
 5 dollars with 10 GB of disk, and [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/),
@@ -164,7 +166,7 @@ can be taken away.
 2. **Production instance**, with `talialabs.dev` as its domain. Clerk lists some DNS records: enter them
    at Cloudflare by hand, each as **DNS only** (grey cloud). They are not the service's, and it does not
    touch them.
-3. **Domains > Allowed subdomains**: switch on "Enable allowed subdomains" and enter **only the page's
+3. **Domains > Allowed subdomains** (a production instance has it, a development instance does not): switch on "Enable allowed subdomains" and enter **only the page's
    name** (`app.talialabs.dev`). It is off at first, and then Clerk answers a page on any name below the
    domain, also one that a linked machine serves (`prod-….talialabs.dev`), with the session of whoever
    visits it. **It has to be on before anybody else than the owner signs in.** The service itself refuses a
@@ -181,9 +183,9 @@ can be taken away.
    `CLERK_JWT_AUDIENCE`. Leave the rest as it is.
 6. **OAuth applications > New**: public (PKCE, no secret), redirect address
    `http://127.0.0.1:34338/callback`, scopes `openid profile email offline_access`. Switch on **Device
-   authorization grant**, for machines without a browser. Clerk's documentation has it as a switch; T3's
-   says that Clerk has to be asked to allow it for an account. If it is not there, write to Clerk's
-   support. Its client id is `CLERK_CLI_OAUTH_CLIENT_ID`; the service takes no token of another application.
+   authorization grant**, for machines without a browser (through Clerk's API it is
+   `device_authorization_grant_enabled` of the application). T3's documentation says that Clerk has to be asked
+   to allow it for an account; a new account of ours had it at once. Its client id is `CLERK_CLI_OAUTH_CLIENT_ID`; the service takes no token of another application.
    **Make no second OAuth application in this instance** all the same, and **leave Dynamic client
    registration off**: it lets anybody register an application.
 7. **Webhooks > Add endpoint**: `https://relay.talialabs.dev/v1/webhooks/clerk`, only the event
@@ -192,6 +194,24 @@ can be taken away.
 8. **API keys**: the publishable key (`pk_live_…`) and the secret key (`sk_live_…`), both of the same
    instance. For a first trial the development instance will do (`pk_test_…`, `sk_test_…`); `deploy` then
    says so each time.
+
+What a **development instance** does differently:
+
+- **Anybody can sign up**, up to 100 people, and in its test mode everybody knows the code of an address with
+  `+clerk_test` in it (424242). So as soon as the owner has signed in once, close it: "Restricted" (step 4), and
+  test mode off. Through the API: the owner's address with `POST /allowlist_identifiers`, then
+  `PATCH /beta_features/instance_settings` with `{"restricted_to_allowlist": true, "test_mode": false}`.
+- `talia connect` with a browser asks for the sign-in twice, once in our page and once on Clerk's own
+  (`….accounts.dev`): a development instance hands a sign-in from page to page in the address, not in a
+  cookie, and the page, which is T3's, does not pass it on. With a device code it asks once.
+- Its sign-in window says "Development mode".
+
+What Clerk's tokens looked like: the page's carry `aud` `talia-connect` and the page's address as `azp`, and
+last a minute. The command line's are signed too (`at+jwt`, with the application as `client_id`) and last a
+day. The service checks both by their signature without asking Clerk, so a command line's token that got out is
+good until its day is over, also after `talia connect logout`, which takes the machine out of the account but
+ends nothing at Clerk (as at T3). To have Clerk asked each time, switch off "JWT access tokens" for OAuth
+(`oauth_jwt_access_tokens`); that was not tried.
 
 ### 4. The passphrase
 
