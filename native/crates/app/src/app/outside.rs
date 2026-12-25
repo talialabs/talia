@@ -1684,10 +1684,8 @@ impl Start {
             let outlives =
                 move |app: &mut App, _: &mut Tx| app.outlives_window(move || window.open());
             host.handle().update(outlives);
-            host.keep_running().on_open_failed(|_, why, tx| {
-                eprintln!("talia: no window could be opened: {why}");
-                tx.quit();
-            })
+            // A window that cannot be opened is said by Rune, and the Dock icon tries again.
+            host.keep_running()
         };
         let handle = host.handle();
         let request = self.request;
