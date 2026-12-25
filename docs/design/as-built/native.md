@@ -644,8 +644,18 @@ task).
   gives its words back and is said to be unknown; so is a message whose last
   step had gone. A read whose answer changes something (before a deletion,
   before a branch is checked out) is asked once.
-- The access and model chosen in the field stay chosen until the thread's row
-  has them.
+- The access chosen in the field goes with the next message and stays chosen until
+  the thread's row has it. A model or effort of the thread's own account is the
+  thread's at once (`thread.model-selection.set`, `field.rs`: `Save`), so every
+  window sees it; the choice then gives way to the row once the list is as far as the
+  answer's place, and a change made in another window shows. One that was not saved is
+  said and goes with the next message, as does a model of another account. Every
+  message names its model, as the web app's do: a queued one that names none would
+  run on what is chosen after it.
+- A thread's model that its account no longer lists is replaced by the account's default
+  (`Catalog::taken`), without the old one's options: shown, and sent with the next message.
+  Codex, OpenCode and the others that find their models while they run keep it, and so does an
+  account that is off or lists nothing.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
@@ -3203,6 +3213,20 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - Missing: the "+" of the rail and the entries that set a provider up, models
   found in a workspace, the numbers beside the rows, telling apart two equal
   initials.
+
+- No line is marked when the list opens or its tab changes, so Return changes nothing; an
+  arrow, a search or the pointer marks one, and the pointer takes its mark with it.
+- A level that works by a word in the prompt (Ultrathink) is in no list, and one that was
+  saved counts as the default (`Choice::typed`).
+- The effort button (`effort_button.rs`) adds "Fast" or "Ultrafast" and a sign for Ultracode; its
+  hint says all of it. A model without any of these shows its first option there, which the web
+  app has in the model list.
+- A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
+- Under a message that went to another model, account or effort stands from what to what
+  (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
+  into that line too; here it keeps its own row. A thread of another machine does not show it.
+- Missing: the options last used with a model, which the web app gives a newly picked one, and
+  the button's "Ultrathink" while the word stands in the prompt.
 
 ### One message to several models
 
