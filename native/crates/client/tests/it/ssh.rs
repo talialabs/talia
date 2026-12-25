@@ -436,10 +436,12 @@ fn signed_in_the_server_there_is_started_paired_with_and_stopped() {
     assert!(!scripted.calls().contains("secret"), "{}", scripted.calls());
     let address = door.origin().replace("http://", "");
     drop(door);
-    assert!(
-        std::net::TcpStream::connect(address).is_err(),
-        "the door is shut"
-    );
+    // A program that another test starts at this moment holds the listener too until it runs.
+    let started = Instant::now();
+    while std::net::TcpStream::connect(&address).is_ok() {
+        assert!(started.elapsed() < PATIENCE, "the door is not shut");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     drop(link);
     assert!(folder_is_empty(&scripted.folder.path().join("temp")));
     assert!(!scripted.asked().exists(), "the connection's folder stayed");
