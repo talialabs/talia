@@ -513,22 +513,23 @@ impl Main {
     }
 
     fn goes_here(&mut self, key: &Key, url: &str) {
-        if !is_web(url) {
+        // The address field and the recent pages give it as it was typed.
+        let Some(url) = here::whole(url) else {
             return;
-        }
+        };
         let number = self.page.live.as_ref().map(|live| live.number);
         let pages = &mut self.browser.here.pages;
         let page = pages.entry(key.clone());
         let page = page.or_insert_with(|| Page::new(None, Place::default()));
         page.watcher = number;
         if page.web.is_none() {
-            return self.start_here(key, url);
+            return self.start_here(key, &url);
         }
-        page.does(Does::Go(url.to_owned()));
+        page.does(Does::Go(url.clone()));
         // The address is there at once; the engine says the rest.
         page.place.failure = None;
         page.place.loading = true;
-        url.clone_into(&mut page.place.url);
+        page.place.url = url;
         self.is_at(key);
     }
 

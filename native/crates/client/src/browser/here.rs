@@ -12,6 +12,7 @@ use url::{Host, Url};
 
 use super::{Failure, Tab};
 use crate::Store;
+use crate::browser_settings::normalized;
 use crate::client::Call;
 
 /// Upstream's word for a tab that its own app draws.
@@ -80,11 +81,25 @@ pub fn report(thread: &str, tab: &str, place: &Place) -> Option<Call> {
     Some(Call::change("preview.reportStatus", payload))
 }
 
+/// The whole address of what was typed or said, as the server makes it of the same words for its own
+/// browser; none for what is no page of the web.
+#[must_use]
+pub fn whole(address: &str) -> Option<String> {
+    let whole = normalized(address)?;
+    let mut url = Url::parse(&whole).ok()?;
+    // Read again, so that a port 443 that was typed stays.
+    if whole.len() > address.trim().len() && is_own_machine(&url) {
+        url = Url::parse(&format!("http://{}", address.trim())).ok()?;
+    }
+    Some(url.into())
+}
+
 /// Whether the address is one of the machine that asks for it, which on another computer than the
 /// server's is another machine.
 #[must_use]
 pub fn is_loopback(address: &str) -> bool {
-    Url::parse(address).is_ok_and(|url| is_own_machine(&url))
+    let whole = whole(address).and_then(|whole| Url::parse(&whole).ok());
+    whole.is_some_and(|url| is_own_machine(&url))
 }
 
 pub(super) fn is_own_machine(url: &Url) -> bool {
@@ -249,6 +264,9 @@ mod tests {
             "http://0.0.0.0:80/",
             "http://[::1]:5173/",
             "http://[::ffff:127.0.0.1]/",
+            "localhost:3000",
+            "LOCALHOST",
+            "app.localhost:443/a",
         ] {
             assert!(is_loopback(address), "{address}");
         }
@@ -258,6 +276,17 @@ mod tests {
             "nonsense",
         ] {
             assert!(!is_loopback(address), "{address}");
+        }
+        for (typed, address) in [
+            ("a.example", Some("https://a.example/")),
+            (" http://a.example:80/b c", Some("http://a.example/b%20c")),
+            ("localhost:3000", Some("http://localhost:3000/")),
+            ("app.localhost:443", Some("http://app.localhost:443/")),
+            ("https://localhost", Some("https://localhost/")),
+            ("file:///etc/passwd", None),
+            ("javascript:alert(1)", None),
+        ] {
+            assert_eq!(whole(typed).as_deref(), address, "{typed}");
         }
     }
 

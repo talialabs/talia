@@ -282,8 +282,12 @@ fn a_page_that_fails_or_ends_says_so_and_can_be_tried_again() {
         })
     };
     // The engine is at the page before again: the tab stays where it failed.
-    trial.says(0, vec![failed(2), place(2, "https://a.example/", "Before")]);
-    assert!(trial.named("DNS address could not be found") && !trial.named("Before"));
+    trial.says(
+        0,
+        vec![failed(2), place(2, "https://a.example/", "The old lamp")],
+    );
+    assert!(trial.named("DNS address could not be found"));
+    assert!(!trial.named("The old lamp"));
     trial.runtime.click("browser-again");
     settle(&mut trial.runtime);
     assert_eq!(trial.did(0), [Does::Go("https://gone.example/".to_owned())]);
@@ -311,6 +315,8 @@ fn what_is_not_of_this_computer_stays_the_servers() {
         "http://localhost:5173/",
         "http://127.0.0.1:1/",
         "http://[::1]/",
+        "localhost:5173",
+        "0.0.0.0:80/a",
     ] {
         assert_eq!(trial.opens(Some(address), "tab_s")["runtime"], "server");
     }

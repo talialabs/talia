@@ -1,9 +1,10 @@
 //! A browser's tab that runs in this computer's web engine: its page at its place, the bar that
 //! finds words in it, and what stands there when it does not run.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::browser::Tab;
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::browser::here::STOPPED;
 use crate::app::browser::{Live, PAGE};
@@ -49,7 +50,7 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
                 },
             ));
         }
-        cover(look, children)
+        cover(look, children).key("browser-elsewhere")
     };
     if let Some(why) = main.why_not_here() {
         return Some(instead(vec![
@@ -63,14 +64,12 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
                 main.reload_browser();
             }
         });
-        return Some(cover(
-            look,
-            vec![
-                title(look, "This page stopped."),
-                line(look, failure.description.clone()),
-                reload,
-            ],
-        ));
+        let words = vec![
+            title(look, "This page stopped."),
+            line(look, failure.description.clone()),
+            reload,
+        ];
+        return Some(cover(look, words).key("browser-stopped"));
     }
     if tab.failure.is_none() && !tab.url.is_empty() && !main.runs_here(tab) {
         return Some(instead(vec![
@@ -143,19 +142,13 @@ pub(crate) fn find_bar(look: &Look, main: &Main, live: Option<&Live>) -> Option<
     };
     let on = find.found.is_some_and(|count| count > 0);
     let button = |key: &'static str, label: &'static str, sign, on: bool| {
-        let one = el()
+        IconButton::new(sign, label)
+            .size(Square::Xs)
+            .icon_size(14.0)
+            .disabled(!on)
+            .build(look.paint())
             .key(key)
-            .role("button")
-            .label(label)
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .child(icon(sign, 14.0).color(look.muted));
-        if on {
-            one.focusable(true).hover_fill(look.hover)
-        } else {
-            one.aria_disabled(true).opacity(0.4)
-        }
+            .help(label)
     };
     let previous = button(
         "browser-find-previous",

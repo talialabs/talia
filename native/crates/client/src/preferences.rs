@@ -134,6 +134,7 @@ pub const BUILT: &[&str] = &[
     "browser-recording-mouse-presses",
     "browser-link-target",
     "browser-auto-show-floating-preview",
+    "browser-on-this-computer",
     "browser-search-engine",
     // Worktrees and Maintenance
     "storage-worktrees-location",
@@ -292,7 +293,7 @@ pub const LIVE_WORDS: &str = "voice-live-preview";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 4]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 5]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -320,6 +321,15 @@ fn own() -> &'static [Item] {
                 title: "Open thread details by default".to_owned(),
                 page: "appearance".to_owned(),
                 terms: vec!["hide hidden closed collapsed panel card start".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: "browser-on-this-computer".to_owned(),
+                title: "Open pages on this computer".to_owned(),
+                page: "browser".to_owned(),
+                terms: vec!["local web engine webkit runtime tab cookies".to_owned()],
                 secondary: false,
                 mac: false,
                 windows: false,
@@ -1977,6 +1987,7 @@ pub fn queues(device: &Device, running: bool, approval: bool, other: bool) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::browser_settings;
 
     #[test]
     fn every_built_setting_is_one_the_web_app_knows() {
@@ -2001,7 +2012,13 @@ mod tests {
                 Held::Device => &web["client"],
             };
             // This app's own.
-            if [short_list::CHOICE, "oneFoldPerTurn", DETAILS_OPEN].contains(&one.key) {
+            let ours = [
+                short_list::CHOICE,
+                "oneFoldPerTurn",
+                DETAILS_OPEN,
+                browser_settings::ON_THIS_COMPUTER,
+            ];
+            if ours.contains(&one.key) {
                 assert_eq!(read(held, one.key), None);
                 continue;
             }
