@@ -315,9 +315,9 @@ projects, where the agent's commands went, its subagents' worktrees (`client/src
 answers recorded by `tests/upstream/file_by_name.mjs`; `app/src/app/link_seek.rs` asks). What the
 user opens meanwhile stays. The link's menu searches when it opens, and an entry taken before the
 answer is here is of the path as it is written. A path in inline code is
-looked for too, unless it climbs with `..` or is a word without a dot (`Makefile:12`). A chip in a
-message of the user opens as written, and an answer of a side chat is searched for without the
-folders of its agent.
+looked for too; one that leaves the folder with `..` never is. A chip in a message of the user opens
+as written. Unlike the web app, a link in a side chat or subagent begins at the open thread's folder,
+and its own, where that is another, is the first of its agent's folders.
 
 ## A sent message's words
 

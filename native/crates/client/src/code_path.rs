@@ -659,9 +659,9 @@ pub fn link(code: &str, cwd: &str, home: Option<&str>, drive_paths: bool) -> Opt
         let file = file.replace('%', "%25").replace('#', "%23");
         format!("{}{}", file.replace('?', "%3F"), &target[path.len()..])
     };
-    // One that climbs is of a certain place, and is never looked for.
-    let climbs = position.path.split(separator).any(|part| part == "..");
-    let written = !climbs && !is_host_path(&position.path);
+    // One that leaves the folder is of a certain place, and is never looked for.
+    let leaves = crate::file_link::leaves(&position.path);
+    let written = !leaves && !is_host_path(&position.path);
     let written = written.then(|| href(&position.path));
     let same = |written: &String| {
         crate::file_link::target(written, cwd)
@@ -730,10 +730,11 @@ mod tests {
             ("src/signal.rs#L7", "src/signal.rs:7"),
             ("./run.sh", "./run.sh"),
             ("docs/My%20File.md", "docs/My File.md"),
-            // One that climbs, and one a link of this form would not be read as a file.
-            ("a/../c.ts", "/work/app/c.ts"),
+            ("a/../c.ts", "a/../c.ts"),
+            ("Makefile:12", "Makefile:12"),
+            // One that leaves the folder.
+            ("../a.ts", "/work/a.ts"),
             ("../../../a.ts", "/work/app/../../../a.ts"),
-            ("Makefile:12", "/work/app/Makefile:12"),
             ("/work/app/src/a.ts", "/work/app/src/a.ts"),
         ] {
             assert_eq!(link(code).as_deref(), Some(leads), "{code}");
