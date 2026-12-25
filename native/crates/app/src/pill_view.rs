@@ -4,7 +4,9 @@
 
 use std::cell::RefCell;
 
-use rune::{Beat, Cx, Easing, El, Icon, Sequence, Shadow, TextStyle, col, el, icon, row, text};
+use rune::{
+    Beat, Cx, Easing, El, Icon, ScrollSpec, Sequence, Shadow, TextStyle, col, el, icon, row, text,
+};
 use talia_native_client::background::{Kind as Work, Line as Background, elapsed_seconds};
 use talia_native_client::doing::{Changed, Step};
 use talia_native_client::thread::agent::State;
@@ -35,6 +37,9 @@ const WIDE: f32 = 352.0;
 const NARROW: f32 = 308.0;
 /// Something that the user has to do.
 const WIDEST: f32 = 460.0;
+
+/// It is never lower than this, whatever the pane's height.
+const LEAST: f32 = 96.0;
 
 /// A name longer than this is cut.
 const LONGEST: f32 = 280.0;
@@ -279,7 +284,18 @@ fn more(app: &App, look: &Look, main: &Main, face: &Face, room: f32) -> El {
         .into_iter()
         .flatten()
         .map(|section| col().child(section).child(el().h(1.0).mx(10.0).fill(line)));
-    col().key("pill-more").w(wide.min(room)).children(sections)
+    col()
+        .key("pill-more")
+        .w(wide.min(room))
+        // In a low pane its first lines would lie over the pane's edge.
+        .max_h(match main.navigate.size.1 {
+            high if high > 0.0 => (high - ROOM - 24.0).max(LEAST),
+            _ => f32::MAX,
+        })
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .children(sections)
 }
 
 fn first_line(command: &str) -> String {

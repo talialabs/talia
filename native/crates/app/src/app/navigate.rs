@@ -19,7 +19,7 @@ pub(crate) const WAKE: WakeKey = WakeKey::new(31);
 #[derive(Default)]
 pub struct State {
     /// The thread that `find` and `hover` are about.
-    thread: Option<String>,
+    pub(super) thread: Option<String>,
     /// The end of the conversation is out of sight.
     pub away: bool,
     /// The rows in sight, but for one of which only the last points still show.

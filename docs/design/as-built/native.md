@@ -534,7 +534,7 @@ on the right (where the thread runs, its changed lines, the filled context).
 ## What runs beside a thread
 
 `client/src/background.rs` has what the web app derives from the thread and
-says of it; `app/src/background_view.rs` draws the lines over the message field
+says of it; `app/src/background_view.rs` draws the lines in the pill over the message field
 with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 

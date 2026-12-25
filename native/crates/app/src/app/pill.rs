@@ -69,6 +69,10 @@ impl Main {
         }
     }
 
+    fn is_connected(&self) -> bool {
+        matches!(self.view.connection, Connection::Connected { .. })
+    }
+
     /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
     /// running turn but for those that failed or need the user. While one looks for something in
     /// the thread they are there to be found.
@@ -78,7 +82,15 @@ impl Main {
         if let (Some(run), Some(thread)) = (&run, self.thread_id().map(str::to_owned)) {
             self.pill.ran = Some((thread, run.clone()));
         }
-        if !self.has_pill() || self.navigate.find.is_some() {
+        // What the user closed is not what may need them next.
+        if { self.pill.turned.as_ref() }.is_some_and(|(_, about)| about.opens_itself())
+            && self.background_lines().0.is_none()
+        {
+            self.pill.turned = None;
+        }
+        let finds =
+            self.navigate.find.is_some() && self.navigate.thread.as_deref() == self.thread_id();
+        if finds || !self.has_pill() || !self.is_connected() {
             return;
         }
         let more = run.as_ref().map(|run| format!("agents:{run}"));
@@ -101,7 +113,7 @@ impl Main {
     #[must_use]
     pub fn pill_face(&self, now: Millis) -> Option<Face> {
         // Without a connection nobody knows what still runs.
-        if !self.has_pill() || !matches!(self.view.connection, Connection::Connected { .. }) {
+        if !self.has_pill() || !self.is_connected() {
             return None;
         }
         let (user, own) = self.background_lines();
