@@ -1,10 +1,11 @@
 //! Getting around in a long thread: what of it is in sight, the way to its end, from one message
 //! of the user to the next, and find in the thread. One [`State`] is for one view of a thread.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune::{ScrollPos, TextEdit, WakeKey};
+use rune::{ScrollAnchor, ScrollPos, TextEdit, WakeKey};
 use talia_native_client::earlier::{Earlier, Place};
 use talia_native_client::navigate::{self, Found, Hit, Start};
 use talia_native_client::requests::Reply;
@@ -43,14 +44,26 @@ pub struct State {
     scroll: Option<Scroll>,
     /// The thread has just been opened and its rows have not been seen.
     opening: bool,
+    /// Where the reader left this thread, until its rows are there: older pages may have to be
+    /// loaded first.
+    place: Option<Vec<ScrollAnchor>>,
+    /// How many pages were asked for on the way to it.
+    sought: usize,
+    /// Its pane shows something else, and the conversation will be drawn anew.
+    behind: bool,
 }
+
+/// So many pages are loaded to find where the reader was, and no more: a rewind may have taken it.
+const SOUGHT: usize = 40;
 
 /// This near to the end, the reader is at it (`TIMELINE_FOLLOW_REARM_THRESHOLD_PX`).
 const NEAR_END: f32 = 40.0;
 
 /// Where the conversation is to be scrolled to.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Scroll {
+    /// Where the reader left the thread.
+    Place(ScrollAnchor),
     /// This row just under the top.
     Top(String),
     /// The hit marked in this row, or the row, into sight.
@@ -166,6 +179,8 @@ impl Main {
             self.navigate.find = None;
             self.navigate.hover = None;
             self.navigate.scroll = None;
+            self.navigate.place = None;
+            self.navigate.sought = 0;
             self.navigate.opening = true;
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
@@ -190,7 +205,8 @@ impl Main {
         });
         self.navigate.turns = turns.into();
         self.navigate.approvals = approvals;
-        self.open_at_last_message();
+        self.open_in_place();
+        self.find_place();
         let items = self.thread().map(|thread| Arc::clone(&thread.items));
         if let Some(find) = &mut self.navigate.find
             && !find.words.is_empty()
@@ -249,15 +265,136 @@ impl Main {
         Some((first.unwrap_or_default(), thread.older == Older::More))
     }
 
-    /// "Open threads at your last message": once, when the opened thread's rows are there, its
-    /// last message of the user goes to the top, if something follows it.
-    fn open_at_last_message(&mut self) {
+    /// The conversation has moved. Where the reader is now is to be read from its rows, by the key
+    /// of their list, for this thread; none at the end, or on the way to the place it opens at.
+    pub(crate) fn reads_on(&mut self, at: &ScrollPos, by_hand: bool) -> Option<(String, String)> {
+        if by_hand {
+            self.stay();
+        }
+        let state = &self.navigate;
+        if state.opening || state.place.is_some() || state.scroll.is_some() {
+            return None;
+        }
+        let thread = self.thread_id()?.to_owned();
+        if at.max[1] - at.offset[1] <= NEAR_END {
+            self.readings.forget(&thread);
+            return None;
+        }
+        Some((format!("{}/rows", self.scroll_key()), thread))
+    }
+
+    /// The reader, or what they asked for, went somewhere else in the thread: the place it opens
+    /// at is no longer looked for.
+    pub(crate) fn stay(&mut self) {
+        self.navigate.place = None;
+    }
+
+    /// A search leads somewhere in the thread that opens.
+    pub(super) fn led_elsewhere(&mut self) {
+        self.stay();
+        self.navigate.scroll = None;
+    }
+
+    /// The conversation is drawn anew, by a server that is shown again: it goes to where the
+    /// reader left it. False when that was its end.
+    pub(super) fn return_to_place(&mut self) -> bool {
+        let left = self.thread_id().and_then(|thread| self.readings.of(thread));
+        self.navigate.place = left.map(<[_]>::to_vec);
+        self.navigate.sought = 0;
+        self.find_place();
+        self.navigate.scroll.is_some() || self.navigate.place.is_some()
+    }
+
+    /// The pane shows a conversation from now on, or something else.
+    pub(super) fn conversation_shows(&mut self, shows: bool) {
+        // Coming from a surface, the thread is opened first.
+        if shows && self.selected.is_none() {
+            return;
+        }
+        if std::mem::replace(&mut self.navigate.behind, !shows) && shows {
+            self.return_to_place();
+        }
+    }
+
+    /// All that this server shows is drawn anew: each conversation is where the reader left it, or at
+    /// its end, where what came in meanwhile is.
+    pub(super) fn show_places(&mut self, tx: &mut Tx) {
+        let front = self.scroll_key();
+        self.each_pane(|main| {
+            if !main.return_to_place() && main.scroll_key() == front {
+                tx.scroll_to_bottom_instant(front.clone());
+            }
+            crate::navigate_view::show(main, tx);
+        });
+    }
+
+    /// Goes to the row the reader left the thread at, once it is there, or to the line that holds
+    /// it now. Pages that were loaded then are asked for again.
+    fn find_place(&mut self) {
+        let Some((place, thread)) = self.navigate.place.as_ref().zip(self.thread()) else {
+            return;
+        };
+        let row = |left: &ScrollAnchor| {
+            { self.rows.iter() }.position(|entry| entry.row.key() == left.key)
+        };
+        let found = { place.iter().enumerate() }.find_map(|(nth, left)| Some((nth, row(left)?)));
+        // A row is named by its item, by the first of its items, or by its turn.
+        let mut named = HashMap::new();
+        for (at, item) in thread.items.iter().enumerate() {
+            named.entry(&*item.id).or_insert(at);
+            if let Some(run) = &item.run {
+                named.entry(run).or_insert(at);
+            }
+        }
+        let item = |key: &str| {
+            let named = |name: &str| named.get(name).copied();
+            named(key).or_else(|| named(key.split_once(':')?.1))
+        };
+        let loaded =
+            { place.iter().enumerate() }.find_map(|(nth, left)| Some((nth, item(&left.key)?)));
+        // While nothing is loaded before the first of them that is, the ones above it may still come.
+        let is_there = found.is_some_and(|(nth, _)| nth == 0)
+            || loaded.is_some_and(|(nth, at)| nth == 0 || at > 0);
+        let found = found.map(|(nth, _)| place[nth].clone()).or_else(|| {
+            let (_, left) = loaded?;
+            let holds = |key: &str| item(key).is_some_and(|at| at <= left);
+            let line = { self.rows.iter() }.rfind(|entry| holds(entry.row.key()))?;
+            Some(ScrollAnchor::new(line.row.key(), 0.0))
+        });
+        let found = found.map(Scroll::Place);
+        match thread.older {
+            Older::More if !is_there && self.navigate.sought < SOUGHT => {
+                self.navigate.sought += 1;
+                self.load_older();
+            }
+            Older::Loading if !is_there => {}
+            _ => {
+                self.navigate.place = None;
+                if found.is_some() {
+                    self.navigate.scroll = found;
+                }
+            }
+        }
+    }
+
+    /// Once, when the opened thread's rows are there: it opens where the reader left it. Else, with
+    /// "Open threads at your last message", its last message of the user goes to the top, if
+    /// something follows it.
+    fn open_in_place(&mut self) {
         if !self.navigate.opening || !self.thread().is_some_and(|thread| thread.loaded) {
             return;
         }
         self.navigate.opening = false;
         // What a search has asked for goes before it.
-        if !self.device().on("openThreadsAtLastUserMessage") || self.find.jump.is_some() {
+        if self.find.jump.is_some() || self.find.target.is_some() {
+            return;
+        }
+        let left = self.thread_id().and_then(|thread| self.readings.of(thread));
+        if let Some(left) = left.map(<[_]>::to_vec) {
+            self.navigate.place = Some(left);
+            return;
+        }
+        if !self.device().on("openThreadsAtLastUserMessage") {
             return;
         }
         let Some(&at) = self.navigate.turns.last() else {
@@ -299,6 +436,7 @@ impl Main {
             .turn_row(number)
             .map(|entry| entry.row.key().to_owned())
         {
+            self.stay();
             self.navigate.scroll = Some(Scroll::Top(key));
         }
     }
@@ -314,7 +452,13 @@ impl Main {
 
     /// Goes to the end.
     pub fn go_to_end(&mut self) {
+        self.stay();
         self.navigate.scroll = Some(Scroll::End);
+    }
+
+    /// It is to be scrolled somewhere else than to its end.
+    pub(super) fn goes_somewhere(&self) -> bool {
+        { self.navigate.scroll.as_ref() }.is_some_and(|scroll| *scroll != Scroll::End)
     }
 
     /// Where to scroll to, once.
@@ -537,6 +681,7 @@ impl Main {
         let Some(entry) = find.hit.as_ref().map(|hit| hit.entry.clone()) else {
             return;
         };
+        self.stay();
         let Some(thread) = self.thread() else {
             return;
         };
@@ -564,6 +709,7 @@ impl Main {
 
     /// Goes to a row of the conversation.
     pub(crate) fn go_to_row(&mut self, key: &str) {
+        self.stay();
         self.navigate.scroll = Some(Scroll::Hit(key.to_owned()));
     }
 

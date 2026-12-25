@@ -399,12 +399,11 @@ impl App {
         self.machines.current = Some(environment_id.to_owned());
         self.settle_window();
         self.sync_forwards();
-        // What came in meanwhile is at the end.
         if let Some(tx) = tx
-            && let Some(main) = self.main()
+            && let Some(main) = self.main_mut()
         {
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
             crate::composer::focus(main, tx);
         }
         self.tell_trouble();
@@ -1116,6 +1115,7 @@ impl Main {
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);
         self.drafts = old.drafts;
+        self.readings = old.readings;
         self.take_over_keys(std::mem::take(&mut old.pasted));
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;

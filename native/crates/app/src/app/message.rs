@@ -368,6 +368,7 @@ impl Main {
         self.forget_gone_draft(&thread);
         self.notice = self.field_says(&thread);
         self.came_back.remove(&thread);
+        self.stay();
         tx.scroll_to_bottom(self.scroll_key());
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached

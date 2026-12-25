@@ -45,6 +45,12 @@ What `native/` does with a thread. The layout of the workspace is in
 - A conversation within 40 points of its end counts as at its end when its size changes
   (`Main::lost_end`): Rune holds the end only within half a point, and lets the rows glide to it.
   A lower message field of a line or so keeps that glide.
+- A thread opens again where the reader left it (`app/reading_place.rs`, the web app's
+  `useTimelinePositionRestore.ts`), else at your last message or its end, as the settings say. Kept, while
+  the app runs: the first six rows in sight, for a row may be gone meanwhile; one that is folded away
+  leads to the line it is under. So it is behind a new tab or a surface of its own. Pages that were
+  loaded then are asked for again before it goes there; a scroll by hand, a search or a sent message ends
+  that. Rune finds a row that is not mounted only by the whole path of its list (`…/timeline/rows/<row>`).
 - "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
   "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
   web folds it under that line. While the user is waited for there is none; the web shows it

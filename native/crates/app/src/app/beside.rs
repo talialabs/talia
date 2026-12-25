@@ -399,9 +399,9 @@ impl App {
         self.settle_window();
         self.front_server(server, Some(&mut *tx));
         self.machines.revealed = None;
-        if let Some(main) = self.main() {
+        if let Some(main) = self.main_mut() {
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
             crate::composer::focus(main, tx);
         }
     }
