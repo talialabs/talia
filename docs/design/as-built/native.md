@@ -51,6 +51,10 @@ What `native/` does with a thread. The layout of the workspace is in
   leads to the line it is under. So it is behind a new tab or a surface of its own. Pages that were
   loaded then are asked for again before it goes there; a scroll by hand, a search or a sent message ends
   that. Rune finds a row that is not mounted only by the whole path of its list (`…/timeline/rows/<row>`).
+- The steps of an unfolded group scroll in a room of their own, about ten lines high (`group_box.rs`, the web
+  app's `ExpandedWorkGroupEntries`); an opened step makes it higher. In `Main::rows` each step is still a row:
+  only the lists put a run of them into one place, and `group_box::Places` translates between rows and places.
+  How far a room was scrolled is kept while the app runs.
 - "Thinking" (`Row::Thinking`) stands under a running turn while nothing at its end moves:
   "Waiting on subagents" where those are the last of it. A failed step before it stays in sight; the
   web folds it under that line. While the user is waited for there is none; the web shows it

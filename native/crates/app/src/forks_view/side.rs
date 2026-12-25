@@ -19,6 +19,7 @@ use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
 use crate::details_card_view;
 use crate::dialogs;
+use crate::group_box::{self, Lines, Places};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
@@ -391,6 +392,15 @@ fn conversation(
 ) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let (pane, revision) = (main.pane(), main.side_revision());
+    let places = Places::of(chat.rows.iter());
+    let (key_at, row_at) = (places.clone(), places.clone());
+    let count = places.count();
+    let version = look.versioned(broadcast_view::of_main(
+        main,
+        revision
+            .wrapping_mul(1_000_003)
+            .wrapping_add(main.viewer_version()),
+    ));
     let rows = col()
         .key("rows")
         .role("log")
@@ -401,29 +411,62 @@ fn conversation(
         .selection_group(true)
         .growth(GrowthSpec::default())
         .virtual_rows(
-            chat.rows.len(),
+            count,
             80.0,
-            move |app: &App, index| {
+            move |app: &App, place| {
                 let chat = { app.main_with(pane) }.and_then(|main| main.side_chat(&of_key));
-                let row = chat.and_then(|chat| chat.rows.get(index));
-                row.map_or("", Row::key).into()
+                let row = chat.and_then(|chat| chat.rows.get(key_at.rows(place).start));
+                row.map_or("".into(), group_box::place_key)
             },
-            broadcast_view::rows(move |app: &App, index| {
-                let row = |main: &Main| side_row(app, main, &of_row, index, revision, dark);
+            broadcast_view::rows(move |app: &App, place| {
+                let rows = row_at.rows(place);
+                let row = |main: &Main| {
+                    let steps = { main.side_chat(&of_row) }
+                        .and_then(|chat| Some((chat, chat.rows.get(rows.clone())?)))
+                        .filter(|(_, steps)| matches!(steps.first(), Some(Row::Member(_))));
+                    let Some((chat, steps)) = steps else {
+                        return side_row(app, main, &of_row, rows.start, revision, dark);
+                    };
+                    let keys: Vec<&str> = steps.iter().map(Row::key).collect();
+                    let head = rows.start.checked_sub(1).and_then(|at| chat.rows.get(at));
+                    let live = matches!(head, Some(Row::Live { .. }));
+                    let (of_key, of_row) = (of_row.clone(), of_row.clone());
+                    let lines = Lines {
+                        key: move |app: &App, index| {
+                            let chat =
+                                { app.main_with(pane) }.and_then(|main| main.side_chat(&of_key));
+                            let row = chat.and_then(|chat| chat.rows.get(index));
+                            row.map_or_else(String::new, |row: &Row| row.key().to_owned())
+                        },
+                        draw: broadcast_view::rows(move |app: &App, index| {
+                            let row =
+                                |main: &Main| side_row(app, main, &of_row, index, revision, dark);
+                            app.drawn_pane(pane, row).unwrap_or_else(el)
+                        }),
+                        version,
+                    };
+                    let room = group_box::view(
+                        app.look(dark),
+                        main,
+                        pane,
+                        rows.clone(),
+                        &keys,
+                        live,
+                        lines,
+                    );
+                    pane_view::own(pane, room)
+                };
                 app.drawn_pane(pane, row).unwrap_or_else(el)
             }),
         )
-        .virtual_rows_version(
-            look.versioned(broadcast_view::of_main(
-                main,
-                revision
-                    .wrapping_mul(1_000_003)
-                    .wrapping_add(main.viewer_version()),
-            )),
-        )
-        .virtual_row_estimates(move |app: &App, index| {
+        .virtual_rows_version(version)
+        .virtual_row_estimates(move |app: &App, place| {
+            let rows = places.rows(place);
             let chat = app.main_with(pane)?.side_chat(&of_height)?;
-            Some(thread::estimate(chat.rows.get(index)?))
+            Some(match chat.rows.get(rows.start)? {
+                Row::Member(_) => group_box::estimate(rows.len()),
+                row => thread::estimate(row),
+            })
         });
     col()
         .key("side-timeline")
