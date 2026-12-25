@@ -350,7 +350,7 @@ pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
 
 /// Over the message field of a thread whose subagent waits for the user: what it asks for, and the
 /// way to where it is answered.
-pub fn asks(look: &Look, asking: &Asking) -> El {
+pub fn asks(look: &Look, main: &Main, asking: &Asking) -> El {
     let words = if asking.approval {
         "Pending Approval"
     } else {

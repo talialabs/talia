@@ -41,7 +41,7 @@ pub(crate) fn view(
     let asking = { main.thread_row() }
         .and_then(|row| row.asking.as_ref())
         .filter(|asking| !asking.approval)
-        .map(|asking| subagent::asks(look, asking));
+        .map(|asking| subagent::asks(look, main, asking));
     // The pill stands over the end of the conversation, or over the last of these lines.
     let room = match main.pill_face(app.now) {
         Some(_) => pill_view::ROOM,
