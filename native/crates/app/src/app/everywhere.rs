@@ -19,7 +19,7 @@ use super::notices::Notice;
 use super::settings::Page;
 use super::settings_scope::Remembered;
 use super::shortcuts::settings::SharedBinding;
-use super::upkeep::changes_a_run;
+use super::upkeep::{changes_a_run, maybe_done};
 use super::{App, Main, Screen};
 
 /// The pages whose settings are those of all servers, unless one is picked. The other pages of a
@@ -340,13 +340,13 @@ impl Main {
 
     /// The same, whatever this server has: for what a setting starts as.
     pub(super) fn make_shared(&mut self, change: &Change, project: Option<&str>) {
-        self.send_shared(NOT_SAVED, change, project);
+        self.send_shared("Setting", change, project);
     }
 
-    /// The same, with what is said where the server does not take it.
+    /// The same, with what is named as not saved where the server does not take it.
     pub(super) fn send_shared(
         &mut self,
-        failed: &'static str,
+        subject: &'static str,
         change: &Change,
         project: Option<&str>,
     ) {
@@ -373,11 +373,18 @@ impl Main {
             match answer {
                 Ok(settings) => {
                     if everywhere::dropped(&sent, &before, &settings) {
-                        main.refuse_shared(failed, NOT_KNOWN);
+                        main.refuse_shared(format!("{subject} not saved"), NOT_KNOWN);
                     }
                     main.settings_saved(settings);
                 }
-                Err(refusal) => main.refuse_shared(failed, refusal.text),
+                Err(refusal) => {
+                    let title = if maybe_done(&refusal) {
+                        format!("{subject} may not be saved")
+                    } else {
+                        format!("{subject} not saved")
+                    };
+                    main.refuse_shared(title, refusal.text);
+                }
             }
             main.sync_fields();
             main.fill_upkeep();

@@ -3894,7 +3894,8 @@ Missing or not tried:
   form at a thread changes one machine, as upstream, and says which. The way back to the actions of all projects stays
   on one machine too (upstream: all): what it brings is not to be seen here. As on one machine, a new action that runs
   by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
-  other machine; the lists then differ.
+  other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
+  machine that had it already gets it twice.
 - **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
   and the project are remembered on the shown server's screen until the settings close, also past
   pages without a picker. A page about all is drawn from one server that stands for them: the shown

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_native::app::{App, Main, Server};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread_pulls::identity::Identity;
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::window::main_of;
 use crate::{scene, settle};
@@ -140,6 +140,25 @@ fn a_new_action_says_where_it_goes_and_goes_there_once_it_is_saved_here() {
     settle(&mut runtime);
     assert_eq!(titles(&runtime), ["Action not saved on Tower"]);
     assert!(runtime.find("page-actions-differ").is_some());
+}
+
+#[test]
+fn a_machine_that_was_lost_before_its_answer_may_have_the_action() {
+    let (mut runtime, _) = page();
+    open(&mut runtime, Main::new_page_action);
+    write(&mut runtime, "Build", "make all");
+    desk(&mut runtime, takes);
+    settle(&mut runtime);
+    tower(&mut runtime, |main| {
+        let (number, _) = sent(main).pop().expect("a change");
+        let answer = Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The connection was lost.".to_owned(),
+        });
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    assert_eq!(titles(&runtime), ["Action may not be saved on Tower"]);
 }
 
 #[test]

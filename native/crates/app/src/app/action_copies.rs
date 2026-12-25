@@ -227,6 +227,6 @@ impl Main {
             self.refuse_shared(NOT_SAVED, CHANGED);
             return;
         };
-        self.send_shared(NOT_SAVED, &Change::value(KEY, list.into()), Some(project));
+        self.send_shared("Action", &Change::value(KEY, list.into()), Some(project));
     }
 }
