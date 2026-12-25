@@ -560,6 +560,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
 fn unsaved(main: &Main, wide: f32) -> Option<El> {
     main.writing_in_settings().then(|| {
         el().key("settings-unsaved")
+            .label("Go to the threads")
             .absolute(0.0, 0.0)
             .w(wide)
             .h_full()

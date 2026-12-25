@@ -248,6 +248,11 @@ const HUNG: &[(&str, usize, &str)] = &[
         2,
         "the settings lie over the window",
     ),
+    (
+        "settings_scope_view.rs",
+        1,
+        "the settings are there once, and each menu of the sentence has a key of its own",
+    ),
 ];
 
 #[test]
