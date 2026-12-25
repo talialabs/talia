@@ -762,10 +762,13 @@ fn near_the_bottom_of_the_window_the_whole_list_is_in_it_and_takes_the_press() {
         let edge = |runtime: &Runtime<App>, height: f32| {
             rect_of(runtime, "pull-tabbed").map_or(height, |[_, y, _, h]| y + h)
         };
-        let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
-        let floor = edge(&runtime, height);
-        runtime.wheel(across, floor / 2.0, floor - 8.0 - (y + tall));
-        settle(&mut runtime);
+        // Again where the header got whole at the top of the page and moved it down.
+        for _ in 0..3 {
+            let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
+            let floor = edge(&runtime, height);
+            runtime.wheel(across, floor / 2.0, floor - 8.0 - (y + tall));
+            settle(&mut runtime);
+        }
         // What lies under the panel differs from tab to tab, so a second turn may be needed.
         for _ in 0..2 {
             let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");

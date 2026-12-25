@@ -99,7 +99,7 @@ pull_description_view.rs 1
 pull_edit_view.rs 1
 pull_guide_lines_view.rs 2
 pull_guide_view.rs 5
-pull_head_view.rs 4
+pull_head_view.rs 3
 pull_lines_view.rs 2
 pull_media_view.rs 1
 pull_review_view.rs 2

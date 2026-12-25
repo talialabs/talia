@@ -136,23 +136,21 @@ fn a_message_goes_after_five_seconds_but_not_under_the_pointer() {
     assert!(keyed(&runtime, "notice-1").is_none());
 }
 
-/// "Review submitted" stands at the edge for its five seconds, over the tabs of the page: a press
-/// there is the message's, and once it is closed the tab takes it.
+/// "Review submitted" stands at the edge for its five seconds, over the header of the page: a
+/// press there is the message's, and once it is closed the button takes it.
 #[test]
-fn a_message_over_a_tab_of_a_pull_request_takes_the_press_until_it_is_closed() {
+fn a_message_over_the_header_of_a_pull_request_takes_the_press_until_it_is_closed() {
     NOW.set(scenes::NOW);
-    // Narrow enough that the tabs beside the list stand under the message: it is 43% of the window.
     let mut runtime = crate::scene_in("pull-description", (1100.0, SIZE.1), clock);
-    let tab = keyed_by(&runtime, "pull-tab-timeline").rect;
-    let (x, y) = (tab[0] + tab[2] / 2.0, tab[1] + tab[3] / 2.0);
+    let button = keyed_by(&runtime, "pull-more-actions").rect;
+    let (x, y) = (button[0] + button[2] / 2.0, button[1] + button[3] / 2.0);
     let main = runtime.state.main_mut().expect("a window");
     main.notify(Notice::success("Review submitted").text("#7"));
     settle(&mut runtime);
     let [left, top, wide, high] = keyed_by(&runtime, "notice-1").rect;
-    println!("the tab {tab:?}, the message {:?}", [left, top, wide, high]);
     assert!(
         (left..left + wide).contains(&x) && (top..top + high).contains(&y),
-        "the message lies over the tab"
+        "the button {button:?}, the message {left} {top} {wide} {high}"
     );
     let press = |runtime: &mut Runtime<App>| {
         runtime.pointer_move(x, y);
@@ -163,15 +161,18 @@ fn a_message_over_a_tab_of_a_pull_request_takes_the_press_until_it_is_closed() {
         settle(runtime);
     };
     press(&mut runtime);
-    assert!(runtime.find("pull-timeline").is_none(), "pressed through");
+    assert!(runtime.find("pull-open-host").is_none(), "pressed through");
     runtime.click("notice-1/close");
     settle(&mut runtime);
     // Its place is still its own for the second press of a double one.
     press(&mut runtime);
-    assert!(runtime.find("pull-timeline").is_none(), "pressed through");
+    assert!(runtime.find("pull-open-host").is_none(), "pressed through");
     pass(&mut runtime, 250);
     press(&mut runtime);
-    assert!(runtime.find("pull-timeline").is_some(), "the tab is shown");
+    assert!(
+        runtime.find("pull-open-host").is_some(),
+        "the menu is shown"
+    );
 }
 
 #[test]

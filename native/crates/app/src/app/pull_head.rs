@@ -1,14 +1,15 @@
-//! What the header of a pull request's page keeps: whether it is scrolled out of sight, the
-//! threads the request is linked from, "Approve" at its top, the switch for maintainer edits, and
-//! what its menu does with a thread: "Fix findings" and the checkouts.
+//! What the header of a pull request's page keeps: whether it is short, the threads the request is
+//! linked from, "Approve", the switch for maintainer edits, and what its menu does with a thread:
+//! "Fix findings" and the checkouts.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use serde_json::Value;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::issues::{self, LinkedThread};
 use talia_native_client::pull_head::{self, Own, Verdicts};
+use talia_native_client::pull_need::Standing;
 use talia_native_client::pullwork::{self, Subject, Unresolved};
 use talia_native_client::review::Record;
 use talia_native_client::starts::pull::{self, Prepared};
@@ -19,6 +20,8 @@ use super::Main;
 use super::commits::pulls::Shown;
 use super::notices::Notice;
 use super::pages::Page;
+use super::pull_code::Tab;
+use super::pull_edit::Part;
 use super::pull_machines::Refused;
 
 /// The host's work on a write can take a while.
@@ -27,10 +30,27 @@ const WITHIN: Duration = Duration::from_secs(120);
 const ASKS_FOR: Millis = 3_000;
 const READ_OVER: &str = "The task is in the composer. Read it over, then send.";
 
+/// What was scrolled to as the header became short.
+struct Folding {
+    /// How tall the short one was taken to be.
+    low: f32,
+    /// What is scrolled, and to where.
+    path: String,
+    down: f32,
+}
+
 #[derive(Default)]
 pub struct State {
-    /// The page whose header is scrolled out of sight.
-    scrolled: Option<String>,
+    /// The pages whose header is short, by the pane and the tab that was scrolled.
+    folded: HashSet<(String, String, Tab)>,
+    /// By pane and page: how tall the whole header was drawn last.
+    tall: HashMap<(String, String), f32>,
+    /// By pane and page: how tall the short one was drawn last.
+    low: HashMap<(String, String), f32>,
+    /// A header that has just become short and is not drawn yet, by pane and page.
+    folding: HashMap<(String, String), Folding>,
+    /// The page whose list of ways to check it out is open.
+    checkout: Option<String>,
     /// By page.
     linked: HashMap<String, Linked>,
     /// The page whose list of linked threads is open.
@@ -137,20 +157,117 @@ pub(crate) struct Threads {
 }
 
 impl Main {
+    /// Whether the header of the page is its short form on this tab. Never while its title is
+    /// being written.
     #[must_use]
-    pub(crate) fn pull_head_scrolled(&self) -> bool {
-        let scrolled = self.pull_head.scrolled.as_deref();
-        scrolled.is_some() && scrolled == self.pull_key().as_deref()
+    pub(crate) fn pull_head_folded(&self, tab: Tab) -> bool {
+        let pane = self.place().to_owned();
+        let folded = |page| self.pull_head.folded.contains(&(pane, page, tab));
+        self.pull_field(Part::Title).is_none() && self.pull_key().is_some_and(folded)
     }
 
-    /// Whether this changed anything.
-    pub(crate) fn set_pull_head_scrolled(&mut self, page: &str, scrolled: bool) -> bool {
-        let is = self.pull_head.scrolled.as_deref() == Some(page);
-        if scrolled == is {
-            return false;
+    /// How tall the whole header is.
+    pub(crate) fn note_pull_head(&mut self, page: &str, tall: f32) {
+        let key = (self.place().to_owned(), page.to_owned());
+        self.pull_head.tall.insert(key, tall);
+    }
+
+    /// How tall the short header is. It is as tall as its buttons need, which is known only once it
+    /// is drawn: where it was taken to be another height, what is to be scrolled, and to where, so
+    /// that what is read stays.
+    pub(crate) fn note_short_pull_head(&mut self, page: &str, low: f32) -> Option<(String, f32)> {
+        let key = (self.place().to_owned(), page.to_owned());
+        let folding = self.pull_head.folding.remove(&key);
+        self.pull_head.low.insert(key, low);
+        let folding = folding.filter(|folding| (folding.low - low).abs() > 0.5)?;
+        Some((folding.path, folding.down + low - folding.low))
+    }
+
+    /// What is under the tabs, at `path`, was scrolled `down`: the header becomes short once it
+    /// would be out of sight, and whole again at the top. Where that changed: how far what is read
+    /// has moved up with it. `short` is the least that the short one is tall.
+    pub(crate) fn fold_pull_head(
+        &mut self,
+        page: &str,
+        tab: Tab,
+        down: f32,
+        path: &str,
+        short: f32,
+    ) -> Option<f32> {
+        let (pane, page) = (self.place().to_owned(), page.to_owned());
+        let key = (pane.clone(), page.clone(), tab);
+        if self.pull_head.folded.contains(&key) {
+            if down < 4.0 {
+                self.pull_head.folded.remove(&key);
+                return Some(0.0);
+            }
+            return None;
         }
-        self.pull_head.scrolled = scrolled.then(|| page.to_owned());
-        true
+        let place = (pane, page);
+        let tall = *self.pull_head.tall.get(&place)?;
+        let short = self.pull_head.low.get(&place).copied().unwrap_or(short);
+        if tall <= short || down <= tall + 32.0 || self.pull_field(Part::Title).is_some() {
+            return None;
+        }
+        self.pull_head.folded.insert(key);
+        let moved = tall - short;
+        let folding = Folding {
+            low: short,
+            path: path.to_owned(),
+            down: down - moved,
+        };
+        self.pull_head.folding.insert(place, folding);
+        Some(moved)
+    }
+
+    /// The shown pull request's address and its forge, known without having read it: from the list,
+    /// else by the project's repository.
+    pub(crate) fn pull_address(&self) -> Option<(String, String)> {
+        if let Some((_, entry)) = self.pull_listed()
+            && !entry.url.is_empty()
+        {
+            return Some((entry.url.clone(), entry.provider.clone()));
+        }
+        let shown = self.shown_pull()?;
+        let project = shown.payload["projectId"].as_str()?;
+        let project = { self.view.shell.projects.iter() }.find(|one| one.id == project)?;
+        let identity = project.repository_identity.as_ref()?;
+        let same = |named: &Value, own: &str| {
+            named
+                .as_str()
+                .is_none_or(|named| named.eq_ignore_ascii_case(own))
+        };
+        // The page may be of another repository than the project's own.
+        let own = same(&shown.payload["repository"], &identity.repository()?)
+            && same(&shown.payload["host"], &identity.host());
+        let url = identity.pull_url(shown.number).filter(|_| own)?;
+        Some((url, identity.forge().to_owned()))
+    }
+
+    /// Where it stands in one sentence, and whether its checks fail.
+    #[must_use]
+    pub(crate) fn pull_sentence(&self) -> Option<(String, bool)> {
+        let detail = self.pull_page()?.detail.as_ref()?;
+        let listed = self.pull_listed().map(|(_, entry)| entry);
+        let checks = pull_checks::checks_row(&detail.checks, self.pull_listed_checks().as_deref());
+        // A server that says no decision with the page may have said it with the list.
+        let review = { detail.review_decision.as_deref() }
+            .or_else(|| listed.and_then(|entry| entry.review_decision.as_deref()));
+        let login = |name: &str| name.trim().to_lowercase();
+        let viewer = detail.viewer.as_deref().map(login);
+        let author = detail.author.as_ref().map(|author| login(&author.login));
+        let standing = Standing {
+            state: &detail.state,
+            is_draft: detail.is_draft,
+            mergeability: &detail.mergeability,
+            review,
+            checks: checks.state.as_deref(),
+            base: &detail.base_branch,
+            own: viewer.is_some_and(|name| !name.is_empty() && author == Some(name)),
+            asked: listed.is_some_and(|entry| entry.viewer_review_requested),
+        };
+        let failing = detail.state == "open" && standing.checks == Some("failing");
+        Some((standing.sentence(), failing))
     }
 
     /// Asked with every read of the page: a thread may have taken it up since.
@@ -386,7 +503,22 @@ impl Main {
     }
 
     pub(crate) fn show_pull_more(&mut self, open: bool) {
+        // What an item of it asked ends with it.
+        if !open && self.pull_more_open() {
+            self.disarm_pulls();
+        }
         self.pull_head.more = self.pull_key().filter(|_| open);
+        self.pull_head.checkout = None;
+    }
+
+    pub(crate) fn pull_checkout_open(&self) -> bool {
+        let open = self.pull_head.checkout.as_deref();
+        open.is_some() && open == self.pull_key().as_deref()
+    }
+
+    pub(crate) fn show_pull_checkout(&mut self, open: bool) {
+        self.show_pull_more(false);
+        self.pull_head.checkout = self.pull_key().filter(|_| open);
     }
 
     /// The switch for maintainer edits as it stands, and whether it is being saved; none where

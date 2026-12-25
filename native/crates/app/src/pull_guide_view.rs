@@ -140,13 +140,13 @@ fn details(look: &Look, main: &Main, page: &Page, why: &str) -> El {
 pub(crate) fn tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> El {
     let look = app.look(dark);
     let Some(page) = main.pull_guide() else {
-        return body().child(quiet(look, "Loading…".to_owned()));
+        return folds(main, body().child(quiet(look, "Loading…".to_owned())));
     };
     let answer = page.answer.as_ref();
     match answer.and_then(|answer| answer.guide.as_ref().map(|guide| (answer, guide))) {
         Some((answer, guide)) => tour(app, (dark, wide), main, page, (answer, guide), detail),
         None if answer.is_none() && page.reading() => {
-            body().child(quiet(look, "Loading…".to_owned()))
+            folds(main, body().child(quiet(look, "Loading…".to_owned())))
         }
         None => none(look, main, page),
     }
@@ -169,6 +169,11 @@ fn body() -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+}
+
+/// [`body`] with all that is read in it.
+fn folds(main: &Main, body: El) -> El {
+    crate::pull_head_view::folds(main, Tab::Guide, BODY, body)
 }
 
 /// No guide yet: being written, failed, or to be asked for.
@@ -195,7 +200,7 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
         "Try again"
     };
     // In the middle, as in the web app.
-    body()
+    let body = body()
         .items_center()
         .justify_center()
         .child(heading(look, title).key("pull-guide-title"))
@@ -210,7 +215,8 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
             failure
                 .filter(|_| !running)
                 .map(|why| details(look, main, page, why)),
-        )
+        );
+    folds(main, body)
 }
 
 fn banner(look: &Look, main: &Main, page: &Page, answer: &Answer) -> Option<El> {
@@ -409,7 +415,7 @@ fn tour(
         .px(((wide - WIDEST) / 2.0).max(0.0))
         .items_stretch()
         .children(rail)
-        .child(column.min_w(0.0))
+        .child(folds(main, column.min_w(0.0)).min_w(0.0))
 }
 
 /// A question of the stop as a button that takes it to an agent; "Ask about this stop" where

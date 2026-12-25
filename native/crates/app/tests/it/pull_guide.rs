@@ -42,7 +42,7 @@ fn answered(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refus
 
 fn reach(runtime: &mut Runtime<App>, key: &str) {
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
-    if !(150.0..750.0).contains(&found.1) {
+    if !(250.0..750.0).contains(&found.1) {
         runtime.wheel(1100.0, 450.0, 450.0 - found.1);
         settle(runtime);
     }
@@ -520,22 +520,27 @@ fn without_the_right_to_comment_the_lines_can_still_be_asked_about() {
 }
 
 #[test]
-fn the_tabs_beside_the_new_thread_turn_once_the_notice_is_gone() {
+fn the_header_beside_the_new_thread_takes_a_press_once_the_notice_is_gone() {
     let mut runtime = timed("pull-guide");
     reach(&mut runtime, "pull-question:0");
-    // The notice of what was done stands over the tabs, as the web app's does.
-    let (x, y) = runtime.find("pull-tab-code").expect("the tab");
+    // The notice of what was done stands over the end of the header, as the web app's
+    // does.
+    let (x, y) = runtime.find("pull-more-actions").expect("the button");
     let [left, top, wide, high] = { runtime.elements().into_iter() }
         .find(|one| one.key.as_deref() == Some("notice-1"))
         .expect("the notice")
         .rect;
     assert!(
         (left..left + wide).contains(&x) && (top..top + high).contains(&y),
-        "the tab at {x} {y}, the notice at {left} {top} {wide} {high}"
+        "the button at {x} {y}, the notice at {left} {top} {wide} {high}"
     );
     press(&mut runtime, "notice-1/close");
     // Its place takes the second press of a double one.
     pass(&mut runtime, 250);
+    press(&mut runtime, "pull-more-actions");
+    assert!(runtime.find("pull-open-host").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
     press(&mut runtime, "pull-tab-code");
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Code);
 }

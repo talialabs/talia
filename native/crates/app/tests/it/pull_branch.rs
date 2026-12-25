@@ -33,10 +33,21 @@ pub(crate) fn pass(runtime: &mut Runtime<App>, time: i64) {
     settle(runtime);
 }
 
+/// Opens the menu of more actions.
+fn more(runtime: &mut Runtime<App>) {
+    press(runtime, "pull-more-actions");
+}
+
 pub(crate) fn reach(runtime: &mut Runtime<App>, key: &str) {
     // The buttons that bring a branch up stand in the folded row about conflicts.
     if key.starts_with("pull-update:") && runtime.find(key).is_none() {
         reach(runtime, "pull-conflicts");
+    }
+    // What does not come next is in the menu of more actions.
+    let in_menu = ["pull-auto", "pull-auto-off", "pull-merge"].contains(&key);
+    if in_menu && runtime.find(key).is_none() {
+        more(runtime);
+        return press(runtime, key);
     }
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
     if !(100.0..750.0).contains(&found.1) {
@@ -162,7 +173,7 @@ fn a_refused_rebase_says_what_may_still_work_and_a_lost_one_says_it_may_have_bee
 #[test]
 fn auto_merge_takes_a_second_press_and_names_the_head() {
     let mut runtime = timed("pull-branch");
-    assert!(says(&runtime, "Merge now"));
+    assert!(runtime.find("pull-merge").is_none());
     reach(&mut runtime, "pull-auto");
     assert!(says(&runtime, "Confirm auto-merge?"));
     // A quick second press.
@@ -296,6 +307,7 @@ fn in_a_stack_switching_off_names_the_stack() {
     queued["mergeQueue"] = json!({"state": "queued", "position": 2});
     stacked(&mut runtime, queued, true);
     assert!(says(&runtime, "take it out in the browser"));
+    more(&mut runtime);
     assert!(runtime.find("pull-auto-off").is_none());
 
     // Who may not take it back is told why there is no button.
@@ -304,6 +316,7 @@ fn in_a_stack_switching_off_names_the_stack() {
     held["viewerPermissions"]["actions"] = json!(["merge"]);
     stacked(&mut runtime, held, true);
     assert!(says(&runtime, "You need write access on this repository"));
+    more(&mut runtime);
     assert!(runtime.find("pull-auto-off").is_none());
 }
 
@@ -331,7 +344,9 @@ fn while_the_stack_is_not_known_nothing_is_switched_off() {
 fn a_layer_of_a_stack_is_not_armed_and_its_rebase_says_what_stays() {
     let mut runtime = timed("pull-branch");
     stacked(&mut runtime, behind(), true);
+    more(&mut runtime);
     assert!(runtime.find("pull-auto").is_none());
+    more(&mut runtime);
     reach(&mut runtime, "pull-update:rebase");
     assert!(says(
         &runtime,
@@ -378,7 +393,8 @@ fn with_one_way_of_merging_the_buttons_name_it() {
     runtime.state.main_mut().expect("main").refresh_pull();
     read(&mut runtime, one);
     assert!(says(&runtime, "Auto-merge: Squash and merge"));
-    assert!(says(&runtime, "Merge now: Squash and merge"));
+    more(&mut runtime);
+    assert!(says(&runtime, "Merge now"));
 }
 
 #[test]
@@ -405,6 +421,7 @@ fn without_the_right_to_write_nothing_is_offered() {
     settle(&mut runtime);
     assert!(says(&runtime, "3 commits behind"));
     assert!(runtime.find("pull-update:merge").is_none());
+    more(&mut runtime);
     assert!(runtime.find("pull-auto").is_none());
     assert!(runtime.find("pull-merge").is_none());
 }
@@ -678,7 +695,12 @@ fn the_question_of_a_page_beside_another_servers_is_its_own() {
     ];
     for (key, asks, done) in buttons {
         let mut runtime = timed("pull");
-        talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state);
+        let mut detail = behind();
+        if key == "pull-merge" {
+            // Merging is what comes next only where the host cannot wait for the checks.
+            detail["autoMergeEnabled"] = Value::Null;
+        }
+        talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state, &detail);
         settle(&mut runtime);
         // The buttons that bring a branch up stand in the folded row about conflicts.
         if key.starts_with("pull-update:") {
@@ -697,6 +719,88 @@ fn the_question_of_a_page_beside_another_servers_is_its_own() {
         assert!(done(on(&runtime, "env-tower")), "{key} is confirmed");
         assert!(!done(on(&runtime, "env-desk")), "{key}");
     }
+}
+
+/// With its checks passed merging comes next, and waiting for the host is in the menu.
+fn passed() -> Value {
+    let mut detail = behind();
+    detail["checks"] = json!([{"name": "test", "status": "success"}]);
+    detail
+}
+
+#[test]
+fn a_question_in_the_menu_ends_with_the_menu() {
+    type Asks = fn(&Main) -> bool;
+    let items: [(&str, Value, Asks); 2] = [
+        ("pull-merge", behind(), |main| {
+            main.pull_page().is_some_and(|page| page.armed.is_some())
+        }),
+        ("pull-auto", passed(), Main::pull_auto_armed),
+    ];
+    for (key, detail, asks) in items {
+        let mut runtime = timed("pull");
+        runtime.state.main_mut().expect("main").refresh_pull();
+        read(&mut runtime, detail);
+        assert!(runtime.find(key).is_none(), "{key} is in the menu only");
+        reach(&mut runtime, key);
+        assert!(asks(main_of(&runtime)), "{key}");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find(key).is_none(), "{key} went with the menu");
+        assert!(!asks(main_of(&runtime)), "{key}");
+        pass(&mut runtime, 800);
+        reach(&mut runtime, key);
+        assert!(sent(&runtime).is_empty(), "{key} asks anew");
+    }
+}
+
+#[test]
+fn an_item_of_the_menu_is_for_the_page_it_was_opened_on() {
+    type Runs = fn(&Main) -> bool;
+    let running: [(&str, Value, Runs); 2] = [
+        ("pull-merge", behind(), |main| {
+            main.pull_page().is_some_and(|page| page.merging)
+        }),
+        ("pull-auto", passed(), |main| {
+            main.pull_branch_running() == Some("enable-auto-merge")
+        }),
+    ];
+    for (key, detail, running) in running {
+        let mut runtime = timed("pull");
+        talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state, &detail);
+        settle(&mut runtime);
+        press_on(&mut runtime, "env-tower", "pull-more-actions");
+        press(&mut runtime, key);
+        pass(&mut runtime, 800);
+        press(&mut runtime, key);
+        assert!(running(on(&runtime, "env-tower")), "{key} is confirmed");
+        assert!(!running(on(&runtime, "env-desk")), "{key}");
+    }
+}
+
+#[test]
+fn a_header_gets_short_in_its_own_pane() {
+    let mut runtime = timed("pull");
+    talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state, &behind());
+    settle(&mut runtime);
+    let place = |runtime: &Runtime<App>, id: &str, key: &str| {
+        let main = on(runtime, id);
+        let pane = main.pane_ref(main.keyboard_pane()).expect("a pane").place();
+        let (inside, end) = (format!("pane:{pane}/"), format!("/{key}"));
+        let mut elements = runtime.elements().into_iter();
+        let one = elements.find(|one| one.path.contains(&inside) && one.path.ends_with(&end));
+        one.map(|one| one.rect)
+    };
+    let two = ["env-desk", "env-tower"];
+    let read = two.map(|id| place(&runtime, id, "pull-description").expect("read")[1]);
+    let page = place(&runtime, "env-tower", "pull-page").expect("a page");
+    runtime.wheel(page[0] + page[2] / 2.0, page[1] + page[3] / 2.0, -260.0);
+    settle(&mut runtime);
+    assert!(place(&runtime, "env-tower", "pull-short").is_some());
+    assert!(place(&runtime, "env-desk", "pull-short").is_none());
+    let now = two.map(|id| place(&runtime, id, "pull-description").expect("read")[1]);
+    assert!((read[0] - now[0]).abs() < 1.0, "the other page stays");
+    assert!((read[1] - now[1] - 260.0).abs() < 2.0, "{read:?} {now:?}");
 }
 
 #[test]
