@@ -416,10 +416,13 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 if !shown.open {
                     return el();
                 }
-                // Of a long thought that is over the server sends only the beginning.
+                // Of a long thought that is over the server sends only the beginning. What was
+                // fetched while it was thought is behind what has come since.
                 let whole = shown.aside.details.first().and_then(Option::as_deref);
                 let whole = whole.map(|detail| detail.output.text.as_str());
-                let text = whole.filter(|whole| !whole.is_empty()).unwrap_or(text);
+                let text = whole
+                    .filter(|whole| whole.len() > text.len())
+                    .unwrap_or(text);
                 thought(&item.id, text, *streaming, shown)
             });
             worked(item, shown, &line, detail)
