@@ -13,7 +13,7 @@ use talia_native_client::thread_menu::{self as rules, Entry, Item};
 use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::prose::Prose as _;
 use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
@@ -69,13 +69,7 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
         .height(22.0)
         .text_style(SMALL)
         .select_all_on_focus(true)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.title_rename_text() {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(Main::title_rename_text))
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_title_rename();

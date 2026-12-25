@@ -102,6 +102,7 @@ pub mod notices;
 pub mod offline;
 pub(crate) mod on_its_way;
 pub(crate) mod one_list;
+pub(crate) mod one_row;
 pub mod open_in;
 pub mod outbox;
 pub mod outside;
@@ -1034,7 +1035,6 @@ impl App {
              a server that is not listed has to be paired again.",
         );
         self.read_machines();
-        self.read_window();
         self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
@@ -1147,7 +1147,16 @@ impl App {
         main.machine.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
-        main.load_tabs(self.store.clone(), environment_id.clone());
+        let known: Vec<String> = { self.machines.known.iter() }
+            .map(|one| one.environment_id.clone())
+            .collect();
+        let known = (!self.store.machines_damaged()).then_some(&*known);
+        self.window.row.read(&self.store, &environment_id, known);
+        main.load_tabs(
+            self.store.clone(),
+            environment_id.clone(),
+            self.window.row.clone(),
+        );
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
@@ -1541,6 +1550,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.follow_page_machine(tx);
     changed |= app.tend_page_machine();
     changed |= app.icons_tick(app.time());
+    changed |= one_row::pass_keyboard(app, tx);
     app.sync_forwards();
     changed |= app.math.changed();
     changed |= app.hear_here();
@@ -1654,6 +1664,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.relay_voice();
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
+    changed |= one_row::pass_keyboard(app, tx);
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);

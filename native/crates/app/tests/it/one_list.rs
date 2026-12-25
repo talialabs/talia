@@ -340,7 +340,8 @@ fn the_search_finds_a_machines_threads_by_its_name() {
     });
 }
 
-/// The settings page's list has the projects of both, and a press goes to the project's server.
+/// The settings page's list has the projects of both, and a press opens the project's page without
+/// going to its server.
 #[test]
 fn a_project_of_another_server_is_set_up_from_the_list() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -362,13 +363,10 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
     assert!(runtime.find(&format!("open-project-{PROJECT}")).is_some());
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
     runtime.click(&theirs);
-    until(&mut runtime, "its page on its server", |runtime| {
+    until(&mut runtime, "its page", |runtime| {
         runtime.find("project-name").is_some()
     });
-    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
-    // The settings did not stay open on the server that was left.
-    let left = runtime.state.machines.parked(&id_b).expect("beside");
-    assert!(left.settings_page().is_none());
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
 
     drop(runtime);
     tokio.block_on(async {

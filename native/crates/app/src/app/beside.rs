@@ -1,9 +1,10 @@
-//! Several servers side by side on the window, each with its own panes (`docs/design/as-built/`,
-//! "Two servers on the window").
+//! What several servers do on one window: whose place is lent, and who has the keyboard. Which of
+//! them are on it, and with which panes, follows from the one row of tabs (`one_row.rs`).
 //!
-//! Each server keeps its [`Main`]: its connection, its tabs, what is written there. One of them has
-//! the keyboard and is [`App::main`]; the others are among the parked ones, without `aside`. What
-//! is done in a pane is done on the server of that pane, whichever has the keyboard:
+//! Each server keeps its [`Main`]: its connection, what is written there, its panes. One of them has
+//! the keyboard and is [`App::main`]; the others are among the parked ones, those with a tab on the
+//! screen without `aside`. What is done in a pane is done on the server of that pane, whichever has
+//! the keyboard:
 //!
 //! - A handler of a pane goes through [`App::enter_pane`], which lends the pane's server the place
 //!   of [`App::main`] until it is done.
@@ -13,7 +14,6 @@
 //!   not looked up so takes nothing while another server has the keyboard (`pane_view`).
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{TextEdit, Tx};
 use rune_kit::diff::DiffState;
@@ -22,31 +22,20 @@ use talia_native_client::tabs::Direction;
 
 use super::going;
 use super::notices::Notice;
+use super::one_row::Row;
 use super::pane::Lent;
+use super::tabs::PaneColumn;
 use super::{App, Main, PaneId, Screen};
-
-/// Whether a thread of another server can be opened beside the ones of this. While it is false one
-/// server at a time is on the window, as before; what was side by side stays in the file.
-pub static SEVERAL: AtomicBool = AtomicBool::new(true);
-
-pub(super) fn several() -> bool {
-    SEVERAL.load(Ordering::Relaxed)
-}
 
 /// What several servers on the window have together.
 #[derive(Default)]
 pub struct Window {
-    /// Their environments from the left, the one with the keyboard among them. Empty while only
-    /// one server is on the window.
-    servers: Vec<String>,
-    /// What the file says of them.
-    kept: Vec<String>,
+    /// What is open on it.
+    pub(super) row: Row,
     /// The parked server that is drawn now ([`App::drawn_in`]).
     drawing: Cell<Option<usize>>,
     /// The server with the keyboard, while something is done in a pane of another one.
-    lender: Option<String>,
-    /// The last that was put aside: another one that is shown takes its place.
-    left: Option<String>,
+    pub(super) lender: Option<String>,
     /// How wide it was last laid out.
     pub(super) width: Option<f32>,
     /// Where the user has been, on every server.
@@ -64,27 +53,33 @@ impl Window {
 pub(crate) struct Beside {
     /// It is on the window, and another server has the keyboard.
     pub(crate) behind: bool,
-    /// Other servers are on the window too.
-    pub(crate) shares: bool,
+    /// A person asked for what is done now, from a server that has the keyboard: it goes where that
+    /// leads ([`App::there`]).
+    pub(super) asked: bool,
+    /// The keyboard goes to what is in front once it is settled which server's that is.
+    pub(crate) passes: Cell<bool>,
+    /// It came to the window just now.
+    pub(super) arrived: Cell<bool>,
+    /// For a scene: its panes come right of those that are there ([`App::lay_out_scripted`]).
+    pub(super) joins_beside: bool,
     /// What it asks of the window, which only the app can do.
-    pub(crate) ask: Option<Ask>,
+    ask: Vec<Ask>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
-    /// Its last tab was closed: it leaves the window.
-    Off,
-    /// The keyboard goes to the server beside it.
-    Go { back: bool },
+    /// These tabs show something beside a thread of another server, which alone can close them.
+    Close(Vec<String>),
     /// The place to go back or forward to is of another server.
     Travel { back: bool },
 }
 
-/// A server's part of the window.
-pub(crate) enum Block<'a> {
-    Open(&'a str, &'a Main),
-    /// Its token could not be read, or it is not opened yet.
-    Closed(&'a str),
+/// Who draws a pane of the window.
+#[derive(Clone)]
+pub(crate) enum Shown<'a> {
+    Open(&'a str, &'a Main, PaneId),
+    /// Its server could not be opened, or is not yet: that server, the pane and its tab.
+    Closed(String, String, String),
 }
 
 impl App {
@@ -93,13 +88,13 @@ impl App {
         self.machines.current.as_deref().unwrap_or_default()
     }
 
-    /// Several servers are on the window.
+    /// Something of another server than the one with the keyboard is on the window.
     pub(crate) fn side_by_side(&self) -> bool {
-        self.window.servers.len() > 1 && matches!(self.screen, Screen::Main(_))
+        self.main().is_some() && self.machines.parked_screens().any(|main| !main.aside)
     }
 
     pub(crate) fn on_window(&self, server: &str) -> bool {
-        server == self.fronted() || self.window.servers.iter().any(|one| one == server)
+        server == self.fronted() || { self.machines.parked(server) }.is_some_and(|main| !main.aside)
     }
 
     /// It is so of a server on the window.
@@ -108,20 +103,38 @@ impl App {
         self.main().is_some_and(&is) || parked.any(is)
     }
 
-    pub(crate) fn blocks<'a>(&'a self, front: &'a Main) -> Vec<Block<'a>> {
-        if !self.side_by_side() {
-            return vec![Block::Open(self.fronted(), front)];
+    /// The servers on the window with their screens, `front` with the keyboard first.
+    pub(crate) fn on_screen<'a>(
+        &'a self,
+        front: &'a Main,
+    ) -> impl Iterator<Item = (&'a str, &'a Main)> {
+        let parked = self.machines.every_parked_by_id();
+        std::iter::once((self.fronted(), front)).chain(parked.filter(|(_, main)| !main.aside))
+    }
+
+    /// The columns of the window, each pane with the server that draws it.
+    pub(crate) fn window_columns<'a>(&'a self, front: &'a Main) -> Vec<PaneColumn<Shown<'a>>> {
+        let columns = front.columns(|pane| {
+            let tab = pane.shown()?;
+            let server = front.server_of(tab).unwrap_or(self.fronted());
+            let mut on_screen = self.on_screen(front).filter(|(id, _)| *id == server);
+            let drawn = on_screen
+                .find_map(|(id, main)| Some(Shown::Open(id, main, main.pane_at(&pane.id)?)));
+            let closed = || Shown::Closed(server.to_owned(), pane.id.clone(), tab.id.clone());
+            Some(drawn.unwrap_or_else(closed))
+        });
+        if !columns.is_empty() {
+            return columns;
         }
-        let block = |server: &'a String| {
-            if server == self.fronted() {
-                return Block::Open(server, front);
-            }
-            match self.machines.parked(server) {
-                Some(main) => Block::Open(server, main),
-                None => Block::Closed(server),
-            }
-        };
-        self.window.servers.iter().map(block).collect()
+        let own = { front.pane_columns().into_iter() }.map(|column| PaneColumn {
+            key: column.key,
+            id: column.id,
+            width: column.width,
+            panes: { column.panes.into_iter() }
+                .map(|(pane, height)| (Shown::Open(self.fronted(), front, pane), height))
+                .collect(),
+        });
+        own.collect()
     }
 
     /// Draws something of a server as if that one had the keyboard's place: what is drawn asks
@@ -294,11 +307,21 @@ impl App {
         if !self.swap_to(id) {
             return false;
         }
-        if let Some(old) = was.and_then(|was| self.machines.parked_main(&was)) {
+        let old = was.and_then(|was| self.machines.parked_main(&was));
+        let gone = old.is_some_and(|old| {
             old.leave_front();
-        }
+            if old.settings_page().is_some() && !old.writing_in_settings() {
+                // They would lie over the window again when this one is gone back to.
+                old.close_settings();
+            }
+            old.hand_over_gone()
+        });
         if let Some(main) = self.main_mut() {
             main.beside.behind = false;
+            main.take_focus();
+            if gone {
+                main.stay_with_gone();
+            }
         }
         self.machines.turn += 1;
         self.machines.open = false;
@@ -332,72 +355,21 @@ impl App {
             if here {
                 main.has_side_for(thread)
             } else {
-                several() && main.thread_id().is_some()
+                main.thread_id().is_some()
             }
         });
         offers == Some(true)
     }
 
-    /// Opens a thread of any server in a pane beside the one with the keyboard. A thread of another
-    /// server brings that server's panes to the window.
+    /// Opens a thread of any server in a pane beside the one with the keyboard.
     pub(crate) fn open_to_the_side(&mut self, server: &str, thread: &str, tx: &mut Tx) {
-        if server == self.shown_server() {
-            if let Some(main) = self.main_mut() {
-                main.close_page();
-                main.open_beside(thread, Direction::Right);
-                crate::composer::focus(main, tx);
-            }
-            return;
-        }
-        if !several() {
-            return;
-        }
-        let Some(home) = self.machines.current.clone() else {
-            return;
-        };
-        self.stand_beside(&home, Direction::Right, server, thread, tx);
-    }
-
-    /// Opens a thread of another server than `home`, which is on the window, and brings that
-    /// server's panes to this side of `home`'s. Where they are on the window already they stay in
-    /// their place.
-    pub(super) fn stand_beside(
-        &mut self,
-        home: &str,
-        side: Direction,
-        server: &str,
-        thread: &str,
-        tx: &mut Tx,
-    ) {
-        let was_there = self.on_window(server);
-        if self.machines.parked(server).is_none() {
-            return;
-        }
-        self.take_up(server);
-        let Some(there) = self.machines.parked_main(server) else {
-            return;
-        };
-        there.beside.behind = true;
-        there.close_page();
-        there.open_row(thread);
-        // One pane comes along, not all that was open there the last time.
-        if !was_there {
-            there.fill(true);
-        }
-        let servers = &mut self.window.servers;
-        if servers.is_empty() {
-            servers.push(home.to_owned());
-        }
-        if !servers.iter().any(|one| one == server) {
-            let at = servers.iter().position(|one| *one == home);
-            let after = usize::from(side != Direction::Left);
-            servers.insert(at.map_or(servers.len(), |at| at + after), server.to_owned());
-        }
-        if let Some(main) = self.main_mut() {
+        let went = self.there(server, |main| {
             main.close_page();
+            main.open_beside(thread, Direction::Right);
+        });
+        if went.is_none() {
+            return;
         }
-        self.settle_window();
-        self.front_server(server, Some(&mut *tx));
         self.machines.revealed = None;
         if let Some(main) = self.main() {
             tx.settle();
@@ -406,42 +378,41 @@ impl App {
         }
     }
 
-    /// Takes a server off the window. It stays connected, and its tabs are kept for the next time.
-    pub(crate) fn take_off(&mut self, id: &str, tx: &mut Tx) {
-        let Some(at) = self.window.servers.iter().position(|one| one == id) else {
+    /// Does something on a server that is connected and shows what came of it, or else what the
+    /// server had open last.
+    pub(crate) fn show_there(
+        &mut self,
+        server: &str,
+        tx: Option<&mut Tx>,
+        act: impl FnOnce(&mut Main),
+    ) {
+        self.stop_lending();
+        self.machines.return_to = None;
+        self.machines.removing = None;
+        self.machines.said = None;
+        self.machines.open = false;
+        self.machines.turn += 1;
+        let was_there = self.main().is_some() && self.on_window(server);
+        if self.main().is_none() && !self.show_parked(server, None) {
+            return;
+        }
+        self.there(server, |main| {
+            act(main);
+            if !main.has_focus() || main.layout().is_none() {
+                main.show_own_tab();
+            }
+        });
+        // What the server merely had open leaves the filter as it is.
+        self.seen_as_it_was();
+        let Some((tx, main)) = tx.zip(self.main()) else {
             return;
         };
-        if self.window.servers.len() < 2 {
-            return;
+        if !was_there {
+            // What came in meanwhile is at the end.
+            tx.settle();
+            tx.scroll_to_bottom_instant(main.scroll_key());
         }
-        if self.fronted() == id {
-            // The nearest that can be shown.
-            let servers = &self.window.servers;
-            let nearest = { servers[..at].iter().rev() }.chain(&servers[at + 1..]);
-            let open = |one: &&String| self.machines.parked(one).is_some_and(|main| !main.aside);
-            let Some(next) = { nearest }.find(open).cloned() else {
-                return;
-            };
-            self.front_server(&next, Some(&mut *tx));
-        }
-        self.window.servers.retain(|one| one != id);
-        self.put_aside(id);
-        self.settle_window();
-        self.sync_forwards();
-        if let Some(main) = self.main() {
-            crate::tabs_view::focus(main, tx);
-        }
-    }
-
-    /// The side of server `other` that this one stands on, where both are on the window.
-    pub(super) fn side_on_window(&self, this: &str, other: &str) -> Option<Direction> {
-        let at = |id: &str| self.window.servers.iter().position(|one| one == id);
-        let (this, other) = (at(this)?, at(other)?);
-        Some(if this < other {
-            Direction::Left
-        } else {
-            Direction::Right
-        })
+        crate::composer::focus(main, tx);
     }
 
     /// Does what the servers on the window asked of it. True when one did.
@@ -450,20 +421,50 @@ impl App {
         if self.window.lender.is_some() {
             return false;
         }
-        let shown = self.main_mut().and_then(|main| main.beside.ask.take());
-        let shown = shown.and_then(|ask| Some((self.machines.current.clone()?, ask)));
+        let shown = self
+            .main_mut()
+            .map(|main| std::mem::take(&mut main.beside.ask));
+        let shown = shown.zip(self.machines.current.clone());
         let parked = { self.machines.parked_mut() }
-            .filter_map(|(id, main)| Some((id.to_owned(), main.beside.ask.take()?)));
-        let asks: Vec<(String, Ask)> = parked.chain(shown).collect();
+            .map(|(id, main)| (std::mem::take(&mut main.beside.ask), id.to_owned()));
+        let asks: Vec<(Ask, String)> = { parked.chain(shown) }
+            .flat_map(|(asks, id)| asks.into_iter().map(move |ask| (ask, id.clone())))
+            .collect();
         let asked = !asks.is_empty();
-        for (id, ask) in asks {
+        for (ask, id) in asks {
             match ask {
-                Ask::Off => self.take_off(&id, tx),
-                Ask::Go { back } => self.go_beside(&id, back, tx),
+                Ask::Close(tabs) => self.close_elsewhere(&id, tabs),
                 Ask::Travel { back } => self.travel(back, tx),
             }
         }
         asked
+    }
+
+    /// Closes tabs that server `asker` could not: each on the server of what it shows. Nobody goes
+    /// there for it: the question of a terminal's end is asked over the window.
+    fn close_elsewhere(&mut self, asker: &str, tabs: Vec<String>) {
+        let mut by_server: Vec<(String, Vec<String>)> = Vec::new();
+        for tab in tabs {
+            let Some(server) = self
+                .server_screen(asker)
+                .and_then(|main| main.owner_of(&tab))
+            else {
+                continue;
+            };
+            match by_server.iter_mut().find(|(of, _)| *of == server) {
+                Some((_, all)) => all.push(tab),
+                None => by_server.push((server, vec![tab])),
+            }
+        }
+        for (server, tabs) in by_server {
+            if let Some(main) = self.server_mut(&server) {
+                main.close_tabs(&tabs);
+            } else if let Some(main) = self.main_mut() {
+                // Its server is not there to be asked.
+                main.drop_tabs(&tabs);
+            }
+        }
+        self.settle_tabs();
     }
 
     /// A press somewhere: the pane it is in gets the keyboard, and its server, before the press
@@ -505,9 +506,9 @@ impl App {
 
     /// Wakes the window when one of its servers asked something of it.
     pub(super) fn wake_for_asks(&self) {
-        let shown = self.main().is_some_and(|main| main.beside.ask.is_some());
+        let shown = self.main().is_some_and(|main| !main.beside.ask.is_empty());
         let mut parked = self.machines.parked_screens();
-        if (shown || parked.any(|main| main.beside.ask.is_some()))
+        if (shown || parked.any(|main| !main.beside.ask.is_empty()))
             && let Some(wake) = &self.waker
         {
             wake();
@@ -520,101 +521,20 @@ impl App {
         self.connect_next(vec![server.to_owned()]);
     }
 
-    /// From a server to the one left or right of it, there to the pane that is next to it.
-    fn go_beside(&mut self, from: &str, back: bool, tx: &mut Tx) {
-        let servers = &self.window.servers;
-        let Some(at) = servers.iter().position(|one| one == from) else {
-            return;
-        };
-        let to = if back {
-            at.checked_sub(1)
-        } else {
-            Some(at + 1)
-        };
-        let Some(to) = to.and_then(|to| servers.get(to)).cloned() else {
-            return;
-        };
-        if !self.front_server(&to, Some(&mut *tx)) {
-            return;
-        }
-        if let Some(main) = self.main_mut() {
-            let edge = main.edge_pane(!back);
-            if let Some(edge) = edge {
-                main.focus_pane(edge);
-            }
-            crate::tabs_view::focus(main, tx);
-        }
-    }
-
-    /// The servers that were side by side the last time, before any is connected.
-    pub(super) fn read_window(&mut self) {
-        let mut servers = self.store.window_servers();
-        self.window.kept.clone_from(&servers);
-        let known = &self.machines.known;
-        servers.retain(|id| known.iter().any(|one| one.environment_id == *id));
-        if several() && servers.len() > 1 {
-            self.window.servers = servers;
-        }
-    }
-
-    /// The server was removed.
+    /// A server was removed, and its tabs with it. Gives the one whose tabs are left in front, where
+    /// that is connected.
     pub(super) fn window_forgets(&mut self, id: &str) -> Option<String> {
-        self.window.trail.forget(id);
-        let at = self.window.servers.iter().position(|one| one == id)?;
-        self.window.servers.remove(at);
-        let mut open = self.window.servers.iter();
-        open.find(|one| self.machines.parked(one).is_some())
-            .cloned()
-    }
-
-    /// It was put aside: the one that is shown next takes its place.
-    pub(super) fn window_left(&mut self, id: &str) {
-        self.window.left = Some(id.to_owned());
-    }
-
-    /// Makes the servers on the window fit the one that is shown, and tells each.
-    pub(super) fn settle_window(&mut self) {
-        let Some(current) = self.machines.current.clone() else {
-            return;
-        };
-        let left = self.window.left.take();
-        let servers = &mut self.window.servers;
-        if !servers.is_empty() && !servers.contains(&current) {
-            match left.and_then(|left| servers.iter().position(|one| *one == left)) {
-                Some(at) => servers[at] = current.clone(),
-                None => servers.clear(),
-            }
+        let store = self.store.clone();
+        if let Some(main) = self.main() {
+            self.window.row = main.window_row();
         }
-        if servers.len() < 2 {
-            servers.clear();
-        }
-        let servers = servers.clone();
-        let parked: Vec<(String, bool)> = { self.machines.every_parked_by_id() }
-            .map(|(id, main)| (id.to_owned(), main.aside))
-            .collect();
-        let shares = servers.len() > 1;
-        for (id, aside) in parked {
-            let on = servers.contains(&id);
-            if on && aside {
-                self.take_up(&id);
-            } else if !on && !aside {
-                self.put_aside(&id);
-            }
-            if let Some(main) = self.machines.parked_main(&id) {
-                main.beside.behind = on;
-                main.beside.shares = on && shares;
-            }
-        }
-        if let Some(main) = self.main_mut() {
-            main.beside.behind = false;
-            main.beside.shares = shares;
-        }
-        self.keep_servers();
-        self.say_what_was_left();
+        self.window.row.forget(&store, id);
+        let mut left = self.window.row.on_screen().into_iter();
+        left.find(|one| self.machines.parked(one).is_some())
     }
 
     /// What a server that was put aside had to say, on the one that is shown.
-    fn say_what_was_left(&mut self) {
+    pub(super) fn say_what_was_left(&mut self) {
         if let Screen::Main(main) = &mut self.screen
             && let Some(said) = self.machines.unsaid.take()
         {
@@ -637,31 +557,8 @@ impl App {
         });
     }
 
-    fn keep_servers(&mut self) {
-        if !several() || self.window.kept == self.window.servers {
-            return;
-        }
-        let servers = self.window.servers.clone();
-        self.window.kept.clone_from(&servers);
-        self.keep(
-            None,
-            move |store| store.keep_window_servers(&servers),
-            |app, kept, _| {
-                if let Err(error) = kept {
-                    app.say(format!("The servers side by side were not kept: {error}"));
-                }
-            },
-        );
-    }
-
-    /// For a scene, whose servers are scripted: puts them side by side.
-    pub(crate) fn lay_out_scripted(&mut self, servers: &[&str]) {
-        self.window.servers = servers.iter().map(|&one| one.to_owned()).collect();
-        self.window.kept.clone_from(&self.window.servers);
-        self.settle_window();
-    }
-
-    fn put_aside(&mut self, id: &str) {
+    /// Takes a server off the window. It stays connected. True when it was there.
+    pub(super) fn put_aside(&mut self, id: &str) -> bool {
         if let Some(main) = self.machines.parked_main(id)
             && !main.aside
         {
@@ -669,11 +566,14 @@ impl App {
             let said = main.put_aside();
             self.recorded.extend(ended);
             self.machines.keep_unsaid(said);
+            return true;
         }
+        false
     }
 
-    /// Makes a server that was put aside ready to be on the window.
-    pub(super) fn take_up(&mut self, id: &str) {
+    /// Makes a server that was put aside ready to be on the window, without the keyboard. True when
+    /// it was not there.
+    pub(super) fn take_up(&mut self, id: &str) -> bool {
         let (focused, now, width) = (!self.away, self.time(), self.window.width);
         if let Some(main) = self.machines.parked_main(id)
             && main.aside
@@ -681,8 +581,12 @@ impl App {
             if let Some(width) = width {
                 main.drawn_in(width);
             }
+            main.beside.behind = true;
             main.take_up(focused, now);
+            main.beside.arrived.set(true);
+            return true;
         }
+        false
     }
 }
 
@@ -727,7 +631,10 @@ impl Main {
         });
         self.forget_runs();
         self.aside = true;
-        self.beside = Beside::default();
+        self.beside = Beside {
+            ask: std::mem::take(&mut self.beside.ask),
+            ..Beside::default()
+        };
         self.drop_tracker_form();
         self.drop_cloud_editor();
         said
@@ -753,7 +660,8 @@ impl Main {
             self.resume_tabs();
         }
         self.gone_while_away();
-        if self.thread_id().is_none()
+        if !self.beside.behind
+            && self.thread_id().is_none()
             && let Some(first) = self.thread_to_open()
         {
             self.open_thread(&first);
@@ -808,11 +716,11 @@ impl Main {
 
     /// One conversation is on the window and nothing beside it.
     pub(crate) fn is_alone(&self) -> bool {
-        self.panes().len() == 1 && !self.beside.shares
+        !self.splits()
     }
 
     /// Asks for what only the window can do.
     pub(crate) fn ask_window(&mut self, ask: Ask) {
-        self.beside.ask = Some(ask);
+        self.beside.ask.push(ask);
     }
 }

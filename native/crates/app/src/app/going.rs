@@ -373,7 +373,7 @@ impl App {
         }
     }
 
-    /// Back or forward to a place of another server: that server is shown, and then the place.
+    /// Back or forward to a place of another server.
     pub(super) fn travel(&mut self, back: bool, tx: &mut Tx) {
         let trail = self.window.trail.clone();
         let Some(main) = self.main() else {
@@ -396,10 +396,7 @@ impl App {
             if let Some(here) = here {
                 trail.keep(!back, &from, here);
             }
-            self.switch_machine(&server, tx);
-            if let Some(main) = self.main_mut().filter(|main| main.machine == server) {
-                main.come_to(place);
-            }
+            self.show_there(&server, Some(tx), |main| main.come_to(place));
             return;
         }
     }

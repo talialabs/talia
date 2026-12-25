@@ -165,7 +165,7 @@ pub fn takes_rows(window: El) -> El {
         .on_payload_drop_as(
             move |app: &mut App, row: &ThreadDrag, point: PointerEvent, tx: &mut Tx| {
                 app.carry_row(row, Some(to(point)), None);
-                app.drop_among_panes(row, tx);
+                app.drop_among_panes(tx);
             },
         )
 }

@@ -752,9 +752,15 @@ fn button(
 pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
     menu(app.look(dark), main, &mut layers);
+    // A tab of any server is closed from any pane.
+    let asked = app.screen_with(main, |main| main.closing_question().is_some());
+    let Some((server, main)) = asked else {
+        return layers;
+    };
     let Some((title, description)) = main.closing_question() else {
         return layers;
     };
+    let mut question = Vec::new();
     let look = app.look(dark);
     let footer = row()
         .w_full()
@@ -789,6 +795,12 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
             }
         })
         .footer(footer)
-        .build(&look.kit, &mut layers);
+        .build(&look.kit, &mut question);
+    if *server == *app.fronted() {
+        layers.append(&mut question);
+    } else {
+        let question = question.into_iter();
+        layers.extend(question.map(|drawn| crate::pane_view::own_machine(&server, drawn)));
+    }
     layers
 }
