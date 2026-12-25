@@ -99,6 +99,12 @@ impl Plan {
             .any(|row| !row.programs.is_empty() || row.what != Some(What::ThisApp))
     }
 
+    /// talia itself is updated somewhere, not only agents' programs.
+    #[must_use]
+    pub fn has_talia(&self) -> bool {
+        self.rows.iter().any(|row| row.what.is_some())
+    }
+
     /// Threads that are interrupted, and how many of them go on by themselves.
     #[must_use]
     pub fn interrupted(&self) -> (usize, usize) {
@@ -246,8 +252,10 @@ pub enum Sign {
     /// So many percent, where that is known.
     Downloading(Option<f64>),
     Downloaded,
-    /// Other machines or programs are behind.
+    /// talia is behind on other machines, and maybe agents' programs too.
     Everything,
+    /// Only agents' programs are behind.
+    Programs,
     /// A run is under way.
     Updating,
     Failed,
@@ -398,7 +406,13 @@ impl App {
             } else if run.app.is_some() {
                 (Sign::Updating, "Restarting…".to_owned())
             } else {
-                (Sign::Everything, "Everything is updated".to_owned())
+                let programs = run.steps.iter().all(|step| step.itself == Part::No);
+                let sign = if programs {
+                    Sign::Programs
+                } else {
+                    Sign::Everything
+                };
+                (sign, "Everything is updated".to_owned())
             });
         }
         if state.waits() {
@@ -418,7 +432,14 @@ impl App {
         }
         let plan = self.everything();
         if plan.has_others() {
-            return Some((Sign::Everything, plan.title()));
+            // One that is fetched by hand has no sign of its own beside this one.
+            let by_hand = update.is_none() && self.releases.told().is_some();
+            let sign = if plan.has_talia() || by_hand {
+                Sign::Everything
+            } else {
+                Sign::Programs
+            };
+            return Some((sign, plan.title()));
         }
         let failed = update.is_some_and(|update| {
             matches!(
