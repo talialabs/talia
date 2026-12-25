@@ -86,8 +86,8 @@ What `native/` does with a thread. The layout of the workspace is in
   it: nobody has tried.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
-  makes. `native/vendor/rune-host` is Rune's crate with that one condition
-  repaired, put in its place by `[patch]`; its README says when to delete it.
+  makes. `native/vendor/rune-host` is Rune's crate with that condition
+  repaired (and libXau's buffer, below), put in its place by `[patch]`; its README says when to delete it.
   That a covered window rests was seen on the Mac and on X. That an uncovered
   one draws at once, in the new fonts, was seen on X only: the Mac half is open.
 - On Linux a start without `XAUTHORITY` could die after about 200 ms (`malloc_consolidate():
