@@ -31,6 +31,12 @@ async fn asks(server: &Server, phone: &Phone, id: &str, ask: bool) -> Answer {
 
 /// The id of the session the phone got.
 async fn gets_in(server: &Server, phone: &Phone, id: &str) -> String {
+    let (id, _) = gets_in_with(server, phone, id).await;
+    id
+}
+
+/// The session the phone got, and its token.
+async fn gets_in_with(server: &Server, phone: &Phone, id: &str) -> (String, String) {
     let answer = asks(server, phone, id, false).await;
     assert_eq!(answer.status, 200, "{}", answer.body);
     let answer: Value = serde_json::from_str(&answer.body).unwrap();
@@ -40,7 +46,23 @@ async fn gets_in(server: &Server, phone: &Phone, id: &str) -> String {
     let authorization = format!("DPoP {token}");
     let shown = [("authorization", authorization.as_str()), ("dpop", &proof)];
     let me = server.who_is(&shown).await;
-    me["sessionId"].as_str().unwrap().to_owned()
+    (
+        me["sessionId"].as_str().unwrap().to_owned(),
+        token.to_owned(),
+    )
+}
+
+/// Changes the row of one session, as no request does.
+async fn changed(server: &Server, session: &str, change: &'static str) {
+    let id = session.to_owned();
+    let changed = server
+        .store
+        .write(move |tx| -> Result<_, talia_store::Error> {
+            let sql = format!("UPDATE auth_sessions SET {change} WHERE session_id = ?1");
+            Ok(tx.execute(&sql, [id])?)
+        })
+        .await;
+    assert_eq!(changed.unwrap(), 1);
 }
 
 async fn minutes(server: &Server, minutes: u64) {
@@ -52,9 +74,14 @@ async fn minutes(server: &Server, minutes: u64) {
 
 /// The socket's task has looked at the rows and waits.
 async fn watched(server: &Server) {
-    while server.clock.sleepers() == 0 {
-        server.settled().await;
-    }
+    let waits = async {
+        while server.clock.sleepers() == 0 {
+            server.settled().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), waits)
+        .await
+        .expect("nobody watches the socket");
 }
 
 /// Only a failing test waits this long.
@@ -105,6 +132,53 @@ async fn a_socket_ends_with_any_session_it_went_by() {
     assert!(!socket.ended.is_cancelled());
     revoke(&server, &owner, &second).await;
     ends(&socket).await;
+}
+
+#[tokio::test]
+async fn a_socket_does_not_go_on_with_somebody_else_or_with_fewer_rights() {
+    for change in ["subject = 'another'", "scopes = '[\"orchestration:read\"]'"] {
+        let server = Server::unscripted().await;
+        let phone = Phone::new();
+        let first = gets_in(&server, &phone, "first").await;
+        let socket = server.sessions.connected(&Server::session(&first)).await;
+        watched(&server).await;
+        minutes(&server, 55).await;
+        let second = gets_in(&server, &phone, "second").await;
+        changed(&server, &second, change).await;
+        assert!(!socket.ended.is_cancelled(), "{change}");
+        minutes(&server, 10).await;
+        ends(&socket).await;
+    }
+}
+
+/// The session it was opened with is over by then, and still counts.
+#[tokio::test]
+async fn a_device_ends_the_socket_of_its_session_before() {
+    for path in [
+        "/api/auth/clients/revoke",
+        "/api/auth/clients/revoke-others",
+    ] {
+        let server = Server::unscripted().await;
+        let phone = Phone::new();
+        let first = gets_in(&server, &phone, "first").await;
+        let socket = server.sessions.connected(&Server::session(&first)).await;
+        watched(&server).await;
+        minutes(&server, 55).await;
+        let (second, token) = gets_in_with(&server, &phone, "second").await;
+        let all = "scopes = json_insert(scopes, '$[#]', 'access:write')";
+        changed(&server, &second, all).await;
+        minutes(&server, 10).await;
+        watched(&server).await;
+        assert!(!socket.ended.is_cancelled(), "{path}");
+
+        let proof = phone.proof(&server, "ends", ("POST", path), Some(&token));
+        let authorization = format!("DPoP {token}");
+        let shown = [("authorization", authorization.as_str()), ("dpop", &proof)];
+        let request = post(path, &json!({ "sessionId": first }), &shown);
+        let answer = server.send(request).await;
+        assert_eq!(answer.status, 200, "{path}: {}", answer.body);
+        ends(&socket).await;
+    }
 }
 
 #[tokio::test]
