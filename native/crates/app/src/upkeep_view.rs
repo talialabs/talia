@@ -382,7 +382,8 @@ fn edited(app: &mut App, field: Field) -> &mut TextEdit {
     app.field(|main| Some(main.upkeep_field_mut(field)))
 }
 
-/// Escape takes back what was typed; without anything typed it closes the page as everywhere.
+/// Escape takes back the days that were typed. In every other field it saves what was typed and
+/// closes the page, as leaving the field does.
 fn discard(app: &mut App, field: Field, event: &KeyEvent) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
@@ -423,18 +424,14 @@ fn input(
         })
         .on_edit(move |app: &mut App| edited(app, field));
     // A field of days is saved when its row is left: its list is beside it.
-    let built = match field {
-        Field::Days(_) => built,
-        _ => built.on_blur(move |app: &mut App, _: &mut Tx| left(app, field)),
-    };
-    input_events(built.build(&look.kit).key(key), field)
-}
-
-/// Escape takes back what was typed into a field.
-fn input_events(built: El, field: Field) -> El {
-    built.on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-        discard(app, field, event)
-    })
+    match field {
+        Field::Days(_) => { built.build(&look.kit).key(key) }.on_key_preview(
+            move |app: &mut App, event: &KeyEvent, _: &mut Tx| discard(app, field, event),
+        ),
+        _ => { built.on_blur(move |app: &mut App, _: &mut Tx| left(app, field)) }
+            .build(&look.kit)
+            .key(key),
+    }
 }
 
 /// A field was left.
@@ -607,10 +604,7 @@ fn instructions(look: &Look, main: &Main) -> El {
         .on_blur(|app: &mut App, _: &mut Tx| left(app, Field::Instructions))
         .build(&look.kit)
         .prose()
-        .key("branch-instructions")
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            discard(app, Field::Instructions, event)
-        });
+        .key("branch-instructions");
     col()
         .key("row-branch-instructions")
         .child(setting_noted(

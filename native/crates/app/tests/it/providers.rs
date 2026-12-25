@@ -214,6 +214,32 @@ fn a_typed_variable_is_masked_sent_once_and_never_shown() {
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowName(id)), "PASS");
 }
 
+/// The value first, then the name: leaving the value saved nothing, for it had no name yet.
+#[test]
+fn escape_after_the_name_of_a_typed_variable_sends_its_value() {
+    let mut runtime = tall("providers-second");
+    press(&mut runtime, "provider-var-add");
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let id = rows.last().expect("the new row").id;
+    type_in(&mut runtime, &format!("provider-var-value-{id}"), TYPED);
+    type_in(&mut runtime, &format!("provider-var-name-{id}"), "PASS");
+    let sent = calls_made(&runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(calls_made(&runtime), sent + 1);
+    let payload = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Call { call, .. } => Some(call.payload.clone()),
+        _ => None,
+    });
+    let payload = payload.expect("a change");
+    let all = &payload["providerInstanceMutation"]["instance"]["environment"];
+    assert_eq!(
+        all[2],
+        json!({"name": "PASS", "value": TYPED, "sensitive": true})
+    );
+}
+
 /// Picks an entry of the select that is open.
 fn pick(runtime: &mut Runtime<App>, select: &str, words: &str) {
     press(runtime, &format!("{select}-trigger"));
@@ -977,6 +1003,22 @@ fn escape_in_what_the_server_runs_saves_nothing() {
     // Leaving the page after that sends nothing either.
     press(&mut runtime, "close-settings");
     assert_eq!(calls_made(&runtime), sent);
+}
+
+#[test]
+fn escape_in_a_providers_name_saves_it_and_closes_the_settings() {
+    let mut runtime = tall("providers-second");
+    let sent = calls_made(&runtime);
+    type_in(&mut runtime, "provider-name", "Lamp room");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(calls_made(&runtime), sent + 1);
+    let saved = actions(&runtime).iter().rev().find_map(|one| match one {
+        Action::Call { call, .. } => Some(call.payload.to_string()),
+        _ => None,
+    });
+    assert!(saved.is_some_and(|saved| saved.contains("\"displayName\":\"Lamp room\"")));
 }
 
 #[test]

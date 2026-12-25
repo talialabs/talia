@@ -5,7 +5,7 @@ use talia_native_client::attached::{File, Source};
 use talia_native_client::usage::{self, Provider, SUMMARY, iso, pools};
 use talia_native_client::{Action, Event};
 
-use crate::app::usage::{Breakdown, Metric};
+use crate::app::usage::{Breakdown, Metric, Pointer};
 use crate::app::usage_segment::part_of;
 use crate::app::{App, Main, Server};
 use crate::scenes::NOW;
@@ -137,6 +137,18 @@ pub fn page(app: &mut App, dark: bool, metric: Metric, breakdown: Breakdown) {
         main.usage.breakdown = breakdown;
         main.open_usage(NOW);
         answer(main, summary());
+    }
+}
+
+/// The pointer over the chart: what the column came to stands beside it.
+pub fn pointed(app: &mut App) {
+    page(app, false, Metric::Cost, Breakdown::Model);
+    if let Some(main) = app.main_mut() {
+        main.usage.hovered = Some(20);
+        main.usage.pointer = Pointer {
+            at: [400.0, 60.0],
+            width: 600.0,
+        };
     }
 }
 
