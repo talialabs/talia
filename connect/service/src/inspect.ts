@@ -6,9 +6,6 @@
 //
 //   run-in-copy inspect.ts                              with the settings of the environment
 //   run-in-copy inspect.ts --made-up [NAME=value ...]   with made-up ones, and only these
-import * as FS from "node:fs";
-import * as OS from "node:os";
-import * as Path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import * as Alchemy from "alchemy";
@@ -18,6 +15,7 @@ import * as Effect from "effect/Effect";
 
 import stack, { program } from "../alchemy.run.ts";
 import { managedEndpointTunnelNamePrefix } from "../src/deploymentConfig.ts";
+import { useMadeUpSettings } from "./madeUp.ts";
 
 /** Written here a second time on purpose: a change of the patch alone must not order anything bigger. */
 const DATABASE = {
@@ -47,26 +45,7 @@ const STAGE = "prod";
 
 const [madeUp, ...changed] = process.argv.slice(2);
 if (madeUp === "--made-up") {
-  // An empty home as well: nothing on this machine may be read by mistake.
-  const home = FS.mkdtempSync(Path.join(OS.tmpdir(), "connect-inspect-"));
-  process.on("exit", () => FS.rmSync(home, { recursive: true, force: true }));
-  const { PATH } = process.env;
-  for (const name of Object.keys(process.env)) delete process.env[name];
-  Object.assign(process.env, {
-    PATH,
-    HOME: home,
-    CI: "1",
-    RELAY_API_ZONE_NAME: "example.test",
-    RELAY_TUNNEL_ZONE_NAME: "example.test",
-    CLOUDFLARE_ACCOUNT_ID: "none",
-    RELAY_CLOUDFLARE_API_TOKEN: "none",
-    APNS_ENABLED: "false",
-    CLERK_SECRET_KEY: "none",
-    CLERK_PUBLISHABLE_KEY: "none",
-    CLERK_JWT_AUDIENCE: "none",
-    RELAY_MAX_TUNNELS: "900",
-    ...Object.fromEntries(changed.map((setting) => setting.split(/=(.*)/su))),
-  });
+  useMadeUpSettings(Object.fromEntries(changed.map((setting) => setting.split(/=(.*)/su))));
 }
 
 const { resources, actions } = await Effect.runPromise(
