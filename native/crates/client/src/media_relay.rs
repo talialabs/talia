@@ -6,6 +6,10 @@
 //!
 //! An address holds 128 random bits and names one file. It works until the client is gone, and no
 //! longer than the server's own signature on the file does.
+//!
+//! The system's web engine gets an HTML file the same way, and with it what lies beside the file and
+//! below ([`Relay::page`]): the server's token names that folder, and nothing else of the server can
+//! be asked for through such an address. The page is given no session either.
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -23,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
+use crate::file_tools;
 use crate::http::HttpError;
 use crate::keys::{Keys, Unanswered};
 use crate::pictures;
@@ -33,13 +38,22 @@ const MOST: usize = 256;
 /// How long the server may take to say what the file is.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-const ASKED: [HeaderName; 2] = [header::RANGE, header::IF_RANGE];
+const ASKED: [HeaderName; 3] = [header::RANGE, header::IF_RANGE, header::IF_NONE_MATCH];
 const TOLD: [HeaderName; 5] = [
     header::CONTENT_LENGTH,
     header::CONTENT_RANGE,
     header::ACCEPT_RANGES,
     header::ETAG,
     header::LAST_MODIFIED,
+];
+/// And of a page and its files. Not the server's policy, which takes a page's origin away so that
+/// it cannot reach the web app it is shown in: here it is in an engine of its own, and without an
+/// origin it would get neither its modules nor its data.
+const TOLD_OF_PAGE: [HeaderName; 4] = [
+    header::CONTENT_TYPE,
+    header::CACHE_CONTROL,
+    header::X_CONTENT_TYPE_OPTIONS,
+    header::VARY,
 ];
 
 type Body = BoxBody<Bytes, hyper::Error>;
@@ -63,7 +77,15 @@ impl Played {
 struct Shared {
     secret: String,
     path: String,
-    kind: &'static str,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    /// One file of this type.
+    File(&'static str),
+    /// A page, with what lies in its folder.
+    Page,
 }
 
 #[derive(Default)]
@@ -92,6 +114,27 @@ impl Drop for Relay {
 impl Relay {
     /// An address for the file at the server's `path`, once the server has said that it is there.
     pub(crate) async fn open(&self, keys: &Keys, path: &str) -> Result<Played, HttpError> {
+        let (ending, kind) = kind_of(path);
+        // With its ending: a player also goes by that.
+        self.put(keys, path, &format!("file{ending}"), Kind::File(kind))
+            .await
+    }
+
+    /// An address for the HTML file at the server's `path`, once the server has said that it is
+    /// there. What the page asks for by an address in its folder is got from there.
+    pub(crate) async fn page(&self, keys: &Keys, path: &str) -> Result<Played, HttpError> {
+        let name = path.split(['?', '#']).next().unwrap_or_default();
+        let name = name.rsplit('/').next().unwrap_or_default();
+        self.put(keys, path, name, Kind::Page).await
+    }
+
+    async fn put(
+        &self,
+        keys: &Keys,
+        path: &str,
+        name: &str,
+        kind: Kind,
+    ) -> Result<Played, HttpError> {
         let size = tokio::time::timeout(PATIENCE, size_of(keys, path))
             .await
             .map_err(|_| HttpError::Silent)??;
@@ -99,15 +142,21 @@ impl Relay {
         let mut random = [0_u8; 16];
         getrandom::fill(&mut random).map_err(|error| unready(&error))?;
         let secret: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-        let (ending, kind) = kind_of(path);
         let port = self.port(keys).await.map_err(|error| unready(&error))?;
         let files = Arc::clone(&lock(&self.0).files);
         let mut files = lock(&files);
+        // Shown before: the engine goes on at the same address after a change of the page.
+        if matches!(kind, Kind::Page) {
+            let is_it = |one: &&Shared| matches!(one.kind, Kind::Page) && one.path == path;
+            if let Some(one) = files.iter().find(is_it) {
+                let address = format!("http://127.0.0.1:{port}/{}/{name}", one.secret);
+                return Ok(Played { address, size });
+            }
+        }
         if files.len() >= MOST {
             files.pop_front();
         }
-        // With its ending: a player also goes by that.
-        let address = format!("http://127.0.0.1:{port}/{secret}/file{ending}");
+        let address = format!("http://127.0.0.1:{port}/{secret}/{name}");
         files.push_back(Shared {
             secret,
             path: path.to_owned(),
@@ -210,6 +259,18 @@ fn bare(status: StatusCode) -> Response<Body> {
     answer
 }
 
+/// Whether an address hides a way up in what is written as `%2F` or `%5C`. One in the open is
+/// resolved like any other, and then has to end in the page's folder.
+fn climbs(address: &str) -> bool {
+    let address = address.to_ascii_lowercase();
+    let hides = address.contains("%2f") || address.contains("%5c");
+    let plain = address
+        .replace("%2e", ".")
+        .replace("%2f", "/")
+        .replace("%5c", "/");
+    hides && plain.split('/').any(|part| part == "..")
+}
+
 /// Those of `names` that `from` has.
 fn passed<'a>(
     from: &'a HeaderMap,
@@ -228,12 +289,18 @@ async fn answer(
     if ![Method::GET, Method::HEAD].contains(request.method()) {
         return bare(StatusCode::METHOD_NOT_ALLOWED);
     }
-    let secret = request.uri().path().split('/').nth(1).unwrap_or_default();
+    let asked = request.uri().path().strip_prefix('/').unwrap_or_default();
+    let (secret, inside) = asked.split_once('/').unwrap_or((asked, ""));
     let found = {
         let files = lock(files);
         let file = files.iter().find(|file| file.secret == secret);
         file.map(|file| (file.path.clone(), file.kind))
     };
+    let found = found.and_then(|(path, kind)| match kind {
+        Kind::File(_) => Some((path, kind)),
+        Kind::Page if climbs(inside) => None,
+        Kind::Page => Some((file_tools::beside(&path, inside)?, kind)),
+    });
     let Some((path, kind)) = found else {
         return bare(StatusCode::NOT_FOUND);
     };
@@ -246,7 +313,8 @@ async fn answer(
     };
     let (parts, body) = got.into_parts();
     // No one is sent elsewhere, and no words of a refusal are passed on.
-    if !parts.status.is_success() && parts.status != StatusCode::RANGE_NOT_SATISFIABLE {
+    let is_told = [StatusCode::RANGE_NOT_SATISFIABLE, StatusCode::NOT_MODIFIED];
+    if !parts.status.is_success() && !is_told.contains(&parts.status) {
         return bare(if parts.status.is_client_error() {
             parts.status
         } else {
@@ -259,7 +327,19 @@ async fn answer(
     for (name, value) in passed(&parts.headers, &TOLD) {
         told.insert(name, value.clone());
     }
-    told.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    match kind {
+        Kind::File(kind) => {
+            told.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+        }
+        Kind::Page => {
+            for (name, value) in passed(&parts.headers, &TOLD_OF_PAGE) {
+                told.insert(name, value.clone());
+            }
+            // The address is the page's own secret: no other site is told it.
+            let quiet = HeaderValue::from_static("same-origin");
+            told.insert(header::REFERRER_POLICY, quiet);
+        }
+    }
     answer
 }
 

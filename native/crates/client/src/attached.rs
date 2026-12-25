@@ -104,6 +104,9 @@ pub enum Source {
     /// a [`Played`](crate::media_relay::Played) with an address on this machine, and no bytes of the
     /// file are got yet.
     Played(String),
+    /// An HTML file of the server's by the path it gave, for the system's web engine, which gets
+    /// what lies beside it too. Answers as [`Played`](Self::Played) does.
+    Shown(String),
     /// It is here already.
     File(Arc<[u8]>),
 }

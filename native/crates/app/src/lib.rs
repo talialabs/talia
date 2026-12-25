@@ -412,6 +412,7 @@ mod warnings_view;
 mod ways_on_scenes;
 mod ways_scenes;
 mod ways_view;
+pub mod web_engine;
 mod webhook_view;
 mod window_frame_scenes;
 mod window_frame_view;
@@ -503,6 +504,7 @@ fn host_in(
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
         app.clips = notify.then(clips::machine);
+        app.web_engine = notify.then(web_engine::machine).flatten();
         app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;

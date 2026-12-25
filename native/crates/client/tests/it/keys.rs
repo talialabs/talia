@@ -103,6 +103,18 @@ impl Address {
                 }
                 continue;
             }
+            if text.starts_with("get /api/assets/page/") {
+                let named = text.split(' ').nth(1).unwrap_or_default();
+                let answer = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: secret=1\r\n\
+                     Content-Security-Policy: sandbox\r\nContent-Length: {}\r\n\r\n{named}",
+                    named.len()
+                );
+                if stream.write_all(answer.as_bytes()).await.is_err() {
+                    return;
+                }
+                continue;
+            }
             let body = if text.starts_with("get /.well-known/t3/environment ") {
                 let id = if later { "another" } else { "mine" };
                 format!(
@@ -205,6 +217,10 @@ fn everything(client: &Client, file: &std::path::Path, from: u64) {
         (
             from + 15,
             Source::Played("/api/assets/s/run.mp4".to_owned()),
+        ),
+        (
+            from + 16,
+            Source::Shown("/api/assets/s/index.html".to_owned()),
         ),
     ] {
         client.act(Action::Fetch {
@@ -461,4 +477,78 @@ async fn the_systems_player_gets_the_parts_it_asks_for_and_nothing_of_another_se
         "{head}"
     );
     address.given_nothing();
+}
+
+#[tokio::test]
+async fn the_web_engine_gets_a_page_with_its_folder_and_nothing_else_of_the_server() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let origin = format!("http://{}", listener.local_addr().expect("a port"));
+    let address = Arc::new(Address::default());
+    let _serving = tokio::spawn(Arc::clone(&address).serve(listener));
+    let mut client = Client::start(
+        Session {
+            origin,
+            environment_id: "mine".to_owned(),
+            label: "A box".to_owned(),
+            token: TOKEN.into(),
+        },
+        || {},
+    )
+    .expect("a thread");
+    let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
+    connected.await.expect("connected");
+    let mut places = Vec::new();
+    // Asked for twice: after a change the engine goes on at the same address.
+    for number in [1, 2] {
+        client.act(Action::Fetch {
+            number,
+            source: Source::Shown("/api/assets/page/index.html".to_owned()),
+            decode: |_| None,
+        });
+        for _ in 0..200 {
+            if let Some(Event::Fetched { file, .. }) = client.event() {
+                let bytes = file.expect("an address").bytes;
+                places.push(Played::read(&bytes).expect("an address").address);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+    assert_eq!(places.len(), 2);
+    assert_eq!(places[0], places[1]);
+    let (at, path) = { places[0].strip_prefix("http://") }
+        .and_then(|rest| rest.split_once('/'))
+        .expect("an address");
+    let folder = path.strip_suffix("/index.html").expect("the page's name");
+    for (asked, got) in [
+        ("index.html", "/api/assets/page/index.html"),
+        ("css/a%20b.css?v=1", "/api/assets/page/css/a%20b.css"),
+        ("css/../b.js", "/api/assets/page/b.js"),
+    ] {
+        let (head, body) = play(at, &format!("/{folder}/{asked}"), "0-").await;
+        assert!(head.starts_with("http/1.1 200 "), "{asked}: {head}");
+        assert!(head.contains("content-type: text/html"), "{head}");
+        assert!(head.contains("referrer-policy: same-origin"), "{head}");
+        assert!(
+            !head.contains("cookie") && !head.contains("sandbox"),
+            "{head}"
+        );
+        assert_eq!(String::from_utf8_lossy(&body), got);
+    }
+    for asked in [
+        "../signed/run.mp4",
+        "%2e%2e/signed/run.mp4",
+        "a/../../signed/run.mp4",
+        "/another.example/x",
+        "..%5csigned/run.mp4",
+        "css/%2E%2e%2Fb.js",
+    ] {
+        let (head, _) = play(at, &format!("/{folder}/{asked}"), "0-").await;
+        assert!(head.starts_with("http/1.1 404 "), "{asked}: {head}");
+    }
+    let heard = address.heard.lock().expect("heard");
+    let pages = { heard.iter() }.filter(|(_, request)| request.contains("/api/assets/"));
+    for (_, request) in pages {
+        assert!(!request.contains(TOKEN), "{request}");
+    }
 }

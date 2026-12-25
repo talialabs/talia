@@ -17,6 +17,7 @@ pub(super) fn waits(action: &Action) -> bool {
             source,
             Source::Path(_)
                 | Source::Played(_)
+                | Source::Shown(_)
                 | Source::Own(_)
                 | Source::Media { served: true, .. }
         ),

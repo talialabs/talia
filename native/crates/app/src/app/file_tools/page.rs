@@ -1,23 +1,32 @@
-//! An HTML file drawn in its tab (`WorkspaceBrowserPreview`), by this computer ([`own_page`]), for
-//! as long as the file is shown that way.
+//! An HTML file drawn in its tab (`WorkspaceBrowserPreview`), by this computer, for as long as the
+//! file is shown that way: by the system's web engine where the app has one ([`Engine`]), else as
+//! the pages agents show ([`own_page`]).
 //!
 //! The web app has a sandboxed frame there. A page that is not on the screen is closed, so that
 //! nothing of the folder runs unseen.
 //!
 //! [`own_page`]: super::super::own_page
 
+use std::rc::Rc;
 use std::sync::Arc;
 
+use rune::Waker;
 use serde_json::Value;
 use talia_native_client::attached::Source;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools;
+use talia_native_client::media_relay::Played;
+use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::super::conversation::Opened;
 use super::super::pane::PaneId;
 use super::super::right::Surface;
 use super::Main;
+use crate::web_engine::{Engine, Web};
+
+/// How often a page looks whether the window has a place for it.
+const SOON: Millis = 30;
 
 /// How far the page of a file is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +35,8 @@ pub enum At {
     Opening,
     /// It is drawn, by its name among the pages.
     Page(String),
+    /// The web engine runs it.
+    Web,
     /// Why there is none.
     Failed(String),
 }
@@ -40,6 +51,8 @@ pub struct Preview {
     /// The file's text as it was when the page was asked for, or as it was first read since.
     seen: Option<Arc<str>>,
     at: At,
+    /// What the web engine runs, and the address it was got from.
+    web: Option<(Rc<dyn Web>, String)>,
     /// The server's revision of the page and of the files it asked for, where it tells one.
     revision: Option<String>,
     /// The workspace's state when the revision was last asked.
@@ -140,9 +153,12 @@ impl Main {
         };
         self.file_tools.page_number += 1;
         let number = self.file_tools.page_number;
-        let at = match self.page.preview.take().map(|before| before.at) {
-            Some(At::Page(name)) => At::Page(name),
-            _ => At::Opening,
+        let (at, web) = match self.page.preview.take() {
+            Some(before) => match before.at {
+                At::Page(_) | At::Web => (before.at, before.web),
+                At::Opening | At::Failed(_) => (At::Opening, None),
+            },
+            None => (At::Opening, None),
         };
         self.page.preview = Some(Preview {
             number,
@@ -150,6 +166,7 @@ impl Main {
             path,
             seen,
             at,
+            web,
             revision: None,
             workspace: self.workspace_revision(),
             asking: false,
@@ -178,6 +195,17 @@ impl Main {
                 main.without_page(number, &refusal);
                 return;
             };
+            if main.file_tools.engine.is_some() {
+                main.get_file(
+                    Source::Shown(address),
+                    |_| None,
+                    move |main, file| match file {
+                        Ok(file) => main.run_file_page(number, &file.bytes),
+                        Err(refusal) => main.without_page(number, &refusal),
+                    },
+                );
+                return;
+            }
             main.get_file(
                 Source::Path(address.clone()),
                 |_| None,
@@ -202,6 +230,60 @@ impl Main {
         self.show_page_of_file(&name, text, address);
     }
 
+    /// With an engine, an HTML file runs there.
+    pub fn set_web_engine(&mut self, engine: Option<Rc<dyn Engine>>, waker: Option<Waker>) {
+        self.file_tools.engine = engine;
+        self.file_tools.waker = waker;
+    }
+
+    /// Has the web engine show the page at the address on this machine that `bytes` name. The same
+    /// address again is the same page after a change: it is loaded anew at its place.
+    fn run_file_page(&mut self, number: u64, bytes: &[u8]) {
+        let (engine, waker) = (
+            self.file_tools.engine.clone(),
+            self.file_tools.waker.clone(),
+        );
+        let Some(preview) = self.asked_page(number) else {
+            return;
+        };
+        let (Some(played), Some(engine)) = (Played::read(bytes), engine) else {
+            return;
+        };
+        let address = played.address;
+        match &mut preview.web {
+            Some((web, at)) if *at == address => web.reload(),
+            Some((web, at)) => {
+                web.show(&address);
+                *at = address;
+            }
+            none => *none = Some((engine.open(&address, waker), address)),
+        }
+        preview.at = At::Web;
+    }
+
+    /// What the web engine runs for this pane.
+    #[must_use]
+    pub(crate) fn file_web(&self) -> Option<&dyn Web> {
+        let (web, _) = self.page.preview.as_ref()?.web.as_ref()?;
+        Some(&**web)
+    }
+
+    /// Starts a page once the window has a place for it. Whether something is to be drawn anew, and
+    /// when to look again.
+    pub(in crate::app) fn tick_file_web(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        match self.file_web().map(Web::tend) {
+            Some(Ok(false)) => (false, Some(now + SOON)),
+            Some(Err(why)) => {
+                if let Some(preview) = &mut self.page.preview {
+                    preview.web = None;
+                    preview.at = At::Failed(why);
+                }
+                (true, None)
+            }
+            Some(Ok(true)) | None => (false, None),
+        }
+    }
+
     /// The workspace changed: the server is asked whether the page or a file it loaded did, and
     /// the page is drawn anew if so. Where it cannot say, every change draws it anew, as in the web
     /// app.
@@ -210,7 +292,7 @@ impl Main {
         let Some(preview) = &self.page.preview else {
             return;
         };
-        let drawn = matches!(preview.at, At::Page(_));
+        let drawn = matches!(preview.at, At::Page(_) | At::Web);
         if !drawn || preview.asking || preview.workspace == workspace || !self.connected() {
             return;
         }
@@ -252,9 +334,10 @@ impl Main {
         };
         preview.is_lost = refusal.tag == NOT_REACHED;
         // What is drawn stays until there is a connection again.
-        if preview.is_lost && matches!(preview.at, At::Page(_)) {
+        if preview.is_lost && matches!(preview.at, At::Page(_) | At::Web) {
             return;
         }
+        preview.web = None;
         let before = std::mem::replace(&mut preview.at, At::Failed(refusal.text.clone()));
         if let At::Page(name) = before {
             self.drop_page_of_file(&name);
@@ -387,6 +470,95 @@ mod tests {
             main.show_at_once(view);
         }
         assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
+    }
+
+    /// What a made-up engine was told, in its order.
+    #[derive(Debug, Default)]
+    struct Told(std::cell::RefCell<Vec<String>>);
+
+    impl Web for Told {
+        fn show(&self, address: &str) {
+            self.0.borrow_mut().push(format!("show {address}"));
+        }
+        fn reload(&self) {
+            self.0.borrow_mut().push("reload".into());
+        }
+        fn tend(&self) -> Result<bool, String> {
+            Ok(true)
+        }
+        fn links(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn draw(&self, place: rune::El) -> rune::El {
+            place
+        }
+    }
+
+    struct MadeUp(Rc<Told>);
+
+    impl Engine for MadeUp {
+        fn open(&self, address: &str, _: Option<Waker>) -> Rc<dyn Web> {
+            self.0.0.borrow_mut().push(format!("open {address}"));
+            Rc::clone(&self.0) as Rc<dyn Web>
+        }
+    }
+
+    /// The server gives the page's address, and this machine the one for the engine.
+    fn run(main: &mut Main, address: &str) {
+        let number = *asked(main, "assets.createUrl").last().expect("asked");
+        let there = json!({ "relativeUrl": "/api/assets/made-up/index.html" });
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(there),
+        });
+        let Server::Scripted(actions) = &main.server else {
+            unreachable!("a script")
+        };
+        let number = { actions.iter().rev() }
+            .find_map(|action| match action {
+                Action::Fetch {
+                    number,
+                    source: Source::Shown(_),
+                    ..
+                } => Some(*number),
+                _ => None,
+            })
+            .expect("the page is got for the engine");
+        let bytes = json!({ "address": address, "size": 1 }).to_string();
+        main.heard(Event::Fetched {
+            number,
+            file: Ok(talia_native_client::attached::File {
+                bytes: bytes.into_bytes().into(),
+                decoded: None,
+            }),
+        });
+    }
+
+    #[test]
+    fn with_a_web_engine_the_page_runs_there_and_a_change_loads_it_anew_at_its_place() {
+        let mut app = drawn();
+        let main = app.main_mut().expect("the main screen");
+        let told = Rc::new(Told::default());
+        main.set_web_engine(Some(Rc::new(MadeUp(Rc::clone(&told)))), None);
+        main.close_file_page();
+        main.sync_file_page();
+        run(main, "http://127.0.0.1:1/a/index.html");
+        assert_eq!(main.file_page("site/index.html"), Some(&At::Web));
+        main.draw_file_page_again();
+        // What is there stays until the new one is.
+        assert!(main.file_web().is_some());
+        run(main, "http://127.0.0.1:1/a/index.html");
+        main.draw_file_page_again();
+        run(main, "http://127.0.0.1:1/b/index.html");
+        let wanted = [
+            "open http://127.0.0.1:1/a/index.html",
+            "reload",
+            "show http://127.0.0.1:1/b/index.html",
+        ];
+        assert_eq!(*told.0.borrow(), wanted);
+        main.close_file_page();
+        assert!(main.file_web().is_none());
+        assert_eq!(Rc::strong_count(&told), 2, "nothing of it runs on");
     }
 
     #[test]

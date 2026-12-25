@@ -5,6 +5,9 @@
 //! `media-rests` opens the thread with a video and a sound and says when both are open,
 //! `media-video` plays the one again and again, `media-sound` first the one and then the other.
 //!
+//! `web-page` opens an HTML file of that thread's project in the side panel and says when the web
+//! engine has it.
+//!
 //! In a build for the trial of the update ([`TRIAL`]) `update` presses the arrow once a version is
 //! ready. In every other build it does nothing.
 
@@ -16,9 +19,12 @@ use talia_native_client::updater::signature::TRIAL;
 use crate::app::players::Face;
 
 use super::Main;
+use super::right::Surface;
 
 /// The variable, read once a view has arrived.
 const NAME: &str = "TALIA_APP_TRIAL";
+/// Its value that opens an HTML file.
+const PAGE: &str = "web-page";
 
 /// Whether an update that is ready is installed without a press.
 pub(super) fn updates() -> bool {
@@ -34,7 +40,7 @@ impl Main {
         if !was_loaded && self.view.shell.loaded {
             let threads = self.view.shell.threads.len();
             eprintln!("talia: connected, {threads} threads listed");
-            if trial.starts_with("media-") {
+            if trial.starts_with("media-") || trial == PAGE {
                 self.open_thread("media");
             }
             if trial == "new-thread" {
@@ -44,6 +50,21 @@ impl Main {
         }
         if !was_there && self.thread().is_some() {
             eprintln!("talia: a thread is open");
+            if trial == PAGE {
+                self.open_surface(Surface::File("media/page/index.html".to_owned()));
+            }
+        }
+    }
+
+    /// Whenever the page of a file was looked at.
+    pub(super) fn trial_of_page(&mut self) {
+        static SAID: OnceLock<()> = OnceLock::new();
+        if SAID.get().is_none()
+            && self.file_web().is_some_and(|web| web.tend() == Ok(true))
+            && std::env::var(NAME).is_ok_and(|trial| trial == PAGE)
+            && SAID.set(()).is_ok()
+        {
+            eprintln!("talia: the web engine has the page");
         }
     }
 

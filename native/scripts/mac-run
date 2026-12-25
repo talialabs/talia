@@ -176,6 +176,7 @@ look() {
     media-rests) want="the video and the sound are open" ;;
     media-video) want="the video plays on from another place" ;;
     media-sound) want="the sound plays and the video has stopped" ;;
+    web-page) want="the web engine has the page" ;;
   esac
   if ! said "$log" "talia: connected" || ! said "$log" "talia: $want"; then
     picture "$name"
@@ -353,6 +354,8 @@ if [ -z "$only" ]; then
   look media-rests Light media-rests
   look media-video Dark media-video
   look media-sound Light media-sound
+  # An HTML file of the project in the side panel: the page itself says what works there.
+  look web-page Light web-page
 fi
 
 # What macOS wrote down if the app crashed.
