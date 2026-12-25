@@ -14,6 +14,7 @@ mod protocol;
 mod seat;
 mod state;
 
+use std::ffi::OsString;
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
@@ -22,8 +23,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use wayland_server::Display;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use wayland_server::{Display, ListeningSocket};
 
 pub use keys::Held;
 pub use pixels::Picture;
@@ -96,6 +97,16 @@ pub enum Heard {
 pub struct Screen {
     tell: Sender<Tell>,
     wake: UnixStream,
+    /// The display of the helpers is there as long as this is.
+    _helpers: Option<UnixStream>,
+}
+
+/// The program's way to it, for [`program::start`].
+#[derive(Debug)]
+pub struct Way {
+    stream: UnixStream,
+    /// The name of the display of its helpers.
+    helpers: Option<OsString>,
 }
 
 struct Leaves(Arc<Mutex<bool>>);
@@ -107,15 +118,11 @@ impl ClientData for Leaves {
 }
 
 impl Screen {
-    /// Opens it, on a thread of its own, which calls `heard`. The stream is the program's: its
-    /// number belongs into `WAYLAND_SOCKET`.
+    /// Opens it, on a thread of its own, which calls `heard`.
     ///
     /// # Errors
     /// When the system gives no sockets or no thread.
-    pub fn open(
-        size: Size,
-        heard: impl Fn(Heard) + Send + 'static,
-    ) -> io::Result<(Self, UnixStream)> {
+    pub fn open(size: Size, heard: impl Fn(Heard) + Send + 'static) -> io::Result<(Self, Way)> {
         let (ours, theirs) = UnixStream::pair()?;
         let (wake, woken) = UnixStream::pair()?;
         wake.set_nonblocking(true)?;
@@ -135,7 +142,17 @@ impl Screen {
                 }
                 heard(Heard::Gone);
             })?;
-        Ok((Self { tell, wake }, theirs))
+        let (screen, helpers) = helpers().unzip();
+        let screen = Self {
+            tell,
+            wake,
+            _helpers: screen,
+        };
+        let way = Way {
+            stream: theirs,
+            helpers,
+        };
+        Ok((screen, way))
     }
 
     /// Nothing happens where the program is gone.
@@ -143,6 +160,55 @@ impl Screen {
         if self.tell.send(tell).is_ok() {
             // Full means that it is awake.
             let _ = io::Write::write(&mut &self.wake, &[0]);
+        }
+    }
+}
+
+/// WebKitGTK up to 2.50 draws a page in a process that ends when it finds no display, though it
+/// shows nothing on one. That one gets a display apart, with a name: what a page has taken over
+/// there reaches nothing of the window. Newer ones never ask for it, and where it cannot be, they
+/// run all the same. It ends with the stream.
+fn helpers() -> Option<(UnixStream, OsString)> {
+    let listens = ListeningSocket::bind_auto("talia-web", 0..64).ok()?;
+    let name = listens.socket_name()?.to_owned();
+    let (stays, ends) = UnixStream::pair().ok()?;
+    thread::Builder::new()
+        .name("web-helpers".to_owned())
+        .spawn(move || {
+            if let Err(error) = help(&listens, &ends) {
+                eprintln!("talia: the display of the web engine's helpers ended: {error}");
+            }
+        })
+        .ok()?;
+    Some((stays, name))
+}
+
+fn help(listens: &ListeningSocket, ends: &UnixStream) -> io::Result<()> {
+    let mut display = Display::<State>::new().map_err(io::Error::other)?;
+    let mut handle = display.handle();
+    protocol::offer(&handle);
+    let size = Size {
+        width: 1,
+        height: 1,
+        scale: 1,
+    };
+    let mut state = State::new(handle.clone(), size, Arc::new(|_| {}));
+    loop {
+        while let Some(stream) = listens.accept()? {
+            handle.insert_client(stream, Arc::new(()))?;
+        }
+        display.dispatch_clients(&mut state)?;
+        display.flush_clients()?;
+        let backend = display.backend();
+        let mut looked = [
+            PollFd::from_borrowed_fd(backend.poll_fd(), PollFlags::IN),
+            PollFd::new(listens, PollFlags::IN),
+            PollFd::new(ends, PollFlags::IN),
+        ];
+        match poll(&mut looked, None) {
+            Ok(_) if !looked[2].revents().is_empty() => return Ok(()),
+            Ok(_) | Err(rustix::io::Errno::INTR) => {}
+            Err(error) => return Err(error.into()),
         }
     }
 }

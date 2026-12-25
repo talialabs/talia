@@ -8,6 +8,8 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, Stdio};
 
+use crate::Way;
+
 static PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/web-engine"));
 
 /// Whether this build has it.
@@ -16,12 +18,12 @@ pub fn is_there() -> bool {
     !PROGRAM.is_empty()
 }
 
-/// Starts it with a display of its own, `screen`, and the script that runs before a page's. The
+/// Starts it with a display of its own, the one `way` goes to, and the script that runs before a page's. The
 /// stream takes and gives lines, see `main.c`.
 ///
 /// # Errors
 /// When the system starts no program that is not on a disk.
-pub fn start(screen: UnixStream, script: &str) -> io::Result<(Child, UnixStream)> {
+pub fn start(way: Way, script: &str) -> io::Result<(Child, UnixStream)> {
     let flags = rustix::fs::MemfdFlags::CLOEXEC;
     let mut file = File::from(rustix::fs::memfd_create("talia-web", flags)?);
     file.write_all(PROGRAM)?;
@@ -35,10 +37,14 @@ pub fn start(screen: UnixStream, script: &str) -> io::Result<(Child, UnixStream)
         // Signs come made up, and nothing of the page is told to the desktop.
         .env("GTK_IM_MODULE", "gtk-im-context-simple")
         .env("NO_AT_BRIDGE", "1")
-        .stdin(Stdio::from(OwnedFd::from(screen)))
+        .stdin(Stdio::from(OwnedFd::from(way.stream)))
         .stdout(Stdio::from(OwnedFd::from(line)));
     for other in ["DISPLAY", "WAYLAND_DISPLAY", "GTK_MODULES"] {
         command.env_remove(other);
+    }
+    // The program itself takes the socket first; those it starts have only the name.
+    if let Some(name) = way.helpers {
+        command.env("WAYLAND_DISPLAY", name);
     }
     // GDK asks for one though it is given the connection.
     if std::env::var_os("XDG_RUNTIME_DIR").is_none() {

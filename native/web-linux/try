@@ -8,6 +8,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 program=$(realpath "$1")
 work=$(mktemp -d)
+# A desktop has one; an engine up to 2.50 finds its display there.
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$work}
 export PYTHONUNBUFFERED=1 TALIA_WEB_ENGINE=$program
 python3 -m http.server --bind 127.0.0.1 --directory "$here" 0 >"$work/server" 2>&1 & server=$!
 trap 'kill $server 2>/dev/null; rm -rf "$work"' EXIT

@@ -3033,7 +3033,10 @@ thread and the width of the list stay.
 - WebKitGTK cannot be put into another program's Wayland window, and GTK 3 is not wanted in the app. So
   the app is the program's display: `crates/display` speaks as much Wayland as GTK 3 asks for, over a
   socket pair, on X11 and Wayland alike. It gets the window and its menus as pictures in shared memory
-  (read, not mapped) and shows them as the browser tab's. Nothing listens in the file system.
+  (read, not mapped) and shows them as the browser tab's.
+- Up to 2.50 (Ubuntu 22.04) the process that runs the page ends when it finds no display, though it
+  shows nothing on one. It gets one apart, by a name in `XDG_RUNTIME_DIR` (`talia-web-<n>`), from which
+  nothing reaches the window. 2.52 never asks.
 - GTK takes whole pixels to a point: at 1.5 it draws at 2, and the picture is made smaller.
 - A key goes by its place on a US keyboard, whatever the person's is; a sign that has none there gets a
   key made for it in a new map (`keys.rs`). Rune repeats a held key, the program does not.
