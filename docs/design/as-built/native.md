@@ -2980,7 +2980,8 @@ thread and the width of the list stay.
 - An open file is read again when its tab is shown, not while it stays open.
 - Not built yet: PDF (the decoder's name, licence and size go to the lead
   before it is added).
-- An HTML file has Preview and Source (kept on the device, Preview first). The app draws it itself,
+- An HTML file has Preview and Source (kept on the device, Preview first). On a Mac the system's web
+  engine runs it (`web_engine.rs`, below); elsewhere the app draws it itself,
   as it does the pages agents show (`native-html.md`; `app/file_tools/page.rs`,
   `file_tools_view/page.rs`); until December 25, 2026 a hidden tab of the server's browser did. The
   text and what lies beside it (style sheets, scripts, pictures, fonts) come over the asset URL the
@@ -2990,14 +2991,40 @@ thread and the width of the list stay.
   another text; when, after a change in the workspace, the server gives the page another
   `fileRevision` (the page and the files it loaded, as in the web app); and on the refresh key. It
   is closed as soon as it is not on the screen. A link to a file beside it opens that file.
-- Not there in such a page: anything from the internet (a script or a font of a CDN; the page says
+- Not there in a page the app draws itself: anything from the internet (a script or a font of a CDN; the page says
   what it lacks), a file that a script asks for only after the page is
   there, zoom, and links to a place within the page (`#parts`), which do nothing.
 - Not carried over from the web viewer: "Open in preview browser", keeping the
   scroll position when the page is drawn again, and following the app's light or
   dark.
 
+### An HTML file in the system's web engine
+
+- `web_engine.rs` has the engine as a trait: a `WKWebView` through the crate `wry`, in a `NativeView` of
+  Rune's, which puts it at its place, clips it, hides it behind a dialog and cuts out what lies over
+  it. Only the running app has one (`notify`), so tests and pictures draw the file themselves.
+- The view is made at the first look after the slot is in a window: `wry` ends the program without one.
+- The page comes from this machine: `media_relay.rs` gives it an address with 128 random bits, and what
+  is asked below that address is asked of the server in the page's folder (`file_tools::beside`).
+  Nothing else of the server can be named, and no session goes with it. The server's `sandbox` policy
+  is left out there: it takes the origin away, and with it modules, `fetch` of the page's own data
+  and storage. It protects the web app the page is a frame of; here there is none.
+- The internet is there as in a browser, over https (decided by the user on December 25, 2026), so a page can send
+  out what it reads in its folder. It gets no camera, microphone or place, downloads nothing, opens no
+  window, and what it stores is gone with it.
+- A link out of the folder goes to the person's browser: a script before the page's own gives it
+  `target=_blank`, and the engine then asks for a window, which it does only after a press: `vendor/wry`
+  says so to it, since on a Mac pages may otherwise open windows as they like. A script
+  that sets `location` stays in the preview.
+- After a change the page is loaded anew where it was scrolled to. The server signs a new path every
+  time, so the app names the address the engine has (`Source::Shown`), and the relay puts the new path
+  behind it. A page that is open for longer than the signature holds gets a new one that way too.
+- `mac-run` shows `native/looks/media/page` on GitHub's Mac; the page lists what works.
+
 ### What a page of the project can reach
+
+This is of a page the app draws itself.
+
 
 It runs scripts on this computer, in the process that draws pages, which has no network, no files
 and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the real server.

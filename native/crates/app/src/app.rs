@@ -392,6 +392,8 @@ pub struct App {
     waker: Option<Waker>,
     /// Whether pages agents show are drawn on this computer (`own_page`).
     pub(crate) pages_here: bool,
+    /// Runs an HTML file of the project as a web page (`file_tools`).
+    pub(crate) web_engine: Option<Rc<dyn crate::web_engine::Engine>>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
     renaming: Option<rename::Renaming>,
@@ -933,6 +935,7 @@ impl App {
             keeper: None,
             waker: None,
             pages_here: false,
+            web_engine: None,
             machines: machines::State::default(),
             renaming: None,
             scratch: Vec::new(),
@@ -1214,6 +1217,7 @@ impl App {
         let reading = self.store.read_aloud();
         main.dictation.set_speaker(self.speaker.clone());
         main.set_clips(self.clips.clone(), self.waker.clone());
+        main.set_web_engine(self.web_engine.clone(), self.waker.clone());
         main.open_in.here = self.editors_here.clone();
         if talia_native_client::ssh::over_ssh(&saved.origin) {
             main.open_in.ssh = self.ssh.target(&environment_id);
@@ -1861,7 +1865,13 @@ impl Main {
             changed |= turned;
             wakes.at(players::WAKE, due);
         });
+        self.every_pane(|main| {
+            let (turned, due) = main.tick_file_web(now);
+            changed |= turned;
+            wakes.at(crate::web_engine::WAKE, due);
+        });
         self.trial_of_media();
+        self.trial_of_page();
         self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
@@ -2098,6 +2108,13 @@ impl Main {
         for (key, by) in self.take_page_scrolls() {
             tx.scroll_by_f64(key, None, Some(by));
         }
+        self.every_pane(|main| {
+            for url in main.file_web().map(|web| web.links()).unwrap_or_default() {
+                if tx.open_url(&url).is_err() {
+                    main.notify(notices::Notice::error("Unable to open link").text(url));
+                }
+            }
+        });
         for url in crate::composer::follow(self, tx, Self::open_page_links) {
             if tx.open_url(&url).is_err() {
                 self.notify(notices::Notice::error("Unable to open link").text(url));

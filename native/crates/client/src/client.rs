@@ -1449,6 +1449,18 @@ fn taken(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
     })
 }
 
+/// Where the system's player or web engine gets a file.
+fn told_place(place: Result<crate::media_relay::Played, HttpError>) -> Result<Arc<[u8]>, Refusal> {
+    match place {
+        Ok(played) => Ok(serde_json::to_vec(&played).unwrap_or_default().into()),
+        Err(HttpError::Status(status)) if status.is_client_error() => Err(Refusal {
+            tag: String::new(),
+            text: status.to_string(),
+        }),
+        Err(error) => Err(calls::not_reached(&error.to_string())),
+    }
+}
+
 async fn fetch(
     keys: &Keys,
     relay: &crate::media_relay::Relay,
@@ -1490,16 +1502,8 @@ async fn fetch(
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
-        Source::Played(path) => match relay.open(keys, &path).await {
-            Ok(played) => serde_json::to_vec(&played).unwrap_or_default().into(),
-            Err(HttpError::Status(status)) if status.is_client_error() => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: status.to_string(),
-                });
-            }
-            Err(error) => return Err(calls::not_reached(&error.to_string())),
-        },
+        Source::Played(path) => told_place(relay.open(keys, &path).await)?,
+        Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
         // The path was signed for this session.
         Source::Path(path) => {
             match http::file(keys, &path).await {
