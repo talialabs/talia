@@ -224,7 +224,7 @@ impl Main {
     /// Whether a run is under way on one of them.
     #[must_use]
     pub fn cleaning(&self) -> bool {
-        !self.upkeep.shared.runs.is_empty() || { self.cleaners().iter() }.any(|one| one.running)
+        !self.upkeep.shared.runs.is_empty() || self.cleaners().iter().any(|one| one.running)
     }
 
     /// Whether a change of what a run goes by is not answered yet: the server may still delete by

@@ -3764,8 +3764,12 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - One machine (`upkeep_view/picker.rs`, `App::open_settings_of`): with more than one, the head of
   Worktrees and Maintenance says "All environments" or the machine picked, that of Diagnostics the
   machine. Under "All environments" the rules are for all, and the line above them names every machine
-  they delete on; "Delete now", the last run and the database stay the shown machine's, by name. A question that waits to be confirmed is dropped when
-  the machine or the project changes, so it cannot delete somewhere else.
+  they delete on; the database stays the shown machine's, by name. A question that waits to be confirmed is dropped
+  when the machine or the project changes, so it cannot delete somewhere else.
+- **"Delete now" about all environments** (`app/upkeep/run.rs`) runs on every machine that can and may,
+  as upstream does, also on one without a rule of its own (old undo snapshots go there). The question
+  lists what goes on each by that machine's rules; a machine runs only if its rules are still those it
+  was asked about. Each says by name how it went, on whichever server the window shows.
 - Unlike the web app there is no level of one checkout.
 - Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
   project's save that is lost with the connection says only the error; two machines of the same name
