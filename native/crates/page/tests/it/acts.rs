@@ -281,6 +281,54 @@ fn a_slider_that_was_pressed_takes_the_arrow_keys() {
 }
 
 #[test]
+fn a_slider_from_the_right_to_the_left_grows_to_the_left() {
+    let mut page = page(&SLIDER.replace("type=range", "type=range dir=rtl"));
+    let [x, y, ..] = place(&mut page, "input");
+    click(&mut page, at(x + 9.0, y + 8.0));
+    press(&mut page, "ArrowRight", None, Held::default());
+    assert_eq!(
+        words(&mut page, "p"),
+        "input 50 change 50 click 50 input 45 change 45 "
+    );
+}
+
+#[test]
+fn an_element_holds_the_mouse_only_while_a_button_is_down() {
+    let mut page = page(
+        "<b id=b style='display:block;width:50px;height:50px'>b</b><i>i</i><p id=p></p><script>\
+         b.onpointermove = (e) => { b.setPointerCapture(e.pointerId); p.textContent += 'b' };\
+         b.onlostpointercapture = () => p.textContent += '-'</script>",
+    );
+    let [x, y, ..] = place(&mut page, "b");
+    for x in [x + 5.0, x + 80.0, x + 90.0] {
+        page.input(Input::Move(at(x, y + 5.0)), Duration::from_millis(10));
+    }
+    assert!(!words(&mut page, "p").contains("bb"));
+}
+
+#[test]
+fn a_game_that_makes_a_sound_starts_without_one() {
+    let mut page = page(
+        "<button>Start</button><p id=p></p><script>\
+         document.querySelector('button').onclick = async () => {\
+         const sound = new (window.AudioContext || window.webkitAudioContext)();\
+         const tone = sound.createOscillator(), gain = sound.createGain();\
+         tone.connect(gain).connect(sound.destination); tone.frequency.value = 440;\
+         gain.gain.setValueAtTime(0.1, sound.currentTime);\
+         gain.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + 0.2);\
+         tone.start(); tone.stop(sound.currentTime + 0.2);\
+         await new Audio('beep.mp3').play(); p.textContent = 'on';\
+         window.onkeydown = (e) => p.textContent += e.key }</script>",
+    );
+    let button = middle(place(&mut page, "button"));
+    let told = click(&mut page, button);
+    assert_eq!(words(&mut page, "p"), "on");
+    assert!(told.contains(&Told::Keys(Keys::All)), "{told:?}");
+    press(&mut page, "a", Some("a"), Held::default());
+    assert_eq!(words(&mut page, "p"), "ona");
+}
+
+#[test]
 fn a_page_that_listens_for_keys_gets_them() {
     let game = "<canvas id=c></canvas><p id=p></p><script>\
         addEventListener('keydown', (e) => p.textContent += e.key)</script>";
@@ -390,5 +438,22 @@ fn a_page_of_its_own_is_dark_only_when_it_says_so() {
             [ground, ground, ground, 255],
             "{style}"
         );
+    }
+    let told = "<meta name=color-scheme content='dark light'><i style='display:block;height:9px'>";
+    assert_eq!(colour(&mut page(told), "i"), [18, 18, 18, 255]);
+}
+
+#[test]
+fn a_page_of_the_server_stands_on_the_apps_ground_unless_it_is_of_the_other_scheme() {
+    for (style, ground) in [
+        ("", [0; 4]),
+        (":root { color-scheme: light dark }", [0; 4]),
+        (":root { color-scheme: light }", [255; 4]),
+    ] {
+        let mut page = page(&format!(
+            "<style id=\"t3-theme\"></style><style>{style}</style>\
+             <i style='display:block;height:9px'>"
+        ));
+        assert_eq!(colour(&mut page, "i"), ground, "{style}");
     }
 }

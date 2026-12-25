@@ -20,7 +20,7 @@ use modules::BlitzModuleLoader;
 
 mod bootstrap;
 mod css;
-mod events;
+pub(crate) mod events;
 mod fetch;
 mod modules;
 mod timers;

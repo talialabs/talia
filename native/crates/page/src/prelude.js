@@ -31,49 +31,77 @@
     if (!/^(input|textarea)$/.test(tag(at))) tell("keys");
   };
 
+  // By who hears: by type, a list of `{ listener, capture, once }`.
   const listeners = new WeakMap();
   const remembering = (owner, target) => {
     const { addEventListener, removeEventListener } = owner;
-    const call = new WeakMap();
-    owner.addEventListener = function (type, listener, options) {
-      if (!listener) return;
-      if (typeof listener !== "function") {
-        if (!call.has(listener)) call.set(listener, (event) => listener.handleEvent(event));
-        listener = call.get(listener);
-      }
+    const captures = (options) => Boolean(typeof options === "object" ? options?.capture : options);
+    // An object with `handleEvent`, or a listener that is called once, is called by way of another
+    // function, and that is the one Blitz knows.
+    const known = (at, type, listener, capture) =>
+      listeners.get(at)?.get(type)?.find((one) => one.given === listener && one.capture === capture);
+    owner.addEventListener = function (type, given, options) {
       const at = target ?? this;
+      const capture = captures(options);
+      const { once = false, signal } = Object(options);
+      if (!given || signal?.aborted || known(at, type, given, capture)) return;
+      const call = typeof given === "function" ? given : (event) => given.handleEvent(event);
+      const forget = () => owner.removeEventListener.call(this, type, given, capture);
+      const listener = once ? function (event) { forget(); return call.call(this, event); } : call;
       if (/^key(down|up|press)$/.test(type)) hear(at);
       if (!listeners.has(at)) listeners.set(at, new Map());
       const types = listeners.get(at);
-      if (!types.has(type)) types.set(type, new Map());
-      types.get(type).set(listener, Boolean(options && options.once));
-      return addEventListener.call(this, type, listener, options);
+      if (!types.has(type)) types.set(type, []);
+      types.get(type).push({ given, listener, capture });
+      signal?.addEventListener("abort", forget);
+      addEventListener.call(this, type, listener, capture);
     };
-    owner.removeEventListener = function (type, listener, options) {
-      if (listener && typeof listener !== "function") listener = call.get(listener);
-      if (!listener) return;
-      listeners.get(target ?? this)?.get(type)?.delete(listener);
-      return removeEventListener.call(this, type, listener, options);
+    owner.removeEventListener = function (type, given, options) {
+      const at = target ?? this;
+      const found = known(at, type, given, captures(options));
+      if (!found) return;
+      const all = listeners.get(at).get(type);
+      all.splice(all.indexOf(found), 1);
+      removeEventListener.call(this, type, found.listener, found.capture);
     };
   };
   remembering(node, null);
   remembering(globalThis, globalThis);
 
-  const run = (at, event) => {
+  // What is set as `onkeydown` wants the keys, too, whenever that is.
+  for (const name of ["onkeydown", "onkeyup", "onkeypress"]) {
+    const set = new WeakMap();
+    const property = {
+      get() { return set.get(this ?? globalThis) ?? null; },
+      set(value) {
+        set.set(this ?? globalThis, value);
+        if (typeof value === "function") hear(this ?? globalThis);
+      },
+      enumerable: true, configurable: true,
+    };
+    Object.defineProperty(node, name, property);
+    Object.defineProperty(globalThis, name, property);
+  }
+
+  const run = (at, event, capture) => {
     event.currentTarget = at;
-    const types = listeners.get(at)?.get(event.type);
-    for (const [listener, once] of types ? [...types] : []) {
-      if (once) at.removeEventListener(event.type, listener);
-      listener.call(at, event);
+    for (const one of [...(listeners.get(at)?.get(event.type) ?? [])]) {
+      if (one.capture !== capture || !listeners.get(at).get(event.type).includes(one)) continue;
+      one.listener.call(at, event);
       if (event.stopped > 1) return;
     }
+    if (capture) return;
     const own = at[`on${event.type}`];
     if (typeof own === "function" && own.call(at, event) === false) event.preventDefault();
   };
+  // Down from the window to the target, and back up.
   const dispatch = function (event) {
     event.target = event.srcElement = this;
-    for (let at = this; at && !event.stopped; at = event.bubbles ? at.parentNode : null) run(at, event);
-    if (event.bubbles && !event.stopped && this !== globalThis) run(globalThis, event);
+    const path = [];
+    for (let at = this; at && at !== globalThis; at = at.parentNode) path.push(at);
+    if (this === globalThis || path.at(-1) === document) path.push(globalThis);
+    for (const at of [...path].reverse()) if (!event.stopped) run(at, event, true);
+    for (const at of event.bubbles ? path : [this]) if (!event.stopped) run(at, event, false);
     event.currentTarget = null;
     return !event.defaultPrevented;
   };
@@ -306,9 +334,9 @@
     set colSpan(value) { this.setAttribute("colspan", value); },
     get rowSpan() { return Number(this.getAttribute("rowspan") ?? 1); },
     set rowSpan(value) { this.setAttribute("rowspan", value); },
-    setPointerCapture() {},
-    releasePointerCapture() {},
-    hasPointerCapture() { return false; },
+    setPointerCapture() { __blitz_host("capture", this); },
+    releasePointerCapture() { __blitz_host("release", this); },
+    hasPointerCapture() { return __blitz_host("captures", this); },
     getAnimations() { return []; },
     animate(frames, timing) {
       const last = Array.isArray(frames) ? frames[frames.length - 1] : null;
@@ -585,8 +613,8 @@
       wireAll(document.documentElement);
     },
     started() {
-      const all = [globalThis, document, document.body].filter(Boolean);
-      if (all.some((at) => at.onkeydown || at.onkeyup || at.onkeypress)) tell("keys");
+      // `function onkeydown() {}` takes the place of the property.
+      if (globalThis.onkeydown || globalThis.onkeyup || globalThis.onkeypress) tell("keys");
     },
     resized() {
       for (const observer of sizes) measure(observer);
@@ -701,6 +729,76 @@
       writeText(text) { tell({ copy: String(text) }); return Promise.resolve(); },
       readText: () => Promise.reject(new DOMException("Read permission denied.", "NotAllowedError")),
     },
+  });
+
+  // There is no sound, but a page that makes some goes on as if there were.
+
+  const value = (value = 0) => {
+    const made = { value, defaultValue: value, minValue: -3.4e38, maxValue: 3.4e38 };
+    const to = (value) => { made.value = Number(value); return made; };
+    made.setValueAtTime = made.linearRampToValueAtTime = to;
+    made.exponentialRampToValueAtTime = made.setTargetAtTime = to;
+    made.setValueCurveAtTime = made.cancelScheduledValues = made.cancelAndHoldAtTime = () => made;
+    return made;
+  };
+  const deaf = { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } };
+  const sound = (context) => ({
+    ...deaf, context, buffer: null, type: "sine", loop: false, curve: null, onended: null,
+    numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2,
+    fftSize: 2048, frequencyBinCount: 1024, smoothingTimeConstant: 0.8,
+    frequency: value(440), detune: value(), gain: value(1), Q: value(1), pan: value(),
+    delayTime: value(), threshold: value(-24), knee: value(30), ratio: value(12),
+    attack: value(0.003), release: value(0.25), playbackRate: value(1), offset: value(1),
+    connect: (to) => to, disconnect() {}, setPeriodicWave() {}, start() {},
+    stop(at = 0) {
+      const wait = Math.max(0, at - context.currentTime) * 1000;
+      setTimeout(() => this.onended?.({ type: "ended", target: this }), wait);
+    },
+    getByteFrequencyData(into) { into.fill(0); }, getByteTimeDomainData(into) { into.fill(128); },
+    getFloatFrequencyData(into) { into.fill(-Infinity); }, getFloatTimeDomainData(into) { into.fill(0); },
+  });
+  class AudioContext {
+    #began = Date.now();
+    sampleRate = 48000;
+    state = "running";
+    baseLatency = 0.01;
+    onstatechange = null;
+    destination = sound(this);
+    listener = {};
+    get currentTime() { return (Date.now() - this.#began) / 1000; }
+    async resume() { this.state = "running"; }
+    async suspend() { this.state = "suspended"; }
+    async close() { this.state = "closed"; }
+    createBuffer(numberOfChannels, length, sampleRate) {
+      const channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+      return {
+        numberOfChannels, length, sampleRate, duration: length / sampleRate,
+        getChannelData: (at) => channels[at],
+        copyToChannel(from, at) { channels[at].set(from); }, copyFromChannel() {},
+      };
+    }
+    async decodeAudioData(_, done) {
+      const made = this.createBuffer(2, 1, this.sampleRate);
+      done?.(made);
+      return made;
+    }
+    createPeriodicWave() { return {}; }
+  }
+  Object.assign(AudioContext.prototype, deaf);
+  for (const name of [
+    "Analyser", "BiquadFilter", "BufferSource", "ChannelMerger", "ChannelSplitter",
+    "ConstantSource", "Convolver", "Delay", "DynamicsCompressor", "Gain", "Oscillator", "Panner",
+    "ScriptProcessor", "StereoPanner", "WaveShaper",
+  ]) AudioContext.prototype[`create${name}`] = function () { return sound(this); };
+  const heard = (src = "") => ({
+    ...deaf, src, currentTime: 0, duration: NaN, volume: 1, muted: false, loop: false,
+    paused: true, ended: false, playbackRate: 1, preload: "auto", readyState: 0,
+    async play() { this.paused = false; }, pause() { this.paused = true; }, load() {},
+    canPlayType: () => "", cloneNode() { return heard(this.src); },
+  });
+  add(globalThis, {
+    AudioContext, webkitAudioContext: AudioContext,
+    Audio: function Audio(src) { return heard(src); },
   });
 
   // Numbers and dates in words. Always as an English browser writes them.

@@ -342,8 +342,9 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             UiEventData::PointerCancel(_) => hover_node_id,
             UiEventData::PointerLeave(_) => hover_node_id,
             UiEventData::Wheel(_) => hover_node_id,
-            UiEventData::KeyUp(_) => focussed_node_id,
-            UiEventData::KeyDown(_) => focussed_node_id,
+            // Keys that nothing else has go to the body, as in browsers.
+            UiEventData::KeyUp(_) | UiEventData::KeyDown(_) => focussed_node_id
+                .or_else(|| self.doc.inner().find_body_node().map(|body| body.id)),
             UiEventData::Ime(_) => focussed_node_id,
             UiEventData::Paste(_) => focussed_node_id,
             UiEventData::AppleStandardKeybinding(_) => focussed_node_id,
@@ -602,9 +603,13 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         coords: &PointerCoords,
         element: &mut Point<f32>,
     ) {
-        if let Some(rect) = self.doc.inner().get_client_bounding_rect(target) {
-            element.x = coords.client_x - rect.x as f32;
-            element.y = coords.client_y - rect.y as f32;
+        let doc = self.doc.inner();
+        if let Some(rect) = doc.get_client_bounding_rect(target) {
+            // `offsetX` and `offsetY` are counted from inside the border.
+            let border = doc.get_node(target).map(|node| node.final_layout().border);
+            let border = border.unwrap_or_default();
+            element.x = coords.client_x - rect.x as f32 - border.left;
+            element.y = coords.client_y - rect.y as f32 - border.top;
         }
     }
 

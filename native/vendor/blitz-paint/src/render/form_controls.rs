@@ -7,7 +7,8 @@ use blitz_dom::{CopyStyleGetters as _, local_name};
 use blitz_traits::shell::ColorScheme;
 use kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, RoundedRectRadii, Shape, Stroke};
 use peniko::Fill;
-use style::values::computed::{BorderStyle, Color as StyloColor};
+use style::computed_values::direction::T as Direction;
+use style::values::computed::{Appearance, BorderStyle, Color as StyloColor};
 
 /// The colours browsers draw their own controls in.
 struct Colors {
@@ -29,16 +30,32 @@ const DARK: Colors = Colors {
 };
 
 impl ElementCx<'_, '_> {
+    /// Whether the page wants only its own styles for a control.
+    fn is_bare(&self) -> bool {
+        self.style.slow_clone_appearance() == Appearance::None
+    }
+
+    /// The scheme the element is in.
+    pub(super) fn color_scheme(&self) -> ColorScheme {
+        let schemes = self.style.slow_clone_color_scheme().raw_bits();
+        match (schemes & 1 != 0, schemes & 2 != 0) {
+            (true, false) => ColorScheme::Light,
+            (false, true) => ColorScheme::Dark,
+            _ => self.context.dom.viewport().color_scheme,
+        }
+    }
+
     /// Draws the box of a button or text field that the page gave neither a background nor a
     /// border, as browsers do: rounded and with a thin edge, not the bevel its styles say.
-    /// Returns whether this is one.
+    /// Returns whether this is one, or a control that never has the box its styles say.
     pub(super) fn draw_plain_control(&self, scene: &mut impl PaintScene) -> bool {
         let is_button = match &*self.element.name.local {
+            "input" | "button" | "textarea" if self.is_bare() => return false,
             "button" => true,
             "input" => match self.node.attr(local_name!("type")) {
                 Some("submit" | "reset" | "button") => true,
-                Some("checkbox" | "radio") => return false,
-                _ if self.element.is_range_input() => return false,
+                Some("checkbox" | "radio") => return true,
+                _ if self.element.is_range_input() => return true,
                 _ => false,
             },
             "textarea" => false,
@@ -85,7 +102,7 @@ impl ElementCx<'_, '_> {
         let shape = RoundedRect::from_rect(self.frame.border_box, radius);
         self.fill_control(scene, &shape, background);
         // A dark button has no edge.
-        if !(is_button && self.context.dom.viewport().color_scheme == ColorScheme::Dark) {
+        if !(is_button && self.color_scheme() == ColorScheme::Dark) {
             let edge = if is_button {
                 LIGHT.edge
             } else {
@@ -105,10 +122,10 @@ impl ElementCx<'_, '_> {
             self.draw_range(scene);
             return;
         }
-        let Some(checked) = self.element.checkbox_input_checked() else {
+        let Some(checked) = self.element.checkbox_input_checked().filter(|_| !self.is_bare()) else {
             return;
         };
-        let (_, mut colors) = self.control_colors();
+        let (_, mut colors) = self.control_colors(LIGHT.inside);
         if self.node.attr(local_name!("disabled")).is_some() {
             colors.accent = colors.edge.multiply_alpha(0.5);
             colors.edge = colors.accent;
@@ -147,19 +164,20 @@ impl ElementCx<'_, '_> {
     }
 
     /// The scheme the controls are in and its colours, with the accent the page asks for. Where
-    /// that would be hard to see, browsers take the other scheme's.
-    fn control_colors(&self) -> (ColorScheme, Colors) {
-        let own = self.context.dom.viewport().color_scheme;
-        let (colors, other, others) = match own {
-            ColorScheme::Dark => (DARK, ColorScheme::Light, LIGHT),
-            ColorScheme::Light => (LIGHT, ColorScheme::Dark, DARK),
+    /// that would be hard to see, browsers take the other scheme's. `light` is what it is beside in
+    /// the light one.
+    fn control_colors(&self, light: Color) -> (ColorScheme, Colors) {
+        let own = self.color_scheme();
+        let (colors, beside, other, others, beside_others) = match own {
+            ColorScheme::Dark => (DARK, DARK.inside, ColorScheme::Light, LIGHT, light),
+            ColorScheme::Light => (LIGHT, light, ColorScheme::Dark, DARK, DARK.inside),
         };
         let Some(accent) = self.context.dom.accent_color(&self.style) else {
             return (own, colors);
         };
         let accent = Color::new([accent[0], accent[1], accent[2], 1.0]);
-        let contrast = contrast_ratio(accent, colors.inside);
-        if contrast < 3.0 && contrast_ratio(accent, others.inside) > contrast {
+        let contrast = contrast_ratio(accent, beside);
+        if contrast < 3.0 && contrast_ratio(accent, beside_others) > contrast {
             return (other, Colors { accent, ..others });
         }
         (own, Colors { accent, ..colors })
@@ -171,7 +189,7 @@ impl ElementCx<'_, '_> {
             return;
         };
         let grey = |level: u8, alpha: u8| Color::from_rgba8(level, level, level, alpha);
-        let (scheme, colors) = self.control_colors();
+        let (scheme, colors) = self.control_colors(grey(239, 255));
         let is_dark = scheme == ColorScheme::Dark;
         let is_plain = colors.accent == LIGHT.accent || colors.accent == DARK.accent;
         let is_held = self.context.dom.is_range_held(self.node.id);
@@ -194,25 +212,58 @@ impl ElementCx<'_, '_> {
 
         let line = self.scale.max(1.0);
         let thumb = RANGE_THUMB * self.scale;
+        let is_rtl = self.style.clone_direction() == Direction::Rtl;
         let frame = self.frame.content_box();
         let room = (frame.width() - thumb).max(0.0);
-        let at = (frame.x0 + thumb / 2.0 + room * range.ratio()).round();
-        let middle = frame.center().y;
+        let place = |ratio: f64| {
+            let along = if is_rtl { 1.0 - ratio } else { ratio };
+            frame.x0 + thumb / 2.0 + room * along
+        };
+        let at = place(range.ratio()).round();
+        let circle = Circle::new((at, frame.center().y), thumb / 2.0 - self.scale / 2.0);
+        if self.is_bare() {
+            self.fill_control(scene, &circle, accent);
+            return;
+        }
+
+        // The track goes over the padding and the border.
+        let whole = self.frame.border_box;
+        let middle = whole.center().y;
         let high = 4.0 * self.scale;
         let bar = Rect::new(
-            frame.x0 + self.scale,
+            whole.x0 + self.scale,
             middle - high,
-            frame.x1 - self.scale,
+            whole.x1 - self.scale,
             middle + high,
         );
         self.fill_control(scene, &RoundedRect::from_rect(bar, high), track);
         let edges = RoundedRect::from_rect(bar.inset(-line / 2.0), high - line / 2.0);
         self.stroke_control(scene, &edges, line, edge);
-        let filled = Rect { x1: at, ..bar };
-        let ends = RoundedRectRadii::new(high, 0.0, 0.0, high);
+        let (filled, ends) = if is_rtl {
+            (Rect { x0: at, ..bar }, RoundedRectRadii::new(0.0, high, high, 0.0))
+        } else {
+            (Rect { x1: at, ..bar }, RoundedRectRadii::new(high, 0.0, 0.0, high))
+        };
         self.fill_control(scene, &RoundedRect::from_rect(filled, ends), accent);
-        let circle = Circle::new((at, middle), thumb / 2.0 - self.scale / 2.0);
+        for value in self.range_marks().filter(|value| range.has(*value)) {
+            let left = (place(range.ratio_of(value)) - self.scale / 2.0).round();
+            let top = (middle + 7.0 * self.scale).floor();
+            let mark = Rect::new(left, top, left + line, top + high);
+            self.fill_control(scene, &mark, Color::from_rgb8(157, 150, 142));
+        }
         self.fill_control(scene, &circle, accent);
+    }
+
+    /// The values that the `<datalist>` of a slider marks.
+    fn range_marks(&self) -> impl Iterator<Item = f64> {
+        let dom = self.context.dom;
+        let list = self.node.attr(local_name!("list"));
+        let list = list.and_then(|id| dom.get_node(dom.get_element_by_id(id)?));
+        let options = list.into_iter().flat_map(|list| list.children.iter());
+        options.filter_map(|id| {
+            let option = dom.get_node(*id)?;
+            option.attr(local_name!("value"))?.trim().parse().ok()
+        })
     }
 
     fn draw_control(

@@ -16,12 +16,13 @@ use anyrender::filters::{Filter, FilterEffect};
 use anyrender::{AntiAliasing, GlyphPixelSnap, Paint, PaintScene, Scene};
 use blitz_dom::node::{ImageData as NodeImage, RasterImageData, SpecialElementData};
 use blitz_dom::{BaseDocument, ElementData, FontContext, NodeId, local_name};
+use blitz_traits::events::BlitzPointerId;
 use blitz_vibey_script::{HostValue, ScriptHost};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _, Vec2};
 use peniko::{BlendMode, Color, Compose, Fill, Mix};
 
 use crate::Painter;
-use path::closed;
+use path::{closed, within_reach};
 use pixels::Picture;
 use style::{Align, Ink, Pattern, State};
 use text::Lines;
@@ -259,6 +260,7 @@ impl Canvas {
 
     /// Draws a path of the canvas's pixels in the fill's colours.
     fn fill(&mut self, path: &BezPath, rule: Fill) {
+        let path = &*within_reach(path, true);
         let bounds = path.bounding_box();
         self.draw(bounds, |scene, state| {
             if let Some((paint, own)) = state.fill.paint(state.alpha, state.transform) {
@@ -281,7 +283,7 @@ impl Canvas {
         if !self.state.is_usable() || path::is_point(path) {
             return;
         }
-        let path = transform.inverse() * path.clone();
+        let path = transform.inverse() * within_reach(path, false).into_owned();
         let style = self.state.stroke_style(path::length(&path));
         let reach = style.width * style.miter_limit.max(1.5);
         let bounds = path.bounding_box().inflate(reach, reach);
@@ -868,6 +870,18 @@ impl Canvases {
                 return Ok(numbers.map_or(HostValue::None, HostValue::Numbers));
             }
             "pattern" => return Ok(self.create_pattern(doc, given)),
+            // The mouse and the element that gets all it does until its button is up.
+            "capture" | "release" | "captures" => {
+                let Some(HostValue::Node(node)) = given.0.first() else {
+                    return Ok(HostValue::None);
+                };
+                let mouse = BlitzPointerId::MOUSE;
+                return Ok(HostValue::Bool(match name {
+                    "capture" => doc.set_pointer_capture(*node, mouse),
+                    "release" => doc.release_pointer_capture(mouse, Some(*node)),
+                    _ => doc.has_pointer_capture(*node, mouse),
+                }));
+            }
             "imageSize" => {
                 let Some(HostValue::Node(node)) = given.0.first() else {
                     return Ok(HostValue::None);
@@ -923,7 +937,7 @@ impl Canvases {
             "setLineDash" => canvas.state.dashes = given.list(1).into(),
             "clip" => {
                 canvas.close_clips();
-                let clip = closed(&canvas.path);
+                let clip = closed(&within_reach(&canvas.path, true));
                 canvas.state.clip(clip, given.rule(1));
             }
             "fill" => {
@@ -956,7 +970,8 @@ impl Canvases {
                 let Some([x, y]) = given.numbers(1) else {
                     return Ok(HostValue::Bool(false));
                 };
-                let winding = closed(&canvas.path).winding(Point::new(x, y));
+                let path = closed(&within_reach(&canvas.path, true));
+                let winding = path.winding(Point::new(x, y));
                 let is_inside = match given.rule(3) {
                     Fill::EvenOdd => winding % 2 != 0,
                     Fill::NonZero => winding != 0,
@@ -971,7 +986,8 @@ impl Canvases {
                     return Ok(HostValue::Bool(false));
                 }
                 let transform = canvas.state.transform;
-                let path = transform.inverse() * canvas.path.clone();
+                let path = within_reach(&canvas.path, false).into_owned();
+                let path = transform.inverse() * path;
                 let options = kurbo::StrokeOpts::default();
                 let style = canvas.state.stroke_style(path::length(&path));
                 let line = kurbo::stroke(path, &style, &options, 0.05);

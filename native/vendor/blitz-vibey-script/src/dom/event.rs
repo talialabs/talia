@@ -4,6 +4,7 @@ use std::cell::Cell;
 
 use blitz_traits::events::{
     BlitzDataTransferArc, BlitzKeyEvent, BlitzPointerEvent, BlitzWheelDelta, DomEvent, DomEventData,
+    Point, PointerCoords,
 };
 use blitz_traits::time::Timestamp;
 use boa_engine::object::JsObject;
@@ -27,6 +28,15 @@ pub(crate) struct EventRef {
     pub stopped: Cell<bool>,
     #[unsafe_ignore_trace]
     pub stopped_immediate: Cell<bool>,
+}
+
+impl EventRef {
+    /// `preventDefault()`
+    pub fn prevent(&self) {
+        if self.cancelable {
+            self.prevented.set(true);
+        }
+    }
 }
 
 pub(crate) fn init_event_proto(proto: &JsObject, context: &mut Context) {
@@ -80,11 +90,7 @@ fn event_ref<T>(this: &JsValue, f: impl FnOnce(&EventRef) -> T) -> Option<T> {
 }
 
 fn prevent_default(this: &JsValue, _: &[JsValue], _: &mut Context) -> JsResult<JsValue> {
-    event_ref(this, |event| {
-        if event.cancelable {
-            event.prevented.set(true);
-        }
-    });
+    event_ref(this, EventRef::prevent);
     Ok(JsValue::undefined())
 }
 
@@ -266,47 +272,35 @@ fn add_modifiers(event: &JsObject, mods: Modifiers, context: &mut Context) {
     );
 }
 
-fn add_pointer_fields(event: &JsObject, data: &BlitzPointerEvent, context: &mut Context) {
-    define_value(
-        event,
-        "clientX",
-        JsValue::from(data.client_x() as f64),
-        context,
-    );
-    define_value(
-        event,
-        "clientY",
-        JsValue::from(data.client_y() as f64),
-        context,
-    );
-    define_value(event, "x", JsValue::from(data.client_x() as f64), context);
-    define_value(event, "y", JsValue::from(data.client_y() as f64), context);
-    define_value(event, "pageX", JsValue::from(data.page_x() as f64), context);
-    define_value(event, "pageY", JsValue::from(data.page_y() as f64), context);
-    define_value(
-        event,
-        "screenX",
-        JsValue::from(data.screen_x() as f64),
-        context,
-    );
-    define_value(
-        event,
-        "screenY",
-        JsValue::from(data.screen_y() as f64),
-        context,
-    );
-    define_value(
-        event,
-        "offsetX",
-        JsValue::from(data.element_x() as f64),
-        context,
-    );
-    define_value(
-        event,
-        "offsetY",
-        JsValue::from(data.element_y() as f64),
-        context,
-    );
+/// Where it happened: the pointer or the wheel.
+fn add_place(event: &JsObject, at: &PointerCoords, element: Point<f32>, context: &mut Context) {
+    let places = [
+        ("clientX", at.client_x),
+        ("clientY", at.client_y),
+        ("x", at.client_x),
+        ("y", at.client_y),
+        ("pageX", at.page_x),
+        ("pageY", at.page_y),
+        ("screenX", at.screen_x),
+        ("screenY", at.screen_y),
+        ("offsetX", element.x),
+        ("offsetY", element.y),
+    ];
+    for (name, place) in places {
+        define_value(event, name, JsValue::from(f64::from(place)), context);
+    }
+}
+
+/// `moved` is how far the pointer went, for the events that say it did.
+fn add_pointer_fields(
+    event: &JsObject,
+    data: &BlitzPointerEvent,
+    moved: (f64, f64),
+    context: &mut Context,
+) {
+    add_place(event, &data.coords, data.element, context);
+    define_value(event, "movementX", JsValue::from(moved.0), context);
+    define_value(event, "movementY", JsValue::from(moved.1), context);
     define_value(event, "button", JsValue::from(data.button as u8), context);
     define_value(
         event,
@@ -387,6 +381,8 @@ pub(crate) fn create_event_for_dom_event(
         | DomEventData::PointerLeave(pointer)
         | DomEventData::PointerOver(pointer)
         | DomEventData::PointerOut(pointer)
+        | DomEventData::GotPointerCapture(pointer)
+        | DomEventData::LostPointerCapture(pointer)
         | DomEventData::MouseMove(pointer)
         | DomEventData::MouseDown(pointer)
         | DomEventData::MouseUp(pointer)
@@ -402,7 +398,23 @@ pub(crate) fn create_event_for_dom_event(
         | DomEventData::AuxClick(pointer)
         | DomEventData::ContextMenu(pointer)
         | DomEventData::DoubleClick(pointer) => {
-            add_pointer_fields(&event, pointer, context);
+            let is_move =
+                matches!(dom_event.data, DomEventData::PointerMove(_) | DomEventData::MouseMove(_));
+            let moved = if is_move { ctx.state.borrow().pointer_moved } else { (0.0, 0.0) };
+            add_pointer_fields(&event, pointer, moved, context);
+            if dom_event.name().contains("pointer") {
+                let kind = match pointer.id {
+                    _ if pointer.is_finger() => "touch",
+                    _ if pointer.is_pen() => "pen",
+                    _ => "mouse",
+                };
+                let is_down = !pointer.buttons.is_empty();
+                define_value(&event, "pointerId", JsValue::from(1), context);
+                define_value(&event, "pointerType", js_str(kind), context);
+                define_value(&event, "isPrimary", JsValue::from(pointer.is_primary), context);
+                let pressure = if is_down { 0.5 } else { 0.0 };
+                define_value(&event, "pressure", JsValue::from(pressure), context);
+            }
         }
 
         DomEventData::KeyPress(key) => {
@@ -413,10 +425,13 @@ pub(crate) fn create_event_for_dom_event(
         }
 
         DomEventData::Wheel(wheel) => {
+            // Blitz says where the content goes, scripts hear where the view goes.
             let (delta_x, delta_y, delta_mode) = match wheel.delta {
-                BlitzWheelDelta::Lines(x, y) => (x, y, 1),
-                BlitzWheelDelta::Pixels(x, y) => (x, y, 0),
+                BlitzWheelDelta::Lines(x, y) => (0.0 - x, 0.0 - y, 1),
+                BlitzWheelDelta::Pixels(x, y) => (0.0 - x, 0.0 - y, 0),
             };
+            add_place(&event, &wheel.coords, wheel.element, context);
+            define_value(&event, "buttons", JsValue::from(wheel.buttons.bits()), context);
             define_value(&event, "deltaX", JsValue::from(delta_x), context);
             define_value(&event, "deltaY", JsValue::from(delta_y), context);
             define_value(&event, "deltaZ", JsValue::from(0.0), context);

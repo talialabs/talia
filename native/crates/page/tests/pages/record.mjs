@@ -1,5 +1,6 @@
 // Writes beside each page here what Chromium makes of it: where every element is, and what the
-// page's own script says in `<pre id="said">`.
+// page's own script says in `<pre id="said">`. A page may first have something done to it: what its
+// comment `<!-- acts: ... -->` says, one after the other (`places.rs` does the same here).
 //
 //   node native/crates/page/tests/pages/record.mjs <chrome-headless-shell>
 //
@@ -84,6 +85,23 @@ const MEASURE = `document.fonts.ready.then(() => new Promise((resolve) => reques
   }));
 }))))`;
 
+let buttons = 0;
+async function act(what) {
+  const [kind, ...rest] = what.split(" ");
+  if (kind === "key") {
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await page("Input.dispatchKeyEvent", { type, key: rest[0], code: rest[0] });
+    }
+    return;
+  }
+  const [x, y] = rest.map(Number);
+  if (kind === "down") buttons = 1;
+  if (kind === "up") buttons = 0;
+  const type = { move: "mouseMoved", down: "mousePressed", up: "mouseReleased" }[kind];
+  const button = kind !== "move" || buttons ? "left" : "none";
+  await page("Input.dispatchMouseEvent", { type, x, y, button, buttons, clickCount: kind === "move" ? 0 : 1 });
+}
+
 for (const file of fs.readdirSync(here).filter((name) => name.endsWith(".html"))) {
   const html = fs.readFileSync(path.join(here, file), "utf8");
   const name = path.basename(file, ".html");
@@ -97,6 +115,8 @@ for (const file of fs.readdirSync(here).filter((name) => name.endsWith(".html"))
     const arrival = new Promise((resolve) => (loaded = resolve));
     await page("Page.navigate", { url: `file://${scratch}/${file}` });
     await arrival;
+    const acts = /<!-- acts: (.*?) -->/.exec(html)?.[1].split(", ") ?? [];
+    for (const one of acts) await act(one);
     const { result } = await page("Runtime.evaluate", { expression: MEASURE, awaitPromise: true, returnByValue: true });
     widths[width] = JSON.parse(result.value);
   }

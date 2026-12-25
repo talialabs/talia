@@ -6,6 +6,8 @@ use blitz_traits::node_id::NodeId;
 use blitz_traits::time::Timestamp;
 use keyboard_types::{Key, NamedKey};
 use markup5ever::local_name;
+use stylo_taffy::CopyStyleGetters as _;
+use style::computed_values::direction::T as Direction;
 
 use super::{ElementData, SpecialElementData};
 use crate::BaseDocument;
@@ -65,8 +67,13 @@ impl RangeInput {
 
     /// How far along the slider the value is, from 0 to 1.
     pub fn ratio(&self) -> f64 {
+        self.ratio_of(self.value)
+    }
+
+    /// The same for another value.
+    pub fn ratio_of(&self, value: f64) -> f64 {
         if self.max > self.min {
-            (self.value - self.min) / (self.max - self.min)
+            (value - self.min) / (self.max - self.min)
         } else {
             0.0
         }
@@ -78,11 +85,19 @@ impl RangeInput {
         format!("{}", self.value + 0.0)
     }
 
-    fn after_key(&self, key: &Key) -> Option<f64> {
+    /// Whether this is one of its values.
+    pub fn has(&self, value: f64) -> bool {
+        self.fitted(value) == value
+    }
+
+    /// `is_rtl` says that the slider goes from the right to the left.
+    fn after_key(&self, key: &Key, is_rtl: bool) -> Option<f64> {
         let whole = self.max - self.min;
         let step = self.step.unwrap_or(whole / 100.0);
         let long = (whole / 10.0).max(step);
         let value = match key {
+            Key::Named(NamedKey::ArrowRight) if is_rtl => self.value - step,
+            Key::Named(NamedKey::ArrowLeft) if is_rtl => self.value + step,
             Key::Named(NamedKey::ArrowUp | NamedKey::ArrowRight) => self.value + step,
             Key::Named(NamedKey::ArrowDown | NamedKey::ArrowLeft) => self.value - step,
             Key::Named(NamedKey::PageUp) => self.value + long,
@@ -173,6 +188,12 @@ impl BaseDocument {
         Some((rect.x + left, (rect.width - left - right - RANGE_THUMB).max(0.0)))
     }
 
+    /// Whether the slider goes from the right to the left.
+    fn is_range_rtl(&self, node_id: NodeId) -> bool {
+        let style = self.get_node(node_id).and_then(|node| node.primary_styles());
+        style.is_some_and(|style| style.clone_direction() == Direction::Rtl)
+    }
+
     /// Moves the slider. Returns whether its value is another one now.
     fn move_range(&mut self, node_id: NodeId, value: f64, timestamp: Timestamp) -> bool {
         let Some(range) = self.range_input(node_id) else {
@@ -198,7 +219,9 @@ impl BaseDocument {
     pub(crate) fn press_range(&mut self, node_id: NodeId, x: f32, at: Timestamp) -> Option<f64> {
         let range = self.range_input(node_id)?;
         let (left, room) = self.range_track(node_id)?;
-        let thumb = left + range.ratio() * room;
+        let ratio = range.ratio();
+        let along = if self.is_range_rtl(node_id) { 1.0 - ratio } else { ratio };
+        let thumb = left + along * room;
         // The thumb itself is only taken hold of.
         if !(thumb..=thumb + RANGE_THUMB).contains(&f64::from(x)) {
             self.drag_range(node_id, x, at);
@@ -213,7 +236,8 @@ impl BaseDocument {
         let Some((left, room)) = self.range_track(node_id).filter(|(_, room)| *room > 0.0) else {
             return false;
         };
-        let ratio = ((f64::from(x) - left - RANGE_THUMB / 2.0) / room).clamp(0.0, 1.0);
+        let along = ((f64::from(x) - left - RANGE_THUMB / 2.0) / room).clamp(0.0, 1.0);
+        let ratio = if self.is_range_rtl(node_id) { 1.0 - along } else { along };
         self.move_range(node_id, range.min + ratio * (range.max - range.min), at)
     }
 
@@ -234,7 +258,7 @@ impl BaseDocument {
         let Some(range) = self.range_input(node_id) else {
             return false;
         };
-        let Some(value) = range.after_key(key) else {
+        let Some(value) = range.after_key(key, self.is_range_rtl(node_id)) else {
             return false;
         };
         if self.move_range(node_id, value, at) {

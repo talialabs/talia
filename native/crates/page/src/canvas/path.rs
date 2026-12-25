@@ -1,74 +1,128 @@
 //! The lines a script walks along.
 
+use std::borrow::Cow;
 use std::f64::consts::{PI, TAU};
 
 use kurbo::{Affine, Arc, BezPath, ParamCurve as _, PathEl, Point, Rect, Shape as _, Vec2};
 
 use super::Given;
 
-/// As far as anything is drawn: the painter's numbers are exact enough up to there. Of what is
-/// farther away only the direction counts.
+/// As far as anything is drawn, to every side: the painter's numbers are exact enough up to there.
 pub(super) const FAR: f64 = 1e6;
-/// What is this near to an axis stays beside it, however far it is moved along.
-const BESIDE: f64 = 1e5;
+/// As far as anything is counted.
+const FARTHEST: f64 = 1e15;
 /// How many lines and bends a path may have.
 const MOST_PARTS: usize = 500_000;
 
-/// The point, or one in the same direction that is not too far for a painter.
-fn near(point: Point) -> Point {
-    let far = point.x.abs().max(point.y.abs());
-    if point.is_finite() && far <= FAR {
-        return point;
-    }
-    let scale = (FAR / far).min(1.0);
-    let at = |place: f64| {
+fn is_near(point: Point) -> bool {
+    point.x.abs() <= FAR && point.y.abs() <= FAR
+}
+
+/// The place, or the nearest one on the edge of what is drawn.
+fn at_edge(point: Point) -> Point {
+    Point::new(point.x.clamp(-FAR, FAR), point.y.clamp(-FAR, FAR))
+}
+
+fn counted(point: Point) -> Point {
+    let side = |place: f64| {
         if place.is_nan() {
             0.0
-        } else if place.is_infinite() || place.abs() <= BESIDE {
-            place.clamp(-FAR, FAR)
         } else {
-            place * scale
+            place.clamp(-FARTHEST, FARTHEST)
         }
     };
-    Point::new(at(point.x), at(point.y))
+    Point::new(side(point.x), side(point.y))
 }
 
-/// Where a line to a point that is too far may end as well.
-fn on_the_way(from: Option<Point>, to: Point) -> Point {
-    let far = |point: Point| point.x.abs().max(point.y.abs());
-    match from {
-        // One at the edge was moved there itself, and has lost its direction.
-        Some(from) if far(to) > FAR && far(from) < FAR * 0.99 && to.is_finite() => {
-            let way = to - from;
-            // How much of the way there is to the edge, to the side and up or down.
-            let part = |from: f64, way: f64| (FAR.copysign(way) - from) / way;
-            from + way * part(from.x, way.x).min(part(from.y, way.y))
+/// Draws a line. Where it is too far away it goes along the edge, on the same side of everything
+/// that can be seen.
+fn line(path: &mut BezPath, from: Point, to: Point) {
+    if !(is_near(from) && is_near(to)) {
+        let way = to - from;
+        // How much of the way there is to where it crosses an edge, or goes past a corner.
+        let mut parts: Vec<f64> = [(from.x, way.x), (from.y, way.y)]
+            .into_iter()
+            .flat_map(|(start, way)| [(-FAR - start) / way, (FAR - start) / way])
+            .filter(|part| *part > 0.0 && *part < 1.0)
+            .collect();
+        parts.sort_by(f64::total_cmp);
+        let ways = parts.into_iter().map(|part| from + way * part);
+        for point in ways.chain([to]).map(at_edge) {
+            let last = path.elements().last().and_then(PathEl::end_point);
+            if last != Some(point) {
+                path.line_to(point);
+            }
         }
-        _ => near(to),
+        return;
     }
+    path.line_to(to);
 }
 
-/// Brings what was added to a path since then within reach.
-fn bring_near(path: &mut BezPath, since: usize) {
-    let (before, new) = path.elements_mut().split_at_mut(since);
-    let mut from = before.last().and_then(|element| element.end_point());
-    for element in new {
-        *element = match *element {
-            PathEl::MoveTo(a) => PathEl::MoveTo(near(a)),
-            PathEl::LineTo(a) => PathEl::LineTo(on_the_way(from, a)),
-            PathEl::QuadTo(a, b) => PathEl::QuadTo(near(a), near(b)),
-            PathEl::CurveTo(a, b, c) => PathEl::CurveTo(near(a), near(b), near(c)),
-            PathEl::ClosePath => PathEl::ClosePath,
-        };
-        from = element.end_point();
+/// The path as a painter gets it: the same to the eye, with nothing in it too far away. `is_area`
+/// says that its inside is painted, for which every part of it is closed.
+pub(super) fn within_reach(path: &BezPath, is_area: bool) -> Cow<'_, BezPath> {
+    let is_all_near = |element: &PathEl| match *element {
+        PathEl::MoveTo(a) | PathEl::LineTo(a) => is_near(a),
+        PathEl::QuadTo(a, b) => is_near(a) && is_near(b),
+        PathEl::CurveTo(a, b, c) => is_near(a) && is_near(b) && is_near(c),
+        PathEl::ClosePath => true,
+    };
+    if path.elements().iter().all(is_all_near) {
+        return Cow::Borrowed(path);
     }
+    let given = if is_area {
+        Cow::Owned(closed(path))
+    } else {
+        Cow::Borrowed(path)
+    };
+    let mut all = BezPath::new();
+    let (mut at, mut first) = (Point::ZERO, Point::ZERO);
+    for element in given.elements() {
+        match *element {
+            PathEl::MoveTo(a) => {
+                first = counted(a);
+                all.move_to(at_edge(first));
+            }
+            PathEl::LineTo(a) => line(&mut all, at, counted(a)),
+            PathEl::ClosePath => {
+                if !(is_near(at) && is_near(first)) {
+                    line(&mut all, at, first);
+                }
+                all.close_path();
+            }
+            PathEl::QuadTo(..) | PathEl::CurveTo(..) if is_near(at) && is_all_near(element) => {
+                all.push(*element);
+            }
+            PathEl::QuadTo(a, b) => bend(&mut all, at, [counted(a), counted(a), counted(b)]),
+            PathEl::CurveTo(a, b, c) => bend(&mut all, at, [a, b, c].map(counted)),
+        }
+        at = element.end_point().map_or(first, counted);
+    }
+    Cow::Owned(all)
+}
+
+/// Draws a bend that is partly too far away as short lines.
+fn bend(path: &mut BezPath, from: Point, [a, b, to]: [Point; 3]) {
+    let mut at = from;
+    if path.elements().len() < MOST_PARTS {
+        let points = [from, a, b, to];
+        let far = points
+            .iter()
+            .fold(0.0, |far, point| point.x.abs().max(point.y.abs()).max(far));
+        let whole = [PathEl::MoveTo(from), PathEl::CurveTo(a, b, to)];
+        kurbo::flatten(whole, (far * 1e-8).max(0.05), |element| {
+            if let PathEl::LineTo(next) = element {
+                line(path, at, next);
+                at = next;
+            }
+        });
+    }
+    line(path, at, to);
 }
 
 /// A rectangle in the canvas's pixels.
 pub(super) fn of_rect(transform: Affine, rect: Rect) -> BezPath {
-    let mut path = transform * rect.to_path(0.1);
-    bring_near(&mut path, 0);
-    path
+    within_reach(&(transform * rect.to_path(0.1)), true).into_owned()
 }
 
 /// About how long a path is, and not less.
@@ -291,9 +345,7 @@ pub(super) fn is_point(path: &BezPath) -> bool {
 pub(super) fn add(path: &mut BezPath, transform: Affine, name: &str, given: &Given<'_>) -> bool {
     let since = path.elements().len();
     let is_path = walk(path, transform, name, given);
-    if since < MOST_PARTS {
-        bring_near(path, since);
-    } else {
+    if since >= MOST_PARTS {
         path.truncate(since);
     }
     is_path

@@ -229,7 +229,7 @@
     }
     reset() {
       host("size", this.#id, this.canvas.width, this.canvas.height);
-      CanvasRenderingContext2D.fresh(this);
+      fresh(this);
     }
     isContextLost() { return false; }
 

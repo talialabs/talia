@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
+use std::time::Duration;
+
 use serde::Deserialize;
+use talia_native_page::{Held, Input, Mouse, Page};
 
 use crate::open;
 
@@ -52,10 +55,58 @@ fn is_same(here: &str, there: &str) -> bool {
     name == there_name && a.len() == b.len() && a.iter().zip(&b).all(near)
 }
 
+/// Does to the page what its comment says, as `record.mjs` does there.
+fn act(page: &mut Page, html: &str) {
+    let acts = html
+        .split_once("<!-- acts: ")
+        .and_then(|(_, rest)| rest.split_once(" -->"));
+    let Some((acts, _)) = acts else {
+        return;
+    };
+    let mut buttons = 0;
+    for (at, act) in (1..).zip(acts.split(", ")) {
+        let now = Duration::from_millis(at * 100);
+        let (kind, rest) = act.split_once(' ').expect("an act and what it is done to");
+        if kind == "key" {
+            for down in [true, false] {
+                let key = Input::Key {
+                    down,
+                    key: rest.to_owned(),
+                    code: rest.to_owned(),
+                    text: None,
+                    again: false,
+                    held: Held::default(),
+                };
+                page.input(key, now);
+            }
+            continue;
+        }
+        let (x, y) = rest.split_once(' ').expect("a place");
+        buttons = match kind {
+            "down" => 1,
+            "up" => 0,
+            _ => buttons,
+        };
+        let mouse = Mouse {
+            x: x.parse().expect("a number"),
+            y: y.parse().expect("a number"),
+            buttons,
+            ..Mouse::default()
+        };
+        let input = match kind {
+            "down" => Input::Down(mouse, 0),
+            "up" => Input::Up(mouse, 0),
+            _ => Input::Move(mouse),
+        };
+        page.input(input, now);
+    }
+}
+
 fn compare(name: &str, html: &str, recorded: &str) {
     let recorded: BTreeMap<String, Recorded> = serde_json::from_str(recorded).expect("it is JSON");
     for (width, there) in recorded {
         let mut page = open(html, width.parse().expect("a width")).expect("it is shown");
+        act(&mut page, html);
         let here = page.places();
         let tags = |all: Vec<&str>| all.join(" ");
         assert_eq!(
@@ -111,4 +162,5 @@ pages! {
     drawings "drawings";
     a_page_that_a_script_makes "lamp-hours";
     drawings_on_a_canvas "canvas";
+    what_a_person_does_is_heard "events";
 }

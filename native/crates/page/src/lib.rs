@@ -19,9 +19,11 @@ use std::time::Duration;
 
 use anyrender::{AntiAliasing, ImageRenderer as _, PaintScene as _, Scene};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
-use blitz_dom::{BaseDocument, Document, DocumentConfig, Node, PlainDocument, local_name};
+use blitz_dom::{
+    BaseDocument, Document, DocumentConfig, Node, PlainDocument, UserAgentStylesheet, local_name,
+};
 use blitz_html::{DocumentHtmlParser, HtmlProvider};
-use blitz_traits::events::UiEvent;
+use blitz_traits::events::{BlitzPointerId, UiEvent};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use blitz_traits::time::Timestamp;
 use blitz_vibey_script::ScriptDocument;
@@ -110,8 +112,9 @@ pub struct Page {
     host: Arc<Host>,
     /// What its scripts draw.
     canvases: canvas::Shared,
-    /// It is painted on a ground of its own.
-    has_ground: bool,
+    /// It came from the server's tools and stands on the app's ground. Others, such as a file
+    /// somebody saved, have one of their own.
+    is_of_the_server: bool,
     prefers_dark: bool,
     size: Size,
     height: f32,
@@ -171,6 +174,10 @@ impl Page {
         });
         DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &source::fitted(html, look));
         let runs = runs(&base)?;
+        if let Some(schemes) = told_schemes(&base) {
+            let sheet = format!(":root{{color-scheme:{schemes}}}");
+            base.add_user_agent_stylesheet(UserAgentStylesheet::parse(&sheet));
+        }
         // The pictures in the page are read before a script asks for their size.
         base.handle_messages();
         let canvases = canvas::Shared::new(fonts.context());
@@ -189,7 +196,7 @@ impl Page {
             kind,
             host,
             canvases,
-            has_ground: !source::is_of_the_server(html),
+            is_of_the_server: source::is_of_the_server(html),
             prefers_dark: look.dark,
             size,
             height: FIRST_HEIGHT,
@@ -346,6 +353,11 @@ impl Page {
         self.host.redraws();
         let event = UiEvent::new(input.event(), at);
         self.kind.document().handle_ui_event(event);
+        // The mouse is only held by an element while a button is down.
+        if is_leaving || mouse.is_some_and(|mouse| mouse.buttons == 0) {
+            let mut doc = self.document();
+            doc.release_pointer_capture(BlitzPointerId::MOUSE, None);
+        }
         // A page with scripts asks for a redraw after every event, whether or not it changed.
         let asked = self.host.redraws();
         let changed = match &mut self.kind {
@@ -533,18 +545,14 @@ impl Page {
         Some(node.text_content())
     }
 
-    /// What a browser has behind the page.
-    fn ground(&mut self) -> Color {
+    /// Whether what a browser has behind the page is dark.
+    fn is_dark(&mut self) -> bool {
         let doc = self.kind.document().inner();
         let root = doc.try_root_element();
         let style = root.and_then(|root| root.primary_styles());
         let schemes = style.map_or(0, |style| style.slow_clone_color_scheme().raw_bits());
         let (has_light, has_dark) = (schemes & 1 != 0, schemes & 2 != 0);
-        if has_dark && (self.prefers_dark || !has_light) {
-            Color::from_rgb8(18, 18, 18)
-        } else {
-            Color::WHITE
-        }
+        has_dark && (self.prefers_dark || !has_light)
     }
 
     /// Records the page's picture anew if it may be another one.
@@ -554,8 +562,14 @@ impl Page {
         }
         let size = self.pixels();
         let mut scene = Scene::new();
-        if self.has_ground {
-            let color = self.ground();
+        // The app's ground shows through a page in a frame, unless the page is of the other scheme.
+        let is_dark = self.is_dark();
+        if !self.is_of_the_server || is_dark != self.prefers_dark {
+            let color = if is_dark {
+                Color::from_rgb8(18, 18, 18)
+            } else {
+                Color::WHITE
+            };
             let all = Rect::new(0.0, 0.0, size.0.into(), size.1.into());
             let edges = AntiAliasing::Enabled;
             scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &all, edges);
@@ -760,6 +774,23 @@ fn elsewhere(node: &Node) -> Option<String> {
     let own = attr(local_name!("style")).and_then(find);
     let is_style = element.name.local == local_name!("style");
     own.or_else(|| is_style.then(|| find(&node.text_content())).flatten())
+}
+
+/// The colour schemes the page has, as its `<meta name="color-scheme">` says.
+fn told_schemes(doc: &BaseDocument) -> Option<String> {
+    let mut all = doc
+        .tree()
+        .iter()
+        .filter_map(|(_, node)| node.element_data());
+    let told = all.find_map(|element| {
+        let is_it = element.name.local == local_name!("meta")
+            && element
+                .attr(local_name!("name"))
+                .is_some_and(|name| name.eq_ignore_ascii_case("color-scheme"));
+        is_it.then(|| element.attr(local_name!("content")))?
+    })?;
+    let is_name = |c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace();
+    told.chars().all(is_name).then(|| told.to_owned())
 }
 
 /// Whether the page wants a script that would be beside it, had it been saved with all its files.

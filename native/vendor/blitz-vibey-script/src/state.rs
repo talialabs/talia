@@ -77,6 +77,9 @@ pub(crate) struct RuntimeState {
     pub node_listeners: HashMap<NodeId, ListenerMap>,
     /// Event listeners registered on `window`.
     pub window_listeners: ListenerMap,
+    /// Where the pointer is in the window, and how far it went there from where it was before
+    pub pointer_at: Option<(f64, f64)>,
+    pub pointer_moved: (f64, f64),
     /// Pending timers (`setTimeout`/`setInterval`/`requestAnimationFrame`)
     pub timers: TimerQueue,
     /// The clock driving timer deadlines and `Date`
@@ -108,6 +111,15 @@ pub(crate) struct RuntimeState {
 const MAX_STORED_ERRORS: usize = 256;
 
 impl RuntimeState {
+    /// The listeners for events of this name on a node, or on the window.
+    pub fn listeners(&mut self, place: Option<NodeId>, name: &str) -> Option<&mut Vec<Listener>> {
+        let map = match place {
+            Some(node_id) => self.node_listeners.get_mut(&node_id)?,
+            None => &mut self.window_listeners,
+        };
+        map.get_mut(name)
+    }
+
     /// Record an error for the embedder to collect via
     /// [`ScriptDocument::take_js_errors`](crate::ScriptDocument::take_js_errors).
     /// Errors beyond [`MAX_STORED_ERRORS`] are dropped (with a marker) until the
