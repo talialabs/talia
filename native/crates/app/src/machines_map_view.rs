@@ -2,23 +2,24 @@
 //! `EnvironmentsMapDetails.tsx`): this app, the machines it has saved, the machines only those
 //! link to, and under the map what is known of the one that is chosen.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use rune::{
-    Color, El, LineCap, Path, PointerEvent, ScrollSpec, Shape, TextStyle, Tx, col, el, icon, row,
-    text,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, LineCap, MagnifyEvent, Path, Phase as Hold,
+    PointerEvent, ScrollSpec, Shape, TextEdit, TextStyle, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_client::machines_map::{
-    Around, Arrow, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase, Rect, RouteState,
-    Stack, StackKind, StackShape, around, canvas_height, fit, layout_width, stacks,
+    Around, Arrow, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase, Place, Rect,
+    RouteState, Stack, StackKind, StackShape, around, moves::search, stacks,
 };
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
 
+use crate::app::machines_map::Frame;
 use crate::app::{App, Main};
 use crate::glance_view::machine_sign;
 use crate::icons;
@@ -26,8 +27,8 @@ use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// Under this width the page has its list instead: the names would be too small to read.
 pub(crate) const ROOM: f32 = 480.0;
-/// A small map gets a low place; a tall one grows to this and is then drawn smaller.
-const HEIGHT: (f64, f64) = (180.0, 840.0);
+/// A list of more machines than this has a field to narrow it.
+const LONG: usize = 9;
 /// What a link allows, from the least to the most: its line gets heavier and darker.
 const WIDTHS: [f32; 5] = [1.25, 1.75, 2.25, 2.75, 3.5];
 const STRENGTHS: [f32; 5] = [0.4, 0.5, 0.62, 0.76, 0.9];
@@ -40,6 +41,9 @@ const NAME: TextStyle = TINY_MEDIUM.lh(16.0);
 const FINE: TextStyle = TextStyle::new(11.0, 400.0).lh(16.0);
 /// The cards in an open stack are this low, and have one line.
 const COMPACT: f64 = 32.0;
+/// One step of the buttons and the keys.
+const LARGER: f64 = 1.25;
+const SMALLER: f64 = 0.8;
 /// The room of the line in a stack's card that says how many machines answer.
 const PARTIAL: f32 = 20.0;
 
@@ -256,6 +260,9 @@ struct Drawn<'a> {
     graph: &'a Graph,
     stacks: &'a [Stack],
     layout: &'a Layout,
+    frame: &'a Rc<Frame>,
+    /// The machines a search names. None: nothing is searched for.
+    matches: Option<BTreeSet<String>>,
     /// What is in focus, and what goes with it. Everything where nothing is.
     focus: Option<&'a Focus>,
     lit: Option<Around>,
@@ -272,6 +279,10 @@ impl Drawn<'_> {
 
     fn node_lit(&self, id: &str) -> bool {
         self.lit.as_ref().is_none_or(|lit| lit.nodes.contains(id))
+    }
+
+    fn found(&self, id: &str) -> bool {
+        self.matches.as_ref().is_none_or(|all| all.contains(id))
     }
 
     fn stack_lit(&self, stack: &Stack) -> bool {
@@ -431,7 +442,8 @@ impl Drawn<'_> {
         let look = self.look;
         let chosen = self.chosen(&focus);
         let edge = look.link;
-        let (over, pressed) = (focus.clone(), focus);
+        let (over, held, pressed) = (focus.clone(), focus.clone(), focus);
+        let frame = Rc::clone(self.frame);
         let one = at(rect, row())
             .key(key)
             .role("button")
@@ -445,6 +457,12 @@ impl Drawn<'_> {
             .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
                 app.point_on_map(&over, on);
             })
+            .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                app.point_on_map(&held, on);
+                if on && tx.focus_visible() {
+                    app.reveal_on_map(&frame, rect);
+                }
+            })
             .on_press(move |app: &mut App| app.choose_on_map(pressed.clone()));
         if chosen {
             one.border(2.0, edge)
@@ -454,7 +472,7 @@ impl Drawn<'_> {
     }
 
     fn node(&self, node: &Node, rect: Rect) -> El {
-        let lit = self.node_lit(&node.id);
+        let lit = self.node_lit(&node.id) && self.found(&node.id);
         let key = format!("map-node:{}", node.id);
         let focus = Focus::Node(node.id.clone());
         let one = match &node.kind {
@@ -821,6 +839,7 @@ impl Drawn<'_> {
             () => "Show each machine on the map".to_owned(),
         };
         let id = stack.id.clone();
+        let [frame, seen, more_seen] = [(); 3].map(|()| Rc::clone(self.frame));
         let toggle = el()
             .key(format!("map-stack-toggle:{}", stack.id))
             .role("button")
@@ -836,7 +855,12 @@ impl Drawn<'_> {
             .radius(6.0)
             .center()
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| app.toggle_stack(&id))
+            .on_press(move |app: &mut App| app.toggle_stack(&id, &frame))
+            .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                if on && tx.focus_visible() {
+                    app.reveal_on_map(&seen, face);
+                }
+            })
             .child(
                 icon(
                     if stack.open {
@@ -862,6 +886,11 @@ impl Drawn<'_> {
                 .border(1.0, look.line)
                 .hover_border(look.muted)
                 .on_press(move |app: &mut App| app.show_in_details(Some(focus.clone())))
+                .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                    if on && tx.focus_visible() {
+                        app.reveal_on_map(&more_seen, rect);
+                    }
+                })
                 .child(
                     text(format!("and {hidden} more"))
                         .font(FINE)
@@ -873,7 +902,13 @@ impl Drawn<'_> {
             .absolute(0.0, 0.0)
             .w(pt(self.layout.width))
             .h(pt(self.layout.height))
-            .opacity(if self.stack_lit(stack) { 1.0 } else { BACK })
+            .opacity(
+                if self.stack_lit(stack) && stack.members.iter().any(|one| self.found(one)) {
+                    1.0
+                } else {
+                    BACK
+                },
+            )
             .children((!stack.open).then(|| sheet(8.0)))
             .children((!stack.open).then(|| sheet(4.0)))
             .children(shape.tray.map(|rect| {
@@ -1015,9 +1050,9 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
     let state = &app.machines.map;
     let stacks = stacks(&graph, &state.open);
     let width = f64::from(column) - 2.0;
-    let layout = app.map_layout(&graph, &stacks, layout_width(width));
-    let height = canvas_height(&layout, width, HEIGHT.0, HEIGHT.1);
-    let view = fit(&layout, width, height);
+    let frame = Rc::new(app.map_frame(&graph, &stacks, width));
+    let (layout, view) = (&frame.layout, frame.view);
+    let matches = search(&graph, &state.find.text);
     let there = |focus: &Focus| match focus {
         Focus::Node(id) => graph.node(id).is_some(),
         Focus::Edge(id) => { graph.links.iter() }.any(|one| one.id == *id),
@@ -1030,11 +1065,13 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         app,
         graph: &graph,
         stacks: &stacks,
-        layout: &layout,
+        layout,
+        frame: &frame,
+        matches: matches.as_ref().map(|all| all.iter().cloned().collect()),
         focus,
         lit: focus.map(|one| around(&graph, &stacks, one)),
     };
-    let lines = Rc::new(Lines::new(&layout));
+    let lines = Rc::new(Lines::new(layout));
     let ground = Rc::clone(&lines);
     let scene = el()
         .key("map-scene")
@@ -1043,22 +1080,6 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .h(pt(layout.height))
         .origin(0.0, 0.0)
         .scale(pt(view.scale))
-        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
-            if !on {
-                app.point_at_line(None);
-            }
-        })
-        .on_pointer_move_local(move |app: &mut App, at: PointerEvent, _: &mut Tx| {
-            let link = lines.at(at.x, at.y, app.machines.map.pointed.as_ref());
-            app.point_at_line(link);
-        })
-        .on_background_press(move |app: &mut App, tx: &mut Tx| {
-            let link = tx
-                .press_point()
-                .and_then(|at| ground.at(at.x, at.y, app.machines.map.pointed.as_ref()));
-            let link = link.map(str::to_owned);
-            app.press_line(link.as_deref());
-        })
         .child(drawn.lines())
         .children(drawn.columns())
         .children(drawn.way_names())
@@ -1074,14 +1095,60 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
                 .iter()
                 .filter_map(|one| Some(drawn.node(one, *layout.nodes.get(&one.id)?))),
         );
+    // From the place of the map to the map.
+    let on_map = move |x: f32, y: f32| {
+        let scale = pt(view.scale);
+        ((x - pt(view.x)) / scale, (y - pt(view.y)) / scale)
+    };
+    let [dragged, pinched, keyed] = [(); 3].map(|()| Rc::clone(&frame));
     let canvas = el()
         .key("map-canvas")
         .role("group")
         .label("Map of your machines")
         .directional_focus()
         .w_full()
-        .h(pt(height))
+        .h(pt(frame.height))
         .clip_rounded(0.0)
+        .cursor(if state.dragged() {
+            Cursor::Grabbing
+        } else {
+            Cursor::Grab
+        })
+        .on_hover_change(|app: &mut App, on: bool, _: &mut Tx| {
+            if !on {
+                app.point_at_line(None);
+            }
+        })
+        .on_pointer_move_local(move |app: &mut App, at: PointerEvent, _: &mut Tx| {
+            let (x, y) = on_map(at.x, at.y);
+            let link = lines.at(x, y, app.machines.map.pointed.as_ref());
+            app.point_at_line(link);
+        })
+        .on_background_press(move |app: &mut App, tx: &mut Tx| {
+            let link = tx.press_point().and_then(|at| {
+                let (x, y) = on_map(at.x, at.y);
+                ground.at(x, y, app.machines.map.pointed.as_ref())
+            });
+            let link = link.map(str::to_owned);
+            app.press_line(link.as_deref());
+        })
+        .on_drag(
+            move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
+                Hold::Down => app.grab_map(&dragged),
+                Hold::Move => app.drag_map(&dragged, [drag.dx, drag.dy]),
+                Hold::Up => app.let_go_of_map(&dragged, drag.cancelled()),
+            },
+        )
+        // A pinch, or the wheel with Control or Command. The wheel alone is the page's.
+        .on_magnify(move |app: &mut App, event: MagnifyEvent, _: &mut Tx| {
+            let at = Place {
+                x: f64::from(event.x),
+                y: f64::from(event.y),
+            };
+            app.zoom_map(&pinched, f64::from(1.0 + event.delta), Some(at));
+            true
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| keys(app, event, &keyed))
         .child(scene);
     // One for each machine that can be asked: it is asked when it can be, and the others are not.
     let asks = app.link_hosts(main).into_iter().map(|id| {
@@ -1093,11 +1160,16 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
         .key("machines-map")
         .radius(12.0)
         .border(1.0, look.line)
-        .clip_rounded(12.0);
+        .clip_rounded(12.0)
+        // Place and size change together: gliding, what is under the pointer would not stay there,
+        // and what is under the map would lie over it while it grows.
+        .instant_changes()
+        .on_unmount(|app: &mut App, _: &mut Tx| app.leave_map());
     look.card_face(card)
         .child(asks)
-        .child(legend(look, &graph))
+        .child(tools(look, app, &frame, matches.as_ref().map(Vec::len)))
         .child(canvas)
+        .child(under(look, &graph, &frame))
         .child(
             col()
                 .key("map-details")
@@ -1106,6 +1178,114 @@ pub(crate) fn map(look: &Look, app: &App, main: &Main, column: f32) -> El {
                 .min_h(64.0)
                 .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
                 .child(details(&drawn, main, chosen)),
+        )
+}
+
+/// The keys of the map, while something on it has the keyboard.
+fn keys(app: &mut App, event: &KeyEvent, frame: &Frame) -> bool {
+    if event.mods.ctrl || event.mods.alt || event.mods.cmd {
+        return false;
+    }
+    match &event.key {
+        Key::Text(typed) if typed == "+" || typed == "=" => app.zoom_map(frame, LARGER, None),
+        Key::Text(typed) if typed == "-" => app.zoom_map(frame, SMALLER, None),
+        Key::Text(typed) if typed == "0" => app.fit_map(),
+        Key::Escape if app.machines.map.chosen.is_some() => app.show_in_details(None),
+        _ => return false,
+    }
+    true
+}
+
+/// Escape clears a field, and only from an empty one goes on to the page.
+fn cleared(field: &mut TextEdit, event: &KeyEvent) -> bool {
+    let clears = event.key == Key::Escape && !field.text.is_empty();
+    if clears {
+        *field = TextEdit::new("");
+    }
+    clears
+}
+
+/// Over the map: finding a machine, and how many have that name.
+fn tools(look: &Look, app: &App, frame: &Rc<Frame>, found: Option<usize>) -> El {
+    let to = Rc::clone(frame);
+    let field = TextInput::new(&app.machines.map.find)
+        .label("Find a machine on the map")
+        .placeholder("Find a machine")
+        .width(None)
+        .height(28.0)
+        .text_style(TINY)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(12.0)
+        .on_edit(|app: &mut App| &mut app.machines.map.find)
+        .on_submit(move |app: &mut App, _: &mut Tx| app.go_to_found(&to))
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            cleared(&mut app.machines.map.find, event)
+        })
+        .build(&look.kit)
+        .key("map-find");
+    let found = found.map(|count| match count {
+        0 => "No machine by that name".to_owned(),
+        1 => "1 match".to_owned(),
+        more => format!("{more} matches"),
+    });
+    row()
+        .key("map-tools")
+        .px(12.0)
+        .py(6.0)
+        .gap(12.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .child(el().key("map-find-place").w(192.0).child(field))
+        .children(found.map(|words| {
+            text(words)
+                .key("map-found")
+                .role("status")
+                .font(FINE)
+                .color(look.muted)
+        }))
+}
+
+/// Under the map: what its lines mean, and its size.
+fn under(look: &Look, graph: &Graph, frame: &Rc<Frame>) -> El {
+    let tool = |key: &str, sign: &'static Icon, words: &str| {
+        el().key(key.to_owned())
+            .role("button")
+            .label(words.to_owned())
+            .help(words.to_owned())
+            .focusable(true)
+            .press_on_return()
+            .size(24.0, 24.0)
+            .radius(6.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(icon(sign, 14.0).color(look.muted))
+    };
+    let (out, larger) = (Rc::clone(frame), Rc::clone(frame));
+    let whole = tool("map-fit", &icons::MAXIMIZE, "Fit the map to view");
+    let whole = if frame.moved {
+        whole.on_press(|app: &mut App| app.fit_map())
+    } else {
+        whole.aria_disabled(true).opacity(0.5)
+    };
+    row()
+        .key("map-under")
+        .px(12.0)
+        .py(4.0)
+        .gap(12.0)
+        .items_center()
+        .child(legend(look, graph).grow(1.0).min_w(0.0))
+        .child(
+            row()
+                .gap(2.0)
+                .child(
+                    tool("map-smaller", &icons::MINUS, "Zoom out")
+                        .on_press(move |app: &mut App| app.zoom_map(&out, SMALLER, None)),
+                )
+                .child(
+                    tool("map-larger", &icons::PLUS, "Zoom in")
+                        .on_press(move |app: &mut App| app.zoom_map(&larger, LARGER, None)),
+                )
+                .child(whole),
         )
 }
 
@@ -1148,8 +1328,6 @@ fn legend(look: &Look, graph: &Graph) -> El {
         .key("map-legend")
         .role("group")
         .label("How to read the lines")
-        .px(12.0)
-        .py(8.0)
         .gap(12.0)
         .items_center()
         .flex_wrap()
@@ -1435,19 +1613,52 @@ fn stack_details(drawn: &Drawn, stack: &Stack) -> El {
         }
     };
     let id = stack.id.clone();
+    let frame = Rc::clone(drawn.frame);
     let words = if stack.open {
         "Collapse"
     } else {
         "Show on map"
     };
     let toggle = button(look, "map-stack-show", words, move |app, _| {
-        app.toggle_stack(&id)
+        app.toggle_stack(&id, &frame)
     });
     let mut into: HashMap<&str, Vec<&Edge>> = HashMap::new();
     for edge in &drawn.graph.links {
         into.entry(edge.to.as_str()).or_default().push(edge);
     }
-    let rows = stack.members.iter().filter_map(|id| {
+    let long = all > LONG;
+    let typed = &drawn.app.machines.map.members;
+    let narrowed = search(drawn.graph, &typed.text).filter(|_| long);
+    let of = narrowed.as_ref().map(|found| {
+        let shown = stack.members.iter().filter(|one| found.contains(one));
+        format!("{} of {all}", shown.count())
+    });
+    let filter = long.then(|| {
+        row()
+            .key("map-members-filter")
+            .gap(12.0)
+            .items_center()
+            .child(
+                el().w(224.0).child(
+                    TextInput::new(typed)
+                        .label("Filter these machines by name")
+                        .placeholder("Filter by name")
+                        .width(None)
+                        .height(28.0)
+                        .text_style(TINY)
+                        .on_edit(|app: &mut App| &mut app.machines.map.members)
+                        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                            cleared(&mut app.machines.map.members, event)
+                        })
+                        .build(&look.kit)
+                        .key("map-members-find"),
+                ),
+            )
+            .children(of.map(|words| note(look, words).role("status")))
+    });
+    let shown = { stack.members.iter() }
+        .filter(|one| narrowed.as_ref().is_none_or(|found| found.contains(one)));
+    let rows = shown.filter_map(|id| {
         let node = drawn.graph.node(id)?;
         let edges = into.get(id.as_str()).map_or(&[][..], Vec::as_slice);
         let (said, address) = match (&node.kind, edges) {
@@ -1491,6 +1702,7 @@ fn stack_details(drawn: &Drawn, stack: &Stack) -> El {
                 .child(head(look, &range(stack), Some(detail)))
                 .child(toggle),
         )
+        .children(filter)
         .child(scrolled("map-members", rows.collect()))
 }
 
