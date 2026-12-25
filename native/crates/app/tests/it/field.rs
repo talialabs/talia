@@ -650,6 +650,31 @@ fn what_is_no_web_address_and_what_goes_into_code_stays_as_copied() {
     assert_eq!(words(&runtime), "```\nsee the manual now\n```");
 }
 
+/// As a Mac makes HTML of a clipboard that has the words as RTF only.
+const FORMATTED: &str = r#"<html><head><style type="text/css">p.p1 {margin: 0.0px}</style></head><body>
+<p class="p1"><b>One</b><span class="Apple-converted-space">&nbsp;</span>line</p>
+<p class="p1">and <a href="https://example.com/manual">the manual</a></p>
+</body></html>"#;
+
+#[test]
+fn words_that_are_only_there_as_formatted_text_are_pasted() {
+    let linked = "One line\nand [the manual](https://example.com/manual)";
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    pasted(&mut runtime, copied("", FORMATTED));
+    assert_eq!(words(&runtime), linked);
+
+    // Without a link too, and once.
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    pasted(&mut runtime, copied("", "<p>Two</p>\n<p>lines</p>"));
+    assert_eq!(words(&runtime), "Two\nlines");
+
+    // A clipboard with nothing to read pastes nothing.
+    pasted(&mut runtime, copied("", "<p></p>"));
+    assert_eq!(words(&runtime), "Two\nlines");
+}
+
 #[test]
 fn a_picture_copied_with_words_goes_with_them() {
     let mut runtime = scene("tools");

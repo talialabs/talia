@@ -21,6 +21,7 @@ use crate::file_view::{SCROLL, line_key};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::pane_view;
+use crate::select_all::SelectAll as _;
 
 /// The key of the find field.
 pub const FIELD: &str = "file-find";
@@ -308,7 +309,7 @@ pub(crate) fn listing(
         .role("list")
         .w_full()
         .pb(12.0)
-        .selection_group(true)
+        .one_selection("lines")
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,

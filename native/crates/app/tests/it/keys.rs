@@ -258,7 +258,10 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
 #[test]
 fn every_entry_of_the_menu_bar_does_something() {
     for item in menu::items(true, false, shortcuts::defaults()) {
-        assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
+        // Backspace alone cannot be a menu's key: every field would lose it.
+        let keyless = item.title() == "Delete";
+        let keys = item.key_equivalent_shortcut();
+        assert_eq!(keys.is_none(), keyless, "{}", item.title());
     }
     let mut runtime = scene("tools");
 
@@ -288,6 +291,53 @@ fn every_entry_of_the_menu_bar_does_something() {
     crate::take_the_current(&mut runtime);
     assert!(main_of(&runtime).new_draft().is_some());
     assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
+}
+
+#[test]
+fn delete_in_the_menu_bar_takes_out_what_is_chosen_in_a_field_only() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    runtime.paste_content(rune::ClipboardContent::new("one two"));
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.set_selection(3, 7);
+    });
+    pick(&mut runtime, "Delete");
+    assert_eq!(main_of(&runtime).draft.text, "one");
+
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    pick(&mut runtime, "Delete");
+    assert_eq!(main_of(&runtime).draft.text, "one");
+}
+
+#[test]
+fn paste_as_text_in_the_menu_bar_leaves_the_links_out() {
+    let mut runtime = scene("tools");
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    let html = r#"<p>see <a href="https://example.com/manual">the manual</a></p>"#;
+    board.set_content(rune::ClipboardContent::new("see the manual").with_html(html));
+    runtime.click("message");
+    pick(&mut runtime, "Paste as Text");
+    assert_eq!(main_of(&runtime).draft.text, "see the manual");
+
+    // A field that has no such key of its own, and a side chat's.
+    runtime.click("search");
+    pick(&mut runtime, "Paste as Text");
+    assert_eq!(main_of(&runtime).search.text, "see the manual");
+
+    let mut runtime = scene("side-pictures");
+    runtime.use_clipboard(&board);
+    runtime.click("side-field-aside");
+    pick(&mut runtime, "Paste as Text");
+    let side = main_of(&runtime).side_chat("aside").expect("a side chat");
+    assert!(
+        side.field.text.ends_with("see the manual"),
+        "{}",
+        side.field.text
+    );
 }
 
 /// The keys an entry of the menu bar shows under these rules.
@@ -332,7 +382,14 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
     let hears = told.clone();
     runtime.state.menu_bar = Some(Box::new(move |paired, _| hears.borrow_mut().push(paired)));
     // Only what is the window's own works then.
-    let window = ["Actual Size", "Zoom In", "Zoom Out", "Toggle Full Screen"];
+    let window = [
+        "Actual Size",
+        "Zoom In",
+        "Zoom Out",
+        "Toggle Full Screen",
+        "Paste as Text",
+        "Delete",
+    ];
     for item in menu::items(false, false, shortcuts::defaults()) {
         let title = item.title();
         assert_eq!(item.is_enabled(), window.contains(&title), "{title}");

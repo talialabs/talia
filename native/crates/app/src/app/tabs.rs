@@ -354,6 +354,7 @@ impl Main {
     /// The window was laid out this wide: what that hides or shows again is followed.
     pub(super) fn follow_width(&mut self, window: f32) {
         self.drawn_in(window);
+        self.list_gives_way(window);
         if self.tabs.narrow.get() != self.tabs.followed_narrow {
             self.follow_drawn_pages();
         }

@@ -405,6 +405,8 @@ fn pasted_beside(app: &mut App, pane: PaneId, thread: String, event: &KeyEvent, 
     }
     let plain = event.mods.shift;
     tx.read_clipboard(move |app: &mut App, content, tx| {
+        let formatted = crate::writing_view::words_of(content);
+        let content = formatted.as_ref().unwrap_or(content);
         if content.text().is_empty() && content.image().is_none() {
             return;
         }

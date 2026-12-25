@@ -602,3 +602,34 @@ fn the_new_tab_button_of_a_full_strip_is_not_under_the_corners_buttons() {
         assert!(!over(add, corner), "{width}: {add:?} is under {corner:?}");
     }
 }
+
+/// The smallest window shows the thread: the list gives way, and comes back with the room for it.
+#[test]
+fn the_list_gives_way_in_the_smallest_window() {
+    let mut runtime = crate::scene_in("tools", talia_native::LEAST_SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    let hidden = |runtime: &Runtime<App>| main_of(runtime).sidebar_hidden;
+    let sized = |runtime: &mut Runtime<App>, size: (f32, f32)| {
+        runtime.set_viewport(size, 1.0);
+        settle(runtime);
+    };
+    assert!(hidden(&runtime));
+    let all = runtime.elements();
+    let field = all.iter().find(|one| one.key.as_deref() == Some("message"));
+    let [x, y, width, height] = field.expect("the message field").rect;
+    assert!(width >= 140.0 && x + width <= 400.0 && y + height <= 360.0);
+
+    // Asked for, it is there, and stays.
+    runtime.click("show-sidebar");
+    sized(&mut runtime, (420.0, 400.0));
+    assert!(!hidden(&runtime));
+    runtime.click("hide-sidebar");
+    sized(&mut runtime, (900.0, 640.0));
+    assert!(!hidden(&runtime), "the window hid it, not the user");
+
+    // One that the user hid stays hidden.
+    runtime.click("hide-sidebar");
+    sized(&mut runtime, talia_native::LEAST_SIZE);
+    sized(&mut runtime, (900.0, 640.0));
+    assert!(hidden(&runtime));
+}

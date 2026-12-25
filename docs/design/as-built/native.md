@@ -173,7 +173,16 @@ What `native/` does with a thread. The layout of the workspace is in
   keyboard sends (`app/tests/it/keys.rs`).
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
-  first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+  first, so a key is handled once. "Paste as Text" and "Delete" send a key, as Rune has no
+  command for them. A field without a ⇧⌘V of its own gets ⌘V. "Delete" is for fields only, and with
+  nothing chosen it takes the letter before the caret. Missing: Speech, AutoFill and Services, which Rune does not
+  give to a view of its own, and File > "Close Window".
+- "Select All" of a right press is `select_all.rs`: in a field on a Mac by `Prose`, in the texts of a
+  conversation or a file by `one_selection`, which also makes them one selection.
+- A Mac app may copy words as RTF only. Rune then gives HTML and no text; `writing_view::words_of`
+  takes the words out of it for the message field, a side chat, an answer and the report box.
+- In a window under 512 points the list of threads gives way (`Main::list_gives_way`) and comes back
+  with the width. The user can show it there; it then stands beside the thread, not over it.
 - A key press goes through the server's bindings (`config.keybindings`, so a key changed in the web app works at once) to a command
   (`client/src/shortcuts.rs`, the web app's matching, recorded from its code by `client/tests/upstream/keys.mjs`) and the command to
   its function (`DONE` in `app/src/app/shortcuts.rs`; the head of that file says how to add one). `WAITING` there names the commands
