@@ -25,7 +25,7 @@ use crate::opened::opened;
 use crate::small_menu_view::pull_number;
 use crate::{glance_view, icons, pane_view};
 
-/// How tall the header is once the page is scrolled.
+/// How tall the header is at least once the page is scrolled: more where its buttons need a line.
 const SHORT: f32 = 66.0;
 const THREADS: &str = "pull-threads-menu";
 const MORE: &str = "pull-more-menu";
@@ -962,6 +962,7 @@ fn dense(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> E
 
 /// What stays of the header once the page is scrolled.
 fn short(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+    let (pane, key) = (main.pane(), main.pull_key().unwrap_or_default());
     col()
         .key("pull-short")
         .label(format!("{}, by {}", detail.title, author(detail)))
@@ -986,6 +987,15 @@ fn short(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> E
                 .children(branches(look, "pull-short-branch", detail)),
         )
         .children(said(look, main, page, detail))
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                let Some(main) = app.main_mut() else { return };
+                match main.note_short_pull_head(&key, rect[3]) {
+                    Some((path, down)) => tx.scroll_to_y(path, down),
+                    None => tx.live_only(),
+                }
+            });
+        })
 }
 
 /// The path of what a tab scrolls: a page in another pane has one of the same key.
@@ -1011,7 +1021,7 @@ pub(crate) fn folds(main: &Main, tab: Tab, key: &'static str, scroller: El) -> E
                     }
                     main.note_pull_timeline_scroll(at.offset[1]);
                 }
-                match main.fold_pull_head(&page, tab, at.offset[1], SHORT) {
+                match main.fold_pull_head(&page, tab, at.offset[1], &path, SHORT) {
                     Some(moved) if moved > 0.0 => {
                         tx.scroll_to_y(path.clone(), at.offset[1] - moved)
                     }

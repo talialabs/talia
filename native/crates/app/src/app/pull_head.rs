@@ -30,12 +30,25 @@ const WITHIN: Duration = Duration::from_secs(120);
 const ASKS_FOR: Millis = 3_000;
 const READ_OVER: &str = "The task is in the composer. Read it over, then send.";
 
+/// What was scrolled to as the header became short.
+struct Folding {
+    /// How tall the short one was taken to be.
+    low: f32,
+    /// What is scrolled, and to where.
+    path: String,
+    down: f32,
+}
+
 #[derive(Default)]
 pub struct State {
     /// The pages whose header is short, by the pane and the tab that was scrolled.
     folded: HashSet<(String, String, Tab)>,
     /// By pane and page: how tall the whole header was drawn last.
     tall: HashMap<(String, String), f32>,
+    /// By pane and page: how tall the short one was drawn last.
+    low: HashMap<(String, String), f32>,
+    /// A header that has just become short and is not drawn yet, by pane and page.
+    folding: HashMap<(String, String), Folding>,
     /// The page whose list of ways to check it out is open.
     checkout: Option<String>,
     /// By page.
@@ -159,14 +172,26 @@ impl Main {
         self.pull_head.tall.insert(key, tall);
     }
 
-    /// What is under the tabs was scrolled `down`: the header becomes short once it would be out
-    /// of sight, and whole again at the top. Where that changed: how far what is read has moved
-    /// up with it, `short` being how tall the short one is.
+    /// How tall the short header is. It is as tall as its buttons need, which is known only once it
+    /// is drawn: where it was taken to be another height, what is to be scrolled, and to where, so
+    /// that what is read stays.
+    pub(crate) fn note_short_pull_head(&mut self, page: &str, low: f32) -> Option<(String, f32)> {
+        let key = (self.place().to_owned(), page.to_owned());
+        let folding = self.pull_head.folding.remove(&key);
+        self.pull_head.low.insert(key, low);
+        let folding = folding.filter(|folding| (folding.low - low).abs() > 0.5)?;
+        Some((folding.path, folding.down + low - folding.low))
+    }
+
+    /// What is under the tabs, at `path`, was scrolled `down`: the header becomes short once it
+    /// would be out of sight, and whole again at the top. Where that changed: how far what is read
+    /// has moved up with it. `short` is the least that the short one is tall.
     pub(crate) fn fold_pull_head(
         &mut self,
         page: &str,
         tab: Tab,
         down: f32,
+        path: &str,
         short: f32,
     ) -> Option<f32> {
         let (pane, page) = (self.place().to_owned(), page.to_owned());
@@ -178,12 +203,21 @@ impl Main {
             }
             return None;
         }
-        let tall = *self.pull_head.tall.get(&(pane, page))?;
+        let place = (pane, page);
+        let tall = *self.pull_head.tall.get(&place)?;
+        let short = self.pull_head.low.get(&place).copied().unwrap_or(short);
         if tall <= short || down <= tall + 32.0 || self.pull_field(Part::Title).is_some() {
             return None;
         }
         self.pull_head.folded.insert(key);
-        Some(tall - short)
+        let moved = tall - short;
+        let folding = Folding {
+            low: short,
+            path: path.to_owned(),
+            down: down - moved,
+        };
+        self.pull_head.folding.insert(place, folding);
+        Some(moved)
     }
 
     /// The shown pull request's address and its forge, known without having read it: from the list,

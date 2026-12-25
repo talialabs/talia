@@ -114,7 +114,7 @@ says its scrolling only as it draws, without the app's state, so nothing can be 
 | Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | `pull_artifacts_view.rs` | differs: an HTML report shows its source only, no sandboxed preview |
 | Refresh, open on the host, copy link, number, command | Refresh on the header, open on the number and in the menu; the copies stay in the row above the description | differs (place) |
 | Could not be loaded: Retry, "Open on GitHub" | `git_actions/pull.rs` `unread` | same |
-| A short header once the page is scrolled | each tab folds it by its own scrolling (`Main::fold_pull_head`); beside a workflow run the page has no tabs and the same header | same |
+| A short header once the page is scrolled | each tab folds it by its own scrolling (`Main::fold_pull_head`), and what is read stays where it is, however tall the short one gets by its buttons (`note_short_pull_head`); beside a workflow run the page has no tabs and the same header | same |
 | "Allow edits from maintainers" (writes) | in the menu | same |
 
 ### Checks

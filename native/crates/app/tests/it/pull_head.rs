@@ -117,6 +117,15 @@ fn the_short_header_stays_once_the_whole_one_is_scrolled_away() {
     // What is read has moved by the wheel only, not by the header too.
     let moved = read - place(&runtime, "pull-description")[1];
     assert!((moved - 300.0).abs() < 2.0, "{moved}");
+    // Also a second time, when it is known how tall the short one is.
+    runtime.wheel(x, y, 900.0);
+    settle(&mut runtime);
+    assert!(runtime.find("pull-short").is_none());
+    assert!((read - place(&runtime, "pull-description")[1]).abs() < 1.0);
+    runtime.wheel(x, y, -300.0);
+    settle(&mut runtime);
+    let moved = read - place(&runtime, "pull-description")[1];
+    assert!((moved - 300.0).abs() < 2.0, "{moved}");
     // It says where it stands and has its buttons.
     assert!(runtime.find("pull-checkout").is_some());
     let board = clipboard::memory();
