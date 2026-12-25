@@ -902,6 +902,11 @@ impl App {
         self.start_here();
     }
 
+    /// Which of the saved servers is the one on this computer, as the last start knew it.
+    pub(super) fn name_here(&mut self) {
+        self.here.environment_id = Marker::read(&self.store).environment_id;
+    }
+
     pub(crate) fn start_here(&mut self) {
         // A version that was just installed may go back: until it runs, no server of it touches data.
         if self.updater.proving() {
@@ -914,7 +919,7 @@ impl App {
         let Some(config) = self.here.config.clone() else {
             return;
         };
-        self.here.environment_id = Marker::read(&self.store).environment_id;
+        self.name_here();
         let (tell, heard) = mpsc::channel();
         let waker = self.waker.clone();
         let supervisor = Supervisor::start(config, self.store.clone(), move |status| {
