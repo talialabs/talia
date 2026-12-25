@@ -52,7 +52,7 @@ index eff8a24adf..790d1e7c99 100644
          },
          catch: (cause) => new IdentityProviderError({ operation: "verify_oauth_token", cause }),
 diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
-index a3da49e5ac..70aceb5608 100644
+index 8bd2bdc2a6..93b24364ee 100644
 --- a/infra/relay/src/worker.ts
 +++ b/infra/relay/src/worker.ts
 @@ -110,6 +110,8 @@ export const layer = Api.make(
