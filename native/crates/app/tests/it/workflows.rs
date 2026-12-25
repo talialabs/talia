@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use rune::{CloseResponse, Env, Key, KeyEvent, Mods, QuitResponse, Runtime, Shell};
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, close_requested, quit_requested};
 use talia_native::workflows_scenes::{files, list, release, ship};
 use talia_native::{SIZE, host_with, scenes};
@@ -643,7 +644,10 @@ fn a_threads_own_workflow_unfolds_stops_and_opens_its_agents() {
     assert!(words.contains("it is not running"), "{words}");
 
     click(&mut runtime, "thread-workflow-agent-node:review-0");
-    assert_eq!(main_of(&runtime).thread_id(), Some("thread-sources"));
+    // The list does not have it: it opens beside, and the thread stays.
+    assert_eq!(main_of(&runtime).thread_id(), Some(&*thread));
+    let beside = Surface::Side("thread-sources".into());
+    assert_eq!(main_of(&runtime).surface(), Some(&beside));
 }
 
 #[test]

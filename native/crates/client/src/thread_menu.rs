@@ -26,6 +26,8 @@ pub struct Facts {
     pub side_chat: bool,
     /// Another project can take it (`threadCanChangeProject`).
     pub movable: bool,
+    /// It can go on in another folder: its project need not change for that.
+    pub refolds: bool,
     /// How the last asking for a new title ended.
     pub retitled: Option<Retitled>,
 }
@@ -74,12 +76,13 @@ impl Facts {
                 message: last["message"].as_str().map(str::to_owned),
             })
         });
+        let refolds = lineage.relationship_to_parent.as_deref() != Some("subagent")
+            && Handoff::may_start(thread.handoff.as_ref());
         Self {
             never_settles: thread.auto_settle_disabled_at.is_some(),
             side_chat,
-            movable: !side_chat
-                && lineage.relationship_to_parent.as_deref() != Some("subagent")
-                && Handoff::may_start(thread.handoff.as_ref()),
+            movable: !side_chat && refolds,
+            refolds,
             retitled,
         }
     }
@@ -361,6 +364,18 @@ pub fn move_to(thread: &str, project: Option<&str>) -> Value {
         None => json!({"type": "scratch"}),
     };
     json!({"threadId": thread, "target": target})
+}
+
+/// The payload of `threads.moveWorkspace` for a folder: that of the thread's project with
+/// `project`, else a folder of the thread's own.
+#[must_use]
+pub fn move_to_folder(thread: &str, project: bool, path: &str) -> Value {
+    let kind = if project {
+        "project-directory"
+    } else {
+        "directory"
+    };
+    json!({"threadId": thread, "target": {"type": kind, "path": path}})
 }
 
 /// The payload of `projects.createFromThread`.

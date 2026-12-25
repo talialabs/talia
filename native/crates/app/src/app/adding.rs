@@ -261,6 +261,10 @@ impl App {
             self.adding_back();
             return true;
         }
+        // Return held on the button that opened the dialog takes nothing in it.
+        if event.key == Key::Enter && tx.key_repeat() {
+            return true;
+        }
         let now = self.time();
         let step = self.adding_main().and_then(|main| {
             let adding = main.places.adding.as_ref()?;
@@ -273,7 +277,7 @@ impl App {
                 self.choose_add_source(row, tx);
                 return true;
             }
-            Some((Step::Folder | Step::Destination(_), _)) if event.key == Key::Enter => {
+            Some((step, _)) if step.browses() && event.key == Key::Enter => {
                 let mut taken = true;
                 self.on_adding(|main| taken = main.add_project_key(event, now));
                 return taken;
@@ -358,6 +362,10 @@ impl Main {
 
     /// What is said when the server goes for good while a project is being added there.
     pub(super) fn adding_lost(&self) -> Option<Notice> {
+        if let Some(Step::Workspace { .. }) = self.places.adding.as_ref().map(|one| &one.step) {
+            let why = format!("{} was removed.", self.environment);
+            return Some(Notice::error("Could not change the workspace.").text(why));
+        }
         let asks = { self.places.adding.as_ref() }
             .is_some_and(|adding| !matches!(adding.step, Step::Machine(_)));
         let open = asks || self.starts.making.form.is_some();
