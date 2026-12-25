@@ -263,6 +263,7 @@ mod tests {
                 continue;
             }
             assert_eq!(shown.words, text("words"), "{case}");
+            assert_eq!(json!(shown.unavailable), case["unavailable"], "{case}");
             // The recorder asks for the model by its name alone, which this one's marker is not.
             if text("slug") != "default" {
                 assert_eq!(model, case["model"].as_str(), "{case}");

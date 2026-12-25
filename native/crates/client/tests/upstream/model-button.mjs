@@ -1,5 +1,5 @@
 // Writes expected/model-button.json: what the redesigned web app's model button says when its
-// provider is off or has no list, and when the thread's model is in no list, from its own code.
+// provider is off or has no list, whether it marks the model as unavailable, and when the thread's model is in no list, from its own code.
 // Needs `. scripts/upstream-env.sh`, then `node model-button.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -45,7 +45,7 @@ const code = [
   `function words(activeEntry, selectedInstanceOptions, props) {
      const gt = (text) => text[0];
    ${button}
-     return triggerTitle;
+     return { words: triggerTitle, unavailable: selectedModel?.isUnavailable === true };
    }`,
   `export { words, formatModelSlugName, resolveSelectableModel, appendUnavailableDynamicModelSelection, hasRuntimeModelCatalog, isRuntimeModelDefaultAlias };`,
 ].join("\n");
@@ -117,13 +117,15 @@ try {
       listed === null && !upstream.hasRuntimeModelCatalog(driver) && models.length > 0
         ? (options.find((option) => option.isDefault)?.slug ?? options[0].slug)
         : null;
+    const { words, unavailable } = upstream.words(entry, options, { model: replaced ?? listed ?? slug });
     return {
       driver,
       slug,
       models,
       enabled: entry.enabled,
       availability: entry.availability,
-      words: upstream.words(entry, options, { model: replaced ?? listed ?? slug }) || "Choose model",
+      words: words || "Choose model",
+      unavailable,
       replaced: replaced !== null,
       // The model whose options the composer offers.
       model: upstream.resolveSelectableModel(driver, replaced ?? slug, models),

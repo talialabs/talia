@@ -872,7 +872,7 @@ pub fn answered(approval: &Approval, completed: bool, look: &Look) -> El {
         &icons::MINUS
     };
     row()
-        .h(28.0)
+        .h(24.0)
         .gap(8.0)
         .items_center()
         .child(icon(sign, 16.0).color(look.muted))
@@ -881,7 +881,7 @@ pub fn answered(approval: &Approval, completed: bool, look: &Look) -> El {
             text(target)
                 .font(SMALL)
                 .color(look.muted)
-                .truncate()
-                .grow(1.0),
+                .min_w(0.0)
+                .truncate(),
         )
 }

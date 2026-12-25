@@ -1,7 +1,9 @@
 // Writes expected/effort-button.json: what refurnish's effort button says of a model's options,
 // with its levels named: its own `buildTraitsTriggerDisplay` and `getTraitsSpeedDisplay`, and
 // the lines of `describeComposerEffort` that pick the words; for a message with "ultrathink" also
-// where that stands, and what the keys for the level then do (`getReasoningTraitStep`).
+// where that stands, and what the keys for the level then do (`getReasoningTraitStep`). And
+// expected/saved-options.json: the same of a model that is unavailable, with only what was chosen
+// for it known (`buildUnavailableModelOptionDescriptors`), and the lines its list then has.
 // Needs `. scripts/upstream-env.sh`, then `node effort-button.mjs`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,6 +55,9 @@ const program = [
   fn(speed, "getTraitsSpeedDisplay"),
   fn(traits, "selectableProviderOptionChoices"),
   fn(picker, "readPromptUltrathink"),
+  pick(picker, "^const SAVED_OPTION_LABELS[\\s\\S]*?;\\n"),
+  fn(picker, "savedOptionLabel"),
+  fn(picker, "buildUnavailableModelOptionDescriptors"),
   fn(picker, "isReasoningMenuOption"),
   fn(picker, "isComposerModelOption"),
   fn(button, "splitSpeed"),
@@ -80,14 +85,32 @@ const program = [
      const id = selected.selectDescriptors.find(isReasoningSelect)?.id;
      return change && { value: change.modelOptions.find((one) => one.id === id).value, prompt: change.prompt };
    }
-   export function said(caps, options, prompt) {
+   const unavailable = (options) => {
+     const kept = options.filter((option) => option.id !== "agent" || option.value !== "plan");
+     const descriptors = buildUnavailableModelOptionDescriptors(kept, mSource);
+     return {
+       descriptors,
+       selectDescriptors: descriptors.filter((one) => one.type === "select"),
+       booleanDescriptors: descriptors.filter((one) => one.type === "boolean"),
+       modelIsUnavailable: true,
+       ...getPromptControlledTraits(descriptors, "", true),
+     };
+   };
+   export function saved(options) {
+     const visibility = unavailable(options);
+     if (visibility.descriptors.length === 0) return { said: null, lines: [] };
+     const selection = { instanceId: "one", model: "m", options };
+     const lines = visibility.descriptors.map((one) => [one.label, getProviderOptionCurrentLabel(one, selection, null)]);
+     return { said: told(visibility, options), lines };
+   }
+   export const said = (caps, options, prompt) => told(controlled(caps, options, prompt), options);
+   function told(visibility, options) {
      const resolve = mSource;
-     const visibility = controlled(caps, options, prompt);
      const traits = { reportedModelSelection: null };
      const modelSelection = { instanceId: "one", model: "m", options };
      ${lines("const reasoning =", "if (descriptors.length === 0)")}
      if (descriptors.length === 0) {
-       if (!visibility.descriptors.some(isComposerModelOption)) return null;
+       if (!visibility.modelIsUnavailable && !visibility.descriptors.some(isComposerModelOption)) return null;
        return { words: ["Options"], ultracode: false, detail: "Options" };
      }
      ${lines("const display =", "const glyph =")}
@@ -143,6 +166,20 @@ const CASES = [
 const asked = [effort, flag("fastMode", "Fast Mode")];
 const later = [select("agent", ["build*", "review"]), effort];
 const middle = select("effort", ["low", "high*", "ultrathink", "max"], { promptInjectedValues: ["ultrathink"] });
+const SAVED = [
+  [],
+  [set("reasoningEffort", "high")],
+  [set("reasoningEffort", "high"), set("serviceTier", "fast")],
+  [set("serviceTier", "Fast")],
+  [set("serviceTier", "default")],
+  [set("effort", "max"), set("fastMode", true), set("ultracode", true)],
+  [set("fastMode", false)],
+  [set("variant", "low"), set("agent", "build")],
+  [set("agent", "plan")],
+  [set("agent", "review")],
+  [set("agent", "plan"), set("thinking", true)],
+  [set("someOther2Option", "x"), set("thinking_level", "low")],
+];
 const PROMPTS = [
   "Ultrathink: find it",
   "ultrathink:\n\u00a0\ufefffind it",
@@ -184,6 +221,8 @@ try {
   });
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(new URL("expected/effort-button.json", import.meta.url), `${JSON.stringify(cases, null, 1)}\n`);
+  const saved = SAVED.map((options) => ({ options, ...upstream.saved(options) }));
+  writeFileSync(new URL("expected/saved-options.json", import.meta.url), `${JSON.stringify(saved, null, 1)}\n`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -88,6 +88,11 @@ impl Main {
         (self.thread_id()).is_some_and(|open| self.surfaces_of(open).contains(&side))
     }
 
+    /// The thread's tab beside the open one is on the screen.
+    pub(crate) fn subagent_is_shown(&self, thread: &str) -> bool {
+        self.shows_beside(|surface| matches!(surface, Surface::Side(side) if side == thread))
+    }
+
     /// The thread has one to show in the panel.
     #[must_use]
     pub fn has_subagents(&self) -> bool {

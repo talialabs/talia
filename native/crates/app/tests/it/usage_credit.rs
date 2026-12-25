@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::usage::Metric;
 use talia_native::app::usage_segment::part_of;
 use talia_native::app::{App, Main, Server};
 use talia_native::{scenes, usage_scenes};
@@ -339,9 +338,12 @@ fn a_question_is_not_answered_for_another_login() {
 }
 
 #[test]
-fn leaving_the_tab_forgets_the_question() {
+fn leaving_the_page_forgets_the_question() {
     let mut runtime = scene("usage-credit");
-    main_of_mut(&mut runtime).show_usage_metric(Metric::Tokens, 0);
+    let main = main_of_mut(&mut runtime);
+    main.close_page();
+    main.open_usage(scenes::NOW);
+    settle(&mut runtime);
     assert!(main_of(&runtime).credit_asked().is_none());
 }
 
@@ -378,7 +380,6 @@ fn two_machines(told: [(&str, &str); 2]) -> Runtime<App> {
 }
 
 fn set_up(mut runtime: Runtime<App>, told: [(&str, &str); 2]) -> Runtime<App> {
-    main_of_mut(&mut runtime).show_usage_metric(Metric::Limits, scenes::NOW);
     for (machine, (at, email)) in told.into_iter().enumerate() {
         let mut providers = usage_scenes::providers();
         for provider in providers.as_array_mut().expect("providers") {
@@ -711,7 +712,10 @@ fn the_credit_of_the_list_over_the_field_is_asked_about_once_the_session_is_know
         let mut keys = elements.iter().filter_map(|one| one.key.clone());
         let button = keys.find(|key| key.contains(":credit:"));
         press(&mut runtime, &button.expect("the credit's button"));
-        assert_eq!(main_of(&runtime).usage.metric, Metric::Limits);
+        assert_eq!(
+            main_of(&runtime).page(),
+            Some(talia_native::app::pages::Page::Usage)
+        );
         assert!(main_of(&runtime).credit_asked().is_none());
         main_of_mut(&mut runtime).may_manage(Some(may));
         settle(&mut runtime);

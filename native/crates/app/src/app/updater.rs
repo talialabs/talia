@@ -737,6 +737,9 @@ impl App {
                     state.versions.failed.clone_from(&update.available);
                 }
                 update.download_failed(&why.to_string());
+                if super::trial::updates() {
+                    eprintln!("talia: the update was not taken: {why}");
+                }
                 // Whoever put it into the folder waits for it.
                 if pressed || is_local {
                     self.update_error("Could not download update", why.to_string());

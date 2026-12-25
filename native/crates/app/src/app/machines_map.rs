@@ -13,6 +13,7 @@ use talia_native_client::machines_map::{
     layout, layout_width, node_id, stacks, way,
 };
 
+use super::map_links::Pull;
 use super::{App, Main};
 use crate::environments::connection_of;
 
@@ -35,6 +36,8 @@ pub struct State {
     held: RefCell<Option<Held>>,
     /// The map as it was when the pointer took hold of it.
     grabbed: Option<Grabbed>,
+    /// The plus of a machine that is being drawn to another one.
+    pub(crate) pull: Option<Pull>,
     /// Where everything stood in the last picture, for as long as nothing on the map changes.
     kept: RefCell<Option<Kept>>,
 }
@@ -63,7 +66,7 @@ struct Kept {
 /// A low map gets a low place; a tall one grows to this and is then drawn smaller.
 const HEIGHT: (f64, f64) = (180.0, 840.0);
 /// The pointer moves the map once it went this far; before that it is a press.
-const STILL: f32 = 4.0;
+pub(super) const STILL: f32 = 4.0;
 
 /// The map in its place, as the last picture had it.
 #[derive(Clone)]
@@ -77,6 +80,13 @@ pub(crate) struct Frame {
     fit: f64,
     /// It was moved by hand.
     pub moved: bool,
+}
+
+impl Frame {
+    /// Another one is of another map.
+    pub(crate) fn shape(&self) -> &str {
+        &self.shape
+    }
 }
 
 /// The name of this app on the map.
@@ -300,6 +310,7 @@ impl App {
         *map.held.get_mut() = None;
         map.grabbed = None;
         map.find = TextEdit::new("");
+        self.drop_map_links();
     }
 
     /// The keyboard came to something that may be out of sight.

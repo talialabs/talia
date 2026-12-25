@@ -86,8 +86,7 @@ pub(super) fn model_menu(main: &mut Main) -> bool {
 /// `composer.effort`: the list of the model's options.
 pub(super) fn effort_menu(main: &mut Main) -> bool {
     let selection = main.selection();
-    let model = selection.and_then(|selection| main.catalog().shown(&selection).model);
-    let there = model.is_some_and(|model| !model.traits.is_empty());
+    let there = selection.is_some_and(|selection| main.catalog().has_options(&selection));
     if there {
         main.open_menu(Menu::Options);
     }
@@ -153,11 +152,16 @@ pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
         .is_some()
 }
 
-/// `usage.cost`, `usage.tokens` and `usage.limits`: on the usage page, outside its fields.
-pub(super) fn usage_metric(main: &mut Main, tx: &mut Tx, metric: Metric) -> bool {
+/// `usage.cost`, `usage.tokens` and, without a measure, `usage.limits`: on the usage page, outside
+/// its fields. Each brings its part of the page to the top.
+pub(super) fn usage_metric(main: &mut Main, tx: &mut Tx, metric: Option<Metric>) -> bool {
     let there = main.page() == Some(Page::Usage) && !tx.text_focused();
     if there {
-        main.show_usage_metric(metric, main.shortcuts.now);
+        if let Some(metric) = metric {
+            main.show_usage_metric(metric);
+        }
+        let part = metric.map_or(crate::usage_view::LIMITS, |_| crate::usage_view::SPEND);
+        tx.scroll_key_to(part, 0.0);
     }
     there
 }

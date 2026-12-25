@@ -49,10 +49,7 @@ fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
         main_of(&runtime).page(),
         Some(talia_native::app::pages::Page::Usage)
     );
-    assert_eq!(
-        main_of(&runtime).usage.metric,
-        talia_native::app::usage::Metric::Limits
-    );
+    assert!(runtime.find("usage-limits").is_some());
 }
 
 #[test]
@@ -72,8 +69,6 @@ fn a_nearly_spent_session_has_a_row_at_the_foot_of_the_list_until_it_is_hidden()
     settle(&mut runtime);
     let main = main_of(&runtime);
     assert_eq!(main.page(), Some(talia_native::app::pages::Page::Usage));
-    let shown = main.usage.metric;
-    assert_eq!(shown, talia_native::app::usage::Metric::Limits);
 
     // The page stands over the list.
     let mut runtime = start();

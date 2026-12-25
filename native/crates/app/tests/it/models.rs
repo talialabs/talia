@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::field::Menu;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::forks::Origins;
 use talia_native_client::shell::Access;
 use talia_native_client::wire::ModelSelection;
@@ -787,6 +787,87 @@ fn a_provider_that_is_not_installed_still_names_the_model_and_offers_its_effort(
     press(&mut runtime, "effort");
     press(&mut runtime, "option:effort:High");
     assert_eq!(says(&runtime, "effort").as_deref(), Some("Effort: High"));
+}
+
+/// Its account is there and lists no models: what was chosen is still told, and nothing of it can
+/// be changed.
+#[test]
+fn a_model_that_is_unavailable_says_so_and_what_was_chosen_for_it() {
+    let mut runtime = scene("model-unavailable");
+    let says = |runtime: &Runtime<App>, key: &str| label(runtime, key);
+    assert_eq!(
+        says(&runtime, "model").as_deref(),
+        Some("Model: gpt-6 (Unavailable)")
+    );
+    assert!(runtime.find("unavailable").is_some(), "no badge");
+    assert_eq!(
+        says(&runtime, "effort").as_deref(),
+        Some("Effort: high · fast")
+    );
+    let lines = |runtime: &Runtime<App>| {
+        let elements = runtime.elements().into_iter();
+        let texts: Vec<String> = elements.filter_map(|one| one.text).collect();
+        ["Reasoning effort", "Service Tier"].map(|name| texts.iter().any(|one| one == name))
+    };
+    assert_eq!(lines(&runtime), [true; 2]);
+    let elements = runtime.elements();
+    let rows = elements.iter().filter(|one| one.role == "menuitemradio");
+    let rows: Vec<_> = rows.map(|one| (one.key.as_deref(), one.disabled)).collect();
+    let saved = ["saved:reasoningEffort", "saved:serviceTier"];
+    assert_eq!(rows, saved.map(|key| (Some(key), true)));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(lines(&runtime), [false; 2]);
+}
+
+/// The whole list is in sight where the window has the room, and its usual level says so.
+#[test]
+fn all_that_a_model_can_be_set_to_is_in_sight() {
+    let runtime = scene("effort-list");
+    let elements = runtime.elements();
+    let of = |key: &str| {
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [_, top, _, high] = of("menu");
+    for key in [
+        "option:effort:Low",
+        "option:ultracode:Off",
+        "option:fastMode:On",
+        "option:fastMode:Off",
+    ] {
+        let [_, y, _, tall] = of(key);
+        assert!(y >= top && y + tall <= top + high, "{key} is out of sight");
+    }
+    let usual = elements
+        .iter()
+        .filter(|one| one.text.as_deref() == Some("Default"));
+    assert_eq!(usual.count(), 1);
+}
+
+/// In a window too low for it the list scrolls, and the line the keyboard is on is in sight.
+#[test]
+fn a_list_that_is_too_long_scrolls_with_the_keyboard() {
+    let mut runtime = crate::scene_in("effort-list", (1360.0, 320.0), || scenes::NOW);
+    let of = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let inside = |runtime: &Runtime<App>, key: &str| {
+        let ([_, top, _, high], [_, y, _, tall]) = (of(runtime, "menu"), of(runtime, key));
+        assert!(top >= 0.0, "the list leaves the window");
+        y >= top && y + tall <= top + high
+    };
+    // Closed, and opened by a press, which gives it the keyboard.
+    press(&mut runtime, "effort");
+    press(&mut runtime, "effort");
+    assert!(inside(&runtime, "option:effort:Medium"));
+    assert!(!inside(&runtime, "option:fastMode:Off"), "it all fits");
+    runtime.key(KeyEvent::from(Key::End));
+    settle(&mut runtime);
+    assert!(inside(&runtime, "option:fastMode:Off"));
+    assert!(!inside(&runtime, "option:effort:Low"));
 }
 
 #[test]

@@ -439,7 +439,6 @@ fn usage_of_two_real_servers_is_added_up_and_an_own_price_is_saved_on_both() {
     press(&mut runtime, "open-usage");
     // Each server's agents are asked about once.
     let start = std::time::Instant::now();
-    press(&mut runtime, "usage-cost");
     while figure(&runtime).as_deref() != Some("$22.50") {
         assert!(
             start.elapsed() < talia_native_testing::PATIENCE,

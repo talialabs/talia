@@ -791,9 +791,9 @@ impl Main {
         };
         let kept = Kept::read(&kept);
         self.usage.metric = match kept.metric {
-            "cost" => Metric::Cost,
             "tokens" => Metric::Tokens,
-            _ => Metric::Limits,
+            // Older versions kept "limits", when those were a tab.
+            _ => Metric::Cost,
         };
         self.usage.set_days(kept.days);
         if kept.hidden != self.usage.hidden() {
@@ -806,7 +806,6 @@ impl Main {
             metric: match self.usage.metric {
                 Metric::Cost => "cost",
                 Metric::Tokens => "tokens",
-                Metric::Limits => "limits",
             },
             days: self.usage.days(),
             hidden: self.usage.hidden().to_vec(),

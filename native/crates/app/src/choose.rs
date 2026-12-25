@@ -3,8 +3,10 @@
 //! is not shown.
 
 use rune::{
-    Align, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, Tx, col, el, icon, row, text,
+    Align, El, FocusGroupAxis, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextStyle, Tx,
+    col, el, icon, row, text,
 };
+use rune_kit::{ScrollBar, ScrollBarStyle};
 use talia_native_client::catalog::{MODES, Trait, chosen};
 use talia_native_client::effort_button::{self, Typed};
 use talia_native_client::time::Millis;
@@ -16,7 +18,7 @@ use crate::agent_sign::Account;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::left::Left as _;
-use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{
     agent_sign, branch_menu_view, composer, icons, model_picker_view, pane_view, starts_view,
 };
@@ -179,6 +181,31 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
 const SIGN: f32 = 23.0;
 /// What an account's tab adds to it.
 const TAB: f32 = 16.0;
+/// What the badge of a model that is unavailable adds, with the gaps beside the words.
+const UNAVAILABLE: f32 = 78.0;
+
+/// A small word in a frame (`Badge`, outlined).
+fn tag(look: &Look, words: &str) -> El {
+    row()
+        .h(16.0)
+        .px(4.0)
+        .radius(5.0)
+        .shrink_by(0.0)
+        .items_center()
+        .border(1.0, look.line)
+        .child(text(words.to_owned()).font(TAG).color(look.muted))
+}
+
+const TAG: TextStyle = TextStyle::new(10.0, 500.0);
+
+/// One of several models, which has no badge of its own to say that it is unavailable.
+fn named(main: &Main, one: &ModelSelection) -> String {
+    let name = main.model_name(one);
+    match main.catalog().shown(one).unavailable {
+        true => format!("{name} (Unavailable)"),
+        false => name.to_owned(),
+    }
+}
 
 /// What the model button says to the pointer and the screen reader, where that is more than its
 /// words: the account's whole name, or every one of several models with its account.
@@ -192,10 +219,10 @@ fn said(
         return account.map(|account| format!("{words}, {}", account.name));
     };
     let one = |one: &ModelSelection| {
-        let name = main.model_name(one);
+        let name = named(main, one);
         match agent_sign::account(main, &one.instance_id) {
             Some(account) => format!("{name} ({})", account.name),
-            None => name.to_owned(),
+            None => name,
         }
     };
     Some(several.iter().map(one).collect::<Vec<_>>().join(", "))
@@ -224,17 +251,24 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     let access = main.access_of(thread);
     let shown = main.catalog().shown(&selection);
     let several = main.several_models().filter(|_| of.is_none());
-    let names: Option<Vec<&str>> =
-        several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
+    let names: Option<Vec<String>> =
+        several.map(|several| several.iter().map(|one| named(main, one)).collect());
+    let unavailable = shown.unavailable && names.is_none();
     let model_words = match &names {
-        Some(names) => many::label(names),
+        Some(names) => many::label(&names.iter().map(String::as_str).collect::<Vec<_>>()),
         None => shown.words.into_owned(),
     };
-    // The effort with the speed and Ultracode.
-    let option = shown.model.and_then(|model| {
-        let as_bars = preferences::effort_bars(main.device());
-        effort_button::said(model, &selection, &main.words_in(of), as_bars)
-    });
+    // The effort with the speed and Ultracode; of a model that is unavailable, what was chosen.
+    let option = match shown.model {
+        Some(model) => {
+            let as_bars = preferences::effort_bars(main.device());
+            effort_button::said(model, &selection, &main.words_in(of), as_bars)
+        }
+        None => {
+            let saved = main.catalog().saved(&selection);
+            saved.map(|saved| effort_button::said_of_saved(&saved, &selection))
+        }
+    };
     let agent = |instance: &str| {
         let driver = agent_sign::driver(main, instance);
         agent_sign::of_agent(look, main, Some(instance), driver, 13.0)
@@ -279,8 +313,22 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
             let part = opens(Menu::Model, "Model", agents, &model_words);
             // A sign with a tab is wider, and the tab is not to be cut.
             let least = if account.is_some() { SIGN + TAB } else { SIGN };
+            // The badge is left to the hint where the names are, and in a side chat, whose line has
+            // the branch too and no room for it.
+            let badge = unavailable && !narrow && of.is_none();
+            let least = if badge { least + UNAVAILABLE } else { least };
             let part = part.shrink().min_w(least);
-            match said(main, several, &model_words, account) {
+            let part = part.children(badge.then(|| {
+                let badge = tag(look, "Unavailable").key("unavailable");
+                badge.w(UNAVAILABLE - 10.0).justify_center()
+            }));
+            let whole = if unavailable {
+                format!("{model_words} (Unavailable)")
+            } else {
+                model_words
+            };
+            let whole_said = said(main, several, &whole, account);
+            match whole_said.or(unavailable.then_some(whole)) {
                 // The account, or all of the models, where the words say less.
                 Some(said) => part.label(format!("Model: {said}")).help(said),
                 None => part,
@@ -322,10 +370,62 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         ))
 }
 
-/// One choice of a list.
+/// One choice of a list. `usual`: the one that counts while none is chosen, which says so.
 fn item(
     look: &Look,
     main: &Main,
+    key: String,
+    (words, usual): (&str, bool),
+    on: bool,
+    choose: impl Fn(&mut Main) + 'static,
+) -> El {
+    let line = row()
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .child(
+            text(words.to_owned())
+                .font(TINY_MEDIUM)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children(usual.then(|| tag(look, "Default")))
+        .child(el().grow(1.0))
+        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)));
+    let line = takes(look, main, line, key, words, on, choose);
+    if usual {
+        line.description("Default")
+    } else {
+        line
+    }
+}
+
+/// One access mode of the strip: its sign alone, in the web app's order.
+fn segment(look: &Look, main: &Main, mode: &'static str, words: &str, on: bool) -> El {
+    let ink = if on { look.text } else { look.muted };
+    let sign = row()
+        .h(24.0)
+        .grow(1.0)
+        .center()
+        .radius(6.0)
+        .child(icon(access_sign(mode), 14.0).color(ink));
+    let sign = if on { sign.fill(look.hover) } else { sign };
+    // The mark of the pointer and the arrows is the outer one, so that it shows on the chosen too.
+    let line = row().grow(1.0).radius(6.0).child(sign);
+    let line = takes(look, main, line, format!("access:{mode}"), words, on, {
+        move |main| main.choose_access(mode)
+    });
+    line.description(access_says(mode))
+}
+
+/// `line` as what a list chooses from, by the pointer and the keys.
+fn takes(
+    look: &Look,
+    main: &Main,
+    line: El,
     key: String,
     words: &str,
     on: bool,
@@ -333,7 +433,7 @@ fn item(
 ) -> El {
     // By which line has the keyboard, not by its ring: a list a press opened shows none.
     let marked = main.line_focused() == Some(key.as_str());
-    let line = row().key(key.clone());
+    let line = line.key(key.clone());
     let line = keyboard_follows(line, key.clone())
         .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -344,18 +444,6 @@ fn item(
         .focusable(true)
         .label(words.to_owned())
         .checked(on)
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .child(
-            text(words.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .grow(1.0),
-        )
-        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 let own = main.menu_of().is_none();
@@ -386,16 +474,22 @@ pub(crate) fn give_keyboard(main: &Main, tx: &mut Tx, key: &str) {
     }
 }
 
-/// The sentence under the access list.
-fn says(look: &Look, words: &str) -> El {
-    // Room for two lines, so that the list does not move while the arrows go through it.
-    col().key("access-says").px(8.0).pt(4.0).min_h(36.0).child(
-        text(words.to_owned())
-            .font(TINY)
-            .color(look.muted)
-            .wrap()
-            .min_w(0.0),
-    )
+/// Under the strip: the name of the mode the keyboard or the pointer is on, else of the chosen
+/// one, and what it allows (`ComposerPermissionsSection`).
+fn says(look: &Look, mode: &str, chosen: bool) -> [El; 2] {
+    let ink = if chosen { look.text } else { look.muted };
+    let name = text(access_words(mode)).font(SMALL).color(ink);
+    [
+        row().key("access-name").px(8.0).pt(6.0).child(name),
+        // Room for two lines, so that nothing moves while the arrows go through the strip.
+        col().key("access-says").px(8.0).pt(2.0).min_h(36.0).child(
+            text(access_says(mode))
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+                .min_w(0.0),
+        ),
+    ]
 }
 
 /// One choice of a list that cannot be taken now.
@@ -473,6 +567,20 @@ pub fn menu(
             let traits = shown.model.map_or(&[][..], |model| &model.traits);
             let words = main.words_in(main.menu_of());
             let typed = { shown.model }.and_then(|model| effort_button::typed(model, &words));
+            // What was chosen for a model that is unavailable is only told.
+            let saved = main.catalog().saved(&selection);
+            for one in saved.iter().flat_map(|model| &model.traits) {
+                rows.push(heading(look, &one.label));
+                let choice = chosen(&selection, one);
+                rows.extend(choice.map(|choice| {
+                    note(look, &choice.label)
+                        .key(format!("saved:{}", one.id))
+                        .role("menuitemradio")
+                        .label(choice.label.clone())
+                        .checked(true)
+                        .disabled(true)
+                }));
+            }
             for one in traits {
                 rows.push(heading(look, &one.label));
                 let typed = typed.filter(|(ruled, _)| *ruled == one);
@@ -489,7 +597,10 @@ pub fn menu(
                         rows.push(off(look, key, &choice.label));
                         continue;
                     }
-                    rows.push(item(look, main, key, &choice.label, on, move |main| {
+                    // A switch has no usual side (`TraitsMenuContent`).
+                    let usual = one.select && choice.is_default;
+                    let words = (choice.label.as_str(), usual);
+                    rows.push(item(look, main, key, words, on, move |main| {
                         main.choose_option(&id, value.clone());
                     }));
                 }
@@ -503,6 +614,8 @@ pub fn menu(
             let any = several.zip(access).map(|(several, access)| {
                 many::access(main.server_config().value(), several, access).0
             });
+            rows.push(heading(look, "Access"));
+            let mut strip = Vec::new();
             for (mode, words) in MODES {
                 let taken = match &any {
                     Some(modes) => modes.contains(&mode),
@@ -511,25 +624,21 @@ pub fn menu(
                 if !taken {
                     continue;
                 }
-                let on = access == Some(mode);
-                let line = item(
-                    look,
-                    main,
-                    format!("access:{mode}"),
-                    words,
-                    on,
-                    move |main| {
-                        main.choose_access(mode);
-                    },
-                );
-                rows.push(line.description(access_says(mode)));
+                strip.push(segment(look, main, mode, words, access == Some(mode)));
             }
+            let strip = row()
+                .key("access-strip")
+                .padding(2.0)
+                .radius(8.0)
+                .fill(look.hover)
+                .children(strip);
+            rows.push(col().px(8.0).child(strip));
             // Of the line the keyboard is on, else of the chosen one.
             let under = main
                 .line_focused()
                 .and_then(|key| key.strip_prefix("access:"));
             if let Some(mode) = under.or(access) {
-                rows.push(says(look, access_says(mode)));
+                rows.extend(says(look, mode, access == Some(mode)));
             }
             ("Access", None)
         }
@@ -537,20 +646,31 @@ pub fn menu(
     };
     let width = match menu {
         Menu::Model | Menu::Branch => WIDE,
-        Menu::Options | Menu::Access => NARROW,
+        Menu::Options => EFFORT,
+        Menu::Access => ACCESS,
     };
     let body = body.unwrap_or_else(|| {
+        // As long as the window has room for (`max-h-(--available-height)`).
         col()
-            .max_h(232.0)
+            .shrink()
+            .min_h(0.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            // What is hidden under an edge is seen to go on there.
+            // What is hidden under an edge is seen to go on there, also where a line ends at it.
             .scroll_edge_fade(FADE)
             .scroll_margin(FADE)
             .px(8.0)
             .py(6.0)
             .children(rows)
+            // Last: it gives back a box around the one that scrolls.
+            .scroll_bar_styled(
+                ScrollBarStyle::native(look.muted, look.text)
+                    .inside()
+                    .always_visible(),
+            )
+            .shrink()
+            .min_h(0.0)
     });
     // As the web app places them: above the button, at its left edge. The branches stand at the
     // composer's left edge (`BranchToolbarBranchSelector.tsx:1150`).
@@ -581,7 +701,9 @@ pub fn menu(
     // says it is a menu. The model picker's search keeps the keys to itself.
     let panel = match menu {
         Menu::Model => panel,
-        Menu::Options | Menu::Access | Menu::Branch => panel.focus_group(),
+        Menu::Options | Menu::Branch => panel.focus_group(),
+        // The strip lies along, and up and down go on in it as in any menu.
+        Menu::Access => panel.focus_group().focus_group_axis(FocusGroupAxis::Both),
     };
     let mut over = Vec::new();
     // The pane cuts the scrim; a press on the rest of the window closes the list too. A side chat
@@ -598,9 +720,11 @@ pub fn menu(
 }
 
 /// How wide the lists with a search stand (`w-90`, `BranchToolbarBranchSelector.tsx:1162` and
-/// `ModelPickerContent.tsx:979`), and the two short ones (`min-w`, `ui/menu.tsx`).
+/// `ModelPickerContent.tsx:979`), the options (`w-60`, `ComposerModelEffort.tsx`) and the access
+/// modes (`w-72` and the popup's own edge, `ComposerFooterControls.tsx`).
 const WIDE: f32 = 360.0;
-const NARROW: f32 = 208.0;
+const EFFORT: f32 = 240.0;
+const ACCESS: f32 = 296.0;
 /// How far a list fades at an edge that hides more of it.
 const FADE: f32 = 24.0;
 

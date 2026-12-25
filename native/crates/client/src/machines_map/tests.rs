@@ -56,6 +56,42 @@ fn recorded() -> Vec<(Value, Graph)> {
 }
 
 #[test]
+fn the_links_that_are_offered_are_the_web_apps() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/machines_map_offers.json"
+    ))
+    .expect("the recording");
+    let now = crate::time::millis(NOW).expect("a time");
+    let (mut offered, mut back) = (0, 0);
+    for case in cases {
+        let name = &case["name"];
+        let machines = case["machines"].as_array().expect("machines");
+        let machines: Vec<Machine> = machines.iter().map(machine).collect();
+        let graph = Graph::new("This device", &machines, now);
+        for one in case["offers"].as_array().expect("offers") {
+            let (source, target) = (text(&one[0]), text(&one[1]));
+            let offer = graph.link_offer(&source, &target);
+            offered += usize::from(offer.is_some());
+            let told = offer.map(|offer| match offer.to {
+                To::Saved => json!({"renews": offer.renews, "saved": true}),
+                To::Address { address, named } => {
+                    json!({"renews": offer.renews, "address": address, "named": named})
+                }
+            });
+            assert_eq!(json!(told), one[2], "{name}: {source} to {target}");
+        }
+        let edges = graph.links.iter();
+        let told: Vec<&str> = edges
+            .filter(|one| graph.link_back_offered(one))
+            .map(|one| one.id.as_str())
+            .collect();
+        back += told.len();
+        assert_eq!(json!(told), case["back"], "{name}");
+    }
+    assert!(offered > 100 && back > 10, "{offered} {back}");
+}
+
+#[test]
 fn the_machines_and_what_joins_them_are_the_web_apps() {
     for (case, graph) in recorded() {
         let name = &case["name"];

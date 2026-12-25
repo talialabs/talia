@@ -601,7 +601,8 @@ task).
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
   press on the subagent's row, or by "Open in main view" in the tab, in its
   place. "Open subagents and side chats in" (Settings, Chat) set to "Main
-  view" turns a click and the key round. A subagent's tab
+  view" turns a click and the key round. The row of a subagent is marked as
+  selected while its tab is in sight. A subagent's tab
   (`forks_view/side/agent.rs`) has its state, elapsed time, message field or,
   for one of the agent's own program, the read-only bar, and a stop: "Stop
   entire workflow" for a running workflow of Claude's, else "Stop subagent"
@@ -1808,7 +1809,12 @@ counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
-- The Limits tab (the one it opens on) pools every login of a provider:
+- It is one page, as refurnish's: the limits, and under them "Spend", with one period and one refresh for both. Cost or
+  tokens is chosen beside "Spend"; the shortcuts of the three bring their part to the top. A kept metric "limits", from
+  when these were tabs, is read as cost. Unlike refurnish every window of a provider has its row at once (there a press
+  folds out all but the one that runs out first), and the filter by provider, the sums, and the table by model or day stay.
+  The refresh is off while the limits are read, not while transcripts are counted, which may take minutes.
+- The limits pool every login of a provider:
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
   A login's part of a bar opens a pop-up (`app/usage_segment.rs`, `usage_segment_view.rs`):
@@ -1816,7 +1822,7 @@ counted from its lines, not measured (scene `usage-pointed`).
   popover that takes the keyboard and goes when the keyboard leaves it.
   One of several parts that is less than 72 points wide has no words, and its pop-up tells them
   (`SEGMENT_LABEL_MIN_WIDTH`). Refurnish's bar is at most 472 wide, so eight accounts never have words there;
-  ours is up to 760, where eight parts of 91 have room for a share but not for a name. So the names of a
+  ours is up to 720, where eight parts of 86 have room for a share but not for a name. So the names of a
   bar stand only where all of them fit (measured; none asks for more than 99, refurnish's 9em), and the
   banked credits and the time of the reset only in the room that is left. The mark of the pace is two
   notches at the edges, as a line across lay over the words.
@@ -3481,8 +3487,15 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
   no level, "Options" for one that has only options of other kinds.
 - "ultrathink" in the message is the level of a model that has it: the button says so. In the text
   the list is locked with a line why, and the keys do nothing; as `Ultrathink:` before it, it goes
-  when a level is chosen. The effort and access lists fade at an edge that hides more; refurnish's
-  show all of it where the window has the room.
+  when a level is chosen. The list is as long as the window has room for; where it hides more it
+  fades at that edge and has a scroll bar. The usual level has a "Default" badge.
+- A model that its program does not have now (`Shown::unavailable`: an account that is not signed in
+  has none) has an "Unavailable" badge, and the effort button and its list tell the options that were
+  saved (`Catalog::saved`); they cannot be changed. Checked against refurnish's own code
+  (`saved-options.json`, `model-button.json`).
+- The access modes are a strip of signs, with the name and the words of the one the pointer or the
+  keyboard is on under it (`ComposerPermissionsSection`). Missing: the modes that refurnish shows but
+  switches off with a reason (`runtimeModeLimits`).
 - A pick of an option keeps every option as it stands (`many::complete`), as the web app's does.
 - Under a message that went to another model, account or effort stands from what to what
   (`model_switch.rs`, from the message's own `modelSwitch`). The web app folds a context handoff
@@ -5604,6 +5617,14 @@ points on, else the list. The choice of the list is not kept over a start.
   closing it goes back, as `anchorFleetView` does. Views change at once, without a movement
   (`instant_changes`): the place and the size of the drawing would not arrive together.
 - The wheel alone scrolls the page. With Control or Command, and with a pinch, it zooms.
+- **Links from the map** (`app/map_links.rs`): a plus drawn to a machine, "Link", "Link back…" and
+  "Forget" only open the dialog and the question of the page "Linked machines", on the server that
+  links (`linking::State::on_map`), which name both machines. The address is in the dialog to be
+  read, the code is typed there, and the request names the machine that must answer
+  (`expectedEnvironmentId`) as long as its address is not replaced by another. The web app makes the
+  code itself where its session on the other machine may, and gets one through a third machine:
+  here the person brings it, as on that page. Of several addresses the first is taken, as only that
+  one is shown.
 
 ## The report box
 

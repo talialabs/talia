@@ -13,7 +13,6 @@ use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Answer, Ask, Usage, Window};
 
 use super::pages::Page;
-use super::usage::Metric;
 use super::usage_rest::{Outcome, Place};
 use super::{App, Main};
 use talia_native_client::usage::prices::Target;
@@ -216,7 +215,6 @@ impl App {
             return false;
         }
         let (days, at) = (main.usage.days(), main.usage.asked_at());
-        let limits = main.usage.metric == Metric::Limits;
         let fresh = main.usage.rates_round() == round.1;
         let left_out = main.usage.many.left_out.clone();
         let mut asked = false;
@@ -237,9 +235,7 @@ impl App {
                 }
                 asked = true;
             }
-            if !limits {
-                other.usage.many.limits_followed = None;
-            } else if other.usage.many.limits_followed.as_ref() != Some(&round) {
+            if other.usage.many.limits_followed.as_ref() != Some(&round) {
                 other.usage.many.limits_followed = Some(round.clone());
                 other.look_at_limits(now);
                 asked = true;
