@@ -188,7 +188,7 @@ Its **variables** (not secret):
 | `RELAY_MAX_TUNNELS` | may be left out: 150 |
 | `CONNECT_CLOSED` | may be left out: `false` |
 
-The machines are called `prod-<digits>.<zone>` and the service `relay.<zone>`. Both are directly below the
+The machines are called `prod-<hex digits>.<zone>` and the service `relay.<zone>`. Both are directly below the
 zone, because the free certificate covers no deeper name; `deploy` refuses another one.
 
 ### 6. The first deployment
@@ -235,7 +235,8 @@ A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new one
 ## When the pin moves
 
 `connect/service/copy --check` tries every patch on the new commit, and says which one does not fit; so
-does `connect-tests.yml` in the pull request that moves the pin. Nothing is bent to fit. To repair one:
+does `connect-tests.yml` in the pull request that moves the pin. Nothing is bent to fit. To repair one, after
+`scripts/setup-upstream.sh`:
 
     . scripts/upstream-env.sh
     git -C "$TALIA_UPSTREAM" worktree add --detach ~/code/t3code-wt/connect-repair "$UPSTREAM_COMMIT"
