@@ -5143,8 +5143,9 @@ of the calls of such a page no attempt is known, so a thought ends the line of t
 call alone between two thoughts has its own words. Codex gives its thoughts nodes too: there they stay in
 the line of the calls. Upstream does the same, so a long turn looks different from a short one in both.
 
-Who stopped a turn its items say (`turn_fold::stopped_by_user`); without a word it was the user. One whose
-server went away has "Worked for" and its own row "Run interrupted Server restarted" (refurnish); with
+Who stopped a turn its items say (`turn_fold::stopped_by_user`); without a word it was not the user, and
+the line says "Worked for". One whose server went away has that too, and in sight below it the server's notice
+or the row "Run interrupted Server restarted" (refurnish), with "One line per finished turn" and without; with
 "Fold each turn's work" the reason stands under the line in place of "Stopped by you.", which upstream says
 of every one.
 

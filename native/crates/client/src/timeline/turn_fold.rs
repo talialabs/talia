@@ -1697,11 +1697,16 @@ mod tests {
 
     /// The rows of the threads in `cases` as `refurnish` shows them, with the turns closed and, as
     /// "pressed", opened.
-    fn compare(cases: &str, least: usize, ways: &[(&str, Calls)]) {
+    fn compare(cases: &str, least: usize, folds: Folds, ways: &[(&str, Calls)]) {
         let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
         assert!(cases.len() >= least, "{}", cases.len());
         let mut wrong = Vec::new();
         for case in &cases {
+            // Each part of a steered turn has a line of its own then.
+            let steered = case["name"].as_str().unwrap().contains("sent in");
+            if steered && folds == Folds::Segments {
+                continue;
+            }
             let view = thread(case);
             let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
             let mut open: HashSet<String> = groups.collect();
@@ -1709,7 +1714,6 @@ mod tests {
                 if word == "pressed" {
                     open.extend(view.runs.iter().map(|run| key_of(&run.id)));
                 }
-                let folds = Folds::Turns;
                 let rows = rows_folded(&view, &open, false, &HashSet::new(), calls, folds);
                 let told: Vec<&str> = { rows.iter() }
                     .filter_map(|row| match row {
@@ -1734,6 +1738,7 @@ mod tests {
         compare(
             include_str!("../../tests/upstream/expected/fold_replies.json"),
             40,
+            Folds::Turns,
             &[
                 ("rows", Calls::All),
                 ("hideSuccessful", Calls::HideSuccessful),
@@ -1747,10 +1752,10 @@ mod tests {
     /// stays in sight beside it, over the threads of `turn_ends.mjs`.
     #[test]
     fn a_turn_ends_with_the_words_and_the_time_that_refurnish_gives_it() {
-        compare(
-            include_str!("../../tests/upstream/expected/turn_ends.json"),
-            14,
-            &[("rows", Calls::All), ("pressed", Calls::All)],
-        );
+        let cases = include_str!("../../tests/upstream/expected/turn_ends.json");
+        let ways = [("rows", Calls::All), ("pressed", Calls::All)];
+        compare(cases, 14, Folds::Turns, &ways);
+        // Closed, a turn nothing was sent into looks the same without "One line per finished turn".
+        compare(cases, 14, Folds::Segments, &ways[..1]);
     }
 }

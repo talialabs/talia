@@ -755,13 +755,14 @@ fn compaction_rows(rows: &mut Vec<Row>, thread: &ThreadView) {
 }
 
 /// Whether a turn has ended so that its work may be folded, in every way but "Fold each turn's
-/// work". One in which a stop was asked for stays open until there is a newer one; one that failed,
-/// came to a limit or was cut off by its server does not, for the words of that stay in sight.
+/// work". One in which a stop was asked for stays open until there is a newer one, however it ended;
+/// what else went wrong is said in words that stay in sight.
 fn is_over(run: &RunTimes, latest: Option<&RunTimes>) -> bool {
     let is_latest = latest.is_some_and(|latest| latest.id == run.id);
     match run.status {
-        RunStatus::Completed | RunStatus::Interrupted => !(run.stop_asked && is_latest),
-        RunStatus::Failed => true,
+        RunStatus::Completed | RunStatus::Interrupted | RunStatus::Failed => {
+            !(run.stop_asked && is_latest)
+        }
         _ => false,
     }
 }
@@ -1183,8 +1184,11 @@ fn segment_rows(
                 | Kind::McpSignIn(_)
                 | Kind::Handoff(_)
                 | Kind::Link(_)
-                | Kind::Notice { sign_in: true, .. }
+                | Kind::Notice { .. }
         );
+        // The line says that the user stopped it, and only that.
+        let stays =
+            stays || matches!(&segment[index].kind, Kind::Stopped(why) if !turn_fold::by_user(why));
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
         work && !kept && answer.is_none_or(|answer| index < answer)
