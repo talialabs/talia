@@ -467,8 +467,10 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
         let about = also_on(&format!("{words}."), app, &copies);
         match project.favicon_path.as_deref().map(is_outside) {
             Some(true) => format!(
-                "{about} This picture is used on {} only.",
-                copies[0].machine
+                "{}. This picture is used on {} only. An icon chosen instead also goes to {}.",
+                icon_words(project),
+                copies[0].machine,
+                listed(&others(app, &copies))
             ),
             Some(false) => {
                 format!("{about} Each shows the file of its own folder, if it is there.")
@@ -502,19 +504,6 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
     )
 }
 
-/// Where a mark holds that some copies have and others do not; none while they agree.
-fn holds_on(copies: &[Copied], holds: fn(&Copied) -> bool) -> Option<String> {
-    let on = |server: &str| { copies.iter() }.any(|one| one.server == server && holds(one));
-    let mut names: Vec<String> = Vec::new();
-    for one in copies.iter().filter(|one| holds(one)) {
-        if !names.contains(&one.machine) {
-            names.push(one.machine.clone());
-        }
-    }
-    let mixed = !names.is_empty() && !copies.iter().all(|one| on(&one.server));
-    mixed.then(|| listed(&names))
-}
-
 /// The Pin switch and the Archive button (`organize`).
 fn organize_rows(look: &Look, app: &App, main: &Main, project: &wire::Project) -> [El; 2] {
     let copies = app.pinned_with(main, &project.id);
@@ -539,8 +528,21 @@ fn organize_rows(look: &Look, app: &App, main: &Main, project: &wire::Project) -
     };
     let pin_about = "Pinned projects come first in project pickers.";
     // Not while they are being told.
-    let on = holds_on(&copies, |one| one.pinned).filter(|_| !busy);
-    let note = on.map(|on| line(look, "pin-differs", format!("Pinned on {on} only.")));
+    let holds = |server: &str| { copies.iter() }.any(|one| one.server == server && one.pinned);
+    let mixed = pinned && !busy && !copies.iter().all(|one| holds(&one.server));
+    let note = mixed.then(|| {
+        let mut on: Vec<String> = Vec::new();
+        for one in copies.iter().filter(|one| one.pinned) {
+            if !on.contains(&one.machine) {
+                on.push(one.machine.clone());
+            }
+        }
+        line(
+            look,
+            "pin-differs",
+            format!("Pinned on {} only.", listed(&on)),
+        )
+    });
     [
         setting_noted(
             look,
@@ -565,14 +567,18 @@ fn archive_row(
 ) -> El {
     let archived = project.archived && copies.iter().all(|one| one.archived);
     let some = project.archived || copies.iter().any(|one| one.archived);
+    let told = copies
+        .iter()
+        .map(|one| (one.server.clone(), one.project.clone()));
+    let told: Vec<(String, String)> = told.collect();
     let press = |key: &'static str, on: bool| {
-        let id = project.id.clone();
+        let (id, told) = (project.id.clone(), told.clone());
         rune_kit::Button::new(if on { "Archive" } else { "Unarchive" })
             .variant(ButtonVariant::Neutral)
             .disabled(busy)
             .on_press(move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.archive_project(&id, on);
+                    main.archive_project(&id, on, told.clone());
                 }
             })
             .build(&look.kit)
@@ -592,15 +598,30 @@ fn archive_row(
         let mut named = named.iter();
         named.any(|other| other.server == one.server && other.project == one.project)
     };
+    // Two clones often have the same name.
+    let whole = |one: &Copied| format!("“{}” ({}) on {}", one.title, one.folder, one.machine);
     let along: Vec<String> = { copies.iter() }
         .filter(|one| !is_named(one))
-        .map(|one| format!("“{}” on {}", one.title, one.machine))
+        .map(whole)
         .collect();
     if !along.is_empty() {
         about = format!("{about} Goes along: {}.", listed(&along));
     }
-    let on = holds_on(copies, |one| one.archived).filter(|_| !busy);
-    let note = on.map(|on| line(look, "archive-differs", format!("Archived on {on} only.")));
+    let note = (some && !archived && !busy).then(|| {
+        let put_away = || copies.iter().filter(|one| one.archived);
+        let alone = |one: &Copied| {
+            let same = copies.iter().filter(|other| other.server == one.server);
+            same.count() == 1
+        };
+        let said = if put_away().all(alone) {
+            let on: Vec<String> = put_away().map(|one| one.machine.clone()).collect();
+            format!("Archived on {} only.", listed(&on))
+        } else {
+            let these: Vec<String> = put_away().map(whole).collect();
+            format!("Archived: {}. The rest is not.", listed(&these))
+        };
+        line(look, "archive-differs", said)
+    });
     let buttons = back
         .into_iter()
         .chain([press("archive-project", !archived)]);

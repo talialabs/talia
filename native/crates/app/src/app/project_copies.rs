@@ -20,8 +20,12 @@ use super::{App, Main};
 pub(super) enum Change {
     Title(String),
     Pinned(bool),
-    /// Put away, which hides it and deletes nothing, or taken back.
-    Archived(bool),
+    /// Put away, which hides it and deletes nothing, or taken back: of the copies there are only
+    /// those (server and project) that the page named when it was pressed.
+    Archived {
+        on: bool,
+        told: Vec<(String, String)>,
+    },
     /// A picture's path or what was chosen instead; neither is the automatic icon.
     Icon {
         picture: Option<String>,
@@ -32,8 +36,10 @@ pub(super) enum Change {
 /// Whether a picture's path is of one machine's disk and not of the project's folder, which has the
 /// same files on each.
 pub(crate) fn is_outside(picture: &str) -> bool {
-    let drive = picture.as_bytes().get(1) == Some(&b':');
-    picture.starts_with(['/', '\\', '~']) || drive
+    let bytes = picture.as_bytes();
+    let slash = |at: usize| matches!(bytes.get(at), Some(b'/' | b'\\'));
+    let drive = bytes.first().is_some_and(u8::is_ascii_alphabetic) && bytes.get(1) == Some(&b':');
+    slash(0) || (bytes.first() == Some(&b'~') && slash(1)) || (drive && slash(2))
 }
 
 impl Change {
@@ -41,7 +47,7 @@ impl Change {
         match self {
             Change::Title(title) => projects::rename(command, project, title),
             Change::Pinned(on) => projects::organize(command, project, "pinned", *on),
-            Change::Archived(on) => projects::organize(command, project, "archived", *on),
+            Change::Archived { on, .. } => projects::organize(command, project, "archived", *on),
             Change::Icon { picture, chosen } => {
                 icon::update(command, project, picture.as_deref(), chosen.as_ref())
             }
@@ -50,7 +56,7 @@ impl Change {
 
     /// Whether it is for all that the lists show as one project, and not only for the same folder.
     fn organizes(&self) -> bool {
-        matches!(self, Change::Pinned(_) | Change::Archived(_))
+        matches!(self, Change::Pinned(_) | Change::Archived { .. })
     }
 
     /// Whether the other machines cannot use it.
@@ -63,8 +69,8 @@ impl Change {
             Change::Title(_) => "Failed to rename project",
             Change::Pinned(true) => "Failed to pin project",
             Change::Pinned(false) => "Failed to unpin project",
-            Change::Archived(true) => "Failed to archive project",
-            Change::Archived(false) => "Failed to unarchive project",
+            Change::Archived { on: true, .. } => "Failed to archive project",
+            Change::Archived { on: false, .. } => "Failed to unarchive project",
             Change::Icon { .. } => "Failed to update project icon",
         }
     }
@@ -87,7 +93,7 @@ impl State {
     fn waiting(&mut self, change: &Change) -> &mut usize {
         match change {
             Change::Title(_) => &mut self.naming,
-            Change::Pinned(_) | Change::Archived(_) => &mut self.organizing,
+            Change::Pinned(_) | Change::Archived { .. } => &mut self.organizing,
             Change::Icon { .. } => &mut self.giving,
         }
     }
@@ -100,6 +106,7 @@ pub(crate) struct Copied {
     pub(crate) project: String,
     pub(crate) machine: String,
     pub(crate) title: String,
+    pub(crate) folder: String,
     pub(crate) pinned: bool,
     pub(crate) archived: bool,
     pub(crate) picture: Option<String>,
@@ -175,6 +182,7 @@ impl App {
                     project: one.project.id.clone(),
                     machine: self.machine_name(one.server, screen),
                     title: one.project.title.clone(),
+                    folder: one.project.workspace_root.clone(),
                     pinned: one.project.pinned,
                     archived: one.project.archived,
                     picture: one.project.favicon_path.clone(),
@@ -196,6 +204,7 @@ impl App {
                     project: project.clone(),
                     machine: self.machine_name(server, screen),
                     title: one.title.clone(),
+                    folder: one.workspace_root.clone(),
                     pinned: one.pinned,
                     archived: one.archived,
                     picture: one.favicon_path.clone(),
@@ -221,6 +230,12 @@ impl App {
                 let mut copies = self.copies(&screens, &server, &project, !change.organizes());
                 if change.stays() {
                     copies.retain(|one| one.server == server);
+                }
+                if let Change::Archived { told, .. } = &change {
+                    copies.retain(|one| {
+                        let mut told = told.iter();
+                        told.any(|(server, id)| *server == one.server && *id == one.project)
+                    });
                 }
                 drop(screens);
                 // It has just gone: its server says so.
@@ -292,7 +307,7 @@ impl App {
                 Some(format!("Connect {name} and try again."))
             } else if change.organizes() && !screen.organizes_projects() {
                 let what = match change {
-                    Change::Archived(_) => "cannot archive projects",
+                    Change::Archived { .. } => "cannot archive projects",
                     _ => "does not keep pins",
                 };
                 Some(format!("{name} {what}. Update it and try again."))
@@ -318,10 +333,11 @@ impl Main {
         outbox.push((project.to_owned(), change));
     }
 
-    /// Puts the project away on every machine that has it, or takes that back.
-    pub fn archive_project(&mut self, project: &str, on: bool) {
+    /// Puts the project away, or takes that back, with the copies of it that were `told`, each by
+    /// its server and id; none is itself alone. One that came since was not read by anybody and is left as it is.
+    pub fn archive_project(&mut self, project: &str, on: bool, told: Vec<(String, String)>) {
         let outbox = &mut self.project_setup.copies.outbox;
-        outbox.push((project.to_owned(), Change::Archived(on)));
+        outbox.push((project.to_owned(), Change::Archived { on, told }));
     }
 
     /// Adding an archived project's folder again brings the project back, on this machine, at once:
@@ -329,7 +345,8 @@ impl Main {
     pub(super) fn bring_project_back(&mut self, project: &str) {
         let mut projects = self.view.shell.projects.iter();
         if projects.any(|one| one.id == project && one.archived) {
-            self.change_copy(project, Change::Archived(false), false);
+            let (on, told) = (false, Vec::new());
+            self.change_copy(project, Change::Archived { on, told }, false);
         }
     }
 

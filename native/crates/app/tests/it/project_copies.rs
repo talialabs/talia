@@ -442,3 +442,69 @@ fn a_project_is_archived_on_every_machine_and_taken_back_the_same_way() {
     let there = last(tower(&mut runtime, |main| sent(main)));
     assert_eq!(there["archived"], false);
 }
+
+/// A second clone is one project with the first in the lists: the row names it by its folder, and
+/// says which of them is archived.
+#[test]
+fn another_clone_is_named_before_it_is_archived_too() {
+    let mut runtime = page();
+    let id = project(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let own = shell.projects.iter().find(|one| one.id == id);
+    let mut old = (**own.expect("the project")).clone();
+    old.id = "old".to_owned();
+    old.workspace_root = "/home/keeper/old".to_owned();
+    old.archived = true;
+    let name = format!("“{}” (/home/keeper/old) on Desk", old.title);
+    shell.projects.push(Arc::new(old));
+    settle(&mut runtime);
+    assert!(shows(&runtime, &format!("Goes along: {name}.")));
+    assert!(shows(&runtime, &format!("Archived: {name}.")));
+    press(&mut runtime, "archive-project");
+    let here = sent(main_of(&runtime)).into_iter();
+    let mut here: Vec<Value> = here.map(|(_, one)| one["projectId"].clone()).collect();
+    here.sort_by_key(Value::to_string);
+    let mut both = [json!(id), json!("old")];
+    both.sort_by_key(Value::to_string);
+    assert_eq!(here, both);
+    assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 1);
+}
+
+/// What came after the row was drawn was not named there.
+#[test]
+fn a_copy_that_was_not_named_is_not_archived() {
+    let mut runtime = page();
+    let id = project(&runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.archive_project(&id, true, Vec::new());
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(main_of(&runtime)).len(), 1);
+    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
+}
+
+/// The project was added through a link, and the dialog gives the real place.
+#[cfg(unix)]
+#[test]
+fn a_picture_in_the_folder_is_found_through_a_link() {
+    let home = tempfile::tempdir().expect("a folder");
+    let real = home.path().join("real");
+    std::fs::create_dir(&real).expect("the project");
+    std::fs::write(real.join("mark.png"), b"").expect("the picture");
+    let link = home.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).expect("the link");
+    let mut runtime = page();
+    let id = project(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    change_project(main, &id, |one| {
+        one.workspace_root = link.to_str().expect("a path").to_owned();
+    });
+    settle(&mut runtime);
+    choose_file(
+        &mut runtime,
+        real.join("mark.png").to_str().expect("a path"),
+    );
+    assert_eq!(sent(main_of(&runtime))[0].1["faviconPath"], "mark.png");
+}

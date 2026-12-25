@@ -127,8 +127,18 @@ impl Main {
         let Some(files) = &self.project_setup.files else {
             return;
         };
-        let inside = path.strip_prefix(&files.cwd).ok();
-        let parts = inside.map(|inside| {
+        let folder = Path::new(&files.cwd);
+        // The folder may be written in another way than the dialog has it: through a link, or in
+        // other letters where the disk takes them as the same.
+        let real = || Some((path.canonicalize().ok()?, folder.canonicalize().ok()?));
+        let inside = match path.strip_prefix(folder) {
+            Ok(inside) => Some(inside.to_owned()),
+            Err(_) => real().and_then(|(path, folder)| {
+                let inside = path.strip_prefix(folder).ok();
+                inside.map(Path::to_owned)
+            }),
+        };
+        let parts = inside.as_ref().map(|inside| {
             let parts = inside.iter().map(|part| part.to_str());
             parts.collect::<Option<Vec<_>>>()
         });

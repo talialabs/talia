@@ -3910,7 +3910,7 @@ Missing or not tried:
   change (upstream stops at the first). The page says before where a change goes, and afterwards where it is not the
   same. Unlike upstream a name and an icon go only to the same folder of the repository, one on each machine: another
   folder is a project with a name of its own. Pin and archive go to all that the lists show as one project; the archive
-  row names the other folders. A machine that was never reached has no list here, so nothing can be said of it.
+  row names the other folders, and only the copies it named when it was pressed are archived or taken back. A machine that was never reached has no list here, so nothing can be said of it.
 - An archive is a mark (`archivedAt`) and deletes nothing. A project counts as archived when every copy is; where they
   differ the row has both buttons. Adding the folder of an archived project again brings it back on that machine alone,
   as upstream.
