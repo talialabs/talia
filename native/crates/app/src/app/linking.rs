@@ -234,16 +234,16 @@ impl Main {
     }
 
     pub fn ask_forget_machine(&mut self, environment_id: &str) {
-        self.ask_forget(None, environment_id);
+        self.ask_forget_link(None, environment_id);
     }
 
     /// The same question from the map, which says whose link it is.
     pub(super) fn ask_forget_link_of(&mut self, from: String, environment_id: &str) {
         self.handoff.link.on_map = true;
-        self.ask_forget(Some(from), environment_id);
+        self.ask_forget_link(Some(from), environment_id);
     }
 
-    fn ask_forget(&mut self, from: Option<String>, environment_id: &str) {
+    fn ask_forget_link(&mut self, from: Option<String>, environment_id: &str) {
         let Some(Ok(listed)) = &self.handoff.links else {
             return;
         };
