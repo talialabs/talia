@@ -251,9 +251,17 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
     }
     let link = around.files().link().ok().flatten();
     if let Some(link) = link.filter(|link| !link.revoked && link.service != place.service) {
+        // Only with the sign-in of there can it be taken out from here.
+        let signed_in = around.files().sign_in().ok().flatten();
+        let is_there = signed_in.is_some_and(|it| it.place.service == link.service);
+        let first = if is_there {
+            " To take it out there, run `talia connect unlink` first."
+        } else {
+            ""
+        };
         (around.screen.say)(&format!(
             "This machine is linked through {}. From now on it is through {}, and the account \
-             before still lists it. To take it out there, run `talia connect unlink` first.\n",
+             before still lists it.{first}\n",
             link.service, place.service
         ));
     }
@@ -477,7 +485,10 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         Some(place) => take_out(around, place).await,
         None => Err(NOT_SIGNED_IN.to_owned()),
     };
-    let page = place.map_or_else(String::new, |place| format!(", {}", place.page));
+    // The link that ends may be with another service, whose page is not known.
+    let is_its = |place: &Place| !matches!(&link, Ok(Some(link)) if link.service != place.service);
+    let page = place.filter(is_its);
+    let page = page.map_or_else(String::new, |place| format!(", {}", place.page));
     let whose = files.sign_in().ok().flatten();
     if sign_out {
         files.forget_sign_in()?;

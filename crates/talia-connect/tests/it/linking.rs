@@ -318,7 +318,10 @@ async fn a_tunnel_that_cannot_be_put_right_is_replaced_with_growing_pauses() {
     server.clock.advance(LOOK).await;
     server.tunnel_is(elsewhere()).await;
     let told = server.says("retrying").await;
-    assert!(text(&told["why"]).contains("does not lead here"), "{told}");
+    assert!(
+        text(&told["why"]).contains("lead its tunnel elsewhere"),
+        "{told}"
+    );
     server.clock.advance(MINUTE).await;
     a_moment().await;
     assert_eq!(server.service.count(), 0);

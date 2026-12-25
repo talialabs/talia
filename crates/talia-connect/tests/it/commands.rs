@@ -531,8 +531,9 @@ async fn a_link_with_another_account_is_named_as_long_as_it_is_there() {
     machine.linked(false);
     let mut link = machine.read("secrets/connect-link.bin");
     link["service"] = "https://another.example".into();
+    let link_there = link;
     let path = machine.path("secrets/connect-link.bin");
-    std::fs::write(path, link.to_string()).unwrap();
+    std::fs::write(path, link_there.to_string()).unwrap();
     let code = json!({ "body": {
         "device_code": "the-device-code", "user_code": "ABCD-EFGH", "expires_in": 600,
         "interval": 1, "verification_uri": "https://page.example/device",
@@ -552,12 +553,38 @@ async fn a_link_with_another_account_is_named_as_long_as_it_is_there() {
     assert!(said.contains("✓ Signed in"), "{said}");
     assert!(said.contains(open), "{said}");
 
-    // So does linking it with this one, while the other can still be left.
+    // So does linking it with this one.
     let person = Person::default();
     let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
     link.await.unwrap();
     let said = person.said();
     assert!(said.contains("through https://another.example"), "{said}");
+    // `unlink` would ask this service about it, and not the other.
+    assert!(!said.contains("unlink"), "{said}");
+    machine
+        .service
+        .answers([json!({ "body": { "ok": false } })]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(said.contains("If another one lists it"), "{said}");
+    assert!(!said.contains("page.example"), "{said}");
+
+    // While it is signed in there, it can be taken out there first.
+    machine.linked(false);
+    let mut signed_in = machine.read(sign_in);
+    signed_in["place"]["service"] = "https://another.example".into();
+    write(&signed_in);
+    std::fs::write(
+        machine.path("secrets/connect-link.bin"),
+        link_there.to_string(),
+    )
+    .unwrap();
+    let no = json!({ "status": 400, "body": { "error": "invalid_client" } });
+    machine.service.answers([no]);
+    let person = Person::default();
+    let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    link.await.unwrap_err();
+    let said = person.said();
+    assert!(said.contains("run `talia connect unlink` first"), "{said}");
 }
 
 #[tokio::test]

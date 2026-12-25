@@ -56,6 +56,9 @@ const OWN_TUNNEL: &str = "The tunnel of `talia tunnel` goes first. Let it go wit
     remove`, or run `talia connect unlink`.";
 const REPAIRS: &str = "Its tunnel does not lead here any more. talia has asked for another one \
     and goes on trying.";
+const DIVERTED: &str = "Its settings at Cloudflare lead its tunnel elsewhere, so it is closed. \
+    talia has them put right and goes on trying. Should that not help, run `talia connect unlink` \
+    and then `talia connect`.";
 const SIGNED_OUT: &str = "This machine is not signed in. Run `talia connect`.";
 
 /// When something may be tried again.
@@ -603,8 +606,12 @@ impl Keeper {
         }
         match state {
             _ if ill || course.clock => {
+                let repairs = match state {
+                    Some(State::Failed(Failure::Elsewhere(_))) => DIVERTED,
+                    _ => REPAIRS,
+                };
                 let why = course.trouble.clone();
-                let why = why.unwrap_or_else(|| REPAIRS.to_owned());
+                let why = why.unwrap_or_else(|| repairs.to_owned());
                 self.tell(course, Word::Retrying, host, Some(why));
             }
             Some(State::Connected) => self.tell(course, Word::Open, host, None),
