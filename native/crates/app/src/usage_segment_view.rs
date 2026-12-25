@@ -240,10 +240,16 @@ pub(crate) fn pop_up(
                     .key(BODY)
                     .focusable(true)
                     .on_escape(move |app: &mut App, tx: &mut Tx| {
-                        if let Some(main) = app.main_mut() {
+                        let within = tx.focus_within(BODY);
+                        let Some(main) = app.main_mut() else {
+                            return;
+                        };
+                        if within {
                             main.give_back_segment();
+                            tx.focus(back.as_str(), true);
+                        } else {
+                            main.close_segment();
                         }
-                        tx.focus(back.as_str(), true);
                     })
                     // The keyboard went on to something else.
                     .on_focus_within_change(|app: &mut App, within: bool, tx: &mut Tx| {
