@@ -287,12 +287,16 @@ pub(crate) fn side_key(app: &mut App, thread: &str, event: &KeyEvent, tx: &mut T
     };
     let thread = thread.to_owned();
     tx.read_clipboard(move |app: &mut App, content, _| {
-        if let Some(main) = app.main_with_mut(pane) {
+        pane_view::act_in(app, pane, |app| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
             let formatted = words_of(content);
-            let words = formatted.as_ref().unwrap_or(content).text();
-            main.in_pane(pane, |main| main.paste_side_plain(&thread, words));
-        }
-        composer::follow_lists(app, Some(&thread));
+            main.paste_side_plain(&thread, formatted.as_ref().unwrap_or(content).text());
+            // A chip that was chosen is gone, and what it stood for goes with it.
+            main.follow_chips(&thread);
+            composer::follow_lists(app, Some(&thread));
+        });
     });
     true
 }

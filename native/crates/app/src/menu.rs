@@ -77,7 +77,11 @@ fn check_updates(app: &mut App, _: &mut Tx) {
 /// What its key does in a message field, in a terminal and beside them. Any other field takes plain
 /// words only and knows no such key, so it gets the one of "Paste".
 fn paste_as_text(_: &mut App, tx: &mut Tx) {
-    let own = { tx.focused() }.is_some_and(|key| key == FIELD || key.starts_with(SIDE_FIELD));
+    // The editor inside has the keyboard, not the element with the field's key.
+    let side = tx
+        .focused_path()
+        .is_some_and(|path| path.contains(SIDE_FIELD));
+    let own = side || tx.focus_within(FIELD);
     let mods = Mods {
         cmd: true,
         shift: own || !tx.text_focused(),

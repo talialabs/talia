@@ -173,8 +173,11 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     heard(&mut runtime, "threadHandoff.options", Ok(wants_a_project()));
     let status = json!({"isRepo": true});
     heard(&mut runtime, "vcs.refreshStatus", Ok(status));
-    let project = runtime.state.scripted_aside("env-far").expect("Far");
-    let project = &project.view.shell.projects[0];
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let mut another = far.view.shell.projects[0].as_ref().clone();
+    another.id = "another".to_owned();
+    far.view.shell.projects.push(std::sync::Arc::new(another));
+    let project = &far.view.shell.projects[0];
     let words = format!("{} · {}", project.title, project.workspace_root);
     let project = project.id.clone();
     let go = format!("handoff-move:t1:env-far:{project}");
@@ -186,13 +189,16 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     settle(&mut runtime);
     assert!(runtime.find(&line).is_some(), "the projects there");
     assert!(on_screen(&runtime, &words), "each with its folder");
-    // Nothing is chosen, so nothing is marked: Down comes to the first.
-    let marked = |runtime: &Runtime<App>| {
-        let all = runtime.elements();
-        let one = all.into_iter().find(|one| one.focused);
-        one.is_some_and(|one| one.path.contains("handoff-project-option-"))
-    };
-    assert!(!marked(&runtime));
+    // Nothing is chosen: the first Down comes to the first, not past it.
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let options = all.iter().filter(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("handoff-project-option-")
+    });
+    let marked: Vec<bool> = options.map(|one| one.focused).collect();
+    assert_eq!(marked, [true, false]);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find(&line).is_none());
