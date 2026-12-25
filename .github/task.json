@@ -1,0 +1,12 @@
+{
+ "commit": "ff37e50ea6b201c485e108144de6d1a015e1e04c",
+ "base": "f9d5d4205179a29926638f3880ec4cf67c13161d",
+ "all": false,
+ "walk": [],
+ "parity": [],
+ "tests": [
+  "updater::",
+  "updater_folder::",
+  "first_run::"
+ ]
+}
