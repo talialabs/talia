@@ -114,6 +114,8 @@ fn kept(main: &Main, body: El) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        // What is read or written stays put when something newer arrives above it.
+        .scroll_anchor()
         .on_mount(move |app: &mut App, tx: &mut Tx| {
             pane_view::act_in(app, pane, |app| {
                 if let Some(down) = app.main().and_then(Main::pull_timeline_scrolled) {
@@ -466,7 +468,12 @@ fn one(
                 return frame;
             };
             let by = { thread.comments.first() }.map_or("ghost", |one| one.author.as_str());
-            let mut words = vec![who(look, by), quiet(look, "did", "commented on the code")];
+            let (sign, did) = if thread.path.is_some() {
+                (&icons::CODE, "commented on the code")
+            } else {
+                (&icons::MESSAGE_SQUARE, "started a conversation")
+            };
+            let mut words = vec![who(look, by), quiet(look, "did", did)];
             let replies = thread.count.saturating_sub(1);
             if replies > 0 {
                 let count = if replies == 1 {
@@ -476,7 +483,7 @@ fn one(
                 };
                 words.push(text(count).key("replies").font(TINY).color(look.muted));
             }
-            let row = frame.child(line(look, &icons::CODE, look.muted, words, at));
+            let row = frame.child(line(look, sign, look.muted, words, at));
             under(
                 row,
                 said_at(look, main, detail, *item).into_iter().collect(),

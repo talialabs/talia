@@ -421,12 +421,12 @@ pub fn with_talk(mut rail: Vec<Entry>, items: &[Item], oldest_first: bool) -> Ve
         if let Kind::Comments { items, authors } = &entry.kind
             && let Some(Entry {
                 id,
+                at,
                 kind:
                     Kind::Comments {
                         items: held,
                         authors: known,
                     },
-                ..
             }) = rows.last_mut()
         {
             held.extend(items);
@@ -438,7 +438,10 @@ pub fn with_talk(mut rail: Vec<Entry>, items: &[Item], oldest_first: bool) -> Ve
                     .collect::<Vec<_>>(),
             );
             // A new comment joins at the newest end: by its oldest the row stays the same one.
-            if !oldest_first {
+            // Its time is that of the newest, so that it counts as new with it.
+            if oldest_first {
+                *at = entry.at;
+            } else {
                 *id = entry.id;
             }
             continue;
@@ -669,7 +672,10 @@ mod tests {
         assert_eq!(keys(false), wanted);
         wanted.reverse();
         assert_eq!(keys(true), wanted);
+        let turned = with_talk(rail(&life, &activity), &items, true);
+        assert_eq!(turned[1].at, "2026-01-02T02:00:00Z");
         let rows = with_talk(rail(&life, &activity), &items, false);
+        assert_eq!(rows[4].at, "2026-01-02T02:00:00Z");
         let Kind::Comments { items, authors } = &rows[4].kind else {
             panic!("comments");
         };
