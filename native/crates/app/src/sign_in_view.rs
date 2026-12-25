@@ -11,7 +11,7 @@ use crate::app::codex_setup;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::notices_over_view::Said;
 use crate::pill_view::once_still;
 use crate::{sign_in_terminal_view, terminal_view};

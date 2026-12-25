@@ -463,8 +463,8 @@ pub(crate) fn banner(app: &App, look: &Look, main: &Main) -> Option<Said> {
     Some(Said {
         key: "handoff-banner",
         sign: &icons::SERVER,
-        ink: ink,
-        title: title,
+        ink,
+        title,
         more: about,
         body: None,
         ends: buttons,

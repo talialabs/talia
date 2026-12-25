@@ -9,7 +9,24 @@ use crate::notices_over_view::Said;
 use crate::pill_view::once_still;
 use crate::{icons, sidebar};
 
+type Press = Box<dyn Fn(&mut App, &mut Tx)>;
+
+/// The same on a page, where nothing moves it.
+pub(crate) fn on_page(look: &Look, main: &Main) -> Option<El> {
+    said(look, main, false).map(|said| said.below(look))
+}
+
 pub(crate) fn banner(look: &Look, main: &Main) -> Option<Said> {
+    said(look, main, true)
+}
+
+fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
+    let press = |act: fn(&mut App, &mut Tx)| -> Press {
+        match in_pill {
+            true => Box::new(once_still(act)),
+            false => Box::new(act),
+        }
+    };
     let said = main.connection_banner()?;
     let line = |words: String| text(words).font(TINY).color(look.muted).wrap_anywhere();
     // While it reconnects its name is the whole story; the reason matters once it gives up. All
@@ -35,11 +52,11 @@ pub(crate) fn banner(look: &Look, main: &Main) -> Option<Said> {
             .center()
             .child(text(retry).font(SMALL_MEDIUM).color(look.muted))
     } else {
-        let press = once_still(|app: &mut App, _: &mut Tx| app.retry_connection());
+        let press = press(|app, _| app.retry_connection());
         sidebar::button(look, "retry", retry, press).h(24.0)
     };
     let pair = said.pair.then(|| {
-        let press = once_still(|app: &mut App, tx: &mut Tx| app.pair_again(tx));
+        let press = press(App::pair_again);
         sidebar::button(look, "pair-again", "Pair again", press).h(24.0)
     });
     let trouble = said.trouble.map(|trouble| {

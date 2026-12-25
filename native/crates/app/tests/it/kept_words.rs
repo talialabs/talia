@@ -392,13 +392,6 @@ fn half_an_answer_is_there_again_after_a_quit() {
     open_question(&mut runtime);
     let first = main_of(&runtime).answer().expect("an answer");
     assert_eq!(first.selected, ["500 m"]);
-    stands(&mut runtime);
-    for one in runtime.elements() {
-        println!(
-            "DIAG {} {:?} {:?} {}",
-            one.path, one.rect, one.visible, one.exiting
-        );
-    }
     press(&mut runtime, "answer");
     assert_eq!(answer(&runtime), "the one in the west");
     change(&mut runtime, "limit", resolve);

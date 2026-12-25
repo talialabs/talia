@@ -4939,7 +4939,7 @@ what it says, `pill_view.rs` draws it, `parts/surface.rs` is the box, `client/do
 It takes no room, so the field and the conversation do not move; the conversation leaves 40 points free
 at its end while a pill stands there.
 
-- It says one thing, the first of these there is: what waits for an answer (below), what waits for the user in the background (opens by
+- It says one thing, the first of these there is: what waits for an answer (below), a notice (below that), what waits for the user in the background (opens by
   itself), the turn at work, what an earlier turn left running, and for 12 seconds after a turn seen
   here what that turn changed. Nothing without a connection. A step is named only once it has gone on
   for 1.5 s; "Waiting on 2 subagents" where nothing else moves.
@@ -4962,14 +4962,23 @@ at its end while a pill stands there.
   comes. What comes less than 1.5 s after a letter of the message waits closed until typing rests.
   A press of the pointer answers only once the pill has stood still for half a second
   (`pill_view::once_still`), on top of `keys::answers`.
+- **Notices** (`app/pill_notices.rs` ranks them as refurnish's `composerPillFace` does, `notices_over_view.rs`
+  draws them): one stands in the line with its buttons, all others are in the opened pill, and under them
+  the turn. First what the user asked for (the accounts of `/usage-limits`, "Switch to …?", which open by
+  themselves), then a reached limit, errors, warnings, what is under way; a fresh session needs nothing and
+  only rides along. A machine that is away is one line; its countdown and reason are in the opened pill.
+  Their buttons take a press only in a pill that stands still. The goal stays in the field, as it is no
+  notice. No "Disconnect server": this app cannot switch a server off without forgetting it.
 - The conversation has a line for each ("Waits for your approval"), which opens it and answers nothing.
   Other answers than Decline and Approve are in a menu over the window. "Why am I being asked this?"
   reads the server's `fullAccessOverride`.
 - The answer to a question has a field of its own, so the message stays a message and is sent while
   the question waits. Words typed for it go under the message when it is answered elsewhere or a choice
   is picked instead. A key pasted into it waits beside
-  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats and subagents that take
-  no messages have no pill: a question over the field, an approval on a card.
+  it as in a message (`Place::answer`). No files in an answer yet (refurnish has them). Side chats have no pill: a question
+  over their field, an approval on a card. A subagent that takes no messages has neither: its approval is
+  on a card, and the line of its question goes to the thread above, whose pill asks it. A question that is
+  open beside its thread or in another pane is asked there only (`Main::is_asked_elsewhere`).
 
 ## A quit with a secret on its way (251)
 

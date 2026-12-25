@@ -11,6 +11,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pill_view;
 use crate::{choose, composer, icons, pane_view, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.

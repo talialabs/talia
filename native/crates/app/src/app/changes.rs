@@ -421,6 +421,15 @@ impl Main {
         self.open_surface(Surface::Diff);
     }
 
+    /// What the thread's latest turn changed; other diffs still open where they did.
+    pub fn open_turn_diff(&mut self) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.changes.sections.remove(&thread);
+            self.changes.scopes.insert(thread, Scope::Turn(None));
+        }
+        self.open_surface(Surface::Diff);
+    }
+
     pub(super) fn scope_of_the_start(&mut self, thread: String) {
         self.changes.sections.remove(&thread);
         self.changes.scopes.insert(thread, self.changes.opens_at);

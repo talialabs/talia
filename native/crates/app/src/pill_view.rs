@@ -180,6 +180,7 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
         _ => Some(look.resting_spinner(15.0, look.muted)),
     };
     let time = face.since.map(|since| elapsed_seconds(now - since));
+    let told = (about == About::Work && main.fresh_armed()).then_some("Starts fresh next");
     let changed = { main.changed_now() }.filter(|_| about == About::Changed);
     let label = match &time {
         Some(time) => format!("{} {time}", face.words),
@@ -218,6 +219,16 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
                 .truncate(),
         )
         .children(time.map(|time| counted(look, time)))
+        // A fact that needs nothing rides along at the end.
+        .children(told.map(|told| {
+            text(format!("\u{b7} {told}"))
+                .font(TINY)
+                .color(look.muted)
+                .min_w(0.0)
+                .max_w(150.0)
+                .truncate()
+                .help(told)
+        }))
         .children(changed.and_then(|changed| lines(look, &changed)))
         .children(open.then(|| icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted)));
     foot(look, main, line)
@@ -502,7 +513,7 @@ fn files(look: &Look, main: &Main, changed: &Changed) -> El {
         .children(lines(look, changed))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_diff();
+                main.open_turn_diff();
             }
         })
 }
