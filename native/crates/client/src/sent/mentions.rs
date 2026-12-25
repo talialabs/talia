@@ -166,6 +166,13 @@ fn name_at<'a>(before: &str, after: &'a str) -> Option<&'a str> {
     (ends(rest) || marks.len() < rest.len() && ends(marks)).then(|| &after[..end])
 }
 
+/// The names in `words` that would be chips if they stand where one is read, which is not looked
+/// at: cheap enough to ask whenever the skills may have changed.
+pub fn named(words: &str) -> impl Iterator<Item = &str> {
+    let signs = words.char_indices().filter(|(_, sign)| is_currency(*sign));
+    signs.filter_map(|(at, sign)| name_at(&words[..at], &words[at + sign.len_utf8()..]))
+}
+
 /// The path from the root, written with `/`.
 fn from_root(cwd: &str, path: &str) -> String {
     let path = path.replace('\\', "/");

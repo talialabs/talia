@@ -1,5 +1,5 @@
 // Writes expected/details_limits.json: the session and week rows the redesigned details card draws
-// for a thread, from its own code (`ThreadDetailsUsage.logic.ts`, the shared usage limits), for
+// for a thread, and the limit with the least left, from its own code (`ThreadDetailsUsage.logic.ts`, the shared usage limits), for
 // made-up providers. The card itself is a component, so its steps of grouping and wording are
 // repeated here in its order. Needs a checkout of the card's code at $REFURNISH and a Node that
 // runs TypeScript (`. scripts/upstream-env.sh`), then `node details_limits.mjs`.
@@ -365,6 +365,19 @@ export const part = () => "";
     };
   };
 
+  // What the row at the foot of the sidebar goes by (`SidebarUsageLimitWarning.tsx`).
+  const tightest = (providers, sources, instanceId, showUsed) => {
+    const reading = logic.tightestLimit(instanceId, null, providers, sources, NOW, showUsed);
+    if (reading === null) return null;
+    const resetsAt = logic.limitResetsAt(reading);
+    return {
+      label: reading.window.label,
+      kind: reading.window.kind,
+      left: reading.left,
+      resetsAt: resetsAt ? Date.parse(resetsAt) : null,
+    };
+  };
+
   const answers = Object.entries(CASES).map(
     ([name, [providers, instance = "claudeAgent", chosen = null, sources = [], showUsed = false]]) => ({
       name,
@@ -373,6 +386,7 @@ export const part = () => "";
       model: chosen,
       showUsed,
       card: card(providers, sources, instance, chosen, showUsed),
+      tightest: tightest(providers, sources, instance, showUsed),
     }),
   );
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });

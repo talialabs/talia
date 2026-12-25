@@ -203,7 +203,7 @@ pub fn providers() -> Value {
 pub fn credit(app: &mut App) {
     limits(app, false);
     if let Some(offer) = app.credit_offers().into_iter().next() {
-        app.ask_credit(offer);
+        app.ask_credit(offer, "");
     }
 }
 

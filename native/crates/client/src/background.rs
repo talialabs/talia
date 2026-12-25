@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::inline_scripts;
 use crate::thread::agent::Report;
 use crate::time::{Millis, millis};
 use crate::wire::{BackgroundTask, TurnItem};
@@ -901,13 +902,12 @@ pub fn command_language(command: &str) -> &'static str {
 }
 
 /// A command without the `bash -lc '…'` around it, and with its control characters visible
-/// (`commandDisplayText`, for the usual quoting only).
+/// (`commandDisplayText`).
 #[must_use]
 pub fn command_text(command: &str) -> String {
     let command = command.trim();
-    unwrapped(command)
-        .unwrap_or(command)
-        .chars()
+    let script = inline_scripts::wrapped(command);
+    { script.as_deref().unwrap_or(command).chars() }
         .map(|c| match c {
             '\t' | '\n' | '\r' => c,
             '\u{7f}' => '␡',
@@ -915,24 +915,6 @@ pub fn command_text(command: &str) -> String {
             c => c,
         })
         .collect()
-}
-
-/// The script of `shell -c 'script'`, when it is one word that needs no unquoting.
-fn unwrapped(command: &str) -> Option<&str> {
-    let (program, rest) = command.split_once(' ')?;
-    let program = program.rsplit('/').next()?;
-    if !matches!(program, "bash" | "zsh" | "sh") {
-        return None;
-    }
-    let script = {
-        rest.strip_prefix("-lc ")
-            .or_else(|| rest.strip_prefix("-c "))
-    }?
-    .trim();
-    let quote = script.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
-    let inner = script.strip_prefix(quote)?.strip_suffix(quote)?;
-    let plain = !inner.contains(quote) && (quote == '\'' || !inner.contains('\\'));
-    plain.then_some(inner)
 }
 
 /// Stops the thread's run and what it left running (`thread.stop`, the web app's Stop).
