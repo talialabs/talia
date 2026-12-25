@@ -1206,15 +1206,17 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
         pair_again: true,
     };
     assert_eq!(stands(blocked), words);
-    // One on the window says it itself.
-    runtime.update(|app, _| app.scripted_aside("laptop").expect("there").aside = false);
-    settle(&mut runtime);
-    assert!(runtime.find("environments-lost").is_none());
-    runtime.update(|app, _| app.scripted_aside("laptop").expect("there").aside = true);
-    settle(&mut runtime);
     runtime.click("environments-lost");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Environments));
+}
+
+/// It has its banner there.
+#[test]
+fn a_server_on_the_window_that_is_not_reached_is_not_named_in_the_sidebar() {
+    let runtime = scene("two-servers-away");
+    assert!(runtime.find("retry").is_some(), "the banner of its pane");
+    assert!(runtime.find("environments-lost").is_none());
 }
 
 #[test]
