@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::pictures::held::{Held, Place};
+use talia_native_client::pictures::held::{self, Held, Place};
 use talia_native_client::pull_shelf::{MOST_PER_PAGE, Miss};
 use talia_native_client::{pull_html, pull_media};
 
@@ -154,7 +154,7 @@ pub(crate) fn pulled_tuned(
     tune: impl FnOnce(Markdown, &str) -> Markdown,
 ) -> El {
     let read = pull_html::read(words);
-    let words = &*read.words;
+    let words = &*held::unforged(&read.words);
     let mut sources = if words.contains("![") || words.contains('<') || words.contains("http") {
         pull_media::sources(words)
     } else {

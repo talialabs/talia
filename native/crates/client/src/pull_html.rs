@@ -169,6 +169,8 @@ struct Written {
     /// The table that is open. What is written goes into its cell; `held` is what was before it.
     open: Option<table::Open>,
     held: String,
+    /// How many cells the tables have that were written.
+    cells: usize,
     sizes: HashMap<String, Size>,
     headless: bool,
 }
@@ -321,7 +323,8 @@ impl Written {
             }
             "td" | "th" if !closes => {
                 if self.cell {
-                    self.out.push_str("\u{2003}|\u{2003}");
+                    let edge = if self.in_line { "\\|" } else { "|" };
+                    self.out.push_str(&format!("\u{2003}{edge}\u{2003}"));
                 }
                 self.cell = true;
             }
@@ -747,7 +750,20 @@ mod tests {
             // More than a line holds is written row by row.
             (
                 "<table><tr><td>\n\n- one\n- two\n\n</td><td>side</td></tr></table>",
-                "- one\n- two\u{2003}|\u{2003}side\n\n",
+                "- one\n- two\n\nside\n\n",
+                false,
+            ),
+            // Code ends where its cell does.
+            (
+                "<table><tr><td>Fix</td><td>\n\n```ts\nnew\n```\n\n</td><td><pre>old</pre></td>\
+                 <td>a</td><td>b</td></tr></table>\n\nAfter.",
+                "Fix\n\n```ts\nnew\n```\n\n```\nold\n```\n\na\u{2003}|\u{2003}b\n\nAfter.",
+                false,
+            ),
+            // A table in a cell of one of Markdown makes no more cells of it.
+            (
+                "| a |\n|---|\n| <table><tr><td>in</td><td>side</td></tr></table> |\n",
+                "| a |\n|---|\n| in\u{2003}\\|\u{2003}side  |\n",
                 false,
             ),
             // One that does not end.
@@ -772,6 +788,25 @@ mod tests {
         let quoted = readable("> <table><tr><td>one</td><td>two</td></tr></table>");
         assert!(quoted.contains("one\u{2003}|\u{2003}two"), "{quoted}");
         assert_eq!(readable("<pre>a"), "```\na");
+    }
+
+    #[test]
+    fn a_few_letters_make_no_large_table() {
+        let wide = "<tr><td colspan=127>w<td>x";
+        for body in [
+            format!("<table>{}</table>", wide.repeat(2_000)),
+            format!("<table>{}</table>\n\n", wide.repeat(70)).repeat(30),
+            format!("<table><tr>{}</table>", "<td colspan=128>x".repeat(4_000)),
+            format!(
+                "<table><tr><td colspan=128>w{}</table>",
+                "<tr><td>x".repeat(6_000)
+            ),
+        ] {
+            let words = readable(&body);
+            assert!(words.len() < body.len() + 60_000, "{}", words.len());
+            let count = |text: &str| text.matches('x').count();
+            assert_eq!(count(&words), count(&body), "no word is lost");
+        }
     }
 
     #[test]

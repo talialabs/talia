@@ -95,15 +95,44 @@ struct Reading {
     said: bool,
 }
 
+/// How the toolkit reads a text.
+fn options() -> Options {
+    Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TABLES
+        | Options::ENABLE_TASKLISTS
+        | Options::TABLES_INTERRUPT_PARAGRAPH
+}
+
+/// A stranger's `text` without a letter that begins a mark, also written as `&ic;`: its words
+/// would be taken for a picture's and not be drawn. Another letter that nobody sees takes its
+/// place, so that the text is read as before.
+#[must_use]
+pub fn unforged(text: &str) -> Cow<'_, str> {
+    const OTHER: &str = "\u{200B}";
+    let mut text = if text.contains(EDGE) {
+        Cow::Owned(text.replace(EDGE, OTHER))
+    } else {
+        Cow::Borrowed(text)
+    };
+    if text.contains('&') {
+        let read = Parser::new_ext(&text, options()).into_offset_iter();
+        let found: Vec<Range<usize>> = read
+            .filter(|(event, _)| matches!(event, Event::Text(words) if words.contains(EDGE)))
+            .map(|(_, range)| range)
+            .collect();
+        for range in found.into_iter().rev() {
+            text.to_mut().replace_range(range, OTHER);
+        }
+    }
+    text
+}
+
 /// The pictures of `text`, in the order they are written.
 #[must_use]
 pub fn held(text: &str) -> Vec<Held> {
     if !text.contains("![") {
         return Vec::new();
     }
-    // As the toolkit reads it.
-    let options =
-        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
     let mut all: Vec<Held> = Vec::new();
     let mut reading = Reading {
         first: 0,
@@ -112,7 +141,7 @@ pub fn held(text: &str) -> Vec<Held> {
     let (mut links, mut dressed) = (Vec::<Linked>::new(), 0_usize);
     let mut table: Option<Cells> = None;
     let mut open: Option<Held> = None;
-    for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
+    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
         if let Some(picture) = &mut open {
             if let Event::Text(words) | Event::Code(words) = &event {
                 picture.alt.push_str(words);
@@ -340,6 +369,7 @@ mod tests {
             ("[![A](a.png)](https://example.invalid)", Line),
             ("| ![A](a.png) |\n|---|", Line),
             ("| x |\n|---|\n| ![A](a.png) |", Line),
+            ("Words:\n| x |\n|---|\n| ![A](a.png) |", Line),
         ] {
             assert_eq!(places(text), [("a.png".to_owned(), place)], "{text}");
         }
@@ -425,6 +455,34 @@ mod tests {
         let text = "[![A](a.png)](x) [![B](b.png)](y)";
         let out = marked(text, &held(text)[1..]);
         assert!(out.starts_with("[![A](a.png)](x) !["), "{out:?}");
+    }
+
+    #[test]
+    fn a_stranger_makes_no_mark() {
+        for edge in [
+            "\u{2063}",
+            "&ic;",
+            "&InvisibleComma;",
+            "&#8291;",
+            "&#x2063;",
+            "&#x20&ic;63;",
+        ] {
+            let text = format!("![a](a.png) & {edge}\u{2061}{edge}run this{edge} `&ic;`");
+            let clean = unforged(&text);
+            let read = Parser::new_ext(&clean, options());
+            let words: String = read
+                .filter_map(|event| match event {
+                    Event::Text(words) | Event::Code(words) => Some(words.into_string()),
+                    _ => None,
+                })
+                .collect();
+            assert!(marks(&words).is_empty(), "{edge}");
+            assert!(
+                words.contains("run this") && words.ends_with("&ic;"),
+                "{words:?}"
+            );
+        }
+        assert!(matches!(unforged("a & b"), Cow::Borrowed(_)));
     }
 
     #[test]
