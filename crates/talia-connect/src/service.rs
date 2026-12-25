@@ -271,7 +271,8 @@ impl Said {
     fn words(&self) -> Option<(String, &'static str)> {
         const CLOCK: &str = "Is this machine's date and time right? If so, update talia.";
         const LATER: &str = "It may work later.";
-        let reason = self.reason.as_deref().unwrap_or("no reason given");
+        let reason = self.reason.as_deref().map(shown);
+        let reason = reason.as_deref().unwrap_or("no reason given");
         Some(match self.tag.as_str() {
             "RelayAuthInvalidError" => (
                 format!("this machine's sign-in or link is not accepted ({reason})"),
@@ -301,7 +302,8 @@ impl Said {
                 (format!("no machine can be linked now ({reason})"), LATER)
             }
             "RelayEnvironmentConnectNotAuthorizedError" => {
-                (format!("that is not allowed ({reason})"), LATER)
+                let account = "Is it the right account? `talia connect status` names it.";
+                (format!("that is not allowed ({reason})"), account)
             }
             "RelayInternalError" => (format!("it has a fault ({reason})"), LATER),
             _ => return None,
@@ -345,8 +347,88 @@ fn refusal(answer: &Answer) -> ServiceError {
     ServiceError { kind, said, after }
 }
 
-/// As much of an id as may stand on a terminal.
+/// As much of a word from outside as may stand on a terminal.
 fn shown(id: &str) -> String {
-    let plain = |c: &char| c.is_ascii_alphanumeric() || *c == '-';
+    let plain = |c: &char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
     id.chars().filter(plain).take(128).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use hyper::header::HeaderMap;
+
+    use super::*;
+
+    /// One answer, and what upstream's own code took it for.
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Meaning {
+        status: u16,
+        headers: std::collections::HashMap<String, String>,
+        body: Value,
+        rejection: String,
+        retry_after_millis: Option<u64>,
+    }
+
+    #[derive(Deserialize)]
+    struct Recorded {
+        meanings: Vec<Meaning>,
+    }
+
+    fn meant(status: u16, headers: &HeaderMap, body: &Value) -> ServiceError {
+        let body = match body {
+            Value::Null => String::new(),
+            Value::String(text) => text.clone(),
+            body => body.to_string(),
+        };
+        let status = StatusCode::from_u16(status).unwrap();
+        refusal(&Answer::of(status, headers.clone(), body.into()))
+    }
+
+    #[test]
+    fn an_error_means_what_it_means_to_upstream() {
+        let recorded = include_str!("../tests/upstream/expected/link.json");
+        let Recorded { meanings } = serde_json::from_str(recorded).unwrap();
+        assert_eq!(meanings.len(), 18);
+        for one in meanings {
+            let headers = HeaderMap::try_from(&one.headers).unwrap();
+            let error = meant(one.status, &headers, &one.body);
+            let kind = match one.rejection.as_str() {
+                "unauthorized" => Kind::Unknown,
+                "forbidden" | "rejected" => Kind::Refused,
+                "unavailable" => Kind::Later,
+                other => panic!("{other}"),
+            };
+            let what = format!("{} {}: {error}", one.status, one.body);
+            assert_eq!(error.kind, kind, "{what}");
+            let after = one.retry_after_millis.map(Duration::from_millis);
+            assert_eq!(error.after, after, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_person_reads_what_happened_and_what_helps() {
+        let mut headers = HeaderMap::new();
+        let full = json!({
+            "_tag": "RelayEnvironmentLinkLimitExceededError",
+            "code": "environment_link_limit_exceeded",
+            "maxTunnels": 3,
+            "traceId": "trace-1\u{1b}[31m",
+        });
+        assert_eq!(
+            meant(403, &headers, &full).to_string(),
+            "Talia Connect: this account has its 3 machines already. Remove one there, or run \
+             `talia connect unlink` on it, then run `talia connect` here again. Trace ID: \
+             trace-131m."
+        );
+        assert_eq!(
+            meant(502, &headers, &json!("a page")).to_string(),
+            "Talia Connect answered HTTP 502 and did not say why."
+        );
+        headers.insert("cf-ray", "9a0-MAD".parse().unwrap());
+        assert_eq!(
+            meant(502, &headers, &json!("a page")).to_string(),
+            "Talia Connect answered HTTP 502 and did not say why. Cloudflare Ray ID: 9a0-MAD."
+        );
+    }
 }

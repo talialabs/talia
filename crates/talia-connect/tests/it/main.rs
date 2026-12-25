@@ -1,4 +1,6 @@
-//! talia-connect against what upstream's own code answered.
+//! talia-connect against what upstream's own code answered, and
+//! against a stand-in for the account service.
+#![allow(clippy::unwrap_used)]
 
 mod commands;
 mod linking;

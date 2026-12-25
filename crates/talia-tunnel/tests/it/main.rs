@@ -6,5 +6,6 @@
 mod calls;
 mod connector;
 mod install;
+mod lent;
 mod made;
 mod support;

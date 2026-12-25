@@ -423,8 +423,16 @@ async fn without_a_server_the_wish_is_written_down_and_taken_back() {
     assert!(words.contains("signed in as me@example.org"), "{words}");
     assert!(words.contains("talia does not run"), "{words}");
 
-    // Both could be in the account: the link is made there first.
-    machine.service.answers([json!({ "body": { "ok": true } })]);
+    // It could be in the account already: the service was not asked here. The
+    // first time it does not answer.
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(said.contains("can no longer be reached"), "{said}");
+    assert!(said.contains("run `talia connect unlink` again"), "{said}");
+    assert_eq!(machine.service.got().len(), 1);
+    machine.service.answers([
+        json!({ "body": { "ok": true } }),
+        json!({ "body": { "ok": false } }),
+    ]);
     let said = machine.run(Command::Unlink).await.unwrap();
     assert!(said.contains("It is taken out of the account"), "{said}");
     let got = machine.service.got();
@@ -434,6 +442,9 @@ async fn without_a_server_the_wish_is_written_down_and_taken_back() {
         got[0].authorization.as_deref(),
         Some("Bearer the-access-token")
     );
+    let none = machine.run(Command::Unlink).await.unwrap();
+    assert_eq!(none, "This machine is not linked.\n");
+    assert_eq!(machine.service.got().len(), 1);
     let now = status().await;
     assert_eq!(
         (&now["desired"], &now["signedIn"]),

@@ -1,0 +1,76 @@
+# talia-connect
+
+Talia Connect works as T3 Connect does: one sign-in, a tunnel of Cloudflare for
+each machine that nobody has to set up, and a page (`connect/page`) where all
+machines of an account appear. The account service is upstream's own, under our
+name (`connect/service`). This crate is the machine's side. Upstream:
+`apps/server/src/cloud/`, `cli/connect.ts`.
+
+**Which service.** `place.rs` has the four built-in values: the service, the
+page, Clerk's public key and the id of Clerk's OAuth client. While they are
+empty, `talia connect` says that this build has none. `TALIA_CONNECT_URL`,
+`TALIA_CONNECT_PAGE_URL`, `TALIA_CONNECT_CLERK_KEY` and
+`TALIA_CONNECT_CLI_CLIENT_ID` take their place. A link keeps the values that it
+was made with, so a server never needs the variables.
+
+**The commands** (`command.rs`): `talia connect`, `login`, `status [--json]`,
+`unlink`, `logout`. They write what the user wants; the server does it, at once
+if it runs, or else when it starts.
+
+| File in the state folder | What | Written by |
+| --- | --- | --- |
+| `connect/wanted.json` | that a link is wanted, since when, with which service | command |
+| `secrets/connect-sign-in.bin` | the tokens of the sign-in | command, and whoever renews them, under `connect/sign-in.lock` |
+| `secrets/connect-link.bin` | the link, its tunnel, and what the service knows the machine by | server |
+| `secrets/connect-tunnel-token.bin` | the tunnel's run token | server |
+| `secrets/connect-key.bin` | the key this machine signs with | server |
+| `connect/status.json` | how it is, for `status` | server |
+
+**The sign-in** (`sign_in.rs`) is OAuth with PKCE at Clerk: a browser on this
+machine comes back to `127.0.0.1:34338`, or a code is typed in on any device
+(`--headless`, and by itself over SSH). It is kept after linking, as upstream
+does, so that `unlink` and a new link need no other sign-in.
+
+**The keeper** (`keeper.rs`) looks at the files every two seconds and does one
+thing at a time from what lies there, so nothing depends on the order of
+events. It makes the link, lends the tunnel to `talia-tunnel` (`Lent`), tells
+the service at each start that the machine is here, and has a tunnel repaired
+that no longer leads here. A link that the service no longer knows closes the
+way in at once; half-hourly it asks again whether that was a mistake.
+
+**What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
+`/api/t3-connect/mint-credential` for a code for one device's key. Both take
+only questions signed with the key that the service gave when the link was made,
+for this machine and this user, once. Whether a new device needs the owner's yes
+is `talia-auth`'s matter.
+
+## Other than upstream
+
+- Upstream gives a tunnel that the command line made back at each shutdown,
+  because Cloudflare bills by the tunnel. Here it stays, and the name of the
+  machine with it. The service removes tunnels of machines that are long away;
+  the next start asks for another one.
+- The tunnel leads to the ordinary listener and goes through the same checks as
+  `talia tunnel` (`talia-tunnel.md`): where it may lead, what is closed without
+  a session, and nothing at all for a server with a test session. The user's own
+  tunnel goes first; `talia connect` does not begin while there is one.
+- `unlink` closes the way in before it asks the service, and asks it also when
+  this machine has no link: the last time it may not have answered.
+
+## How it is proven
+
+`tests/upstream/record.sh` runs upstream's own code: 186 steps of its handling
+of the service's questions, and the requests, proofs and meaning of 18 refusals
+of `CloudLink`. The tests hold ours against the answers. The rest runs against a
+stand-in for the service on 127.0.0.1.
+
+## Missing
+
+- Publishing what the agents do (upstream's notifications and Live Activities),
+  webhooks that are held while the machine is off, and the app's own
+  `/api/connect/*` routes: the native app links nothing yet.
+- `talia auth connect-device`: devices are approved and revoked in a client's
+  settings.
+- Clerk turns the code for another device on only when asked. Until then a
+  machine without a browser is signed in with `talia connect --browser` and
+  `ssh -L 34338:127.0.0.1:34338`.

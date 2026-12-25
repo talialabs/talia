@@ -70,6 +70,11 @@ What this does not cover:
   other program until the first look, and is ended. Start talia with `--port
   4773` (the service does) to have it fail instead.
 
+**A lent tunnel** (`lent.rs`). Talia Connect gets a tunnel from its account
+service and lends it here: `TunnelFeature` provides `Lent`. The same connector
+holds it open, with the same check of where it leads. One is open at a time, and
+the user's own goes first. `status.json` is only about the user's own.
+
 **The program** (`relay_client.rs`, after `relayClient.ts`): the one
 `T3CODE_CLOUDFLARED_PATH` names, else talia's own copy of the pinned 2026.12.2 in
 `<base>/tools/cloudflared` (HTTPS from GitHub, SHA-256 checked), an older copy of
@@ -99,6 +104,7 @@ Without a session, and why:
 | `/oauth/mcp/register`, `decision`, `token`, `revoke`, `/api/peer-link/client-pairing`, `/api/links/thread/*` | linked servers, with a pairing code or the link's token |
 | `/.well-known/oauth-*`, `/oauth/mcp/authorize`, `approval` | what an outside MCP client reads before its sign-in, and what the approval page shows: names, no data, and no redirect to a client's own address (`talia-peers.md`); access comes from `decision` only |
 | `/mcp`, `/mcp/up/*` | bearer token of an agent or a link |
+| `/api/t3-connect/health`, `mint-credential` | questions signed by the account service of Talia Connect, once each (`talia-connect.md`) |
 | `/ws`, `/ws/voice`, `/api/preview-stream/ws`, `download` and `upload`, `/api/device-hub/*` | take a session or a ticket of it: five minutes, as often as wanted, not after the session ends |
 | `/api/voice/synthesis/audio` | random token of a text that is being read |
 | `/api/voice/cloud/openrouter/callback` | secret state of a sign-in that was begun with a session |

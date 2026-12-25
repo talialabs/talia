@@ -360,6 +360,8 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     ))
 }
 
+const NOT_LINKED: &str = "This machine is not linked.\n";
+
 /// Ends the link here, then in the account, and with `sign_out` the sign-in.
 async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     let files = around.files();
@@ -371,9 +373,13 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         _ => Place::read(around.variable).ok(),
     };
     let linked = !matches!((&wish, files.link()), (Ok(None), Ok(None)));
-    if !linked && !(sign_out && !matches!(files.sign_in(), Ok(None))) {
-        return Ok("This machine is not linked.\n".to_owned());
+    let signed_in = !matches!(files.sign_in(), Ok(None));
+    if !linked && !signed_in {
+        return Ok(NOT_LINKED.to_owned());
     }
+    // The account can have it still, when the service was not there for the
+    // last `unlink`.
+    let listed = linked || !sign_out;
     files.forget_wish()?;
     let mut said = String::new();
     let mut open = false;
@@ -389,16 +395,17 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     }
 
     let taken_out = match &place {
-        Some(place) if linked => take_out(around, place).await,
-        _ => Ok(true),
+        Some(place) if listed => take_out(around, place).await,
+        _ => Ok(false),
     };
     if sign_out {
         files.forget_sign_in()?;
         said += "✓ Signed out on this machine.\n";
     }
     match taken_out {
-        Ok(true) if linked => said += "✓ It is taken out of the account.\n",
-        Ok(_) => {}
+        Ok(true) => said += "✓ It is taken out of the account.\n",
+        Ok(false) if said.is_empty() => said += NOT_LINKED,
+        Ok(false) => {}
         Err(why) => {
             let page = place.map_or_else(String::new, |place| format!(" ({})", place.page));
             said += &format!(
@@ -407,7 +414,7 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
                 if sign_out {
                     ""
                 } else {
-                    ", or run `talia connect login` and `talia connect unlink` again"
+                    ", or run `talia connect unlink` again"
                 }
             );
         }
