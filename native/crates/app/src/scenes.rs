@@ -461,6 +461,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-icons", |app| links_scenes::icons(app, false)),
     ("links-icons-dark", |app| links_scenes::icons(app, true)),
+    ("links-brackets", |app| links_scenes::brackets(app, false)),
     ("links-pull", |app| links_scenes::pull(app, false)),
     ("links-comment", |app| links_scenes::comment(app, false)),
     ("links-commit", |app| links_scenes::commit(app, true)),

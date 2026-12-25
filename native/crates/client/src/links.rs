@@ -233,6 +233,12 @@ fn found(words: &str, origins: &[&str]) -> Vec<Found> {
                     label.push_str(&text);
                 }
             }
+            // A title that was written over two lines.
+            Event::SoftBreak | Event::HardBreak if open.is_some() => {
+                if let Some((.., label, _)) = &mut open {
+                    label.push(' ');
+                }
+            }
             Event::Text(_) if !code => bare(words, range, origins, &mut all),
             _ => {}
         }
@@ -293,6 +299,26 @@ pub fn chip_words(
     .collect()
 }
 
+/// A letter of plain text, such as a title, as Markdown that shows it as it is. A bracket is a
+/// reference: the app's Markdown takes `\[Fix\]` and `\(again\)` for formulas, which show their
+/// backslashes unless they are typeset.
+pub(crate) fn literal(out: &mut String, c: char) {
+    let bracket = match c {
+        '[' => "&#91;",
+        ']' => "&#93;",
+        '(' => "&#40;",
+        ')' => "&#41;",
+        _ => {
+            if c.is_ascii_punctuation() {
+                out.push('\\');
+            }
+            out.push(c);
+            return;
+        }
+    };
+    out.push_str(bracket);
+}
+
 /// The words with each thread link's label replaced by what `label` says of it.
 #[must_use]
 pub fn relabel<'a>(
@@ -320,10 +346,7 @@ pub fn relabel<'a>(
         let label = label(&one.link, one.written.as_deref());
         out.push('[');
         for c in label.chars() {
-            if c.is_ascii_punctuation() {
-                out.push('\\');
-            }
-            out.push(if c.is_control() { ' ' } else { c });
+            literal(&mut out, if c.is_control() { ' ' } else { c });
         }
         out.push_str("](<");
         out.push_str(&one.address);
