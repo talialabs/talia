@@ -61,6 +61,28 @@ pub fn parent_suffixes(paths: &[String]) -> BTreeMap<String, String> {
     suffixes
 }
 
+/// The path a link is written with, where it begins at the thread's folder: such a file may be
+/// elsewhere ([`crate::file_by_name`]).
+#[must_use]
+pub fn written(href: &str) -> Option<String> {
+    let href = href.trim();
+    if href.starts_with(['#', '/']) || has_scheme(href) {
+        return None;
+    }
+    let path = &href[..href.find(['#', '?']).unwrap_or(href.len())];
+    let decoded = decode(path);
+    Some(position(&decoded).0.to_owned()).filter(|path| !crate::code_path::is_absolute(path))
+}
+
+/// A path of the host as one from the folder `cwd`, where it is in it.
+#[must_use]
+pub fn from_folder<'a>(path: &'a str, cwd: &str) -> &'a str {
+    path.strip_prefix(cwd.trim_end_matches('/'))
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|rest| !cwd.is_empty() && !leaves(rest))
+        .unwrap_or(path)
+}
+
 /// The file a link names, if it names one. `cwd` is the thread's folder.
 #[must_use]
 pub fn target(href: &str, cwd: &str) -> Option<Target> {
@@ -90,11 +112,7 @@ pub fn target(href: &str, cwd: &str) -> Option<Target> {
     if name.is_empty() || !(path.contains('/') || name.contains('.')) {
         return None;
     }
-    let inside = path
-        .strip_prefix(cwd.trim_end_matches('/'))
-        .and_then(|rest| rest.strip_prefix('/'))
-        .filter(|rest| !cwd.is_empty() && !leaves(rest));
-    let path = inside.unwrap_or(path);
+    let path = from_folder(path, cwd);
     Some(Target {
         path: path.strip_prefix("./").unwrap_or(path).to_owned(),
         line: line.filter(|line| *line > 0),
@@ -223,6 +241,21 @@ mod tests {
 
     fn read_as(href: &str) -> Option<(String, Option<u32>)> {
         target(href, "/work/app").map(|target| (target.path, target.line))
+    }
+
+    #[test]
+    fn a_link_from_the_folder_says_its_path_as_it_is_written() {
+        let path = |href: &str| written(href);
+        assert_eq!(path("lamp.rs:4").as_deref(), Some("lamp.rs"));
+        assert_eq!(path("./a%20b.rs#L4").as_deref(), Some("./a b.rs"));
+        for none in [
+            "/etc/hosts",
+            "file:///etc/hosts",
+            "https://example.com/a.rs",
+            "C:/a.rs",
+        ] {
+            assert_eq!(path(none), None, "{none}");
+        }
     }
 
     #[test]

@@ -66,6 +66,9 @@ type Metadata = Option<(String, Option<String>)>;
 #[derive(Default)]
 pub struct State {
     pub(super) menu: Option<super::link_menu::Open>,
+    /// Counts the searches for files, and says which is the last one a press began.
+    pub(super) seeks: u64,
+    pub(super) sought: u64,
     pointed: Option<Pointed>,
     pulls: HashMap<String, Read<Preview>>,
     /// The comment or commit of each link that names one.
@@ -354,6 +357,11 @@ impl Main {
 
     /// A press on a link of a message. `browser` is the key that asks for the browser.
     pub fn follow_link(&mut self, url: &str, browser: bool) -> Followed {
+        self.follow_link_of(None, url, browser)
+    }
+
+    /// [`Main::follow_link`] for one in the answer `item`, whose agent may have worked elsewhere.
+    pub fn follow_link_of(&mut self, item: Option<&str>, url: &str, browser: bool) -> Followed {
         if let Some(link) = self.thread_link(url) {
             if let Some((id, ..)) = self.linked_thread(&link) {
                 self.close_link_card();
@@ -375,7 +383,7 @@ impl Main {
             return Followed::Done;
         }
         if !web(url) {
-            return if self.open_link(url) {
+            return if self.seek_link(item, url) {
                 Followed::Done
             } else {
                 Followed::Nothing

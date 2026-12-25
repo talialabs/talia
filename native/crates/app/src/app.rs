@@ -87,6 +87,7 @@ pub mod layout_page;
 pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
+mod link_seek;
 pub mod link_several;
 pub mod linked;
 pub mod linking;

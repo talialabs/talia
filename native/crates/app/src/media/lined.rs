@@ -38,6 +38,7 @@ pub(crate) fn lined(
     words: &str,
     seen: &viewer::Seen,
     beside: Option<&str>,
+    cwd: Option<&str>,
     room: f32,
 ) -> Option<Lined> {
     of(words, |one| {
@@ -48,13 +49,13 @@ pub(crate) fn lined(
         let most = one.table.map_or(INLINE.min(room), |table| {
             (look.column / table.columns.max(1) as f32 - CELL_PADDING).clamp(CELL.0, CELL.1)
         });
-        if gone(&one.source, seen, beside) {
+        if gone(&one.source, seen, beside, cwd) {
             return Some((stand(), told(&one.alt, most)));
         }
         let image = seen.picture(&viewer::kept(beside, &one.source));
         let Some(image) = image.filter(|image| image.is_ready()) else {
             // Where the toolkit would lift it out it takes no room before its size is known.
-            let coming = one.place != Place::Line && viewer::pictured(&one.source, Some("/"));
+            let coming = one.place != Place::Line && viewer::pictured(&one.source, cwd);
             return coming.then(|| (stand(), (0.0, 0.0)));
         };
         let image = image.clone();
@@ -111,10 +112,11 @@ impl Lined {
         seen: &viewer::Seen,
         item: &str,
         beside: Option<&str>,
+        cwd: Option<&str>,
     ) -> Markdown {
         let lost: Vec<String> = { self.shown.iter() }
             .map(|(one, ..)| &one.source)
-            .filter(|source| gone(source, seen, beside))
+            .filter(|source| gone(source, seen, beside, cwd))
             .cloned()
             .collect();
         let bare = Bare::of(look);
