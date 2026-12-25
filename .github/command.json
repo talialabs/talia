@@ -1,0 +1,19 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "test",
+  "-p",
+  "talia-native-client",
+  "--lib",
+  "--",
+  "pull_",
+  "pictures"
+ ],
+ "env": {
+  "TALIA_LAUNCHER": "2824686:2147005",
+  "TALIA_LOGIN_PATH_READ": "2824686"
+ },
+ "build": false
+}

@@ -10,19 +10,26 @@ use super::{Size, Written, attribute, page_options};
 const MOST_COLUMNS: usize = 128;
 /// The most rows a cell goes down.
 const MOST_DOWN: usize = 100;
+/// The most cells all tables of a text have together. A few letters can ask for many.
+const MOST_CELLS: usize = 10_000;
+
+struct Cell {
+    words: String,
+    /// How many columns and rows it goes over.
+    across: usize,
+    down: usize,
+}
 
 /// A table that is being read.
 #[derive(Default)]
 pub(super) struct Open {
-    rows: Vec<Vec<String>>,
-    /// The cells of the row that is open, each with how many columns and rows it goes over.
-    row: Vec<(String, usize, usize)>,
+    rows: Vec<Vec<Cell>>,
+    /// The cells of the row that is open.
+    row: Vec<Cell>,
     /// How many columns and rows the cell that is open goes over.
     cell: Option<(usize, usize)>,
     /// Whether the first row is of heads alone.
     headed: Option<bool>,
-    /// For each column how many more rows a cell from above takes there.
-    taken: Vec<usize>,
     /// How many tables are open within a cell: those stay words.
     within: usize,
     /// What stands in no cell: before the first row, such as a caption, and after it.
@@ -39,40 +46,61 @@ impl Open {
         if self.row.is_empty() {
             return;
         }
-        let mut cells = Vec::new();
-        for (words, across, down) in self.row.drain(..) {
-            while let Some(more) = { self.taken.get_mut(cells.len()) }.filter(|more| **more > 0) {
-                *more -= 1;
-                cells.push(String::new());
-            }
-            let column = cells.len();
-            cells.push(words);
-            cells.resize(column + across, String::new());
-            if down > 1 {
-                self.taken.resize(self.taken.len().max(cells.len()), 0);
-                self.taken[column..cells.len()].fill(down - 1);
-            }
-        }
-        for more in self.taken.iter_mut().skip(cells.len()) {
-            *more = more.saturating_sub(1);
-        }
-        self.rows.push(cells);
+        self.rows.push(std::mem::take(&mut self.row));
         // From here on a row has a head only where it says so.
         self.headed.get_or_insert(false);
     }
 
-    /// The table as Markdown; none where a cell has more than a line holds.
-    fn lines(&self) -> Option<String> {
-        let columns = self.rows.iter().map(Vec::len).max()?;
-        if columns > MOST_COLUMNS {
-            return None;
+    /// The rows with an empty cell wherever one goes over others, all equally long; none where
+    /// that makes more columns than are drawn, or more than `most` cells.
+    fn grid(&self, most: usize) -> Option<Vec<Vec<&str>>> {
+        let mut rows = Vec::with_capacity(self.rows.len());
+        // For each column how many more rows a cell from above takes there.
+        let mut taken: Vec<usize> = Vec::new();
+        let mut columns = 0;
+        for row in &self.rows {
+            let mut cells = Vec::new();
+            for cell in row {
+                while let Some(more) = { taken.get_mut(cells.len()) }.filter(|more| **more > 0) {
+                    *more -= 1;
+                    cells.push("");
+                }
+                let column = cells.len();
+                cells.push(cell.words.as_str());
+                cells.resize(column + cell.across, "");
+                if cells.len() > MOST_COLUMNS {
+                    return None;
+                }
+                if cell.down > 1 {
+                    taken.resize(taken.len().max(cells.len()), 0);
+                    taken[column..cells.len()].fill(cell.down - 1);
+                }
+            }
+            for more in taken.iter_mut().skip(cells.len()) {
+                *more = more.saturating_sub(1);
+            }
+            columns = columns.max(cells.len());
+            rows.push(cells);
+            if columns * self.rows.len() > most {
+                return None;
+            }
         }
+        for cells in &mut rows {
+            cells.resize(columns, "");
+        }
+        Some(rows)
+    }
+
+    /// The table as Markdown, and how many cells it has; none where a cell has more than a line
+    /// holds.
+    fn lines(&self, most: usize) -> Option<(String, usize)> {
+        let rows = self.grid(most)?;
+        let columns = rows.first()?.len();
         let mut out = String::new();
-        for (number, row) in self.rows.iter().enumerate() {
-            for at in 0..columns {
-                let words = line(row.get(at).map_or("", String::as_str))?;
+        for (number, row) in rows.iter().enumerate() {
+            for words in row {
                 out.push_str("| ");
-                out.push_str(&words);
+                out.push_str(&line(words)?);
                 out.push(' ');
             }
             out.push_str("|\n");
@@ -81,7 +109,7 @@ impl Open {
                 out.push_str("|\n");
             }
         }
-        Some(out)
+        Some((out, columns * rows.len()))
     }
 }
 
@@ -187,7 +215,11 @@ impl Written {
         let words = std::mem::take(&mut self.out);
         let Some(open) = &mut self.open else { return };
         match open.cell.take() {
-            Some((across, down)) => open.row.push((words.trim().to_owned(), across, down)),
+            Some((across, down)) => open.row.push(Cell {
+                words: words.trim().to_owned(),
+                across,
+                down,
+            }),
             None if open.rows.is_empty() && open.row.is_empty() => open.before.push_str(&words),
             None => open.after.push_str(&words),
         }
@@ -206,12 +238,21 @@ impl Written {
         self.out = std::mem::take(&mut self.held);
         self.out.push_str(open.before.trim());
         self.apart();
-        if let Some(lines) = open.lines() {
+        if let Some((lines, cells)) = open.lines(MOST_CELLS - self.cells) {
+            self.cells += cells;
             self.headless |= open.headed == Some(false);
             self.out.push_str(&lines);
         } else {
             for row in &open.rows {
-                self.out.push_str(&row.join("\u{2003}|\u{2003}"));
+                for (at, cell) in row.iter().enumerate() {
+                    // Code or a list begins and ends on lines of its own.
+                    if at > 0 && (cell.words.contains('\n') || row[at - 1].words.contains('\n')) {
+                        self.apart();
+                    } else if at > 0 {
+                        self.out.push_str("\u{2003}|\u{2003}");
+                    }
+                    self.out.push_str(&cell.words);
+                }
                 self.apart();
             }
         }
