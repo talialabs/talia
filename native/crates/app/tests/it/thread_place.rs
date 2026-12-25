@@ -9,6 +9,7 @@ use talia_native::app::App;
 use talia_native::app::right::Surface;
 use talia_native::app::settings::Page;
 use talia_native_client::Action;
+use talia_native_client::View;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, ThreadView};
 
@@ -273,15 +274,30 @@ fn a_thread_at_its_end_stays_there_when_something_opens_beside_it() {
 /// Goes to another thread and comes back, as by a press on the list: `comes` is the thread as the
 /// server then sends it.
 fn away_and_back(runtime: &mut Runtime<App>, comes: impl FnOnce(&mut ThreadView)) {
-    let id = main_of(runtime).thread_id().expect("a thread").to_owned();
-    runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
-    drawn(runtime);
-    assert!(
-        runtime.find("answer-39").is_none(),
-        "another thread is open"
-    );
-    view(runtime, comes);
-    runtime.update(|app, _| app.main_mut().expect("main").open_thread(&id));
+    let main = main_of(runtime);
+    let id = main.thread_id().expect("a thread").to_owned();
+    let mut there = main.view.clone();
+    let other = there.shell.threads.iter().find(|one| one.id != id);
+    let other = other.expect("another").id.clone();
+    let mut thread = there.thread.as_deref().expect("a thread").clone();
+    comes(&mut thread);
+    let mut elsewhere = there.clone();
+    elsewhere.thread = None;
+    there.thread = Some(Arc::new(thread));
+    for (id, view) in [(&*other, elsewhere), (&*id, there)] {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread(id));
+        settle(runtime);
+        sent(runtime, view);
+    }
+}
+
+/// The client's next view comes, and what it leads to is done.
+fn sent(runtime: &mut Runtime<App>, view: View) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.show(view, tx);
+        talia_native::navigate_view::show(main, tx);
+    });
     drawn(runtime);
 }
 
@@ -338,7 +354,11 @@ fn a_thread_loads_the_pages_again_that_it_was_left_in() {
     });
     assert!(runtime.find(&row).is_none(), "its page is not there yet");
     assert!(asked(&runtime) > so_far, "the page before is asked for");
-    view(&mut runtime, |thread| thread.items = whole);
+    let mut view = main_of(&runtime).view.clone();
+    let mut thread = view.thread.as_deref().expect("a thread").clone();
+    thread.items = whole;
+    view.thread = Some(Arc::new(thread));
+    sent(&mut runtime, view);
     let after = top(&runtime, &row);
     assert!(
         (after - before).abs() < 1.0,
