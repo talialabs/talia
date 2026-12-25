@@ -25,10 +25,11 @@ mod scopes;
 mod service;
 mod token;
 
+pub use access::{DeviceRequest, TrustedDevice};
 pub use check::{Connection, SessionCheck, TicketUse};
 pub use command_sessions::{CommandError, CommandSession, CommandSessions, standard_client_scopes};
 pub use connect::{ConnectCode, ConnectCodes, ConnectDevice, NoConnectCode};
-pub use control::{ListedSession, NewPairingLink, NewSession, PairingLink};
+pub use control::{ConnectDevices, ListedSession, NewPairingLink, NewSession, PairingLink};
 pub use dpop::checked_twice;
 pub use feature::AuthFeature;
 pub use files::{FileError, environment_id};

@@ -40,6 +40,7 @@ Usage: talia [start|serve] [options] [cwd]
        talia pair [--tailscale] [--ttl <time>] [--label <name>] [--base-dir <dir>]
        talia auth pairing create|list|revoke
        talia auth session issue|list|revoke
+       talia auth connect-device list|approve|revoke
        talia <command> --help   for project, thread, browser, trace, mcp, theme,
                                 environment, usage and doctor
        talia import [--from <dir>] [--to <dir>] [--replace]
@@ -64,7 +65,8 @@ Usage: talia [start|serve] [options] [cwd]
   start  (default) opens a browser; `serve` does not, and creates no project
   pair   prints a link and a QR code that let a phone or another computer in to
          the running server
-  auth   makes, lists and revokes pairing codes and signed-in clients
+  auth   makes, lists and revokes pairing codes and signed-in clients, and lets
+         in or revokes devices that come through Talia Connect
 
   --base-dir <dir>   data directory; state is stored under userdata. Default:
                      ~/.talia. T3CODE_HOME is not read and ~/.t3 refused
