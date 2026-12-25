@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use talia_native_client::Call;
 use talia_native_client::places::projects;
-use talia_native_client::shell::groups::{Member, groups, same_folder};
+use talia_native_client::shell::groups::{groups, same_folder};
 
 use super::notices::Notice;
 use super::palette_rest::why;
