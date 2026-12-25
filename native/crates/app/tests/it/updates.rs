@@ -480,6 +480,7 @@ fn a_failed_installer_shows_what_it_printed() {
 #[test]
 fn update_all_asks_for_each_and_says_how_it_went() {
     let mut runtime = scene("update-providers");
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "update-all");
     let calls = called(&runtime, UPDATE_PROVIDER);
     assert_eq!(calls.len(), 1);

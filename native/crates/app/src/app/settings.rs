@@ -538,6 +538,8 @@ impl Main {
         self.commit_typed();
         self.settings.provider = None;
         self.settings.problem = None;
+        // A sign-in that was to follow an account just added does not come up over another one.
+        self.providers.sign_in_next = None;
         self.sync_sign_in();
         self.sync_providers();
         self.sync_codex_setup();

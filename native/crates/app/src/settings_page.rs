@@ -5,6 +5,7 @@
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
+use talia_native_client::providers::is_saved;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::updates as update;
 use talia_native_client::wire::ModelSelection;
@@ -1092,9 +1093,8 @@ fn provider_line(look: &Look, main: &Main, one: &Provider, locked: bool) -> El {
     let switch = switch(look, one.enabled)
         .key(format!("enable-{}", one.instance))
         .label(format!("Enable {}", one.name));
-    let switch = if locked {
-        switch.disabled(true).opacity(0.5)
-    } else if main.removing_provider(&one.instance) {
+    // Not `disabled`: that lets a press through, to what opens the provider.
+    let switch = if locked || main.removing_provider(&one.instance) {
         switch.aria_disabled(true).opacity(0.5)
     } else {
         switch.on_press(move |app: &mut App| {
@@ -1144,6 +1144,10 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         let body = match all.iter().find(|one| one.instance == instance) {
             Some(one) => provider(look, main, one, locked, layer),
             None if !loaded => quiet("Loading…"),
+            // Just added: the server lists it once it has looked at it.
+            None if is_saved(main.server_config(), instance) => {
+                quiet("Checking provider status").key("provider-checking")
+            }
             None => quiet("This provider instance is no longer available on this device.")
                 .key("provider-gone"),
         };

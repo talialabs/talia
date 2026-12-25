@@ -702,6 +702,9 @@ fn a_cards_failure_goes_when_the_value_arrives_or_the_settings_open() {
     main.open_settings(talia_native::app::settings::Page::Providers);
     settle(&mut runtime);
     assert_eq!(card_problem(&runtime), None);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_provider(&picked);
+    settle(&mut runtime);
     fail(&mut runtime, 1);
     elsewhere(
         &mut runtime,

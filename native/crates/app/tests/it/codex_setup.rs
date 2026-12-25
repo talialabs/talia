@@ -228,6 +228,7 @@ fn the_existing_cli_can_be_taken_instead() {
 #[test]
 fn a_chatgpt_account_is_added_from_the_wizard() {
     let mut runtime = scene("codex-managed");
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "add-provider");
     press(&mut runtime, "add-chatgpt-account");
     assert!(runtime.find("add-provider-dialog").is_none());

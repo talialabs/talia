@@ -143,8 +143,11 @@ fn the_wizard_adds_a_second_account() {
     press(&mut runtime, "add-instance");
     let (again, _) = asked(&runtime);
     assert_ne!(again, number);
-    answer(&mut runtime, again, Ok(json!({})));
+    let saved = json!({"providerInstances": {"claudeAgent_work": mutation["instance"]}});
+    answer(&mut runtime, again, Ok(saved));
     assert!(runtime.find("add-provider-dialog").is_none());
+    // Its page is open, and the server has yet to look at it.
+    assert!(runtime.find("provider-checking").is_some());
     assert_eq!(
         toasted(&runtime),
         toast(
@@ -226,7 +229,8 @@ fn escape_after_the_name_of_a_typed_variable_sends_its_value() {
     let sent = calls_made(&runtime);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert_eq!(main_of(&runtime).shown_provider(), None);
     assert_eq!(calls_made(&runtime), sent + 1);
     let payload = actions(&runtime).iter().rev().find_map(|one| match one {
         Action::Call { call, .. } => Some(call.payload.clone()),
@@ -368,6 +372,7 @@ fn a_key_a_driver_asks_for_is_read_from_a_provider_and_taken_away() {
 #[test]
 fn a_server_password_is_read_from_a_provider_in_the_wizard_and_in_the_card() {
     let mut runtime = tall("providers-field-source");
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "add-provider");
     press(&mut runtime, "add-driver-opencode");
     press(&mut runtime, "add-next");
@@ -1016,7 +1021,8 @@ fn escape_in_a_providers_name_saves_it_and_goes_back_to_the_list() {
     type_in(&mut runtime, "provider-name", "Lamp room");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert_eq!(main_of(&runtime).shown_provider(), None);
     assert_eq!(calls_made(&runtime), sent + 1);
     let saved = actions(&runtime).iter().rev().find_map(|one| match one {
         Action::Call { call, .. } => Some(call.payload.to_string()),
@@ -1309,7 +1315,10 @@ fn a_secret_typed_in_the_wizard_is_asked_about_at_a_quit() {
     let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
     let bad = rows.last().expect("the new row").id;
     type_in(&mut runtime, &format!("provider-var-value-{bad}"), TYPED);
-    press(&mut runtime, "add-provider");
+    // No way back to the list first: that would leave the card.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_add_provider();
+    settle(&mut runtime);
     press(&mut runtime, "add-driver-opencode");
     press(&mut runtime, "add-next");
     type_in(&mut runtime, "add-label", "Night");
@@ -1622,7 +1631,9 @@ fn a_providers_line_says_its_state_with_the_reason_and_warns_of_its_version() {
     let said = |instance: &str| {
         let line = format!("/provider-line-{instance}/");
         let all = runtime.elements().into_iter();
+        // The letters of an account's sign are not among the words.
         let words = all.filter(|one| one.path.contains(&line));
+        let words = words.filter(|one| !one.path.contains("provider-badge"));
         words.filter_map(|one| one.text).collect::<Vec<_>>()
     };
     assert_eq!(
