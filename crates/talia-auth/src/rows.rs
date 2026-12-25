@@ -151,6 +151,19 @@ pub(crate) fn session(conn: &Connection, id: &str) -> Result<Option<Session>> {
     Ok(conn.first(&format!("{SESSION} WHERE session_id = ?1"), [id])?)
 }
 
+/// The session that was made last for the key of session `id`: that one itself
+/// for a session without a key.
+pub(crate) fn newest_session_of_key(conn: &Connection, id: &str) -> Result<Option<Session>> {
+    Ok(conn.first(
+        &format!(
+            "{SESSION} WHERE session_id = ?1 OR proof_key_thumbprint = (SELECT \
+             proof_key_thumbprint FROM auth_sessions WHERE session_id = ?1) \
+             ORDER BY issued_at DESC, rowid DESC LIMIT 1"
+        ),
+        [id],
+    )?)
+}
+
 pub(crate) fn insert_session(
     conn: &Connection,
     session: &Session,
@@ -562,11 +575,14 @@ pub(crate) fn waiting_code(
     Ok(row.map(|row| (row.0, row.1)))
 }
 
-/// Notes what the waiting device says of itself, the first time it does.
+/// Notes what the device says of itself, the first time it does and only while
+/// it waits.
 pub(crate) fn set_requested_client(conn: &Connection, id: &str, client: &Client) -> Result<bool> {
     let changed = conn.run(
         "UPDATE auth_pairing_links SET requested_client_json = ?2 WHERE id = ?1 \
-         AND requires_connect_approval = 1 AND requested_client_json IS NULL",
+         AND requires_connect_approval = 1 AND requested_client_json IS NULL \
+         AND proof_key_thumbprint NOT IN \
+         (SELECT proof_key_thumbprint FROM auth_connect_devices)",
         params![id, Json(client)],
     )?;
     Ok(changed > 0)

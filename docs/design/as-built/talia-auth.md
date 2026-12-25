@@ -30,6 +30,8 @@ session, "who am I", ticket, socket, coming back with the cookie.
 - An open socket has a task that waits for its session to be revoked or to
   expire and reads the row again before it decides. `LinkSessions::ended` waits the
   same way for the streams of `/mcp`.
+  A device of Talia Connect has sessions of an hour. Its socket goes on with the
+  newest session of its key and ends when any it went by is revoked.
 
 ## Proof
 
@@ -108,9 +110,6 @@ that does not renew. Whoever calls it must have checked the service's signature;
 
 Each of these is refused, never half accepted:
 
-- A socket follows its own session's row. Upstream also keeps it open while a
-  later session of the same key and subject lasts (a device that pairs again);
-  here it closes with its own row and the client comes back with the later one.
 - Development token, managed policy.
 
 For `--mode desktop` and `--dev-url` (given by `talia-server` as the services
@@ -145,6 +144,9 @@ it is less than upstream allows; no client of upstream's comes near these limits
 
 The same as upstream's, though one may expect otherwise:
 
+- Whoever approves a device is checked again in the write that trusts it. Upstream
+  checks only when the request comes, so a client revoked before its body arrives
+  can still approve.
 - A socket ticket is good for its five minutes, not for one use: upstream
   (`SessionStore.verifyWebSocketToken`) checks its signature, its end and its
   session, and keeps no list of used ones.

@@ -14,7 +14,7 @@ use talia_prims::DateTimeUtc;
 use talia_store::WriteTx;
 
 use crate::changes::Change;
-use crate::core::{Core, MINUTE, later};
+use crate::core::{Core, MINUTE, later, live};
 use crate::error::Result;
 use crate::rows::{self, Client, Link};
 use crate::scopes;
@@ -98,7 +98,8 @@ impl Core {
         })
     }
 
-    /// Notes who asks, for whoever approves it.
+    /// Notes who asks, for whoever approves it. One that was approved in the
+    /// meantime is not shown as waiting again.
     pub(crate) fn device_waits(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
@@ -114,11 +115,15 @@ impl Core {
     }
 
     /// Trusts the device that waits with the code `link`; its next try works.
+    /// `caller` is checked again in here: a session revoked a moment ago must
+    /// not leave a trusted device behind.
     pub(crate) fn approve_device(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
+        caller: &str,
         link: &str,
     ) -> Result<bool> {
+        live(tx, caller, self.now())?;
         let approved = rows::trust_waiting_device(tx, link, self.now())?;
         if approved {
             let changes = vec![Change::LinkRemoved(link.to_owned()), Change::DevicesChanged];

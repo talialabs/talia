@@ -703,7 +703,9 @@ async fn approve_device(service: Arc<Service>, parts: Parts, body: axum::body::B
     service.require(&session, Scope::AccessWrite)?;
     let approved = service
         .opened(FAILED)?
-        .write(move |core, tx| core.approve_device(tx, request.pairing_link_id.as_str()))
+        .write(move |core, tx| {
+            core.approve_device(tx, &session.id, request.pairing_link_id.as_str())
+        })
         .await
         .map_err(|error| service.refuse(&error, FAILED))?;
     Ok(answer::ok(&Approved { approved }))
