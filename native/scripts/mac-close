@@ -64,7 +64,7 @@ windows() { # windows <how many>: waits until so many are on the screen
 }
 alive() { kill -0 "$pid" 2>/dev/null; }
 close() { # close <name>
-  "$dir/ax" close "$pid" 2>> "$out/ax.log" || error "$1: $(tail -1 "$out/ax.log")"
+  "$dir/ax" close "$pid" >> "$out/summary.txt" 2>> "$out/ax.log" || error "$1: $(tail -1 "$out/ax.log")"
   if ! windows 0; then look "$1-closed"; error "$1: the window is still there"; return 1; fi
   # While a window leaves its space none may be on the screen for a moment.
   sleep 3

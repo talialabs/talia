@@ -115,6 +115,20 @@ case "panel":
   if !until(Double(words[2]) ?? 0, { all(process()).contains(where: isPanel) }) { fail("no dialog") }
 case "close":
   func red() -> AXUIElement? { all(process()).first { $0.names[4] == "AXCloseButton" }?.element }
+  func mouse(_ kind: CGEventType, _ point: CGPoint) {
+    post(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left))
+  }
+  // In full screen the bar with the button is there only while the mouse is at the top.
+  if all(process()).contains(where: { read($0.element, "AXFullScreen") as? Bool == true }) {
+    for y in [200, 100, 50, 20, 5, 1, 0] { mouse(.mouseMoved, CGPoint(x: 300, y: y)); usleep(50_000) }
+    if !until(6, { red().flatMap(middle) != nil }) { fail("no red button came with the mouse at the top") }
+    // The bar slides in.
+    sleep(1)
+    guard let point = red().flatMap(middle) else { fail("the red button went away again") }
+    for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(kind, point) }
+    print("pressed with the mouse at \(Int(point.x)), \(Int(point.y))")
+    exit(0)
+  }
   if !until(6, { red() != nil }) { fail("the window has no red button") }
   if let button = red() {
     let said = AXUIElementPerformAction(button, "AXPress" as CFString)
