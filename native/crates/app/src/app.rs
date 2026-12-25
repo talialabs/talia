@@ -1875,6 +1875,7 @@ impl Main {
         wakes.at(crate::web_engine::WAKE, due);
         self.trial_of_media();
         self.trial_of_page();
+        self.trial_of_app();
         self.still_sent_tiles();
         self.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);

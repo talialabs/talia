@@ -50,6 +50,18 @@ export const MEDIA = {
   steps: [{ say: "One turn of the lamp:\n\n![The run](media/run.mp4)\n\nAnd the horn:\n\n![The horn](media/horn.mp3)" }],
 };
 
+/** And one with an app of an MCP server (board.html). */
+export const BOARD = {
+  id: "board",
+  project: "lighthouse",
+  title: "Show the harbour board",
+  at: 82 * HOUR,
+  prompt: "Show me the harbour board.",
+  until: "completed",
+  after: ["visit"],
+  steps: [{ tool: { name: "mcp__board__show", input: { port: "north" } }, result: "The board." }, { say: "Here is the board." }],
+};
+
 const bash = (command, description) => ({ name: "Bash", input: { command, description } });
 
 /**
