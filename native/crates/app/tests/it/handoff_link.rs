@@ -102,7 +102,10 @@ fn make_code(runtime: &mut Runtime<App>, answer: Result<Reply, Refusal>) {
 }
 
 fn code() -> Result<Reply, Refusal> {
-    Ok(Reply::Code(Secret::new("SECRET-CODE")))
+    Ok(Reply::PeerCode {
+        id: "made-1".to_owned(),
+        code: Secret::new("SECRET-CODE"),
+    })
 }
 
 fn lost() -> Refusal {

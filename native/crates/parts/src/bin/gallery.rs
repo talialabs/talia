@@ -17,12 +17,13 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
 use rune::{App as Host, AppSpec, Color, Cx, El, Icon, Tx, col, el, row, text};
 use rune_kit::{Kit, PaletteSeed};
 use serde_json::{Value, json};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::list::{Line, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::news::comes_and_goes;
 use talia_native_parts::surface::Surface;
 use talia_native_parts::values::{
-    CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, INPUT, INPUT_DARK, ROW_HIGH, glide,
+    CARD, CONTROL, CONTROL_HIGH, GROW_WIDE, INPUT, INPUT_DARK, RED, RED_DARK, ROW_HIGH, glide,
 };
 use talia_native_parts::{Paint, checkbox, fold, list, notice, switch};
 
@@ -53,6 +54,8 @@ enum Shown {
     Lines,
     /// The box that changes its size, at the foot of the window.
     Surface,
+    /// Every kind and size of a button.
+    Buttons,
     /// One part alone, for its picture.
     Piece,
 }
@@ -150,6 +153,8 @@ impl Gallery {
             } else {
                 color(INPUT)
             },
+            red: color(if self.dark { RED_DARK } else { RED }),
+            styled: false,
         }
     }
 
@@ -408,6 +413,75 @@ fn lines(page: &Gallery) -> El {
         .child(offer_line(paint))
 }
 
+/// Each kind of button, with the name its pictures have.
+const VARIANTS: [(&str, Variant); 7] = [
+    ("default", Variant::Default),
+    ("secondary", Variant::Secondary),
+    ("outline", Variant::Outline),
+    ("ghost", Variant::Ghost),
+    ("ghost-muted", Variant::GhostMuted),
+    ("destructive", Variant::Destructive),
+    ("destructive-outline", Variant::DestructiveOutline),
+];
+const SIZES: [Size; 7] = [
+    Size::Micro,
+    Size::Xs,
+    Size::Compact,
+    Size::Sm,
+    Size::Default,
+    Size::Lg,
+    Size::Xl,
+];
+const SQUARES: [Square; 6] = [
+    Square::Tiny,
+    Square::Micro,
+    Square::Xs,
+    Square::Sm,
+    Square::Lg,
+    Square::Xl,
+];
+
+/// Each kind plain, with an icon, with an arrow, on, switched off and at work, with words and as an
+/// icon alone; under them each size.
+fn buttons(paint: Paint<'_>) -> El {
+    let line = || row().gap(8.0).items_center();
+    let kinds = VARIANTS.map(|(name, variant)| {
+        let words = Button::new("Send it").variant(variant);
+        let alone = IconButton::new(&CHEVRON, "Send it").variant(variant);
+        let all = [
+            words.clone(),
+            words.clone().icon(&CHEVRON),
+            words.clone().trailing(&CHEVRON),
+            words.clone().on(true),
+            words.clone().disabled(true),
+            words.loading(true),
+        ];
+        let icons = [
+            alone.clone(),
+            alone.clone().on(true),
+            alone.clone().disabled(true),
+            alone.loading(true),
+        ];
+        let named = text(name).font(SMALL).color(paint.muted).w(120.0);
+        line()
+            .child(named)
+            .children(all.map(|one| one.build(paint)))
+            .children(icons.map(|one| one.build(paint)))
+    });
+    let words = Button::new("Send it")
+        .variant(Variant::Secondary)
+        .icon(&CHEVRON);
+    let sizes = SIZES.map(|size| words.clone().size(size).build(paint));
+    let alone = IconButton::new(&CHEVRON, "Send it").variant(Variant::Secondary);
+    let squares = SQUARES.map(|size| alone.clone().size(size).build(paint));
+    col()
+        .padding(16.0)
+        .gap(10.0)
+        .children(kinds)
+        .child(line().children(sizes))
+        .child(line().children(squares))
+}
+
 fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
     page.news.begin();
     let window = col().w_full().h_full().fill(page.paint().ground);
@@ -417,6 +491,7 @@ fn view(page: &Gallery, cx: &mut Cx<Gallery>) -> El {
         Shown::Messages => window.children(messages(page, cx.window_size().0)),
         Shown::Lines => window.child(lines(page)),
         Shown::Surface => window.child(surface(page, cx)),
+        Shown::Buttons => window.child(buttons(page.paint())),
         Shown::Piece => window.child(states::view(page)),
     };
     page.news.window(window)
@@ -438,6 +513,7 @@ fn host(dark: bool, threads: Value, switches: Value, messages: Value) -> Host<Ga
                 page.messages = vec!["saved".to_owned(), "long".to_owned()];
             }),
             ("lines", |page| page.shown = Shown::Lines),
+            ("buttons", |page| page.shown = Shown::Buttons),
         ],
         ..AppSpec::new("parts", size, || unreachable!("the state is given"), view)
     };
@@ -606,7 +682,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
                 Shown::Switches => page.on = scene_switches(&before),
                 Shown::Messages => page.messages = strings(&before["shown"]),
                 Shown::Surface => page.face = face(&before["content"]),
-                Shown::Lines | Shown::Piece => {}
+                Shown::Lines | Shown::Buttons | Shown::Piece => {}
             }
         });
         rest(&mut stepper)?;
@@ -637,7 +713,7 @@ fn record(file: &Path, out: &Path, dark: bool) -> Result<(), Box<dyn Error>> {
             }
             Shown::Messages => page.tell(strings(&step["shown"]), tx),
             Shown::Surface => page.fill(face(&step["content"]), tx),
-            Shown::Switches | Shown::Lines | Shown::Piece => {}
+            Shown::Switches | Shown::Lines | Shown::Buttons | Shown::Piece => {}
         });
         before = step.clone();
         before["switches"] = scene["switches"].clone();

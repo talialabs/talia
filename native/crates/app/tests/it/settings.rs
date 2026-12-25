@@ -70,7 +70,6 @@ fn a_nearly_spent_session_has_a_row_at_the_foot_of_the_list_until_it_is_hidden()
     let main = main_of(&runtime);
     assert_eq!(main.page(), Some(talia_native::app::pages::Page::Usage));
 
-    // The page stands over the list.
     let mut runtime = start();
     runtime.click("hide-limit:claudeAgent:session:Session");
     settle(&mut runtime);

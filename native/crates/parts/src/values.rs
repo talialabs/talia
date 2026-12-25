@@ -76,6 +76,45 @@ pub const FAR: f32 = 1.5;
 /// `apps/web/src/components/Sidebar.motion.ts:7`
 pub const MOST: usize = 40;
 
+// How much of the words' colour is mixed into a fill: in a light window, in a dark one.
+
+/// Under the pointer.
+///
+/// `refurnish, apps/web/src/index.css:3086`
+pub const FILL_HOVER: f32 = 0.06;
+
+/// Held down.
+///
+/// `refurnish, apps/web/src/index.css:3087`
+pub const FILL_ACTIVE: f32 = 0.1;
+
+/// Under the pointer, in a dark window.
+///
+/// `refurnish, apps/web/src/index.css:3102`
+pub const FILL_HOVER_DARK: f32 = 0.08;
+
+/// Held down, in a dark window.
+///
+/// `refurnish, apps/web/src/index.css:3103`
+pub const FILL_ACTIVE_DARK: f32 = 0.12;
+
+// How much is seen of a filled button under the pointer, and of the red behind what destroys.
+
+/// A filled button under the pointer.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:52`
+pub const FILLED_HOVER: f32 = 0.88;
+
+/// The red behind what destroys, under the pointer.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:56`
+pub const RED_HOVER: f32 = 0.1;
+
+/// The same, held down.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:56`
+pub const RED_ACTIVE: f32 = 0.16;
+
 // Corners, by what has them.
 
 /// A key, and a checkbox.
@@ -311,6 +350,13 @@ pub const KEY_GAP: f32 = 4.0;
 /// `refurnish, apps/web/src/components/ui/kbd.tsx:19`
 pub const KEY_GROUND: f32 = 0.07;
 
+// A button.
+
+/// An icon in a button is drawn this much nearer to what is on its two sides.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:9`
+pub const ICON_PULL: f32 = 2.0;
+
 // How small something is before it comes, and after it went.
 
 /// A popover and a tooltip.
@@ -401,6 +447,174 @@ pub const TICK: &str = r#"<path d="M5.252 12.7 10.2 18.63 18.748 5.37" fill="non
 /// `Tailwind 4.3.3, theme.css:241` (zinc-300)
 pub const INPUT: &str = "#d4d4d8";
 
+/// The ground of a button that destroys, in a light window.
+///
+/// `refurnish, apps/web/src/index.css:1371` (red-500)
+pub const RED: &str = "#fb2c36";
+
+/// The ground of a button that destroys, in a dark window.
+///
+/// `refurnish, apps/web/src/index.css:1435` (red-500)
+pub const RED_DARK: &str = "#fb414a";
+
+/// The box of a button of one size, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ButtonBox {
+    pub high: f32,
+    /// Left and right of the words.
+    pub pad: f32,
+    pub gap: f32,
+    pub corner: f32,
+    pub icon: f32,
+    pub words: f32,
+}
+
+/// The box of an icon alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ButtonSquare {
+    pub high: f32,
+    pub corner: f32,
+    pub icon: f32,
+}
+
+/// A few words in a row of text.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:35`
+pub const BUTTON_MICRO: ButtonBox = ButtonBox {
+    high: 20.0,
+    pad: 6.0,
+    gap: 6.0,
+    corner: 4.0,
+    icon: 12.0,
+    words: 11.0,
+};
+
+/// A small button.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:44`
+pub const BUTTON_XS: ButtonBox = ButtonBox {
+    high: 24.0,
+    pad: 8.0,
+    gap: 6.0,
+    corner: 8.0,
+    icon: 14.0,
+    words: 13.0,
+};
+
+/// In a narrow place.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:18`
+pub const BUTTON_COMPACT: ButtonBox = ButtonBox {
+    high: 28.0,
+    pad: 8.0,
+    gap: 6.0,
+    corner: 6.0,
+    icon: 16.0,
+    words: 13.0,
+};
+
+/// The usual height, with the icon nearer to its words.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:38`
+pub const BUTTON_SM: ButtonBox = ButtonBox {
+    high: 28.0,
+    pad: 10.0,
+    gap: 6.0,
+    corner: 8.0,
+    icon: 16.0,
+    words: 13.0,
+};
+
+/// The usual button.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:19`
+pub const BUTTON_DEFAULT: ButtonBox = ButtonBox {
+    high: 28.0,
+    pad: 10.0,
+    gap: 8.0,
+    corner: 8.0,
+    icon: 16.0,
+    words: 13.0,
+};
+
+/// A large one.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:33`
+pub const BUTTON_LG: ButtonBox = ButtonBox {
+    high: 32.0,
+    pad: 12.0,
+    gap: 8.0,
+    corner: 8.0,
+    icon: 16.0,
+    words: 13.0,
+};
+
+/// The largest.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:43`
+pub const BUTTON_XL: ButtonBox = ButtonBox {
+    high: 36.0,
+    pad: 14.0,
+    gap: 8.0,
+    corner: 8.0,
+    icon: 16.0,
+    words: 15.0,
+};
+
+/// An icon alone, the smallest.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:24`
+pub const BUTTON_ICON_TINY: ButtonSquare = ButtonSquare {
+    high: 16.0,
+    corner: 8.0,
+    icon: 16.0,
+};
+
+/// An icon alone in a row of text.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:23`
+pub const BUTTON_ICON_MICRO: ButtonSquare = ButtonSquare {
+    high: 20.0,
+    corner: 4.0,
+    icon: 16.0,
+};
+
+/// An icon alone, small.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:30`
+pub const BUTTON_ICON_XS: ButtonSquare = ButtonSquare {
+    high: 24.0,
+    corner: 8.0,
+    icon: 14.0,
+};
+
+/// An icon alone, as high as the usual button.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:25`
+pub const BUTTON_ICON_SM: ButtonSquare = ButtonSquare {
+    high: 28.0,
+    corner: 8.0,
+    icon: 16.0,
+};
+
+/// An icon alone, as high as a large button.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:20`
+pub const BUTTON_ICON: ButtonSquare = ButtonSquare {
+    high: 32.0,
+    corner: 8.0,
+    icon: 16.0,
+};
+
+/// The largest icon alone.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:21`
+pub const BUTTON_ICON_LG: ButtonSquare = ButtonSquare {
+    high: 36.0,
+    corner: 8.0,
+    icon: 16.0,
+};
+
 /// What is seen of a row that leaves: the first part of the list's movement.
 ///
 /// `apps/web/src/components/Sidebar.motion.ts:3`
@@ -421,4 +635,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// 185999e485ff517a450ac3018c91ba283379e22c538d70664a7cc1a9ff813df0
+// 4a281fc3788695e21a6d9e5a23505235fd2fe6b4462974e764527cea39e679bd

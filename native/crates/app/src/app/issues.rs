@@ -27,7 +27,9 @@ pub enum Dropdown {
     Sort,
     Filters,
     Tracker,
-    /// What can be done with the shown issue.
+    /// The states the shown issue can go to.
+    State,
+    /// What else can be done with it.
     Actions,
     /// The threads it is linked to.
     Linked,
@@ -320,6 +322,12 @@ impl State {
     #[must_use]
     pub fn writing(&self, id: &str) -> bool {
         self.writing.as_deref() == Some(id)
+    }
+
+    /// The comment on this issue that was begun and put away.
+    #[must_use]
+    pub fn draft(&self, id: &str) -> &str {
+        self.drafts.get(id).map_or("", String::as_str)
     }
 
     #[must_use]
@@ -1018,7 +1026,11 @@ impl Main {
     }
 
     /// Whether the comment goes to the customer, where the tracker keeps notes apart.
+    /// Not while it is on its way: refused, it would be there to go to somebody else.
     pub fn set_comment_public(&mut self, id: &str, public: bool) {
+        if self.issues.opened(id).is_some_and(|one| one.posting) {
+            return;
+        }
         if public {
             self.issues.public.insert(id.to_owned());
         } else {

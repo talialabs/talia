@@ -12,11 +12,13 @@ use talia_native_client::browser_settings;
 use talia_native_client::everywhere::Change;
 use talia_native_client::layout_prefs;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
+use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::Config;
 use talia_native_client::shell::groups::{self, Mode, Rules};
 use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, limits, time};
 
+use super::access_copies::is_access;
 use super::settings::Page;
 use super::{App, Main};
 
@@ -308,6 +310,9 @@ impl Main {
     /// Changes a setting of the server for the page's scope, and with it that of the other servers
     /// where the page is about all of them.
     pub fn change_scoped(&mut self, key: &str, value: Value) {
+        if key == ACCESS && self.access_closed() {
+            return;
+        }
         let change = Change::value(key, value);
         if self.settings_scope().is_some() && preferences::scoped(key) {
             self.change_project(change);
@@ -327,6 +332,9 @@ impl Main {
 
     /// Makes a change of the project the page is about.
     pub(super) fn change_project(&mut self, change: Change) {
+        if is_access(&change) && self.access_closed() {
+            return;
+        }
         let Some(project) = self.settings_scope().map(str::to_owned) else {
             return;
         };

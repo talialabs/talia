@@ -2,6 +2,7 @@
 //! person. The server is scripted; what the app posts is made up.
 
 use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Runtime};
@@ -9,7 +10,9 @@ use serde_json::{Value, json};
 use talia_native::app::html::{Place, Size, Spot};
 use talia_native::app::{App, Server};
 use talia_native::scenes;
-use talia_native_client::browser::stream::Seen;
+use talia_native::web_engine::mcp::Said;
+use talia_native::web_engine::scripted::{Page, Scripted};
+use talia_native_client::attached::{File, Source};
 use talia_native_client::client::View;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::ThreadState;
@@ -54,28 +57,10 @@ impl Asked {
     }
 
     /// What was told to the app since this was last asked.
-    fn posted(&mut self, runtime: &mut Runtime<App>) -> Vec<Value> {
-        self.take(runtime);
-        let mut posted = Vec::new();
-        self.0.retain(|action| {
-            let Action::Tell { message, .. } = action else {
-                return true;
-            };
-            let message: Value = serde_json::from_str(&message.0).expect("JSON");
-            if message["type"] == "app" {
-                posted.push(message["data"].clone());
-            }
-            false
-        });
-        posted
-    }
-
-    fn watch(&mut self, runtime: &mut Runtime<App>) -> Option<(u64, String)> {
-        self.take(runtime);
-        self.0.iter().find_map(|action| match action {
-            Action::Watch { number, watch } => Some((*number, watch.path.clone())),
-            _ => None,
-        })
+    fn posted(page: &Page) -> Vec<Value> {
+        { page.told().into_iter() }
+            .filter_map(|mut told| told.get_mut("data").map(Value::take))
+            .collect()
     }
 }
 
@@ -90,10 +75,65 @@ fn answer(runtime: &mut Runtime<App>, number: u64, value: Value) {
     heard(runtime, Event::Answered { number, answer });
 }
 
-fn posts(runtime: &mut Runtime<App>, number: u64, data: Value) {
-    let message = json!({ "type": "app", "data": data });
-    let seen = Seen::Said(message);
-    heard(runtime, Event::Seen { number, seen });
+/// What the page says is heard.
+fn says_it(runtime: &mut Runtime<App>, page: &Page, said: Said) {
+    page.says.borrow_mut().push(said);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.tick_live(clock());
+    settle(runtime);
+}
+
+fn posts(runtime: &mut Runtime<App>, page: &Page, data: Value) {
+    says_it(runtime, page, Said::App(data));
+}
+
+fn press_in(runtime: &mut Runtime<App>, page: &Page) {
+    says_it(runtime, page, Said::Pressed);
+}
+
+/// Only the test and the engine that made it have it.
+fn is_closed(page: &Rc<Page>) -> bool {
+    Rc::strong_count(page) == 2
+}
+
+/// The server and this machine say where the document of the app that was just run is.
+fn opens(runtime: &mut Runtime<App>, asked: &mut Asked, attachment: &str) -> Rc<Page> {
+    let engine = Scripted::default();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_web_engine(Some(Rc::new(engine.clone())), None);
+    // Icons and the like are asked for too.
+    let (number, payload) = loop {
+        let one = asked.call(runtime, "assets.createUrl");
+        let one = one.expect("the app is run");
+        if one.1["resource"]["renderIntent"] == "mcp-app" {
+            break one;
+        }
+    };
+    let resource = &payload["resource"];
+    let named = resource["attachmentId"].as_str().unwrap_or_default();
+    assert!(named.starts_with(attachment), "{named}");
+    answer(
+        runtime,
+        number,
+        json!({ "relativeUrl": "/api/assets/signed/app.html", "mcpAppDocumentProof": "one" }),
+    );
+    asked.take(runtime);
+    let at = asked.0.iter().position(|action| {
+        matches!(action, Action::Fetch { source: Source::App(path), .. }
+            if path == "/api/assets/signed/app.html")
+    });
+    let Action::Fetch { number, .. } = asked.0.remove(at.expect("the document is got")) else {
+        unreachable!()
+    };
+    let bytes = json!({ "address": "http://127.0.0.1:1/a/app.html", "size": 1 }).to_string();
+    let file = Ok(File {
+        bytes: bytes.into_bytes().into(),
+        decoded: None,
+    });
+    heard(runtime, Event::Fetched { number, file });
+    let page = engine.0.borrow().last().cloned().expect("it runs");
+    says_it(runtime, &page, Said::Born);
+    page
 }
 
 fn request(id: u32, method: &str, params: Value) -> Value {
@@ -101,18 +141,13 @@ fn request(id: u32, method: &str, params: Value) -> Value {
 }
 
 /// The app is run, as it is when it comes on screen, and has said hello.
-fn run(runtime: &mut Runtime<App>, asked: &mut Asked) -> u64 {
+fn run(runtime: &mut Runtime<App>, asked: &mut Asked) -> Rc<Page> {
     settle(runtime);
-    let (number, path) = asked.watch(runtime).expect("the app is run");
-    assert!(
-        path.contains("/api/talia/page-live?thread=scene&page=scene-"),
-        "{path}"
+    let page = opens(runtime, asked, "scene-0f8fad5b");
+    assert_eq!(
+        page.address,
+        "http://127.0.0.1:1/a/app.html?t3-color-scheme=light"
     );
-    assert!(path.contains("&app=1"), "{path}");
-    let seen = Seen::Open;
-    heard(runtime, Event::Seen { number, seen });
-    let seen = Seen::Size(72, 26);
-    heard(runtime, Event::Seen { number, seen });
     let (item, payload) = asked
         .call(runtime, "orchestration.getTurnItem")
         .expect("the call of the app");
@@ -123,10 +158,10 @@ fn run(runtime: &mut Runtime<App>, asked: &mut Asked) -> u64 {
         item,
         json!({ "item": { "input": { "port": "north" }, "output": output } }),
     );
-    posts(runtime, number, request(1, "ui/initialize", json!({})));
+    posts(runtime, &page, request(1, "ui/initialize", json!({})));
     let ready = json!({ "jsonrpc": "2.0", "method": "ui/notifications/initialized" });
-    posts(runtime, number, ready);
-    let posted = asked.posted(runtime);
+    posts(runtime, &page, ready);
+    let posted = Asked::posted(&page);
     let methods: Vec<&str> = posted
         .iter()
         .filter_map(|one| one["method"].as_str())
@@ -140,7 +175,7 @@ fn run(runtime: &mut Runtime<App>, asked: &mut Asked) -> u64 {
         "{posted:?}"
     );
     assert_eq!(posted[0]["result"]["hostContext"]["displayMode"], "inline");
-    number
+    page
 }
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
@@ -166,9 +201,9 @@ fn wait(runtime: &mut Runtime<App>) {
 fn a_tool_that_changes_something_waits_for_the_person() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     let call = json!({ "name": "raise", "arguments": { "gate": 2 } });
-    posts(&mut runtime, number, request(2, "tools/call", call));
+    posts(&mut runtime, &page, request(2, "tools/call", call));
     let (info, payload) = asked
         .call(&mut runtime, "mcpApps.toolInfo")
         .expect("toolInfo");
@@ -200,7 +235,7 @@ fn a_tool_that_changes_something_waits_for_the_person() {
     assert_eq!(payload["arguments"], json!({ "gate": 2 }));
     assert!(!says(&runtime, "Allow harbour to run raise?"));
     answer(&mut runtime, done, json!({ "content": [] }));
-    let posted = asked.posted(&mut runtime);
+    let posted = Asked::posted(&page);
     assert!(
         posted
             .iter()
@@ -212,22 +247,22 @@ fn a_tool_that_changes_something_waits_for_the_person() {
 fn what_is_declined_is_not_done_and_a_hidden_tool_is_not_run() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     asked
         .call(&mut runtime, "mcpApps.toolInfo")
         .expect("the app's own tool");
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
-    posts(&mut runtime, number, request(2, "ui/message", words));
+    posts(&mut runtime, &page, request(2, "ui/message", words));
     assert!(says(&runtime, "Send this message from harbour?"));
     wait(&mut runtime);
     press(&mut runtime, "decline");
-    let posted = asked.posted(&mut runtime);
+    let posted = Asked::posted(&page);
     assert_eq!(posted[0]["error"]["message"], "Declined by the user.");
     asked.take(&mut runtime);
     assert!(!asked.0.iter().any(|one| matches!(one, Action::Send { .. })));
 
     let call = json!({ "name": "secret" });
-    posts(&mut runtime, number, request(3, "tools/call", call));
+    posts(&mut runtime, &page, request(3, "tools/call", call));
     let (info, _) = asked
         .call(&mut runtime, "mcpApps.toolInfo")
         .expect("toolInfo");
@@ -236,7 +271,7 @@ fn what_is_declined_is_not_done_and_a_hidden_tool_is_not_run() {
         info,
         json!({ "callable": false, "readOnly": true }),
     );
-    let posted = asked.posted(&mut runtime);
+    let posted = Asked::posted(&page);
     assert_eq!(
         posted[0]["error"]["message"],
         "This app cannot call that tool."
@@ -245,8 +280,8 @@ fn what_is_declined_is_not_done_and_a_hidden_tool_is_not_run() {
 
     // A link without a press.
     let link = json!({ "url": "https://example.org/" });
-    posts(&mut runtime, number, request(4, "ui/open-link", link));
-    let posted = asked.posted(&mut runtime);
+    posts(&mut runtime, &page, request(4, "ui/open-link", link));
+    let posted = Asked::posted(&page);
     assert_eq!(
         posted[0]["error"]["message"],
         "Links open only from a click in the app."
@@ -257,9 +292,9 @@ fn what_is_declined_is_not_done_and_a_hidden_tool_is_not_run() {
 fn a_message_is_sent_once_it_is_allowed() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
-    posts(&mut runtime, number, request(2, "ui/message", words));
+    posts(&mut runtime, &page, request(2, "ui/message", words));
     wait(&mut runtime);
     press(&mut runtime, "allow");
     asked.take(&mut runtime);
@@ -276,23 +311,19 @@ fn a_message_is_sent_once_it_is_allowed() {
 fn an_app_closes_itself_and_comes_back_by_hand() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     let close = json!({ "jsonrpc": "2.0", "method": "ui/notifications/request-teardown" });
-    posts(&mut runtime, number, close);
+    posts(&mut runtime, &page, close);
     assert!(says(&runtime, "The harbour app was closed"));
+    assert!(is_closed(&page));
     asked.take(&mut runtime);
-    assert!(
-        asked
-            .0
-            .iter()
-            .any(|one| matches!(one, Action::Unwatch { number: n } if *n == number))
-    );
     asked.0.clear();
     press(&mut runtime, "show-app");
-    assert!(asked.watch(&mut runtime).is_some());
+    let again = opens(&mut runtime, &mut asked, "scene-0f8fad5b");
+    assert!(!is_closed(&again));
     // What the closed one asked for and was answered late lands nowhere.
-    posts(&mut runtime, number, request(9, "ping", json!({})));
-    assert!(asked.posted(&mut runtime).is_empty());
+    posts(&mut runtime, &page, request(9, "ping", json!({})));
+    assert!(Asked::posted(&page).is_empty());
 }
 
 /// The rectangle of what has a key that begins so.
@@ -334,14 +365,10 @@ fn sent(asked: &mut Asked, runtime: &mut Runtime<App>) -> Option<(String, Outgoi
 fn a_long_message_is_read_before_it_is_allowed_and_is_queued_with_nothing_attached() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     let text = format!("{}t3-context://thread/other", "line\n".repeat(30));
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": text }] });
-    posts(
-        &mut runtime,
-        number,
-        request(2, "ui/message", words.clone()),
-    );
+    posts(&mut runtime, &page, request(2, "ui/message", words.clone()));
     assert!(says(
         &runtime,
         "More follows. Look at all of it before you allow it."
@@ -358,7 +385,7 @@ fn a_long_message_is_read_before_it_is_allowed_and_is_queued_with_nothing_attach
     assert!(message.queue);
     assert_eq!(message.context, None);
     assert!(
-        asked.posted(&mut runtime).is_empty(),
+        Asked::posted(&page).is_empty(),
         "not before the server took it"
     );
     let reason = "No connection.".to_owned();
@@ -371,7 +398,7 @@ fn a_long_message_is_read_before_it_is_allowed_and_is_queued_with_nothing_attach
             maybe_arrived: true,
         },
     );
-    let posted = asked.posted(&mut runtime);
+    let posted = Asked::posted(&page);
     assert_eq!(posted[0]["id"], 2);
     let why = posted[0]["error"]["message"].as_str().unwrap_or_default();
     assert!(why.ends_with("It may have arrived."), "{posted:?}");
@@ -384,13 +411,13 @@ fn a_long_message_is_read_before_it_is_allowed_and_is_queued_with_nothing_attach
 fn the_app_does_not_move_a_question_and_a_closed_app_runs_nothing() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
-    posts(&mut runtime, number, request(2, "ui/message", words));
+    posts(&mut runtime, &page, request(2, "ui/message", words));
     wait(&mut runtime);
     let before = rect(&runtime, "app-question-");
     let taller = json!({ "jsonrpc": "2.0", "method": "ui/notifications/size-changed", "params": { "height": 900 } });
-    posts(&mut runtime, number, taller);
+    posts(&mut runtime, &page, taller);
     assert_eq!(rect(&runtime, "app-question-"), before);
     press(&mut runtime, "decline");
     assert!(
@@ -399,7 +426,7 @@ fn the_app_does_not_move_a_question_and_a_closed_app_runs_nothing() {
     );
 
     let call = json!({ "name": "raise" });
-    posts(&mut runtime, number, request(3, "tools/call", call));
+    posts(&mut runtime, &page, request(3, "tools/call", call));
     let (info, _) = asked
         .call(&mut runtime, "mcpApps.toolInfo")
         .expect("the app's own");
@@ -408,7 +435,7 @@ fn the_app_does_not_move_a_question_and_a_closed_app_runs_nothing() {
         .call(&mut runtime, "mcpApps.toolInfo")
         .expect("toolInfo");
     let close = json!({ "jsonrpc": "2.0", "method": "ui/notifications/request-teardown" });
-    posts(&mut runtime, number, close);
+    posts(&mut runtime, &page, close);
     answer(
         &mut runtime,
         info,
@@ -423,13 +450,13 @@ fn one_allow_saves_only_so_many_files() {
     // Nothing is written: the scripted server is asked to.
     runtime.state.downloads = Some("/nowhere".into());
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     let files: Vec<Value> = (0..7)
         .map(|n| json!({ "type": "resource", "resource": { "uri": format!("ui://x/{n}.txt"), "text": "x" } }))
         .collect();
     posts(
         &mut runtime,
-        number,
+        &page,
         request(2, "ui/download-file", json!({ "contents": files })),
     );
     wait(&mut runtime);
@@ -456,14 +483,10 @@ fn one_allow_saves_only_so_many_files() {
 }
 
 /// Asks for a display mode, and what the app is told.
-fn mode(runtime: &mut Runtime<App>, asked: &mut Asked, number: u64, mode: &str) -> Value {
+fn mode(runtime: &mut Runtime<App>, page: &Rc<Page>, mode: &str) -> Value {
     let params = json!({ "mode": mode });
-    posts(
-        runtime,
-        number,
-        request(9, "ui/request-display-mode", params),
-    );
-    let posted = asked.posted(runtime);
+    posts(runtime, page, request(9, "ui/request-display-mode", params));
+    let posted = Asked::posted(page);
     let answer = posted.iter().find(|one| one["id"] == 9).expect("an answer");
     answer["result"]["mode"].clone()
 }
@@ -477,54 +500,47 @@ fn full(runtime: &mut Runtime<App>) -> bool {
 fn an_app_fills_the_window_after_a_press_and_until_a_question() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    assert_eq!(
-        mode(&mut runtime, &mut asked, number, "fullscreen"),
-        "inline"
-    );
+    let page = run(&mut runtime, &mut asked);
+    assert_eq!(mode(&mut runtime, &page, "fullscreen"), "inline");
     assert!(!full(&mut runtime), "not without a press in the app");
 
-    let app = format!("live-page-{number}");
-    press(&mut runtime, &app);
-    assert_eq!(
-        mode(&mut runtime, &mut asked, number, "fullscreen"),
-        "fullscreen"
-    );
+    press_in(&mut runtime, &page);
+    assert_eq!(mode(&mut runtime, &page, "fullscreen"), "fullscreen");
     assert!(full(&mut runtime));
     assert!(says(&runtime, "Shown full screen"));
-    assert!(rect(&runtime, &app)[3] > 500.0, "as high as the window");
+    assert!(
+        rect(&runtime, "live-page-")[3] > 500.0,
+        "as high as the window"
+    );
 
     press(&mut runtime, "leave-full");
     assert!(!full(&mut runtime));
-    let posted = asked.posted(&mut runtime);
+    let posted = Asked::posted(&page);
     let back = posted
         .iter()
         .any(|one| one["params"]["displayMode"] == "inline");
     assert!(back, "{posted:?}");
-    assert!(rect(&runtime, &app)[3] < 500.0, "the height it had");
+    assert!(rect(&runtime, "live-page-")[3] < 500.0, "the height it had");
 
     wait(&mut runtime);
-    press(&mut runtime, &app);
-    mode(&mut runtime, &mut asked, number, "fullscreen");
+    press_in(&mut runtime, &page);
+    mode(&mut runtime, &page, "fullscreen");
     assert!(full(&mut runtime));
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
-    posts(&mut runtime, number, request(2, "ui/message", words));
+    posts(&mut runtime, &page, request(2, "ui/message", words));
     assert!(!full(&mut runtime), "the question is in the answer");
     assert!(says(&runtime, "Send this message from harbour?"));
-    press(&mut runtime, &app);
-    assert_eq!(
-        mode(&mut runtime, &mut asked, number, "fullscreen"),
-        "inline"
-    );
+    press_in(&mut runtime, &page);
+    assert_eq!(mode(&mut runtime, &page, "fullscreen"), "inline");
 }
 
 #[test]
 fn an_app_in_a_side_chat_writes_to_the_side_chat() {
     let mut runtime = scene_timed("mcp-app-side", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
-    posts(&mut runtime, number, request(2, "ui/message", words));
+    posts(&mut runtime, &page, request(2, "ui/message", words));
     wait(&mut runtime);
     press(&mut runtime, "allow");
     let (thread, message) = sent(&mut asked, &mut runtime).expect("sent");
@@ -538,13 +554,13 @@ fn an_app_in_a_side_chat_writes_to_the_side_chat() {
             sequence: 3,
         },
     );
-    let posted = asked.posted(&mut runtime);
+    let posted = Asked::posted(&page);
     assert_eq!(posted[0]["id"], 2);
     assert!(posted[0]["result"].is_object(), "{posted:?}");
 
     let note = json!({ "content": [{ "type": "text", "text": "noted" }] });
     let update = request(3, "ui/update-model-context", note);
-    posts(&mut runtime, number, update);
+    posts(&mut runtime, &page, update);
     let (_, payload) = asked
         .call(&mut runtime, "mcpApps.updateModelContext")
         .expect("the note");
@@ -553,10 +569,10 @@ fn an_app_in_a_side_chat_writes_to_the_side_chat() {
 }
 
 /// Into full screen: a press in the app, then the app asks for it.
-fn fill(runtime: &mut Runtime<App>, asked: &mut Asked, number: u64) -> Value {
+fn fill(runtime: &mut Runtime<App>, page: &Rc<Page>) -> Value {
     wait(runtime);
-    press(runtime, &format!("live-page-{number}"));
-    mode(runtime, asked, number, "fullscreen")
+    press_in(runtime, page);
+    mode(runtime, page, "fullscreen")
 }
 
 /// The server's next view of things, changed by `change`, with no event beside it.
@@ -590,17 +606,17 @@ fn what_waits_in_the_thread_ends_a_full_screen_without_an_event() {
 
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let page = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
     view(&mut runtime, |view, _| add_item(view, approval));
     assert!(!full(&mut runtime), "an approval waits underneath");
-    assert_eq!(fill(&mut runtime, &mut asked, number), "inline");
+    assert_eq!(fill(&mut runtime, &page), "inline");
 
     // A secret that is asked for is told by the list only.
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let page = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
     view(&mut runtime, |view, id| {
         let shell = Arc::make_mut(&mut view.shell);
         for row in &mut shell.threads {
@@ -656,30 +672,19 @@ fn no_app_fills_the_window_over_another_apps_question() {
     main.app_laid_out(spot, &shown, size, json!({}));
     main.run_app(spot, &shown, true);
     settle(&mut runtime);
-    asked.take(&mut runtime);
-    let second = asked
-        .0
-        .iter()
-        .find_map(|action| match action {
-            Action::Watch { number, watch } if watch.path.contains("1f8fad5b") => Some(*number),
-            _ => None,
-        })
-        .expect("the second app is run");
-    heard(
+    let second = opens(&mut runtime, &mut asked, "scene-1f8fad5b");
+    posts(
         &mut runtime,
-        Event::Seen {
-            number: second,
-            seen: Seen::Open,
-        },
+        &second,
+        request(1, "ui/initialize", json!({})),
     );
-    posts(&mut runtime, second, request(1, "ui/initialize", json!({})));
 
-    assert_eq!(fill(&mut runtime, &mut asked, first), "fullscreen");
+    assert_eq!(fill(&mut runtime, &first), "fullscreen");
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
-    posts(&mut runtime, second, request(2, "ui/message", words));
+    posts(&mut runtime, &second, request(2, "ui/message", words));
     assert!(!full(&mut runtime), "another app's question ends it");
     // Leaving on its own say does not ready the Allow underneath: none lay there.
-    assert_eq!(fill(&mut runtime, &mut asked, first), "inline");
+    assert_eq!(fill(&mut runtime, &first), "inline");
     assert!(!full(&mut runtime));
 }
 
@@ -687,16 +692,13 @@ fn no_app_fills_the_window_over_another_apps_question() {
 fn escape_and_a_teardown_go_back_into_the_answer_and_keys_do_nothing_behind() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
+    let page = run(&mut runtime, &mut asked);
 
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
-    let app = format!("live-page-{number}");
-    press(&mut runtime, &app);
-    runtime.key(KeyEvent::from(Key::Escape));
-    settle(&mut runtime);
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
+    says_it(&mut runtime, &page, Said::Escape);
     assert!(!full(&mut runtime), "Escape is the person's");
 
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
     let mut palette = KeyEvent::from(Key::Command('k'));
     palette.mods.cmd = true;
     runtime.key(palette.clone());
@@ -705,7 +707,7 @@ fn escape_and_a_teardown_go_back_into_the_answer_and_keys_do_nothing_behind() {
     assert!(!palette_open(&runtime), "nothing opens behind it");
 
     let teardown = json!({ "jsonrpc": "2.0", "method": "ui/notifications/request-teardown" });
-    posts(&mut runtime, number, teardown);
+    posts(&mut runtime, &page, teardown);
     assert!(!full(&mut runtime));
     assert!(!says(&runtime, "The harbour app was closed"));
     // Back in the answer the same key works again.
@@ -718,19 +720,17 @@ fn escape_and_a_teardown_go_back_into_the_answer_and_keys_do_nothing_behind() {
 fn a_side_chats_app_does_not_pass_to_the_next_side_chat() {
     let mut runtime = scene_timed("mcp-app-side", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let page = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
 
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_side_chat("other");
     settle(&mut runtime);
     assert!(!full(&mut runtime));
-    asked.take(&mut runtime);
-    let closed = asked
-        .0
-        .iter()
-        .any(|action| matches!(action, Action::Unwatch { number: one } if *one == number));
-    assert!(closed, "the app of the side chat that is gone is closed");
+    assert!(
+        is_closed(&page),
+        "the app of the side chat that is gone is closed"
+    );
 }
 
 fn palette_open(runtime: &Runtime<App>) -> bool {
@@ -742,8 +742,8 @@ fn palette_open(runtime: &Runtime<App>) -> bool {
 fn a_question_is_not_lost_when_the_full_apps_row_has_scrolled_away() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let page = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
     let main = runtime.state.main_mut().expect("the main screen");
     let spot = Spot {
         pane: main.pane(),
@@ -757,15 +757,10 @@ fn a_question_is_not_lost_when_the_full_apps_row_has_scrolled_away() {
     );
 
     let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
-    posts(&mut runtime, number, request(2, "ui/message", words));
+    posts(&mut runtime, &page, request(2, "ui/message", words));
     assert!(!full(&mut runtime));
     assert!(says(&runtime, "The harbour app asks something"));
-    asked.take(&mut runtime);
-    let closed = asked
-        .0
-        .iter()
-        .any(|action| matches!(action, Action::Unwatch { .. }));
-    assert!(!closed, "its question is not thrown away");
+    assert!(!is_closed(&page), "its question is not thrown away");
 
     // The person goes to another thread: it ends there.
     view(&mut runtime, |view, id| {
@@ -778,139 +773,102 @@ fn a_question_is_not_lost_when_the_full_apps_row_has_scrolled_away() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_thread("next");
     view(&mut runtime, |_, _| {});
-    asked.take(&mut runtime);
-    let closed = asked
-        .0
-        .iter()
-        .any(|action| matches!(action, Action::Unwatch { number: one } if *one == number));
-    assert!(closed, "an app does not outlast its thread");
+    assert!(is_closed(&page), "an app does not outlast its thread");
 }
 
 #[test]
-fn one_press_fills_the_window_once_and_the_full_app_gets_its_own_keys() {
+fn one_press_fills_the_window_once_and_no_key_acts_behind_a_full_app() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    let app = format!("live-page-{number}");
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let page = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
     // A press in the app while it is full, then the person leaves.
-    press(&mut runtime, &app);
+    press_in(&mut runtime, &page);
     press(&mut runtime, "leave-full");
-    assert_eq!(
-        mode(&mut runtime, &mut asked, number, "fullscreen"),
-        "inline"
-    );
+    assert_eq!(mode(&mut runtime, &page, "fullscreen"), "inline");
 
-    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
-    press(&mut runtime, &app);
-    asked.take(&mut runtime);
-    asked.0.clear();
-    let mut undo = KeyEvent::from(Key::Command('z'));
-    undo.mods.cmd = true;
+    assert_eq!(fill(&mut runtime, &page), "fullscreen");
     let mut palette = KeyEvent::from(Key::Command('k'));
     palette.mods.cmd = true;
-    runtime.key(undo);
     runtime.key(palette);
     settle(&mut runtime);
     assert!(!palette_open(&runtime), "nothing opens behind it");
-    asked.take(&mut runtime);
-    let told = |key: &str| {
-        let key = format!("\"key\":\"{key}\"");
-        let tells = |action: &Action| match action {
-            Action::Tell { message, .. } => message.0.contains(&key),
-            _ => false,
-        };
-        asked.0.iter().any(tells)
-    };
-    assert!(told("z") && told("k"), "the app's keys are its own");
 }
 
-/// Writes the clipboard: what was taken, and what the app was told.
-fn writes(
-    runtime: &mut Runtime<App>,
-    asked: &mut Asked,
-    number: u64,
-    command: bool,
-) -> (Option<String>, bool) {
-    let mut data = json!({ "talia/clipboard": "words", "talia/id": 7 });
-    if command {
-        data["talia/command"] = json!(true);
-    }
+/// Writes the clipboard: what was taken, and whether the app was told so.
+fn writes(runtime: &mut Runtime<App>, page: &Page) -> (Option<String>, bool) {
+    let _ = page.told();
+    let text = "words".to_owned();
+    page.says.borrow_mut().push(Said::Copy { id: 7, text });
     let main = runtime.state.main_mut().expect("the main screen");
-    main.page_time(clock());
-    posts(runtime, number, data);
-    let posted = asked.posted(runtime);
-    let answer = posted.iter().find(|one| one["talia/copied"] == 7);
-    let ok = answer.expect("an answer")["ok"] == true;
-    // What the window would take has been handed to it by now, or waits.
-    let main = runtime.state.main_mut().expect("the main screen");
-    (main.take_page_copy(), ok)
+    main.tick_live(clock());
+    let taken = main.take_page_copy();
+    let told = page.told();
+    assert_eq!(told[0]["copied"], 7);
+    (taken, told[0]["ok"] == true)
 }
 
 #[test]
-fn an_app_that_did_not_declare_it_writes_only_with_the_copy_command() {
-    let mut runtime = scene_timed("mcp-app", clock);
-    let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    let app = format!("live-page-{number}");
-    press(&mut runtime, &app);
-    let refused = writes(&mut runtime, &mut asked, number, false);
-    assert_eq!(refused, (None, false));
-    press(&mut runtime, &app);
-    let taken = writes(&mut runtime, &mut asked, number, true);
-    assert_eq!(taken, (Some("words".to_owned()), true));
-}
-
-#[test]
-fn an_app_that_declared_it_writes_once_for_a_press() {
-    let mut runtime = scene_timed("mcp-app-copier", clock);
-    let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    let app = format!("live-page-{number}");
+fn an_app_writes_the_clipboard_once_for_a_press_and_only_if_it_declared_that() {
     let refused = (None, false);
+    let mut runtime = scene_timed("mcp-app", clock);
+    let page = run(&mut runtime, &mut Asked::default());
+    press_in(&mut runtime, &page);
+    assert_eq!(writes(&mut runtime, &page), refused);
+
+    let mut runtime = scene_timed("mcp-app-copier", clock);
+    let page = run(&mut runtime, &mut Asked::default());
     let taken = (Some("words".to_owned()), true);
-    assert_eq!(writes(&mut runtime, &mut asked, number, false), refused);
-
-    press(&mut runtime, &app);
-    assert_eq!(writes(&mut runtime, &mut asked, number, false), taken);
-    assert_eq!(writes(&mut runtime, &mut asked, number, false), refused);
-
-    // Space presses a focused button.
-    runtime.key(KeyEvent::from(Key::Text(" ".into())));
-    settle(&mut runtime);
-    assert_eq!(writes(&mut runtime, &mut asked, number, false), taken);
-
-    press(&mut runtime, &app);
+    assert_eq!(writes(&mut runtime, &page), refused);
+    press_in(&mut runtime, &page);
+    assert_eq!(writes(&mut runtime, &page), taken);
+    assert_eq!(writes(&mut runtime, &page), refused);
+    press_in(&mut runtime, &page);
     LATER.set(LATER.get() + 6_000);
-    assert_eq!(writes(&mut runtime, &mut asked, number, false), refused);
+    assert_eq!(writes(&mut runtime, &page), refused);
 }
 
 #[test]
-fn an_app_a_server_cannot_run_says_it_needs_a_newer_one() {
+fn an_app_that_leaves_its_page_is_stopped_and_a_computer_without_an_engine_says_so() {
     let mut runtime = scene_timed("mcp-app", clock);
+    let page = run(&mut runtime, &mut Asked::default());
+    says_it(&mut runtime, &page, Said::Born);
+    assert!(is_closed(&page));
+    let words = "The harbour app left its page and was stopped";
+    assert!(says(&runtime, words));
+    // What it said last is not heard any more.
+    posts(&mut runtime, &page, request(9, "ping", json!({})));
+    assert!(Asked::posted(&page).is_empty());
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_web_engine(None, None);
+    press(&mut runtime, "show-app");
+    assert!(says(&runtime, talia_native::app::live_html::NO_ENGINE));
+}
+
+#[test]
+fn an_app_of_an_older_server_is_not_run_and_says_what_to_do() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    settle(&mut runtime);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    let seen = Seen::Over {
-        code: talia_native_client::browser::stream::NOT_SERVED,
-        reason: String::new(),
-    };
-    heard(&mut runtime, Event::Seen { number, seen });
-    let mut names = runtime.elements().into_iter();
-    assert!(names.any(|one| {
-        [one.accessible_name, one.text, one.label]
-            .into_iter()
-            .flatten()
-            .any(|words| words.contains("needs a newer talia server"))
-    }));
+    let (number, _) = std::iter::from_fn(|| asked.call(&mut runtime, "assets.createUrl"))
+        .find(|(_, payload)| payload["resource"]["renderIntent"] == "mcp-app")
+        .expect("the app is run");
+    let old = json!({ "relativeUrl": "/api/assets/signed/app.html" });
+    answer(&mut runtime, number, old);
+    assert!(says(
+        &runtime,
+        "The harbour app needs a newer talia server on this environment. Update the server to use it."
+    ));
 }
 
 #[test]
 fn an_app_hears_the_place_and_gets_a_border_only_where_it_asks() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
-    let number = run(&mut runtime, &mut asked);
-    posts(&mut runtime, number, request(7, "ui/initialize", json!({})));
-    let posted = asked.posted(&mut runtime);
+    let page = run(&mut runtime, &mut asked);
+    posts(&mut runtime, &page, request(7, "ui/initialize", json!({})));
+    let posted = Asked::posted(&page);
     let answer = posted.iter().find(|one| one["id"] == 7).expect("answered");
     let context = &answer["result"]["hostContext"];
     let (zone, locale) = talia_native_client::time::system_place();

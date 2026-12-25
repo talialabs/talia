@@ -380,8 +380,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// ⌘W closes a tab and never the window (`DesktopApplicationMenu.ts`), also where no tab may be
-/// closed, as behind a dialog. Rune asks the window to close for one that nobody took, and with
-/// the window the app ends.
+/// closed, as behind a dialog. Rune asks the window to close for one that nobody took, and
+/// except on a Mac the app ends with it.
 fn keeps_window(app: &App, event: &KeyEvent) -> bool {
     let Mods {
         cmd, shift, alt, ..

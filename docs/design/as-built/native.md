@@ -26,6 +26,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
 | A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said ("Videos and sounds") | `app/src/player_view.rs`, `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
+| A picture in a message | alone in its paragraph the toolkit draws it; any other stands in its line, several without words side by side. One that is gone is a box in its place, also while it is asked for again each time its row comes back | `app/src/media.rs` (`inline`, `Bare`), `app/src/media/lined.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Settings, Reports | not there; talia's own: the faults in talia noted on this server, the exact public text of one, and the press that sends it (`talia-report-sender`) | `client/src/fault_reports.rs`, `app/src/fault_reports_view.rs` |
@@ -205,7 +206,7 @@ act there. A test counts the stops: a new button in a card belongs after the car
   a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
   Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. The rows of a conversation are
   drawn after `view`, so a list that hangs in one says itself that it is there (`App::lists_in_rows`). ⌘W is always taken
-  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
+  (`keys::keeps_window`): Rune closes the window for one that nobody took.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
@@ -1786,8 +1787,8 @@ scrolls with the wheel and the trackpad; the "+" stands after it, always in sigh
 
 ## Pages, and usage
 
-`app/src/app/pages.rs` and `pages_view.rs`. Usage lies over the window, the settings take
-the place of the panes ("Settings beside the threads").
+`app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings take the place of the
+panes ("Settings beside the threads").
 Issues, pull requests and workflows are tabs of a thread (`Content::Page`), one of each for a
 thread; a server shows one of a kind at a time, whose state `Main::pages` has. A thread's own
 starts with its project: no word in the `href` means that; `allProjects`, `onlyProject` and
@@ -1812,12 +1813,17 @@ the sidebar and the palette show all projects.
 
 `client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
-`app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+`app/src/usage_view.rs` and `usage_chart.rs` draw the page and its chart.
 The chart's box follows the pointer (`tip_at`, the web's `positionTooltip`); its height is
 counted from its lines, not measured (scene `usage-pointed`).
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
+- It stands in the place of the panes as the settings do (`usage_view::view`, `Main::panes_covered` is true for both),
+  and only one of the two is open: opening one leaves the other. Escape, Back, the cross and the key that opened it leave
+  it, and so does what is opened from the list of the threads (`App::leave_settings_for`). The keyboard goes to the page
+  when it comes and to the message field after it. (Refurnish gives it back to what opened the page, and its Back is the
+  browser's.) Its dialogs lie over the whole window (`usage-overlay`). Under 768 it covers the list too.
 - It is one page, as refurnish's: the limits, and under them "Spend", with one period and one refresh for both. Cost or
   tokens is chosen beside "Spend"; the shortcuts of the three bring their part to the top. A kept metric "limits", from
   when these were tabs, is read as cost. Unlike refurnish every window of a provider has its row at once (there a press
@@ -2228,8 +2234,8 @@ refuses such a change and the refusal is shown.
   A stashed file taken up again is sent anew only if the server no longer has
   it (`assets.createUrl`). While a queued message is edited the microphone
   writes words; a recording under way ends first. It also ends into its draft
-  when a link replaces the draft (and goes with it) or the app quits (closing
-  the last window quits: read in Rune, not tried on a Mac), and it keeps the
+  when a link replaces the draft (and goes with it), the window is closed or the
+  app quits, and it keeps the
   automatic choice of a machine where it is. Other than the web: a thread left
   while recording keeps the recording, and it stops at the 50 MB a file may
   have. No real microphone was used.
@@ -2726,6 +2732,20 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+- **A Mac's app outlives its window** (`app/closing.rs`, `DesktopLifecycle.ts`). Rune's `keep_running` only
+  puts the window away: the panes, the words in every field and an open dialog are there when it comes back.
+  So closing asks nothing and sends nothing that was typed. Rune answers the Dock icon;
+  `App::come_forward` is for everything else (a notice, a link, the menu, a second start, `talia app`, a
+  question before the app quits). `Tx::focus_window` and `rune_notify::bring_to_front` do not do for a
+  closed window: the first ignores it, the second shows it without anything drawn in it.
+  While it is closed the threads count as not looked at, so the system's notices come; microphones, reading
+  aloud, players and recordings of the browser end; the diagnostics and the load of the machine are not
+  asked for; an HTML page's worker goes after two minutes. The menu's View entries do nothing, ⌘Q quits
+  without the hold, as upstream. An update that waits for the agents goes on waiting until the window is
+  back (`restart_that_waited`): the restart would open a window that the person has closed.
+  In full screen the window leaves that first, because macOS keeps the empty black screen otherwise.
+  `scripts/mac-close` tries it on GitHub's Mac. On Linux the app ends with its window as before.
 
 ## At rest
 
@@ -3237,6 +3257,8 @@ The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one 
 The panel beside the list of Issues and of Pull requests has a row of tabs (`app/pages/panel.rs`, `pages_view/panel.rs`): every issue and pull request opened there stays until it is closed by its cross, the middle button, the key that closes a tab or the tab's menu, and is dragged to another place. A pull request that the Issues page names (a linked row, a link in a text) opens in that page's panel. As in the web app the tabs are not kept over a restart; only what was chosen is.
 
 A session without the source-control write scope is offered no change to an issue (the composer says why), and one that may not operate is offered no link to a thread.
+
+As in refurnish the state of an issue is a button in its head, with the ways to change it in a list, and the comment field stands at the foot, under what scrolls.
 
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
@@ -3918,7 +3940,7 @@ Missing or not tried:
 - **The actions of a project** (`app/action_copies.rs`; `useProjectScriptSettings.ts`) are commands, so where a change
   goes stands over the first field of the form (Return saves there, with the button out of sight), and only those
   machines get it, after the page's own has taken it. They are settled as the form or the list of imports opens: one that
-  comes later is named and gets nothing, as nobody may have read words that changed. From the project's
+  comes later, or was away in between, is named and gets nothing: nobody may have read words that changed. From the project's
   page a new or imported action goes to every machine that is there, a change or a deletion only to those with the same
   list, each made in the machine's own list; upstream hides lists that differ and says nothing of where it saves. The
   form at a thread changes one machine, as upstream, and says which. The way back to the actions of all projects stays
@@ -3926,6 +3948,15 @@ Missing or not tried:
   by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
   other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
   machine that had it already gets it twice.
+- **The default permissions** (`app/access_copies.rs`) are what agents may do without asking, so unlike the other
+  settings, and unlike upstream, their row says which machines get what is picked, and names one that is away. The
+  machines are settled as the page opens (`Opened`, also while another server stands in): one that comes later, or was
+  away in between, is named and gets nothing until it is opened again. The machine that draws the page
+  always takes what is changed, so where that one was left out before (another stood in for it), the row is closed:
+  no control, and the words say that the page has to be opened again (`Main::access_closed`).
+  A reset of a project goes only to machines where the same holds for all projects; elsewhere the project keeps its own
+  and the machine is named, since what holds there was not shown and may be more. "Use this everywhere" gives a project
+  the shown value, never the way back. "Agent browser access" and the device switches go everywhere as other settings.
 - **For whom the pages are** (`app/settings_scope.rs`; `SettingsScopeContext.tsx`): the picked server
   and the project are remembered on the shown server's screen until the settings close, also past
   pages without a picker. A page about all is drawn from one server that stands for them: the shown
@@ -3962,7 +3993,7 @@ Missing or not tried:
   change one server.
 - A server that refuses a change, silently drops the key or has not the chosen model or account is
   named in a message; the others keep the change. One that is **not connected** is skipped without a
-  word, as upstream, and nothing is sent later: the difference then stands at the row.
+  word (but for the default permissions and on a project's page), as upstream, and nothing is sent later: the difference then stands at the row.
 - A row whose value is not the same everywhere says where and what it is there, with "Use this
   everywhere" (upstream says "Mixed" and has no button). Of a project it compares what the project has of its own. While a
   change is under way nothing is compared, or every save would flash the line. A row that draws
@@ -4717,8 +4748,22 @@ and what a folder says are recorded from the web app's own code
 
 `client/src/mcp_frame.rs` is the web's host (`mcpApps/host.ts`) ported message by message and held
 against it under Node (`tests/upstream/mcp_frame.mjs`); `app/src/app/mcp_frame.rs` does what it asks.
-The document runs on the server (`page-live` with `app=1`), after its call's row, when it comes on
-screen; at most two pages or apps run here, and "Show app" runs one by hand.
+The document runs in the web engine of the computer the app is on (`web_engine/mcp.rs`), after its
+call's row, when it comes on screen; six run at most, and "Show app" runs one by hand. Nothing of it
+runs on the server, and there is no other way: without an engine the row says what is missing.
+
+- The server gives the document as it does to the web app's frame (`assets.createUrl` with
+  `renderIntent: "mcp-app"`), so any server that shows apps in the web does here. `media_relay.rs`
+  gives it to the engine alone, with the sandbox of that frame as its policy: its origin is its own.
+- There is no frame around it. `web_engine/app.js` runs first and stands as its parent. What it sends
+  starts with a secret that the app cannot read, then what it is, then JSON (the app may have changed how objects
+  become JSON), so a press, Escape and an unused scroll are the
+  script's word. A frame in the app says nothing. What the app hears is one string that is parsed.
+- A second document in the page (the app went elsewhere) closes the app, as in the web: the script says so,
+  and the engine, as the other document may be one that runs no scripts.
+- 600 messages or 8 MiB between two looks end an app, also of those that are not listened to.
+- A server that names no proof for the document has no bridge in it: the app is not run, and the words are
+  those of the web.
 
 A tool that does not say it only reads, a message and a file to save wait for "Allow" under the
 app, in room the app cannot draw in. While one waits the app keeps its height; a question takes no
@@ -4729,20 +4774,15 @@ and the app hears whether the server took it. A link opens only just after a pre
 chat both the message and the note are the side chat's. An app may ask for full screen just after
 a press in it; a question of any app, or anything of its thread or side chat that waits (a secret
 too), brings it back, as do Escape, the app's own wish to be closed and another side chat in the
-tab. No shortcut acts on what lies behind it. The server draws at most 1144 points wide, so a wider
-window has a margin. An app with something unanswered is not closed to make room, and one that asks for its document again is stopped.
+tab. No shortcut acts on what lies behind it. An app with something unanswered is not closed to make room, and one that asks for its document again is stopped.
 
 An app whose server declared `clipboardWrite` may put text on the viewer's clipboard, only just
-after a press in it (the server's page lets it only from a click, the window takes it only after a
-press the person made there, a mouse release, Return or Space, one write for one press). The app's
-promise waits for the window's answer. `document.execCommand("copy")` after a press is taken the
-same way from any app, as the web does without a declaration. Both take 200,000 bytes of UTF-8.
-`execCommand` cannot wait: a copy made before the release (on `mousedown`) reports success and is
-dropped.
+after a press in it (a mouse release, Return or Space, one write for one press), 200,000 bytes of
+UTF-8 at most. The app's promise waits for the window's answer. `document.execCommand("copy")` and
+the person's own keys are the engine's, as in the web.
 
-Missing, against the web: no camera, microphone or place whatever the server declared (the app runs
-on the server, so they would be the server's devices); no reading of the clipboard; an app stops
-after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
+Missing, against the web: no camera, microphone or place whatever the server declared; no reading of the clipboard; an app stops
+when its row is gone, and starts afresh; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.
 
@@ -5651,6 +5691,19 @@ points on, else the list. The choice of the list is not kept over a start.
   code itself where its session on the other machine may, and gets one through a third machine:
   here the person brings it, as on that page. Of several addresses the first is taken, as only that
   one is shown.
+- **Several machines at once** (`app/link_several.rs`): here the app makes the codes itself, after one
+  dialog that lists every machine, the direction and the access. "Link" takes the plan that was
+  drawn with it; each link is held against that plan before its code is asked for and again before
+  the code is used, and a machine with another name or address since gets none. A code is in the
+  answer of the server that made it until the window's next look and then in one
+  `peerLinks.link`; only its id is kept, to end it when the link fails or the dialog goes. A code
+  whose request got no answer has no id here and ends by its own time, five minutes. After a run
+  the lists of links are asked for again, and until then nothing can be picked: a link made without
+  an answer is not made twice. Unlike the web app a machine that cannot make codes for links, or
+  whose session is not known yet, is said so before the press.
+- With one machine picked and a plus dropped on it, or on a group, `Graph::link_action` says which
+  dialog it is, as `fleetLinkAction` does. Machines known only from links need a code each and are
+  offered one by one.
 
 ## The report box
 

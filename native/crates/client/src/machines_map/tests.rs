@@ -62,7 +62,7 @@ fn the_links_that_are_offered_are_the_web_apps() {
     ))
     .expect("the recording");
     let now = crate::time::millis(NOW).expect("a time");
-    let (mut offered, mut back) = (0, 0);
+    let (mut offered, mut back, mut several) = (0, 0, 0);
     for case in cases {
         let name = &case["name"];
         let machines = case["machines"].as_array().expect("machines");
@@ -80,6 +80,27 @@ fn the_links_that_are_offered_are_the_web_apps() {
             });
             assert_eq!(json!(told), one[2], "{name}: {source} to {target}");
         }
+        let folded = stacks(&graph, &BTreeSet::new());
+        for one in case["actions"].as_array().expect("actions") {
+            let picked = one[1]
+                .as_array()
+                .expect("machines")
+                .iter()
+                .map(text)
+                .collect();
+            let action = graph.link_action(&folded, &picked, &text(&one[0]), one[2].as_str());
+            several += usize::from(matches!(action, Some(Action::Several(_))));
+            let sorted = |mut ids: Vec<String>| {
+                ids.sort();
+                ids
+            };
+            let told = action.map(|action| match action {
+                Action::Several(ids) => json!(["several", sorted(ids)]),
+                Action::NeedCodes(ids) => json!(["codes", sorted(ids)]),
+                Action::One(to) => json!(["one", to.map(|(_, offer)| offer.renews)]),
+            });
+            assert_eq!(json!(told), one[3], "{name}: {one}");
+        }
         let edges = graph.links.iter();
         let told: Vec<&str> = edges
             .filter(|one| graph.link_back_offered(one))
@@ -88,7 +109,10 @@ fn the_links_that_are_offered_are_the_web_apps() {
         back += told.len();
         assert_eq!(json!(told), case["back"], "{name}");
     }
-    assert!(offered > 100 && back > 10, "{offered} {back}");
+    assert!(
+        offered > 100 && back > 10 && several > 100,
+        "{offered} {back} {several}"
+    );
 }
 
 #[test]

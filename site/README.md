@@ -19,4 +19,6 @@ The picture of the app is the app's own drawing of its scenes `light` and `dark`
 
 The page needs no script to be read. Its numbers have a date: `numbers.json` for the wall, the table in `src/index.html` for the speed. When one is counted or measured again, change it, its date and its heading.
 
+`robots.txt` and `sitemap.xml` tell search engines about the page, and the block `application/ld+json` in `src/index.html` gives them its name. Cloudflare can put its own lines in front of `robots.txt`; look at the live file after a deploy.
+
 The font is Archivo, under the SIL Open Font License (`src/archivo-LICENSE.txt`).

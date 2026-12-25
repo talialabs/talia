@@ -4,6 +4,7 @@
 
 pub mod about;
 pub mod access;
+pub(crate) mod access_copies;
 mod access_extras;
 pub mod acp_registry;
 pub(crate) mod action_copies;
@@ -35,6 +36,7 @@ pub mod carry;
 pub mod changes;
 mod children;
 mod chimes;
+pub mod closing;
 pub mod code_blocks;
 pub mod codex_setup;
 pub mod comment_help;
@@ -85,6 +87,7 @@ pub mod layout_page;
 pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
+pub mod link_several;
 pub mod linked;
 pub mod linking;
 pub mod links;
@@ -336,6 +339,8 @@ pub struct App {
     /// The machine that was opened for a settings page about it, and the page
     /// (`app/settings_machine.rs`).
     pub(super) page_machine: Option<(String, settings::Page)>,
+    /// The open settings page, for the machines that get its default permissions.
+    access_opened: Option<access_copies::Opened>,
     /// The server whose provider was picked on the page Voice, while that is asked about.
     pub(super) voice_asks: Option<String>,
     /// What was asked for there before that server had said what it takes.
@@ -400,6 +405,7 @@ pub struct App {
     pub(crate) web_engine: Option<Rc<dyn crate::web_engine::Engine>>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    pub link_several: link_several::State,
     renaming: Option<rename::Renaming>,
     /// The folder of threads without a project that another server makes.
     scratch: Vec<scratch::Asked>,
@@ -418,6 +424,8 @@ pub struct App {
     tidy: tidy::Shared,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
+    /// Whether the app goes on without its window.
+    closing: closing::State,
     /// The window about a group of threads.
     pub(crate) groups: thread_groups::Groups,
     /// What the short thread list keeps.
@@ -656,6 +664,8 @@ pub struct Main {
     families: families::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
+    /// What the dialog that links several machines asked of this server.
+    link_errands: link_several::Errands,
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_mark: browser_mark::State,
@@ -715,6 +725,7 @@ pub struct Main {
     pub generators: text_generators::State,
     pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
+    pub(crate) access_copies: access_copies::State,
     pub(crate) action_copies: action_copies::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -919,6 +930,7 @@ impl App {
             asked: std::cell::Cell::new(false),
             had_keyboard: None,
             page_machine: None,
+            access_opened: None,
             voice_asks: None,
             voice_wish: None,
             split: crate::pane_view::Split::default(),
@@ -945,6 +957,7 @@ impl App {
             pages_here: false,
             web_engine: None,
             machines: machines::State::default(),
+            link_several: link_several::State::default(),
             renaming: None,
             scratch: Vec::new(),
             window: beside::Window::default(),
@@ -954,6 +967,7 @@ impl App {
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
             tidy: tidy::Shared::default(),
+            closing: closing::State::default(),
             away: false,
             still: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
@@ -1241,6 +1255,7 @@ impl App {
         main.watch_clones();
         main.watch_restoring();
         main.window_is(!self.away, self.time());
+        main.threads.closed = self.is_window_closed();
         Ok(Box::new(main))
     }
 
@@ -1420,18 +1435,19 @@ pub enum Parting {
 pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
     // While the files are waited for or asked about, the drafts have been answered.
     if app.leaving().is_none() && app.ask_before(Parting::Quit) {
-        // The question is in the window, which may be hidden or minimised.
-        tx.unhide_app();
-        tx.focus_window("main");
+        // The question is in the window, which may be closed, hidden or minimised.
+        app.come_forward(tx);
         QuitResponse::Defer
     } else {
         app.quit_asked(tx)
     }
 }
 
-/// So does closing the window.
+/// So does closing the window, where the app ends with it.
 pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
-    if app.leaving().is_none() && app.ask_before(Parting::Close) {
+    if let Some(answer) = app.put_away(tx) {
+        answer
+    } else if app.leaving().is_none() && app.ask_before(Parting::Close) {
         CloseResponse::Defer
     } else if app.files_allow(Parting::Close, tx) {
         CloseResponse::Close
@@ -1635,6 +1651,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
     changed |= app.pass_mark_on(tx);
     changed |= app.relay_handoff_links();
+    changed |= app.tend_link_several();
     changed |= app.relay_adoptions();
     changed |= app.relay_added(tx);
     changed |= app.relay_sought(tx);
@@ -1704,6 +1721,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.each_on_window(|app| updates::tick(app, now, tx));
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
+    closing::tick(app, now, tx);
     changed |= snapshot_settings::tick(app, now, tx);
     app.each_on_window(|app| {
         activity::tick(app, now, tx);
@@ -1890,8 +1908,12 @@ impl Main {
             changed |= turned;
             wakes.at(crate::web_engine::WAKE, due);
         });
+        let (turned, due) = self.tick_live(now);
+        changed |= turned;
+        wakes.at(crate::web_engine::WAKE, due);
         self.trial_of_media();
         self.trial_of_page();
+        self.trial_of_app();
         self.still_sent_tiles();
         self.every_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);
@@ -2022,6 +2044,7 @@ impl Main {
             handoff: handoff::State::default(),
             families: families::State::default(),
             handoff_link: handoff_link::State::default(),
+            link_errands: link_several::Errands::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_mark: browser_mark::State::default(),
@@ -2079,6 +2102,7 @@ impl Main {
             generators: text_generators::State::default(),
             usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
+            access_copies: access_copies::State::default(),
             action_copies: action_copies::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
@@ -2520,9 +2544,7 @@ impl Main {
             }
             Event::Seen { number, seen } => {
                 self.record_seen(number, &seen);
-                if !self.page_socket(number, &seen) {
-                    self.every_pane(|main| main.browser_seen(number, &seen));
-                }
+                self.every_pane(|main| main.browser_seen(number, &seen));
             }
             Event::NotAnswered {
                 thread,

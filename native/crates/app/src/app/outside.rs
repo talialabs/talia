@@ -892,6 +892,14 @@ impl Main {
         self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
     }
 
+    /// The same before the usage takes their place.
+    pub(super) fn ask_to_see_usage(&mut self, now: Millis) {
+        self.ask_to_leave("to see the usage", move |main, _| {
+            main.close_settings();
+            main.open_usage(now);
+        });
+    }
+
     /// The same before what the search of the settings finds takes the place of the page. The words
     /// stay in the field meanwhile, and more may be typed.
     pub(super) fn ask_to_search(&mut self) {
@@ -1494,8 +1502,7 @@ fn opened(app: &mut App, request: Request, tx: &mut Tx) {
     {
         main.notify(Notice::error("Could not open it").text(why));
     }
-    tx.unhide_app();
-    tx.focus_window("main");
+    app.come_forward(tx);
 }
 
 /// How this process goes on: as the app, unless one runs already and took what it was given.
@@ -1629,8 +1636,7 @@ fn listen_for_commands(host: &rune::App<App>) {
                     return;
                 }
                 app.open_workspace(request, answer, tx);
-                tx.unhide_app();
-                tx.focus_window("main");
+                app.come_forward(tx);
             });
         });
     });
@@ -1679,6 +1685,16 @@ impl Start {
         // read the arguments itself.
         #[cfg(target_os = "macos")]
         let host = host.on_open_url(opened_link).on_open_files(opened_files);
+        // There the app goes on when its window is closed. Rune answers the Dock icon by itself.
+        #[cfg(target_os = "macos")]
+        let host = {
+            let window = host.handle();
+            let outlives =
+                move |app: &mut App, _: &mut Tx| app.outlives_window(move || window.open());
+            host.handle().update(outlives);
+            // A window that cannot be opened is said by Rune, and the Dock icon tries again.
+            host.keep_running()
+        };
         let handle = host.handle();
         let request = self.request;
         // The first of an empty queue is never refused.

@@ -43,8 +43,11 @@ async function count() {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.hostname.startsWith("www.")) {
-      url.hostname = url.hostname.slice(4);
+    // One address for the page, so that search engines do not see it twice. Only on the real domain: `wrangler dev` is http.
+    const plain = url.protocol === "http:" && /(^|\.)talialabs\.dev$/.test(url.hostname);
+    if (plain || url.hostname.startsWith("www.")) {
+      url.protocol = "https:";
+      url.hostname = url.hostname.replace(/^www\./, "");
       return Response.redirect(url.toString(), 301);
     }
     if (url.pathname === "/github") return Response.redirect("https://github.com/talialabs/talia", 302);

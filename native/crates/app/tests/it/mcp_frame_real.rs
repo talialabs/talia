@@ -1,12 +1,18 @@
-//! An app of an MCP server on the real server: the answer shows it, its document runs in the
-//! server's browser, and what it calls reaches the server it came from. The agent and its MCP
-//! server are scripted (`mcp_board.py`).
+//! An app of an MCP server on the real server: the answer shows it, its document can be got from this
+//! machine, and what it calls reaches the server it came from. The agent and its MCP server are
+//! scripted (`mcp_board.py`), and so is the web engine: `native/web-linux/try` runs a real one.
 
+use std::io::{Read as _, Write as _};
+use std::net::TcpStream;
 use std::os::unix::fs::PermissionsExt as _;
+use std::rc::Rc;
 use std::time::Duration;
 
 use rune::{Env, Runtime};
+use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::web_engine::mcp::Said;
+use talia_native::web_engine::scripted::{Page, Scripted};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_testing::{Home, Server as Talia, server_program};
@@ -49,15 +55,44 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
     })
 }
 
+/// The app posts this to its host.
+fn posts(page: &Page, data: Value) {
+    page.says.borrow_mut().push(Said::App(data));
+}
+
+/// Waits for the answer to the app's request `id`.
+fn answered(runtime: &mut Runtime<App>, page: &Page, id: u64) -> Value {
+    let answer = std::cell::RefCell::new(Value::Null);
+    until(runtime, "an answer to the app", |_| {
+        let mut told = page.told().into_iter();
+        if let Some(mut told) = told.find(|told| told["data"]["id"] == id) {
+            answer.replace(told["data"].take());
+        }
+        !answer.borrow().is_null()
+    });
+    answer.take()
+}
+
+/// What is at an address of this machine, with its headers.
+fn get(address: &str) -> String {
+    let (at, path) = { address.strip_prefix("http://") }
+        .and_then(|rest| rest.split_once('/'))
+        .expect("an address");
+    let mut stream = TcpStream::connect(at).expect("the door");
+    write!(
+        stream,
+        "GET /{path} HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n"
+    )
+    .expect("asked");
+    let mut got = String::new();
+    stream.read_to_string(&mut got).expect("answered");
+    got
+}
+
 #[test]
 fn a_real_server_shows_an_mcp_app_and_carries_its_calls() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
-    // Without a browser here the server would download one.
-    if !home.browser() {
-        eprintln!("no chrome-headless-shell here: skipped");
-        return;
-    }
     let calls = board(&home);
     let (server, link) = tokio.block_on(async {
         let server = Talia::start(&home, 0).await;
@@ -77,10 +112,44 @@ fn a_real_server_shows_an_mcp_app_and_carries_its_calls() {
         main.is_some_and(|main| main.thread().is_some())
     });
     settle(&mut runtime);
+    let engine = Scripted::default();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_web_engine(Some(Rc::new(engine.clone())), None);
     runtime.click("composer");
     enter(&mut runtime, "show the board");
 
-    // The document ran, was refused one call, and asks for the other.
+    until(&mut runtime, "the app", |_| !engine.0.borrow().is_empty());
+    let page = Rc::clone(&engine.0.borrow()[0]);
+    let document = get(&page.address);
+    assert!(document.starts_with("HTTP/1.1 200 "), "{document}");
+    for part in [
+        "content-security-policy: sandbox allow-scripts allow-forms\r\n",
+        "t3-mcp-app-document",
+        "The harbour board",
+    ] {
+        assert!(document.contains(part), "{part}: {document}");
+    }
+    let beside = page.address.replace("/app.html?", "/other.html?");
+    assert!(get(&beside).starts_with("HTTP/1.1 404 "));
+
+    // What the document does: it is refused one call, and asks for the other.
+    page.says.borrow_mut().push(Said::Born);
+    let call = |id: u64, method: &str, params: Value| {
+        let data = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+        posts(&page, data);
+    };
+    let hello = json!({ "protocolVersion": "2026-01-26", "appCapabilities": {},
+        "appInfo": { "name": "board", "version": "1" } });
+    call(1, "ui/initialize", hello);
+    answered(&mut runtime, &page, 1);
+    call(
+        2,
+        "tools/call",
+        json!({ "name": "refresh_board", "arguments": {} }),
+    );
+    let refused = answered(&mut runtime, &page, 2)["error"]["message"].take();
+    let bump = json!({ "name": "bump", "arguments": { "said": refused } });
+    call(3, "tools/call", bump);
     until(&mut runtime, "the question of the app", |runtime| {
         says(runtime, "Allow board to run bump?")
     });

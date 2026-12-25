@@ -28,7 +28,6 @@ use rune::{
 };
 use talia_native_parts::popover;
 
-use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 
@@ -403,9 +402,9 @@ fn is_split(app: &App) -> bool {
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which
-/// is not in it, and the usage page is drawn instead of the panes. Any other page is a tab in one.
+/// is not in it.
 fn alone(main: &Main) -> bool {
-    main.is_alone() || main.page() == Some(Page::Usage)
+    main.is_alone()
 }
 
 /// The room of a pane, which what floats in it stays inside: the pane cuts what goes past it.

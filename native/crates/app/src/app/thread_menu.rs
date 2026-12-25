@@ -270,6 +270,7 @@ impl Main {
         if !self.writing_in_settings() && self.settings_page().is_some() {
             self.close_settings();
         }
+        self.leave_usage();
         if self.pane_of(thread).is_some() {
             self.go_to(thread);
         }

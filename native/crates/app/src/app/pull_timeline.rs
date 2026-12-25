@@ -34,11 +34,27 @@ impl Main {
             merged_at: detail.merged_at.as_deref(),
             closed_at: detail.closed_at.as_deref(),
         };
-        let mut rows = timeline::rail(&life, activity);
-        if self.pull_timeline.oldest_first {
-            rows.reverse();
-        }
-        Some(rows)
+        let rail = timeline::rail(&life, activity);
+        let talk = self.pull_page()?.talk.as_ref();
+        let items = talk.map_or(&[][..], |talk| &talk.items);
+        let oldest_first = self.pull_timeline.oldest_first;
+        Some(timeline::with_talk(rail, items, oldest_first))
+    }
+
+    /// How many comments and commits there are, once the activity has been read.
+    #[must_use]
+    pub fn pull_timeline_counts(&self) -> Option<(u64, u64)> {
+        let activity = self.pull_code.activity.get(&self.shown_pull()?.key)?;
+        let held = |list: &str| {
+            activity[list]
+                .as_array()
+                .map_or(0, |list| list.len() as u64)
+        };
+        let comments = activity["commentCount"].as_u64();
+        Some((
+            comments.unwrap_or_else(|| held("comments")),
+            held("commits"),
+        ))
     }
 
     /// Kept as it is scrolled, so that the way back to the tab ends where it was left.

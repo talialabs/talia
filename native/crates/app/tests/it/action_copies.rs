@@ -301,7 +301,7 @@ fn a_machine_that_comes_while_the_form_is_open_gets_no_command() {
     connection(&mut runtime, Connection::Connecting { failures: 3 });
     open(&mut runtime, Main::new_page_action);
     connection(&mut runtime, Connection::Connected { failures: 0 });
-    let late = "Saved on Desk only. Came only now, so left out: Tower.";
+    let late = "Saved on Desk only. Left out until this is opened again: Tower.";
     assert!(shows(&runtime, late));
     write(&mut runtime, "Build", "make all");
     desk(&mut runtime, takes);
@@ -312,6 +312,27 @@ fn a_machine_that_comes_while_the_form_is_open_gets_no_command() {
     // The next form names it from the start.
     open(&mut runtime, Main::new_page_action);
     assert!(shows(&runtime, "Saved on Desk and Tower."));
+}
+
+/// Its form said that it is left out, and may have been believed.
+#[test]
+fn a_machine_that_was_away_while_the_form_is_open_gets_no_command() {
+    let (mut runtime, _) = page();
+    open(&mut runtime, Main::new_page_action);
+    assert!(shows(&runtime, "Saved on Desk and Tower."));
+    for state in [
+        Connection::Connecting { failures: 3 },
+        Connection::Connected { failures: 0 },
+    ] {
+        tower(&mut runtime, |main| main.view.connection = state);
+        settle(&mut runtime);
+    }
+    let late = "Saved on Desk only. Left out until this is opened again: Tower.";
+    assert!(shows(&runtime, late));
+    write(&mut runtime, "Build", "make all");
+    desk(&mut runtime, takes);
+    settle(&mut runtime);
+    assert!(tower(&mut runtime, sent).is_empty());
 }
 
 /// As for the form: the list of `t3.json` stays open for as long as the person likes.
@@ -346,7 +367,7 @@ fn a_machine_that_comes_while_the_imports_are_open_gets_none() {
         main.view.connection = Connection::Connected { failures: 0 };
     });
     settle(&mut runtime);
-    assert!(shows(&runtime, "Imported on Desk only. Came only now"));
+    assert!(shows(&runtime, "Imported on Desk only. Left out until"));
     press(&mut runtime, "import-action-0");
     desk(&mut runtime, takes);
     settle(&mut runtime);

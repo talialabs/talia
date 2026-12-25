@@ -6,7 +6,8 @@
 //! `media-video` plays the one again and again, `media-sound` first the one and then the other.
 //!
 //! `web-page` opens an HTML file of that thread's project in the side panel and says when the web
-//! engine has it.
+//! engine has it. `mcp-app` opens the thread with an app of an MCP server and says when the app has
+//! heard its host, called its tool and asked for its height.
 //!
 //! In a build for the trial of the update ([`TRIAL`]) `update` presses the arrow once a version is
 //! ready. In every other build it does nothing.
@@ -25,6 +26,8 @@ use super::right::Surface;
 const NAME: &str = "TALIA_APP_TRIAL";
 /// Its value that opens an HTML file.
 const PAGE: &str = "web-page";
+/// Its value that opens the thread with an app.
+const BOARD: &str = "mcp-app";
 
 /// Whether an update that is ready is installed without a press.
 pub(super) fn updates() -> bool {
@@ -42,6 +45,9 @@ impl Main {
             eprintln!("talia: connected, {threads} threads listed");
             if trial.starts_with("media-") || trial == PAGE {
                 self.open_thread("media");
+            }
+            if trial == BOARD {
+                self.open_thread("board");
             }
             if trial == "new-thread" {
                 self.new_thread();
@@ -65,6 +71,18 @@ impl Main {
             && SAID.set(()).is_ok()
         {
             eprintln!("talia: the web engine has the page");
+        }
+    }
+
+    /// Whenever the apps were looked at.
+    pub(super) fn trial_of_app(&mut self) {
+        static SAID: OnceLock<()> = OnceLock::new();
+        if SAID.get().is_none()
+            && std::env::var(NAME).is_ok_and(|trial| trial == BOARD)
+            && { self.html.live.all().iter() }.any(|live| live.ready && live.height == 300)
+            && SAID.set(()).is_ok()
+        {
+            eprintln!("talia: the app has done all it can");
         }
     }
 

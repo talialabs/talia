@@ -166,6 +166,7 @@ mod limits_panel_view;
 mod link_card;
 mod link_menu_view;
 mod link_scenes;
+mod link_several_view;
 mod linked_scenes;
 mod linked_view;
 mod linking_view;
@@ -554,6 +555,7 @@ fn host_in(
         app.unseen = !visible;
         app.hold_pictures(tx);
         if visible {
+            app.window_is_back();
             app.woke(Wake::Seen);
         }
     })
@@ -577,6 +579,7 @@ fn host_in(
     .on_network_change(|app: &mut App, status, _| app.network_changed(status))
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
+    .on_close(app::closing::closed)
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0))
     .on_placement(app::window_frame::placed)
@@ -962,8 +965,10 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Nor from a card that is answered, in whichever pane it is.
     let asked = main.is_asked();
     let just_asked = app.asked.replace(asked);
-    // Nor within the settings: a control of the next page would have it unasked.
-    if main.settings_page().is_some()
+    // Nor within the settings or the usage: a control of the next page would have it unasked.
+    // Nor when the usage has just gone: the message field has it next.
+    if main.panes_covered()
+        || main.usage.stood
         || pane_view::loses_focus(app)
         || app.answering.is_some()
         || asked
@@ -1109,9 +1114,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let removing = subject
         .and_then(|main| app.of_machine(about, || project_menu::dialog(look, app, main)))
         .map(of_page);
-    // The settings stand in the place of the thread: what they cover is drawn and does nothing.
+    // The settings, and the usage, stand in the place of the thread: what they cover is drawn and
+    // does nothing.
     let settings = settings_page::view(app, main, dark, cx.window_size());
-    let covered = settings.is_some();
+    let usage = pages_view::in_their_place(app, main, dark, cx.window_size());
+    let covered = settings.is_some() || usage.is_some();
     let under = |drawn: El| if covered { drawn.inert() } else { drawn };
     let threads = sidebar::view(app, main, app.chrome_dark(dark), width);
     let threads =
@@ -1167,7 +1174,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())
         .children(plan::overlays(app, main, dark))
-        .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main, cx.window_size()))
@@ -1177,7 +1183,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(app, look, main))
-        .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
@@ -1195,8 +1200,18 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(background_view::dialog(app, main, dark, cx.window_size()))
-        .children((!covered).then(settings_page::away))
+        .children(settings.is_none().then(settings_page::away))
         .children(settings.into_iter().flatten())
+        .children(usage.is_none().then(usage_view::away))
+        .children(usage.into_iter().flatten())
+        // Its key works on the usage page too.
+        .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
+        // Wider than the list it belongs to, which stays in use beside these two.
+        .children(
+            pressure_view::overlays(app, main, dark)
+                .into_iter()
+                .filter(|_| !settings_page::covers_threads(main, width)),
+        )
         .children(report_box_view::overlay(app, dark, cx.window_size()))
         .child(hears_every_press())
         // Wider than the list it belongs to, which stays in use beside the settings.
@@ -1207,7 +1222,6 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(removing)
-        .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
         .children(workflows_view::parting(app, look, cx.window_size()))

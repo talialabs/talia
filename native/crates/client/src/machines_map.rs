@@ -15,9 +15,11 @@ use crate::handoff::{Health, Link};
 use crate::pull_code::order::primary;
 use crate::time::Millis;
 
+mod batch;
 mod layout;
 pub mod moves;
 mod offers;
+pub use batch::{Action, in_box};
 pub use layout::{
     Arrow, Badge, Column, Layout, LinkLine, Place, Rect, RouteLine, StackLine, StackShape, TwoWay,
     View, canvas_height, fit, layout, layout_width,

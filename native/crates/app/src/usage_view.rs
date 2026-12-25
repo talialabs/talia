@@ -1,8 +1,8 @@
-//! The usage page (`UsagePage.tsx`): a sheet over everything, with the limits of every account and,
-//! under them, what the agents' sessions cost, or how many tokens they took, over a chosen span.
+//! The usage page (`UsagePage.tsx`), in the place of the thread as the settings are: the limits of
+//! every account and, under them, what the agents' sessions cost, or how many tokens they took, over a chosen span.
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, col, el, hex, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
 
@@ -12,7 +12,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
-use crate::{agent_sign, settings_page, usage_limits_view, usage_model_view};
+use crate::{agent_sign, settings_page, sidebar, tabs_view, usage_limits_view, usage_model_view};
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
 const BIG: TextStyle = TextStyle::new(16.0, 500.0);
@@ -22,50 +22,57 @@ const COLUMN: f32 = 120.0;
 /// The widest the page is read.
 const CONTENT: f32 = 1040.0;
 const GUTTER: f32 = 24.0;
-/// Narrower sheets stack what stands side by side.
+/// A narrower page stacks what stands side by side.
 const WIDE: f32 = 860.0;
 
 /// The two parts of the page, by which the shortcuts find them.
 pub(crate) const LIMITS: &str = "usage-limits";
 pub(crate) const SPEND: &str = "usage-spend";
 
-/// Below this width of the sheet the periods are a select, and below the second they have a line of
+/// Below this width of the page the periods are a select, and below the second they have a line of
 /// their own with the button beside them.
 const SEGMENTED: f32 = 760.0;
 const ONE_LINE: f32 = 500.0;
 
-/// Over everything, as the settings are.
-pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
+/// The page, by which it is told whether the keyboard is in it, and what it opens over the window.
+const PANE: &str = "usage";
+const OVER: &str = "usage-overlay";
+
+/// Beside the list of the threads, in the place of the panes as the settings are, and what it opens
+/// over the whole window.
+pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
     let look = app.look(dark);
-    let (x, y) = if window.0 < 900.0 {
-        (16.0, 16.0)
-    } else {
-        (80.0, 40.0)
-    };
-    let wide = window.0 - 2.0 * x >= WIDE;
+    let (left, across) = settings_page::room(main, window.0);
+    let wide = across >= WIDE;
     let mut layer = Vec::new();
     let together = app.usage_together();
-    let header = header(look, main, &together, window.0 - 2.0 * x, &mut layer);
-    let width = (window.0 - 2.0 * x).min(CONTENT) - 2.0 * GUTTER;
+    // Over the list of the threads the window's own buttons are in its corner.
+    let covers = settings_page::covers_threads(main, window.0);
+    let before = if covers {
+        sidebar::WINDOW_BUTTONS
+    } else {
+        GUTTER
+    };
+    let header = header(look, main, &together, across - before + GUTTER, &mut layer);
+    let width = across.min(CONTENT) - 2.0 * GUTTER;
     let parts = body(app, look, main, &together, width, wide, &mut layer);
     let details = { together.totals.as_ref() }
         .and_then(|totals| usage_model_view::dialog(app, look, main, totals));
-    let sheet = col()
-        .key("usage")
-        .role("dialog")
+    let pane = col()
+        .key(PANE)
+        .role("region")
         .label("Usage")
-        .w_full()
+        .absolute(left, 0.0)
+        .w(across)
         .h_full()
-        .clip_rounded(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_page();
-            }
-        })
-        .child(header)
+        .fill(look.panel)
+        .hit()
+        .focusable(true)
+        .tab_index(-1)
+        .on_escape(escape)
+        .escape_band(crate::keys::SETTINGS)
+        .child(el().key("usage-came").on_mount(came))
+        .child(header.pl(before))
         .child(
             col()
                 .key("usage-content")
@@ -85,21 +92,52 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                         .gap(28.0)
                         .children(parts),
                 ),
-        )
+        );
+    let over = col()
+        .key(OVER)
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
         .children(layer)
         .children(details)
         .children(crate::usage_rest_view::dialog(app, look, main, window))
         .children(crate::usage_credit_view::question(app, look, main));
-    col()
-        .key("usage-layer")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .px(x)
-        .py(y)
-        .fill(Color::BLACK.alpha(if dark { 0.55 } else { 0.3 }))
-        .hit()
-        .child(sheet)
+    [pane, over]
+}
+
+/// The page has the keyboard when it comes, and none of its controls gets it unasked.
+fn came(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.usage.stood = true;
+        tx.focus(PANE, false);
+    }
+}
+
+/// Escape leaves the page, but not from the list of the threads.
+fn escape(app: &mut App, tx: &mut Tx) {
+    if tx.focus_within("sidebar") {
+        return;
+    }
+    if let Some(main) = app.main_mut() {
+        main.leave_usage();
+    }
+}
+
+/// Stands in the window while the page does not, and gives the keyboard back to what has it
+/// without it.
+pub(crate) fn away() -> El {
+    el().key("usage-away")
+        .on_mount(|app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            if std::mem::take(&mut main.usage.stood)
+                && main.settings_page().is_none()
+                && (tx.focused().is_none() || tx.focus_within(PANE) || tx.focus_within(OVER))
+            {
+                tabs_view::focus(main, tx);
+            }
+        })
 }
 
 fn button(look: &Look, key: &str, words: &str) -> El {
@@ -289,10 +327,11 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
         })
     };
     let close = tool(look, "close-usage", &icons::CLOSE, "Close usage")
-        .autofocus()
+        .help("Close (Esc)")
+        .press_on_return()
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.close_page();
+                main.leave_usage();
             }
         });
     let crumbs = row()
@@ -322,12 +361,14 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
         col().child(left).child(tools)
     };
     row()
-        .min_h(48.0)
-        .pl(20.0)
-        .pr(8.0)
+        .key("usage-bar")
+        .min_h(52.0)
+        .w_full()
+        .pr(12.0)
         .py(8.0)
         .gap(8.0)
         .items_center()
+        .window_drag()
         .child(said.key("usage-head").grow(1.0).min_w(0.0).gap(8.0))
         .child(close)
 }

@@ -128,6 +128,12 @@ impl Main {
         &self.project_setup.told
     }
 
+    /// Of those, only the ones an import still reaches.
+    pub(super) fn keep_told_of_import(&mut self, reach: &[There]) {
+        let told = &mut self.project_setup.told;
+        told.retain(|told| reach.iter().any(|one| one.is(told)));
+    }
+
     /// Opens or closes the list of the scripts the page's `t3.json` has.
     pub fn toggle_import_scripts(&mut self) {
         self.project_setup.importing = !self.project_setup.importing;

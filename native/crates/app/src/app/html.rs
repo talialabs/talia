@@ -32,6 +32,15 @@ pub struct Size {
     pub background: u32,
 }
 
+impl Size {
+    /// The colour it stands on.
+    #[must_use]
+    pub fn ground(&self) -> [u8; 3] {
+        let [_, red, green, blue] = self.background.to_be_bytes();
+        [red, green, blue]
+    }
+}
+
 /// Where in a pane a page is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Place {

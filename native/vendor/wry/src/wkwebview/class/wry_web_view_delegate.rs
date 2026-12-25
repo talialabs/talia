@@ -42,32 +42,19 @@ define_class!(
         let _span = tracing::info_span!(parent: None, "wry::ipc::handle").entered();
 
         let ipc_handler = &this.ivars().ipc_handler;
-        let body = msg.body();
-        if let Ok(body) = body.downcast::<NSString>() {
-          let js_utf8 = body.UTF8String();
-
-          let frame_info = msg.frameInfo();
-          let request = frame_info.request();
-          let url = request.URL().unwrap();
-          let absolute_url = url.absoluteString().unwrap();
-          let url_utf8 = absolute_url.UTF8String();
-
-          if let (Ok(url), Ok(js)) = (
-            CStr::from_ptr(url_utf8).to_str(),
-            CStr::from_ptr(js_utf8).to_str(),
-          ) {
-            if let Ok(r) = Request::builder().uri(url).body(js.to_string()) {
-              ipc_handler(r);
-            } else {
-              #[cfg(feature = "tracing")]
-              tracing::warn!("WebView received invalid IPC request: {}", js);
-            }
-            return;
-          }
-        }
-
-        #[cfg(feature = "tracing")]
-        tracing::warn!("WebView received invalid IPC call.");
+        // talia: whoever listens hears of every message, so that it can count them: of one that is
+        // no text, or text with half a sign in it, as an empty one.
+        let js = msg.body().downcast::<NSString>().ok().and_then(|body| {
+          let utf8 = body.UTF8String();
+          (!utf8.is_null()).then(|| CStr::from_ptr(utf8).to_string_lossy().into_owned())
+        });
+        // talia: a frame need not have an address, or one that is an `http::Uri`.
+        let url = msg.frameInfo().request().URL().and_then(|url| url.absoluteString());
+        let url = url.map(|url| url.to_string()).unwrap_or_default();
+        let uri = url.parse().unwrap_or(http::Uri::from_static("/"));
+        let mut request = Request::new(js.unwrap_or_default());
+        *request.uri_mut() = uri;
+        ipc_handler(request);
       }
     }
   }

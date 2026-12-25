@@ -200,7 +200,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::ChooseAutoSettle => return main.palette_enter(Page::AutoSettle),
         _ => close(main, tx),
     }
-    // The usage page lies over the whole window: what is chosen would be under it.
+    // The usage page lies over the panes: what is chosen would be under it.
     // How the app looks can be changed wherever one is.
     let looks = matches!(
         command,
@@ -215,9 +215,13 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
     }
-    // What leads somewhere else leaves the settings behind; a dialog would be under them.
+    // What leads somewhere else leaves the settings behind; a dialog would be under them. The usage
+    // takes their place itself, and asks before what is not saved is lost.
     if !looks
-        && !matches!(command, Command::Settings(_) | Command::Setting(_))
+        && !matches!(
+            command,
+            Command::Settings(_) | Command::Setting(_) | Command::Usage
+        )
         && main.settings_page().is_some()
     {
         main.close_settings();

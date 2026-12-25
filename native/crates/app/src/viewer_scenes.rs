@@ -22,6 +22,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("answer-pictures-dark", |app| answered(app, true)),
     ("table-pictures", |app| saying(app, false, LINED)),
     ("table-pictures-dark", |app| saying(app, true, LINED)),
+    ("gone-pictures", |app| saying(app, false, GONE)),
+    ("gone-pictures-dark", |app| saying(app, true, GONE)),
     ("tool-pictures", |app| looked(app, false)),
     ("tool-pictures-dark", |app| looked(app, true)),
     ("drawing", |app| drawn(app, false)),
@@ -55,6 +57,17 @@ const LINED: &str = "Before and after, side by side:\n\n\
 | Harbour | ![The harbour](https://pictures.invalid/harbour.png) | ![The lost one](charts/gone.png) |\n\n\
 The sign ![lamp](signs/lamp.png) stands for a lamp that is lit.\n\n\
 - ![lamp](signs/lamp.png) the north lamp\n- the harbour from the quay: ![The quay](charts/quay.png)\n";
+
+/// Two pictures of one paragraph, and pictures whose files are gone: alone, two in one paragraph,
+/// among words, in a list and in a table.
+const GONE: &str = "Both pages:\n\n\
+![The old curves](charts/before.png) ![The new curves](charts/quay.png)\n\n\
+The harbour is gone:\n\n![The harbour from the quay](old/gone.png)\n\n\
+So are these two:\n\n![Left](left/gone.png)\n![Right, with a caption that is much longer than \
+the box it stands in and has to go on in a second line and a third one](right/gone.png)\n\n\
+In the middle of words ![a lamp](lamp/gone.png) nothing runs over anything.\n\n\
+- first ![the first](first/gone.png)\n- second\n\n\
+| Before | After |\n|---|---|\n| ![The old page](page/gone.png) | none |\n";
 
 /// An answer of these words, with what it names.
 pub fn saying(app: &mut App, dark: bool, words: &str) {
@@ -168,7 +181,9 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     let bytes: Arc<[u8]> = match source {
                         Source::File(bytes) => bytes,
                         Source::Path(path) => named(&path).into(),
-                        Source::Played(path) | Source::Shown { path, .. } => played(&path),
+                        Source::Played(path) | Source::App(path) | Source::Shown { path, .. } => {
+                            played(&path)
+                        }
                         Source::Own(_) | Source::Reach | Source::AgentIcon(_) => continue,
                         Source::Web(_) => named("/harbour.png").into(),
                         Source::Media { kind: true, .. } => b"image/png".as_slice().into(),

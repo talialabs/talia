@@ -531,8 +531,9 @@ async fn a_link_with_another_account_is_named_as_long_as_it_is_there() {
     machine.linked(false);
     let mut link = machine.read("secrets/connect-link.bin");
     link["service"] = "https://another.example".into();
+    let link_there = link;
     let path = machine.path("secrets/connect-link.bin");
-    std::fs::write(path, link.to_string()).unwrap();
+    std::fs::write(path, link_there.to_string()).unwrap();
     let code = json!({ "body": {
         "device_code": "the-device-code", "user_code": "ABCD-EFGH", "expires_in": 600,
         "interval": 1, "verification_uri": "https://page.example/device",
@@ -551,6 +552,59 @@ async fn a_link_with_another_account_is_named_as_long_as_it_is_there() {
     };
     assert!(said.contains("✓ Signed in"), "{said}");
     assert!(said.contains(open), "{said}");
+
+    // So does linking it with this one.
+    let person = Person::default();
+    let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    link.await.unwrap();
+    let said = person.said();
+    assert!(said.contains("through https://another.example"), "{said}");
+    // `unlink` would ask this service about it, and not the other.
+    assert!(!said.contains("unlink"), "{said}");
+    machine
+        .service
+        .answers([json!({ "body": { "ok": false } })]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(said.contains("If another one lists it"), "{said}");
+    assert!(!said.contains("page.example"), "{said}");
+
+    // While it is signed in there, it can be taken out there first.
+    machine.linked(false);
+    let mut signed_in = machine.read(sign_in);
+    signed_in["place"]["service"] = "https://another.example".into();
+    write(&signed_in);
+    std::fs::write(
+        machine.path("secrets/connect-link.bin"),
+        link_there.to_string(),
+    )
+    .unwrap();
+    let no = json!({ "status": 400, "body": { "error": "invalid_client" } });
+    machine.service.answers([no]);
+    let person = Person::default();
+    let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    link.await.unwrap_err();
+    let said = person.said();
+    assert!(said.contains("run `talia connect unlink` first"), "{said}");
+}
+
+#[tokio::test]
+async fn no_page_is_named_for_a_link_whose_page_is_not_known() {
+    let machine = Machine::new().await;
+    for (service, names_it) in [("https://another.example", false), ("", true)] {
+        machine.linked(false);
+        std::fs::remove_file(machine.path("connect/wanted.json")).unwrap();
+        std::fs::remove_file(machine.path("secrets/connect-sign-in.bin")).unwrap();
+        let mut link = machine.read("secrets/connect-link.bin");
+        if !service.is_empty() {
+            link["service"] = service.into();
+        }
+        let path = machine.path("secrets/connect-link.bin");
+        std::fs::write(path, link.to_string()).unwrap();
+        let said = machine.run(Command::Unlink).await.unwrap();
+        assert!(said.contains("still lists this machine"), "{said}");
+        assert_eq!(said.contains("https://page.example"), names_it, "{said}");
+    }
+    assert_eq!(machine.service.count(), 0);
 }
 
 #[tokio::test]
@@ -646,7 +700,7 @@ async fn the_users_own_tunnel_is_not_pushed_aside() {
 }
 
 #[tokio::test]
-async fn a_build_without_a_service_says_so() {
+async fn another_service_that_is_set_by_half_is_refused() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(ManualClock::at(START));
     let mut around = Around {
@@ -656,7 +710,9 @@ async fn a_build_without_a_service_says_so() {
             clock,
         },
         random: Arc::new(SystemRandom),
-        variable: &|_| None,
+        variable: &|name| {
+            (name == "TALIA_CONNECT_URL").then(|| "https://relay.example.org".to_owned())
+        },
         browser: Browser::Elsewhere,
         callback_port: 0,
         screen: Screen {
@@ -666,7 +722,11 @@ async fn a_build_without_a_service_says_so() {
         },
     };
     let refused = run(Command::Link(None), &mut around).await.unwrap_err();
-    assert!(refused.to_string().contains("not set up in this build"));
+    assert!(
+        refused
+            .to_string()
+            .contains("TALIA_CONNECT_PAGE_URL is not set")
+    );
     let status = run(Command::Status { json: false }, &mut around).await;
     assert!(status.unwrap().contains("not linked"));
     let left = run(Command::Logout, &mut around).await;

@@ -45,9 +45,13 @@ impl App {
         self.tend_page_machine();
     }
 
-    /// Something was opened from the list of the threads: the settings make room for it. Not what
+    /// Something was opened from the list of the threads: the usage and the settings make room for
+    /// it. Not what
     /// is written in them and not saved, before which the person is asked.
     pub(crate) fn leave_settings_for(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.leave_usage();
+        }
         let left = self
             .main_mut()
             .filter(|main| main.settings_page().is_some() && !main.writing_in_settings());

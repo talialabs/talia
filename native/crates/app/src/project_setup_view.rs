@@ -26,7 +26,7 @@ use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::preferences_view::{around, differs, listed, switch_of};
+use crate::preferences_view::{around, differs, listed, switch_of, with_machines};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset, setting,
     setting_noted, switch,
@@ -245,6 +245,9 @@ fn also_changed(look: &Look, main: &Main) -> Option<El> {
         let mut said = Vec::new();
         if !others.is_empty() {
             said.push(format!("Also changed on {}.", listed(others)));
+            if main.access_leaves_out() {
+                said.push("Permissions go only where their row says.".to_owned());
+            }
         }
         if !away.is_empty() {
             said.push(format!("Not connected, so left out: {}.", listed(away)));
@@ -831,7 +834,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             look,
             "Permissions",
             "Permissions for new threads in this project.",
-            differs(look, main, rules::ACCESS),
+            with_machines(look, main, differs(look, main, rules::ACCESS)),
             row_of(rules::ACCESS, "default permissions"),
             vec![permissions],
         ),

@@ -96,6 +96,7 @@ pub mod layout_prefs;
 pub mod layout_template;
 mod lenient;
 pub mod limits;
+pub mod link_batch;
 pub mod link_request;
 pub mod link_subject;
 pub mod linked;

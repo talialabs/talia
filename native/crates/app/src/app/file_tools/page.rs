@@ -250,6 +250,13 @@ impl Main {
         self.file_tools.waker = waker;
     }
 
+    pub(in crate::app) fn web_engine(&self) -> (Option<Rc<dyn Engine>>, Option<Waker>) {
+        (
+            self.file_tools.engine.clone(),
+            self.file_tools.waker.clone(),
+        )
+    }
+
     /// Has the web engine show the page at the address on this machine that `bytes` name. The same
     /// address again is the same page after a change: it is loaded anew at its place.
     fn run_file_page(&mut self, number: u64, bytes: &[u8]) {
@@ -529,6 +536,10 @@ mod tests {
     struct MadeUp(Rc<Told>);
 
     impl Engine for MadeUp {
+        fn run(&self, _: crate::web_engine::mcp::Opened) -> Rc<dyn Web> {
+            unreachable!("no app")
+        }
+
         fn open(&self, address: &str, _: Option<Waker>) -> Rc<dyn Web> {
             self.0.0.borrow_mut().push(format!("open {address}"));
             Rc::clone(&self.0) as Rc<dyn Web>

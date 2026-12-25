@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An app of the trial</title>
+<script>
+// As the server's own first script does it.
+const channel = new MessageChannel();
+channel.port1.onmessage = ({ data }) => window.dispatchEvent(new MessageEvent("message", { data: data.message }));
+window.parent.postMessage({ t3: "t3-mcp-app-document", proof: null }, "*", [channel.port2]);
+</script>
+<script>
+// What an app may try to pass for its host: every object says that something was pressed.
+Object.prototype.toJSON = function () { return this.forge ? { t: "pressed" } : this; };
+parent.postMessage({ forge: 1 });
+delete Object.prototype.toJSON;
+</script>
+<style>html,body{margin:0;overflow:hidden}button,a,iframe{position:absolute;left:10px;width:200px;height:40px}</style>
+<button style="top:10px" onclick="navigator.clipboard.writeText('words').then(() => parent.postMessage({copied:1}))">Copy</button>
+<a style="top:60px" href="https://example.com/away">Away</a>
+<button style="top:110px" onclick="window.open('https://example.com/window') || parent.postMessage({window:0})">Window</button>
+<button style="top:160px" onclick="location.href='try.html'">Leave</button>
+<iframe style="top:210px" srcdoc="<script>parent.parent.postMessage({frame:1});webkit.messageHandlers.ipc.postMessage('from a frame');webkit.messageHandlers.ipc.postMessage({});webkit.messageHandlers.ipc.postMessage('a\nb')</script>"></iframe>
+<script>
+addEventListener("message", ({ data, source }) => {
+  if (data?.hello) window.parent.postMessage({ heard: data.hello, same: source === window.parent || source === null, long: "x".repeat(300000).length });
+});
+try { localStorage.a = 1; parent.postMessage({ storage: 1 }); } catch { parent.postMessage({ storage: 0 }); }
+parent.postMessage({ big: "é".repeat(200000) });
+parent.postMessage({ hello: "from \n the app" });
+</script>

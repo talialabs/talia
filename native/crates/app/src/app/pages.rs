@@ -3,8 +3,8 @@
 //! A page is a tab of a thread ([`talia_native_client::tabs::Content::Page`]), with that thread's
 //! project chosen in the beginning: each thread has one of each at most, and it is told in the tab
 //! what is chosen on it, so that it is there again after a restart. A server shows one of a kind at
-//! a time, whose state is here. Only the usage lies over the whole window. A page in a pane without the keyboard stays
-//! live ([`Main::shows_page`]); one that no pane shows asks for nothing ([`Main::sync_pages`]).
+//! a time, whose state is here. Only the usage takes the place of all panes, as the settings do. A page in a pane
+//! without the keyboard stays live ([`Main::shows_page`]); one that no pane shows asks for nothing ([`Main::sync_pages`]).
 //!
 //! A new page: a variant of [`Page`], an arm in each `match` here and in `pages_view.rs`, and its
 //! entry in `pages_view::ENTRIES` once the page works.
@@ -89,7 +89,7 @@ fn shows(tab: &Tab, page: PageKind) -> bool {
 
 #[derive(Default)]
 pub struct State {
-    /// The one that lies over the window.
+    /// The one that stands in the place of the panes.
     pub(super) open: Option<Page>,
     /// Those that a pane shows, and those whose choice is taken up, each with the id of its tab, as
     /// of the last change.
@@ -101,7 +101,7 @@ pub struct State {
 }
 
 impl Main {
-    /// The page in the pane, or over the window.
+    /// The page in the pane, or in the place of all of them.
     #[must_use]
     pub fn page(&self) -> Option<Page> {
         { self.pages.open.or_else(|| self.tab_page()) }
@@ -301,12 +301,21 @@ impl Main {
         }
     }
 
-    /// Closes what lies over the window.
+    /// Closes what stands in the place of the panes.
     pub fn close_page(&mut self) {
         self.close_issue_menu();
         if self.pages.open.take().is_some() {
             self.disarm_pulls();
         }
+    }
+
+    /// The usage goes, and what it covered is there as it was. False when it is not open.
+    pub(crate) fn leave_usage(&mut self) -> bool {
+        let open = self.pages.open == Some(Page::Usage);
+        if open {
+            self.close_page();
+        }
+        open
     }
 
     /// Puts back the page that something else has closed on its way.

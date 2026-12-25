@@ -115,6 +115,16 @@ fn a_thread_link_says_the_threads_title_and_opens_it() {
 }
 
 #[test]
+fn a_thread_title_with_brackets_shows_as_it_is_and_opens_the_thread() {
+    let mut runtime = scene("links-brackets");
+    assert!(says(&runtime, r"[Lamp] Keep (again) \ the $5 oil_can [2]"));
+    assert!(says(&runtime, "[Buoys] a (lost) $5 title"));
+    assert!(!says(&runtime, r"\[") && !says(&runtime, r"\("));
+    click(&mut runtime, "t3-thread://v1/t4");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+}
+
+#[test]
 fn with_command_held_a_link_goes_to_the_browser() {
     let mut runtime = scene("links");
     runtime.physical_input(rune::PhysicalInput::Key {

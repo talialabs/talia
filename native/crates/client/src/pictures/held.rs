@@ -78,9 +78,11 @@ impl Cells {
 pub enum Place {
     /// Alone in its paragraph: the toolkit draws it.
     Alone,
-    /// With words or another picture in its paragraph. The toolkit draws it too, on a line of its
-    /// own.
+    /// With words in its paragraph. The toolkit draws it too, on a line of its own.
     Beside,
+    /// With other pictures in its paragraph and no words. The toolkit draws each on a line of its
+    /// own.
+    Together,
     /// Where the toolkit draws none.
     Line,
 }
@@ -249,11 +251,13 @@ impl Reading {
     /// A paragraph, or the line of a list, has ended, and another may begin.
     fn end(&mut self, all: &mut [Held]) {
         let its = &mut all[self.first..];
-        let together = its.len() > 1 || self.said;
+        let place = match its.len() {
+            _ if self.said => Place::Beside,
+            0 | 1 => Place::Alone,
+            _ => Place::Together,
+        };
         for picture in its.iter_mut().filter(|one| one.place == Place::Alone) {
-            if together {
-                picture.place = Place::Beside;
-            }
+            picture.place = place;
         }
         (self.first, self.said) = (all.len(), false);
     }
@@ -281,7 +285,7 @@ pub fn marked(text: &str, these: &[Held]) -> String {
         out.push_str(&text[picture.words.clone()]);
         out.push(EDGE);
         at = picture.words.end;
-        if picture.linked || picture.place == Place::Beside {
+        if picture.linked || matches!(picture.place, Place::Beside | Place::Together) {
             // One without an address is not lifted out.
             out.push_str("]()");
             at = picture.written.end;
@@ -354,7 +358,7 @@ mod tests {
 
     #[test]
     fn where_a_picture_stands_is_known() {
-        use Place::{Alone, Beside, Line};
+        use Place::{Alone, Beside, Line, Together};
         for (text, place) in [
             ("![A](a.png)", Alone),
             ("before\n\n![A](a.png)\n\nafter", Alone),
@@ -376,6 +380,13 @@ mod tests {
         assert_eq!(places("`![A](a.png)` and ``` ![B](b.png) ```"), []);
         assert_eq!(
             places("![A](a.png) ![B](b.png)"),
+            [
+                ("a.png".to_owned(), Together),
+                ("b.png".to_owned(), Together)
+            ]
+        );
+        assert_eq!(
+            places("![A](a.png)\nand ![B](b.png)"),
             [("a.png".to_owned(), Beside), ("b.png".to_owned(), Beside)]
         );
     }

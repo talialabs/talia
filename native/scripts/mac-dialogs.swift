@@ -2,7 +2,9 @@
 // "<first> <bold> words" on the clipboard as RTF and nothing else.
 // What scripts/mac-dialogs reads and presses, through what macOS offers to screen readers:
 //   ax trusted | tree <pid> | press <pid> <label, or its beginning and *> [last] | wait <pid> <text> <seconds>
-//   ax panel <pid> <seconds> | key <code> [cmd] [shift] | type <text>
+//   ax panel <pid> <seconds> | key <code> [cmd] [shift] [ctrl] | type <text>
+//   ax close <pid>, the red button | windows <pid>, how many are on the screen
+//   ax full <pid>, whether a window of it is in full screen
 import ApplicationServices
 import Foundation
 import AppKit
@@ -119,10 +121,63 @@ case "wait":
   if !until(Double(words[3]) ?? 0, { all(process()).contains { one in one.names.contains { $0.contains(words[2]) } } }) { fail("not there: \(words[2])") }
 case "panel":
   if !until(Double(words[2]) ?? 0, { all(process()).contains(where: isPanel) }) { fail("no dialog") }
+case "close":
+  func red() -> AXUIElement? { all(process()).first { $0.names[4] == "AXCloseButton" }?.element }
+  func mouse(_ kind: CGEventType, _ point: CGPoint) {
+    post(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left))
+  }
+  // In full screen the bar with the button is there only while the mouse is at the top.
+  if all(process()).contains(where: { read($0.element, "AXFullScreen") as? Bool == true }) {
+    for y in [200, 100, 50, 20, 5, 1, 0] { mouse(.mouseMoved, CGPoint(x: 300, y: y)); usleep(50_000) }
+    // The bar slides in.
+    sleep(2)
+    // Where it is on GitHub's Mac, under the menu bar. The bar is a window of its own, which the
+    // app's list of windows leaves out: Dec 25, on macOS 15.
+    let place = CGPoint(x: 14, y: 38)
+    for one in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {
+      guard let bounds = one["kCGWindowBounds"] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.contains(place) else { continue }
+      print("        window there: \(one["kCGWindowOwnerName"] ?? "?"), layer \(one["kCGWindowLayer"] ?? "?"), \(frame)")
+    }
+    var under: AXUIElement?
+    let said = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(place.x), Float(place.y), &under)
+    if let one = under {
+      let names = ["AXRole", "AXSubrole", "AXTitle", "AXDescription"].map { text(one, $0) }
+      print("        under the place: \(names.joined(separator: " | "))")
+    } else { print("        under the place: nothing (\(said.rawValue))") }
+    let ofWindow = all(process()).filter { $0.role == "AXWindow" }.compactMap { read($0.element, "AXCloseButton") }.map { $0 as! AXUIElement }.first
+    let ways: [(String, AXUIElement?)] = [
+      ("in the tree", red()), ("named by the window", ofWindow),
+      ("under the place", under.flatMap { text($0, "AXSubrole") == "AXCloseButton" ? $0 : nil }),
+    ]
+    var point = place, how = "no button was found, so at the place itself"
+    for (name, button) in ways {
+      let at = button.flatMap(middle)
+      let told = at.map { "\(Int($0.x)), \(Int($0.y))" } ?? "none"
+      print("        red button \(name): \(told)")
+      // One that is told somewhere else is not the one in the bar.
+      if let at, point == place, abs(at.x - place.x) < 12, abs(at.y - place.y) < 12 { point = at; how = "the button \(name)" }
+    }
+    for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(kind, point); usleep(100_000) }
+    print("        pressed with the mouse at \(Int(point.x)), \(Int(point.y)): \(how)")
+    exit(0)
+  }
+  if !until(6, { red() != nil }) { fail("the window has no red button") }
+  if let button = red() {
+    let said = AXUIElementPerformAction(button, "AXPress" as CFString)
+    // An app that ends at the press gives no answer.
+    if said != .success && said != .cannotComplete { fail("the red button takes no press: \(said.rawValue)") }
+  }
+case "full":
+  let full = all(process()).contains { read($0.element, "AXFullScreen") as? Bool == true }
+  print(full ? "yes" : "no")
+case "windows":
+  let seen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  print(seen.filter { $0["kCGWindowOwnerPID"] as? Int == Int(process()) && $0["kCGWindowLayer"] as? Int == 0 }.count)
 case "key":
   var flags = CGEventFlags()
   if words.contains("cmd") { flags.insert(.maskCommand) }
   if words.contains("shift") { flags.insert(.maskShift) }
+  if words.contains("ctrl") { flags.insert(.maskControl) }
   for down in [true, false] {
     let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(words[1]) ?? 0, keyDown: down)
     event?.flags = flags

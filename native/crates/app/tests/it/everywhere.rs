@@ -212,6 +212,8 @@ fn a_projects_setting_goes_to_that_project_of_every_server() {
     let project = main_of(&runtime).view.shell.projects[0].id.clone();
     change(&mut runtime, |main| {
         main.set_settings_scope(Some(project.clone()));
+    });
+    change(&mut runtime, |main| {
         main.change_scoped("defaultRuntimeMode", json!("auto"));
     });
     let entry =

@@ -96,6 +96,14 @@ impl App {
         true
     }
 
+    /// The project that a page with the picker was chosen to be about, and on which server. It stays
+    /// the same while another server stands in.
+    pub(super) fn settings_project_chosen(&self, page: Page) -> Option<(String, String)> {
+        let project = self.main()?.everywhere.remembered.project.as_ref();
+        let project = project.filter(|_| SCOPED_PAGES.contains(&page))?;
+        Some((project.server.clone(), project.project.clone()))
+    }
+
     /// The server a page about all of them is drawn from, `now` where no other is better: the
     /// shown one if it is there and, for one project, has it.
     fn stands_for_all(&self, page: Page, now: &str) -> String {

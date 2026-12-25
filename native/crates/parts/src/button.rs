@@ -1,0 +1,489 @@
+//! A button (`components/ui/button.tsx`) and an icon alone that is pressed. They are `rune-kit`'s
+//! [`rune_kit::Button`] and [`rune_kit::IconButton`], dressed here once: the sizes, icons, words and
+//! flat fills of refurnish, which ease as the pointer comes and goes. The ring of the keyboard is
+//! that of the switch. Where the setting "Style" dresses the kit's buttons ([`Paint::styled`]) they
+//! keep that ground and those colours.
+//!
+//! Who asks for one sets its key and what a press does, and whatever guards the place has against
+//! a wrong press; and for one that opens or turns something, `expanded` or `checked` beside
+//! [`Button::on`], which is only the look.
+//!
+//! The web's press to 0.97 is not here: refurnish took it away.
+
+use rune::tok::TextStyle;
+use rune::{Color, El, Icon, icon, row, text};
+use rune_kit::{ButtonSkin, ButtonVariant, Spinner};
+
+use crate::Paint;
+use crate::values::{self, ButtonBox, ButtonSquare};
+
+/// What a button is for.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub enum Variant {
+    /// The one that does the thing: filled with the words' colour.
+    #[default]
+    Default,
+    /// Another one beside it.
+    Secondary,
+    /// Plain, with a line around it. The app's own: refurnish fills its `outline` as
+    /// [`Variant::Secondary`].
+    Outline,
+    /// The one that destroys: filled red.
+    Destructive,
+    /// As [`Variant::Secondary`], with the words of what destroys.
+    DestructiveOutline,
+    /// Nothing but its words until the pointer is there.
+    Ghost,
+    /// The same, muted until then.
+    GhostMuted,
+}
+
+/// The sizes of a button with words.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub enum Size {
+    /// 20 high.
+    Micro,
+    /// 24 high.
+    Xs,
+    /// 28 high, with less room beside the words.
+    Compact,
+    /// 28 high, with the icon nearer to the words.
+    Sm,
+    /// 28 high.
+    #[default]
+    Default,
+    /// 32 high.
+    Lg,
+    /// 36 high.
+    Xl,
+}
+
+/// The sizes of an icon alone.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub enum Square {
+    /// 16.
+    Tiny,
+    /// 20.
+    Micro,
+    /// 24.
+    Xs,
+    /// 28, as high as the usual button.
+    #[default]
+    Sm,
+    /// 32.
+    Lg,
+    /// 36.
+    Xl,
+}
+
+impl Size {
+    #[must_use]
+    pub const fn bounds(self) -> ButtonBox {
+        match self {
+            Self::Micro => values::BUTTON_MICRO,
+            Self::Xs => values::BUTTON_XS,
+            Self::Compact => values::BUTTON_COMPACT,
+            Self::Sm => values::BUTTON_SM,
+            Self::Default => values::BUTTON_DEFAULT,
+            Self::Lg => values::BUTTON_LG,
+            Self::Xl => values::BUTTON_XL,
+        }
+    }
+}
+
+impl Square {
+    #[must_use]
+    pub const fn bounds(self) -> ButtonSquare {
+        match self {
+            Self::Tiny => values::BUTTON_ICON_TINY,
+            Self::Micro => values::BUTTON_ICON_MICRO,
+            Self::Xs => values::BUTTON_ICON_XS,
+            Self::Sm => values::BUTTON_ICON_SM,
+            Self::Lg => values::BUTTON_ICON,
+            Self::Xl => values::BUTTON_ICON_LG,
+        }
+    }
+}
+
+/// What the two kinds share.
+#[derive(Clone, Copy)]
+struct Look {
+    variant: Variant,
+    on: bool,
+    disabled: bool,
+    unavailable: bool,
+    loading: bool,
+    turning: bool,
+    /// Another size of its icon than the usual one.
+    drawn: Option<f32>,
+    /// Another colour of its icon than the usual one.
+    inked: Option<Color>,
+}
+
+/// The colours of a button, and those under the pointer and held down.
+struct Dress {
+    skin: ButtonSkin,
+    /// The grounds that take the place of the one at rest. The setting "Style" lays its own over it.
+    grounds: Option<[Color; 2]>,
+    /// The words and the icon under the pointer, where they are others.
+    lit: Option<Color>,
+}
+
+impl Look {
+    const fn new(variant: Variant) -> Self {
+        Self {
+            variant,
+            on: false,
+            disabled: false,
+            unavailable: false,
+            loading: false,
+            turning: false,
+            drawn: None,
+            inked: None,
+        }
+    }
+
+    const fn takes_presses(self) -> bool {
+        !(self.disabled || self.unavailable || self.loading)
+    }
+
+    /// Something turns in it.
+    const fn works(self) -> bool {
+        self.loading || self.turning
+    }
+
+    fn dress(self, paint: Paint) -> Dress {
+        let kind = match self.variant {
+            Variant::Default => ButtonVariant::Contrast,
+            Variant::Secondary | Variant::DestructiveOutline => ButtonVariant::Neutral,
+            Variant::Outline => ButtonVariant::Outline,
+            Variant::Destructive => ButtonVariant::Danger,
+            Variant::Ghost => ButtonVariant::Ghost,
+            Variant::GhostMuted => ButtonVariant::GhostMuted,
+        };
+        let danger = paint.kit.c.danger.fg;
+        let mut skin = ButtonSkin::for_variant(paint.kit, kind);
+        skin.disabled_opacity = values::DIMMED;
+        if self.variant == Variant::DestructiveOutline {
+            (skin.ink, skin.icon) = (danger, danger);
+        }
+        if paint.styled {
+            if self.on {
+                skin.fill = rune_kit::over(skin.pressed, skin.fill);
+                if self.variant == Variant::GhostMuted {
+                    let inks = &paint.kit.c;
+                    (skin.ink, skin.icon) = (inks.text_base, inks.icon_base);
+                }
+            }
+            return Dress {
+                skin,
+                grounds: None,
+                lit: None,
+            };
+        }
+        let [over, held] = if paint.kit.dark {
+            [values::FILL_HOVER_DARK, values::FILL_ACTIVE_DARK]
+        } else {
+            [values::FILL_HOVER, values::FILL_ACTIVE]
+        }
+        .map(|share| paint.words.alpha(share));
+        let plain = Color::TRANSPARENT;
+        let through = |color: Color| color.alpha(values::FILLED_HOVER);
+        let [rest, over, held] = match self.variant {
+            Variant::Default => [paint.words, through(paint.words), through(paint.words)],
+            Variant::Destructive => [paint.red, through(paint.red), through(paint.red)],
+            Variant::Secondary => [over, held, held],
+            Variant::DestructiveOutline => [
+                over,
+                paint.red.alpha(values::RED_HOVER),
+                paint.red.alpha(values::RED_ACTIVE),
+            ],
+            Variant::Outline | Variant::Ghost | Variant::GhostMuted => [plain, over, held],
+        };
+        let (ink, sign) = match self.variant {
+            Variant::Default => (paint.ground, paint.ground),
+            Variant::Destructive => (Color::WHITE, Color::WHITE),
+            Variant::Secondary => (paint.words, paint.words),
+            Variant::DestructiveOutline => (danger, danger),
+            Variant::Outline | Variant::Ghost => (paint.words, paint.muted),
+            Variant::GhostMuted => (paint.muted, paint.muted),
+        };
+        let muted = self.variant == Variant::GhostMuted;
+        let (ink, sign) = if muted && self.on {
+            (paint.words, paint.words)
+        } else {
+            (ink, sign)
+        };
+        skin.fill = if self.on { held } else { rest };
+        (skin.hover, skin.pressed) = (plain, plain);
+        (skin.ink, skin.icon, skin.sheen) = (ink, sign, None);
+        skin.shadows.clear();
+        skin.ring = (self.variant == Variant::Outline).then_some((1.0, paint.line));
+        Dress {
+            skin,
+            grounds: Some([if self.on { held } else { over }, held]),
+            lit: (muted && !self.on).then_some(paint.words),
+        }
+    }
+
+    /// The icon, or what turns in its place while the work goes on.
+    fn sign(self, paint: Paint, glyph: &'static Icon, usual: f32, dress: &Dress) -> El {
+        if self.works() {
+            return self.spinner(paint, usual, dress);
+        }
+        let sign = icon(glyph, self.drawn.unwrap_or(usual));
+        match self.inked {
+            Some(color) => sign.color(color),
+            None => self.tinted(sign.color(dress.skin.icon), dress),
+        }
+    }
+
+    fn spinner(self, paint: Paint, usual: f32, dress: &Dress) -> El {
+        let size = self.drawn.unwrap_or(usual);
+        let color = self.inked.unwrap_or(dress.skin.icon);
+        // As many steps a second as every other one of the app. Rune's own takes 30.
+        let spinner = Spinner::new().size(size).color(color).fps(10.0);
+        spinner.build(paint.kit)
+    }
+
+    /// Words or an icon, which change their colour with the ground.
+    fn tinted(self, inside: El, dress: &Dress) -> El {
+        match dress.lit {
+            Some(color) if self.takes_presses() => inside.group_color(color),
+            _ => inside,
+        }
+    }
+
+    /// What the pointer, a press and the keyboard change, in the time the web app takes.
+    fn finish(self, built: El, paint: Paint, dress: &Dress) -> El {
+        let ease = values::even(values::HOVER);
+        let built = built
+            .focus_ring(values::RING, -values::RING, paint.ring())
+            .hover_motion(ease, ease)
+            .press_motion(ease, ease)
+            .busy(self.works());
+        if !self.takes_presses() {
+            return built;
+        }
+        let built = match dress.grounds {
+            Some([over, held]) => built.hover_fill(over).press_fill(held),
+            None => built,
+        };
+        if dress.lit.is_some() {
+            built.hover_group_pointer()
+        } else {
+            built
+        }
+    }
+}
+
+/// The settings that both kinds have.
+macro_rules! shared {
+    () => {
+        #[must_use]
+        pub fn variant(mut self, variant: Variant) -> Self {
+            self.look.variant = variant;
+            self
+        }
+
+        /// The size of its icon, where the place wants another than the usual one of its size.
+        #[must_use]
+        pub fn icon_size(mut self, size: f32) -> Self {
+            self.look.drawn = Some(size);
+            self
+        }
+
+        /// The colour of its icon, where that says something: the red of a stop, or a warning. It
+        /// stays so under the pointer, and is that of what turns in its place. An icon behind the
+        /// words keeps its own.
+        #[must_use]
+        pub fn icon_color(mut self, color: Color) -> Self {
+            self.look.inked = Some(color);
+            self
+        }
+
+        /// What it opens is open, or what it turns is on: it looks as if held down.
+        #[must_use]
+        pub fn on(mut self, on: bool) -> Self {
+            self.look.on = on;
+            self
+        }
+
+        /// Seen dimmed, and neither pressed nor reached by the keyboard.
+        #[must_use]
+        pub fn disabled(mut self, disabled: bool) -> Self {
+            self.look.disabled = disabled;
+            self
+        }
+
+        /// Seen dimmed, but reached by the keyboard, so that one hears why. Leave what a press
+        /// does off as well.
+        #[must_use]
+        pub fn unavailable(mut self, unavailable: bool) -> Self {
+            self.look.unavailable = unavailable;
+            self
+        }
+
+        /// Its work goes on: something turns in it, and it is seen dimmed and not pressed again. It
+        /// keeps its size and the keyboard.
+        #[must_use]
+        pub fn loading(mut self, loading: bool) -> Self {
+            self.look.loading = loading;
+            self
+        }
+
+        /// Something turns in it as in one that is at work, but a press of it still does what it
+        /// says: it gives up what goes on.
+        #[must_use]
+        pub fn turning(mut self, turning: bool) -> Self {
+            self.look.turning = turning;
+            self
+        }
+    };
+}
+
+/// A button with words, without what a press does. Where there is no room for the words they are cut
+/// short; the web app lets them run out of the button.
+#[derive(Clone)]
+pub struct Button {
+    words: String,
+    size: Size,
+    before: Option<&'static Icon>,
+    after: Option<&'static Icon>,
+    look: Look,
+}
+
+impl Button {
+    #[must_use]
+    pub fn new(words: impl Into<String>) -> Self {
+        Self {
+            words: words.into(),
+            size: Size::default(),
+            before: None,
+            after: None,
+            look: Look::new(Variant::Default),
+        }
+    }
+
+    shared!();
+
+    #[must_use]
+    pub fn size(self, size: Size) -> Self {
+        Self { size, ..self }
+    }
+
+    /// Before the words.
+    #[must_use]
+    pub fn icon(self, glyph: &'static Icon) -> Self {
+        Self {
+            before: Some(glyph),
+            ..self
+        }
+    }
+
+    /// Behind the words, as the arrow of one that opens a menu.
+    #[must_use]
+    pub fn trailing(self, glyph: &'static Icon) -> Self {
+        Self {
+            after: Some(glyph),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn build(self, paint: Paint) -> El {
+        let (bounds, look, kit) = (self.size.bounds(), self.look, paint.kit);
+        let dress = look.dress(paint);
+        let font = TextStyle {
+            size: kit.text_size(bounds.words),
+            line_height: 0.0,
+            ..kit.ty.ui_medium
+        };
+        let words = text(self.words.as_str()).font(font).truncate().min_w(0.0);
+        // Without an icon there is no place for what turns: it is seen instead of the words, which
+        // keep their room, so that nothing beside the button moves.
+        let instead = look.works() && self.before.is_none() && self.after.is_none();
+        let words = if instead {
+            words.color(Color::TRANSPARENT)
+        } else {
+            look.tinted(words.color(dress.skin.ink), &dress)
+        };
+        let pulled = |sign: El| sign.mx(-values::ICON_PULL);
+        let spinner = || look.spinner(paint, bounds.icon, &dress);
+        let before = { self.before }.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress));
+        let mut button = rune_kit::Button::new(self.words)
+            .disabled(look.disabled)
+            .aria_disabled(look.unavailable || look.loading)
+            .skin(dress.skin.clone())
+            .label_with(move |_, _| words);
+        if let Some(glyph) = self.after {
+            let sign = if look.works() && before.is_none() {
+                spinner()
+            } else {
+                let size = look.drawn.unwrap_or(bounds.icon);
+                look.tinted(icon(glyph, size).color(dress.skin.icon), &dress)
+            };
+            button = button.trailing(pulled(sign));
+        } else if instead {
+            let edge = Some(0.0);
+            let over = row().pin(edge, edge, edge, edge).center();
+            button = button.trailing(over.child(spinner()));
+        }
+        if let Some(sign) = before {
+            button = button.leading(pulled(sign));
+        }
+        let built = button
+            .build(kit)
+            .h(bounds.high)
+            .max_w_full()
+            .px(bounds.pad)
+            .gap(bounds.gap)
+            .radius(bounds.corner);
+        look.finish(built, paint, &dress)
+    }
+}
+
+/// An icon alone, without what a press does.
+#[derive(Clone)]
+pub struct IconButton {
+    name: String,
+    glyph: &'static Icon,
+    size: Square,
+    look: Look,
+}
+
+impl IconButton {
+    /// `name` is what it does, for what reads the screen aloud.
+    #[must_use]
+    pub fn new(glyph: &'static Icon, name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            glyph,
+            size: Square::default(),
+            look: Look::new(Variant::Ghost),
+        }
+    }
+
+    shared!();
+
+    #[must_use]
+    pub fn size(self, size: Square) -> Self {
+        Self { size, ..self }
+    }
+
+    #[must_use]
+    pub fn build(self, paint: Paint) -> El {
+        let (bounds, look) = (self.size.bounds(), self.look);
+        let dress = look.dress(paint);
+        let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
+        let built = rune_kit::IconButton::from_el(sign)
+            .label(self.name)
+            .disabled(look.disabled)
+            .aria_disabled(look.unavailable || look.loading)
+            .skin(dress.skin.clone())
+            .side(bounds.high)
+            .build(paint.kit)
+            .radius(bounds.corner);
+        look.finish(built, paint, &dress)
+    }
+}

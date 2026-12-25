@@ -98,12 +98,25 @@ fn a_thread_link_says_what_the_chip_says_and_code_is_left_alone() {
     let said = relabel(words, &[], |link, written| {
         format!("{} [{}]", link.thread, written.unwrap_or("-"))
     });
-    let expected = "See [a \\[old name\\]](<t3-thread://v1/a>) and [b \\[\\-\\]](<t3-thread://v1/b>), \
-                    also [c \\[\\-\\]](<https://app.t3.codes/threads/e/c>).\n\n\
+    let expected = "See [a &#91;old name&#93;](<t3-thread://v1/a>) and [b &#91;\\-&#93;](<t3-thread://v1/b>), \
+                    also [c &#91;\\-&#93;](<https://app.t3.codes/threads/e/c>).\n\n\
                     `[x](t3-thread://v1/code)`\n\n```\nhttps://app.t3.codes/threads/e/d\n```\n\
                     [PR](https://github.com/a/b/pull/1)";
     assert_eq!(said, expected);
     assert_eq!(thread_links(words, &[]).len(), 3);
+}
+
+#[test]
+fn a_title_with_brackets_is_no_formula() {
+    // As upstream's `formatThreadLink` writes it.
+    let words = r"[\[Fix\] the lamp\nagain](t3-thread://v1/a)".replace(r"\n", "\n");
+    let said = relabel(&words, &[], |_, written| written.unwrap_or("-").to_owned());
+    assert_eq!(said, "[&#91;Fix&#93; the lamp again](<t3-thread://v1/a>)");
+    let said = relabel(&words, &[], |_, _| r"(x) \ [y] $1$".to_owned());
+    assert_eq!(
+        said,
+        r"[&#40;x&#41; \\ &#91;y&#93; \$1\$](<t3-thread://v1/a>)"
+    );
 }
 
 #[test]

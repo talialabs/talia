@@ -9,7 +9,6 @@ use std::sync::Arc;
 use rune::image::ImageLimits;
 use rune::{Image, Pixels, Tx};
 
-use super::pages::Page;
 use super::{App, Main};
 
 /// Frames that take more than this together are read while they play, two at a time.
@@ -115,11 +114,9 @@ impl Main {
 
 impl App {
     /// They stand still where the system asks for less motion, while the window is not seen, and
-    /// under the settings and the usage page, which lie over everything.
+    /// under the settings and the usage page, which lie over the panes.
     pub(crate) fn hold_pictures(&mut self, tx: &mut Tx) {
-        let covered = self
-            .main()
-            .is_some_and(|main| main.settings_page().is_some() || main.page() == Some(Page::Usage));
+        let covered = self.main().is_some_and(|main| main.panes_covered());
         let held = self.still.get() || self.unseen || covered;
         if held != self.pictures_held {
             self.pictures_held = held;
