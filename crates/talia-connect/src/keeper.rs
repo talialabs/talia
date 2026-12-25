@@ -34,10 +34,11 @@ const SOON: Duration = Duration::from_mins(1);
 /// more: somebody may have taken this machine out of the account while its
 /// tunnel was open, which Cloudflare then does not end.
 const HOLDS: Duration = Duration::from_hours(1);
-/// How soon a link is tried again that the service said no to. A wrong clock
-/// is put right by itself, and somebody may look into the matter there.
+/// How soon a link is tried again that the service said no to: somebody may look
+/// into the matter there.
 const REFUSED: Duration = Duration::from_mins(30);
-/// The pauses between two repairs of the tunnel.
+/// The pauses between two repairs of the tunnel, and after a link that could
+/// not be kept: each makes a tunnel at Cloudflare.
 const REPAIR_FIRST: Duration = Duration::from_mins(2);
 const REPAIR_MOST: Duration = Duration::from_mins(30);
 /// A tunnel that has been open for so long was repaired.
@@ -88,9 +89,14 @@ struct Course {
     gave_up: Option<String>,
     /// The last thing the service said that was not a yes.
     trouble: Option<String>,
+    /// It was that this machine's clock is wrong.
+    clock: bool,
     asking: Pause,
     /// The service said that the tunnel needs a repair.
     broken: bool,
+    /// Whether the service still knows the link, once it has said so. Counts
+    /// more than the file, which may be one that cannot be written.
+    revoked: Option<bool>,
     repair: Pause,
     /// Since when the tunnel is open, or connected and leads nowhere.
     open_since: Option<Duration>,
@@ -104,17 +110,23 @@ struct Trouble {
     kind: Kind,
     why: String,
     after: Option<Duration>,
+    /// The service may have begun with it.
+    heard: bool,
+    clock: bool,
 }
 
 impl From<LinkError> for Trouble {
     fn from(error: LinkError) -> Self {
+        let said = match &error {
+            LinkError::Service(error) => Some(error),
+            _ => None,
+        };
         Self {
             kind: error.kind(),
             why: error.to_string(),
-            after: match &error {
-                LinkError::Service(error) => error.after,
-                _ => None,
-            },
+            after: said.and_then(|said| said.after),
+            heard: said.is_some_and(|said| said.heard),
+            clock: said.is_some_and(|said| said.clock),
         }
     }
 }
@@ -128,6 +140,8 @@ impl From<SignInError> for Trouble {
             },
             why: error.to_string(),
             after: None,
+            heard: false,
+            clock: false,
         }
     }
 }
@@ -211,9 +225,19 @@ impl Keeper {
     }
 
     async fn follow(&self, course: &mut Course) -> Result<(), FileError> {
-        let (wish, link) = (self.files.wish()?, self.files.link()?);
+        let (wish, link) = (self.files.wish()?, self.files.link());
         let Some(wish) = wish else {
-            return self.end(course, link.is_some()).await;
+            return self.end(course, !matches!(link, Ok(None))).await;
+        };
+        let link = match link {
+            // It helps nobody any more, and another takes its place.
+            Err(error) if error.damaged => {
+                if course.wish.as_ref() != Some(&wish.since) {
+                    tracing::warn!("Talia Connect makes another link: {error}");
+                }
+                None
+            }
+            link => link?,
         };
         if course.wish.as_ref() != Some(&wish.since) {
             // Said again: whatever was given up is tried anew, and at once,
@@ -234,8 +258,18 @@ impl Keeper {
         }
     }
 
-    /// Nobody wants a link: what is left of one goes, the way in first.
+    /// Nobody wants a link: what is left of one goes.
     async fn end(&self, course: &mut Course, linked: bool) -> Result<(), FileError> {
+        self.close(linked).await?;
+        if course.told.is_some() {
+            self.files.tell(None)?;
+        }
+        *course = Course::default();
+        Ok(())
+    }
+
+    /// The way in first, then the link.
+    async fn close(&self, linked: bool) -> Result<(), FileError> {
         self.lent.end();
         let mut held = self.lent.held();
         let clock = self.env.clock.as_ref();
@@ -245,11 +279,45 @@ impl Keeper {
             self.files.forget_link()?;
             tracing::info!("The link with Talia Connect is ended");
         }
-        if course.told.is_some() {
-            self.files.tell(None)?;
-        }
-        *course = Course::default();
         Ok(())
+    }
+
+    fn is_unwanted(&self) -> bool {
+        matches!(self.files.wish(), Ok(None))
+    }
+
+    /// What comes of `asked`, and whether a link was still wanted then. When it
+    /// is not, the way in is closed at once and not only after the answer, which
+    /// can take minutes; the answer is waited for all the same, as the service
+    /// goes on with what it has begun.
+    async fn while_wanted<T>(
+        &self,
+        course: &mut Course,
+        linked: bool,
+        asked: impl Future<Output = T>,
+    ) -> (T, bool) {
+        let unwanted = async {
+            while !self.is_unwanted() {
+                self.env.clock.sleep(LOOK).await;
+            }
+        };
+        tokio::pin!(asked);
+        let brought = tokio::select! {
+            brought = &mut asked => Some(brought),
+            () = unwanted => None,
+        };
+        let brought = match brought {
+            Some(brought) if !self.is_unwanted() => return (brought, true),
+            brought => brought,
+        };
+        if let Err(error) = self.end(course, linked).await {
+            // The next look tries it again.
+            self.tell(course, Word::Failed, None, Some(error.to_string()));
+        }
+        match brought {
+            Some(brought) => (brought, false),
+            None => (asked.await, false),
+        }
     }
 
     fn lend(&self, link: &Link) -> Result<(), FileError> {
@@ -271,15 +339,33 @@ impl Keeper {
         !link.revoked && link.tunnel.port == self.linker.port
     }
 
-    /// Links the server. What it had stays until there is another.
+    /// Whether `link` is with an account that this machine is not signed in to
+    /// any more.
+    fn is_anothers(&self, link: &Link, wish: &Wish) -> bool {
+        let signed_in = self.files.sign_in().ok().flatten();
+        let signed_in = signed_in.filter(|signed_in| signed_in.place == wish.place);
+        let user = signed_in.and_then(|signed_in| signed_in.user);
+        link.service != wish.place.service || user.is_some_and(|user| user != link.user)
+    }
+
+    /// Links the server. What it had stays until there is another, unless it was
+    /// with another account: that one has no way in from now on, however long
+    /// the new one takes.
     async fn make(
         &self,
         course: &mut Course,
         wish: &Wish,
         before: Option<Link>,
     ) -> Result<(), FileError> {
-        match before.filter(|link| self.fits(link)) {
-            Some(link) => self.lend(&link)?,
+        let before = match before {
+            Some(link) if self.is_anothers(&link, wish) => {
+                self.close(true).await?;
+                None
+            }
+            before => before.filter(|link| self.fits(link)),
+        };
+        match &before {
+            Some(link) => self.lend(link)?,
             None => self.lent.end(),
         }
         if course.gave_up.is_some() || !course.asking.is_over(self.now()) {
@@ -288,41 +374,70 @@ impl Keeper {
         if course.trouble.is_none() {
             self.tell(course, Word::Linking, None, None);
         }
-        let trouble = match self.linked(wish).await {
+        let bearer = match self.bearer(wish).await {
+            Ok(bearer) => bearer,
+            Err(trouble) => {
+                self.not_linked(course, before.as_ref(), trouble);
+                return Ok(());
+            }
+        };
+        let asked = self.linker.link(wish, &bearer);
+        let (linked, wanted) = self.while_wanted(course, before.is_some(), asked).await;
+        if !wanted {
+            // `unlink` was there first, when the account did not have it yet.
+            if let Err(error) = self.linker.unlink(wish, &bearer).await {
+                tracing::warn!("The account may still list this machine. {error}");
+            }
+            return Ok(());
+        }
+        match linked {
             Ok((link, token)) => {
+                // One that cannot be kept is not made again at once.
+                course.asking.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
                 self.files.set_link_and_token(&link, &token)?;
                 self.is_new(course);
                 self.lend(&link)?;
                 self.tell(course, Word::Opening, Some(&link.host), None);
-                return Ok(());
             }
-            Err(trouble) => trouble,
-        };
-        let why = trouble.why.clone();
-        if trouble.kind == Kind::Later {
-            self.later(course, trouble);
-            self.tell(course, Word::Retrying, None, Some(why));
-        } else {
-            course.gave_up = Some(why.clone());
-            self.tell(course, Word::Failed, None, Some(why));
+            Err(error) => self.not_linked(course, before.as_ref(), error.into()),
         }
         Ok(())
     }
 
-    async fn linked(&self, wish: &Wish) -> Result<(Link, String), Trouble> {
+    /// `before` is the link that holds until there is another.
+    fn not_linked(&self, course: &mut Course, before: Option<&Link>, trouble: Trouble) {
+        let host = before.map(|link| link.host.as_str());
+        let mut why = trouble.why.clone();
+        if let Some(host) = host {
+            why += &format!(" Until there is another link, https://{host} leads here.");
+        }
+        if trouble.kind == Kind::Later {
+            self.later(course, trouble);
+            self.tell(course, Word::Retrying, host, Some(why));
+        } else {
+            course.gave_up = Some(why.clone());
+            self.tell(course, Word::Failed, host, Some(why));
+        }
+    }
+
+    async fn bearer(&self, wish: &Wish) -> Result<String, Trouble> {
         let signed_in = self.sign_in.current(&wish.place).await?;
         let signed_in = signed_in.ok_or_else(|| Trouble {
             kind: Kind::Unknown,
             why: SIGNED_OUT.to_owned(),
             after: None,
+            heard: false,
+            clock: false,
         })?;
-        Ok(self.linker.link(wish, &signed_in.access_token).await?)
+        Ok(signed_in.access_token)
     }
 
     /// There is a tunnel that the service has just made.
     fn is_new(&self, course: &mut Course) {
         course.trouble = None;
+        course.clock = false;
         course.broken = false;
+        course.revoked = None;
         course.asking = Pause::default();
         course.asking.wait(self.now(), SOON);
     }
@@ -338,10 +453,16 @@ impl Keeper {
             .mul_f64(1.0 + self.random.next_f64() / 4.0);
         let long = long.max(trouble.after.unwrap_or_default());
         course.asking.wait(now, long);
+        course.clock = trouble.clock;
         course.trouble = Some(trouble.why);
     }
 
     async fn hold(&self, course: &mut Course, mut link: Link) -> Result<(), FileError> {
+        let revoked = course.revoked.unwrap_or(link.revoked);
+        if revoked != link.revoked {
+            link.revoked = revoked;
+            let _ = self.files.set_link(&link);
+        }
         if link.revoked {
             return self.revoked(course, link).await;
         }
@@ -382,7 +503,7 @@ impl Keeper {
         course.open_since = since(course.open_since, state == Some(&State::Connected));
         course.unrouted_since = since(course.unrouted_since, state == Some(&State::Unrouted));
         let for_long = |since: Option<Duration>, long| since.is_some_and(|then| now - then >= long);
-        if for_long(course.open_since, SETTLED) {
+        if for_long(course.open_since, SETTLED) && !course.broken {
             course.repair = Pause::default();
         }
         for_long(course.unrouted_since, UNROUTED)
@@ -398,7 +519,7 @@ impl Keeper {
             return self.tell(course, Word::Failed, host, Some(OWN_TUNNEL.to_owned()));
         }
         match state {
-            _ if ill => {
+            _ if ill || course.clock => {
                 let why = course.trouble.clone();
                 let why = why.unwrap_or_else(|| REPAIRS.to_owned());
                 self.tell(course, Word::Retrying, host, Some(why));
@@ -422,12 +543,9 @@ impl Keeper {
                 return Ok(());
             }
         }
-        self.tell(
-            course,
-            Word::Failed,
-            Some(&link.host),
-            Some(REVOKED.to_owned()),
-        );
+        let clock = course.trouble.clone().filter(|_| course.clock);
+        let why = clock.unwrap_or_else(|| REVOKED.to_owned());
+        self.tell(course, Word::Failed, Some(&link.host), Some(why));
         Ok(())
     }
 
@@ -435,16 +553,24 @@ impl Keeper {
         match self.linker.register(link).await {
             Ok(registered) => {
                 course.trouble = None;
+                course.clock = false;
                 course.asking = Pause::default();
                 let holds = HOLDS.mul_f64(1.0 + self.random.next_f64() / 4.0);
                 course.asking.wait(self.now(), holds);
                 course.broken = registered == Registered::RecoveryRequired;
-                if link.revoked {
-                    link.revoked = false;
-                    self.files.set_link(link)?;
-                }
+                self.is_known(course, link, true)?;
             }
             Err(error) => self.refused(course, link, error.into())?,
+        }
+        Ok(())
+    }
+
+    /// The service said whether it still knows `link`.
+    fn is_known(&self, course: &mut Course, link: &mut Link, known: bool) -> Result<(), FileError> {
+        course.revoked = Some(!known);
+        if link.revoked == known {
+            link.revoked = !known;
+            self.files.set_link(link)?;
         }
         Ok(())
     }
@@ -461,15 +587,15 @@ impl Keeper {
             Kind::Later => self.later(course, trouble),
             Kind::Refused => {
                 course.trouble = Some(trouble.why);
+                course.clock = false;
                 course.asking.wait(self.now(), REFUSED);
             }
             Kind::Unknown => {
                 course.trouble = None;
+                course.clock = false;
                 course.asking.wait(self.now(), REFUSED);
-                if !link.revoked {
-                    link.revoked = true;
-                    self.files.set_link(link)?;
-                }
+                self.lent.end();
+                self.is_known(course, link, false)?;
             }
         }
         Ok(())
@@ -479,7 +605,12 @@ impl Keeper {
         let state = self.state(&link);
         self.show(course, &link, state.as_ref(), true);
         course.repair.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
-        match self.linker.recover(&link).await {
+        let asked = self.linker.recover(&link);
+        let (recovered, wanted) = self.while_wanted(course, true, asked).await;
+        if !wanted {
+            return Ok(());
+        }
+        match recovered {
             Ok((link, token)) => {
                 self.files.set_link_and_token(&link, &token)?;
                 self.is_new(course);
@@ -488,15 +619,17 @@ impl Keeper {
             }
             Err(error) => {
                 let trouble = Trouble::from(error);
-                let later = trouble.kind == Kind::Later;
+                let (later, heard) = (trouble.kind == Kind::Later, trouble.heard);
                 self.refused(course, &mut link, trouble)?;
                 if link.revoked {
                     return self.revoked(course, link).await;
                 }
                 if later {
-                    // The tunnel was not touched: this was no repair.
+                    // This was no repair, so the next pause is no longer. But a
+                    // service that heard it may have been at it with Cloudflare.
+                    let soon = if heard { REPAIR_FIRST } else { Duration::ZERO };
                     course.repair = Pause {
-                        until: course.asking.until,
+                        until: course.asking.until.max(self.now() + soon),
                         last: course.repair.last / 2,
                     };
                 }

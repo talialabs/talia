@@ -40,12 +40,15 @@ const MARKER_AGE: Duration = Duration::from_hours(24);
 pub struct FileError {
     path: PathBuf,
     why: String,
+    /// It was read, and what is in it makes no sense.
+    pub(crate) damaged: bool,
 }
 
 fn failed(path: &Path) -> impl Fn(io::Error) -> FileError + '_ {
     |error| FileError {
         path: path.to_owned(),
         why: error.to_string(),
+        damaged: false,
     }
 }
 
@@ -78,8 +81,7 @@ pub struct Link {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tunnel {
-    #[serde(default)]
-    pub id: Option<String>,
+    pub id: String,
     /// The port of this server that it leads to.
     pub port: u16,
     /// When it was given.
@@ -104,6 +106,9 @@ pub struct SignedIn {
     pub expires_at_epoch_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
+    /// The account, as the service names it. Only tells one from another here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
     /// Where it is good. A token goes nowhere else.
     pub place: Place,
 }
@@ -210,6 +215,7 @@ impl Files {
         FileError {
             path: self.secret(LINK),
             why: why.to_string(),
+            damaged: true,
         }
     }
 
@@ -286,6 +292,7 @@ impl Files {
         SigningKey::from_seed(&seed).ok_or_else(|| FileError {
             path,
             why: "not a key: it should have 32 bytes".to_owned(),
+            damaged: true,
         })
     }
 
@@ -351,6 +358,7 @@ fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, FileError> {
             .map_err(|error| FileError {
                 path: path.to_owned(),
                 why: format!("not what talia wrote (line {})", error.line()),
+                damaged: true,
             }),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(failed(path)(error)),
@@ -385,6 +393,7 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<(), FileError> {
     let text = talia_json::to_string(value).map_err(|error| FileError {
         path: path.to_owned(),
         why: error.to_string(),
+        damaged: false,
     })?;
     write(path, text.as_bytes())
 }

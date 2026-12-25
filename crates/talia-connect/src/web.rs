@@ -10,7 +10,7 @@ use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue
 use hyper::{HeaderMap, Method, Request, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use talia_prims::{Clock, timeout};
+use talia_prims::{Clock, DateTimeUtc, timeout};
 
 const LARGEST_ANSWER: usize = 1024 * 1024;
 
@@ -78,6 +78,10 @@ impl Web {
             client: talia_net::client(talia_net::connector(trusted)),
             clock,
         })
+    }
+
+    pub(crate) fn now(&self) -> DateTimeUtc {
+        DateTimeUtc::now(self.clock.as_ref())
     }
 
     pub(crate) async fn ask(

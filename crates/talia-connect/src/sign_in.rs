@@ -107,16 +107,24 @@ fn seconds(number: f64) -> Duration {
     Duration::try_from_secs_f64(number).unwrap_or_default()
 }
 
-/// Who signed in, in the words of the service, for people to read only: the
-/// service itself decides by the access token.
-fn identity(id_token: &str) -> Option<String> {
+/// Who signed in, in the words of the service. Nothing is decided by it there:
+/// that goes by the access token.
+#[derive(Default)]
+struct Who {
+    /// For people to read.
+    identity: Option<String>,
+    user: Option<String>,
+}
+
+fn who(id_token: &str) -> Option<Who> {
     let claims = URL_SAFE_NO_PAD.decode(id_token.split('.').nth(1)?).ok()?;
     let claims: Map<String, Value> = serde_json::from_slice(&claims).ok()?;
-    ["email", "preferred_username", "sub"]
-        .into_iter()
-        .filter_map(|name| claims.get(name)?.as_str())
-        .find(|value| !value.is_empty())
-        .map(str::to_owned)
+    let text = |name| claims.get(name)?.as_str().filter(|value| !value.is_empty());
+    let mut names = ["email", "preferred_username", "sub"].into_iter();
+    Some(Who {
+        identity: names.find_map(text).map(str::to_owned),
+        user: text("sub").map(str::to_owned),
+    })
 }
 
 fn is_permanent(status: StatusCode) -> bool {
@@ -214,14 +222,16 @@ impl SignIn {
         let granted: Granted = answer.json().ok_or(SignInError::Unreadable)?;
         let lasts = i64::try_from(seconds(granted.expires_in).as_millis());
         let refresh_token = granted.refresh_token;
-        let identity = granted.id_token.as_deref().and_then(identity);
+        let who = granted.id_token.as_deref().and_then(who);
+        let who = who.unwrap_or_default();
         Ok(SignedIn {
             access_token: granted.access_token,
             refresh_token: refresh_token
                 .or_else(|| before.map(|before| before.refresh_token.clone()))
                 .unwrap_or_default(),
             expires_at_epoch_ms: self.now().saturating_add(lasts.unwrap_or(i64::MAX)),
-            identity: identity.or_else(|| before.and_then(|before| before.identity.clone())),
+            identity: (who.identity).or_else(|| before.and_then(|before| before.identity.clone())),
+            user: (who.user).or_else(|| before.and_then(|before| before.user.clone())),
             place: place.clone(),
         })
     }
@@ -250,7 +260,7 @@ impl SignIn {
         // The command and the server renew the same one, and a renewing token
         // is good once: whoever comes second reads what the first one got. In a
         // task of its own, so that no caller who gives up loses the new one.
-        let this = self.clone();
+        let (this, place) = (self.clone(), place.clone());
         tokio::spawn(async move {
             let files = this.files.clone();
             let locked = tokio::task::spawn_blocking(move || {
@@ -258,7 +268,8 @@ impl SignIn {
                 Ok::<_, FileError>((lock, files.sign_in()?))
             });
             let (lock, found) = locked.await??;
-            let Some(found) = found else {
+            // It may be a sign-in at another service by now.
+            let Some(found) = found.filter(|found| found.place == place) else {
                 return Ok(None);
             };
             if found.expires_at_epoch_ms - EARLY > this.now() {

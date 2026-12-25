@@ -20,7 +20,7 @@ mod relay_client;
 mod setting;
 
 pub use connector::{Connector, Failure, State};
-pub use feature::TunnelFeature;
+pub use feature::{TunnelFeature, end_leftover};
 pub use files::{FOLDER, FileError, Files};
 pub use lent::{Held, Lent, Loan};
 pub use relay_client::{

@@ -20,11 +20,11 @@ const HOST: &str = "prod-0123456789.connect.example";
 const SPREAD: Duration = Duration::from_secs(30);
 const MINUTE: Duration = Duration::from_secs(60);
 
-fn text(value: &Value) -> &str {
+pub fn text(value: &Value) -> &str {
     value.as_str().unwrap()
 }
 
-fn recorded() -> Value {
+pub fn recorded() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream/expected/link.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
@@ -35,21 +35,29 @@ fn step<'a>(recorded: &'a Value, note: &str) -> &'a Value {
 }
 
 /// The server upstream was, with a service that answers as it did in `step`.
-async fn like(recorded: &Value) -> Linked {
+pub async fn like(recorded: &Value) -> Linked {
     let id = text(&recorded["environmentId"]);
     let server = Linked::new(id, &[3; 32], recorded["descriptor"].clone()).await;
     server.connect("then");
     server
 }
 
-fn play(server: &Linked, recorded: &Value, note: &str) {
+pub fn play(server: &Linked, recorded: &Value, note: &str) {
+    server.script.uuids.lock().unwrap().clear();
+    then(server, recorded, note);
+}
+
+pub fn answers_of(recorded: &Value, note: &str) -> Vec<Value> {
+    step(recorded, note)["answers"].as_array().unwrap().clone()
+}
+
+/// And after what is played already, `note`.
+fn then(server: &Linked, recorded: &Value, note: &str) {
     let step = step(recorded, note);
-    let mut ids = server.script.uuids.lock().unwrap();
-    let step_ids = step["uuids"].as_array().unwrap();
-    *ids = step_ids.iter().map(|id| text(id).to_owned()).collect();
-    server
-        .service
-        .answers(step["answers"].as_array().unwrap().clone());
+    let ids = step["uuids"].as_array().unwrap();
+    let ids = ids.iter().map(|id| text(id).to_owned());
+    server.script.uuids.lock().unwrap().extend(ids);
+    server.service.answers(answers_of(recorded, note));
 }
 
 /// Head and claims of a note.
@@ -130,7 +138,7 @@ async fn a_server_is_linked_as_upstream_links_it() {
         assert_eq!(link.credential, text(&answer["environmentCredential"]));
         assert_eq!(link.service_key, text(&answer["cloudMintPublicKey"]));
         assert_eq!((link.host.as_str(), link.tunnel.port), (HOST, PORT));
-        assert_eq!(link.tunnel.id.as_deref(), Some("tunnel-1"));
+        assert_eq!(link.tunnel.id, "tunnel-1");
         let loan = server.loan().unwrap();
         assert_eq!(loan.setting.host.as_str(), HOST);
         // `cloudflared` would not get it from a file others can read.
@@ -145,7 +153,7 @@ async fn a_server_is_linked_as_upstream_links_it() {
 }
 
 /// A server that starts with a link which the service gives it now.
-async fn linked(recorded: &Value) -> Linked {
+pub async fn linked(recorded: &Value) -> Linked {
     let mut server = like(recorded).await;
     play(&server, recorded, "link: a challenge that is not a note");
     server.start().await;
@@ -180,14 +188,15 @@ async fn it_registers_and_recovers_as_upstream_does() {
 
     // The service says that the tunnel is no longer good.
     play(&server, &recorded, "register: recovery");
+    then(&server, &recorded, "recover");
     server.start().await;
     server.clock.advance(SPREAD).await;
-    let got = server.service.hears(1).await;
-    compare(&server, &recorded, &got, "register: recovery");
-    play(&server, &recorded, "recover");
+    soon("an answer", || server.service.count() > 0).await;
+    a_moment().await;
     server.clock.advance(LOOK).await;
-    let got = server.service.hears(1).await;
-    compare(&server, &recorded, &got, "recover");
+    let got = server.service.hears(2).await;
+    compare(&server, &recorded, &got[..1], "register: recovery");
+    compare(&server, &recorded, &got[1..], "recover");
     soon("the new tunnel", || server.loan().as_ref() != Some(&first)).await;
     let second = server.loan().unwrap();
     let token = talia_tunnel::read_token(&second.setting.token_file).unwrap();
@@ -239,14 +248,14 @@ async fn it_registers_and_recovers_as_upstream_does() {
     assert_eq!(server.loan(), None);
 }
 
-fn given(tunnel: &str) -> Value {
+pub fn given(tunnel: &str) -> Value {
     let recorded = recorded();
     let mut answer = step(&recorded, "recover")["answers"][0].clone();
     answer["body"]["endpointRuntime"]["tunnelId"] = tunnel.into();
     answer
 }
 
-fn paths(got: &[Got]) -> Vec<&str> {
+pub fn paths(got: &[Got]) -> Vec<&str> {
     got.iter()
         .map(|got| got.path.rsplit('/').next().unwrap())
         .collect()
@@ -256,22 +265,14 @@ fn paths(got: &[Got]) -> Vec<&str> {
 async fn a_tunnel_that_leads_elsewhere_is_replaced_with_growing_pauses() {
     let recorded = recorded();
     let mut server = linked(&recorded).await;
-    server
-        .script
-        .uuids
-        .lock()
-        .unwrap()
-        .extend((0..9).map(|id| id.to_string()));
+    server.has_ids();
     let elsewhere = || State::Failed(Failure::Elsewhere("to ssh://127.0.0.1:22".to_owned()));
 
     server.service.answers([given("tunnel-2")]);
     server.tunnel_is(elsewhere()).await;
     assert_eq!(paths(&server.service.hears(1).await), ["tunnel"]);
     let tunnel = |server: &Linked| server.files.link().unwrap().unwrap().tunnel.id;
-    soon("the second", || {
-        tunnel(&server).as_deref() == Some("tunnel-2")
-    })
-    .await;
+    soon("the second", || tunnel(&server) == "tunnel-2").await;
 
     // It is not better: the next one comes after two minutes, not at once.
     server.service.answers([given("tunnel-3")]);
@@ -284,10 +285,7 @@ async fn a_tunnel_that_leads_elsewhere_is_replaced_with_growing_pauses() {
     assert_eq!(server.service.count(), 0);
     server.clock.advance(MINUTE).await;
     server.service.hears(1).await;
-    soon("the third", || {
-        tunnel(&server).as_deref() == Some("tunnel-3")
-    })
-    .await;
+    soon("the third", || tunnel(&server) == "tunnel-3").await;
 
     // The one after that takes four, unless a tunnel was good for a while.
     server
@@ -311,24 +309,22 @@ async fn a_tunnel_to_another_port_is_not_opened() {
     let mut server = linked(&recorded).await;
     server.stop().await;
     server.lent.end();
-    let link = server.files.link().unwrap().unwrap();
-    let mut other = link.clone();
+    let mut other = server.files.link().unwrap().unwrap();
     other.tunnel.port = PORT + 1;
     server.files.set_link(&other).unwrap();
 
     // The service does not answer yet: nothing may be open meanwhile.
-    server
-        .script
-        .uuids
-        .lock()
-        .unwrap()
-        .extend((0..9).map(|id| id.to_string()));
+    server.has_ids();
     server.start().await;
     assert_eq!(paths(&server.service.hears(1).await), ["tunnel"]);
     server.says("retrying").await;
     assert_eq!(server.loan(), None);
     server.service.answers([given("tunnel-2")]);
-    server.clock.advance(LOOK).await;
+    // It may have been at it with Cloudflare, so it is not asked at once.
+    server.clock.advance(MINUTE).await;
+    a_moment().await;
+    assert_eq!(server.service.count(), 0);
+    server.clock.advance(MINUTE + LOOK).await;
     let got = server.service.hears(1).await;
     assert_eq!(got[0].body["origin"]["localHttpPort"], PORT);
     soon("it is lent", || server.loan().is_some()).await;
@@ -355,7 +351,7 @@ async fn without_the_wish_the_link_goes_after_the_tunnel() {
     server.stop().await;
 }
 
-fn refused(status: u16, tag: &str, more: &Value) -> Value {
+pub fn refused(status: u16, tag: &str, more: &Value) -> Value {
     let mut body = json!({ "_tag": tag, "code": "x", "traceId": "trace-1" });
     let more = more.as_object().unwrap().clone();
     body.as_object_mut().unwrap().extend(more);
@@ -366,12 +362,7 @@ fn refused(status: u16, tag: &str, more: &Value) -> Value {
 async fn a_service_that_is_down_is_asked_again_and_one_that_says_no_is_not() {
     let recorded = recorded();
     let mut server = like(&recorded).await;
-    server
-        .script
-        .uuids
-        .lock()
-        .unwrap()
-        .extend((0..9).map(|id| id.to_string()));
+    server.has_ids();
     let down = refused(
         503,
         "RelayInternalError",
@@ -438,7 +429,7 @@ async fn saying_it_again_makes_another_link_and_keeps_the_tunnel_until_then() {
 async fn what_the_service_gives_has_to_be_a_tunnel_of_this_machine() {
     let recorded = recorded();
     let good = step(&recorded, "link: a challenge that is not a note")["answers"].clone();
-    let odd: [(&str, Value, &str); 6] = [
+    let odd: [(&str, Value, &str); 7] = [
         ("/environmentId", json!("another"), "another machine"),
         ("/cloudMintPublicKey", json!("a key"), "a key that is none"),
         (
@@ -453,6 +444,7 @@ async fn what_the_service_gives_has_to_be_a_tunnel_of_this_machine() {
         ),
         ("/endpoint/providerKind", json!("manual"), "no tunnel"),
         ("/endpointRuntime/connectorToken", json!("x"), "run token"),
+        ("/endpointRuntime/tunnelId", Value::Null, "without an id"),
     ];
     for (name, value, why) in odd {
         let mut server = like(&recorded).await;

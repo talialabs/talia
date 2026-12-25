@@ -358,6 +358,7 @@ pub struct Connector {
     clock: Arc<dyn Clock>,
     metrics: Option<Http>,
     state: watch::Sender<State>,
+    lent: bool,
 }
 
 /// The programs that ran for this state directory, and no others.
@@ -389,7 +390,16 @@ impl Connector {
             clock,
             metrics: Http::new(true),
             state: watch::channel(State::Starting).0,
+            lent: false,
         }
+    }
+
+    /// For a tunnel that the user did not make: whoever lent it repairs it, so
+    /// the log does not say how the user would.
+    #[must_use]
+    pub(crate) fn lent(mut self) -> Self {
+        self.lent = true;
+        self
     }
 
     #[must_use]
@@ -413,7 +423,15 @@ impl Connector {
     fn failed(&self, failure: Failure) {
         // Once for each reason, not at each try.
         if *self.state.borrow() != State::Failed(failure.clone()) {
-            tracing::error!("There is no tunnel. {failure}");
+            match &failure {
+                Failure::Token(_) if self.lent => {
+                    tracing::warn!("Cloudflare does not accept the run token of the lent tunnel");
+                }
+                Failure::Elsewhere(where_to) if self.lent => {
+                    tracing::warn!("The settings of the lent tunnel lead {where_to}; it is ended");
+                }
+                failure => tracing::error!("There is no tunnel. {failure}"),
+            }
         }
         self.set(State::Failed(failure));
     }

@@ -41,6 +41,20 @@ its connector runs keeps its tunnel, since Cloudflare does not delete one in use
 and only this question tells it. A link that the service no longer knows closes
 the way in at once; half-hourly it asks again whether that was a mistake.
 
+What it takes care of, each once an error:
+
+- A wish that goes while the service is still at it (linking and repairing can
+  take minutes): the way in closes at once, the answer is waited for, and a
+  machine that was linked meanwhile is taken out of the account again. `unlink`
+  had asked for that before the account had the machine.
+- A link that cannot be written: each one makes a tunnel at Cloudflare, so the
+  next waits two minutes and then longer. That the link is gone counts from
+  memory, also when the file cannot say so.
+- Another account: the link with the one before ends at once, not when the new
+  one is there. With the same account it holds until then.
+- A 401 while this machine's clock is wrong (by the `Date` of the answer) is no
+  word about the link: it stays, and `status` says that the clock is wrong.
+
 **What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
 `/api/t3-connect/mint-credential` for a code for one device's key. Both take
 only questions signed with the key that the service gave when the link was made,
@@ -59,6 +73,10 @@ is `talia-auth`'s matter.
   tunnel goes first; `talia connect` does not begin while there is one.
 - `unlink` closes the way in before it asks the service, and asks it also when
   this machine has no link: the last time it may not have answered.
+- Without a server every command first ends the `cloudflared` that a killed one
+  left, as `talia tunnel` does; what takes its port next would be public.
+- A tunnel without an id is refused. Upstream takes one and has it repaired at
+  each start; its service has always named one.
 
 ## How it is proven
 

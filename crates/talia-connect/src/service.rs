@@ -4,11 +4,12 @@
 
 use std::time::Duration;
 
-use hyper::header::{HeaderName, RETRY_AFTER};
+use hyper::header::{DATE, HeaderName, RETRY_AFTER};
 use hyper::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use talia_prims::DateTimeUtc;
 use url::Url;
 
 use crate::web::{Answer, NoAnswer, Sent, Web};
@@ -17,6 +18,9 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// Making a tunnel takes several calls to Cloudflare.
 const MAKES: Duration = Duration::from_mins(2);
 const LONGEST_WAIT: Duration = Duration::from_mins(15);
+/// A machine whose clock differs by more, in milliseconds, is not believed: its
+/// notes are good for a minute, and the service lets another one pass.
+const CLOCK: i64 = 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -37,6 +41,10 @@ pub struct ServiceError {
     said: String,
     /// How long it asked to be left alone.
     pub after: Option<Duration>,
+    /// It may have begun with what it was asked.
+    pub heard: bool,
+    /// It did not believe this machine, whose clock is wrong.
+    pub clock: bool,
 }
 
 impl ServiceError {
@@ -45,13 +53,18 @@ impl ServiceError {
             kind: Kind::Later,
             said: format!("Talia Connect did not answer: {why}."),
             after: None,
+            heard: true,
+            clock: false,
         }
     }
 }
 
 impl From<NoAnswer> for ServiceError {
     fn from(why: NoAnswer) -> Self {
-        Self::later(&why.to_string())
+        Self {
+            heard: matches!(why, NoAnswer::Late),
+            ..Self::later(&why.to_string())
+        }
     }
 }
 
@@ -176,7 +189,7 @@ impl Service<'_> {
             .ask(method, address.as_str(), Some(bearer), sent, patience);
         let answer = asked.await?;
         if !answer.status.is_success() {
-            return Err(refusal(&answer));
+            return Err(refusal(&answer, self.web.now()));
         }
         let unreadable = || ServiceError::later("its answer cannot be read");
         answer.json().ok_or_else(unreadable)
@@ -311,8 +324,33 @@ impl Said {
     }
 }
 
-fn refusal(answer: &Answer) -> ServiceError {
+/// The service takes a note with a wrong time for one that is forged, and so
+/// it would seem as if this machine were no longer in the account.
+fn wrong_clock(status: StatusCode, now: DateTimeUtc, there: DateTimeUtc) -> Option<ServiceError> {
+    let ahead = now.millis() - there.millis();
+    if status != StatusCode::UNAUTHORIZED || ahead.abs() <= CLOCK {
+        return None;
+    }
+    let long = (ahead.abs() + 30 * 1000) / (60 * 1000);
+    let how = if ahead > 0 { "ahead" } else { "behind" };
+    Some(ServiceError {
+        kind: Kind::Later,
+        said: format!(
+            "This machine's clock is {long} min {how}. Talia Connect does not believe the machine, \
+             and no new device can come in, until its date and time are right."
+        ),
+        after: None,
+        heard: true,
+        clock: true,
+    })
+}
+
+fn refusal(answer: &Answer, now: DateTimeUtc) -> ServiceError {
     let status = answer.status;
+    let there = answer.header(DATE).and_then(DateTimeUtc::parse);
+    if let Some(error) = there.and_then(|there| wrong_clock(status, now, there)) {
+        return error;
+    }
     let said: Option<Said> = answer.json();
     let words = said.as_ref().and_then(|said| Some((said, said.words()?)));
     // Upstream takes a proof that is too old for a wrong clock, which can be
@@ -340,11 +378,26 @@ fn refusal(answer: &Answer) -> ServiceError {
         }
     };
     let after = (kind == Kind::Later)
-        .then(|| answer.header(RETRY_AFTER)?.trim().parse().ok())
+        .then(|| wait(answer.header(RETRY_AFTER)?.trim(), there.unwrap_or(now)))
         .flatten()
-        .map(|seconds| Duration::from_secs(seconds).min(LONGEST_WAIT))
+        .map(|after| after.min(LONGEST_WAIT))
         .filter(|after| !after.is_zero());
-    ServiceError { kind, said, after }
+    ServiceError {
+        kind,
+        said,
+        after,
+        heard: true,
+        clock: false,
+    }
+}
+
+/// `Retry-After`: seconds, or a time.
+fn wait(after: &str, now: DateTimeUtc) -> Option<Duration> {
+    if let Ok(seconds) = after.parse() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let long = DateTimeUtc::parse(after)?.millis() - now.millis();
+    u64::try_from(long).ok().map(Duration::from_millis)
 }
 
 /// As much of a word from outside as may stand on a terminal.
@@ -382,7 +435,52 @@ mod tests {
             body => body.to_string(),
         };
         let status = StatusCode::from_u16(status).unwrap();
-        refusal(&Answer::of(status, headers.clone(), body.into()))
+        let now = DateTimeUtc::parse("2026-01-02T03:04:05Z").unwrap();
+        refusal(&Answer::of(status, headers.clone(), body.into()), now)
+    }
+
+    #[test]
+    fn a_wrong_clock_is_no_reason_to_think_that_the_link_is_gone() {
+        let at = |time: &str, status: u16| {
+            let mut headers = HeaderMap::new();
+            headers.insert(DATE, time.parse().unwrap());
+            meant(status, &headers, &Value::Null)
+        };
+        for (time, how) in [
+            ("Fri, 02 Jan 2026 02:59:00 GMT", "clock is 5 min ahead"),
+            ("Fri, 02 Jan 2026 03:05:06 GMT", "clock is 1 min behind"),
+            ("Sat, 03 Jan 2026 03:04:05 GMT", "clock is 1440 min behind"),
+        ] {
+            let error = at(time, 401);
+            assert_eq!((error.kind, error.clock), (Kind::Later, true), "{time}");
+            assert!(error.to_string().contains(how), "{error}");
+            // Any other answer means what it says.
+            assert_eq!(at(time, 403).kind, Kind::Refused);
+        }
+        for near in [
+            "Fri, 02 Jan 2026 03:03:05 GMT",
+            "Fri, 02 Jan 2026 03:05:05 GMT",
+            "not a time",
+        ] {
+            assert_eq!(at(near, 401).kind, Kind::Unknown, "{near}");
+        }
+    }
+
+    #[test]
+    fn a_time_to_come_back_at_is_as_good_as_a_number_of_seconds() {
+        let mut headers = HeaderMap::new();
+        let mut after = |name, value: &str| {
+            headers.insert(name, value.parse().unwrap());
+            meant(503, &headers, &Value::Null).after
+        };
+        let ten = Some(Duration::from_secs(10));
+        assert_eq!(after(RETRY_AFTER, "Fri, 02 Jan 2026 03:04:15 GMT"), ten);
+        assert_eq!(after(RETRY_AFTER, "Fri, 02 Jan 2026 03:04:00 GMT"), None);
+        let most = after(RETRY_AFTER, "Sat, 03 Jan 2026 03:04:15 GMT");
+        assert_eq!(most, Some(LONGEST_WAIT));
+        // By the clock there, as this one may be wrong.
+        after(RETRY_AFTER, "Fri, 02 Jan 2026 05:00:10 GMT");
+        assert_eq!(after(DATE, "Fri, 02 Jan 2026 05:00:00 GMT"), ten);
     }
 
     #[test]

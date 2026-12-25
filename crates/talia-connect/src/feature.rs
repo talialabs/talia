@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use talia_app::{Environment, Feature, HookError, Phase, Registry, ServerOptions};
+use talia_app::{Environment, Feature, Phase, Registry, ServerOptions};
 use talia_auth::ConnectCodes;
 use talia_kernel::{Env, SettingsReader};
 use talia_prims::{Random, SystemRandom};
@@ -15,7 +15,7 @@ use crate::http;
 use crate::keeper::Keeper;
 use crate::link::Linker;
 use crate::sign_in::SignIn;
-use crate::web::Web;
+use crate::web::{NoAnswer, Web};
 
 /// Links this server as `talia connect` says, and answers the account service
 /// it is linked with.
@@ -51,11 +51,11 @@ impl Shared {
     }
 }
 
-async fn keeper(
-    asked: &Asked,
+fn keeper(
+    asked: &Arc<Asked>,
     options: &ServerOptions,
     lent: Arc<Lent>,
-) -> Result<Keeper, HookError> {
+) -> Result<Keeper, NoAnswer> {
     let (env, random) = (asked.env.clone(), Arc::clone(&asked.random));
     let web = Web::new(Arc::clone(&env.clock))?;
     Ok(Keeper {
@@ -69,10 +69,7 @@ async fn keeper(
         },
         linker: Linker {
             web,
-            env: env.clone(),
-            key: Arc::clone(asked.key().await?),
-            environment: asked.environment.clone(),
-            environment_id: asked.environment_id.clone(),
+            server: Arc::clone(asked),
             port: options.port,
         },
         lent,
@@ -132,7 +129,7 @@ impl Feature for ConnectFeature {
             let (lent, task, token) = (Arc::clone(lent.get()), Arc::clone(&task), token.clone());
             async move {
                 // Without it the server is as good as ever, but not linked.
-                match keeper(&asked, &options, lent).await {
+                match keeper(&asked, &options, lent) {
                     Ok(keeper) => {
                         let run = tokio::spawn(keeper.keep(token));
                         *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);

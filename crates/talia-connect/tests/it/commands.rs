@@ -15,6 +15,7 @@ use sha2::{Digest as _, Sha256};
 use talia_connect::Screen;
 use talia_connect::command::{Around, Browser, Command, run};
 use talia_kernel::Env;
+use talia_opencode::ledger::Ledger;
 use talia_prims::{ManualClock, SystemRandom, Uuids};
 use talia_store::{OwnerLock, StateDir};
 use talia_tunnel::State;
@@ -104,9 +105,10 @@ impl Machine {
         let state = dir.path().join("userdata");
         std::fs::create_dir_all(state.join("secrets")).unwrap();
         std::fs::write(state.join("environment-id"), ID).unwrap();
+        let clock = ManualClock::at(START);
         Self {
-            service: Service::open().await,
-            clock: ManualClock::at(START),
+            service: Service::open(&clock).await,
+            clock,
             dir,
         }
     }
@@ -451,10 +453,118 @@ async fn without_a_server_the_wish_is_written_down_and_taken_back() {
         (&json!(false), &json!(true))
     );
 
+    // The account is asked, should the last `unlink` not have reached it.
+    machine
+        .service
+        .answers([json!({ "body": { "ok": false } })]);
     let said = machine.run(Command::Logout).await.unwrap();
     assert_eq!(said, "✓ Signed out on this machine.\n");
     assert_eq!(status().await["signedIn"], false);
-    assert_eq!(machine.service.count(), 0);
+    assert_eq!(machine.service.got().len(), 1);
+}
+
+impl Machine {
+    /// Linked, as a server leaves it that is not there any more.
+    fn linked(&self, revoked: bool) {
+        self.signed_in(Duration::from_secs(3600));
+        std::fs::create_dir_all(self.path("connect")).unwrap();
+        let wish = json!({ "since": "then", "place": self.service.place() });
+        std::fs::write(self.path("connect/wanted.json"), wish.to_string()).unwrap();
+        let link = json!({
+            "service": self.service.address, "issuer": self.service.address, "user": "user_1",
+            "credential": "the-credential", "serviceKey": "a key", "host": "a.connect.example",
+            "tunnel": { "id": "tunnel-1", "port": 3773, "since": "then" }, "wish": "then",
+            "revoked": revoked,
+        });
+        std::fs::write(self.path("secrets/connect-link.bin"), link.to_string()).unwrap();
+    }
+
+    async fn says(&self) -> String {
+        self.run(Command::Status { json: false }).await.unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_machine_that_another_account_has_is_not_silently_left_there() {
+    let machine = Machine::new().await;
+    let not_there = json!({ "body": { "ok": false } });
+    machine.linked(false);
+    machine.service.answers([not_there.clone()]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    let whose = "The account of me@example.org does not have this machine. If another one lists it";
+    assert!(said.contains(whose), "{said}");
+    assert!(said.contains("https://page.example"), "{said}");
+
+    // Somebody took it out, which is why it is not there.
+    machine.linked(true);
+    let status = machine.says().await;
+    assert!(status.contains("taken out of the account"), "{status}");
+    machine.service.answers([not_there]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(!said.contains("does not have"), "{said}");
+}
+
+#[tokio::test]
+async fn what_a_killed_server_said_counts_no_more() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    let told = json!({ "pid": 1, "wish": "then", "state": "open", "since": "then" });
+    std::fs::write(machine.path("connect/status.json"), told.to_string()).unwrap();
+    assert!(machine.says().await.contains("talia does not run"));
+    let _runs = OwnerLock::acquire(&StateDir::new(machine.path(""))).unwrap();
+    let running = |running: Value| {
+        let path = machine.path("server-runtime.json");
+        std::fs::write(path, running.to_string()).unwrap();
+    };
+    running(json!({ "pid": 1 }));
+    assert!(machine.says().await.contains("from anywhere, since then"));
+    running(json!({ "pid": 2 }));
+    assert!(machine.says().await.contains("talia has not begun"));
+
+    // One with a test session never begins, and nobody waits for it.
+    running(json!({ "pid": 2, "testSession": true }));
+    assert!(machine.says().await.contains("has a test session"));
+    let said = machine.run(Command::Link(None)).await.unwrap();
+    assert!(said.contains("has a test session"), "{said}");
+    machine.service.answers([json!({ "body": { "ok": true } })]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(said.contains("can no longer be reached"), "{said}");
+    assert!(!machine.path("secrets/connect-link.bin").exists());
+}
+
+/// Its `cloudflared` lives on, and leads to whatever takes the port next.
+#[tokio::test]
+async fn the_tunnel_of_a_killed_server_is_ended_before_anything_is_said() {
+    use std::os::unix::process::CommandExt as _;
+
+    let machine = Machine::new().await;
+    machine.linked(false);
+    let mut program = std::process::Command::new("sleep");
+    let mut program = program.arg("1000").process_group(0).spawn().unwrap();
+    let clock = Arc::new(machine.clock.clone());
+    let ledger = Ledger::of(&machine.path(""), "relay-clients", "a relay client", clock);
+    let entry = ledger.track(program.id(), 3773, &["1000".to_owned()]).await;
+    let entry = entry.unwrap();
+    let text = std::fs::read_to_string(&entry).unwrap();
+    let mut recorded: Value = serde_json::from_str(&text).unwrap();
+    // This process is not the talia that was killed.
+    recorded["owner"]["startTime"] = "long ago".into();
+    std::fs::write(&entry, recorded.to_string()).unwrap();
+
+    let time = async {
+        loop {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+    };
+    let said = tokio::select! {
+        said = machine.says() => said,
+        () = time => unreachable!(),
+    };
+    assert!(said.contains("talia does not run"), "{said}");
+    let ended = program.wait().unwrap();
+    assert!(!ended.success());
+    assert!(!entry.exists());
 }
 
 #[tokio::test]

@@ -208,7 +208,7 @@ async fn pairing_codes_and_sessions_are_listed_and_revoked() {
 async fn devices_of_talia_connect_are_let_in_and_revoked_by_their_code() {
     let home = Home::new();
     let (server, _) = start(&home, "0").await;
-    let database = Connection::open(home.state_dir().join("state.sqlite")).expect("the database");
+    let database = Connection::open(home.state_dir().join("statev2.sqlite")).expect("the database");
     // The last two show the same code: it is made of the first eight letters.
     for key in ["aaaaaaaa1", "bbbbbbbb1", "bbbbbbbb2"] {
         let waits = "INSERT INTO auth_pairing_links (id, credential, method, scopes, subject, \

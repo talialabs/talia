@@ -15,10 +15,11 @@ use serde_json::{Value, json};
 use talia_app::{App, Phase, assemble};
 use talia_connect::{ConnectFeature, Files, Place};
 use talia_prims::clock::Sleep;
-use talia_prims::{Clock, ManualClock, SeededRandom};
+use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom};
 use talia_tunnel::{Held, Lent, Loan, State};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use crate::support::{START, Script, Surroundings, options};
@@ -38,14 +39,18 @@ pub struct Got {
     pub body: Value,
 }
 
-#[derive(Default)]
 struct Desk {
     answers: Mutex<VecDeque<Value>>,
+    /// By the end of the path, when there is no other answer.
+    always: Mutex<BTreeMap<&'static str, Value>>,
     got: Mutex<Vec<Got>>,
+    clock: ManualClock,
+    let_go: Semaphore,
 }
 
 /// Answers each request with the next answer it was given, `{status, headers,
-/// body}`, and with 500 when there is none.
+/// body}`, and with 500 when there is none. One that is `held` waits for
+/// [`Service::let_go`]. Its clock is the test's, unless the headers say so.
 pub struct Service {
     pub address: String,
     desk: Arc<Desk>,
@@ -75,12 +80,20 @@ async fn answer(desk: Arc<Desk>, request: Request) -> Response {
         content_type,
         body,
     });
-    let answer = desk.answers.lock().unwrap().pop_front();
-    let Some(answer) = answer else {
+    let next = desk.answers.lock().unwrap().pop_front();
+    let last = parts.uri.path().rsplit('/').next().unwrap();
+    let always = || desk.always.lock().unwrap().get(last).cloned();
+    let Some(answer) = next.or_else(always) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
+    if answer["held"] == true {
+        desk.let_go.acquire().await.unwrap().forget();
+    }
     let status = answer["status"].as_u64().unwrap_or(200);
     let mut response = Response::builder().status(u16::try_from(status).unwrap());
+    if answer["headers"]["date"].is_null() {
+        response = response.header("date", DateTimeUtc::now(&desk.clock).format_iso());
+    }
     for (name, value) in answer["headers"].as_object().into_iter().flatten() {
         response = response.header(name, value.as_str().unwrap());
     }
@@ -89,10 +102,16 @@ async fn answer(desk: Arc<Desk>, request: Request) -> Response {
 }
 
 impl Service {
-    pub async fn open() -> Self {
+    pub async fn open(clock: &ManualClock) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
-        let desk = Arc::new(Desk::default());
+        let desk = Arc::new(Desk {
+            answers: Mutex::default(),
+            always: Mutex::default(),
+            got: Mutex::default(),
+            clock: clock.clone(),
+            let_go: Semaphore::new(0),
+        });
         let at_desk = Arc::clone(&desk);
         let app = Router::new().fallback(any(move |request| answer(at_desk.clone(), request)));
         tokio::spawn(async move { axum::serve(listener, app).await });
@@ -110,6 +129,15 @@ impl Service {
 
     pub fn answers(&self, answers: impl IntoIterator<Item = Value>) {
         self.desk.answers.lock().unwrap().extend(answers);
+    }
+
+    pub fn always(&self, answers: impl IntoIterator<Item = (&'static str, Value)>) {
+        self.desk.always.lock().unwrap().extend(answers);
+    }
+
+    /// Has the answer come that was held.
+    pub fn let_go(&self) {
+        self.desk.let_go.add_permits(1);
     }
 
     /// The requests since the last time this was asked.
@@ -188,9 +216,10 @@ impl Linked {
         }
         std::fs::write(state.join("environment-id"), environment_id).unwrap();
         std::fs::write(state.join("secrets/connect-key.bin"), seed).unwrap();
+        let clock = ManualClock::at(START);
         Self {
-            service: Service::open().await,
-            clock: ManualClock::at(START),
+            service: Service::open(&clock).await,
+            clock,
             script: Arc::new(Script::new(descriptor)),
             lent: Arc::default(),
             files: Files::of(&state),
@@ -201,6 +230,10 @@ impl Linked {
 
     /// As `talia connect` leaves it: signed in, and wanting a link.
     pub fn connect(&self, since: &str) {
+        self.connect_as(since, None);
+    }
+
+    pub fn connect_as(&self, since: &str, user: Option<&str>) {
         let place = self.service.place();
         self.write(
             "secrets/connect-sign-in.bin",
@@ -209,6 +242,7 @@ impl Linked {
                 "refreshToken": "the-refresh-token",
                 "expiresAtEpochMs": START + 3_600_000_000,
                 "identity": "me@example.org",
+                "user": user,
                 "place": place,
             }),
         );
@@ -216,6 +250,12 @@ impl Linked {
             "connect/wanted.json",
             &json!({ "since": since, "place": place }),
         );
+    }
+
+    /// For requests whose ids do not matter.
+    pub fn has_ids(&self) {
+        let ids = (0..99).map(|id| id.to_string());
+        self.script.uuids.lock().unwrap().extend(ids);
     }
 
     pub fn path(&self, name: &str) -> PathBuf {

@@ -210,7 +210,7 @@ impl Keeper {
         stop: &CancellationToken,
     ) {
         let host = setting.host.to_string();
-        let connector = Connector::new(
+        let mut connector = Connector::new(
             setting,
             self.options.port,
             &self.options.state_dir,
@@ -218,6 +218,9 @@ impl Keeper {
             Arc::clone(&self.variables),
             Arc::clone(&self.env.clock),
         );
+        if matches!(whose, Whose::Lent(_)) {
+            connector = connector.lent();
+        }
         let mut state: watch::Receiver<State> = connector.state();
         let mut lent = self.wanted.clone();
         let end = stop.child_token();
@@ -335,7 +338,8 @@ impl Feature for TunnelFeature {
     }
 }
 
-/// Ends a program that a killed server left in `state_dir`, when none runs.
-pub(crate) async fn end_leftover(state_dir: &Path, clock: Arc<dyn talia_prims::Clock>) {
+/// Ends the program that a killed server left for `state_dir`, a lent tunnel's
+/// too. For when no server runs: what takes its port then would be public.
+pub async fn end_leftover(state_dir: &Path, clock: Arc<dyn talia_prims::Clock>) {
     crate::connector::ledger(state_dir, clock).reap().await;
 }

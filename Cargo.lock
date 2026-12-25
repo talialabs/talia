@@ -5248,6 +5248,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-net",
+ "talia-opencode",
  "talia-prims",
  "talia-store",
  "talia-tls",
