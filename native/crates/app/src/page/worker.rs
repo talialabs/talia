@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use talia_native_page::{Engine, Fonts, Input, Look, Page, Painter, Scroller, Size};
 
-use super::wire::{Ask, STRIP, Said};
+use super::wire::{Ask, LONGEST_WHY, STRIP, Said};
 use crate::pdf::worker::limit_memory;
 
 /// The most address space the worker may have. Its JavaScript engine sets aside more than it uses.
@@ -220,6 +220,12 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
         }));
         let why = match opened {
             Ok(Ok(opened)) => {
+                // A script says what failed, and may say much.
+                let lacks = opened.lacks().map(ToString::to_string);
+                let lacks = lacks.map(|why| {
+                    let line = why.lines().next().unwrap_or_default();
+                    line.chars().take(LONGEST_WHY).collect::<String>()
+                });
                 let shown = Shown {
                     page: opened,
                     held: 0..0,
@@ -228,7 +234,10 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                     is_touched: true,
                 };
                 self.pages.insert(page, shown);
-                return Ok(());
+                return match lacks {
+                    Some(why) => Said::Lacks { page, why }.send(self.to),
+                    None => Ok(()),
+                };
             }
             Ok(Err(why)) => why.to_string(),
             Err(_) => "it could not be read".to_owned(),

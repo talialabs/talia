@@ -1,7 +1,7 @@
-//! A page that runs, over the still picture of it: the pointer, the wheel and the keys go to it.
+//! An app of an MCP server that runs: the pointer, the wheel and the keys go to it.
 
 use rune::{
-    Cursor, Drag, El, KeyEvent, Mods, Phase, PointerButton, PointerEvent, SurfaceFit, Tx, WakeKey,
+    Cursor, Drag, El, KeyEvent, Mods, Phase, PointerButton, PointerEvent, SurfaceFit, Tx,
     WheelEvent, col, el, text,
 };
 use talia_native_client::browser::{Act, Button, modifiers};
@@ -9,59 +9,12 @@ use talia_native_client::html::Page;
 
 use crate::app::App;
 use crate::app::browser::Pressed;
-use crate::app::html::{Spot, State};
 use crate::app::live_html::Live;
 use crate::look::{Look, SMALL};
 use crate::pane_view::Asked;
 
-const HOVER_WAKE: WakeKey = WakeKey::new(141);
-
 /// The key of the card of the enlarged page, which a page's scroll moves.
 pub const LARGE_SCROLL: &str = "page-card";
-
-/// Puts what runs a page on its frame: pointing at it runs it, and while it runs its pictures lie
-/// over the still ones and take the input.
-#[must_use]
-pub fn wire(frame: El, look: &Look, page: &Page, spot: Spot, state: &State) -> El {
-    let attachment = page.attachment.clone();
-    let mut frame = frame.on_hover_change(move |app: &mut App, inside: bool, tx: &mut Tx| {
-        let now = app.time();
-        if let Some(main) = app.main_mut() {
-            if inside {
-                let due = main.page_hovered(spot, &attachment, now);
-                tx.wake_at_unix_key(HOVER_WAKE, due);
-            } else {
-                main.left_page(spot, &attachment);
-            }
-        }
-    });
-    if let Some(live) = state.live.get(spot, &page.attachment) {
-        if live.ready {
-            frame = frame.child(running(look, page, live));
-        }
-    } else if let Some(why) = state.live.refused(spot, &page.attachment) {
-        let said = text(why.to_owned()).font(SMALL).color(look.muted).wrap();
-        frame = frame.child(col().key("refused").w_full().center().py(4.0).child(said));
-    } else if state.runnable(spot, &page.attachment).is_some() {
-        // Also without a pointer: the keyboard and a finger run it by a press.
-        let attachment = page.attachment.clone();
-        let still = el()
-            .key("run-page")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .role("button")
-            .focusable(true)
-            .label(format!("Use {}", page.title))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.run_page(spot, &attachment, true);
-                }
-            });
-        frame = frame.child(still);
-    }
-    frame
-}
 
 /// Where the list of a `<select>` starts and how high it may be: below what was pressed, or above
 /// it where there is more room, and never beyond the page.
@@ -125,7 +78,7 @@ pub(crate) fn key_of(number: u64) -> String {
     format!("live-page-{number}")
 }
 
-/// The running page's pictures, as large as the still ones.
+/// The running page's pictures.
 pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
     let number = live.number;
     let name = key_of(number);

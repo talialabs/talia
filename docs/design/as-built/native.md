@@ -4325,24 +4325,13 @@ Missing:
 
   Letters that are not A to Z or digits (of a name, or chosen) keep the chat sign on a chip.
 
-## A page an agent showed, run
+## A page an agent showed
 
-Pages are drawn on this computer: [native-html.md](native-html.md). What follows is for those that
-cannot be, which are pictures of the server's browser.
-
-Pointing at (or pressing) the still picture runs the page: `app/live_html.rs`,
-`live_html_view.rs`, `client/src/html.rs` (`live_path`, `told`). The pictures of the server's
-browser lie over the still ones and take the pointer, wheel and keys. A page that moved when it
-was drawn runs without being pointed at. Two run at once here, the one looked at longest ago makes
-room; a page closes when it leaves the screen, changes size, or the server is switched, and the
-still picture is back. A link opens only after a press, and only `http`/`https`, as a message's
-link does. A scroll the page did not take moves the conversation.
-
-Missing next to the web's frame: a picture pressed in a page does not open large; the app's
-shortcuts that are chords the page also hears stay in the app, as in the browser panel, rather
-than by the web's list; a page taller than 4000 pixels stays a picture; a script that sends its own
-frame elsewhere is stopped rather than followed; in the side chat a scroll the page did not take
-goes nowhere.
+It is drawn on this computer: [native-html.md](native-html.md). An app of an MCP server still runs in
+the server's browser and its pictures come over a socket (`app/live_html.rs`, `live_html_view.rs`,
+`client/src/html.rs`): they take the pointer, wheel and keys, two run at once here, and the one looked
+at longest ago makes room. The app's shortcuts that are chords the page also hears stay in the app, as
+in the browser panel, and in the side chat a scroll it did not take goes nowhere.
 
 ## Workflows page: what stands beside a run
 

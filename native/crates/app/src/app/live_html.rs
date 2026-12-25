@@ -1,17 +1,16 @@
-//! A page an agent showed, run (the web app's frame, `HtmlRenderFrame`): the server runs it in a
-//! browser it throws away, and the socket of the preview browser's kind brings its pictures and
-//! takes the pointer and the keys. The still picture stays until the page is pointed at, or at once
-//! for one that moves, and comes back when the page leaves the screen.
+//! An app of an MCP server that runs (`super::mcp_frame`): the server runs it in a browser it throws
+//! away, and the socket of the preview browser's kind brings its pictures and takes the pointer
+//! and the keys.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use rune::{KeyEvent, Pixels, WakeKey};
+use rune::{KeyEvent, Pixels};
 use talia_native_client::Action;
-use talia_native_client::browser::stream::{NOT_SERVED, Seen, Watch};
+use talia_native_client::browser::stream::{NOT_SERVED, Seen};
 use talia_native_client::browser::{self, Act, Button, Input, Mouse, Said, SelectMenu};
 use talia_native_client::html::{self, Page, Told};
 
-use super::browser::{Pressed, page_key, painter};
+use super::browser::{Pressed, page_key};
 use super::html::{Place, Size, Spot};
 use super::mcp_frame;
 use super::notices::Notice;
@@ -22,10 +21,6 @@ pub const MOST: usize = 2;
 /// How long after a press a link may open, the way there and back included (the server holds a
 /// stricter time of its own).
 pub const PRESSED: Millis = 5_000;
-/// How long the pointer rests on a still page before it is run: one that only passes over starts
-/// no browser.
-const REST: Millis = 150;
-pub(super) const REST_WAKE: WakeKey = WakeKey::new(140);
 /// The server takes no more of one paste.
 const MOST_TYPED: usize = 10_000;
 
@@ -33,14 +28,13 @@ const MOST_TYPED: usize = 10_000;
 pub struct Live {
     pub spot: Spot,
     pub page: Page,
-    /// The still picture it stands in place of.
     pub size: Size,
     /// Its height in CSS pixels.
     pub height: u32,
     pub number: u64,
     /// Another for every socket, so that a late picture of the one before lands nowhere.
     pub picture: Pixels,
-    /// A picture has come: until then the still one stays.
+    /// A picture has come.
     pub ready: bool,
     pub connected: bool,
     pub cursor: String,
@@ -93,8 +87,6 @@ pub struct State {
     pages: Vec<Live>,
     /// Why a page was not run or was closed, until the pointer leaves it.
     refused: HashMap<(Spot, String), String>,
-    /// The pictures that moved when the server drew them.
-    moving: HashSet<(String, Size)>,
     /// Links pressed, for the window to open.
     links: Vec<(Spot, String, bool)>,
     /// Scrolls nothing in a page took.
@@ -103,8 +95,6 @@ pub struct State {
     clock: u64,
     /// The time, for what has to have just been.
     now: Millis,
-    /// The still page the pointer rests on, and when it has rested enough.
-    resting: Option<(Spot, String, Millis)>,
 }
 
 impl State {
@@ -150,99 +140,18 @@ impl State {
     pub(super) fn number(&mut self, number: u64) -> Option<&mut Live> {
         self.pages.iter_mut().find(|one| one.number == number)
     }
-
-    pub(super) fn moves(&mut self, attachment: &str, size: Size, moves: bool) {
-        let of = (attachment.to_owned(), size);
-        if moves {
-            self.moving.insert(of);
-        } else {
-            self.moving.remove(&of);
-        }
-    }
-
-    pub(super) fn is_moving(&self, attachment: &str, size: Size) -> bool {
-        self.moving.contains(&(attachment.to_owned(), size))
-    }
 }
 
 impl Main {
-    /// Runs the page a spot shows, if it can be. `by_hand` when the person pointed at it: then
-    /// the one looked at longest ago makes room.
-    pub fn run_page(&mut self, spot: Spot, attachment: &str, by_hand: bool) {
-        let Some((page, size, height)) = self.html.runnable(spot, attachment) else {
-            return;
-        };
-        self.html.live.clock += 1;
-        let used = self.html.live.clock;
-        if let Some(live) = self
-            .html
-            .live
-            .pages
-            .iter_mut()
-            .find(|one| one.spot == spot && one.page.attachment == attachment)
-        {
-            live.used = used;
-            return;
-        }
-        let key = (spot, attachment.to_owned());
-        if by_hand {
-            self.html.live.refused.remove(&key);
-        } else if self.html.live.pages.len() >= MOST
-            || self.html.live.refused.contains_key(&key)
-            || !self.html.live.is_moving(attachment, size)
-        {
-            return;
-        }
-        if !self.room_for_live() {
-            if by_hand {
-                self.say_no_room("The page was not run");
-            }
-            return;
-        }
-        let number = self.watch_number();
-        let live = Live::new(spot, page, size, height, number, None);
-        let watch = Watch {
-            path: html::live_path(
-                &live.page,
-                (size.width, height),
-                size.scale,
-                size.dark,
-                size.background,
-            ),
-            paint: painter(live.picture.clone()),
-        };
-        self.html.live.push(live);
-        self.html.version += 1;
-        self.act(Action::Watch { number, watch });
-    }
-
     /// What the time is, told before anything that has to have just happened is looked at.
     pub fn page_time(&mut self, now: Millis) {
         self.html.live.now = now;
-    }
-
-    /// The pointer came onto a still page. When to look again is given back.
-    pub fn page_hovered(&mut self, spot: Spot, attachment: &str, now: Millis) -> Millis {
-        let due = now + REST;
-        self.html.live.resting = Some((spot, attachment.to_owned(), due));
-        due
-    }
-
-    /// Runs the page the pointer has rested on long enough.
-    pub fn run_rested(&mut self, now: Millis) -> bool {
-        let rested = |(_, _, due): &mut (Spot, String, Millis)| *due <= now;
-        let Some((spot, attachment, _)) = self.html.live.resting.take_if(rested) else {
-            return false;
-        };
-        self.run_page(spot, &attachment, true);
-        true
+        self.sync_live_pages();
     }
 
     /// The pointer left a page: a refusal is not held against the next time.
     pub fn left_page(&mut self, spot: Spot, attachment: &str) {
         let key = (spot, attachment.to_owned());
-        let here = |(at, name, _): &mut (Spot, String, Millis)| *at == spot && name == attachment;
-        self.html.live.resting.take_if(here);
         if self.html.live.refused.remove(&key).is_some() {
             self.html.version += 1;
         }
@@ -279,22 +188,11 @@ impl Main {
         self.act(Action::Unwatch { number });
     }
 
-    /// Closes the pages that no spot shows any more, or shows in another size.
-    pub(super) fn sync_live_pages(&mut self) {
-        let gone: Vec<u64> = self
-            .html
-            .live
-            .pages
-            .iter()
-            .filter(|live| match &live.app {
-                // An app stays for as long as its row is there.
-                Some(_) => self.pane_ref(live.spot.pane).is_none(),
-                None => !self
-                    .html
-                    .still_shows(live.spot, &live.page.attachment, live.size),
-            })
-            .map(|live| live.number)
-            .collect();
+    /// Closes the apps whose pane is gone. Else one stays for as long as its row is there.
+    fn sync_live_pages(&mut self) {
+        let live = self.html.live.pages.iter();
+        let gone = live.filter(|live| self.pane_ref(live.spot.pane).is_none());
+        let gone: Vec<u64> = gone.map(|live| live.number).collect();
         for number in gone {
             self.close_live(number);
         }
@@ -323,8 +221,7 @@ impl Main {
                 live.ready = true;
                 self.html.version += 1;
             }
-            // What it had is gone with the connection: the still picture is shown again, and
-            // the next point at it runs it anew.
+            // What it had is gone with the connection.
             Seen::Lost => self.close_live(number),
             Seen::Over { code, reason } => {
                 let key = (live.spot, live.page.attachment.clone());
@@ -622,15 +519,5 @@ impl Main {
 
     pub fn take_page_copy(&mut self) -> Option<String> {
         self.html.live.copied.take()
-    }
-}
-
-impl Main {
-    /// Looks at whether the pointer has rested on a page. And when to look again.
-    pub(super) fn rest_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
-        self.page_time(now);
-        let ran = self.run_rested(now);
-        let resting = self.html.live.resting.as_ref();
-        (ran, resting.map(|(_, _, due)| *due))
     }
 }
