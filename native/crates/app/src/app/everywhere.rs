@@ -286,11 +286,16 @@ impl Main {
     }
 
     /// Makes a change here that was made on the page of another server.
-    pub(super) fn take_shared(&mut self, change: &Change, project: Option<&str>) {
+    fn take_shared(&mut self, change: &Change, project: Option<&str>) {
         if change.model().is_some_and(|model| !self.has_model(&model)) {
             self.refuse_shared(NOT_SAVED, NO_MODEL);
             return;
         }
+        self.make_shared(change, project);
+    }
+
+    /// The same, whatever this server has: for what a setting starts as.
+    pub(super) fn make_shared(&mut self, change: &Change, project: Option<&str>) {
         let before = self.machine_settings().into_owned();
         let payload = change.payload(&before, project);
         let held = project.map(|project| {

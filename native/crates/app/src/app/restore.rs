@@ -157,7 +157,7 @@ impl App {
                     let payload = change.payload(&main.held_settings(), None);
                     main.change_settings(payload);
                 } else {
-                    main.take_shared(&change, None);
+                    main.make_shared(&change, None);
                 }
             }
         }

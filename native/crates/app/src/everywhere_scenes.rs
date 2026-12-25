@@ -21,6 +21,7 @@ fn page(app: &mut App, dark: bool, page: Page) {
     config["settings"]["defaultModelSelection"] = model("claudeAgent");
     config["settings"]["storageCleanup"] = json!({"worktreeOnMerge": false});
     config["environment"]["capabilities"]["storageCleanup"] = json!(true);
+    config["environment"]["capabilities"]["worktreesDirectory"] = json!(true);
     if let Some(main) = app.main_mut() {
         config["environment"]["label"] = json!("Desk");
         main.set_config(&config);

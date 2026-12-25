@@ -629,8 +629,8 @@ fn a_project_that_only_another_server_has_can_be_chosen() {
         let shell = Arc::make_mut(&mut main.view.shell);
         let mut only = (*shell.projects[0]).clone();
         only.id = "tower-only".to_owned();
-        only.title = "Lighthouse".to_owned();
-        only.workspace_root = "/work/lighthouse".to_owned();
+        only.title = "Beacon".to_owned();
+        only.workspace_root = "/work/beacon".to_owned();
         only.repository_identity = None;
         shell.projects.push(Arc::new(only));
         "tower-only"
@@ -786,7 +786,8 @@ fn a_saved_device_host_is_tested_from_every_server() {
         said[0].1.as_deref(),
         Some("Tower: Environment disconnected")
     );
-    pick(&mut runtime, DESK);
+    runtime.update(|app, _| app.open_settings_of(DESK, Page::Devices));
+    settle(&mut runtime);
     click(&mut runtime, "device-test-attic");
     desk(&mut runtime, |main| answer(main, TEST, local()));
     settle(&mut runtime);
