@@ -804,6 +804,9 @@ impl Layout {
         let Some(side) = self.side_of(&thread).map(|side| side.id.clone()) else {
             return;
         };
+        if to != Where::Tabs {
+            self.uncover(&thread, &windows);
+        }
         match to {
             Where::Tabs => {
                 let chat = self.chat_of(&thread, None);
@@ -832,6 +835,22 @@ impl Layout {
                 self.move_tabs(&windows, &Destination::split(&side, Direction::Down), ids);
                 self.size_below(&thread, below);
             }
+        }
+    }
+
+    /// These leave the tabs of their thread: the conversation is what one sees there then.
+    fn uncover(&mut self, thread: &ThreadRef, windows: &[String]) {
+        let Some(at) = self.chat_of(thread, None) else {
+            return;
+        };
+        let talk = self.tab_at(at).id.clone();
+        let pane = self.pane_at_mut(at);
+        if pane
+            .active
+            .as_ref()
+            .is_some_and(|tab| windows.contains(tab))
+        {
+            pane.active = Some(talk);
         }
     }
 
@@ -1095,7 +1114,14 @@ impl Layout {
         let is_chat = |tab: &Tab| tabs.contains(&tab.id) && tab.content.is_chat();
         let whole = pane.tabs.iter().any(is_chat);
         match drop {
-            Drop::Into { .. } => self.move_tabs(tabs, &to, ids),
+            Drop::Into { pane, .. } => {
+                let of = self.tab_at(at).content.thread().cloned();
+                let leaves = self.pane_at(at).id != pane;
+                if let Some(of) = of.filter(|_| leaves) {
+                    self.uncover(&of, tabs);
+                }
+                self.move_tabs(tabs, &to, ids);
+            }
             _ if whole => {
                 let all: Vec<String> = pane.tabs.iter().map(|tab| tab.id.clone()).collect();
                 self.move_side(&all, &to, ids);

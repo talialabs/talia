@@ -267,6 +267,7 @@ fn each_side_has_its_own_tabs_and_the_panel_is_of_the_one_worked_in() {
     window.go("b");
     assert_eq!(window.shown(), "[c] | [a] | [b] b:page || [b:files]");
     window.close("b");
+    window.focus("a");
     assert_eq!(window.shown(), "[c] | [a] || [a:diff]");
     window.close("a");
     window.close("c");
