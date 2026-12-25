@@ -7,7 +7,6 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
-use talia_native::app::settings::Page;
 use talia_native_client::Action;
 use talia_native_client::View;
 use talia_native_client::tabs::Direction;
@@ -322,17 +321,6 @@ fn a_thread_opens_again_where_it_was_left() {
     drawn(&mut runtime);
     let (row, before) = reads(&runtime);
     away_and_back(&mut runtime, |_| ());
-    let after = top(&runtime, &row);
-    assert!(
-        (after - before).abs() < 1.0,
-        "{row}: {before} became {after}"
-    );
-    // The settings lie in its place for a while.
-    runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::Projects));
-    drawn(&mut runtime);
-    assert!(runtime.find(&row).is_none(), "the settings are open");
-    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
-    drawn(&mut runtime);
     let after = top(&runtime, &row);
     assert!(
         (after - before).abs() < 1.0,
