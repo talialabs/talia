@@ -150,7 +150,7 @@ fn a_real_server_keeps_prices_and_the_app_keeps_the_page() {
 
     runtime.click("open-usage");
     until(&mut runtime, "the page", |runtime| {
-        runtime.find("usage-prices-open").is_some()
+        runtime.find("usage-machines-trigger").is_some()
     });
     runtime.click("usage-cost");
     runtime.click("usage-days-7");
@@ -161,6 +161,10 @@ fn a_real_server_keeps_prices_and_the_app_keeps_the_page() {
     runtime.click("usage-providers-claude");
     runtime.click("usage-providers-trigger");
 
+    runtime.click("usage-machines-trigger");
+    until(&mut runtime, "the menu", |runtime| {
+        runtime.find("usage-prices-open").is_some()
+    });
     runtime.click("usage-prices-open");
     let writable = |runtime: &Runtime<App>| {
         let table = runtime.state.main().and_then(|main| main.price_table());
@@ -207,7 +211,7 @@ fn a_real_server_keeps_prices_and_the_app_keeps_the_page() {
     });
     runtime.click("open-usage");
     until(&mut runtime, "the page", |runtime| {
-        runtime.find("usage-prices-open").is_some()
+        runtime.find("usage-machines-trigger").is_some()
     });
     let usage = &main_of(&runtime).usage;
     assert_eq!(usage.metric, Metric::Cost);

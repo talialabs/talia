@@ -412,3 +412,31 @@ fn an_answer_has_a_skill_chip_a_quote_card_and_a_link_to_a_workflow_run() {
         Some("run-7")
     );
 }
+
+#[test]
+fn a_sent_skill_becomes_a_chip_when_the_folders_skills_arrive() {
+    let mut runtime = scene("events-markdown");
+    assert!(words(&runtime).contains("$nope"));
+    let (number, instance) = { actions(&runtime).iter().rev() }
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "server.refreshProviders" => {
+                Some((*number, call.payload["instanceId"].clone()))
+            }
+            _ => None,
+        })
+        .expect("the folder is looked into");
+    let answer = json!({"providers": [{
+        "instanceId": instance, "driver": instance, "slashCommands": [],
+        "skills": [{"name": "nope", "path": "/x", "enabled": true}],
+    }]});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    });
+    settle(&mut runtime);
+    let shown = words(&runtime);
+    assert!(!shown.contains("$nope"), "{shown}");
+}

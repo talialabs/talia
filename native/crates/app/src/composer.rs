@@ -31,8 +31,8 @@ use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
-    palette_view, pane_view, pasted_view, queue_view, surfaces, task_line_view,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, mentions, palette_view,
+    pane_view, pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
@@ -212,10 +212,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
-        .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
-        .children(limits::notice(look, main, app.now))
         .children(crate::limits_panel_view::view(app, look, main))
         .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
@@ -327,8 +325,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .child(drag_view::field(look, main, card))
 }
 
-/// The field's text or caret changed.
-fn typed(app: &mut App, _: &mut Tx) {
+/// The text or the caret of the message field changed, or that of the side chat `side`: its lists
+/// follow, with what the app knows of the other machines now.
+pub(crate) fn follow_lists(app: &mut App, side: Option<&str>) {
     let now = app.time();
     let paired: Vec<(String, String)> = (app.machines.known.iter())
         .map(|one| (one.environment_id.clone(), one.label.clone()))
@@ -339,6 +338,13 @@ fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
         main.places.mentions.elsewhere = elsewhere;
+        main.typed_in(side, now);
+    }
+}
+
+/// The field's text or caret changed.
+fn typed(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
         main.recall_typed();
@@ -346,8 +352,8 @@ fn typed(app: &mut App, _: &mut Tx) {
         if let Some(thread) = main.thread_id().map(str::to_owned) {
             main.follow_chips(&thread);
         }
-        main.typed(now);
     }
+    follow_lists(app, None);
 }
 
 /// What is typed or pasted while nothing has the keyboard, such as after a press on the
@@ -454,7 +460,7 @@ fn at_end(
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && (main.suggestion_key(event, tx)
+        && (main.suggestion_key(None, event, tx)
             || crate::ways_view::key(main, event)
             || crate::new_thread::field_key(main, event, tx))
     {

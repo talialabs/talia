@@ -241,7 +241,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     let column = (width - 2.0 * COLUMN_PAD).min(look.column);
     let gutter = ((width - column) / 2.0).max(0.0).floor();
     // In a narrow gutter only a thin strip is left, unseen until the pointer is over it.
-    let narrow = gutter < 32.0 + 14.0;
+    let narrow = gutter < 48.0;
     let (left, wide) = if narrow {
         (0.0, gutter.min(8.0))
     } else {
@@ -271,6 +271,8 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             Some(2) => 10.0,
             _ => 8.0,
         };
+        // The longest would reach into the words where the gutter has just room for the marks.
+        let long = f32::min(long, gutter - left - 2.0);
         let color = match (apart, lit) {
             (_, true) => look.text.alpha(0.55),
             (Some(0), false) => look.muted.alpha(0.6),

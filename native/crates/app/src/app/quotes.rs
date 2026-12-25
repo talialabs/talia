@@ -286,15 +286,19 @@ impl Main {
     /// Shows written words in the message field.
     pub(crate) fn set_draft_words(&mut self, words: &str) {
         put(&mut self.draft, words);
-        let due = chips_due(&self.draft, &|name| self.skill_chip(name), true);
+        let due = chips_due(
+            &self.draft,
+            &|name| self.skill_chip(self.thread_row()?, name),
+            true,
+        );
         make_chips(&mut self.draft, due);
     }
 
     /// What the chip of `$name` says, if the thread's provider offers such a skill
     /// (`composerSkillMeta`).
-    fn skill_chip(&self, name: &str) -> Option<String> {
+    fn skill_chip(&self, thread: &ThreadRow, name: &str) -> Option<String> {
         let skill = self
-            .skill_named(name)
+            .skill_of(thread, name)
             .filter(|skill| skill.user_invocable)?;
         let display = skill.display.as_deref().map(str::trim);
         let label = display.filter(|one| !one.is_empty()).unwrap_or(&skill.name);
@@ -678,7 +682,11 @@ impl Main {
     /// Links, files and skills that stand in the field as words become chips, as in the web app's
     /// editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let due = chips_due(&self.draft, &|name| self.skill_chip(name), false);
+        let due = chips_due(
+            &self.draft,
+            &|name| self.skill_chip(self.thread_row()?, name),
+            false,
+        );
         make_chips(&mut self.draft, due);
     }
 
@@ -687,7 +695,8 @@ impl Main {
         let Some(field) = self.side_chat(thread).map(|chat| &chat.field) else {
             return;
         };
-        let due = chips_due(field, &|name| self.skill_chip(name), false);
+        let row = self.view.shell.thread(thread);
+        let due = chips_due(field, &|name| self.skill_chip(row?, name), false);
         if let Some(field) = self.side_field(thread) {
             make_chips(field, due);
         }

@@ -3,6 +3,7 @@
 //! web app's own code says of made-up summaries is in `tests/upstream/expected/usage.json`.
 
 mod credit_locks;
+mod credit_refusals;
 pub(crate) mod format;
 pub mod kept;
 pub mod pools;
@@ -13,6 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
+pub use credit_refusals::not_spent;
 pub use format::{
     count, date_time_short, day_short, hour_short, percent, relative_hour, tokens, usd,
 };

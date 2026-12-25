@@ -42,7 +42,7 @@ impl Main {
                 {
                     commands.push(item.id.clone());
                 }
-                Kind::Tool(_) if self.open.contains(&item.id) => {
+                Kind::Tool(_) | Kind::Reasoning { .. } if self.open.contains(&item.id) => {
                     // Asked once more when the step ends.
                     let state = format!("{:?} {:?}", item.status, item.completed);
                     wanted.push((item.id.clone(), state));
