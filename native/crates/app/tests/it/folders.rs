@@ -188,10 +188,10 @@ fn a_folder_folds_by_a_press_and_by_the_arrows_and_stays_folded() {
     let closed = rows(&runtime);
     assert!(closed.contains(&"t2".to_owned()) && !closed.contains(&"t3".to_owned()));
 
-    // The next start opens the thread, and so its folder. It was kept closed: it is again once a
-    // thread in another folder is open.
+    // The next start opens the thread, and its folder stays closed. A thread in another folder is
+    // shown there, and the closed one has no row left.
     let mut again = folders(folder.path());
-    assert_eq!(rows(&again), all);
+    assert_eq!(rows(&again), closed);
     again.update(|app, _| {
         app.main_mut().expect("the main screen").open_thread("h1");
     });

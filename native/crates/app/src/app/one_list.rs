@@ -590,7 +590,7 @@ impl App {
         let Some((_, server, thread)) = found.cloned() else {
             return false;
         };
-        self.open_there(&server, tx, |main| main.open_listed(&thread));
+        self.open_there(&server, tx, |main| main.open_thread(&thread));
         composer::focus_shown(self, tx);
         true
     }

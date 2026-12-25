@@ -62,7 +62,7 @@ impl Main {
     pub fn step_thread(&mut self, back: bool) -> bool {
         let order = self.listed_order();
         let to = keyboard::adjacent(&order, self.thread_id(), back).map(str::to_owned);
-        to.map(|id| self.open_listed(&id)).is_some()
+        to.map(|id| self.open_thread(&id)).is_some()
     }
 
     /// The thread with this number in the list, counting from 1.
@@ -70,7 +70,7 @@ impl Main {
         let to = number
             .checked_sub(1)
             .and_then(|at| self.listed_order().into_iter().nth(at));
-        to.map(|id| self.open_listed(&id)).is_some()
+        to.map(|id| self.open_thread(&id)).is_some()
     }
 
     /// The result the arrows chose, with the words it was chosen for.

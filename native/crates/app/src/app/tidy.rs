@@ -24,10 +24,10 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
+use crate::app::shift_guard;
 use crate::app::short_list;
 use crate::app::thread_groups::{Asks, Entry as Line, Grouping};
 use crate::app::{App, Main};
-use crate::app::{selected_place, shift_guard};
 
 /// What the window knows of the selection.
 #[derive(Default)]
@@ -56,8 +56,6 @@ pub struct Window {
     low_open_in_short: Vec<Section>,
     /// The pins of each server, by environment: one that is pinned goes above them all.
     pins: HashMap<String, Pins>,
-    /// Where the open thread is, and what was closed over it.
-    pub(super) selected: selected_place::Window,
 }
 
 /// What a server's list has of pinned threads.
@@ -834,14 +832,6 @@ impl Main {
     /// Whether a press of the pointer on a row counts: not one on a row that just moved.
     pub(crate) fn row_takes_press(&self, server: &Arc<str>, thread: &str, now: Millis) -> bool {
         locked(&self.tidy.window).guard.press(server, thread, now)
-    }
-
-    /// What the window knows of the open thread's place in the list.
-    pub(super) fn selected_window<T>(
-        &self,
-        with: impl FnOnce(&mut selected_place::Window) -> T,
-    ) -> T {
-        with(&mut locked(&self.tidy.window).selected)
     }
 
     /// What the window knows of the folders.

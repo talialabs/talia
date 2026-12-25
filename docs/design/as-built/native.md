@@ -684,15 +684,9 @@ task).
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
   "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
   now" on a shelf.
-- A shelf (Working, Snoozed, Settled) is open only where a person opened it: closed, it shows the
-  open thread's row and no other, as in the web app (`app/selected_place.rs`).
-- The open thread's group and folder are open: opening a thread opens what it lies in, however
-  it is opened and also what was closed by hand, and so does its move to another one while it is
-  open. What a person closes while the thread is open stays closed and shows that one row, also
-  when the thread leaves it and comes back; opening another thread, or this one again from outside
-  the list, ends that. How a person left a place holds again once the thread is left. The web app
-  keeps only the row. How the places were left is kept over a start, but the thread that is open
-  then opens its group and folder.
+- A shelf (Working, Snoozed, Settled), a group and a project's folder are open only where a person
+  opened them: opening a thread opens none of them, and closed each shows the open thread's row and
+  no other, as in the web app (`app/selected_place.rs`). How they were left is kept over a start.
 - The shelves are the end of the one list (`sidebar.rs`): they come after its last card and scroll
   with it, and stand at the foot while the list is short. Opened, one is scrolled to; so is the open
   thread when it is opened or moves to another section, unless the pointer is on the list
