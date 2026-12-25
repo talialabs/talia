@@ -104,7 +104,7 @@ fn under(
     narrow: bool,
 ) -> El {
     // There is nobody to write to in a thread the server no longer has.
-    if main.thread_row().is_none() && main.thread().is_some_and(ThreadView::is_gone) {
+    if is_gone(main) {
         return el();
     }
     let alone = main
@@ -119,19 +119,21 @@ fn under(
     subagent::bar(look, main, row, main.thread(), app.now, Some(parent))
 }
 
+/// The server no longer has the thread that is open.
+fn is_gone(main: &Main) -> bool {
+    main.thread_row().is_none() && main.thread().is_some_and(ThreadView::is_gone)
+}
+
 /// Files of the system's file manager dropped anywhere on a thread go to its message, as on the
 /// field (`ChatView`'s drop handlers). Not on a thread that takes no messages.
 fn takes_files(panel: El, main: &Main) -> El {
-    if main
-        .thread_row()
-        .is_some_and(|row| row.runs_under.is_some())
-    {
+    let of_agent = { main.thread_row() }.is_some_and(|row| row.runs_under.is_some());
+    if of_agent || is_gone(main) {
         return panel;
     }
     panel
         .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.hold_files_over_pane(false);
                 main.attach_files(paths);
             }
         })
