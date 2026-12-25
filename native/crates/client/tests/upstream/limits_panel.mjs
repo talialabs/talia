@@ -1,6 +1,8 @@
 // Writes expected/limits_panel.json: what `/usage-limits` shows of made-up providers and usage limit
 // sources, from the web app's own code (`collectProviderUsageLimits`, `hasProviderUsageLimits`, and
-// the label and summary of `ComposerUsageLimits.tsx`). Needs `. scripts/upstream-env.sh`, then
+// the summary of `ComposerUsageLimits.tsx`). What an account that is signed in here is called is the
+// redesign's (`accountLabel` of refurnish's `ComposerUsageLimits.tsx`, repeated here): the provider and
+// the account's own name, so that several are told apart while their addresses are hidden. Needs `. scripts/upstream-env.sh`, then
 // `node limits_panel.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -215,10 +217,15 @@ export { accountLabel, formatLimitSummary, tightestReportWindow };
   const say = (report) => {
     if (report === null) return null;
     const tightest = composed.tightestReportWindow(report);
+    const labelOf = (one) => {
+      if (!one.instanceId) return composed.accountLabel(one);
+      const driver = NAMES[one.driver] ?? one.driver;
+      const instance = one.displayName?.trim() || (one.instanceId !== one.driver ? one.instanceId : "");
+      return instance && instance.toLowerCase() !== driver.toLowerCase() ? `${driver} · ${instance}` : driver;
+    };
     return {
       accounts: report.accounts.map((one) => {
-        const label = composed.accountLabel(one);
-        const driver = NAMES[one.driver] ?? one.driver;
+        const label = labelOf(one);
         const unsupported = one.limits.unavailable?.reason === "unsupported";
         const input = one.resetCreditInput ?? (one.instanceId ? { instanceId: one.instanceId } : undefined);
         const choices =
@@ -227,9 +234,8 @@ export { accountLabel, formatLimitSummary, tightestReportWindow };
           id: one.id,
           driver: one.driver,
           label,
-          private: Boolean(one.email) || label.includes("@"),
-          provider: one.instanceId && label !== driver ? driver : null,
-          plan: one.plan ?? null,
+          private: (!one.instanceId && Boolean(one.email)) || label.includes("@"),
+                    plan: one.plan ?? null,
           accent: one.accentColor ?? null,
           source: one.sourceLabel ?? null,
           unsupported,

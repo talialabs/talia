@@ -1,6 +1,6 @@
 //! What `/usage-limits` shows over the message field: the limits of every account the thread's
-//! provider may use (`collectProviderUsageLimits`, `ComposerUsageLimits.tsx`). Recorded from upstream's own code by
-//! `tests/upstream/limits_panel.mjs`.
+//! provider may use (`collectProviderUsageLimits`, `ComposerUsageLimits.tsx`). Recorded from
+//! upstream's own code by `tests/upstream/limits_panel.mjs`.
 
 use std::cmp::Reverse;
 use std::collections::HashSet;
@@ -26,12 +26,10 @@ pub fn is_command(words: &str) -> bool {
 pub struct Account {
     pub id: String,
     pub driver: String,
-    /// What it is called: its address, where it has one.
+    /// What it is called: its own name, or at a hub its address.
     pub label: String,
     /// The label is an address, which is shown only once it is asked for.
     pub private: bool,
-    /// The provider's name, where the label does not say it already.
-    pub provider: Option<String>,
     pub plan: Option<String>,
     pub accent: Option<String>,
     /// The hub that reports it.
@@ -103,6 +101,14 @@ pub fn offered(config: &Value, driver: &str) -> bool {
         })
 }
 
+/// The same for the program of `instance`, which may itself report nothing and have no models to
+/// choose, as with an API key or without a sign-in.
+#[must_use]
+pub fn offered_to(config: &Value, instance: &str) -> bool {
+    let selected = { list(config, "providers").iter() }.find(|one| one["instanceId"] == instance);
+    selected.is_some_and(|one| offered(config, text(one, "driver")))
+}
+
 fn checked(value: &Value) -> Option<Millis> {
     report(value).map(|one| one.limits.checked_at)
 }
@@ -124,7 +130,6 @@ fn account(id: String, driver: &str, label: String, value: &Value) -> Account {
         driver: driver.to_owned(),
         private: label.contains('@'),
         label,
-        provider: None,
         plan: None,
         accent: None,
         source: None,
@@ -140,12 +145,9 @@ fn account(id: String, driver: &str, label: String, value: &Value) -> Account {
     }
 }
 
-/// An account that is signed in here, as the user calls it (`accountLabel`).
+/// An account that is signed in here, as the user calls it: `Claude · Work` (`accountLabel` of the
+/// redesign).
 fn native_label(provider: &Value) -> String {
-    let email = text(&provider["auth"], "email").trim();
-    if !email.is_empty() {
-        return email.to_owned();
-    }
     let (instance, driver) = (text(provider, "instanceId"), text(provider, "driver"));
     let called = limits::driver_name(driver);
     let name = match text(provider, "displayName").trim() {
@@ -156,7 +158,7 @@ fn native_label(provider: &Value) -> String {
     if name.is_empty() || name.to_lowercase() == called.to_lowercase() {
         called.to_owned()
     } else {
-        name.to_owned()
+        format!("{called} · {name}")
     }
 }
 
@@ -350,9 +352,7 @@ pub fn read(config: &Value, instance: &str, model: Option<&str>, now: Millis) ->
         here.extend(native.key.as_deref().filter(|_| usable));
         let driver = text(provider, "driver");
         let label = native_label(provider);
-        let called = limits::driver_name(driver);
         accounts.push(Account {
-            provider: (label != called).then(|| called.to_owned()),
             plan: some(text(&provider["auth"], "label")),
             accent: some(text(provider, "accentColor")),
             credits: native_credits(native, &keys, shown, now),
@@ -428,7 +428,7 @@ mod tests {
                 .map(|one| json!([one.summary, one.about, one.action, one.input]))
                 .collect();
             json!({"id": one.id, "driver": one.driver, "label": one.label,
-                "private": one.private, "provider": one.provider, "plan": one.plan,
+                "private": one.private, "plan": one.plan,
                 "accent": one.accent, "source": one.source, "unsupported": one.unsupported,
                 "notice": one.notice, "windows": windows, "manage": one.manage,
                 "credits": credits})

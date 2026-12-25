@@ -82,6 +82,14 @@ const RUN_KEYS: [&str; 3] = [
     "projectSettingsOverrides",
 ];
 
+/// The key of the row of an age.
+pub(crate) fn age_key(age: Age) -> String {
+    match age {
+        Age::Inactive | Age::Settled => age.key().to_owned(),
+        Age::Artifacts | Age::Logs => format!("storageCleanup.{}", age.key()),
+    }
+}
+
 /// What of the settings a run goes by.
 fn run_rules(settings: &Value) -> [Value; 3] {
     RUN_KEYS.map(|key| settings[key].clone())
@@ -205,7 +213,8 @@ impl Main {
     }
 
     pub fn set_cleanup_mode(&mut self, mode: Mode) {
-        if self.cleanup_mode().is_none_or(|now| now == mode) {
+        let same = self.differs_on("worktreeCleanup").is_none();
+        if self.cleanup_mode().is_none_or(|now| now == mode && same) {
             return;
         }
         match mode {
@@ -324,6 +333,11 @@ impl Main {
         self.upkeep.drafts[field.at()].typed = true;
     }
 
+    /// The same of any field.
+    pub(super) fn has_typed_upkeep(&self) -> bool {
+        self.upkeep.drafts.iter().any(|draft| draft.typed)
+    }
+
     /// Whether something is typed that is not saved.
     #[must_use]
     pub fn has_typed(&self, field: Field) -> bool {
@@ -355,6 +369,8 @@ impl Main {
             Field::Instructions => "branchNameInstructions",
             Field::Days(age) => {
                 match age.typed(&typed) {
+                    // The number that stands there already goes nowhere, also where another server
+                    // has none: it would delete at once.
                     Some(days) if self.cleanup_rules().age(age) != Some(days) => {
                         self.save_rule(age.key(), json!(days));
                     }
@@ -365,7 +381,7 @@ impl Main {
             }
         };
         let value = typed.trim();
-        if value == self.saved_text(field) {
+        if value == self.saved_text(field) && !self.is_mixed(key) {
             self.fill_upkeep();
         } else {
             self.save_for_page(key, json!(value));
@@ -487,6 +503,7 @@ impl Main {
     pub fn choose_age(&mut self, age: Age, chosen: &str) {
         let saved = self.cleanup_rules().age(age);
         let shown = self.custom_age(age);
+        let mixed = self.is_mixed(&age_key(age));
         self.upkeep.custom.retain(|one| *one != age);
         self.upkeep.drafts[Field::Days(age).at()].typed = false;
         self.upkeep.asked = None;
@@ -496,12 +513,12 @@ impl Main {
                 self.upkeep.custom.push(age);
                 self.upkeep.asked = (!shown).then_some(age);
             }
-            "off" if saved.is_some() => {
+            "off" if saved.is_some() || mixed => {
                 self.save_rule(age.key(), Value::Null);
             }
             days => {
                 let days = days.parse::<u32>().ok();
-                if days.is_some() && days != saved {
+                if days.is_some() && (days != saved || mixed) {
                     self.save_rule(age.key(), json!(days));
                 }
             }

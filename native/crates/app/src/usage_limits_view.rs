@@ -90,7 +90,7 @@ pub(crate) fn pace_words(pace: Pace) -> &'static str {
     }
 }
 
-fn pace_icon(look: &Look, pace: Pace) -> El {
+pub(crate) fn pace_icon(look: &Look, pace: Pace) -> El {
     let sign: &'static Icon = match pace {
         Pace::Ahead => &icons::TRENDING_UP,
         Pace::On => &icons::GAUGE,

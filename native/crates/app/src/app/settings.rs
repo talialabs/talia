@@ -10,7 +10,7 @@ use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
 
-use super::everywhere::SHARED;
+use super::settings_scope::has_picker;
 use super::{App, Main};
 
 /// A section of the settings page.
@@ -261,7 +261,7 @@ impl Main {
 
     /// The page, if it shows this machine. What asks the server for a page asks this.
     #[must_use]
-    pub(super) fn own_settings_page(&self) -> Option<Page> {
+    pub(crate) fn own_settings_page(&self) -> Option<Page> {
         self.settings.page.filter(|_| self.settings.about.is_none())
     }
 
@@ -291,20 +291,40 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
-        // From one shared page to another, the machine that was picked stays picked.
-        let shared = |page: &Page| SHARED.contains(page);
-        let stays = self.everywhere.alone
-            && shared(&page)
-            && self.settings.page.as_ref().is_some_and(shared);
-        let about = self.settings.about.clone().filter(|_| stays);
+        // The machine that was picked stays picked until the settings close, also by way of pages
+        // that are of none.
+        let picked = self.everywhere.alone && has_picker(page);
+        let about = { self.everywhere.remembered.server.clone() }.filter(|_| picked);
         self.open_settings_about(page, about);
-        self.everywhere.alone = stays;
+    }
+
+    /// The page stays, and what the search led to: it is drawn from another machine now.
+    pub(super) fn aim_settings_at(&mut self, page: Page, about: Option<String>) {
+        let (marked, wide) = (self.take_marked(), self.preferences.search_wide);
+        self.open_settings_about(page, about);
+        self.keep_marked(marked);
+        self.preferences.search_wide = wide;
+    }
+
+    /// Whether something on the open page is typed and not saved, or a list or dialog of it is
+    /// open.
+    pub(super) fn settings_touched(&self) -> bool {
+        self.writing_in_settings()
+            || self.settings.choosing.is_some()
+            || self.asking_cleanup()
+            || self.binding_edit().is_some()
+            || self.has_typed_voice()
+            || self.background_dialog_open()
+            || self.has_typed_settings()
     }
 
     pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         self.unmark_setting();
+        if page != Page::Keybindings || about.is_some() {
+            self.cancel_binding();
+        }
         self.preferences.search_wide = false;
         self.settings.page = Some(page);
         self.settings.about = about;
@@ -356,6 +376,8 @@ impl Main {
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();
+        self.cancel_binding();
+        self.everywhere.forget();
         self.settings.page = None;
         self.settings.about = None;
         self.settings.about_written = false;

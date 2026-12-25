@@ -235,7 +235,11 @@ impl App {
             .main()
             .is_some_and(|main| main.settings_about().is_some())
         {
-            self.open_settings_everywhere(Page::Projects);
+            if let Some(main) = self.main_mut() {
+                main.open_settings(Page::Projects);
+            }
+            self.tend_page_machine();
+            self.tend_everywhere();
         }
     }
 
