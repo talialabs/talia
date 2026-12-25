@@ -31,8 +31,8 @@ use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::prose::Prose as _;
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
-    palette_view, pane_view, pasted_view, queue_view, surfaces, task_line_view,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, mentions, palette_view,
+    pane_view, pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
@@ -215,7 +215,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::missing_folder_view::view(look, main))
         .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
-        .children(limits::notice(look, main, app.now))
         .children(crate::limits_panel_view::view(app, look, main))
         .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))

@@ -88,6 +88,7 @@ pub mod linking;
 pub mod links;
 pub mod live_html;
 pub mod local_env;
+mod low_limits;
 pub mod machines;
 pub mod many;
 pub mod mcp_frame;
@@ -241,6 +242,7 @@ use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::hidden_limits::Hidden;
 use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::model_switch;
 use talia_native_client::offline::sweep_later as sweep_copies;
@@ -442,6 +444,8 @@ pub struct App {
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     pub(crate) spread: spread::State,
+    /// The low limits the thread list no longer warns of.
+    hidden_limits: Vec<Hidden>,
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
@@ -845,6 +849,7 @@ impl App {
             groups: thread_groups::Groups::default(),
             short: short_list::State::default(),
             spread: spread::State::default(),
+            hidden_limits: store.hidden_limits(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
@@ -1728,7 +1733,7 @@ impl Main {
             }
             changed = true;
         }
-        self.settle_limits(now);
+        self.settle_limits();
         self.offline_tick(now);
         changed |= self.side_advance_due(now);
         changed |= self.linked_retry_due(now);
