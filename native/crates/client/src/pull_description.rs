@@ -58,7 +58,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_linewith_a_picture_in_its_line_is_found() {
+    fn a_box_with_a_picture_in_its_line_is_found() {
         let body = "- [ ] Works ![shot](x.png)\n- [ ] Runs [![](y.png)](z) well";
         let drawn = held::marked(body, &held::held(body));
         assert!(
@@ -75,7 +75,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lineis_found_by_its_number() {
+    fn the_box_is_found_by_its_number() {
         let body = ":tada: ![a](x.png)\n- [ ] one\n  * [x] two\n> 3. [ ] three\nnot - [ ] this";
         let drawn = "🎉 ![a](data:long)\n- [ ] one\n  * [x] two\n> 3. [ ] three\n";
         let at = drawn.find("[ ] three").unwrap();
@@ -86,7 +86,7 @@ mod tests {
     }
 
     #[test]
-    fn a_linebehind_two_markers_is_one_and_one_in_a_comment_is_not() {
+    fn a_box_behind_two_markers_is_one_and_one_in_a_comment_is_not() {
         assert_eq!(boxes("- 1. [ ] x"), [5]);
         assert_eq!(
             boxes("- [ ]x\n\n[ ] y\n\n<!--\n- [ ] z\n-->\n"),
@@ -95,7 +95,7 @@ mod tests {
     }
 
     #[test]
-    fn a_linethat_says_another_thing_is_left() {
+    fn a_box_that_says_another_thing_is_left() {
         let body = "- [ ] one\n- [ ] two";
         assert_eq!(ticked(body, "- [ ] two", 2, true), None);
         assert!(ticked(body, "- [ ] o…", 2, true).is_some());
