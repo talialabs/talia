@@ -1,6 +1,6 @@
 //! The list of every session on the machine, and bringing in the chosen ones:
-//! made-up histories of Claude Code and Codex, and the home of a T3 Code that
-//! has a thread of one of them.
+//! made-up histories of Claude Code and Codex, the home of a T3 Code that has a
+//! thread of one of them, and what released versions of both really wrote.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -274,5 +274,84 @@ async fn every_session_is_listed_and_the_chosen_ones_come_whole() {
         said(state, thread(SHORT)).await,
         ["Fix the tax\nsoon", "Fixed.", "Thanks"]
     );
+    server.stop().await;
+}
+
+/// What a release of Claude Code or Codex left behind when it was made to say
+/// four things (talia-projects' tests/agents).
+#[derive(serde::Deserialize)]
+struct Release {
+    agent: String,
+    version: String,
+    project: String,
+    said: Vec<String>,
+    files: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+fn releases() -> Vec<Release> {
+    let homes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../talia-projects/tests/agents/homes");
+    let files = std::fs::read_dir(homes).expect("the releases");
+    let read = |file: std::io::Result<std::fs::DirEntry>| {
+        let text = std::fs::read_to_string(file.expect("a file").path()).expect("a release");
+        serde_json::from_str(&text).expect("a release")
+    };
+    files.map(read).collect()
+}
+
+#[tokio::test]
+async fn sessions_of_every_release_of_the_agents_come_whole() {
+    let machine = Machine { home: Home::new() };
+    let harbour = machine.folder("harbour");
+    let releases = releases();
+    for agent in ["claude", "codex"] {
+        let count = releases.iter().filter(|one| one.agent == agent).count();
+        assert!(count >= 5, "only {count} of {agent}");
+    }
+    let mut sessions = Vec::new();
+    for release in &releases {
+        for (name, lines) in &release.files {
+            let here = harbour.to_str().expect("a path");
+            let text = lines.join("\n").replace(&release.project, here) + "\n";
+            let path = machine.user().join(name);
+            std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+            std::fs::write(&path, text).expect("a session");
+            sessions.push((release, path));
+        }
+    }
+
+    let server = Server::start(&machine.home).await;
+    let mut client = Client::connect(&server).await;
+    let listed = list(&mut client).await;
+    let shown = shown(&listed, &harbour);
+    assert_eq!(shown.len(), releases.len(), "{listed}");
+    for (_, first, state) in shown {
+        assert_eq!((first, state), (releases[0].said[0].as_str(), "new"));
+    }
+
+    let project = "project-of-the-releases";
+    let made = client
+        .request(
+            "projects.mutate",
+            json!({"type": "project.create", "commandId": "create", "projectId": project,
+                "title": "Harbour", "workspaceRoot": harbour}),
+        )
+        .await;
+    assert_eq!(client.next(&made).await["exit"]["_tag"], "Success");
+    let chosen: Vec<PathBuf> = sessions.iter().map(|(_, path)| path.clone()).collect();
+    let result = bring(&mut client, project, &chosen).await;
+    let all = releases.len() as u64;
+    assert_eq!(counts(&result), [all, 0, 0, 0], "{result}");
+    for (release, path) in sessions {
+        // Codex puts the time before the id.
+        let name = path.file_stem().and_then(|name| name.to_str());
+        let name = name.expect("a name");
+        let (instance, id) = match release.agent.as_str() {
+            "claude" => ("claudeAgent", name),
+            _ => ("codex", &name[name.len() - 36..]),
+        };
+        let thread = format!("import:{instance}:{id}");
+        let came = said(machine.home.state_dir(), thread).await;
+        assert_eq!(came, release.said, "{} {}", release.agent, release.version);
+    }
     server.stop().await;
 }

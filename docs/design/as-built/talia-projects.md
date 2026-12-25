@@ -45,7 +45,12 @@ server asks about them.
   the database of `~/.t3` or of the home that was imported). Sessions whose folder is gone, or that ran in no
   project, are counted. The import takes the paths it is given, all messages of each instead of the last 200, as
   text only, says how far it is, and ends with the counts and with each session that did not come and why.
-  What `agentSessions.import` answers did not change. Test: `talia-server`, `tests/it/sessions.rs`.
+  What `agentSessions.import` answers did not change. Test: `talia-server`, `tests/it/sessions.rs`, also on
+  `tests/agents/homes`: what five released versions each of Claude Code and Codex wrote (the newest of December 25, 2026
+  and those of two, four, six and eight weeks before) when a scripted model on the same computer answered them. A new release:
+  `scripts/heavy crates/talia-projects/tests/agents/make codex 0.181.0`, or `--recent`.
+- `ProjectActions::arrived` (`src/arrived.rs`): an event for each project whose row an import wrote, and a look for the
+  repositories in its folder.
 - `dyn NativeHistory` (kernel port, `import/native.rs`, upstream's
   `importNativeHistory`): opens the native session a thread is bound to through
   its adapter, admitted by `dyn SignInGate`, gives it two minutes, and writes
