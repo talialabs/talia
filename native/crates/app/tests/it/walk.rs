@@ -476,6 +476,11 @@ const EXPECTED: &[(&str, &str)] = &[
          app's toast does",
     ),
     (
+        "button \"Open URL\" after button \"Move to tab\"",
+        "an empty page that comes to a tab has the keyboard in its address already, which is where \
+         the button leads",
+    ),
+    (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
     ),
