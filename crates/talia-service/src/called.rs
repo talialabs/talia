@@ -37,6 +37,24 @@ fn own(home: &Path, program: Option<&Path>) -> PathBuf {
     }
 }
 
+/// How `program` is called where `path` is the `PATH`.
+fn short(home: &Path, path: &OsStr, program: &Path) -> String {
+    match finds(path, program) {
+        true => "talia".to_owned(),
+        false => shown(home, program),
+    }
+}
+
+/// The installed talia as it is called where `path` is the `PATH`; without one,
+/// `program`, which is this process's file.
+pub(crate) fn installed_or(home: &Path, path: &OsStr, program: Option<&Path>) -> String {
+    let installed = home.join(APP).join("talia");
+    match installed.is_file() {
+        true => short(home, path, &installed),
+        false => short(home, path, &own(home, program)),
+    }
+}
+
 /// Whether the command of `words` takes `--base-dir`. There is one service for
 /// each user, which knows its folder.
 fn takes_folder(words: &str) -> bool {
@@ -52,12 +70,8 @@ impl Called {
     /// `path` is the `PATH` of the terminal, and `base_dir` where the data is.
     #[must_use]
     pub fn new(home: &Path, path: &OsStr, program: Option<&Path>, base_dir: &Path) -> Self {
-        let own = own(home, program);
         Self {
-            program: match finds(path, &own) {
-                true => "talia".to_owned(),
-                false => shown(home, &own),
-            },
+            program: short(home, path, &own(home, program)),
             folder: folder_option(home, base_dir),
         }
     }

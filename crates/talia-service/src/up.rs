@@ -97,7 +97,7 @@ fn setup(found: &Found<'_>, base_dir: &Path, around: &Around) -> Setup {
     }
 }
 
-fn said(setup: &Setup, found: &Found<'_>, around: &Around) -> String {
+fn said(setup: &Setup, found: &Found<'_>, base_dir: &Path, around: &Around) -> String {
     let service = &setup.service;
     if let Some(other) = found.installed.filter(|_| service.other_base_dir.is_some()) {
         let mut said = format!(
@@ -126,8 +126,8 @@ fn said(setup: &Setup, found: &Found<'_>, around: &Around) -> String {
         if connect.enabled {
             "on · your account".to_owned()
         } else if connect.revoked {
-            let folder = found.installed.map(|here| around.folder_words(here));
-            let command = format!("connect{}", folder.unwrap_or_default());
+            let folder = crate::folder_option(&around.home, base_dir);
+            let command = format!("connect{folder}");
             format!("off · link revoked. Run `{}`.", around.command(&command))
         } else {
             "off".to_owned()
@@ -193,7 +193,7 @@ pub(crate) fn status_without(
     };
     Ok(format!(
         "{}{access}\n{}\n",
-        said(&setup, &found, around),
+        said(&setup, &found, base_dir, around),
         why.why
     ))
 }
@@ -265,7 +265,7 @@ impl Service<'_> {
         if json {
             return Ok(written(&setup));
         }
-        let mut said = said(&setup, &found, self.around);
+        let mut said = said(&setup, &found, base_dir, self.around);
         if let Some(program) = self.of_another_home() {
             said.push_str(&format!(
                 "\nThe talia service of this user belongs to another home: it runs {}.\n",
@@ -326,7 +326,10 @@ impl Service<'_> {
                 return Ok(format!(
                     "Remote access is off. To run talia in the background on this machine only: \
                      `{}`.\n",
-                    self.command("service install")
+                    self.command(&format!(
+                        "service install{}",
+                        self.around.folder_words(&up.fresh)
+                    ))
                 ));
             }
             let options = Install {

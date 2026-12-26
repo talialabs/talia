@@ -23,7 +23,9 @@ use crate::progress::{Progress, Stage};
 use crate::release::{self, Asset, CHECKSUMS, Channel, Release};
 use crate::staging::{self, Staging};
 use crate::update::Underway;
-use crate::{Answer, Around, Install, Refused, Service, command, one_line, server, shown};
+use crate::{
+    Answer, Around, Install, Refused, Service, command, folder_option, one_line, server, shown,
+};
 
 /// Over five times what a download has today.
 const DOWNLOAD_LIMIT: u64 = 1 << 30;
@@ -58,10 +60,17 @@ impl Fetch {
         }
     }
 
+    /// `talia update` with `options`, for the data folder that was named.
+    fn command(&self, options: &str, around: &Around) -> String {
+        let folder = self.base_dir.as_ref();
+        let folder = folder.map(|folder| folder_option(&around.home, folder));
+        around.command(&format!("update{options}{}", folder.unwrap_or_default()))
+    }
+
     /// The same command with a token. It is not in the arguments, which every
     /// user of the machine can read, as it is in upstream's.
     fn with_token(&self, around: &Around) -> String {
-        let update = around.command("update");
+        let update = self.command("", around);
         let mut words = format!("GH_TOKEN=\"$(gh auth token)\" {update}");
         if let Some(channel) = self.channel {
             words.push_str(&format!(" --channel {}", channel.name()));
@@ -131,7 +140,7 @@ async fn update(
 
     if channel == Channel::Preview
         && current_channel != channel
-        && !confirm_preview(around, version, current_channel)?
+        && !confirm_preview(fetch, around, version, current_channel)?
     {
         return Ok("Left as is.\n".to_owned());
     }
@@ -359,7 +368,7 @@ pub(crate) async fn newest(
     for (channel, version) in others {
         why.push_str(&format!(
             " There is {version} on another channel: `{}`.",
-            around.command(&format!("update --channel {}", channel.name()))
+            fetch.command(&format!(" --channel {}", channel.name()), around)
         ));
     }
     Err(Missing {
@@ -412,9 +421,14 @@ fn limited(fetch: &Fetch, around: &Around, until: Option<i64>) -> String {
     format!("GitHub takes no more requests from this address for now. {when}{token}.")
 }
 
-fn confirm_preview(around: &Around, version: &str, current: Channel) -> Result<bool, Refused> {
+fn confirm_preview(
+    fetch: &Fetch,
+    around: &Around,
+    version: &str,
+    current: Channel,
+) -> Result<bool, Refused> {
     let current = current.name();
-    let back = around.command(&format!("update --channel {current} --allow-downgrade"));
+    let back = fetch.command(&format!(" --channel {current} --allow-downgrade"), around);
     (around.progress)(&format!(
         "talia {version} is a preview build.\n  Preview builds are cut by maintainers from \
          unreleased branches to exercise the release\n  pipeline. They can be broken, receive no \
@@ -813,7 +827,8 @@ async fn install(
     let told = installer.take(package, lock, false).await?;
     progress.success(&format!("Installed talia {version}"));
 
-    let start = around.command("serve");
+    let folder = folder_option(&around.home, &here.base_dir);
+    let start = around.command(&format!("serve{folder}"));
     let mut said = format!("Start it: {start}\n");
     if let Some(running) = server::running(&here.base_dir)? {
         let program = server::program_of(running.pid);

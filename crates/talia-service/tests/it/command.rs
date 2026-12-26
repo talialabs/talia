@@ -150,6 +150,27 @@ async fn the_service_names_the_short_command_when_there_is_one() {
     );
 }
 
+/// An unpacked package that nobody installed, or the program inside an app.
+#[tokio::test]
+async fn without_an_installed_one_this_program_is_named() {
+    let mut machine = machine();
+    std::fs::remove_file(machine.home().join(".local/share/talia-app")).unwrap();
+    let folder = machine.home().join("talia-linux-x64");
+    program(&folder.join("talia"));
+    machine.around.program_file = Some(folder.join("talia").canonicalize().unwrap());
+    let refused = |refused: talia_service::Refused| refused.to_string();
+    let said = machine.run(Command::Restart).await.map_err(refused);
+    let said = said.unwrap_err();
+    assert!(
+        said.contains("`~/talia-linux-x64/talia service install`"),
+        "{said}"
+    );
+    machine.around.path = Some(std::env::join_paths([machine.bin(), folder]).unwrap());
+    let said = machine.run(Command::Restart).await.map_err(refused);
+    let said = said.unwrap_err();
+    assert!(said.contains("`talia service install`"), "{said}");
+}
+
 #[tokio::test]
 async fn a_command_of_somebody_else_stays() {
     let machine = machine();

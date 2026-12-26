@@ -975,6 +975,26 @@ async fn a_talia_that_is_no_service_is_installed_and_not_started() {
     assert_eq!(installed(machine), "2222222");
     assert!(apps(machine).join("1111111/talia").is_file());
     path.clear();
+
+    // Data elsewhere is what the next commands are for, too.
+    let mut machine = machine_without_service();
+    self::hub("0.2.0").serve(&mut machine);
+    let fetch = Fetch {
+        base_dir: Some(machine.home().join("data")),
+        ..asked_for()
+    };
+    let said = update(&machine, fetch.clone()).await.unwrap();
+    let start = "Start it: ~/.local/share/talia-app/talia serve --base-dir ~/data\n";
+    assert!(said.starts_with(start), "{said}");
+    let page = json!([{"tag_name": "v0.3.0-nightly.20261223.1"}]);
+    let none = Hub {
+        pages: vec![page.clone(), page, json!([])],
+        ..Hub::default()
+    };
+    none.serve(&mut machine);
+    let refused = update(&machine, fetch).await.unwrap_err();
+    let again = "talia update --channel nightly --base-dir ~/data`";
+    assert!(refused.contains(again), "{refused}");
 }
 
 /// What was installed, but not started, is not fetched again.

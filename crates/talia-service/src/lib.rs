@@ -231,13 +231,12 @@ impl Around {
         self.home.join(APP).join("talia")
     }
 
-    /// A command of the installed talia, as somebody would type it. `words` has
-    /// the data folder where that is needed.
+    /// A command of the installed talia, or of this one where none is, as
+    /// somebody would type it. `words` has the data folder where that is needed.
     fn command(&self, words: &str) -> String {
-        match command::is_on_path(self) {
-            true => format!("talia {words}"),
-            false => format!("{} {words}", shown(&self.home, &self.program())),
-        }
+        let path = command::search_path(self);
+        let program = called::installed_or(&self.home, &path, self.program_file.as_deref());
+        format!("{program} {words}")
     }
 
     /// The options as somebody would type them, for `serve` or for `service
@@ -565,7 +564,10 @@ impl Service<'_> {
                 "{} has no web app: there is no index.html in it. Name another folder with \
                  --static-dir, or `{}` without it for the usual one.",
                 folder.display(),
-                self.command("service install")
+                self.command(&format!(
+                    "service install{}",
+                    self.around.folder_words(options)
+                ))
             )));
         }
         Ok(())

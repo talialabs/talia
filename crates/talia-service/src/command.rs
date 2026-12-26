@@ -57,7 +57,7 @@ fn is_program(path: &Path) -> bool {
         .is_ok_and(|about| about.is_file() && about.permissions().mode() & 0o111 != 0)
 }
 
-fn search_path(around: &Around) -> OsString {
+pub(crate) fn search_path(around: &Around) -> OsString {
     let path = around.path.clone().or_else(|| std::env::var_os("PATH"));
     path.unwrap_or_default()
 }
@@ -99,11 +99,6 @@ fn path_command(around: &Around) -> Option<String> {
         Some(folder) => format!("mkdir -p {folder} && {append}"),
         None => append,
     })
-}
-
-/// Whether `talia` in a terminal starts the installed one.
-pub(crate) fn is_on_path(around: &Around) -> bool {
-    finds(&search_path(around), &around.program())
 }
 
 /// Whether `talia` starts `program` where `path` is the `PATH`. Not with a folder
