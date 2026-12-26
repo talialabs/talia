@@ -133,6 +133,8 @@ impl Main {
         let says = |about, words| Face {
             about,
             words,
+            detail: None,
+            beside: 0,
             since: None,
             rests: true,
         };

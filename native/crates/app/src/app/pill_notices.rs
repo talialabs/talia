@@ -119,6 +119,8 @@ impl Main {
             about: About::Notice(over),
             // The view has its words: they are drawn with its buttons.
             words: String::new(),
+            detail: None,
+            beside: 0,
             since: match over {
                 Over::Stop => self.pending_stop().and_then(|stop| stop.requested),
                 _ => None,

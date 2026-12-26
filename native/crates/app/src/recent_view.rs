@@ -183,7 +183,7 @@ fn line(
         .child(corner);
     let mut spoken = vec![thread.title.clone(), thread.project.clone()];
     spoken.extend(server);
-    spoken.extend(shown.mark.map(|mark| mark.words().to_owned()));
+    spoken.extend(shown.mark.map(|mark| mark.said().to_owned()));
     spoken.extend(current.then(|| "current".to_owned()));
     (drawn, spoken.join(", "))
 }

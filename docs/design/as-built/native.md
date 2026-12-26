@@ -720,6 +720,13 @@ says of it; `app/src/background_view.rs` draws the lines in the pill over the me
 with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 
+- What only the user can do is `client/src/background/action.rs` (what is read of the
+  agent's words, and what is left out) and `app/src/action_view.rs`. "Done"
+  (`Main::say_done`) is a message of its own: it takes nothing out of the field and
+  puts nothing back into it. It hides the mark by its task and time (`Done` in
+  `app/src/app/background.rs`), so one set anew shows. A server that does not know
+  `doneTaskIds` leaves the mark to the agent: it is shown again if it is still there
+  when the turn with the message is over. The sidebar shows what the server says.
 - The sidebar's row names the tasks only when no run is live; while one is, they
   are derived from the thread's turn items, as the web app does it.
 - A backgrounded Claude command's item is "completed", so it prints nothing

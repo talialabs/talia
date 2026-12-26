@@ -87,6 +87,7 @@ impl Second {
             task_ids: ids.iter().map(|&it| it.to_owned()).collect(),
             awaited,
             needs_user_action: person,
+            user_action: person.then(|| json!({"action": "Approve the sign-in"})),
         };
         self.runtime.await_background_tasks(input).await.unwrap()
     }
@@ -131,11 +132,13 @@ async fn a_shell_is_marked_as_waited_for() {
         .event(|event| tasks(event).filter(|it| it[0]["awaited"] == true))
         .await;
     assert_eq!(marked[0]["needsUserAction"], true);
+    assert_eq!(marked[0]["userAction"]["action"], "Approve the sign-in");
 
     second.await_tasks(&ids, false, true).await.unwrap();
     let unmarked = second.event(tasks).await;
     assert_eq!(unmarked[0].get("awaited"), None);
     assert_eq!(unmarked[0].get("needsUserAction"), None);
+    assert_eq!(unmarked[0].get("userAction"), None);
     assert_eq!(
         second.await_tasks(&["sh_other"], true, false).await,
         Err(UnmatchedTasks::Unknown)

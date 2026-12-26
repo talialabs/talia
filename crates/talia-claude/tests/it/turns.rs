@@ -17,7 +17,9 @@ use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
 use talia_prims::{ManualClock, SystemClock, SystemRandom, Uuids};
-use talia_provider::{AdapterError, AwaitTasks, PreparedCompaction, UnmatchedTasks};
+use talia_provider::{
+    AdapterError, AwaitTasks, PreparedCompaction, USER_ACTION_INSTRUCTIONS, UnmatchedTasks,
+};
 
 use crate::session::{ENDED, SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
 
@@ -641,11 +643,16 @@ async fn turn_of(
 }
 
 /// What the CLI got that upstream's pin also sends. The redesign asks what fills
-/// the window before each result; the pin asks only where a recording says so.
+/// the window before each result; the pin asks only where a recording says so. What
+/// talia tells of its own arguments of a tool is taken out.
 fn upstreams(lines: Vec<String>, runs: &[Value]) -> Vec<String> {
     let asks = |line: &Value| line["request"]["subtype"] == "get_context_usage";
     let mut wanted = runs.iter().flat_map(sent_lines).peekable();
-    let mut kept = lines;
+    let own = serde_json::to_string(&format!("\n{USER_ACTION_INSTRUCTIONS}\n")).unwrap();
+    let own = own.trim_matches('"');
+    let mut kept: Vec<String> = { lines.into_iter() }
+        .map(|line| line.replace(own, ""))
+        .collect();
     kept.retain(|line| {
         let ours: Value = serde_json::from_str(line).unwrap_or_default();
         if asks(&ours) && !wanted.peek().is_some_and(|next| asks(next)) {
@@ -1169,11 +1176,38 @@ async fn a_wake_that_nobody_takes() {
             task_ids: tasks.iter().map(|&task| task.to_owned()).collect(),
             awaited: true,
             needs_user_action: false,
+            user_action: None,
         };
         runtime.await_background_tasks(input).await.unwrap()
     };
     assert_eq!(waits(&["bk1", "other"]).await, Ok(vec!["bk1".to_owned()]));
     assert_eq!(waits(&["other"]).await, Err(UnmatchedTasks::NeverListed));
+    // What only the user can do goes with the mark that says so.
+    let listed = |event: &Value| event["providerThread"]["pendingBackgroundTasks"][0].clone();
+    let action = json!({"action": "Approve the build", "link": {"url": "https://ci.example/7"}});
+    let asks = AwaitTasks {
+        provider_thread: thread.clone(),
+        task_ids: vec!["bk1".to_owned()],
+        awaited: true,
+        needs_user_action: true,
+        user_action: Some(action.clone()),
+    };
+    let asked = runtime.await_background_tasks(asks).await.unwrap();
+    assert_eq!(asked, Ok(vec!["bk1".to_owned()]));
+    session
+        .until(|event| {
+            listed(event)["needsUserAction"] == true && listed(event)["userAction"] == action
+        })
+        .await;
+    waits(&["bk1"]).await.unwrap();
+    session
+        .until(|event| {
+            let task = listed(event);
+            task["awaited"] == true
+                && task.get("needsUserAction").is_none()
+                && task.get("userAction").is_none()
+        })
+        .await;
     session.scripts.played.gates.open(ACTED);
     let request = session.request().await;
     assert_eq!(request.detail.as_deref(), Some("Build completed"));

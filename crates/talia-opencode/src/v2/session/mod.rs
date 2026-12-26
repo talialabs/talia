@@ -1546,7 +1546,12 @@ impl Shared {
                 &session.missing_tools,
             )
         });
-        let wait = available.then(|| BACKGROUND_WAIT.to_owned());
+        let wait = available.then(|| {
+            format!(
+                "{BACKGROUND_WAIT} {}",
+                talia_provider::USER_ACTION_INSTRUCTIONS
+            )
+        });
         let instructions = [Some(runtime), orchestration, wait]
             .into_iter()
             .flatten()

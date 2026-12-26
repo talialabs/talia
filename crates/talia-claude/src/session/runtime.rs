@@ -482,6 +482,7 @@ impl SessionRuntime for ClaudeSession {
             task_ids,
             awaited,
             needs_user_action,
+            user_action,
             ..
         } = &input;
         let marked = self.0.try_update(|state, now| {
@@ -490,7 +491,7 @@ impl SessionRuntime for ClaudeSession {
                 native,
                 task_ids,
                 *awaited,
-                *needs_user_action,
+                needs_user_action.then_some(user_action.as_ref()),
                 now,
             ))
         });

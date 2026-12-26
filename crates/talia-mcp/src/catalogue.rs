@@ -1,6 +1,7 @@
 //! The definitions of every tool upstream has, as agents are shown them:
 //! `data/tools.json`, which `tests/upstream/record.sh` writes.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
@@ -91,15 +92,51 @@ fn read(file: &str) -> Vec<Definition> {
     entries.into_iter().map(Definition::from).collect()
 }
 
+/// What talia adds to a tool of upstream's: a sentence behind its description,
+/// and optional arguments, which upstream's own schema does not refuse.
+#[derive(Deserialize)]
+struct Addition {
+    description: String,
+    properties: Map<String, Value>,
+}
+
+/// Upstream's tools with talia's additions. The generated file stays upstream's.
+fn read_with_additions(file: &str, additions: &str) -> Vec<Definition> {
+    let mut entries: Vec<Entry> = serde_json::from_str(file).expect("the file is generated");
+    let additions: HashMap<String, Addition> =
+        serde_json::from_str(additions).expect("the file is tested");
+    for (name, addition) in additions {
+        let tool = { entries.iter_mut() }
+            .map(|entry| &mut entry.tool)
+            .find(|tool| tool.get("name").and_then(Value::as_str) == Some(&name))
+            .expect("a tool of upstream's");
+        if let Some(Value::String(description)) = tool.get_mut("description") {
+            description.push(' ');
+            description.push_str(&addition.description);
+        }
+        let properties = { tool.get_mut("inputSchema") }
+            .and_then(|schema| schema.get_mut("properties"))
+            .and_then(Value::as_object_mut);
+        if let Some(properties) = properties {
+            properties.extend(addition.properties);
+        }
+    }
+    entries.into_iter().map(Definition::from).collect()
+}
+
 /// talia's own tools, listed after upstream's. `talia_report` is there until a
 /// person switches it off, `talia_import` where the other app is on this
 /// computer; without both the lists are upstream's.
 pub static OWN: LazyLock<Vec<Definition>> =
     LazyLock::new(|| read(include_str!("../data/talia-tools.json")));
 
-/// Upstream's, in the order they are listed.
+/// Upstream's, in the order they are listed, with what `data/tool-additions.json`
+/// adds to them.
 pub static DEFINITIONS: LazyLock<Vec<Definition>> = LazyLock::new(|| {
-    let mut all = read(include_str!("../data/tools.json"));
+    let mut all = read_with_additions(
+        include_str!("../data/tools.json"),
+        include_str!("../data/tool-additions.json"),
+    );
     // Recorded apart, with the flag that brings them: upstream lists them here.
     let after = all.iter().position(|it| it.name == "t3_theme_set");
     let at = after.map_or(all.len(), |at| at + 1);

@@ -19,6 +19,12 @@ use crate::tool_results::Kept;
 /// The name every adapter registers the server under.
 pub const MCP_SERVER: &str = "t3-code";
 
+/// What agents are told about work that only the user can finish, beside
+/// upstream's own words on `t3_background_wait`, which stay as they are: the
+/// arguments are talia's. One line, so that an agent without the tool is not
+/// told (`offered`).
+pub const USER_ACTION_INSTRUCTIONS: &str = "When you pass `needsUserAction: true` to `t3_background_wait`, always give `action` too: one short sentence that says what the user has to do, in words they understand, such as \"Approve the sign-in on GitHub\". Add `why`, the page as `link`, and `steps` with each command or code to copy. The user sees this over the message field, with a Done button. Never put a password or key in it. As soon as it is done, take the mark down with `waiting: false`. A message \"Done: ...\" means that the user pressed Done: look first whether it really is done. If it is, take the mark down if it still stands, and go on. If not, set the mark again with what is still missing as `action`, and say what you saw.";
+
 /// What a caller of the MCP endpoint may use (`McpCapability`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum McpCapability {

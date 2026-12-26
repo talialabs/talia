@@ -88,7 +88,7 @@ fn title(app: &App, look: &Look, head: &Arc<Head>, threads: &[Listed]) -> El {
         first.filter(|first| head.part == Part::Snoozed && until.all(|one| one == Some(*first)))
     };
     let said = match status {
-        Some(mark) => format!("{name}, {count}, {}", mark.words()),
+        Some(mark) => format!("{name}, {count}, {}", mark.said()),
         None => format!("{name}, {count}"),
     };
     let part = head.part;

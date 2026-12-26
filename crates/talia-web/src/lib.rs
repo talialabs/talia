@@ -34,6 +34,7 @@ mod traces;
 mod upload;
 #[cfg(test)]
 mod upstream_cases;
+mod user_action;
 
 use std::collections::HashSet;
 use std::net::SocketAddr;

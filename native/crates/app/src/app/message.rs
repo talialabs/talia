@@ -400,6 +400,7 @@ impl Main {
             access,
             compact_first,
             fresh,
+            done: Vec::new(),
         };
         self.message_sent_off(&thread);
         self.sending(&thread, &message);

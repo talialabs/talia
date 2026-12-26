@@ -20,6 +20,32 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ),
     ("OrchestrationV2ConversationMessage", "retryOfRunId", TEXT),
     ("OrchestrationV2TurnItemUserMessage", "retryOfRunId", TEXT),
+    // talia's own: what the user has to do for background work, and that they did it
+    (
+        "OrchestrationV2CommandMessageDispatch",
+        "doneTaskIds",
+        r#"{"type":"array","items":{"type":"string"}}"#,
+    ),
+    (
+        "OrchestrationV2PendingBackgroundTaskBackgroundTask",
+        "userAction",
+        ANY,
+    ),
+    (
+        "OrchestrationV2PendingBackgroundTaskCommand",
+        "userAction",
+        ANY,
+    ),
+    (
+        "OrchestrationV2PendingBackgroundTaskMonitor",
+        "userAction",
+        ANY,
+    ),
+    (
+        "OrchestrationV2PendingBackgroundTaskSubagent",
+        "userAction",
+        ANY,
+    ),
     // §2 `messageCount` on the thread shell
     ("OrchestrationV2ThreadShell", "messageCount", NUMBER),
     ("OrchestrationV2ThreadShellPatch", "messageCount", NUMBER),

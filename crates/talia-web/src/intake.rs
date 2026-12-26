@@ -17,7 +17,7 @@ use talia_contracts::{GuestMessageId, ThreadGuestMessageStatus};
 use talia_documents::DocumentText;
 use talia_kernel::{
     Cause, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    OrchestrationRegistry as _, Reads, RunPreparations, SettingsReader, StopListener,
+    OrchestrationRegistry as _, Reads, RunPreparations, Sessions, SettingsReader, StopListener,
     WorkspaceHolds, cause,
 };
 use talia_model::{
@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::claims;
 use crate::cleanup::AttachmentCleanup;
+use crate::user_action::UserAction;
 
 /// Provides the [`CommandIntake`].
 pub struct IntakeFeature;
@@ -48,6 +49,11 @@ impl Feature for IntakeFeature {
             settings: app.wants::<dyn SettingsReader>(),
             preparations: app.wants::<dyn RunPreparations>(),
             holds: app.wants::<dyn WorkspaceHolds>(),
+            user_action: UserAction {
+                reads: app.needs::<dyn Reads>(),
+                sessions: app.wants::<dyn Sessions>(),
+                env: app.needs::<Env>(),
+            },
             retries: Mutex::default(),
             documents: std::sync::OnceLock::new(),
         };
@@ -72,6 +78,7 @@ struct Intake {
     settings: Want<dyn SettingsReader>,
     preparations: Want<dyn RunPreparations>,
     holds: Want<dyn WorkspaceHolds>,
+    user_action: UserAction,
     /// Calls off the retries of a thread that have not started yet.
     retries: Mutex<HashMap<ThreadId, CancellationToken>>,
     documents: std::sync::OnceLock<DocumentText>,
@@ -109,7 +116,16 @@ impl CommandIntake for Intake {
             {
                 self.answer(*answer).await
             }
-            ClientCommand::MessageDispatch(_) => self.claiming(command).await,
+            ClientCommand::MessageDispatch(ref message) => {
+                let thread = message.thread_id.clone();
+                let done = message.done_task_ids.clone().flatten().unwrap_or_default();
+                let sent = self.claiming(command).await?;
+                // One that is sent again says nothing of a mark set since.
+                if !done.is_empty() && !sent.replayed {
+                    self.user_action.done(&thread, &done).await;
+                }
+                Ok(sent)
+            }
             ClientCommand::QueuedRunEdit(ref edit) if matches!(edit.attachments, Some(Some(_))) => {
                 self.edit(command).await
             }

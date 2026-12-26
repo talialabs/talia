@@ -21,7 +21,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_project_list` | works, here and in linked environments; a default model of a switched-off provider is not dropped |
 | `t3_project_read`, `_create`, `_update`, `_delete`, `_clone` | work, here and in linked environments (`talia-projects` answers them as `ProjectActions`, `talia-pull-requests` clones) |
 | `t3_environment_links`, `t3_environment_link`, `t3_environment_unlink` | work; `talia-peers` answers them (`LinkedEnvironments`) |
-| `t3_background_wait` | works, for a session that can (claude) |
+| `t3_background_wait` | works, for a session that can (claude, opencode); with `needsUserAction` it also takes what the user has to do, see below |
 | `t3_workflow_stop` | works, here and in linked environments; `talia-claude` answers it (`ClaudeWorkflows`) |
 | `t3_thread_handoff` | works; `talia-handoff` answers it (`ThreadMoves`) |
 | `t3_thread_transfer` | works, here and in linked environments; not compared with upstream's answers |
@@ -56,6 +56,15 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 ## The instructions
 
 The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
+
+## What the user has to do
+
+`t3_background_wait` takes four more fields beside `needsUserAction`, talia's own: `action`, `why`, `link {url, label}` and `steps[] {text, command, code}` (`tools/user_action.rs`). They stand on the pending background task as `userAction`, free JSON, so that nothing written there keeps a thread from being read. `data/tools.json` stays as recorded from upstream: `data/tool-additions.json` is merged into it when the catalogue is read.
+
+- Everything is an agent's text that a person acts on. The tool refuses, in words, what is too long and any link that is not http(s) or names somebody before its host; the app checks both again and draws all of it as plain text.
+- `action` is asked for and not required: an agent that leaves it out still gets its mark.
+- **Where the agents are told.** Upstream's instructions stay as they are. Talia's own paragraph is `talia_provider::USER_ACTION_INSTRUCTIONS`; claude and opencode put it behind upstream's text, and it goes with the tool where that is missing. The tool's description has one more sentence with the same.
+- Cursor and Antigravity refuse `needsUserAction`, as upstream.
 
 ## What an answer is kept for
 

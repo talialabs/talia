@@ -1,0 +1,37 @@
+{
+  "t3_background_wait": {
+    "description": "If only the user can finish it: `needsUserAction: true`, always with `action`; `waiting: false` once it is done. After a message \"Done: ...\" look first, then go on, or mark it again with what is still missing.",
+    "properties": {
+      "action": {
+        "type": "string",
+        "description": "With `needsUserAction`: what the user has to do, one short sentence in words they understand (\"Approve the sign-in on GitHub\"). Plain text, as are all of these. No passwords or keys."
+      },
+      "why": {
+        "type": "string",
+        "description": "What it is needed for."
+      },
+      "link": {
+        "type": "object",
+        "description": "The page where it is done, http or https.",
+        "properties": {
+          "url": { "type": "string" },
+          "label": { "type": "string", "description": "What the button says, as \"Open GitHub\"." }
+        },
+        "required": ["url"]
+      },
+      "steps": {
+        "type": "array",
+        "description": "How it is done, in order. The user copies `command` and `code`; nothing is run for them.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": { "type": "string" },
+            "command": { "type": "string" },
+            "code": { "type": "string" }
+          },
+          "required": ["text"]
+        }
+      }
+    }
+  }
+}

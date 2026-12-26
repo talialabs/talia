@@ -88,7 +88,7 @@ pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
         } else {
             picture
         })
-        .child(text(mark.words()).font(TINY_MEDIUM).color(color))
+        .child(text(mark.said()).font(TINY_MEDIUM).color(color))
         .children(
             shown
                 .since

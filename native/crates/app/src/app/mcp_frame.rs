@@ -973,6 +973,7 @@ impl Main {
                 access: None,
                 compact_first: false,
                 fresh: false,
+                done: Vec::new(),
             };
             // Not counted among the person's own: what fails does not go into their draft.
             main.message_sent_off(&thread);
