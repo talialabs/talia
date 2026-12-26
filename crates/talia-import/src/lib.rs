@@ -550,7 +550,7 @@ impl Making {
         let parked = self.park(&store, env, now, read_all).await;
         let sign_ins = sign_ins::read(&store, self.source.state()).await;
         let older = self.only_older(&store).await;
-        let by_account = store.read(|conn| not_here::threads(conn)).await;
+        let by_account = store.read(not_here::threads).await;
         let anew = self.staging.join("rewritten.sqlite");
         let rewritten = match parked {
             Ok(_) if !self.is_stage => write_anew(&store, &anew, progress).await,
