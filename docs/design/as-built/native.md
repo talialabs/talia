@@ -5133,8 +5133,12 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - When the browser has come back, with a yes or a no, the app comes to the front (`Account::takes_return`, as
   `focusWindow` of `@clerk/electron`); not when nobody answered in time. Whether the system lets it is the system's word.
 - "Manage account" opens the settings of our page, whose account menu at the foot has Clerk's pages: the app has no
-  session of Clerk's own to show them. The browser stays signed in there when the app signs out, and `/connect` sends
-  whoever is signed in straight on, so another account needs a sign-out there too. The row says so.
+  session of Clerk's own to show them.
+- The browser stays signed in there when the app signs out, and `/connect` sends whoever is signed in straight on. "Use
+  another account" adds `choose=1` to the address, and the page waits and lets the person choose; a page from before that
+  sends them on. With somebody signed in it signs out first, with the one question of a sign-out, and the sign-in begins
+  only once the machines of the old one are leaving (`App::goes_on_to_another`): a new sign-in forgets which of them the
+  person let go of. If it comes to nothing, nobody is signed in, and the page says so (`State::no_other`).
 - The sign-in stands below the settings' list and does not scroll with it. The search finds it and the account as
   "Talia Connect account" (`preferences::CONNECT_ACCOUNT`), which upstream's search does not.
 - The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through

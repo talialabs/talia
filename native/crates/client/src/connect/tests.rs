@@ -250,6 +250,24 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
 }
 
 #[tokio::test]
+async fn the_page_is_told_when_the_person_wants_another_account() {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    let (browse, address) = browser();
+    account.sign_in(browse);
+    let address = until(&address).await;
+    assert!(address.ends_with("&client=app"), "{address}");
+    account.cancel();
+
+    let (browse, address) = browser();
+    account.sign_in_as_another(browse);
+    let address = until(&address).await;
+    assert!(address.ends_with("&client=app&choose=1"), "{address}");
+    get(&stage.there.came_back(&address)).await;
+    assert!(matches!(settled(&account).await, SignIn::In { .. }));
+}
+
+#[tokio::test]
 async fn the_browser_comes_back_to_the_first_port_that_is_free() {
     let stage = Stage::new().await;
     let ((_one, one), (_two, two), (free, third)) =
@@ -662,6 +680,22 @@ async fn a_keychain_that_keeps_the_sign_in_keeps_nothing_of_worth() {
     finish(&account, PATIENCE).await;
     assert!(why(&account.sign_in_state()).contains("could not be removed"));
     assert_eq!((stage.times(REVOKED), stage.there.renewable()), (1, 0));
+}
+
+/// The sign-in with another account that begins right after it does not cover that up.
+#[tokio::test]
+async fn a_sign_out_that_stays_on_the_disk_is_told_over_the_next_sign_in() {
+    let stage = Stage::new().await;
+    let ring = Arc::new(Ring::default());
+    let store = { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(store, &[0]).await;
+    stage.sign_in(&account).await;
+    ring.1.store(true, Ordering::SeqCst);
+    account.sign_out();
+    account.sign_in_as_another(|_| true);
+    let told = account.reaches(|now| matches!(now, SignIn::Out { why: Some(_) }));
+    let told = tokio::time::timeout(PATIENCE, told).await.expect("in time");
+    assert!(why(&told).contains("could not be removed"), "{told:?}");
 }
 
 #[tokio::test]
