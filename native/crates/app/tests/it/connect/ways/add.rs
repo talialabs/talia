@@ -9,21 +9,21 @@ use super::list::{is_over, lists, says, until_looked};
 use super::shut::{NEW, Ssh, locked_stage, program};
 use super::*;
 
-const PAIRING: &str = "machine/oauth/token";
+pub(super) const PAIRING: &str = "machine/oauth/token";
 
 /// Whoever pairs with the machine gets this token.
-fn gives(stage: &Stage, token: &str) {
+pub(super) fn gives(stage: &Stage, token: &str) {
     let given = (200, json!({ "access_token": token }));
     { stage.there.instead.lock().expect("instead") }.insert(PAIRING.to_owned(), given);
 }
 
 /// From now on this is the token that is good at the machine's own addresses. Who is inside stays.
-fn takes(stage: &Stage, token: &str) {
+pub(super) fn takes(stage: &Stage, token: &str) {
     *stage.there.paired.lock().expect("the token") = Some(token.to_owned());
 }
 
 /// The page that "Add route" of the machine's list opens.
-fn opens(runtime: &mut Runtime<App>) {
+pub(super) fn opens(runtime: &mut Runtime<App>) {
     if !runtime
         .state
         .main()
@@ -36,7 +36,7 @@ fn opens(runtime: &mut Runtime<App>) {
     assert!(says(runtime, "Add a route to Workshop"));
 }
 
-fn presses(runtime: &mut Runtime<App>, origin: &str) {
+pub(super) fn presses(runtime: &mut Runtime<App>, origin: &str) {
     let Screen::Pairing(pairing) = &mut runtime.state.screen else {
         panic!("no pairing screen");
     };
@@ -45,7 +45,7 @@ fn presses(runtime: &mut Runtime<App>, origin: &str) {
     runtime.click("connect");
 }
 
-fn refusal(runtime: &Runtime<App>) -> Option<String> {
+pub(super) fn refusal(runtime: &Runtime<App>) -> Option<String> {
     match &runtime.state.screen {
         Screen::Pairing(pairing) => match &pairing.phase {
             Phase::Refused(words) => Some(words.clone()),
@@ -80,13 +80,13 @@ fn sent_to(stage: &Stage, origin: &str) -> Vec<String> {
     sent
 }
 
-fn draft(runtime: &Runtime<App>) -> String {
+pub(super) fn draft(runtime: &Runtime<App>) -> String {
     let main = runtime.state.main().expect("its screen");
     main.draft.text.to_string()
 }
 
 /// A machine that is paired at an open door, connected there, with words in its field.
-fn at_its_door(stage: &Stage, door: &Door) -> Runtime<App> {
+pub(super) fn at_its_door(stage: &Stage, door: &Door) -> Runtime<App> {
     door.opens();
     let mut runtime = stage.app();
     until_looked(&mut runtime, "its own way", is_over(door));
@@ -234,6 +234,8 @@ fn a_machine_of_the_account_gets_an_address_of_its_own_and_keeps_its_screen() {
     let connect = ways(&stage).pop().expect("the account");
     let main = runtime.state.main_mut().expect("its screen");
     main.draft.insert("half a message");
+    // What another screen of it would not have.
+    write_on_an_issue(&mut runtime, "Half a comment");
     lists(&mut runtime);
     runtime.click(&format!("add-route:{MACHINE}"));
     let new = Door::to(&stage.there.machine);
@@ -241,9 +243,19 @@ fn a_machine_of_the_account_gets_an_address_of_its_own_and_keeps_its_screen() {
     gives(&stage, NEW);
     takes(&stage, NEW);
     presses(&mut runtime, &new.origin);
-    until_looked(&mut runtime, "its own address", is_over(&new));
+    until(&mut runtime, "the list again", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let broke = Cell::new(false);
+    until_looked(&mut runtime, "its own address", |runtime| {
+        broke.set(broke.get() || over(runtime).is_none());
+        is_over(&new)(runtime)
+    });
+    assert!(!broke.get(), "it was connected all the while");
     assert_eq!(ways(&stage), [&*new.origin, &*connect]);
     assert_eq!(draft(&runtime), "half a message");
+    let comment = written_on_an_issue(&runtime);
+    assert_eq!(comment.as_deref(), Some("Half a comment"));
 
     signs_out(&mut runtime);
     until(&mut runtime, "its own way alone", |_| {
@@ -304,17 +316,17 @@ fn a_way_whose_token_cannot_be_kept_is_not_added() {
     assert_eq!(ways(&stage), [&*new.origin, &*door.origin]);
 }
 
-fn over_ssh() -> String {
+pub(super) fn over_ssh() -> String {
     let target = Target::typed("workshop", "", "").expect("a name");
     target.saved_origin()
 }
 
-fn at_ssh(runtime: &mut Runtime<App>, ssh: &Ssh) {
+pub(super) fn at_ssh(runtime: &mut Runtime<App>, ssh: &Ssh) {
     runtime.state.ssh.options = ssh.options(true);
     runtime.state.ssh.home = Some(ssh.folder.path().join("here"));
 }
 
-fn chooses_ssh(runtime: &mut Runtime<App>) {
+pub(super) fn chooses_ssh(runtime: &mut Runtime<App>) {
     runtime.click("ssh-open");
     runtime.frame(FRAME);
     runtime.click("ssh-host:workshop");
@@ -397,54 +409,51 @@ fn another_machine_behind_ssh_is_asked_for_no_code() {
     assert!(!runtime.state.ssh.linked(MACHINE));
 }
 
-thread_local! {
-    /// How far this test's clock has been moved on.
-    static LATER: Cell<i64> = const { Cell::new(0) };
-}
-
-fn clock() -> i64 {
-    now() + LATER.get()
-}
-
-/// SSH may ask for a password, so it is left alone for as long as the way before it is good.
+/// Another copy of the app removed the machine: the code stays good for "Add environment".
 #[test]
-fn ssh_behind_another_way_is_not_begun_before_it_is_needed() {
+fn a_machine_that_is_not_saved_any_more_is_said_before_the_code_is_used() {
     let (stage, door) = stage();
-    let ssh = Ssh::to(&stage.there.machine);
-    let origin = over_ssh();
-    stage
-        .store()
-        .add_way(&Session {
-            origin: origin.clone(),
-            environment_id: MACHINE.to_owned(),
-            label: "Workshop".to_owned(),
-            token: TOKEN.into(),
-        })
-        .expect("saved");
-    Saved::change(&stage.store(), |saved| {
-        let target = Target::typed("workshop", "", "").expect("a name");
-        saved.machines.insert(MACHINE.to_owned(), target);
-    })
-    .expect("saved");
-    door.opens();
-    let host = host_with(stage.store(), clock);
-    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
-    at_ssh(&mut runtime, &ssh);
-    until_looked(&mut runtime, "its own way", is_over(&door));
-    let begun = |runtime: &Runtime<App>| {
-        let ssh = &runtime.state.ssh;
-        ssh.connecting(MACHINE) || ssh.linked(MACHINE) || ssh.trouble(MACHINE).is_some()
-    };
-    LATER.set(60_000);
+    let mut runtime = at_its_door(&stage, &door);
+    let new = Door::to(&stage.there.machine);
+    new.opens();
+    gives(&stage, NEW);
+    opens(&mut runtime);
+    stage.store().remove(MACHINE).expect("the file");
+    presses(&mut runtime, &new.origin);
+    let words = "This machine is not saved any more. Add it as its own environment instead.";
+    assert_eq!(refusal(&runtime).as_deref(), Some(words));
     some_frames(&mut runtime);
-    assert!(is_over(&door)(&runtime) && !begun(&runtime));
+    assert_eq!(stage.there.count(PAIRING), 0, "the code was used");
+    assert_eq!(saved(&stage), []);
+}
 
-    door.shuts();
-    until(&mut runtime, "the wait", |runtime| over(runtime).is_none());
-    some_frames(&mut runtime);
-    assert!(!begun(&runtime), "it may come right back");
-    LATER.set(64_000);
-    until_looked(&mut runtime, "SSH", |runtime| {
-        over(runtime).as_ref() == Some(&origin)
+/// The page stays with the reason, as upstream's dialog does, and the next press works.
+#[test]
+fn a_way_over_the_account_that_cannot_be_saved_is_said_on_the_page() {
+    let (stage, door) = stage();
+    door.opens();
+    let mut runtime = signed_in(&stage);
+    until_looked(&mut runtime, "its own way", is_over(&door));
+    heard_again(&stage, &mut runtime);
+    opens(&mut runtime);
+    // It stands where the new file is written.
+    let stands = stage.folder.path().join("app/sessions.json.new");
+    std::fs::create_dir(&stands).expect("a folder");
+    runtime.click("add-route-of-account");
+    until(&mut runtime, "the refusal", |runtime| {
+        refusal(runtime).is_some()
     });
+    std::fs::remove_dir(&stands).expect("the folder");
+    let words = refusal(&runtime).expect("why");
+    assert!(
+        words.starts_with("The route could not be saved: "),
+        "{words}"
+    );
+    assert_eq!(ways(&stage), [&*door.origin]);
+    runtime.frame(FRAME);
+    runtime.click("add-route-of-account");
+    until(&mut runtime, "the list again", |runtime| {
+        runtime.state.main().is_some()
+    });
+    assert_eq!(ways(&stage).len(), 2);
 }

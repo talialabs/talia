@@ -1352,7 +1352,17 @@ impl App {
         if self.just_filled() {
             return;
         }
+        // One thing at a time, as in the web app's dialog.
+        if self.ssh.adding() {
+            return;
+        }
         let waker = self.waker.clone();
+        // Another running app may have changed the server that gets a way.
+        let route = self.adds_route_to().map(str::to_owned);
+        if route.is_some() {
+            self.read_machines();
+        }
+        let gone = route.is_some_and(|id| self.name_of(&id).is_none());
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
@@ -1371,6 +1381,7 @@ impl App {
             of.is_some_and(|(id, _)| self.machines.has_way_at(id, &link.origin))
         };
         pairing.phase = match read {
+            Ok(_) if gone => Phase::Refused(add_way::GONE.to_owned()),
             Ok(link) if known(&link) => Phase::Refused(add_way::KNOWN.to_owned()),
             Ok(link) => {
                 let answer = Latest::default();
@@ -1465,7 +1476,7 @@ impl App {
             pairing.asked = None;
             match answered.answer {
                 Err(reason) => pairing.phase = Phase::Refused(reason),
-                Ok(session) if answered.adds_route => self.take_way(session, None),
+                Ok(session) if answered.adds_route => self.take_way(session, None, false),
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
                 Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
                     Some(was) => {

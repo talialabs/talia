@@ -8,6 +8,7 @@ use crate::environments;
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
+use crate::ssh_view::{name_of_way, saved_at, server_at};
 
 pub const FIELD: &str = "link";
 
@@ -172,7 +173,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         };
         Button::new(words)
             .variant(ButtonVariant::Contrast)
-            .disabled(asking)
+            .disabled(asking || app.ssh.adding())
             .on_press(|app: &mut App| app.pair())
             .build(&look.kit)
             .key("connect")
@@ -214,7 +215,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
             .children(saved)
             .children(
-                { connect_shown && !asking && app.offers_account_way() }.then(|| account(look)),
+                { connect_shown && !asking && !app.ssh.adding() && app.offers_account_way() }
+                    .then(|| account(look)),
             )
             .children(said)
             .children(unsaved)
@@ -343,10 +345,26 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
 /// Asked before the address of a saved server is replaced.
 fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
     let look = app.look(dark);
-    let (was, now) = (crate::ssh_view::address(was), crate::ssh_view::address(now));
-    let words = format!(
-        "The server at {now} says it is the one saved with the address {was}. Replace that address only if you know that your server moved."
-    );
+    let says = format!("{} says it is the one {}.", server_at(now), saved_at(was));
+    let (over, added) = (name_of_way(was), name_of_way(now).unwrap_or("this address"));
+    // A machine of the account gets a way of its own beside that one (`Store::elsewhere`).
+    let adds = talia_native_client::connect::over_connect(was);
+    let (words, keep, yes) = if adds {
+        (
+            format!(
+                "{says} Add {added} only if you know that it is your server. Talia Connect stays."
+            ),
+            "Do not add it",
+            format!("Add {added}"),
+        )
+    } else {
+        let that = over.unwrap_or("that address");
+        (
+            format!("{says} Replace {that} only if you know that your server moved."),
+            "Keep the old one",
+            format!("Replace {}", over.unwrap_or("the address")),
+        )
+    };
     col()
         .key("replace")
         .gap(8.0)
@@ -358,14 +376,14 @@ fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
                 .wrap(),
         )
         .child(
-            Button::new("Keep the old one")
+            Button::new(keep)
                 .variant(ButtonVariant::Contrast)
                 .on_press(|app: &mut App| app.answer_replace(false))
                 .build(&look.kit)
                 .key("replace-cancel"),
         )
         .child(
-            Button::new("Replace the address")
+            Button::new(yes)
                 .variant(ButtonVariant::Ghost)
                 .on_press(|app: &mut App| app.answer_replace(true))
                 .build(&look.kit)

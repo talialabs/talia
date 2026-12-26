@@ -363,15 +363,34 @@ impl App {
         ways.iter().position(|way| over_ssh(way))
     }
 
-    /// Whether a server is connected over a way that comes before the one over SSH.
-    pub(super) fn is_before_ssh(&self, environment_id: &str) -> bool {
+    /// Whether another way to a server comes before the one over SSH.
+    pub(super) fn is_ssh_behind(&self, environment_id: &str) -> bool {
+        self.place_of_ssh(environment_id).is_some_and(|at| at > 0)
+    }
+
+    pub(super) fn has_way_after_ssh(&self, environment_id: &str) -> bool {
+        let ways = self.machines.ways.get(environment_id);
+        ways.zip(self.place_of_ssh(environment_id))
+            .is_some_and(|(ways, at)| at + 1 < ways.len())
+    }
+
+    /// Whether a server is connected over another way than SSH, also one that comes after it: what
+    /// is connected over the account is not left for a password (`checkBetterRoutes` in upstream's
+    /// `supervisor.ts` goes over only to a route that says it is ready, which SSH never does).
+    pub(super) fn is_carried_without_ssh(&self, environment_id: &str) -> bool {
         let mut known = self.machines.known.iter();
         let machine = known.find(|one| one.environment_id == environment_id);
         let used = machine.and_then(|machine| self.way_in_use(machine));
+        used.is_some_and(|used| !over_ssh(used))
+    }
+
+    /// Whether a server is saved, and with no way over SSH. Not while one may be on its way to the
+    /// file, or when the file could not be read.
+    pub(super) fn lost_ssh(&self, environment_id: &str) -> bool {
         let ways = self.machines.ways.get(environment_id);
-        let used =
-            { ways.zip(used) }.and_then(|(ways, used)| ways.iter().position(|way| way == used));
-        used.is_some_and(|used| Some(used) < self.place_of_ssh(environment_id))
+        ways.is_some_and(|ways| !ways.is_empty())
+            && self.place_of_ssh(environment_id).is_none()
+            && !self.machines.is_being_saved(environment_id)
     }
 
     /// The way to a server over the account. None also when nobody is signed in by now.

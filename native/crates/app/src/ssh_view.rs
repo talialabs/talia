@@ -31,6 +31,8 @@ pub fn form(app: &App, look: &Look) -> El {
             .key("ssh-open");
     };
     let adding = app.ssh.adding();
+    // One thing at a time, as in the web app's dialog.
+    let waits = adding || app.asks_to_pair();
     let field = |key: &str,
                  label: &str,
                  hint: &str,
@@ -140,7 +142,7 @@ pub fn form(app: &App, look: &Look) -> El {
                 (false, false) => "Add environment",
             })
                 .variant(ButtonVariant::Contrast)
-                .disabled(adding)
+                .disabled(waits)
                 .on_press(|app: &mut App| app.ssh_add())
                 .build(&look.kit)
                 .key("ssh-add"),
@@ -243,6 +245,33 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
             .hit()
             .child(card.modal_tx(true, move |app: &mut App, _: &mut Tx| app.ssh_cancel(id)))
     })
+}
+
+/// The server that answers at an address, which may be a made-up one.
+pub fn server_at(origin: &str) -> String {
+    match name_of_way(origin) {
+        Some(way) => format!("The server reached over {way}"),
+        None => format!("The server at {origin}"),
+    }
+}
+
+/// Which saved server it is.
+pub fn saved_at(origin: &str) -> String {
+    match name_of_way(origin) {
+        Some(way) => format!("that you reach over {way}"),
+        None => format!("saved with the address {origin}"),
+    }
+}
+
+/// What a way is called whose saved address is made up.
+pub fn name_of_way(origin: &str) -> Option<&'static str> {
+    if talia_native_client::ssh::over_ssh(origin) {
+        Some("SSH")
+    } else if talia_native_client::connect::over_connect(origin) {
+        Some("Talia Connect")
+    } else {
+        None
+    }
 }
 
 /// An address as it is shown: the one that a machine reached over SSH or Talia Connect is saved

@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -21,7 +21,6 @@ use talia_native_client::ssh::{
 use talia_native_client::time::Millis;
 use talia_native_client::{Pairing as Code, Session};
 
-use super::add_way;
 use super::notices::Notice;
 use super::server_ways::gives_way;
 use super::{App, Pairing, Phase, Screen};
@@ -44,6 +43,8 @@ const READING: Millis = 500;
 /// How long a machine is away over the ways before the one over SSH until that is made. Making it
 /// may ask the person, so a connection that comes right back is waited for.
 const PATIENCE: Millis = 3_000;
+/// The same where a way comes after SSH, which has to be tried first: it may need no password.
+const PATIENCE_FOR_MORE: Millis = 10_000;
 /// Looks again at who is away.
 const WAITS: WakeKey = WakeKey::new(161);
 
@@ -123,6 +124,27 @@ struct Attempt {
     wanted: bool,
     /// Its question waits behind another one, and uses up none of its time.
     hidden: Arc<AtomicBool>,
+    code: Arc<OneCode>,
+    /// The page was left when the code was already on its way: what comes of it is kept.
+    left: bool,
+    /// Among the pairing requests: a machine that is removed later is not brought back.
+    number: u64,
+}
+
+/// The code of a machine or a way that is added. Until it is asked for, leaving the page gives the
+/// attempt up. After that the machine has a client for this app.
+#[derive(Default)]
+struct OneCode(AtomicU8);
+
+impl OneCode {
+    const USED: u8 = 1;
+    const GIVEN_UP: u8 = 2;
+
+    /// Whichever comes first stands.
+    fn becomes(&self, what: u8) -> bool {
+        let order = Ordering::SeqCst;
+        self.0.compare_exchange(0, what, order, order).is_ok()
+    }
 }
 
 struct Held {
@@ -217,7 +239,8 @@ impl State {
     /// A connection for "Add environment" or "Add route" is being made.
     #[must_use]
     pub fn adding(&self) -> bool {
-        self.keeps || (self.attempts.iter()).any(|attempt| attempt.purpose.is_of_form())
+        let of_form = |attempt: &Attempt| attempt.purpose.is_of_form() && !attempt.left;
+        self.keeps || self.attempts.iter().any(of_form)
     }
 
     /// How a machine reached over SSH is named where another has its address.
@@ -293,6 +316,9 @@ impl State {
             }),
             wanted: true,
             hidden: Arc::default(),
+            code: Arc::default(),
+            left: false,
+            number: 0,
         }];
     }
 
@@ -331,7 +357,7 @@ fn connect(
     launcher: &str,
     purpose: &Purpose,
     answers: &Receiver<(u32, String)>,
-    hidden: &AtomicBool,
+    (hidden, once): (&AtomicBool, &OneCode),
     ask: impl Fn(Question) -> bool,
 ) -> Result<Option<Up>, SshError> {
     let given_up = || matches!(answers.try_recv(), Err(TryRecvError::Disconnected));
@@ -383,11 +409,10 @@ fn connect(
     let session = if matches!(purpose, Purpose::Again(_)) {
         None
     } else {
-        let code = link.code(launcher)?;
-        // Closed while the code was fetched: it is not used.
-        if given_up() {
+        if !once.becomes(OneCode::USED) {
             return Ok(None);
         }
+        let code = link.code(launcher)?;
         let door = link.door(port)?;
         let pairing = Code {
             origin: door.origin(),
@@ -433,13 +458,16 @@ fn watch(link: &Arc<Link>, waker: Option<Waker>) {
 }
 
 impl App {
-    /// Opens or puts away "Add environment" over SSH.
+    /// Opens or puts away "Add environment" over SSH. What is under way is given up, unless its code
+    /// is being used already: that one goes on by itself, as the web app's does.
     pub fn ssh_form(&mut self, open: bool, tx: &mut Tx) {
         if !open {
             self.ssh.form = None;
-            self.ssh
-                .attempts
-                .retain(|attempt| !attempt.purpose.is_of_form());
+            self.ssh.attempts.retain_mut(|attempt| {
+                attempt.left |=
+                    attempt.purpose.is_of_form() && !attempt.code.becomes(OneCode::GIVEN_UP);
+                attempt.left || !attempt.purpose.is_of_form()
+            });
             let now = self.time();
             self.ssh.show_next(now);
             return;
@@ -516,16 +544,17 @@ impl App {
 
     /// Connects to what the form names.
     pub fn ssh_add(&mut self) {
-        if self.ssh.adding() {
+        let asking = matches!(&self.screen, Screen::Pairing(page) if page.phase == Phase::Asking);
+        if self.ssh.adding() || asking {
             return;
         }
         let route = self.adds_route_to().map(str::to_owned);
-        let has_one = route.as_ref().is_some_and(|id| self.has_way_over_ssh(id));
+        let no = route.as_ref().and_then(|id| self.takes_no_way_over_ssh(id));
         let Some(form) = &mut self.ssh.form else {
             return;
         };
-        form.problem = has_one.then(|| add_way::OVER_SSH.to_owned());
-        if has_one {
+        form.problem = no.map(str::to_owned);
+        if form.problem.is_some() {
             return;
         }
         let purpose = route.map_or(Purpose::Add, Purpose::Route);
@@ -555,10 +584,13 @@ impl App {
         };
         let hidden = Arc::new(AtomicBool::new(false));
         let behind = Arc::clone(&hidden);
+        let code = Arc::new(OneCode::default());
+        let once = Arc::clone(&code);
         std::thread::spawn(move || {
             let ask = |question| told(&tell, waker.as_ref(), Heard::Asks(question));
+            let gives = (&*behind, &*once);
             let result = connect(
-                &options, &asked_of, &launcher, &asked_for, &answered, &behind, ask,
+                &options, &asked_of, &launcher, &asked_for, &answered, gives, ask,
             );
             let heard = match result {
                 Ok(Some(up)) => Heard::Up(Box::new(up)),
@@ -575,6 +607,9 @@ impl App {
             asked: None,
             wanted,
             hidden,
+            code,
+            left: false,
+            number: self.machines.next_number(),
         });
     }
 
@@ -735,26 +770,46 @@ impl App {
         }
     }
 
-    /// Keeps an added machine and shows it.
-    fn ssh_added(&mut self, target: Target, up: Up, session: Session) {
-        let id = session.environment_id.clone();
+    /// Notes how an added machine is reached, and leads its door there. False when that could not be
+    /// written, which is said.
+    fn ssh_keeps(&mut self, id: &str, target: Target, up: Up) -> bool {
         let saved = target.clone();
         let written = Saved::change(&self.store, |all| {
-            all.machines.insert(id.clone(), saved);
+            all.machines.insert(id.to_owned(), saved);
         });
         if let Err(error) = written {
             self.say(format!("Could not save SSH settings: {error}"));
-            return;
+            return false;
         }
+        self.ssh_hold(id, target, up);
+        true
+    }
+
+    /// Keeps an added machine and shows it.
+    fn ssh_added(&mut self, target: Target, up: Up, session: Session) {
         let words = format!(
             "{} is ready over an SSH-managed tunnel.",
             target.destination()
         );
-        self.ssh_hold(&id, target, up);
+        if !self.ssh_keeps(&session.environment_id, target, up) {
+            return;
+        }
         self.ssh.form = None;
         self.take_session(session);
         if let Some(main) = self.main_mut() {
             main.notify(Notice::success(words));
+        }
+    }
+
+    /// Keeps a machine that was added over SSH after its page was left, as one that was paired by its
+    /// address is kept ([`App::keep_left_pairing`]).
+    fn ssh_added_aside(&mut self, target: Target, up: Up, session: Session, number: u64) {
+        let id = session.environment_id.clone();
+        if self.machines.was_removed_since(&id, number) || self.says_it_is_saved(&session) {
+            return;
+        }
+        if self.ssh_keeps(&id, target, up) {
+            self.keep_left_session(session);
         }
     }
 
@@ -835,30 +890,73 @@ impl App {
         }
     }
 
+    /// Another running app took the way over SSH of a machine away: nothing is left to connect.
+    fn ssh_drop_removed(&mut self) {
+        let held = self.ssh.held.keys().chain(self.ssh.behind.keys());
+        let held: HashSet<String> = held.cloned().collect();
+        for id in held {
+            if self.lost_ssh(&id) {
+                // The list may be older than what is held.
+                self.read_machines();
+                if self.lost_ssh(&id) {
+                    self.ssh_unlink(&id);
+                    if let Some(main) = self.screen_of_mut(&id) {
+                        main.open_in.ssh = None;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Notes the machines whose way over SSH stands behind another one by now, and is not connected.
+    fn ssh_stands_behind(&mut self) {
+        let held: Vec<String> = { self.ssh.held.iter() }
+            .filter(|(id, held)| held.link.is_none() && !self.ssh.behind.contains_key(*id))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in held {
+            if self.is_ssh_behind(&id) && !self.ssh.connecting(&id) {
+                let how = match self.ssh.trouble(&id) {
+                    Some(_) => Behind::Tried,
+                    None => Behind::Good,
+                };
+                self.ssh.behind.insert(id, how);
+            }
+        }
+    }
+
     /// Makes the connections over SSH that come behind another way and are needed now: the machine
-    /// stays away over the other one, or SSH was put before it. When to look again, for one that has
-    /// just gone away.
+    /// stays away over every other one, or SSH was put before them. That begins it also after a
+    /// failed try, as upstream connects anew after each change of the order. When to look again, for
+    /// one that has just gone away.
     fn ssh_when_needed(&mut self) -> Option<Millis> {
+        self.ssh_stands_behind();
         let now = self.time();
         let mut next = None;
         let behind: Vec<_> = { self.ssh.behind.iter() }
             .map(|(id, how)| (id.clone(), *how))
             .collect();
         for (id, how) in behind {
-            let first = self.place_of_ssh(&id) == Some(0);
+            let Some(place) = self.place_of_ssh(&id) else {
+                continue;
+            };
+            let patience = match self.has_way_after_ssh(&id) {
+                true => PATIENCE_FOR_MORE,
+                false => PATIENCE,
+            };
             let needed = match how {
-                _ if first => how != Behind::Tried,
-                _ if self.is_before_ssh(&id) => {
+                _ if place == 0 => true,
+                _ if self.is_carried_without_ssh(&id) => {
                     self.ssh.behind.insert(id, Behind::Good);
                     continue;
                 }
                 Behind::Good => {
                     self.ssh.behind.insert(id.clone(), Behind::Away(now));
-                    next = next.into_iter().chain([now + PATIENCE]).min();
+                    next = next.into_iter().chain([now + patience]).min();
                     false
                 }
-                Behind::Away(since) if now < since + PATIENCE => {
-                    next = next.into_iter().chain([since + PATIENCE]).min();
+                Behind::Away(since) if now < since + patience => {
+                    next = next.into_iter().chain([since + patience]).min();
                     false
                 }
                 Behind::Away(_) => true,
@@ -933,7 +1031,10 @@ impl App {
                 }
                 Heard::Failed(error) => {
                     let attempt = self.ssh.attempts.remove(at);
-                    self.ssh_failed(&attempt.purpose, &error);
+                    // Nobody waits for the words of one whose page was left.
+                    if !attempt.left {
+                        self.ssh_failed(&attempt.purpose, &error);
+                    }
                 }
                 Heard::Up(mut up) => {
                     let attempt = self.ssh.attempts.remove(at);
@@ -943,6 +1044,9 @@ impl App {
                             if self.ssh.linked(&id) {
                                 self.ssh_mends_own_way(&id, attempt.wanted);
                             }
+                        }
+                        (Purpose::Add, Some(session)) if attempt.left => {
+                            self.ssh_added_aside(attempt.target, *up, session, attempt.number);
                         }
                         (Purpose::Add, Some(session)) => match self.gives_way(&session) {
                             // As with a pasted link: it gets no saved server's place unasked.
@@ -962,13 +1066,14 @@ impl App {
                             None => self.ssh_added(attempt.target, *up, session),
                         },
                         (Purpose::Route(_), Some(session)) => {
-                            self.take_way(session, Some((attempt.target, up)));
+                            self.take_way(session, Some((attempt.target, up)), attempt.left);
                         }
                         (Purpose::Add | Purpose::Route(_), None) => {}
                     }
                 }
             }
         }
+        self.ssh_drop_removed();
         // One that is connected: what still asks for it asks for nothing.
         let held = &self.ssh.held;
         self.ssh.attempts.retain(|attempt| {
@@ -983,7 +1088,8 @@ impl App {
             if let Some(held) = self.ssh.held.get_mut(&id) {
                 held.link = None;
             }
-            if self.is_before_ssh(&id) {
+            // Another way may carry the machine, or come back in a moment: a computer that woke up.
+            if self.is_ssh_behind(&id) {
                 self.ssh.behind.insert(id, Behind::Good);
             } else {
                 self.ssh.due.push_back(id);

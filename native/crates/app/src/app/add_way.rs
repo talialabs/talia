@@ -19,7 +19,10 @@ use super::{App, Phase, Screen, machines};
 pub(super) const KNOWN: &str = "This machine already has a route at that address.";
 pub(crate) const OVER_SSH: &str =
     "This machine already has a route over SSH. Remove that one first to add another.";
-const GONE: &str = "This machine is not saved any more. Add it as its own environment instead.";
+const NOT_NOW: &str =
+    "The route over Talia Connect is being changed at this moment. Try again in a moment.";
+pub(super) const GONE: &str =
+    "This machine is not saved any more. Add it as its own environment instead.";
 
 /// How a way that was added goes over SSH: where to, and the connection that was made for it.
 pub(super) type Tunnel = (Target, Box<Up>);
@@ -78,6 +81,20 @@ impl App {
         self.place_of_ssh(environment_id).is_some()
     }
 
+    /// Why a server gets no way over SSH: another running app may have changed it meanwhile.
+    pub(super) fn takes_no_way_over_ssh(&mut self, environment_id: &str) -> Option<&'static str> {
+        self.read_machines();
+        if self.has_way_over_ssh(environment_id) {
+            return Some(OVER_SSH);
+        }
+        self.name_of(environment_id).is_none().then_some(GONE)
+    }
+
+    /// Whether the pairing page waits for an answer.
+    pub(crate) fn asks_to_pair(&self) -> bool {
+        matches!(&self.screen, Screen::Pairing(pairing) if pairing.phase == Phase::Asking)
+    }
+
     /// Whether the page offers the way over the account.
     pub(crate) fn offers_account_way(&self) -> bool {
         let Some(id) = self.adds_route_to() else {
@@ -87,18 +104,45 @@ impl App {
         listed.any(|one| one.linked.environment_id == id && !one.other_version)
     }
 
-    /// "Add Talia Connect" on the page, which is left as after another way.
+    /// "Add Talia Connect" on the page, which is left once that is saved.
     pub fn add_account_way(&mut self, tx: &mut Tx) {
-        if let Some(id) = self.adds_route_to().map(str::to_owned) {
-            self.leave_route_page(Some(tx));
-            self.add_of_account(&id);
+        let Some(id) = self.adds_route_to().map(str::to_owned) else {
+            return;
+        };
+        if self.asks_to_pair() || self.ssh.adding() {
+            return;
+        }
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            pairing.phase = Phase::Asking;
+        }
+        if !self.begin_of_account(&id) {
+            self.account_way_ended(&id, Err(NOT_NOW.to_owned()), Some(tx));
         }
     }
 
+    /// What came of the way over the account, for the page that asked for it. False when that is
+    /// not there.
+    pub(super) fn account_way_ended(
+        &mut self,
+        id: &str,
+        ended: Result<(), String>,
+        tx: Option<&mut Tx>,
+    ) -> bool {
+        if !self.waits_for_way(id, false) {
+            return false;
+        }
+        match (ended, &mut self.screen) {
+            (Ok(()), _) => self.leave_route_page(tx),
+            (Err(words), Screen::Pairing(pairing)) => pairing.phase = Phase::Refused(words),
+            (Err(_), Screen::Main(_)) => {}
+        }
+        true
+    }
+
     /// Keeps a way that was just paired, as one more to its server. Nobody need be on the page any
-    /// more: the code is used up, so the way is kept all the same, as the web app does.
-    pub(super) fn take_way(&mut self, session: Session, tunnel: Option<Tunnel>) {
-        self.ssh.keeps = tunnel.is_some();
+    /// more (`left`): the code is used up, so the way is kept all the same, as the web app does.
+    pub(super) fn take_way(&mut self, session: Session, tunnel: Option<Tunnel>, left: bool) {
+        self.ssh.keeps |= tunnel.is_some() && !left;
         let made = self.machines.times_paired(&session.environment_id);
         let saved = session.clone();
         self.keep(
@@ -107,8 +151,8 @@ impl App {
             move |app, added, tx| {
                 let id = &session.environment_id;
                 let over_ssh = tunnel.is_some();
-                app.ssh.keeps = false;
-                let on_page = app.waits_for_way(id, over_ssh);
+                app.ssh.keeps &= !over_ssh || left;
+                let on_page = !left && app.waits_for_way(id, over_ssh);
                 app.read_machines();
                 let words = match added {
                     Ok(Added::Saved) => None,

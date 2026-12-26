@@ -20,6 +20,7 @@ use talia_native_client::connect::{
 use talia_native_client::first_run::{Marker, Status};
 use talia_native_client::{Adopted, Left, Machine, Session};
 
+use super::add_way::GONE;
 use super::notices::Notice;
 use super::settings::Page;
 use super::{App, Main, Phase, Screen};
@@ -27,6 +28,9 @@ use super::{App, Main, Phase, Screen};
 /// How long the app that closes waits for a token that is being renewed: one that is cut off is a
 /// lost sign-in.
 const LAST_WRITE: Duration = Duration::from_secs(2);
+
+const ANOTHER_SIGN_IN: &str =
+    "You are not signed in as before. Look at Talia Connect in the settings.";
 
 /// Who is signed in, as the service names them. Either can be missing there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -600,10 +604,10 @@ impl App {
     /// Saves a machine of the account and then connects to it, unless another running app did
     /// something else with it meanwhile. `asked`: the person pressed "Add", or "Add route" for one
     /// that is saved with a way of its own, which goes on as it is and has one more.
-    fn take_of_account(&mut self, listed: &Listed, asked: bool) {
+    fn take_of_account(&mut self, listed: &Listed, asked: bool) -> bool {
         let account = self.connect.account.as_ref().map(Account::place);
         let Some((of, place)) = self.connect.of.clone().zip(account) else {
-            return;
+            return false;
         };
         let id = listed.linked.environment_id.clone();
         let mut session = connect::saved(&of, &listed.linked);
@@ -614,13 +618,23 @@ impl App {
         self.keep(
             None,
             move |store| store.adopt(&place, &under, &saved, asked),
-            move |app, adopted, tx| {
+            move |app, adopted, mut tx| {
                 // Signed out or in anew meanwhile, which looks at what is saved itself.
                 if app.connect.of.as_ref() != Some(&of) {
                     app.read_machines();
+                    app.account_way_ended(&id, Err(ANOTHER_SIGN_IN.to_owned()), tx);
                     return;
                 }
                 app.connect.moving.remove(&id);
+                // The page that asked for it, which has the words of what went wrong.
+                let failed = match &adopted {
+                    Ok(Adopted::Saved | Adopted::OwnWay) => None,
+                    Ok(Adopted::Removed) => Some(GONE.to_owned()),
+                    Ok(Adopted::Over) => Some(ANOTHER_SIGN_IN.to_owned()),
+                    Err(error) => Some(format!("The route could not be saved: {error}")),
+                };
+                let ended = failed.map_or(Ok(()), Err);
+                let on_page = app.account_way_ended(&id, ended, tx.as_deref_mut());
                 // Paired meanwhile: that is saved after this.
                 if app.machines.times_paired(&id) != made {
                     app.read_machines();
@@ -650,11 +664,14 @@ impl App {
                     }
                     Err(error) => {
                         app.connect.unsaved.insert(id);
-                        app.say(format!("“{}” could not be saved: {error}", session.label));
+                        if !on_page {
+                            app.say(format!("“{}” could not be saved: {error}", session.label));
+                        }
                     }
                 }
             },
         );
+        true
     }
 
     /// Connects to a server that is saved already: in the place of its screen, where it has one,
@@ -701,24 +718,31 @@ impl App {
     /// "Add" of a machine of the account that is not saved, and "Add route" of one that is saved
     /// without it.
     pub(crate) fn add_of_account(&mut self, environment_id: &str) {
+        self.begin_of_account(environment_id);
+    }
+
+    /// The same. False when nothing was begun: the machine is not to be added, or something else is
+    /// being done with it.
+    pub(super) fn begin_of_account(&mut self, environment_id: &str) -> bool {
         let mut listed = self.connect.roster.machines.iter();
         let listed = listed.find(|one| one.linked.environment_id == environment_id);
         let Some(listed) = listed.filter(|one| !one.other_version).cloned() else {
-            return;
+            return false;
         };
         let has_own = self.lacks_way_over_account(environment_id);
         if (self.is_known(environment_id) && !has_own)
             || self.connect.moving.contains(environment_id)
             || self.server_of_this_computer().as_deref() == Some(environment_id)
         {
-            return;
+            return false;
         }
         self.connect.unsaved.remove(environment_id);
-        self.take_of_account(&listed, true);
+        let begun = self.take_of_account(&listed, true);
         if let Some(main) = self.main_mut().filter(|_| !has_own) {
             let words = format!("Connecting to {} through Talia Connect.", listed.label());
             main.notify(Notice::success("Environment added").text(words));
         }
+        begun
     }
 
     /// The machines of the account that are not among the saved servers, or without the way over it.

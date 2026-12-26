@@ -8,6 +8,7 @@ use std::sync::Arc;
 use crate::app::notices::Notice;
 use crate::app::outside::ByHand;
 use crate::app::settings::Page;
+use crate::ssh_view;
 use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
 use talia_native_client::connect::Heard;
@@ -112,10 +113,20 @@ struct Unkept {
 }
 
 impl State {
+    pub(super) fn next_number(&mut self) -> u64 {
+        self.asks += 1;
+        self.asks
+    }
+
+    /// Whether a server was removed after the pairing request with this number was sent.
+    pub(super) fn was_removed_since(&self, environment_id: &str, number: u64) -> bool {
+        let sent = self.removed.get(environment_id);
+        sent.is_some_and(|&sent| number <= sent)
+    }
+
     /// Keeps a pairing request until its answer comes, and gives its number.
     pub(super) fn ask(&mut self, answer: Latest<Result<Session, String>>, adds_route: bool) -> u64 {
-        self.asks += 1;
-        let number = self.asks;
+        let number = self.next_number();
         self.asking.push(Request {
             number,
             answer,
@@ -725,26 +736,39 @@ impl App {
     /// server has a client for this app, so the session is kept, as the web app keeps it after its
     /// dialog was closed. What is shown stays.
     pub(super) fn keep_left_pairing(&mut self, answered: Answered) {
-        let asked = answered.number;
         // A refusal left nothing behind, and nobody waits for its words.
         let Ok(session) = answered.answer else {
             return;
         };
-        let removed = self.machines.removed.get(&session.environment_id);
-        if removed.is_some_and(|&sent| asked <= sent) {
+        let id = &session.environment_id;
+        if self.machines.was_removed_since(id, answered.number) {
             return;
         }
         if answered.adds_route {
-            return self.take_way(session, None);
+            return self.take_way(session, None, true);
         }
-        // A saved server at another address gets no place unasked, and the page that asks is gone.
-        if let Some(was) = self.store.elsewhere(&session) {
-            self.say(format!(
-                "The server at {} says it is the one saved at {was}. Nothing was saved. Pair it \
-                 again to choose.",
-                session.origin
-            ));
-        } else if self.machines.current.as_deref() == Some(session.environment_id.as_str()) {
+        if !self.says_it_is_saved(&session) {
+            self.keep_left_session(session);
+        }
+    }
+
+    /// A saved server at another address gets no place unasked, and the page that asks is gone: that
+    /// is said. False where nothing is to be asked.
+    pub(super) fn says_it_is_saved(&mut self, session: &Session) -> bool {
+        let Some(was) = self.store.elsewhere(session) else {
+            return false;
+        };
+        self.say(format!(
+            "{} says it is the one {}. Nothing was saved. Pair it again to choose.",
+            ssh_view::server_at(&session.origin),
+            ssh_view::saved_at(&was)
+        ));
+        true
+    }
+
+    /// Keeps the session of a pairing whose page is gone. What is shown stays.
+    pub(super) fn keep_left_session(&mut self, session: Session) {
+        if self.machines.current.as_deref() == Some(session.environment_id.as_str()) {
             // The shown one, paired again: put aside first, as from the pairing page.
             self.park();
             self.take_session(session);

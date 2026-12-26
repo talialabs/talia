@@ -14,6 +14,8 @@ use super::*;
 mod add;
 mod list;
 #[cfg(unix)]
+mod needed;
+#[cfg(unix)]
 mod shut;
 
 const TOKEN: &str = "made-up token of the pairing";
