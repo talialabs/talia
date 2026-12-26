@@ -53,7 +53,7 @@ impl Both {
     }
 
     /// Waits until the machine was asked this so often.
-    async fn asked(&self, what: &str, times: usize) {
+    async fn was_asked(&self, what: &str, times: usize) {
         let asked = async {
             while self.stage.times(what) < times {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -68,7 +68,7 @@ impl Both {
         let before = self.stage.times(held);
         self.stage.there.holds(held);
         self.pairs(origin);
-        self.asked(held, before + 1).await;
+        self.was_asked(held, before + 1).await;
         let pairing = |view: &View| view.pairing.as_deref() == Some(origin);
         self.until("it is being paired", pairing).await;
     }
@@ -265,7 +265,7 @@ async fn one_that_is_taken_away_before_its_code_came_is_not_paired() {
     both.until("the end of it", |view| view.pairing.is_none())
         .await;
     there.lets_go(CODE);
-    both.asked(REVOKED, 1).await;
+    both.was_asked(REVOKED, 1).await;
     assert_eq!((there.codes(), there.count(REDEEMED)), (0, redeemed));
     assert_eq!(both.kept(), []);
     // What there was goes on.
@@ -291,7 +291,7 @@ async fn a_session_that_comes_after_it_was_taken_away_is_ended() {
     let gone = |view: &View| view.pairing.is_none() && !view.found.is_paired(&near);
     both.until("the end of it", gone).await;
     there.lets_go(REDEEMED);
-    both.asked(TAKEN_BACK, 1).await;
+    both.was_asked(TAKEN_BACK, 1).await;
     let taken_back = async {
         while there.direct_devices() > 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
