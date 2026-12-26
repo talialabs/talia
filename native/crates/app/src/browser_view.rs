@@ -6,7 +6,7 @@ use rune::{
     Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
     ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
-use rune_kit::{Button as KitButton, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::browser::history::{self, Visit};
 use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, host_setup};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
@@ -590,10 +590,11 @@ pub(crate) fn title(look: &Look, words: impl Into<String>) -> El {
 }
 
 pub(crate) fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -> El {
-    KitButton::new(words)
-        .variant(ButtonVariant::Neutral)
+    Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key("browser-again")
 }
 
@@ -679,10 +680,11 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
         children.extend([line(look, code), line(look, "Try:")]);
         children.extend(tries.map(|one| line(look, format!("• {one}"))));
         let url = tab.url.clone();
-        let outside = KitButton::new("Open in system browser")
-            .variant(ButtonVariant::Neutral)
+        let outside = Button::new("Open in system browser")
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
-            .build(&look.kit)
             .key("browser-unreachable-outside");
         let retry = again(look, "Retry", sends(Input::Reload));
         children.push(row().gap(8.0).child(outside).child(retry));

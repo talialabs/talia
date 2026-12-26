@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::time::{Millis, duration};
 use talia_native_client::workflows::feed::{self, Beat};
@@ -12,6 +11,7 @@ use talia_native_client::workflows::list::{self, Node};
 use talia_native_client::workflows::{
     Question, Run, Snapshot, Status, Step, StepKind, StepStatus, ThreadPlace,
 };
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::{ago, asks, chip, prose, small_button, tone};
 use crate::app::{App, Main};
@@ -532,15 +532,15 @@ pub(super) fn view(
 fn stop(look: &Look, main: &Main, run: &Run) -> El {
     let (id, title) = (run.id.clone(), run.title.clone());
     Button::new("Stop".to_owned())
-        .variant(ButtonVariant::Danger)
-        .control_size(ControlSize::Small)
+        .variant(Variant::DestructiveOutline)
+        .size(Size::Micro)
         .disabled(main.run_is_busy(&run.id))
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.ask_cancel_run(&id, &title);
             }
         })
-        .build(&look.kit)
         .key("workflow-stop")
 }
 
@@ -548,15 +548,15 @@ fn resume(look: &Look, main: &Main, run: &Run) -> El {
     let id = run.id.clone();
     let busy = main.run_is_busy(&run.id);
     Button::new(if busy { "Resuming…" } else { "Resume" }.to_owned())
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Default)
+        .size(Size::Micro)
         .disabled(busy || run.retired)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.resume_run(&id);
             }
         })
-        .build(&look.kit)
         .key("workflow-resume")
 }
 
