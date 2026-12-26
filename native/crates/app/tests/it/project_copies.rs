@@ -337,7 +337,8 @@ fn an_icon_goes_to_every_machine_and_one_that_refused_it_can_be_told_again() {
     settle(&mut runtime);
     let title = "Failed to update project icon on Tower";
     assert_eq!(notices(&runtime)[0].0, title);
-    assert!(shows(&runtime, "Another icon on Tower."));
+    // The lists draw it for both, but Tower does not have it.
+    assert!(shows(&runtime, "Chosen on Desk only."));
     press(&mut runtime, "icon-everywhere");
     let there = tower(&mut runtime, |main| sent(main));
     assert_eq!(there.len(), 2);
@@ -371,8 +372,7 @@ fn a_picture_from_outside_the_project_stays_on_its_machine() {
         one.favicon_path = Some("/srv/pictures/mark.png".to_owned());
     });
     settle(&mut runtime);
-    assert!(shows(&runtime, "This picture is used on Desk only."));
-    assert!(shows(&runtime, "Another icon on Tower."));
+    assert!(shows(&runtime, "This picture is on Desk only."));
     assert!(runtime.find("icon-everywhere").is_none());
     assert!(!shows(&runtime, "Not connected: Tower."));
     leave(&mut runtime);

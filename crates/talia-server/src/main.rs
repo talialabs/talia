@@ -1,5 +1,5 @@
 use std::io::IsTerminal;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,13 +8,13 @@ use std::time::Duration;
 use talia_prims::{Clock as _, SystemClock, descriptors, stack};
 use talia_server::DESCRIPTORS;
 use talia_server::TraceLines;
-use talia_server::hints;
 use talia_server::launcher;
 use talia_server::logfile::LogFile;
 use talia_server::login_path;
-use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
+use talia_server::options::{Command, Options, Surroundings, parse};
 use talia_server::shell::leave_agent;
 use talia_server::version;
+use talia_server::{help, hints};
 use talia_sign_ins::chatgpt::token;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
@@ -178,15 +178,17 @@ fn main() -> ExitCode {
             return talia_server::service::run(command, program);
         }
         Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
-        Ok(Command::Connect(command, state_dir)) => return run_connect(command, state_dir),
+        Ok(Command::Connect(command, state_dir)) => {
+            return talia_server::connect::run(command, state_dir);
+        }
         Ok(Command::Methods(show)) => {
             let (lines, summary) = talia_server::listing::listing(show);
             print!("{lines}");
             eprintln!("{summary}");
             return ExitCode::SUCCESS;
         }
-        Ok(Command::Help) => {
-            print!("{USAGE}");
+        Ok(Command::Help(text)) => {
+            print!("{text}");
             return ExitCode::SUCCESS;
         }
         Ok(Command::Version) => {
@@ -195,11 +197,10 @@ fn main() -> ExitCode {
         }
         Err(error) => {
             let usual = std::env::home_dir().unwrap_or_default().join(".talia");
-            eprintln!("{}", hints::put(&error.to_string(), &usual));
-            // Not into the system's journal at each try.
-            if !std::env::args_os().any(|argument| argument == "--service") {
-                eprintln!("\n{USAGE}");
-            }
+            // One line: whoever wants the rest finds it by that.
+            let help = help::of(std::env::args_os().nth(1).as_deref());
+            let line = format!("{} See `{help}`.", ended(&error.to_string()));
+            eprintln!("{}", hints::put(&line, &usual));
             return ExitCode::from(1);
         }
     };
@@ -269,23 +270,14 @@ fn main() -> ExitCode {
     code
 }
 
-/// Prints what came of a command that is for the data in `base_dir`.
-fn told<E: std::fmt::Display>(result: Result<String, E>, base_dir: &Path) -> ExitCode {
-    match result {
-        Ok(said) => {
-            print!("{}", hints::put_answer(&said, base_dir));
-            ExitCode::SUCCESS
-        }
-        Err(refused) => {
-            eprintln!("{}", hints::put(&refused.to_string(), base_dir));
-            ExitCode::from(1)
-        }
-    }
-}
-
-/// The folder that `--base-dir` names, whose `userdata` this is.
-fn base_dir(state_dir: &Path) -> PathBuf {
-    state_dir.parent().unwrap_or(state_dir).to_owned()
+/// `text` with a full stop, for another sentence after it.
+fn ended(text: &str) -> String {
+    let stop = if text.ends_with(['.', '?', '!']) {
+        ""
+    } else {
+        "."
+    };
+    format!("{text}{stop}")
 }
 
 fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> ExitCode {
@@ -296,7 +288,7 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
             return ExitCode::from(1);
         }
     };
-    let base_dir = base_dir(&state_dir);
+    let base_dir = hints::base_dir(&state_dir);
     let around = talia_tunnel::command::Around {
         state_dir,
         env: talia_server::system_env(),
@@ -305,51 +297,7 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
         progress: |what| eprintln!("{what}"),
     };
     let done = runtime.block_on(talia_tunnel::command::run(command, &around));
-    told(done, &base_dir)
-}
-
-fn run_connect(command: talia_connect::command::Command, state_dir: PathBuf) -> ExitCode {
-    let runtime = match stack::runtime(Builder::new_multi_thread()) {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            eprintln!("Could not start: {error}");
-            return ExitCode::from(1);
-        }
-    };
-    let variable = |name: &str| std::env::var(name).ok();
-    let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    let (typed, mut lines) = tokio::sync::mpsc::unbounded_channel();
-    if terminal {
-        // A thread of its own: nothing waits for a line that never comes.
-        std::thread::spawn(move || {
-            for line in std::io::stdin().lines().map_while(Result::ok) {
-                if typed.send(line).is_err() {
-                    return;
-                }
-            }
-        });
-    }
-    let base_dir = base_dir(&state_dir);
-    let mut around = talia_connect::command::Around {
-        state_dir,
-        env: talia_server::system_env(),
-        random: Arc::new(talia_prims::SystemRandom),
-        variable: &variable,
-        browser: talia_connect::command::Browser::at_hand(variable, terminal),
-        callback_port: talia_connect::CALLBACK_PORT,
-        host_name: rustix::system::uname()
-            .nodename()
-            .to_string_lossy()
-            .into_owned(),
-        version: talia_web::SERVER_VERSION,
-        screen: talia_connect::Screen {
-            say: &|what| eprintln!("{}", hints::put(what, &base_dir)),
-            browse: &talia_server::browse,
-            lines: &mut lines,
-        },
-    };
-    let done = runtime.block_on(talia_connect::command::run(command, &mut around));
-    told(done, &base_dir)
+    hints::told(done, &base_dir)
 }
 
 fn run_import(import: talia_import::Import) -> ExitCode {

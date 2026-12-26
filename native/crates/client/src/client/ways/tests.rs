@@ -189,6 +189,13 @@ async fn a_new_order_forgets_the_way_that_worked_last() {
     worker.change_ways(vec![route(FARTHER), route(OWN)]);
     assert_eq!(worker.ways.plan(&worker.gate, 0).first, None);
     assert_eq!(worker.ways.remembered, None);
+
+    // Put behind one that the client does not know yet, its own list is the same.
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    let (mut link, _server) = link().await;
+    assert!({ worker.act(&mut link, Action::NewOrder(Vec::new())).await }.is_ok());
+    assert_eq!(worker.ways.plan(&worker.gate, 0).first, None);
+    assert_eq!(worker.ways.remembered, None);
 }
 
 /// Upstream's `reorderRoutes` forgets it whether there is a connection or not. Until the app has gone
@@ -274,4 +281,45 @@ async fn a_way_that_was_paired_anew_goes_over_beside_the_connection() {
     assert!(worker.gate.open(paired("after")), "it is let go");
     assert_eq!(worker.gate.at(), Some(0));
     assert_eq!(worker.gate.routes().len(), 1);
+}
+
+/// The addresses that a machine tells itself come and go while it is connected.
+#[tokio::test(start_paused = true)]
+async fn what_was_held_against_a_way_goes_with_it() {
+    const GONE: &str = "http://192.168.1.11:3773";
+    let (mut worker, _said) = over_the_second();
+    worker.take_looked(vec![(OWN.to_owned(), None), (GONE.to_owned(), None)]);
+    let until = Instant::now() + COOL_DOWN;
+    worker.ways.cooled.insert(GONE.to_owned(), until);
+    worker.ways.forget_gone(&worker.gate);
+    assert!(worker.ways.silent.contains_key(OWN) && !worker.ways.silent.contains_key(GONE));
+    assert!(worker.ways.cooled.is_empty());
+
+    // Connected over one that is gone: every other one is looked at.
+    assert_eq!(worker.places_before(), 1);
+    worker.gate.open(route(GONE));
+    assert_eq!(worker.places_before(), 2);
+}
+
+/// The app's own sign-in is replaced while an address comes: the token of before stays one way.
+#[tokio::test(start_paused = true)]
+async fn the_ways_the_app_gave_are_each_there_once() {
+    let paired = |token: &str| {
+        let session = Session {
+            origin: OWN.to_owned(),
+            environment_id: String::new(),
+            label: String::new(),
+            token: token.into(),
+        };
+        Route::paired(OWN, session)
+    };
+    let (mut worker, _actions, _said) = worker();
+    assert!(worker.change_ways(vec![paired("before"), route(FARTHER)]));
+    worker.gate.open(paired("before"));
+    assert!(worker.change_ways(vec![paired("after"), route(FARTHER)]));
+    assert_eq!(worker.gate.routes().len(), 3);
+    let own = worker.own_ways();
+    let saved: Vec<_> = own.iter().map(Route::saved).collect();
+    assert_eq!(saved, [OWN, FARTHER]);
+    assert!(!worker.change_ways(own));
 }

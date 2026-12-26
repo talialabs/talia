@@ -12,12 +12,10 @@ use talia_prims::{DateTimeUtc, Zone, js};
 use super::record::Record;
 use super::text;
 
-/// How many of a session's latest messages its thread shows.
-pub(super) const MAX_MESSAGES: usize = 200;
 /// Claude Code's model name for its own errors, such as "Invalid API key".
 const SYNTHETIC: &str = "<synthetic>";
 /// The title of the sessions upstream opens to compact one in the background.
-const COMPACTION: &str = "T3 Code (background compaction)";
+pub(super) const COMPACTION: &str = "T3 Code (background compaction)";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -55,8 +53,8 @@ pub(crate) enum Parsed {
 #[derive(Default)]
 pub(super) struct ClaudeFields {
     session_id: Option<String>,
-    title: Option<String>,
-    custom_title: Option<String>,
+    pub title: Option<String>,
+    pub custom_title: Option<String>,
     model: Option<String>,
 }
 
@@ -140,7 +138,7 @@ fn timestamp(value: Option<&String>, fallback: &str) -> String {
         .map_or_else(|| fallback.to_owned(), DateTimeUtc::format_iso)
 }
 
-fn is_pi_conversation(record: &Record) -> Option<Role> {
+pub(super) fn is_pi_conversation(record: &Record) -> Option<Role> {
     if record.kind.as_deref() != Some("message") {
         return None;
     }
@@ -181,7 +179,7 @@ fn pi_branch(records: &[Record]) -> Vec<&Record> {
     branch
 }
 
-fn codex_message<'a>(record: &'a Record, roles: &[&str]) -> Option<&'a str> {
+pub(super) fn codex_message<'a>(record: &'a Record, roles: &[&str]) -> Option<&'a str> {
     if record.kind.as_deref() != Some("response_item") {
         return None;
     }
@@ -190,7 +188,7 @@ fn codex_message<'a>(record: &'a Record, roles: &[&str]) -> Option<&'a str> {
     (payload.kind.as_deref() == Some("message") && roles.contains(&role)).then_some(role)
 }
 
-fn user_event(record: &Record) -> Option<&str> {
+pub(super) fn user_event(record: &Record) -> Option<&str> {
     let payload = record.payload.as_ref()?;
     (record.kind.as_deref() == Some("event_msg") && payload.kind.as_deref() == Some("user_message"))
         .then(|| payload.message.as_deref().unwrap_or_default())
@@ -250,6 +248,8 @@ struct Held {
 
 struct Conversation {
     source: Source,
+    /// How many of the latest messages are held.
+    most: usize,
     held: Vec<Held>,
     first_user: Option<Held>,
     count: usize,
@@ -284,7 +284,7 @@ impl Conversation {
             response,
             number: self.numbered,
         });
-        if self.held.len() > MAX_MESSAGES {
+        if self.held.len() > self.most {
             self.held.remove(0);
         }
     }
@@ -325,6 +325,12 @@ pub(super) struct About<'a> {
     /// The file's name without its ending.
     pub file_name: &'a str,
     pub last_active: i64,
+    /// How many of its latest messages the thread shows, its first apart.
+    pub most: usize,
+    /// Whether what Codex put before a prompt is left out. Its releases since
+    /// 0.165 or earlier write no `user_message` event, by which upstream tells
+    /// the prompt from the rest, and upstream then shows both.
+    pub only_said: bool,
 }
 
 /// `dropped` is how many messages the reader let go of already.
@@ -366,6 +372,7 @@ pub(super) fn records(
     let mut model = claude.model.clone();
     let mut talk = Conversation {
         source,
+        most: about.most,
         held: Vec::new(),
         first_user: None,
         count: 0,
@@ -456,7 +463,9 @@ pub(super) fn records(
                 };
                 let said = text::of(payload.and_then(|at| at.content.as_ref()));
                 let user = role == "user";
-                if said.is_empty() || (user && (repeats.contains(&index) || talk.has_event(&said)))
+                let is_context = || about.only_said && text::is_codex_context(&said);
+                if said.is_empty()
+                    || (user && (repeats.contains(&index) || talk.has_event(&said) || is_context()))
                 {
                     continue;
                 }
@@ -488,7 +497,7 @@ pub(super) fn records(
     let first_kept = talk.held.iter().any(|held| held.number == first.number);
     let skip = match first_kept {
         true => 0,
-        false => talk.held.len().saturating_sub(MAX_MESSAGES - 1),
+        false => talk.held.len().saturating_sub(about.most - 1),
     };
     let mut messages: Vec<Message> = (!first_kept).then_some(first.message).into_iter().collect();
     messages.extend(talk.held.into_iter().skip(skip).map(|held| held.message));

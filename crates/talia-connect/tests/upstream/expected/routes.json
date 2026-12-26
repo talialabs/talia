@@ -572,7 +572,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -594,7 +594,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -617,7 +617,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -640,7 +640,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -1737,7 +1737,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -1818,7 +1818,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -1875,7 +1875,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2008,7 +2008,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2082,7 +2082,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2138,7 +2138,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2279,7 +2279,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2488,7 +2488,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2529,7 +2529,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"reachability\":{\"status\":\"reachable\",\"checkedAt\":\"2026-01-02T03:04:05.678Z\",\"readyConnections\":4,\"protocol\":\"quic\"},\"tunnelHostname\":\"prod-0123456789.connect.example\",\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"reachability\":{\"status\":\"reachable\",\"checkedAt\":\"2026-01-02T03:04:05.678Z\",\"readyConnections\":4,\"protocol\":\"quic\"},\"tunnelHostname\":\"prod-0123456789.connect.example\",\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2609,7 +2609,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"reachability\":{\"status\":\"reachable\",\"checkedAt\":\"2026-01-02T03:04:05.678Z\",\"readyConnections\":4,\"protocol\":\"quic\"},\"tunnelHostname\":\"prod-0123456789.connect.example\",\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"reachability\":{\"status\":\"reachable\",\"checkedAt\":\"2026-01-02T03:04:05.678Z\",\"readyConnections\":4,\"protocol\":\"quic\"},\"tunnelHostname\":\"prod-0123456789.connect.example\",\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2700,7 +2700,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":true,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":true,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2807,7 +2807,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_other\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_other\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2855,7 +2855,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -2940,7 +2940,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":true,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":true,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -3044,7 +3044,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -3147,7 +3147,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -3250,7 +3250,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -3393,7 +3393,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {
@@ -3538,7 +3538,7 @@
     "headers": {
      "content-type": "application/json"
     },
-    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true,\"connectCommand\":\"talia connect\"}"
    }
   },
   {

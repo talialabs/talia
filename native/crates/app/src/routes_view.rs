@@ -6,7 +6,7 @@ use talia_native_client::Machine;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::App;
-use crate::app::ways_list::Listed;
+use crate::app::ways_list::{Listed, NotEncrypted};
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::opened;
@@ -21,7 +21,7 @@ const INSIDE: f32 = 32.0;
 /// "2 routes", which shows and hides them.
 pub(crate) fn toggle(look: &Look, app: &App, machine: &Machine) -> El {
     let id = machine.environment_id.clone();
-    let count = app.ways_of(machine).len();
+    let count = app.count_ways(machine);
     let words = if count > 1 {
         format!("{count} routes")
     } else {
@@ -55,14 +55,23 @@ fn sign(look: &Look, drawn: &'static Icon, name: String, on: bool) -> El {
         .build(look.paint())
 }
 
+/// The room of a button, so that those of all ways stand below each other.
+fn no_button() -> El {
+    let side = Square::Xs.bounds().high;
+    el().size(side, side)
+}
+
 /// All ways to a server, the preferred one first.
 pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El {
     let ways = app.listed_ways(machine);
     let count = ways.len();
+    // The last one of the person's own stays.
+    let own = ways.iter().filter(|way| way.own).count();
     let asked = app.asks_to_remove_way(&machine.environment_id);
     let rows = ways.into_iter().enumerate().map(|(at, way)| {
-        let asks = asked == Some(&*way.saved) && count > 1;
-        one(look, &machine.environment_id, way, (at, count), asks)
+        let goes = way.own && own > 1;
+        let asks = asked == Some(&*way.saved) && goes;
+        one(look, &machine.environment_id, way, (at, count), goes, asks)
     });
     let list = col()
         .key(format!("routes:{}", machine.environment_id))
@@ -95,7 +104,15 @@ fn badge(words: &str, ink: rune::Color) -> El {
     text(words.to_owned()).font(TINY_MEDIUM).color(ink)
 }
 
-fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bool) -> El {
+/// `at`: its place among so many. `goes`: it can be taken away, which `asks` whether it is meant.
+fn one(
+    look: &Look,
+    id: &str,
+    way: Listed,
+    (at, count): (usize, usize),
+    goes: bool,
+    asks: bool,
+) -> El {
     let Listed {
         saved,
         label,
@@ -103,8 +120,22 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         in_use,
         refused,
         unused,
+        own,
+        unencrypted,
     } = way;
     let several = count > 1;
+    let shown = match own {
+        true => address.clone(),
+        false => address.as_ref().map(|address| match &unencrypted {
+            // The question below says so.
+            Some(one) if one.asks && !one.allowed => address.clone(),
+            Some(_) => format!("{address} · found automatically, not encrypted"),
+            None => format!("{address} · found automatically"),
+        }),
+    };
+    let question_of_use = { unencrypted.as_ref() }
+        .filter(|one| one.asks)
+        .map(|one| use_or_not(look, id, &saved, &label, one));
     let said = match unused {
         Some(unused) => Some((unused.words, unused.pair)),
         None if refused && address.is_some() => {
@@ -130,12 +161,7 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
                 .children(in_use.then(|| badge("In use", look.done)))
                 .children(refused.then(|| badge("Sign-in refused", look.failed))),
         )
-        .children({ address.as_ref() }.map(|address| {
-            text(address.clone())
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-        }));
+        .children(shown.map(|shown| text(shown).font(TINY).color(look.muted).truncate()));
     let button = |key: &str, words: String, drawn, on: bool| {
         sign(look, drawn, words.clone(), on)
             .key(format!("route-{key}:{saved}"))
@@ -174,7 +200,8 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         .child(name)
         .children(several.then(|| moves(false)))
         .children(several.then(|| moves(true)))
-        .children(several.then(removes));
+        // What the server tells itself would be told again. The room stays.
+        .children(several.then(|| if goes { removes() } else { no_button() }));
     col()
         .key(format!("route:{saved}"))
         .role("listitem")
@@ -182,7 +209,46 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         .children(said.map(|(words, pair)| {
             help(look, id, &saved, &label, words, pair).pl(if several { INSIDE } else { 0.0 })
         }))
+        .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
         .children(asks.then(|| question(look, id, &saved, &label, address.as_deref())))
+}
+
+/// The question whether the addresses of a server at home are used that nothing encrypts, or how the
+/// yes is taken back.
+fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypted) -> El {
+    let risk = "Others in this network could read along and give commands.";
+    let yes = !one.allowed;
+    let words = match yes {
+        true => format!("Found at home, not encrypted. {risk}"),
+        false => risk.to_owned(),
+    };
+    let (press, name) = if yes {
+        ("Use it", format!("Use {label} without encryption"))
+    } else {
+        (
+            "Stop using it",
+            format!("Stop using {label} without encryption"),
+        )
+    };
+    let id = id.to_owned();
+    let button = Button::new(press)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
+        .key(format!("route-unencrypted:{saved}"))
+        .label(name)
+        .on_press(move |app: &mut App| app.use_unencrypted(&id, yes))
+        .press_on_return();
+    said_with(look, words, button)
+}
+
+fn said_with(look: &Look, words: String, button: El) -> El {
+    col()
+        .pb(8.0)
+        .gap(4.0)
+        .items_start()
+        .child(text(words).font(TINY).color(look.muted).wrap())
+        .child(button)
 }
 
 /// Why a way is not used, and what helps.
@@ -205,12 +271,7 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
         )
         .on_press(move |app: &mut App| app.begin_own_ways(&id))
     };
-    col()
-        .pb(8.0)
-        .gap(4.0)
-        .items_start()
-        .child(text(words).font(TINY).color(look.muted).wrap())
-        .child(button)
+    said_with(look, words, button)
 }
 
 /// Takes a way to another of the places. Escape puts it back. It is for the pointer alone: with the

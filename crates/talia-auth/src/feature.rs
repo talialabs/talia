@@ -12,8 +12,10 @@ use talia_store::Store;
 use crate::changes::Changes;
 use crate::check::SessionCheck;
 use crate::connect::ConnectCodes;
+use crate::connect_right::ConnectRights;
 use crate::core::{Core, Descriptor};
 use crate::links::LinkSessions;
+use crate::owners::SessionOwners;
 use crate::request::{CookieNames, is_remote_reachable};
 use crate::service::{Auth, Service, StartupPairing};
 use crate::token::Signer;
@@ -35,10 +37,10 @@ impl Setup {
     }
 }
 
-/// Provides [`SessionCheck`], [`StartupPairing`] and [`ConnectCodes`], the routes under
-/// `/api/auth/` and `/oauth/token`, and `subscribeAuthAccess`. Needs a
-/// [`Store`], an [`Env`] and the [`ServerOptions`]; takes a [`DevWeb`] and a
-/// [`Desktop`] if there are.
+/// Provides [`SessionCheck`], [`StartupPairing`], [`ConnectCodes`], [`SessionOwners`] and
+/// [`ConnectRights`], the routes under `/api/auth/`, `/oauth/token` and
+/// `/api/talia/connect-right`, and `subscribeAuthAccess`. Needs a [`Store`], an [`Env`] and the
+/// [`ServerOptions`]; takes a [`DevWeb`] and a [`Desktop`] if there are.
 ///
 /// It reads the signing key in the first phase of the start; until then every
 /// request is refused.
@@ -74,6 +76,8 @@ impl Feature for AuthFeature {
         app.provides::<dyn StartupPairing>(service.clone());
         app.provides::<dyn LinkSessions>(service.clone());
         app.provides::<dyn ConnectCodes>(service.clone());
+        app.provides::<dyn SessionOwners>(service.clone());
+        app.provides::<dyn ConnectRights>(service.clone());
         http::register(app, &service);
         access::register(app, &service);
         let part = Arc::clone(&service) as Arc<dyn ConfigPart>;

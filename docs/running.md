@@ -28,8 +28,9 @@ minutes or more.
 
        ~/.local/share/talia-app/talia import
 
-   With a large database this can take a minute or two while agents are busy: let it run. Do
-   not update T3 Code before it, because the database of a newer one may be refused.
+   With a large database this can take a minute or two while agents are busy: let it run. A T3
+   Code that is newer than talia can be imported too, as long as it only added to its database. If it changed
+   something that talia reads, the import refuses it, says what, and copies nothing.
 
    Read what it prints: which threads could not be copied as they are, what was stopped or
    switched off in the copy, which secrets have to be entered again, what was left out. What it
@@ -132,13 +133,22 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   write the unit file anew: what a new version changes in it comes with `service install`.
 - `service uninstall` stops talia and removes the service; your data stays.
 
-**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
-local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
-leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
-`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks which ways are to be open:
+Talia Connect (with your account, from anywhere) and the local network with the tailnet (with a pairing code). It
+sets the service up for it (and installs it if there is none), and leaves its other options as they are.
+`up --connect`, `up --no-connect`, `up --lan` and `up --no-lan` do it without the question. For the network, like
+`install`, it writes the unit file anew, and says before the restart which lines of yours go. If another
 version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
 restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
 also one that you started by hand, with `--json` for scripts.
+
+**From anywhere, with one command:** `talia connect` signs you in, runs talia in the background if it does not run
+yet, and waits until the machine can be reached. A talia that runs is not restarted. On a machine where you do not
+want to sign in, such as a server or one that an agent sets up, `talia connect --for you@example.com` asks your
+account to add it: it prints a code, which you compare and approve on a device that is signed in, also hours later.
+The command does not wait for that. `talia connect request status` says how it stands, `talia connect unlink` ends
+it. Where no service can run, as in most containers, both say which command to keep running. `talia connect --help`
+has examples.
 
 **Only `talia`:** `~/.local/share/talia-app/talia install` makes the command `talia` in `~/.local/bin`, and says
 what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
@@ -207,7 +217,7 @@ to be moved elsewhere first: this and `scripts/install` refuse until then, and s
 `--allow-downgrade` also takes an older version, and is needed once to come from one that you built. For a
 release that is not public: `GH_TOKEN="$(gh auth token)" talia update`.
 
-**By a press.** A talia that came from a release and runs as a service looks for a newer one of its channel by
+**By a press.** A talia that came from a release looks for a newer one of its channel by
 itself: a minute after it starts, then every hour. It downloads and checks it, and installs nothing. From then
 on the web app shows that the server can be updated, when you load it the next time, and so does talia's own app. The web app
 names the version of T3 Code that talia is a server for (`0.1.17`) on its button; the server's version beside
@@ -223,8 +233,16 @@ When a press fails, nothing has to be repaired: talia runs, and the update can b
 machine loses power in the moment in which it installs, `talia service status` says what runs, and
 `talia service update ~/.local/share/talia-apps/<version>` goes back to the version before.
 
-It offers nothing when you started talia by hand, built it yourself, run a preview, or when your organisation
-manages updates of T3 Code on the machine.
+It offers nothing when you built talia yourself, run a preview, or when your organisation manages updates of
+T3 Code on the machine. A talia that you started by hand is replaced by a press too, with the options it had, but
+only where nothing else would start it again: not in a terminal or tmux, not in a container, not under a unit or a
+supervisor of your own, and not on a Mac. Otherwise it says why, and what to do. It comes back on its port. Nothing
+starts it by itself when the machine loses power meanwhile: start it again as you did before.
+
+**A machine that talia's app reached over SSH** goes with the others: one press of "Update" in the app brings its
+server to the same release. An older one that cannot be asked is updated by its own `talia update`, which the app has
+the machine run. It goes on there when the connection breaks, and the version before runs again when the new one
+does not start.
 
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
 new version is installed:
@@ -409,6 +427,21 @@ your data behind is not installed, and the app says why. Another
 folder: its path in `versions-folder` in
 `~/Library/Application Support/talia desktop`, or `TALIA_VERSIONS`. An empty `versions-folder` turns it off,
 and without the folder there is nothing of this.
+
+## Import into a talia that you use already
+
+`talia import` is for a new talia. One that has threads of its own takes in the rest while it runs:
+
+- **T3 Code**: in the app, Settings → Projects → "Import from T3 Code", also at the end of the first start. On the web page ask an agent
+  of Claude Code or Codex in a new thread: "Import everything from T3 Code into talia". The agent first says what would
+  come. Nothing happens until you say yes to the card in its thread, and what is here is never changed. It can be done again
+  later: then only what is new comes. What was said since in a thread that is here already does not come.
+- **Claude Code and Codex**: in the app, Settings → Projects → "Import projects and their threads". You choose the sessions.
+
+Keys and sign-ins do not come. The agent goes through them with you afterwards, one at a time.
+
+talia's database from before is kept beside it, as `~/.talia/userdata/statev2.sqlite.before-import-…`, and what came is
+written down in `imported-….txt` there.
 
 ## After an import
 

@@ -44,10 +44,39 @@ pub fn default_settings() -> Result<Value, serde_json::Error> {
     serde_json::to_value(settings)
 }
 
-/// Through the contract's type, which checks the values and fixes their order.
+/// Through the contract's type, which checks the values and fixes their order,
+/// and keeps talia's own capabilities.
 pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
-    let config: ServerConfig = serde_json::from_value(Value::Object(config))?;
-    Ok(serde_json::to_value(config)?)
+    let capabilities = config.get("environment").map(|it| &it["capabilities"]);
+    let own: Vec<(&str, Value)> = { talia_contracts::ADDED_CAPABILITIES.iter() }
+        .filter_map(|name| Some((*name, capabilities?.get(name)?.clone())))
+        .collect();
+    let config = Value::Object(config);
+    let mut config = with_installation(config, "/environment/capabilities", |config| {
+        serde_json::to_value(serde_json::from_value::<ServerConfig>(config)?)
+    })?;
+    for (name, value) in own {
+        config["environment"]["capabilities"][name] = value;
+    }
+    Ok(config)
+}
+
+/// What `typed` makes of the value. How talia was installed is said at
+/// `capabilities` in a kind of its own, which the contract's type reads as
+/// absent: it is put back, as the descriptor has it.
+pub(crate) fn with_installation(
+    value: Value,
+    capabilities: &str,
+    typed: impl FnOnce(Value) -> serde_json::Result<Value>,
+) -> Result<Value, HookError> {
+    const INSTALLATION: &str = "serverInstallation";
+    let said = value.pointer(capabilities);
+    let said = said.and_then(|all| all.get(INSTALLATION)).cloned();
+    let mut value = typed(value)?;
+    if let (Some(said), Some(Value::Object(all))) = (said, value.pointer_mut(capabilities)) {
+        all.entry(INSTALLATION).or_insert(said);
+    }
+    Ok(value)
 }
 
 /// `PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES`

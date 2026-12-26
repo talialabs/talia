@@ -143,6 +143,164 @@ fn the_ways_are_put_in_another_order_and_taken_away_one_by_one() {
     assert_eq!(ways(&stage), [&*door.origin]);
 }
 
+/// The machine answers at another door too, and says so itself. Where that is, as it tells it.
+fn also_tells(stage: &Stage) -> (Door, String) {
+    let near = Door::to(&stage.there.machine);
+    near.opens();
+    // The number that every computer has beside 127.0.0.1, as one of the machine alone.
+    let found = near.origin.replace("127.0.0.1", "0.0.0.0");
+    let told = json!([{"httpBaseUrl": found, "kind": "lan"}]);
+    *stage.there.endpoints.lock().expect("the addresses") = Some(told);
+    (near, found)
+}
+
+fn at(found: &str) -> impl Fn(&Runtime<App>) -> bool {
+    move |runtime| over(runtime).as_deref() == Some(found)
+}
+
+const QUESTION: &str = "Found at home, not encrypted. Others in this network could read along and \
+                        give commands.";
+
+/// How often the person was told that there is such an address.
+fn told_of_it(runtime: &Runtime<App>) -> usize {
+    let main = runtime.state.main().expect("its screen");
+    let said = main.notices_said().into_iter();
+    said.filter(|(_, title, _)| title.ends_with("can be reached directly"))
+        .count()
+}
+
+/// The machine tells an address at home itself: it is shown, used once the person says so, and is
+/// nothing that is saved.
+#[test]
+fn an_address_the_machine_tells_waits_for_a_yes_that_can_be_taken_back() {
+    let (stage, _own) = stage();
+    let (_near, found) = also_tells(&stage);
+    let mut runtime = with_both(&stage);
+    until_looked(&mut runtime, "the message", |runtime| {
+        told_of_it(runtime) == 1
+    });
+    assert!(is_over_account(&runtime));
+    let main = runtime.state.main_mut().expect("its screen");
+    main.close_settings();
+    runtime.frame(FRAME);
+    // It leads to the question.
+    let elements = runtime.elements();
+    let show = { elements.iter() }.find(|one| one.path.ends_with("/actions/action"));
+    let show = show.expect("the button of the message").path.clone();
+    runtime.click(&show);
+    let press = format!("route-unencrypted:{found}");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find(&press).is_some()
+    });
+    assert!(says(&runtime, QUESTION) && says(&runtime, "Use it") && says(&runtime, &found));
+    assert!(says(&runtime, "3 routes"));
+    for (button, there) in [
+        ("remove", false),
+        ("up", true),
+        ("down", true),
+        ("grip", true),
+    ] {
+        let of = |way: &str| runtime.find(&format!("route-{button}:{way}")).is_some();
+        assert!(of(&found) == there && of(&account(&stage)), "{button}");
+    }
+
+    // Not pressed, nothing happens, and it is not said again.
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "the way over the account", is_over_account);
+    until_looked(&mut runtime, "the answer of the address", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.unencrypted.answers.is_some())
+    });
+    some_frames(&mut runtime);
+    assert_eq!(told_of_it(&runtime), 0);
+
+    lists(&mut runtime);
+    runtime.click(&press);
+    until(&mut runtime, "the address it told", at(&found));
+    assert_eq!(ways(&stage).len(), 2);
+    runtime.frame(FRAME);
+    assert!(says(&runtime, "In use") && says(&runtime, "Stop using it"));
+    let words = format!("{found} · found automatically, not encrypted");
+    assert!(says(&runtime, &words) && !says(&runtime, QUESTION));
+
+    // The next start goes there too, until the yes is taken back.
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "the address it told", at(&found));
+    lists(&mut runtime);
+    runtime.click(&press);
+    until(&mut runtime, "the way over the account", is_over_account);
+    until(&mut runtime, "the question", |runtime| {
+        says(runtime, QUESTION)
+    });
+    assert!(!stage.store().allows_unencrypted(MACHINE));
+    signs_out(&mut runtime);
+    until(&mut runtime, "the end of it", |runtime| {
+        over(runtime).is_none()
+    });
+}
+
+/// It has a place among the others that the person can change, also behind the account.
+#[test]
+fn an_address_the_machine_tells_can_be_moved() {
+    let stage = Stage::new();
+    let (_near, found) = also_tells(&stage);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the way over the account", is_over_account);
+    runtime.state.use_unencrypted(MACHINE, true);
+    until(&mut runtime, "the address it told", at(&found));
+    let connect = account(&stage);
+    let listed = |runtime: &Runtime<App>| -> Vec<String> {
+        let top = |way: &str| {
+            let grip = runtime.find(&format!("route-grip:{way}"));
+            grip.expect("its grip").1
+        };
+        let mut ways = vec![found.clone(), connect.clone()];
+        ways.sort_by(|one, other| top(one).total_cmp(&top(other)));
+        ways
+    };
+    lists(&mut runtime);
+    assert_eq!(listed(&runtime), [&*found, &*connect]);
+    runtime.click(&format!("route-down:{found}"));
+    until(&mut runtime, "the way over the account", is_over_account);
+    until(&mut runtime, "the order", |runtime| {
+        listed(runtime) == [&*connect, &*found]
+    });
+    // It is nothing that is saved.
+    assert_eq!(ways(&stage), [&*connect]);
+
+    // The next start goes by it.
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "the way over the account", is_over_account);
+    lists(&mut runtime);
+    until(&mut runtime, "both", |runtime| {
+        runtime.find(&format!("route-up:{found}")).is_some()
+    });
+    assert_eq!(listed(&runtime), [&*connect, &*found]);
+    runtime.state.drag_way(MACHINE, &connect, 1);
+    runtime.state.let_way_go(true);
+    until(&mut runtime, "the address it told", at(&found));
+    until(&mut runtime, "the order", |runtime| {
+        listed(runtime) == [&*found, &*connect]
+    });
+}
+
+/// What the account says of the machine is not where it is reached.
+#[test]
+fn news_of_the_account_leave_an_address_in_use_as_it_is() {
+    let stage = Stage::new();
+    let (_near, found) = also_tells(&stage);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the way over the account", is_over_account);
+    runtime.state.use_unencrypted(MACHINE, true);
+    until(&mut runtime, "the address it told", at(&found));
+    heard_again(&stage, &mut runtime);
+    let main = runtime.state.main().expect("its screen");
+    assert_eq!(main.origin, found);
+}
+
 /// Without a way of its own it is a machine of the account, which goes with the sign-in.
 #[test]
 fn a_machine_that_loses_its_own_ways_is_one_of_the_account() {

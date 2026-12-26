@@ -12,6 +12,7 @@ pub mod activity;
 pub(crate) mod add_way;
 pub(crate) mod adding;
 pub mod alerts;
+pub mod app_import;
 pub mod appearance;
 pub mod archive;
 mod asked;
@@ -91,6 +92,7 @@ mod kept_list;
 pub mod keyboard;
 mod label_times;
 pub mod layout_page;
+mod limits_clock;
 pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
@@ -145,6 +147,7 @@ mod pressure;
 mod proactive;
 pub mod project;
 pub(crate) mod project_copies;
+pub(crate) mod project_icons;
 pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
@@ -199,6 +202,7 @@ pub mod secrets;
 pub mod secrets_page;
 pub(crate) mod selected_place;
 pub(crate) mod server_ways;
+pub mod sessions;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
@@ -239,6 +243,7 @@ pub mod tools;
 pub mod trackers;
 mod trial;
 pub mod turns;
+mod unencrypted;
 pub mod unsent;
 pub mod updater;
 pub mod updates;
@@ -254,6 +259,7 @@ mod waking;
 pub mod ways;
 pub(crate) mod ways_list;
 pub mod webhook;
+pub(crate) mod welcome_pages;
 pub mod window_frame;
 pub mod workflows;
 pub mod writing;
@@ -320,6 +326,8 @@ pub struct App {
     pub(crate) credit_book: usage_credit::Book,
     /// The icons of projects, which the looks draw.
     pub(crate) icons: favicons::Icons,
+    /// What the projects' icons were last put together from.
+    icons_from: project_icons::Source,
     pub screen: Screen,
     pub looks: [Look; 2],
     pub(crate) sight: crate::sight::Sight,
@@ -448,6 +456,8 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// The details card was last drawn with the time of a reset in it (`limits_clock.rs`).
+    pub(crate) card_times: std::cell::Cell<bool>,
     pub(crate) kept_list: kept_list::Kept,
     ahead: load_ahead::Ahead,
     /// The window is covered or put away.
@@ -613,6 +623,8 @@ pub struct Main {
     pub save_again: bool,
     /// So was "Restart to update".
     pub update_asked: bool,
+    /// So was "Show", for the routes to this server.
+    pub(crate) shows_routes: Option<String>,
     /// And "Later" of the one that this app restarts by itself.
     pub restart_later: bool,
     /// Where the server is, for one that is connected to.
@@ -962,6 +974,7 @@ impl App {
             restyles: 0,
             smoothing: None,
             icons,
+            icons_from: project_icons::Source::default(),
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -1014,6 +1027,7 @@ impl App {
             closing: closing::State::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            card_times: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
             ahead: load_ahead::Ahead::default(),
             unseen: false,
@@ -1704,6 +1718,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    changed |= app.share_project_icons();
     // After what a restart waits for was heard.
     let (due, told) = app.versions_tick(app.time());
     changed |= told;
@@ -1727,6 +1742,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
+    changed |= app.tend_unencrypted();
     changed |= app.tend_host_requests(tx);
     app.tend_own_sign_in();
     changed |= app.tend_connect_switch(tx);
@@ -1761,6 +1777,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tasks_tick(app.time(), tx);
     let now = app.time();
     changed |= app.usage_tick(now);
+    changed |= app.limits_tick(now, tx);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.each_on_window(|app| {
@@ -2057,6 +2074,8 @@ impl Main {
             view: View {
                 retry_in: std::time::Duration::ZERO,
                 way: None,
+                found: Arc::default(),
+                unencrypted: Default::default(),
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
@@ -2089,6 +2108,7 @@ impl Main {
             fresh: std::collections::HashSet::new(),
             save_again: false,
             update_asked: false,
+            shows_routes: None,
             restart_later: false,
             environment: String::new(),
             details_put: HashMap::new(),
@@ -2349,6 +2369,8 @@ impl Main {
             connection,
             retry_in,
             way,
+            found,
+            unencrypted,
             shell,
             thread,
             beside,
@@ -2368,6 +2390,8 @@ impl Main {
         *connection == before.connection
             && *retry_in == before.retry_in
             && *way == before.way
+            && *found == before.found
+            && *unencrypted == before.unencrypted
             && still(thread, &before.thread)
             && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))
             && *changes == before.changes

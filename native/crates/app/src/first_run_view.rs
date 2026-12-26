@@ -1,9 +1,9 @@
 //! The first start: what is drawn of the server on this computer.
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Align, El, ScrollSpec, Tx, col, el, row, text};
 use serde_json::Value;
-use talia_native_client::first_run::Status;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
+use talia_native_client::first_run::{Status, app_import};
 use talia_native_client::time::{self, Millis};
 use talia_native_parts::button;
 use talia_native_parts::button::{Button, Size, Variant};
@@ -11,13 +11,20 @@ use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::settings::Page;
+use crate::app::welcome_pages::Place;
 use crate::app::{App, Main};
+use crate::keys::{comes, meant, meant_here};
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{
-    connect_setup_view, notices_view, offline_view, rows, settings_page, sign_in_view, updates_view,
+    connect_setup_view, notices_view, offline_view, rows, sessions_view, settings_page,
+    sign_in_view, updates_view,
 };
 
+/// What the import from the other app does.
+const OTHER_APP: &str = "An agent brings its threads, projects and settings in a new chat. It \
+                         asks before it starts, and goes with you through what is left. T3 Code \
+                         keeps everything.";
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
 
@@ -57,11 +64,15 @@ pub(crate) fn welcome(
     let look = &app.look(dark);
     let mut questions = Vec::new();
     updates_view::dialog(app, main, dark, &mut questions);
-    if app.welcome_asks_sign_in() {
-        let page = connect_setup_view::first_step(look, app);
+    let config = main.server_config().value();
+    let later = match welcome.place {
+        Place::Agents => None,
+        Place::OtherApp => Some(other_app_page(look, config)),
+        Place::Connect => Some(connect_setup_view::last_page(look, app, welcome.imports)),
+    };
+    if let Some(page) = later {
         return frame(app, main, dark, window, page, questions);
     }
-    let config = main.server_config().value();
     let (first, others) = welcome::agents(config);
     let all = first.iter().chain(&others);
     let ready = all.filter(|one| one.state == State::Ready).count();
@@ -72,6 +83,15 @@ pub(crate) fn welcome(
         ),
         1 => ("You're set.", "1 agent ready.".to_owned()),
         many => ("You're set.", format!("{many} agents ready.")),
+    };
+    let sources = main.projects_open().then(|| welcome::sources(config));
+    let sources = sources.flatten();
+    let (title, words) = match &sources {
+        Some(sources) if welcome.review => (
+            "Import projects and their threads",
+            format!("From your {sources} history."),
+        ),
+        _ => ("Welcome to talia", format!("{title} {words}")),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -94,6 +114,31 @@ pub(crate) fn welcome(
             .child(small(look, words, Variant::Ghost, on_main(Main::welcome_more)).key("more"))
     });
     let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
+    let agents = col()
+        .key("agents")
+        .gap(8.0)
+        .child(agents_head(look, welcome, config))
+        .children(shown.map(|one| agent(look, main, one, config)))
+        .children(more);
+    let projects = match &welcome.listing.result {
+        // Also when no agent is ready any more.
+        Some(came) => Some(projects_part(look).child(sessions_view::result(look, came))),
+        None => sources.map(|sources| projects(app, look, main, welcome, &sources)),
+    };
+    let end = footer(app, main, look, welcome, ready);
+    // What it was opened for comes first. The first start has a page of its own for the other app.
+    let parts: Vec<El> = if welcome.review {
+        let other = main
+            .other_app_is_there()
+            .then(|| other_app(look, config, welcome.importing));
+        (other.into_iter().chain(projects))
+            .chain([end, agents])
+            .collect()
+    } else {
+        ([agents].into_iter().chain(projects))
+            .chain([end])
+            .collect()
+    };
     let page = col()
         .key("welcome-page")
         .w_full()
@@ -110,27 +155,7 @@ pub(crate) fn welcome(
                 .child(muted(look, words)),
         )
         .children(problem)
-        .child(
-            col()
-                .key("agents")
-                .gap(8.0)
-                .child(agents_head(look, welcome, config))
-                .children(shown.map(|one| agent(look, main, one, config)))
-                .children(more),
-        )
-        .children(
-            main.projects_open()
-                .then(|| welcome::sources(config))
-                .flatten()
-                .map(|sources| projects(app, look, main, welcome, &sources)),
-        )
-        .child(footer(app, main, look, welcome, ready));
-    // The second of two quick presses on "Skip for now" was not meant for what is there since.
-    let page = if app.welcome_question_went() {
-        page.inert()
-    } else {
-        page
-    };
+        .children(parts);
     frame(app, main, dark, window, page, questions)
 }
 
@@ -319,14 +344,24 @@ fn in_a_terminal(look: &Look, one: &Agent, config: &Value, words: String) -> El 
         }))
 }
 
-fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &str) -> El {
-    let part = col()
+fn projects_part(look: &Look) -> El {
+    col()
         .key("projects")
         .gap(8.0)
-        .child(heading(look, "Projects"));
+        .child(heading(look, "Projects"))
+}
+
+fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &str) -> El {
+    let part = projects_part(look);
     let looking = |look: &Look| {
         let words = format!("Looking for projects in your {sources} history…");
         muted(look, words).role("status")
+    };
+    let cut = |look: &Look| {
+        muted(
+            look,
+            "Scan limit reached. Some projects or conversations may be missing.",
+        )
     };
     match &welcome.scan {
         Scanned::Not => {
@@ -374,16 +409,15 @@ fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &st
             ))),
         Scanned::Found(scan) => part
             .children(welcome.searching.then(|| looking(look)))
-            .children(scan.truncated.then(|| {
-                muted(
-                    look,
-                    "Scan limit reached. Some projects or conversations may be missing.",
-                )
-            }))
+            .children(scan.truncated.then(|| cut(look)))
             .children(
                 (!scan.candidates.is_empty())
                     .then(|| found(app, look, main, welcome, scan, sources)),
             ),
+        Scanned::Listed(list) => part
+            .children(welcome.searching.then(|| looking(look)))
+            .children(list.truncated.then(|| cut(look)))
+            .children(sessions_view::listed(app, look, welcome, list)),
     }
 }
 
@@ -498,6 +532,14 @@ fn folder(look: &Look, one: &Candidate, on: bool, busy: bool, now: Millis) -> El
 }
 
 fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) -> El {
+    if let Some(came) = &welcome.listing.result {
+        return row()
+            .key("end")
+            .items_center()
+            .gap(12.0)
+            .child(el().grow(1.0))
+            .children(sessions_view::after_result(look, came));
+    }
     let part = row().key("end").items_center().gap(12.0);
     // "Back": it was opened from the settings, and leaves without importing.
     let back = welcome.review.then(|| {
@@ -530,6 +572,10 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     if ready == 0 && !welcome.review {
         return part;
     }
+    if let Scanned::Listed(_) = &welcome.scan {
+        let (words, can) = sessions_view::import_button(welcome, main.projects_open());
+        return part.child(start(look, words, can && (ready > 0 || welcome.review)));
+    }
     let folders = main.folders();
     let selected = welcome.selected(&folders, app.now);
     let new = match &welcome.scan {
@@ -544,15 +590,17 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
         (true, false) => "Importing…".to_owned(),
         (false, _) => welcome::start_words(new, selected.len()),
     };
-    part.child(
-        Button::new(words)
-            .variant(Variant::Default)
-            .size(Size::Xs)
-            .disabled(ready == 0 || welcome.importing)
-            .build(look.paint())
-            .on_press(|app: &mut App, _: &mut Tx| app.start_welcome())
-            .key("start"),
-    )
+    part.child(start(look, words, ready > 0 && !welcome.importing))
+}
+
+fn start(look: &Look, words: String, can: bool) -> El {
+    Button::new(words)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .disabled(!can)
+        .build(look.paint())
+        .on_press(|app: &mut App, _: &mut Tx| app.start_welcome())
+        .key("start")
 }
 
 /// Settings, Projects: the way back to the welcome, at its projects.
@@ -568,10 +616,112 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
         .on_press(|app: &mut App| app.import_projects())
         .key("import-projects");
     let title = "Import projects and their threads";
-    settings_page::card(
-        look,
-        vec![settings_page::setting(look, title, label, None, vec![open])],
-    )
+    let mut settings = vec![settings_page::setting(look, title, label, None, vec![open])];
+    if app.main().is_some_and(Main::other_app_is_there) {
+        let start = Button::new("Import")
+            .variant(Variant::Outline)
+            .size(Size::Micro)
+            .disabled(app.main().is_some_and(Main::welcome_imports))
+            .build(look.paint())
+            .on_press(|app: &mut App| app.import_other_app())
+            .key("import-app");
+        let about = OTHER_APP;
+        let title = "Import from T3 Code";
+        settings.push(settings_page::setting(
+            look,
+            title,
+            about,
+            None,
+            vec![start],
+        ));
+    }
+    settings_page::card(look, settings)
+}
+
+/// The second page of the first start, where T3 Code is on this computer.
+fn other_app_page(look: &Look, config: &Value) -> El {
+    let agent = app_import::agent(config, "");
+    let words = |words: &str| muted(look, words).align(Align::Center);
+    let import = agent.is_ok().then(|| {
+        let import = Button::new("Import")
+            .variant(Variant::Default)
+            .size(Size::Xs)
+            .build(look.paint())
+            .on_press(meant_here(|app: &mut App, _: &mut Tx| {
+                app.answer_other_app(true);
+            }))
+            .key("other-app-import")
+            .press_on_return();
+        comes(import, "other-app-import".to_owned())
+    });
+    let back = agent.is_err().then(|| {
+        Button::new("Back to the agents")
+            .variant(Variant::Default)
+            .size(Size::Xs)
+            .build(look.paint())
+            .on_press(meant(|app: &mut App, _: &mut Tx| {
+                app.leave_other_app_page();
+            }))
+            .key("other-app-back")
+            .press_on_return()
+    });
+    let skip = Button::new("Skip for now")
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(meant(|app: &mut App, _: &mut Tx| {
+            app.answer_other_app(false)
+        }))
+        .key("other-app-skip")
+        .press_on_return();
+    col()
+        .key("other-app-page")
+        .w_full()
+        .max_w(460.0)
+        .px(24.0)
+        .py(64.0)
+        .gap(12.0)
+        .items_center()
+        .child(logo::large(look).mb(12.0))
+        .child(
+            text("Import from T3 Code")
+                .role("heading")
+                .font(HEADING)
+                .color(look.text),
+        )
+        .child(words(
+            "T3 Code is on this computer. Your threads, projects, settings and scheduled tasks can \
+             come along, and T3 Code keeps everything.",
+        ))
+        .child(match agent {
+            Ok(_) => words("An agent shows you what would come and asks before it starts."),
+            Err(why) => words(why).role("status"),
+        })
+        .children(import)
+        .children(back)
+        .child(skip)
+        .child(words("Later you find it in Settings, Projects."))
+}
+
+/// The same in the welcome that was opened from there.
+fn other_app(look: &Look, config: &Value, busy: bool) -> El {
+    let ready = app_import::agent(config, "").is_ok();
+    let press = Button::new("Import from T3 Code")
+        .variant(Variant::Outline)
+        .size(Size::Micro)
+        .disabled(!ready || busy)
+        .build(look.paint())
+        .on_press(|app: &mut App| app.import_other_app())
+        .key("import-app");
+    card(look)
+        .key("other-app")
+        .child(
+            text("T3 Code is on this computer")
+                .font(SMALL_MEDIUM)
+                .color(look.text),
+        )
+        .child(muted(look, OTHER_APP))
+        .child(row().child(press))
 }
 
 /// What the pairing screen says of it while no server is paired.

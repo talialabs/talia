@@ -30,6 +30,7 @@ mod force_stop;
 mod forks;
 mod guests;
 mod half_worktree;
+mod import_app;
 mod installed;
 mod launch_slots;
 mod limits;

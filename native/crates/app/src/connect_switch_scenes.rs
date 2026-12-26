@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::connect::{Ask, Failure, Heard, Known, LinkStep, SignIn, Told};
+use talia_native_client::ssh::Target;
 use talia_native_client::{Action, Event};
 
 pub use crate::access_scenes::may_everything;
@@ -25,6 +26,20 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-switch-away-dark", |app| away(app, true)),
     ("connect-switch-full", |app| full(app, false)),
     ("connect-switch-full-dark", |app| full(app, true)),
+    ("connect-switch-there", |app| there(app, false, "press")),
+    ("connect-switch-there-dark", |app| {
+        there(app, true, "press");
+    }),
+    ("connect-switch-failed", |app| failed(app, false)),
+    ("connect-switch-failed-dark", |app| failed(app, true)),
+    ("connect-switch-command", |app| there(app, false, "never")),
+    ("connect-switch-command-dark", |app| {
+        there(app, true, "never");
+    }),
+    ("connect-switch-older", |app| older(app, false)),
+    ("connect-switch-older-dark", |app| older(app, true)),
+    ("connect-switch-ssh", |app| over_ssh(app, false)),
+    ("connect-switch-ssh-dark", |app| over_ssh(app, true)),
 ];
 
 #[must_use]
@@ -42,6 +57,28 @@ pub fn unlinked() -> Value {
     json!({"linked": false, "cloudUserId": null, "relayUrl": null, "relayIssuer": null,
         "managedTunnelActive": false, "publishAgentActivity": false, "linkRevoked": false,
         "linkableHere": true})
+}
+
+/// The same, for a sign-in without the right to link it, which stands so to getting it.
+#[must_use]
+pub fn unlinked_for(right: &str) -> Value {
+    let mut state = unlinked();
+    state["linkableHere"] = json!(false);
+    state["connectRight"] = json!(right);
+    state["connectCommand"] = json!("~/.local/share/talia-app/talia connect");
+    state
+}
+
+/// The machine did not give the right to link it.
+#[must_use]
+pub fn not_given() -> Failure {
+    let words = "Could not switch Talia Connect on: The server did not answer in time.";
+    Failure {
+        words: words.to_owned(),
+        short: words.to_owned(),
+        full: None,
+        ..no_place()
+    }
 }
 
 /// One of the person's own, whose tunnel is open.
@@ -128,12 +165,12 @@ pub fn told(main: &mut Main, told: Told) {
 /// The account has all the machines that it may have.
 #[must_use]
 pub fn no_place() -> Failure {
-    let words = "Your account already has its 3 machines, which is all it may have. Take one out \
+    let words = "Your account already has its 5 machines, which is all it may have. Take one out \
         of the account that you do not use, then turn this on again.";
     Failure {
         words: words.to_owned(),
         short: words.to_owned(),
-        full: Some(3),
+        full: Some(5),
         trace: None,
         listed: false,
         otherwise: None,
@@ -186,4 +223,30 @@ fn full(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.show_connect_failure(no_place());
     }
+}
+
+/// A machine that was paired without the right.
+fn there(app: &mut App, dark: bool, right: &str) {
+    page(app, dark, signed_in(), &unlinked_for(right));
+}
+
+fn failed(app: &mut App, dark: bool) {
+    there(app, dark, "press");
+    if let Some(main) = app.main_mut() {
+        main.show_connect_failure(not_given());
+    }
+}
+
+/// An older server that the app gets to over SSH: what is to be run is a line for this computer.
+fn over_ssh(app: &mut App, dark: bool) {
+    older(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_in.ssh = Target::typed("workshop", "", "").ok();
+    }
+}
+
+fn older(app: &mut App, dark: bool) {
+    let mut state = unlinked();
+    state["linkableHere"] = json!(false);
+    page(app, dark, signed_in(), &state);
 }

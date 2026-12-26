@@ -4,11 +4,12 @@
 //! server would go with it.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use rune::Tx;
-use talia_native_client::Machine;
 use talia_native_client::routes::Kind;
 use talia_native_client::ssh::over_ssh;
+use talia_native_client::{Action, Machine};
 
 use super::notices::Notice;
 use super::server_ways::Unused;
@@ -25,11 +26,25 @@ pub struct State {
     dragged: Option<(String, Vec<String>)>,
     /// The newest order that is on its way to the file, and how many are.
     wished: HashMap<String, (Vec<String>, u32)>,
+    /// The servers of which the store was asked whether the person knows of an address that is not
+    /// encrypted.
+    told: HashSet<String>,
 }
 
 impl State {
+    /// True the first time.
+    pub(super) fn tell_once(&mut self, environment_id: &str) -> bool {
+        self.told.insert(environment_id.to_owned())
+    }
+
+    /// The ways to this server are listed.
+    pub(super) fn list(&mut self, environment_id: &str) {
+        self.open.insert(environment_id.to_owned());
+    }
+
     pub(super) fn forget(&mut self, environment_id: &str) {
         self.open.remove(environment_id);
+        self.told.remove(environment_id);
         self.removing.take_if(|(of, _)| of == environment_id);
         self.dragged.take_if(|(of, _)| of == environment_id);
     }
@@ -59,6 +74,20 @@ pub(crate) struct Listed {
     /// The server does not take this device's sign-in there.
     pub(crate) refused: bool,
     pub(crate) unused: Option<Unused>,
+    /// It is one of the person's own, which alone are taken away. Else the server told of this
+    /// address itself.
+    pub(crate) own: bool,
+    /// It told of it, and nothing encrypts it.
+    pub(crate) unencrypted: Option<NotEncrypted>,
+}
+
+/// What is said and asked at an address at home that the server told and that nothing encrypts.
+pub(crate) struct NotEncrypted {
+    /// The person said yes for this server.
+    pub(crate) allowed: bool,
+    /// The question stands here, once for all of the server's: at the first one that is known to
+    /// lie at home.
+    pub(crate) asks: bool,
 }
 
 impl App {
@@ -77,12 +106,11 @@ impl App {
     /// The ways to a server, the first one first.
     pub(crate) fn listed_ways(&self, machine: &Machine) -> Vec<Listed> {
         let id = &machine.environment_id;
-        let dragged = { self.machines.routes.dragged.as_ref() }.filter(|(of, _)| of == id);
-        let ways = dragged.map_or_else(|| self.ways_of(machine), |(_, ways)| ways);
+        let ways = self.ways_of(machine);
         let used = self.way_in_use(machine);
         let refused = { self.screen_of(id) }.and_then(|main| main.view.way.as_ref());
         let refused = refused.map_or(&[][..], |way| &way.refused);
-        { ways.iter() }
+        let mut listed: Vec<Listed> = { ways.iter() }
             .map(|saved| Listed {
                 saved: saved.clone(),
                 label: self.way_label(machine, saved),
@@ -91,8 +119,43 @@ impl App {
                 in_use: used == Some(saved),
                 refused: refused.contains(saved),
                 unused: self.unused(machine, saved),
+                own: true,
+                unencrypted: None,
             })
-            .collect()
+            .collect();
+        let found = { self.screen_of(id) }.map(|main| main.view.found.among(ways));
+        let allowed = self.allows_unencrypted(machine);
+        let answers = { self.screen_of(id) }.and_then(|main| main.view.unencrypted.answers.clone());
+        let mut asked = false;
+        for (at, found) in found.unwrap_or_default() {
+            let unencrypted = found.asks().then(|| {
+                // A name may lead anywhere. Without a yes nothing goes there, so there is nothing to
+                // ask until it led home. A yes can always be taken back.
+                let at_home =
+                    allowed || !found.is_name() || answers.as_deref() == Some(&*found.origin);
+                let asks = at_home && !asked;
+                asked |= asks;
+                NotEncrypted { allowed, asks }
+            });
+            let one = Listed {
+                saved: found.origin.clone(),
+                label: self.way_label(machine, &found.origin),
+                address: Some(found.origin.clone()),
+                in_use: used == Some(&*found.origin),
+                refused: false,
+                unused: None,
+                own: false,
+                unencrypted,
+            };
+            listed.insert(at, one);
+        }
+        let dragged = { self.machines.routes.dragged.as_ref() }.filter(|(of, _)| of == id);
+        if let Some((_, order)) = dragged {
+            // One that came during the drag goes behind the others until it is let go.
+            let place = |one: &Listed| order.iter().position(|way| *way == one.saved);
+            listed.sort_by_key(|one| place(one).unwrap_or(usize::MAX));
+        }
+        listed
     }
 
     /// The question before a way is taken away, or its Cancel.
@@ -157,7 +220,8 @@ impl App {
         let Some(machine) = known.find(|one| one.environment_id == environment_id) else {
             return;
         };
-        let mut ways = self.ways_of(machine).to_vec();
+        let listed = self.listed_ways(machine).into_iter();
+        let mut ways: Vec<String> = listed.map(|one| one.saved).collect();
         let Some(from) = ways.iter().position(|way| way == saved) else {
             return;
         };
@@ -179,7 +243,10 @@ impl App {
     pub fn move_way(&mut self, environment_id: &str, saved: &str, down: bool) {
         let mut known = self.machines.known.iter();
         let machine = known.find(|one| one.environment_id == environment_id);
-        let at = machine.and_then(|one| self.ways_of(one).iter().position(|way| way == saved));
+        let at = machine.and_then(|one| {
+            let mut listed = self.listed_ways(one).into_iter();
+            listed.position(|way| way.saved == saved)
+        });
         let to = at.and_then(|at| {
             if down {
                 at.checked_add(1)
@@ -193,10 +260,27 @@ impl App {
         }
     }
 
-    /// The order is shown at once, and is the saved one again when it cannot be kept.
-    fn order_ways(&mut self, environment_id: &str, ways: Vec<String>) {
+    /// The order is shown at once, and that of the saved ones is again as it was when it cannot be
+    /// kept. The client keeps the place of those that the server told.
+    fn order_ways(&mut self, environment_id: &str, all: Vec<String>) {
         let id = environment_id.to_owned();
-        if self.machines.ways.get(&id) == Some(&ways) {
+        let mut known = self.machines.known.iter();
+        let Some(machine) = known.find(|one| one.environment_id == id) else {
+            return;
+        };
+        let listed = self.listed_ways(machine);
+        if listed.iter().map(|one| &one.saved).eq(&all) {
+            return;
+        }
+        let is_own = |way: &&String| { listed.iter() }.any(|one| one.own && one.saved == **way);
+        let ways: Vec<String> = all.iter().filter(is_own).cloned().collect();
+        let same = self.ways_of(machine) == ways;
+        // The way over the account may be among them before the client knows it.
+        if let Some(main) = self.screen_of_mut(&id) {
+            Arc::make_mut(&mut main.view.found).order.clone_from(&all);
+            main.act(Action::NewOrder(all));
+        }
+        if same {
             return;
         }
         self.machines.ways.insert(id.clone(), ways.clone());

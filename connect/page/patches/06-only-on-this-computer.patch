@@ -1,0 +1,139 @@
+diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
+new file mode 100644
+index 0000000000..47391cb51d
+--- /dev/null
++++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
+@@ -0,0 +1,64 @@
++import { afterEach, describe, expect, it, vi } from "vite-plus/test";
++import { userEvent } from "vite-plus/test/browser";
++
++import { render } from "../../../test/render";
++import { ConnectCliAuthorizeSurface } from "./ConnectCliAuthSurface";
++
++const testState = vi.hoisted(() => ({ isSignedIn: true, openSignIn: vi.fn() }));
++
++vi.mock(import("@clerk/react"), async (original) => ({
++  ...(await original()),
++  useAuth: (() => ({ isLoaded: true, isSignedIn: testState.isSignedIn })) as never,
++  useClerk: (() => ({ openSignIn: testState.openSignIn })) as never,
++}));
++vi.mock(import("../clerk/clerkLoadFailure"), async (original) => ({
++  ...(await original()),
++  useClerkLoadFailed: () => false,
++}));
++// Another fragment of the test's own page, so that going on does not leave it.
++vi.mock(import("../../cloud/connectCliAuth"), async (original) => ({
++  ...(await original()),
++  buildConnectCliClerkAuthorizeUrl: () => "#sent-on",
++}));
++
++const COMMAND = "#state=state-1&challenge=challenge-1&port=34338";
++const ONLY_HERE = /only on the computer where you ran “t3 connect”.*type h and press Enter/;
++
++async function open(hash: string, isSignedIn: boolean) {
++  testState.isSignedIn = isSignedIn;
++  window.location.hash = hash;
++  return await render(<ConnectCliAuthorizeSurface />, { router: false });
++}
++
++afterEach(() => {
++  testState.openSignIn.mockClear();
++  window.location.hash = "";
++});
++
++describe("ConnectCliAuthorizeSurface", () => {
++  it("lets the person read where the command's link works before it goes on", async () => {
++    await using screen = await open(COMMAND, true);
++
++    await expect.element(screen.getByText(ONLY_HERE)).toBeInTheDocument();
++    expect(window.location.hash).toBe(COMMAND);
++
++    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
++    await expect.poll(() => window.location.hash).toBe("#sent-on");
++  });
++
++  it("says so before the sign-in too", async () => {
++    await using screen = await open(COMMAND, false);
++
++    await expect.element(screen.getByText(ONLY_HERE)).toBeInTheDocument();
++    await expect.element(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
++    expect(testState.openSignIn).toHaveBeenCalledOnce();
++    expect(window.location.hash).toBe(COMMAND);
++  });
++
++  it("sends the app on by itself", async () => {
++    await using screen = await open(`${COMMAND}&client=app`, true);
++
++    await expect.poll(() => window.location.hash).toBe("#sent-on");
++    await expect.element(screen.getByText(ONLY_HERE)).not.toBeInTheDocument();
++  });
++});
+diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+index 49e7e9c74b..40da873108 100644
+--- a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
++++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+@@ -30,6 +30,9 @@ export function ConnectCliAuthorizeSurface() {
+   const loadFailed = useClerkLoadFailed();
+   const signInOpened = useRef(false);
+   const redirecting = useRef(false);
++  // The command may run on another computer, where the way back would lead nowhere. Going on by
++  // itself would leave nobody the time to read that. The app is always on this computer.
++  const [goesOn, setGoesOn] = useState(request?.client === "app");
+ 
+   const openSignIn = () => {
+     if (!request) {
+@@ -56,13 +59,16 @@ export function ConnectCliAuthorizeSurface() {
+       }
+       return;
+     }
++    if (!goesOn) {
++      return;
++    }
+     const authorizeUrl = buildConnectCliClerkAuthorizeUrl(request);
+     if (!authorizeUrl) {
+       return;
+     }
+     redirecting.current = true;
+     window.location.assign(authorizeUrl);
+-  }, [isLoaded, isSignedIn, request]);
++  }, [isLoaded, isSignedIn, request, goesOn]);
+ 
+   if (!request) {
+     return (
+@@ -80,6 +86,8 @@ export function ConnectCliAuthorizeSurface() {
+     );
+   }
+ 
++  const onlyHere = gt`This works only on the computer where you ran “t3 connect”. If that is another one, type h and press Enter in that terminal instead.`;
++
+   return (
+     <StandalonePage>
+       <StandalonePageHeader
+@@ -92,9 +100,11 @@ export function ConnectCliAuthorizeSurface() {
+                   ? gt`Redirecting to authorize T3 Connect for the desktop app…`
+                   : gt`Sign in to continue authorizing T3 Connect for the desktop app.`
+               } ${gt`Only go on if you have just pressed “Sign in” in the T3 Code app.`}`
+-            : isSignedIn
+-              ? gt`Redirecting to authorize T3 Connect for your CLI…`
+-              : gt`Sign in to continue authorizing T3 Connect for your CLI.`
++            : !isSignedIn
++              ? `${gt`Sign in to continue authorizing T3 Connect for your CLI.`} ${onlyHere}`
++              : goesOn
++                ? gt`Redirecting to authorize T3 Connect for your CLI…`
++                : onlyHere
+         }
+       />
+       {loadFailed ? (
+@@ -109,6 +119,12 @@ export function ConnectCliAuthorizeSurface() {
+             <T>Sign in</T>
+           </Button>
+         </div>
++      ) : isLoaded && !goesOn ? (
++        <div className="mt-6">
++          <Button type="button" onClick={() => setGoesOn(true)}>
++            <T>Continue</T>
++          </Button>
++        </div>
+       ) : null}
+     </StandalonePage>
+   );

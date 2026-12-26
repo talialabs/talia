@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::disk::perform;
 use super::*;
+use crate::routes::{Found, MOST_FOUND};
 use crate::thread::{Ending, Kind, ThreadView};
 use crate::wire::{ShellItem, ThreadItem};
 
@@ -772,4 +773,58 @@ async fn the_way_that_worked_last_is_kept_and_forgotten() {
     next.way(None);
     written(&mut next);
     assert_eq!(Keeper::new(store, &session).read_way().await, None);
+}
+
+#[tokio::test]
+async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
+    let (_folder, store, session) = saved();
+    let file = |store: &Store| std::fs::read(store.folder().join("sessions.json")).unwrap();
+    let before = file(&store);
+    let mut told = FoundWays::default();
+    let endpoints = json!([{"httpBaseUrl": "http://100.80.1.2:3773", "kind": "tailnet"}]);
+    assert!(told.hear(&endpoints, "account", true));
+    let mut keeper = Keeper::new(store.clone(), &session);
+    assert_eq!(keeper.read_found().await, (None, false));
+    keeper.keep_found(&told);
+    written(&mut keeper);
+    let kept = Keeper::new(store.clone(), &session).read_found().await;
+    assert_eq!(kept, (Some(told.clone()), false));
+    assert_eq!(file(&store), before);
+
+    // The person's yes is read with them, and no more of them than are ever taken.
+    let id = &session.environment_id;
+    assert!(store.allow_unencrypted(id, true).unwrap());
+    told.found = (0..50)
+        .map(|at| Found {
+            origin: format!("http://10.0.0.{at}:3773"),
+            tailscale: false,
+        })
+        .collect();
+    keeper.keep_found(&told);
+    written(&mut keeper);
+    let (kept, allowed) = Keeper::new(store, &session).read_found().await;
+    told.found.truncate(MOST_FOUND);
+    assert_eq!((kept, allowed), (Some(told), true));
+}
+
+#[test]
+fn of_what_waits_for_a_folder_the_newest_of_each_kind_is_kept() {
+    let mut waits = Vec::new();
+    let way = |to: &str| Job::Way(Some(to.to_owned()));
+    for job in [
+        way("one"),
+        Job::Config(json!(1)),
+        way("two"),
+        Job::Found(json!(1)),
+        Job::Found(json!(2)),
+        Job::Way(None),
+        way("three"),
+    ] {
+        disk::wait_for_it(&mut waits, job);
+    }
+    let [Job::Config(config), Job::Found(found), Job::Way(way)] = &waits[..] else {
+        panic!("{} wait", waits.len());
+    };
+    assert_eq!((config, found), (&json!(1), &json!(2)));
+    assert_eq!(way.as_deref(), Some("three"));
 }

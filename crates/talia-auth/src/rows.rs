@@ -223,6 +223,14 @@ pub(crate) fn replace_subject(
     )?))
 }
 
+pub(crate) fn set_scopes(conn: &Connection, id: &str, scopes: &[Scope]) -> Result<()> {
+    conn.run(
+        "UPDATE auth_sessions SET scopes = ?1 WHERE session_id = ?2 AND revoked_at IS NULL",
+        params![Json(scopes), id],
+    )?;
+    Ok(())
+}
+
 /// Sessions that are good, and expired ones that still hold a socket.
 pub(crate) fn active_sessions(
     conn: &Connection,
@@ -275,6 +283,16 @@ pub(crate) fn proof_key_of_session(conn: &Connection, id: &str) -> Result<Option
         [id],
     )?;
     Ok(row.map(|row| row.0))
+}
+
+/// Whether the key has a session that is neither revoked nor over.
+pub(crate) fn has_session_of_key(conn: &Connection, key: &str, now: DateTimeUtc) -> Result<bool> {
+    let row: Option<Id> = conn.first(
+        "SELECT session_id FROM auth_sessions WHERE proof_key_thumbprint = ?1 \
+         AND revoked_at IS NULL AND expires_at > ?2 LIMIT 1",
+        params![key, Time(now)],
+    )?;
+    Ok(row.is_some())
 }
 
 pub(crate) fn revoke_sessions_of_key(

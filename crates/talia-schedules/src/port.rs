@@ -39,6 +39,10 @@ impl ScheduledTaskTools for Schedules {
             dispatch_failed: ran.dispatch_failed,
         })
     }
+
+    fn arrived(&self) {
+        self.notify();
+    }
 }
 
 fn encoded(task: &ScheduledTask) -> Result<Value, String> {

@@ -268,6 +268,18 @@ fn pi_request(text: &str) -> String {
     }
 }
 
+/// Whether a message of Codex's user is only what Codex put before the prompt:
+/// where it runs, the project's instructions. A picture and the outcome of a
+/// review are of the conversation.
+pub(super) fn is_codex_context(text: &str) -> bool {
+    let block = |text: &str| {
+        let is_said = ["<image", "<user_action"];
+        let is_said = is_said.iter().any(|tag| text.starts_with(tag));
+        (!is_said).then(|| codex_block(text)).flatten()
+    };
+    js::trim(preamble(text, block)).is_empty()
+}
+
 /// The name a thread gets from a message (`deriveTitle`).
 pub(super) fn title(source: Source, text: &str) -> Option<String> {
     if source == Source::Codex && js::trim_start(text).starts_with("<user_shell_command>") {

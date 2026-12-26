@@ -3,13 +3,13 @@
 
 use std::sync::atomic::Ordering;
 
-use rune::Runtime;
+use rune::{Runtime, clipboard};
 use serde_json::Value;
 
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::connect_switch_scenes::{
-    asked, holds, linked, may_everything, no_place, says, told, unlinked,
+    asked, holds, linked, may_everything, no_place, not_given, says, told, unlinked, unlinked_for,
 };
 use talia_native_client::Event;
 use talia_native_client::connect::{Control, Failure, Heard, LinkStep, Told};
@@ -216,12 +216,12 @@ fn why_it_failed_stands_in_the_row() {
     end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
     assert_eq!(switch(&runtime), OFF);
     assert_eq!(titles(&mut runtime)[0], "Could not update Talia Connect");
-    assert!(shows(&runtime, "its 3 machines, which"));
+    assert!(shows(&runtime, "its 5 machines, which"));
     // It stays for as long as the machine stands so, and goes when somebody linked it elsewhere.
     state_is(&mut runtime, &unlinked());
     assert!(runtime.find("talia-connect-note").is_some());
     state_is(&mut runtime, &ours(&stage));
-    assert!(!shows(&runtime, "its 3 machines, which"));
+    assert!(!shows(&runtime, "its 5 machines, which"));
     assert!(runtime.find(SETTINGS).is_none());
 
     // One goes first on the page of the account.
@@ -424,4 +424,107 @@ fn webhooks_are_held_for_a_machine_with_a_tunnel() {
     settle(&mut runtime);
     assert_eq!(holding(&runtime), OFF);
     assert_eq!(held_presses(&runtime), [true, false, true]);
+}
+
+const COMMAND: &str = "talia-connect-command";
+const LINE: &str = "~/.local/share/talia-app/talia connect";
+
+fn text_of(runtime: &Runtime<App>, key: &str) -> Option<String> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key))?.text
+}
+
+#[test]
+fn a_machine_that_was_paired_without_the_right_has_the_switch() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked_for("press"));
+    assert_eq!(switch(&runtime), OFF);
+    assert!(runtime.find(COMMAND).is_none());
+    let before = presses(&mut runtime).len();
+    press(&mut runtime, SWITCH);
+    assert_eq!(presses(&mut runtime)[before..], [true]);
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Step(LinkStep::Allowing));
+    settle(&mut runtime);
+    assert!(shows(&runtime, LinkStep::Allowing.words()));
+    assert_eq!(switch(&runtime), HELD);
+    // The row says why it failed, and it can be pressed again.
+    let done = Told::Done(Err(not_given()));
+    end(&mut runtime, done, &unlinked_for("press"));
+    assert!(shows(
+        &runtime,
+        "Could not switch Talia Connect on: The server did not"
+    ));
+    assert_eq!(switch(&runtime), OFF);
+}
+
+/// So a sign-in of `talia auth session issue`, among others.
+#[test]
+fn where_it_cannot_be_switched_the_row_has_the_command_to_copy() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    state_is(&mut runtime, &unlinked_for("never"));
+    assert_eq!(switch(&runtime), None);
+    assert!(shows(&runtime, "run this in a terminal"));
+    assert_eq!(text_of(&runtime, COMMAND).as_deref(), Some(LINE));
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    press(&mut runtime, "talia-connect-command-copy");
+    let copied = board.text().map(|text| text.to_string());
+    assert_eq!(copied.as_deref(), Some(LINE));
+
+    // While it stands the machine is asked every five seconds, and the switch comes by itself.
+    let asks = |runtime: &mut Runtime<App>| {
+        asked(runtime.state.main_mut().expect("the main screen")).len()
+    };
+    let before = asks(&mut runtime);
+    later(4.0);
+    settle(&mut runtime);
+    assert_eq!(asks(&mut runtime), before);
+    later(1.5);
+    settle(&mut runtime);
+    assert_eq!(asks(&mut runtime), before + 1);
+    let main = runtime.state.main_mut().expect("the main screen");
+    says(main, &ours(&stage));
+    settle(&mut runtime);
+    assert_eq!(switch(&runtime), ON);
+    assert!(runtime.find(COMMAND).is_none());
+    // From then on as often as before.
+    later(6.0);
+    settle(&mut runtime);
+    assert_eq!(asks(&mut runtime), before + 1);
+}
+
+/// Whoever is asked to run something on another machine runs it here.
+#[test]
+fn over_ssh_the_row_has_one_line_for_this_computer() {
+    let runtime = scene_timed("connect-switch-ssh", goes_on);
+    assert!(shows(&runtime, "run this in a terminal on this computer:"));
+    let line = format!("ssh -t workshop '{LINE}'");
+    assert_eq!(text_of(&runtime, COMMAND), Some(line));
+}
+
+/// The command signs in by itself: nobody is asked here to do it first, for nothing.
+#[test]
+fn the_command_is_there_without_a_sign_in() {
+    let stage = Stage::new();
+    let mut runtime = without(&stage, &unlinked());
+    state_is(&mut runtime, &unlinked_for("never"));
+    assert_eq!(switch(&runtime), None);
+    assert_eq!(text_of(&runtime, COMMAND).as_deref(), Some(LINE));
+    assert!(runtime.find("connect-sign-in").is_none());
+}
+
+#[test]
+fn an_older_server_has_the_usual_command_and_what_to_do_without_it() {
+    let stage = Stage::new();
+    let mut older = unlinked();
+    older["linkableHere"] = Value::from(false);
+    let mut runtime = page(&stage, &unlinked());
+    state_is(&mut runtime, &older);
+    assert_eq!(switch(&runtime), None);
+    assert_eq!(text_of(&runtime, COMMAND).as_deref(), Some(LINE));
+    assert!(shows(&runtime, "If that is not there"));
+    assert!(shows(&runtime, "Once talia is updated there"));
 }

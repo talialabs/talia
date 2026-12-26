@@ -1,0 +1,858 @@
+{
+  "cases": [
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://100.80.1.2:3773",
+              "kind": "tailnet"
+            },
+            {
+              "httpBaseUrl": "https://desk.tail1234.ts.net",
+              "kind": "tailnet"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://100.80.1.2:3773",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale"
+            },
+            {
+              "address": "https://desk.tail1234.ts.net",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale HTTPS"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "https://desk.tail1234.ts.net",
+              "kind": "tailnet"
+            },
+            {
+              "httpBaseUrl": "http://100.80.1.2:3773",
+              "kind": "tailnet"
+            },
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "https://desk.tail1234.ts.net",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale HTTPS"
+            },
+            {
+              "address": "http://100.80.1.2:3773",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://100.80.1.2:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://100.80.1.2:3773",
+              "found": true,
+              "kind": "vpn",
+              "label": "VPN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        },
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://100.80.1.2:3773",
+              "kind": "tailnet"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://100.80.1.2:3773",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        },
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        },
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        },
+        {
+          "told": [],
+          "news": true,
+          "routes": [
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773/",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773/some/path?x=1",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "HTTP://192.168.1.10:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "https://desk.example.com:443"
+            },
+            {
+              "httpBaseUrl": "http://10.0.0.7:80/"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://10.0.0.7",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "https://desk.example.com",
+              "found": true,
+              "kind": "public",
+              "label": "desk.example.com"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://127.0.0.1:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://localhost:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://[::1]:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://127.9.9.9:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "ftp://192.168.1.10",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "no address",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "",
+              "kind": "lan"
+            }
+          ],
+          "news": false,
+          "routes": [
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": []
+    },
+    {
+      "saved": [
+        "http://192.168.1.10:3773",
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": false,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": [
+        {
+          "address": "http://192.168.1.10:3773",
+          "found": false,
+          "kind": "lan",
+          "label": "LAN"
+        }
+      ]
+    },
+    {
+      "saved": [
+        "http://192.168.1.10:3773",
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "https://desk.tail1234.ts.net",
+              "kind": "tailnet"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": false,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "https://desk.tail1234.ts.net",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale HTTPS"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": [
+        {
+          "address": "http://192.168.1.10:3773",
+          "found": false,
+          "kind": "lan",
+          "label": "LAN"
+        }
+      ]
+    },
+    {
+      "saved": [
+        "connect",
+        "http://192.168.1.10:3773"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "https://desk.tail1234.ts.net",
+              "kind": "tailnet"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "https://desk.tail1234.ts.net",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale HTTPS"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            },
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": false,
+              "kind": "lan",
+              "label": "LAN"
+            }
+          ]
+        }
+      ],
+      "left": [
+        {
+          "address": "http://192.168.1.10:3773",
+          "found": false,
+          "kind": "lan",
+          "label": "LAN"
+        }
+      ]
+    },
+    {
+      "saved": [
+        "http://192.168.1.10:3773",
+        "https://desk.example.com",
+        "ssh",
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://100.80.1.2:3773",
+              "kind": "tailnet"
+            },
+            {
+              "httpBaseUrl": "http://10.0.0.7:3773",
+              "kind": "lan"
+            },
+            {
+              "httpBaseUrl": "https://other.example.com"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": false,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://10.0.0.7:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "http://100.80.1.2:3773",
+              "found": true,
+              "kind": "tailnet",
+              "label": "Tailscale"
+            },
+            {
+              "address": "https://desk.example.com",
+              "found": false,
+              "kind": "public",
+              "label": "desk.example.com"
+            },
+            {
+              "address": "https://other.example.com",
+              "found": true,
+              "kind": "public",
+              "label": "other.example.com"
+            },
+            {
+              "address": "ssh",
+              "found": false,
+              "kind": "ssh",
+              "label": "SSH"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": [
+        {
+          "address": "http://192.168.1.10:3773",
+          "found": false,
+          "kind": "lan",
+          "label": "LAN"
+        },
+        {
+          "address": "https://desk.example.com",
+          "found": false,
+          "kind": "public",
+          "label": "desk.example.com"
+        },
+        {
+          "address": "ssh",
+          "found": false,
+          "kind": "ssh",
+          "label": "SSH"
+        }
+      ]
+    },
+    {
+      "saved": [
+        "ssh",
+        "connect"
+      ],
+      "over": "ssh",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": false,
+          "routes": [
+            {
+              "address": "ssh",
+              "found": false,
+              "kind": "ssh",
+              "label": "SSH"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": [
+        {
+          "address": "ssh",
+          "found": false,
+          "kind": "ssh",
+          "label": "SSH"
+        }
+      ]
+    },
+    {
+      "saved": [
+        "ssh",
+        "connect"
+      ],
+      "over": "connect",
+      "steps": [
+        {
+          "told": [
+            {
+              "httpBaseUrl": "http://192.168.1.10:3773",
+              "kind": "lan"
+            }
+          ],
+          "news": true,
+          "routes": [
+            {
+              "address": "http://192.168.1.10:3773",
+              "found": true,
+              "kind": "lan",
+              "label": "LAN"
+            },
+            {
+              "address": "ssh",
+              "found": false,
+              "kind": "ssh",
+              "label": "SSH"
+            },
+            {
+              "address": "connect",
+              "found": false,
+              "kind": "relay",
+              "label": "T3 Connect"
+            }
+          ]
+        }
+      ],
+      "left": [
+        {
+          "address": "ssh",
+          "found": false,
+          "kind": "ssh",
+          "label": "SSH"
+        }
+      ]
+    }
+  ]
+}

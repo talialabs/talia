@@ -1,0 +1,132 @@
+An account may have five machines
+
+T3 gives each account 3. Five is our own decision and differs from T3 on purpose: when the pin moves,
+keep 5, whatever T3's number is then. RELAY_MAX_TUNNELS (patch 0006) still limits all accounts together.
+
+The service also says the number without being asked for a plan: T3's `GET /v1/client/t3chat-link` names
+a limit only for an account that has one of its own, and otherwise the page takes the 3 that it was built
+with. As there is no T3 Chat here, the answer always has it (`maxTunnelsOverride`), and a page or an app of
+another age shows what holds. Where T3 Chat is set up nothing changes: a number there would hide its plans.
+
+In T3's own TunnelsAndConnect.story.ts the numbers of the story about the limit are two higher for this.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index 9e013bfeb9..8d39d35486 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -23,6 +23,7 @@ import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
+ import * as HttpObservability from "@t3tools/shared/httpObservability";
+ 
+ import {
++  DEFAULT_MANAGED_TUNNEL_LIMIT,
+   RelayApi,
+   RelayAgentActivityPublishProofExpiredError,
+   RelayAgentActivityPublishProofInvalidError,
+@@ -1251,7 +1252,13 @@ export const layerClientApi = HttpApiBuilder.group(
+           return {
+             available: t3Chat.available,
+             link,
+-            ...(maxTunnelsOverride === null ? {} : { maxTunnelsOverride }),
++            // Without T3 Chat there is no plan that raises the limit, so it is always said here. An app or
++            // a page that knows another default (T3's is 3) then still shows the one that holds.
++            ...(maxTunnelsOverride !== null
++              ? { maxTunnelsOverride }
++              : t3Chat.available
++                ? {}
++                : { maxTunnelsOverride: DEFAULT_MANAGED_TUNNEL_LIMIT }),
+           };
+         }, mapRelayCommonApiErrors("not_authorized")),
+       )
+diff --git a/infra/relay/stories/TunnelsAndConnect.story.ts b/infra/relay/stories/TunnelsAndConnect.story.ts
+index 99f80c27b2..68e6e319ce 100644
+--- a/infra/relay/stories/TunnelsAndConnect.story.ts
++++ b/infra/relay/stories/TunnelsAndConnect.story.ts
+@@ -292,7 +292,7 @@ describe("Spec: Managed Tunnels, Connect, Limits, T3 Chat, and Reaper", () => {
+     "enforces managed tunnel limits under concurrency, raises caps via T3 Chat plans, and honors manual DB overrides",
+     () => {
+       const alice = Story.User.ref("user_limits", { email: "limits@example.test" });
+-      const concurrentHosts = Array.from({ length: 5 }, (_, idx) =>
++      const concurrentHosts = Array.from({ length: 7 }, (_, idx) =>
+         Story.Host.ref(`env-cap-${idx + 1}`),
+       );
+       const fourth = Story.Host.ref("env-cap-pro-4");
+@@ -301,8 +301,8 @@ describe("Spec: Managed Tunnels, Connect, Limits, T3 Chat, and Reaper", () => {
+       return story(
+         Story.User.exists(alice),
+ 
+-        // Concurrent provisioning of 5 environments enforces default cap of 3.
+-        Story.do("race 5 concurrent provisions", ({ ctx }) =>
++        // Concurrent provisioning of 7 environments enforces default cap of 5.
++        Story.do("race 7 concurrent provisions", ({ ctx }) =>
+           Effect.forEach(
+             concurrentHosts,
+             (host) =>
+@@ -320,13 +320,13 @@ describe("Spec: Managed Tunnels, Connect, Limits, T3 Chat, and Reaper", () => {
+             { concurrency: "unbounded" },
+           ).pipe(
+             Effect.map((results) => {
+-              expect(results.filter(Result.isSuccess)).toHaveLength(3);
++              expect(results.filter(Result.isSuccess)).toHaveLength(5);
+               const failures = results.filter(Result.isFailure);
+               expect(failures).toHaveLength(2);
+               for (const failure of failures) {
+                 expect(failure.failure._tag).toBe("ManagedTunnelLimitExceeded");
+               }
+-              expect(ctx.cloudflare.tunnels.size).toBe(3);
++              expect(ctx.cloudflare.tunnels.size).toBe(5);
+             }),
+           ),
+         ),
+@@ -354,30 +354,30 @@ describe("Spec: Managed Tunnels, Connect, Limits, T3 Chat, and Reaper", () => {
+           }),
+         ),
+ 
+-        // Linking T3 Chat pro plan raises the cap so a 4th environment provisions cleanly.
++        // Linking T3 Chat pro plan raises the cap so a 6th environment provisions cleanly.
+         Story.External.setT3ChatLink(alice, { email: "limits@t3.chat", plan: "pro" }),
+         Story.User.getT3ChatLink(alice),
+         Story.ok({ available: true, link: { email: "limits@t3.chat", plan: "pro" } }),
+         Story.User.link(alice, fourth),
+-        Story.expect("4th tunnel allocated under pro plan", ({ ctx }) => {
+-          expect(ctx.cloudflare.tunnels.size).toBe(4);
++        Story.expect("6th tunnel allocated under pro plan", ({ ctx }) => {
++          expect(ctx.cloudflare.tunnels.size).toBe(6);
+         }),
+ 
+         // Manual DB override acts as the exact cap, overriding the higher T3 Chat plan.
+-        Story.do("insert manual DB limit override of 4", ({ ctx }) =>
++        Story.do("insert manual DB limit override of 6", ({ ctx }) =>
+           Effect.gen(function* () {
+             const nowIso = DateTime.formatIso(yield* DateTime.now);
+             yield* Effect.promise(() =>
+               ctx.db.insert(RelaySchema.relayManagedTunnelLimits).values({
+                 userId: alice.userId,
+-                maxTunnels: 4,
++                maxTunnels: 6,
+                 createdAt: nowIso,
+                 updatedAt: nowIso,
+               }),
+             );
+           }),
+         ),
+-        Story.expect("5th provision hits ManagedTunnelLimitExceeded", ({ ctx }) =>
++        Story.expect("7th provision hits ManagedTunnelLimitExceeded", ({ ctx }) =>
+           Effect.result(
+             ctx.run(
+               Effect.flatMap(ManagedEndpointProvider.ManagedEndpointProvider, (provider) =>
+diff --git a/packages/contracts/src/relay.ts b/packages/contracts/src/relay.ts
+index 0924abe763..1b5b4e4f83 100644
+--- a/packages/contracts/src/relay.ts
++++ b/packages/contracts/src/relay.ts
+@@ -1054,7 +1054,8 @@ export type RelayOkResponse = typeof RelayOkResponse.Type;
+ export const RelayT3ChatPlan = Schema.Literals(["free", "pro", "premier"]);
+ export type RelayT3ChatPlan = typeof RelayT3ChatPlan.Type;
+ 
+-export const DEFAULT_MANAGED_TUNNEL_LIMIT = 3;
++/** Talia Connect's own decision; T3 gives 3. */
++export const DEFAULT_MANAGED_TUNNEL_LIMIT = 5;
+ 
+ // A linked paid T3 Chat plan raises the default managed tunnel cap.
+ export const T3CHAT_PLAN_TUNNEL_LIMITS = { pro: 10, premier: 100 } as const;

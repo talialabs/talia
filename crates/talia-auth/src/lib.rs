@@ -10,6 +10,7 @@ mod changes;
 mod check;
 mod command_sessions;
 mod connect;
+mod connect_right;
 mod control;
 mod core;
 mod desktop;
@@ -19,6 +20,7 @@ mod feature;
 mod files;
 mod http;
 mod links;
+mod owners;
 mod request;
 mod rows;
 mod scopes;
@@ -32,6 +34,7 @@ pub use command_sessions::{
     standard_client_scopes,
 };
 pub use connect::{ConnectCode, ConnectCodes, ConnectDevice, NoConnectCode};
+pub use connect_right::{ConnectRight, ConnectRights};
 pub use control::{ConnectDevices, ListedSession, NewPairingLink, NewSession, PairingLink};
 pub use dpop::checked_twice;
 pub use feature::AuthFeature;
@@ -40,6 +43,7 @@ pub use links::{
     Approver, CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller,
     McpClient,
 };
+pub use owners::{NoOwners, Owner, SessionOwners};
 pub use request::local_origin;
 pub use rows::{Client as ClientMetadata, DeviceType};
 pub use service::StartupPairing;

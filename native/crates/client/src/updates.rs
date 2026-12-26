@@ -209,6 +209,8 @@ pub enum Method {
     Respawn,
     /// The desktop app that runs it updates itself, and takes the server along.
     Desktop,
+    /// It cannot, but this app has started it over SSH and has its machine do it.
+    Ssh,
 }
 
 /// What can be done about an old server.
@@ -234,6 +236,19 @@ pub struct Offer {
     pub continues: bool,
     /// `to` is a release of talia, and not the version that its server says it is.
     pub talia: bool,
+}
+
+/// Puts into an event with the server's environment what the server says of its installation
+/// elsewhere (`/.well-known/t3/environment`): a talia from before `with_installation` (talia-config)
+/// leaves it out of its configuration and of `ready`.
+pub(crate) fn complete(event: &mut Value, installation: &Value) {
+    for place in ["/config", "/payload"] {
+        let place = format!("{place}/environment/capabilities");
+        if let Some(Value::Object(all)) = event.pointer_mut(&place) {
+            all.entry("serverInstallation")
+                .or_insert_with(|| installation.clone());
+        }
+    }
 }
 
 /// The command for a server that cannot update itself. Only for an install of upstream's that is
@@ -274,10 +289,16 @@ const OLDER: &str = "An older talia runs there. As the background service it fet
                      version by itself, within about an hour, and then it can be updated here. \
                      `talia update` on that machine does it at once.";
 
+/// What a talia that cannot be replaced from outside says when it was not started as the service,
+/// before the rest of its sentence. Never changed: those servers go on saying it.
+const BY_HAND: &str = "talia was started by hand there, not as its background service.";
+
 /// A server of talia that is older than `goal`, the release this app is of or goes to: its
 /// `serverVersion` is the same through many releases of talia. None: it is as new, or what waits
 /// there says more ([`waits`]).
-fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
+///
+/// `ours`: this app has started it over SSH and is connected to its machine.
+fn behind_talia(environment: &Value, goal: &str, ours: bool) -> Option<(String, Way)> {
     let installation = &environment["capabilities"]["serverInstallation"];
     if installation["kind"] != "talia" {
         return None;
@@ -288,7 +309,14 @@ fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
     if !waiting.is_none_or(is_older) || !release.is_none_or(is_older) {
         return None;
     }
-    let way = if let Some(why) = installation["cannotUpdate"].as_str() {
+    let why = installation["cannotUpdate"].as_str();
+    // One from before that sentence says nothing at all.
+    let by_hand = match why {
+        Some(why) => why.starts_with(BY_HAND),
+        None => installation["updatesTo"].is_null() && waiting.is_none(),
+    };
+    let ours = ours && by_hand;
+    let way = if let Some(why) = why.filter(|_| !ours) {
         Way::Note(why.to_owned())
     } else if release.is_some_and(|release| channel(release) != channel(goal)) {
         Way::Note(format!(
@@ -296,6 +324,12 @@ fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
              this app's.",
             channel(goal)
         ))
+    } else if ours {
+        // Of one that does not say its release, its machine looks at the channel.
+        Way::Run {
+            method: Method::Ssh,
+            progress: false,
+        }
     } else if installation["updatesTo"] == "newest" {
         Way::Run {
             method: Method::BootService,
@@ -313,10 +347,16 @@ fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
 /// release of talia that this app is, or goes to by the same press. A build from source has none.
 #[must_use]
 pub fn offer(config: &Value, app: &str, goal: Option<&str>) -> Option<Offer> {
+    offer_to(config, app, goal, false)
+}
+
+/// [`offer`]. `ours`: this app has started the server over SSH and is connected to its machine.
+#[must_use]
+pub fn offer_to(config: &Value, app: &str, goal: Option<&str>, ours: bool) -> Option<Offer> {
     let environment = &config["environment"];
     let capabilities = &environment["capabilities"];
     if let Some(goal) = goal
-        && let Some((from, way)) = behind_talia(environment, goal)
+        && let Some((from, way)) = behind_talia(environment, goal, ours)
     {
         let runs = matches!(way, Way::Run { .. });
         return Some(Offer {
@@ -506,6 +546,9 @@ pub struct Handed {
     pub talia: bool,
     /// Until when it is waited for.
     pub until: Millis,
+    /// This app had its machine do it over SSH, which can be asked how it is ([`Method::Ssh`]).
+    #[serde(default)]
+    pub ssh: bool,
 }
 
 /// A `ready` of the lifecycle stream.
@@ -1717,6 +1760,49 @@ mod tests {
         assert!(note(json!({})).starts_with("An older talia runs there."));
         let nightly = json!({"release": "0.1.0-nightly.20261201.1", "updatesTo": "newest"});
         assert!(note(nightly).contains("talia update --channel stable"));
+    }
+
+    #[test]
+    fn a_server_that_this_app_started_over_ssh_goes_there_too() {
+        const GOAL: Option<&str> = Some("0.1.0-rehearsal.40");
+        const OLD: &str = "0.1.0-rehearsal.36";
+        let by_hand =
+            format!("{BY_HAND} Stop it, run `talia update` on that machine, and start it again.");
+        let way = |installation: Value, ours: bool| {
+            let talia = talia(APP_VERSION, &installation);
+            offer_to(&talia, APP_VERSION, GOAL, ours).map(|offer| offer.way)
+        };
+        let over_ssh = Way::Run {
+            method: Method::Ssh,
+            progress: false,
+        };
+        let old = json!({"release": OLD, "cannotUpdate": by_hand});
+        assert_eq!(way(old.clone(), true), Some(over_ssh.clone()));
+        assert_eq!(way(old, false), Some(Way::Note(by_hand.clone())));
+        // From before it said anything of this.
+        assert_eq!(way(json!({}), true), Some(over_ssh));
+        let new = json!({"release": "0.1.0-rehearsal.40", "cannotUpdate": by_hand});
+        assert_eq!(way(new, true), None);
+
+        // One that can be asked is, and every other reason stands.
+        let asked = way(json!({"release": OLD, "updatesTo": "newest"}), true);
+        assert!(matches!(
+            asked,
+            Some(Way::Run {
+                method: Method::BootService,
+                ..
+            })
+        ));
+        for why in [
+            "This talia was built from source.",
+            "Acme manages T3 Code updates.",
+            "talia was started by hand in a terminal there.",
+        ] {
+            let said = way(json!({"release": OLD, "cannotUpdate": why}), true);
+            assert_eq!(said, Some(Way::Note(why.to_owned())));
+        }
+        let nightly = json!({"release": "0.1.0-nightly.20261201.1", "cannotUpdate": by_hand});
+        assert!(matches!(way(nightly, true), Some(Way::Note(why)) if why.contains("--channel")));
     }
 
     #[test]

@@ -109,7 +109,11 @@ const command = talia || (values.against === "upstream" ? UPSTREAM_COMMAND : val
 const write = !values.known && (values.write ?? (values["no-write"] ? false : command !== UPSTREAM_COMMAND));
 const ignored = readIgnored();
 /** Keys talia adds wherever the server describes itself. */
-const ADDED = { agentSessionImportProgress: "the redesign's import dialog asks for it" };
+const ADDED = {
+  agentSessionImportProgress: "the redesign's import dialog asks for it",
+  agentSessionList: "talia's own: its app asks for it",
+  appImport: "talia's own: its app offers the import from the other app with it",
+};
 // The steps known to fail, and what this run found of each.
 const notYet = !values.known
   ? []

@@ -159,14 +159,18 @@ impl Worker {
                 self.look_anew();
                 Ok(())
             }
+            Action::NewOrder(order) => {
+                let changed = self.put_in_order(order);
+                self.go_by_new_ways(changed)
+            }
             Action::Ways(ways) => {
-                if self.change_ways(ways) {
-                    if self.gate.at().is_none() {
-                        return Err(Ended::Stale);
-                    }
-                    self.look_at_new_ways();
-                }
-                Ok(())
+                let changed = self.change_ways(ways);
+                self.go_by_new_ways(changed)
+            }
+            Action::AllowUnencrypted(yes) => {
+                let changed = self.allow_unencrypted(yes);
+                // Also over one that the server does not tell any more.
+                self.go_by_new_ways(changed || !yes && self.gate.at().is_none())
             }
             Action::Wake(wake) => match self.wakes.take(wake) {
                 Some(wake) => {

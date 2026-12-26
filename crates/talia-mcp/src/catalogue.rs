@@ -92,7 +92,8 @@ fn read(file: &str) -> Vec<Definition> {
 }
 
 /// talia's own tools, listed after upstream's. `talia_report` is there until a
-/// person switches it off; then the lists are upstream's.
+/// person switches it off, `talia_import` where the other app is on this
+/// computer; without both the lists are upstream's.
 pub static OWN: LazyLock<Vec<Definition>> =
     LazyLock::new(|| read(include_str!("../data/talia-tools.json")));
 

@@ -1,0 +1,218 @@
+{
+  "version": "0.1.11",
+  "refused": [
+    "group"
+  ],
+  "generation": 2,
+  "projects": [
+    {
+      "id": "made-notes",
+      "title": "Notes",
+      "workspaceRoot": "/tmp/t3-code-home/home/base/notes"
+    },
+    {
+      "id": "made-shop",
+      "title": "Shop",
+      "workspaceRoot": "/tmp/t3-code-home/home/project"
+    }
+  ],
+  "threads": [
+    {
+      "id": "made-archived",
+      "title": "Put away",
+      "projectId": "made-notes",
+      "branch": null,
+      "pinned": false,
+      "archived": true,
+      "settled": false,
+      "snoozedUntil": null,
+      "group": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "PARITY SAY Goodbye",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Goodbye",
+          "attachments": 0
+        }
+      ]
+    },
+    {
+      "id": "made-busy",
+      "title": "Still at work",
+      "projectId": "made-shop",
+      "branch": null,
+      "pinned": false,
+      "archived": false,
+      "settled": false,
+      "snoozedUntil": null,
+      "group": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "PARITY SAY Ready",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Ready",
+          "attachments": 0
+        },
+        {
+          "role": "user",
+          "text": "PARITY HOLD the turn",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Holding until interrupted.",
+          "attachments": 0
+        },
+        {
+          "role": "user",
+          "text": "PARITY SAY From the queue",
+          "attachments": 0
+        }
+      ]
+    },
+    {
+      "id": "made-long",
+      "title": "Prices with tax",
+      "projectId": "made-shop",
+      "branch": null,
+      "pinned": false,
+      "archived": false,
+      "settled": false,
+      "snoozedUntil": null,
+      "group": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "PARITY WRITE a file for the prices",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Wrote parity.txt.",
+          "attachments": 0
+        },
+        {
+          "role": "user",
+          "text": "PARITY SAY The tax is 21 percent",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "The tax is 21 percent",
+          "attachments": 0
+        },
+        {
+          "role": "user",
+          "text": "PARITY SAY A red dot",
+          "attachments": 1
+        },
+        {
+          "role": "assistant",
+          "text": "A red dot\n\n[Attached image \"dot.png\" is saved at: /tmp/t3-code-home/home/base/userdata/attachments/made-long-986dbbf3-dbcd-7ad1-58b5-11a1a558581e.png]",
+          "attachments": 0
+        }
+      ]
+    },
+    {
+      "id": "made-pinned",
+      "title": "Pinned",
+      "projectId": "made-shop",
+      "branch": null,
+      "pinned": true,
+      "archived": false,
+      "settled": false,
+      "snoozedUntil": null,
+      "group": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "PARITY PLAN the week",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Planned.",
+          "attachments": 0
+        }
+      ]
+    },
+    {
+      "id": "made-settled",
+      "title": "Done with",
+      "projectId": "made-shop",
+      "branch": null,
+      "pinned": false,
+      "archived": false,
+      "settled": true,
+      "snoozedUntil": null,
+      "group": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "PARITY SAY Done",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Done",
+          "attachments": 0
+        }
+      ]
+    },
+    {
+      "id": "made-snoozed",
+      "title": "Until spring",
+      "projectId": "made-shop",
+      "branch": null,
+      "pinned": false,
+      "archived": false,
+      "settled": false,
+      "snoozedUntil": "2027-04-01T08:00:00.000Z",
+      "group": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "PARITY SAY Later",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Later",
+          "attachments": 0
+        }
+      ]
+    },
+    {
+      "id": "made-tree",
+      "title": "Stock in a worktree",
+      "projectId": "made-shop",
+      "branch": "t3/stock",
+      "pinned": false,
+      "archived": false,
+      "settled": false,
+      "snoozedUntil": null,
+      "group": null,
+      "messages": [
+        {
+          "role": "user",
+          "text": "PARITY WRITE a file of the stock",
+          "attachments": 0
+        },
+        {
+          "role": "assistant",
+          "text": "Wrote parity.txt.",
+          "attachments": 0
+        }
+      ]
+    }
+  ],
+  "migration": 102
+}

@@ -117,7 +117,7 @@ pub fn was_ready(base_dir: &Path, before: &[Option<String>; 2]) -> bool {
         .any(|(now, before)| now.is_some() && now != before)
 }
 
-fn lives(pid: u32) -> bool {
+pub(crate) fn lives(pid: u32) -> bool {
     let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
     // One of another user is there, too.
     pid.is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))

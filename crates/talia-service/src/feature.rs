@@ -8,8 +8,11 @@
 //! that is newer itself, makes the server look at once and not at the next hour:
 //! the same look with the same checks, for the newest release of this server's
 //! own channel, whatever was named. What installs it runs outside the service
-//! (`press.rs`), because the server ends on the way.
+//! (`press.rs`), because the server ends on the way. For a server that somebody
+//! started by hand the installed version can be the newer one already: that
+//! counts as what waits, and is only started.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,8 +28,9 @@ use talia_kernel::{Env, LifecycleNotices};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::by_hand::{self, ByHand, Process, Serves, Start};
 use crate::journal::{self, Record, Status};
-use crate::{Around, Refused, ahead, command, press, release, waiting};
+use crate::{Around, Refused, ahead, command, press, release, server, waiting};
 
 /// The reason upstream's error carries when this server may not update itself.
 const CANNOT: &str = "talia cannot update itself. Update it on the server machine.";
@@ -59,12 +63,11 @@ pub struct SelfUpdateFeature {
     around: Arc<Around>,
     /// What `serverVersion` is when nothing waits.
     speaks: &'static str,
-    /// It runs as the service.
-    serves: bool,
+    serves: Serves,
 }
 
 impl SelfUpdateFeature {
-    pub fn new(around: Arc<Around>, speaks: &'static str, serves: bool) -> Self {
+    pub fn new(around: Arc<Around>, speaks: &'static str, serves: Serves) -> Self {
         Self {
             around,
             speaks,
@@ -78,6 +81,8 @@ struct Updates {
     speaks: &'static str,
     /// The release that this is, when it can update itself.
     own: Option<String>,
+    /// Somebody started it by hand, with this.
+    by_hand: Option<Start>,
     options: Need<ServerOptions>,
     env: Need<Env>,
     environment: Need<dyn Environment>,
@@ -104,7 +109,7 @@ impl From<Refused> for RpcError {
 impl ServerUpdates for Updates {
     fn offer(&self) -> Option<UpdateOffer> {
         let own = self.own.as_ref()?;
-        let waits = self.waits()?;
+        let waits = self.waits().filter(|_| self.held().is_none())?;
         Some(UpdateOffer {
             server_version: format!("talia {own} ({} is ready)", waits.version),
             capabilities: Map::from_iter([
@@ -122,7 +127,8 @@ impl ServerUpdates for Updates {
         let release = release::of_package(&self.around.own);
         let release = release.map(|release| ("release".to_owned(), json!(release)));
         let cannot = self.cannot.lock().unwrap_or_else(PoisonError::into_inner);
-        let updates = match &*cannot {
+        // It can change while the server runs: its terminal is closed.
+        let updates = match cannot.as_deref().or_else(|| self.held()) {
             Some(why) => ("cannotUpdate".to_owned(), json!(why)),
             // A press may name any newer release of the channel.
             None => ("updatesTo".to_owned(), json!("newest")),
@@ -141,6 +147,37 @@ impl Updates {
         journal::path(&self.options.get().base_dir)
     }
 
+    /// Why nobody but whoever started this server can replace it.
+    fn held(&self) -> Option<&'static str> {
+        self.by_hand.as_ref()?;
+        let base_dir = &self.options.get().base_dir;
+        by_hand::why_not(&self.around, base_dir, std::process::id())
+    }
+
+    /// The machine, as an update of this server sees it.
+    fn around(&self) -> Result<Arc<Around>, Refused> {
+        let Some(start) = &self.by_hand else {
+            return Ok(Arc::clone(&self.around));
+        };
+        if let Some(why) = self.held() {
+            return Err(Refused(why.to_owned()));
+        }
+        let options = self.options.get();
+        let own = server::record(&options.base_dir);
+        let own = own.filter(|record| record.pid == std::process::id());
+        let own = own.ok_or_else(|| Refused("This server is not ready yet.".to_owned()))?;
+        let mut hand = ByHand::of(&own, &options.base_dir, start.clone());
+        hand.static_dir.clone_from(&options.static_dir);
+        if hand.output.is_none() {
+            let output = std::fs::read_link("/proc/self/fd/1").ok();
+            hand.output = output.filter(|output| output.is_file());
+        }
+        Ok(Arc::new(Around {
+            by_hand: Some(Arc::new(Process::new(hand))),
+            ..(*self.around).clone()
+        }))
+    }
+
     fn waits(&self) -> Option<waiting::Release> {
         let waits = self.waits.lock().unwrap_or_else(PoisonError::into_inner);
         waits.clone()
@@ -157,9 +194,38 @@ impl Updates {
         *self.cannot.lock().unwrap_or_else(PoisonError::into_inner) = cannot;
     }
 
+    /// What waits, after it can have changed.
+    fn see_waits(&self) {
+        let installed = || {
+            let around = self.around().ok()?;
+            Some(ahead::installed(&around)?.1)
+        };
+        let still = self.waits();
+        let still = still.filter(|waits| installed().as_ref() == Some(&waits.version));
+        self.set_waits(ahead::newer(&self.around).or(still));
+    }
+
+    /// The installed version as one that waits, when only the restart is left.
+    async fn installed(&self, around: &Around) -> Option<waiting::Release> {
+        let (folder, version) = ahead::installed(around)?;
+        let speaks = ahead::says(around, &folder).await;
+        Some(waiting::Release {
+            version,
+            speaks: speaks.unwrap_or_else(|| self.speaks.to_owned()),
+            files: BTreeMap::new(),
+        })
+    }
+
     /// The package of `waits`, looked at once more before it is installed, here
     /// and at GitHub. What is not to be installed any more is offered no more.
-    async fn ready(&self, waits: &waiting::Release) -> Result<PathBuf, Refused> {
+    /// GitHub is not asked of the installed one: that runs from the next start
+    /// on, whoever makes it.
+    async fn ready(&self, around: &Around, waits: &waiting::Release) -> Result<PathBuf, Refused> {
+        if let Some((folder, version)) = ahead::installed(around)
+            && version == waits.version
+        {
+            return Ok(folder);
+        }
         let why = match waiting::package(&self.around, waits).await {
             Err(why) => why,
             Ok(package) => {
@@ -198,13 +264,21 @@ impl Updates {
             if self.installing.load(Ordering::SeqCst) {
                 continue;
             }
+            // What cannot be replaced says so itself.
+            let Ok(around) = self.around() else {
+                continue;
+            };
             let before = self.waits();
             let looked = tokio::select! {
                 () = stop.cancelled() => return,
-                looked = ahead::look(&self.around, self.speaks, &mut refused) => looked,
+                looked = ahead::look(&around, self.speaks, &mut refused) => looked,
             };
             match looked {
                 Ok(waits) => {
+                    let waits = match waits {
+                        None => self.installed(&around).await,
+                        waits => waits,
+                    };
                     if waits != before
                         && let Some(waits) = &waits
                     {
@@ -225,7 +299,7 @@ impl Updates {
                     warned = Some(why);
                     // What waited can have been replaced on the way, or a policy
                     // has come.
-                    self.set_waits(ahead::newer(&self.around));
+                    self.see_waits();
                 }
             }
         }
@@ -245,6 +319,7 @@ impl Updates {
         let own = self.own.as_ref()?;
         let target = payload["targetVersion"].as_str()?.trim();
         if !self.could_be(own, target)
+            || self.held().is_some()
             || ahead::forbidden(&self.around, release::Channel::of(own)).is_some()
         {
             return None;
@@ -266,11 +341,16 @@ impl Updates {
         if let Some(waits) = self.waits().filter(has_it) {
             return Ok(waits);
         }
+        let around = self.around()?;
+        if let Some(installed) = self.installed(&around).await.filter(has_it) {
+            self.set_waits(Some(installed.clone()));
+            return Ok(installed);
+        }
         let clock = Arc::clone(&self.env.get().clock);
         let (pause, mut tries) = PUBLISHED;
         let waits = loop {
             // What failed its checks an hour ago is tried again for a person.
-            match ahead::look(&self.around, self.speaks, &mut None).await {
+            match ahead::look(&around, self.speaks, &mut None).await {
                 Ok(waits) => break waits,
                 Err(unfit) if unfit.comes && tries > 0 => {
                     tries -= 1;
@@ -278,10 +358,14 @@ impl Updates {
                     clock.sleep(pause).await;
                 }
                 Err(unfit) => {
-                    self.set_waits(ahead::newer(&self.around));
+                    self.see_waits();
                     return Err(unfit.why);
                 }
             }
+        };
+        let waits = match waits {
+            None => self.installed(&around).await,
+            waits => waits,
         };
         self.set_waits(waits.clone());
         waits.filter(has_it).ok_or_else(|| {
@@ -297,6 +381,9 @@ impl Updates {
             return Err(refusal(CANNOT));
         };
         if let Some(why) = ahead::forbidden(&self.around, release::Channel::of(own)) {
+            return Err(refusal(why));
+        }
+        if let Some(why) = self.held() {
             return Err(refusal(why));
         }
         let Some(waits) = self.waits() else {
@@ -366,7 +453,8 @@ impl Updates {
                 return Err(refusal(ONE_AT_A_TIME));
             }
             say(Step::Stage(json!({ "stage": "downloading" })));
-            self.ready(&waits).await?;
+            let around = self.around()?;
+            self.ready(&around, &waits).await?;
             say(Step::Done(result(None)));
             return Ok(());
         }
@@ -394,7 +482,7 @@ impl Updates {
             }
         };
         // It can be gone, or older than what somebody else has installed.
-        self.set_waits(ahead::newer(&self.around));
+        self.see_waits();
         self.installing.store(false, Ordering::SeqCst);
         // Whoever pressed meanwhile was told that this one is in progress, and waits for its end.
         let is_its = |record: Record| record.id == id && !record.status.is_open();
@@ -407,7 +495,7 @@ impl Updates {
     /// Starts the program that does it, after everything that can be seen
     /// before.
     async fn hand_over(&self, id: &str, waits: &waiting::Release) -> Result<(), Refused> {
-        let around = &*self.around;
+        let around = &*self.around()?;
         let (service, options) = ahead::service(around).await?;
         if options.base_dir != self.options.get().base_dir {
             return Err(Refused(CANNOT.to_owned()));
@@ -416,8 +504,18 @@ impl Updates {
         if service.manager.has_handed_over().await? {
             return Err(Refused(ONE_AT_A_TIME.to_owned()));
         }
-        let package = self.ready(waits).await?;
-        around.check_database(&options.base_dir, &package).await?;
+        let package = self.ready(around, waits).await?;
+        let own = around.program_file.as_ref().and_then(|file| file.parent());
+        let own = own.and_then(|own| own.canonicalize().ok());
+        let is_installed =
+            around.by_hand.is_some() && around.installed_folder().as_ref() == Some(&package);
+        let begun = match own.filter(|_| is_installed) {
+            Some(own) => Some(by_hand::begun(around, &options.base_dir, own, &package).await?),
+            None => {
+                around.check_database(&options.base_dir, &package).await?;
+                None
+            }
+        };
         // Whoever installs at this moment. It is let go of for the program.
         drop(command::lock(around)?);
         let program = around.program_file.as_deref().unwrap_or(Path::new(""));
@@ -428,15 +526,23 @@ impl Updates {
             from_release: self.own.clone().unwrap_or_default(),
             target_version: waits.speaks.clone(),
             release: waits.version.clone(),
-            status: Status::Pending,
+            status: match begun {
+                Some(_) => Status::Begun,
+                None => Status::Pending,
+            },
             tries: 0,
             reason: None,
-            begun: None,
+            begun,
+            by_hand: around.by_hand.as_ref().map(|it| it.about().clone()),
         };
         journal::write(&path, &record)
             .map_err(|error| Refused(format!("Could not write {}: {error}", path.display())))?;
         tracing::info!("installing talia {}", waits.version);
-        let words = ["service", press::COMMAND, id];
+        let finishes = match around.by_hand {
+            Some(_) => by_hand::COMMAND,
+            None => press::COMMAND,
+        };
+        let words = ["service", finishes, id];
         let logs = path.with_file_name("logs");
         let handed = service.manager.hand_over(program, &words, &logs).await;
         handed.inspect_err(|why| self.failed(record, &why.0))
@@ -460,6 +566,7 @@ impl Updates {
             tries: 0,
             reason: None,
             begun: None,
+            by_hand: None,
         };
         self.failed(record, why);
     }
@@ -520,7 +627,10 @@ impl Updates {
     }
 
     async fn has_program(&self) -> bool {
-        let Ok((service, _)) = ahead::service(&self.around).await else {
+        let Ok(around) = self.around() else {
+            return true;
+        };
+        let Ok((service, _)) = ahead::service(&around).await else {
             return true;
         };
         service.manager.has_handed_over().await.unwrap_or(true)
@@ -595,13 +705,18 @@ impl Feature for SelfUpdateFeature {
     }
 
     fn register(&self, app: &mut Registry) {
-        let own = ahead::own_release(&self.around).filter(|_| self.serves);
+        let serves = self.serves != Serves::Nobody;
+        let own = ahead::own_release(&self.around).filter(|_| serves);
         let waits = own.and_then(|_| ahead::newer(&self.around));
-        let cannot = ahead::why_not(&self.around, self.serves).map(str::to_owned);
+        let cannot = ahead::why_not(&self.around, serves).map(str::to_owned);
         let updates = Arc::new(Updates {
             around: Arc::clone(&self.around),
             speaks: self.speaks,
             own: own.map(str::to_owned),
+            by_hand: match &self.serves {
+                Serves::ByHand(start) => Some(start.clone()),
+                _ => None,
+            },
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             environment: app.needs::<dyn Environment>(),
