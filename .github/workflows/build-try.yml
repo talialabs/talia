@@ -17,10 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: bare-thin-1, lto: "thin", cgu: 1, inc: 0 }
-          - { name: bare-none-1, lto: "false", cgu: 1, inc: 0 }
-          - { name: bare-inc-16, lto: "false", cgu: 16, inc: 1 }
-          - { name: bare-inc-64, lto: "false", cgu: 64, inc: 1 }
+          - { name: bare-inc-1, lto: "false", cgu: 1, inc: 1 }
+          - { name: bare-inc-4, lto: "false", cgu: 4, inc: 1 }
     env:
       CARGO_PROFILE_RELEASE_DEBUG: "false"
       CARGO_PROFILE_RELEASE_LTO: ${{ matrix.lto }}
