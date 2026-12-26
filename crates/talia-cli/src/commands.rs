@@ -905,6 +905,11 @@ const PAIR_FLAGS: &[Flag] = &[
         kind: Kind::Count,
         description: "HTTPS port for Tailscale Serve when --tailscale is enabled.",
     },
+    Flag {
+        name: "connect",
+        kind: Kind::Switch,
+        description: "Pair through this machine's Talia Connect address, which is reachable from anywhere.",
+    },
 ];
 
 const DOCTOR: Spec = leaf(

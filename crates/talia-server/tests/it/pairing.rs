@@ -1,8 +1,11 @@
 //! `talia pair` and `talia auth …`: what they print lets somebody in, and what
 //! they revoke no longer does.
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 use talia_store::rusqlite::Connection;
+use talia_store::{OwnerLock, StateDir};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
@@ -353,16 +356,17 @@ async fn a_link_and_a_session_end_when_asked() {
     server.stop().await;
 }
 
-/// A server of the orchestration protocol before this one: it answers once.
-async fn old_server() -> String {
+/// What says that it is a server of this orchestration protocol: it answers once.
+async fn answers_once(protocol: u8) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let origin = format!("http://{}", listener.local_addr().expect("an address"));
     tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.expect("a caller");
         let mut request = [0; 1024];
         assert!(socket.read(&mut request).await.expect("a request") > 0);
-        let body = r#"{"environmentId":"old","label":"old","serverVersion":"0.0.1",
-            "orchestrationProtocolVersion":1}"#;
+        let body = json!({"environmentId": "old", "label": "old", "serverVersion": "0.0.1",
+            "orchestrationProtocolVersion": protocol})
+        .to_string();
         let answer = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
              Connection: close\r\n\r\n{body}",
@@ -371,6 +375,92 @@ async fn old_server() -> String {
         socket.write_all(answer.as_bytes()).await.expect("it reads");
     });
     origin
+}
+
+/// The tunnel is made up, so the server is too: this process holds the data and
+/// says what a server says of an open one.
+#[tokio::test]
+async fn pair_connect_names_the_open_tunnel_and_nothing_else() {
+    const HOST: &str = "prod-0123456789.connect.example";
+    let home = Home::new();
+    let (server, _) = start(&home, "0").await;
+    let links = "SELECT count(*) FROM auth_pairing_links";
+    let made = count(&home, links);
+    let refused = async |args: &[&str], why: &str| {
+        let refused = talia(&home, args).await;
+        assert_eq!((refused.code, refused.stdout.as_str()), (1, ""), "{args:?}");
+        assert!(refused.stderr.contains(why), "{why}: {}", refused.stderr);
+        assert_eq!(count(&home, links), made, "a link was made");
+    };
+    let pair = ["pair", "--connect"];
+    refused(&pair, "This machine is not linked to Talia Connect.").await;
+    // What it says to run works as it is written, for this program and this data.
+    let program = Path::new(env!("CARGO_BIN_EXE_talia")).canonicalize();
+    let program = program.expect("the program").display().to_string();
+    let folder = home.base_dir().display().to_string();
+    let hint = |words: &str| format!("`{program} {words} --base-dir {folder}`");
+    refused(&pair, &hint("connect")).await;
+    refused(&["pair", "--connect", "--tailscale"], "Use one of them").await;
+    let right = "cannot grant the right to set up Talia Connect";
+    refused(&["pair", "--connect", "--administrative"], right).await;
+    refused(&["pair", "--connect", "--scope", "relay:configure"], right).await;
+
+    let record = home.state_dir().join("server-runtime.json");
+    let written = std::fs::read_to_string(&record).expect("the record");
+    server.stop().await;
+    let _runs = OwnerLock::acquire(&StateDir::new(home.state_dir())).expect("the data");
+    let runs = async |change: Value| {
+        let mut state: Value = serde_json::from_str(&written).expect("JSON");
+        state["pid"] = json!(std::process::id());
+        state["origin"] = json!(answers_once(2).await);
+        for (name, value) in change.as_object().expect("an object") {
+            state[name] = value.clone();
+        }
+        std::fs::write(&record, state.to_string()).expect("written");
+    };
+    let write = |name: &str, value: Value| {
+        let path = home.state_dir().join(name);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        std::fs::write(path, value.to_string()).expect("written");
+    };
+    write(
+        "secrets/connect-link.bin",
+        json!({"service": "https://relay.example", "issuer": "https://relay.example",
+            "user": "user_1", "credential": "none", "serviceKey": "none", "host": HOST,
+            "tunnel": {"id": "one", "port": 4773, "since": "then"}, "wish": "then"}),
+    );
+    write("connect/wanted.json", json!({"since": "then"}));
+    let stands = |state: &str| {
+        write(
+            "connect/status.json",
+            json!({"pid": std::process::id(), "wish": "then", "state": state, "host": HOST,
+                "since": "then"}),
+        );
+    };
+
+    stands("opening");
+    runs(json!({})).await;
+    refused(&pair, "tunnel is not open.").await;
+    runs(json!({})).await;
+    refused(&pair, &hint("connect status")).await;
+    stands("open");
+    runs(json!({"devUrl": "http://127.0.0.1:5733"})).await;
+    refused(&pair, "does not lead to").await;
+
+    runs(json!({})).await;
+    let paired = talia(&home, &pair).await;
+    assert_eq!(paired.code, 0, "{}", paired.stderr);
+    let code = after(&paired.stdout, "Token: ");
+    let url = format!("https://{HOST}/pair#token={code}");
+    assert_eq!(after(&paired.stdout, "Pairing URL: "), url);
+    let app = format!("t3code://pair?pairingUrl=https%3A%2F%2F{HOST}%2Fpair%23token%3D{code}");
+    assert_eq!(after(&paired.stdout, "App link: "), app);
+    let picture = talia_cli::qr::terminal(&url).expect("a QR code");
+    assert!(paired.stdout.contains(&picture), "{}", paired.stdout);
+    let note = after(&paired.stdout, "Note: ");
+    assert!(note.contains("gets in once, from anywhere"), "{note}");
+    assert!(note.contains("Require approval for new devices"), "{note}");
+    assert_eq!(count(&home, links), made + 1);
 }
 
 #[tokio::test]
@@ -400,7 +490,7 @@ async fn pair_and_revoke_refuse_what_they_cannot_serve() {
         assert_eq!(count(&home, links), made, "a link was made");
     };
 
-    let other = written.replace(&server.origin, &old_server().await);
+    let other = written.replace(&server.origin, &answers_once(1).await);
     std::fs::write(&record, other).expect("written");
     refused("speaks orchestration protocol 1").await;
     std::fs::write(&record, &written).expect("written");
