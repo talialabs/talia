@@ -79,7 +79,7 @@ async fn a_text_names_a_command_that_works_as_it_stands() {
     let own = command(&machine).parent().unwrap().to_owned();
     let usual = home.join(".talia");
     let says = |path: &std::ffi::OsStr, program: &Path, base_dir: &Path, text: &str| {
-        Called::new(&home, path, Some(program), base_dir).put(text)
+        Called::new(home, path, Some(program), base_dir).put(text)
     };
     let text = "Run `talia connect status`, then `talia service restart`. `talia` alone stays.";
     let full = "Run `~/.local/share/talia-app/talia connect status`, then \
@@ -108,7 +108,7 @@ async fn a_text_names_a_command_that_works_as_it_stands() {
     // The folder goes with each command that takes one, once.
     let data = home.join("my data");
     let at = format!("--base-dir '{}'", data.display());
-    let called = Called::new(&home, &path(&[&own]), Some(&this), &data);
+    let called = Called::new(home, &path(&[&own]), Some(&this), &data);
     for (words, whole) in [
         (
             "connect --for <email>",
@@ -123,7 +123,7 @@ async fn a_text_names_a_command_that_works_as_it_stands() {
         assert_eq!(called.command(words), format!("talia {whole}"));
     }
     let quoted = home.join("a\"b");
-    let called = Called::new(&home, &path(&[&own]), Some(&this), &quoted);
+    let called = Called::new(home, &path(&[&own]), Some(&this), &quoted);
     let json = called.put_json(r#"{"why":"Run `talia connect`."}"#);
     let json: serde_json::Value = serde_json::from_str(&json).unwrap();
     let why = format!("Run `talia connect --base-dir '{}'`.", quoted.display());

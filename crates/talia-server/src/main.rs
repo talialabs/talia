@@ -215,11 +215,11 @@ fn main() -> ExitCode {
         } else {
             "Start talia again when it has ended."
         };
-        let why = format!(
-            "talia does not start: `talia import` is copying data into {}. {again}",
-            home.display()
+        eprintln!(
+            "talia does not start: `talia import` is copying data into {}. {}",
+            home.display(),
+            hints::put(again, home)
         );
-        eprintln!("{}", hints::put(&why, home));
         return ExitCode::from(78);
     }
     // Before the first thread starts.

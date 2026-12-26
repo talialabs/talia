@@ -66,7 +66,7 @@ impl Called {
     #[must_use]
     pub fn command(&self, words: &str) -> String {
         let names_one = words.contains("--base-dir");
-        let folder = Some(self.folder.as_str()).filter(|_| !names_one && takes_folder(words));
+        let folder = (!names_one && takes_folder(words)).then_some(self.folder.as_str());
         format!("{} {words}{}", self.program, folder.unwrap_or_default())
     }
 
