@@ -52,11 +52,12 @@ Those made by hand come down to five forms:
 | a whole row, a card, a heading or a picture that is pressed | 139 | no button: a later part |
 
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
-and `Destructive` or `DestructiveOutline` (`Danger`).
+`Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
 - They are moved area by area; the small ones of the settings are done, 454 by hand are left in all.
-  The kit's of the settings and of the dialogs are done too, but for the pill and "Open terminal"
-  of the provider sign-in (`From<ButtonVariant>` is for the places that still name its kinds).
+  The kit's of the settings, the dialogs and the cards in a thread are done too, but for the pill
+  and "Open terminal" of the provider sign-in (`From<ButtonVariant>` is for the places that still
+  name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
   one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:

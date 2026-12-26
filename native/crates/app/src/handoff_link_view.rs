@@ -2,8 +2,9 @@
 //! what is said and picked, and "Link and move". The state is `app/handoff_link.rs`.
 
 use rune::{El, col, row};
-use rune_kit::{Button, ButtonVariant, Select, SelectOption};
+use rune_kit::{Select, SelectOption};
 use talia_native_client::linking::{ACCESS, ACCESS_LIMIT};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::handoff_request::{Form, List};
@@ -64,10 +65,11 @@ pub(crate) fn button(item: &str, form: &Form, off: bool, look: &Look) -> Option<
     form.link.chosen.as_ref()?;
     let item = item.to_owned();
     let button = Button::new("Link and move")
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(off || form.link_destination().is_none())
+        .build(look.paint())
         .on_press(move |app: &mut App| app.link_and_move(&item))
-        .build(&look.kit)
         .key("move");
     Some(button)
 }

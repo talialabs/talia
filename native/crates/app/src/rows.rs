@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use std::collections::HashMap;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::html;
 use crate::callouts;
 use crate::html_view;
 use rune::{Anim, Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
+use rune_kit::{Markdown, MarkdownStyle};
 use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
@@ -1395,8 +1396,9 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
     });
     let verify = failed.verify.clone().map(|url| {
         let button = Button::new("Verify Google account")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if tx.open_url(&url).is_err()
                     && let Some(main) = app.main_mut()
@@ -1404,7 +1406,6 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
                     main.notify(Notice::error("Unable to open link").text(url.clone()));
                 }
             })
-            .build(&look.kit)
             .key("verify");
         row().pl(30.0).pt(4.0).child(button)
     });

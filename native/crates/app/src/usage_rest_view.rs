@@ -269,9 +269,9 @@ fn apply_to(look: &Look, main: &Main, editor: &Editor, table: &Table, layer: &mu
         .variant(Variant::Secondary)
         .size(Size::Xs)
         .disabled(bound)
+        .help("Apply to")
         .build(look.paint())
-        .key("prices-apply-trigger")
-        .help("Apply to");
+        .key("prices-apply-trigger");
     let mut menu = Menu::new("prices-apply")
         .label("Apply to")
         .trigger(trigger)

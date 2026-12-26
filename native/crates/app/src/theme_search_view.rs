@@ -61,6 +61,7 @@ fn result(look: &Look, search: &Search, extension: &Extension, installed: bool) 
     let source = extension.source.clone().map(|url| {
         let host = extension.source_host().unwrap_or_default();
         button("Source", Variant::Ghost)
+            .help(format!("Opens {host}"))
             .build(look.paint())
             .on_press(move |_: &mut App, tx: &mut Tx| {
                 // Nothing is said where the system opens no address: the web app has a plain link.
@@ -68,7 +69,6 @@ fn result(look: &Look, search: &Search, extension: &Extension, installed: bool) 
             })
             .key(format!("theme-source-{id}"))
             .label(format!("View source for {}", extension.name))
-            .help(format!("Opens {host}"))
     });
     let downloads = open_vsx::downloads_words(extension.downloads);
     let plural = if extension.downloads == 1.0 { "" } else { "s" };

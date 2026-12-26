@@ -294,9 +294,9 @@ pub(crate) fn key_button(
     IconButton::new(&icons::KEY, name)
         .icon_size(14.0)
         .loading(opening)
+        .help(name.to_owned())
         .build(look.paint())
         .key(key.to_owned())
-        .help(name.to_owned())
         .on_press(press)
 }
 

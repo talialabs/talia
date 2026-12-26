@@ -120,6 +120,26 @@ pub const RED_HOVER: f32 = 0.1;
 /// `refurnish, apps/web/src/components/ui/button.tsx:56`
 pub const RED_ACTIVE: f32 = 0.16;
 
+/// The amber behind a warning's button.
+///
+/// `refurnish, apps/web/src/index.css:1393`
+pub const WARNING_REST: f32 = 0.08;
+
+/// The same, in a dark window.
+///
+/// `refurnish, apps/web/src/index.css:1447`
+pub const WARNING_REST_DARK: f32 = 0.16;
+
+/// The same amber, under the pointer and held down.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:78`
+pub const WARNING_HOVER: f32 = 0.16;
+
+/// The same, in a dark window.
+///
+/// `refurnish, apps/web/src/components/ui/button.tsx:78`
+pub const WARNING_HOVER_DARK: f32 = 0.24;
+
 // Corners, by what has them.
 
 /// A key, and a checkbox.
@@ -640,4 +660,4 @@ pub const UNSEEN: f32 = 0.0637;
 pub fn coming() -> Curve {
     Curve::tween(0.0863, Easing::cubic(0.3159, 0.5314, 0.684, 1.0))
 }
-// a5e1d8ebdb42a248c88a660429089e810f4e7b71c2b916cf6f240dfae8aab50c
+// 02c791980e04c638634b0e97f59290fb850b302722fcb557069c84379aeda415

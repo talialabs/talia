@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, MenuItem, Select, SelectOption};
+use rune_kit::{MenuItem, Select, SelectOption};
 use talia_native_client::handoff::{Handoff, Known, Project, Target};
 use talia_native_client::shell::ThreadRow;
 use talia_native_parts::button::{Button, Size, Variant};
@@ -417,11 +417,12 @@ pub(crate) fn banner(app: &App, look: &Look, main: &Main) -> Option<Said> {
     let failed = handoff.state == "failed";
     let mut buttons = Vec::new();
     let button = |words: &str, key: String, off: bool, press: Pressed| {
-        KitButton::new(words)
-            .variant(ButtonVariant::Ghost)
+        Button::new(words)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
             .disabled(off)
+            .build(look.paint())
             .on_press(once_still(move |app: &mut App, tx: &mut Tx| press(app, tx)))
-            .build(&look.kit)
             .key(key)
     };
     let id = handoff.handoff_id.clone();
@@ -511,14 +512,15 @@ fn adopt_banner(look: &Look, main: &Main) -> Option<Said> {
         "Its agent can change only what {origin} started here and cannot use this machine's \
          links, until you make it a normal thread."
     );
-    let button = KitButton::new("Make it a normal thread")
-        .variant(ButtonVariant::Ghost)
+    let button = Button::new("Make it a normal thread")
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(main.adopting(&thread))
+        .build(look.paint())
         .on_press({
             let thread = thread.clone();
             once_still(move |app: &mut App, _| act(app, |main| main.adopt(&thread)))
         })
-        .build(&look.kit)
         .key(format!("handoff-adopt:{thread}"));
     Some(Said {
         key: "handoff-banner",

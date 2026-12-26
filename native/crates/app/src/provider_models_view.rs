@@ -41,9 +41,9 @@ fn act(
         .size(Square::Xs)
         .icon_size(13.0)
         .disabled(run.is_none())
+        .help(hint.to_owned())
         .build(look.paint())
-        .key(key)
-        .help(hint.to_owned());
+        .key(key);
     match run {
         Some(run) => act.on_press(move |app: &mut App| press(app, &run)),
         None => act,
