@@ -104,21 +104,32 @@ for (const [size, device] of SIZES) {
 
 // As much of Clerk's script as the page asks of it before it sends a signed-in person on.
 const SIGNED_IN = `(() => {
-  const user = { id: "user_1", organizationMemberships: [] };
+  const user = { id: "user_1", organizationMemberships: [], primaryEmailAddress: { emailAddress: "robin@example.org" } };
   const session = { id: "sess_1", status: "active", user, getToken: async () => null,
     lastActiveToken: { jwt: { claims: { sub: "user_1", sid: "sess_1" } } } };
   const resources = { client: { sessions: [session] }, session, user, organization: null };
   const nothing = () => () => {};
+  const listeners = new Set();
   window.__internal_ClerkUICtor = class {};
   window.Clerk = new Proxy({
     ...resources, __internal_lastEmittedResources: resources, loaded: false, status: "loading", version: "0.0.0", then: undefined,
     async load() { this.loaded = true; this.status = "ready"; },
-    addListener(listener) { listener(resources); return () => {}; },
+    addListener(listener) { listeners.add(listener); listener(resources); return () => listeners.delete(listener); },
+    // With a callback Clerk goes nowhere, and tells the page that nobody is signed in any more.
+    async signOut(after) {
+      if (typeof after !== "function") throw new Error("the page would be left");
+      await after();
+      const out = { client: { sessions: [] }, session: null, user: null, organization: null };
+      Object.assign(window.Clerk, out, { __internal_lastEmittedResources: out });
+      for (const listener of listeners) listener(out);
+    },
+    openSignIn(options) { window.signInOpened = [...(window.signInOpened ?? []), options]; },
     on(name, listener, options) { if (name === "status" && options?.notify) listener("ready"); },
   }, { get: (clerk, name) => (name in clerk ? clerk[name] : typeof name === "string" && /^(mount|unmount|open|close|off|__internal)/.test(name) ? nothing : undefined) });
 })();`;
-// `presses`: the command's page waits for "Continue" (patches/06), the app's goes on by itself.
-const sentTo = async (rest, presses = false) => {
+// `waits`: the command's page waits for "Continue" (patches/06), the app's goes on by itself unless it asks
+// for another account (patches/08). `another`: that is what is pressed, and the way is the one the sign-in gets.
+const sentTo = async (rest, waits, another = false) => {
   const context = await browser.newContext();
   let target;
   await context.route(
@@ -135,23 +146,42 @@ const sentTo = async (rest, presses = false) => {
   );
   const page = await context.newPage();
   await page.goto(`${base}/connect#state=abc&challenge=def&${rest}`);
-  if (presses) {
+  if (waits) {
     const button = page.getByRole("button", { name: "Continue" });
     await button.waitFor();
     const words = await page.evaluate(() => document.body.innerText);
-    if (!words.includes("only on the computer where you ran “talia connect”")) problems.push("/connect does not say where the command's link works");
+    for (const text of [waits.says, "Signed in as robin@example.org"]) if (!words.includes(text)) problems.push(`${rest}: /connect does not say: ${text}`);
     await page.waitForTimeout(1_000);
-    if (target) problems.push("/connect sends the command on before anybody could read");
-    await page.screenshot({ path: join(pictures, "laptop-cli-signed-in.png") });
+    if (target) problems.push(`${rest}: /connect goes on before anybody could read`);
+    await page.screenshot({ path: join(pictures, `laptop-${waits.picture}.png`) });
+    if (another) {
+      await page.getByRole("button", { name: "Use another account" }).click();
+      await page.getByRole("button", { name: "Sign in" }).waitFor();
+      await page.waitForTimeout(1_000);
+      const opened = await page.evaluate(() => window.signInOpened ?? []);
+      if (target) problems.push(`${rest}: /connect goes on without the other account`);
+      if (opened.length !== 1) problems.push(`${rest}: the sign-in opened ${opened.length} times`);
+      await context.close();
+      return opened[0] && new URL(opened[0].forceRedirectUrl).searchParams;
+    }
     await button.click();
   }
   for (let waited = 0; !target && waited < 6_000; waited += 250) await page.waitForTimeout(250);
   await context.close();
   return target;
 };
-const command = await sentTo("port=4000", true);
+const ofCommand = { says: "only on the computer where you ran “talia connect”", picture: "cli-signed-in" };
+const ofApp = { says: "Only go on if you have just pressed “Use another account” in the Talia app.", picture: "app-another-account" };
+const command = await sentTo("port=4000", ofCommand);
 const app = await sentTo("port=34339&client=app");
-for (const [who, target, port] of [["the command", command, 4000], ["the app", app, 34339]]) {
+const choosing = "port=34339&client=app&choose=1";
+for (const [who, target, port] of [
+  ["the command", command, 4000],
+  ["the command, another account", await sentTo("port=4000", ofCommand, true), 4000],
+  ["the app", app, 34339],
+  ["the app, asked and stayed", await sentTo(choosing, ofApp), 34339],
+  ["the app, another account", await sentTo(choosing, ofApp, true), 34339],
+]) {
   console.log(`--- signed in, ${who} is sent on with ${target}`);
   const right =
     target?.get("client_id") &&
@@ -159,11 +189,12 @@ for (const [who, target, port] of [["the command", command, 4000], ["the app", a
     target.get("state") === "abc" &&
     target.get("code_challenge") === "def";
   // Clerk is to ask the person in the app's case: any program here can open this address in its name.
-  if ((target?.get("prompt") === "consent") !== (who === "the app")) problems.push(`/connect: the prompt for ${who}`);
+  if ((target?.get("prompt") === "consent") !== who.startsWith("the app")) problems.push(`/connect: the prompt for ${who}`);
+  if (target?.get("client_id") !== (who.startsWith("the app") ? app : command)?.get("client_id")) problems.push(`/connect: the client id for ${who}`);
   if (!right) problems.push(`/connect does not send ${who} on as it should`);
 }
 if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect: one client id for both");
-for (const rest of ["port=34341&client=app", "port=34338&client=another", "port=34338&client="]) {
+for (const rest of ["port=34341&client=app", "port=34341&client=app&choose=1", "port=34338&client=another", "port=34338&client="]) {
   if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
 }
 // Our texts (texts.mjs), as they are and in another language.
@@ -178,6 +209,7 @@ for (const [language, rest, ...texts] of [
   ],
   ["en", "port=34338", "This works only on the computer where you ran “talia connect”.", "type h and press Enter in that terminal instead."],
   ["de", "port=34338", "nur auf dem Computer, auf dem du „talia connect“ ausgeführt hast."],
+  ["de", "port=34338&client=app&choose=1", "wenn du gerade in der Talia-App auf „Use another account“ geklickt hast."],
   ["de", "port=80&client=app", "Klicke in der Talia-App erneut auf „Sign in“."],
 ]) {
   const context = await browser.newContext();

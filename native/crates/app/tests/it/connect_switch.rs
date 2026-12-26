@@ -503,6 +503,8 @@ fn over_ssh_the_row_has_one_line_for_this_computer() {
     assert!(shows(&runtime, "run this in a terminal on this computer:"));
     let line = format!("ssh -t workshop '{LINE}'");
     assert_eq!(text_of(&runtime, COMMAND), Some(line));
+    // It is typed here, and talia is looked for there.
+    assert!(shows(&runtime, "If talia is not there on Workshop, "));
 }
 
 /// The command signs in by itself: nobody is asked here to do it first, for nothing.
@@ -525,6 +527,6 @@ fn an_older_server_has_the_usual_command_and_what_to_do_without_it() {
     state_is(&mut runtime, &older);
     assert_eq!(switch(&runtime), None);
     assert_eq!(text_of(&runtime, COMMAND).as_deref(), Some(LINE));
-    assert!(shows(&runtime, "If that is not there"));
+    assert!(shows(&runtime, "If talia is not there on "));
     assert!(shows(&runtime, "Once talia is updated there"));
 }

@@ -85,9 +85,10 @@ const CLERK = `(() => {
   const session = { id: "sess_1", status: "active", user, getToken: async () => "made-up", lastActiveToken: { jwt: { claims: { sub: "user_1", sid: "sess_1" } } } };
   const listeners = new Set();
   const signedIn = !localStorage.getItem("test:signed-out");
-  const now = signedIn
+  const nobody = { client: { id: "client_1", sessions: [] }, session: null, user: null, organization: null };
+  let now = signedIn
     ? { client: { id: "client_1", sessions: [session] }, session, user, organization: null }
-    : { client: { id: "client_1", sessions: [] }, session: null, user: null, organization: null };
+    : nobody;
   const nothing = () => () => {};
   window.__internal_ClerkUICtor = class {};
   const clerk = {
@@ -98,11 +99,15 @@ const CLERK = `(() => {
     addListener(listener) { listeners.add(listener); listener(now); return () => listeners.delete(listener); },
     on(name, listener, options) { if (name === "status" && options?.notify) listener("ready"); },
     openSignIn(props) { window.__signInAsked = props; },
-  };
-  // As Clerk 6.50 does it: the page is loaded anew, and the old one never hears of it.
-  window.__signOut = () => {
-    localStorage.setItem("test:signed-out", "1");
-    location.href = "/";
+    // As Clerk 6.50 does it: with a callback it stays on the page and tells it. Without one the page
+    // is loaded anew, and the old one never hears of it.
+    async signOut(after) {
+      localStorage.setItem("test:signed-out", "1");
+      if (typeof after !== "function") return void (location.href = "/");
+      await after();
+      now = nobody;
+      for (const listener of listeners) listener(now);
+    },
   };
   window.Clerk = new Proxy(clerk, { get: (all, name) => (name in all ? all[name] : typeof name === "string" && /^(mount|unmount|open|close|off|__internal)/.test(name) ? nothing : undefined) });
 })();`;
@@ -252,7 +257,7 @@ await page.goto(`${base}/settings/general`);
 await toggle.waitFor();
 await page.waitForTimeout(3000);
 check("still on after the page was opened anew", (await toggle.getAttribute("aria-checked")) === "true" && kept !== null);
-await page.evaluate(() => { localStorage.setItem("test:offline", "1"); window.__signOut(); });
+await page.evaluate(() => { localStorage.setItem("test:offline", "1"); void window.Clerk.signOut(); });
 await page.waitForURL((url) => !url.pathname.startsWith("/settings"));
 await until("signed out and loaded anew, the machine forgets the phone", async () => kept === null);
 const left = () => page.evaluate(() => localStorage.getItem("test:push"));
@@ -263,7 +268,19 @@ await toggle.waitFor();
 await until("and has ended at the next opening", async () => (await left()) === null);
 check("and the switch is off", (await toggle.getAttribute("aria-checked")) === "false");
 
-// 5. A tapped notice on a phone where nobody is signed in and no machine is known.
+// 5. The other way to sign out: "Use another account" on /connect, which stays on that page.
+await page.evaluate(() => localStorage.removeItem("test:signed-out"));
+await page.goto(`${base}/settings/general`);
+await toggle.waitFor();
+await page.waitForTimeout(6000);
+await toggle.click();
+await until("signed in again, on again, with another address", async () => kept !== null && kept.address !== "https://push.invalid/1");
+await page.goto(`${base}/connect#state=abc&challenge=def&port=4000`);
+await page.getByRole("button", { name: "Use another account" }).click();
+await until("another account on /connect: the machine forgets the phone", async () => kept === null);
+await until("and the address has ended before anybody else signs in", async () => (await left()) === null && (await page.evaluate(() => window.__signInAsked)) !== undefined);
+
+// 6. A tapped notice on a phone where nobody is signed in and no machine is known.
 const stranger = "/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002";
 await page.goto(base + stranger);
 await until("signed out, the address of a thread asks for the sign-in", async () => (await words()).includes("Sign in to open this thread"));
@@ -272,7 +289,7 @@ await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
 check("and comes back to the thread", ((await page.evaluate(() => window.__signInAsked?.forceRedirectUrl)) ?? "").endsWith(stranger));
 await context.close();
 
-// 6. A phone that is only paired with a machine, and has nobody signed in.
+// 7. A phone that is only paired with a machine, and has nobody signed in.
 const alone = await browser.newContext(PHONE);
 await alone.route(outside, (route) =>
   new URL(route.request().url()).pathname.startsWith("/npm/@clerk/")
@@ -311,7 +328,7 @@ await paired.goto(`${base}/${studio}/not-stored-here`);
 await until("a thread of a paired machine that is switched off is only unavailable", async () => (await said()).includes("Thread unavailable") && !(await said()).includes("Sign in to open"));
 await alone.close();
 
-// 7. Where it cannot work: an iPhone in Safari, and an old one.
+// 8. Where it cannot work: an iPhone in Safari, and an old one.
 for (const [name, version, text] of [["iphone-in-safari", "18_1", "Add to Home Screen"], ["old-iphone", "16_2", "This needs iOS 16.4 or later."]]) {
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     userAgent: `Mozilla/5.0 (iPhone; CPU iPhone OS ${version} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version.replace("_", ".")} Mobile/15E148 Safari/604.1` });

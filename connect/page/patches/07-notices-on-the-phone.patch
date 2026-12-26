@@ -100,28 +100,31 @@ index 2c3f671ec0..03a39136e0 100644
      if (isElectron) stop.push(startDesktopUpdateLaunchNotice(m));
      return () => {
 diff --git a/apps/web/src/cloud/managedAuth.test.ts b/apps/web/src/cloud/managedAuth.test.ts
-index 095ad1f7e6..740a6b37dc 100644
+index 095ad1f7e6..05b751b0fc 100644
 --- a/apps/web/src/cloud/managedAuth.test.ts
 +++ b/apps/web/src/cloud/managedAuth.test.ts
-@@ -24,6 +24,9 @@ vi.mock("../connection/catalog", () => ({
+@@ -24,6 +24,12 @@ vi.mock("../connection/catalog", () => ({
    },
  }));
  
 +// Its connections need the whole runtime, which is mocked away here.
-+vi.mock("../phoneNotices", () => ({ endPhoneNoticesOfAccount: vi.fn() }));
++vi.mock("../phoneNotices", () => ({
++  endPhoneNoticesOfAccount: vi.fn(),
++  endPhoneNoticesOfOthers: vi.fn(),
++}));
 +
  afterEach(() => {
    deactivateManagedRelayAuthentication();
  });
 diff --git a/apps/web/src/cloud/managedAuth.tsx b/apps/web/src/cloud/managedAuth.tsx
-index c78ee4e513..0c97199cc5 100644
+index c78ee4e513..fbc589bc6e 100644
 --- a/apps/web/src/cloud/managedAuth.tsx
 +++ b/apps/web/src/cloud/managedAuth.tsx
 @@ -15,6 +15,7 @@ import { useEffect, type ReactNode } from "react";
  
  import { environmentCatalog } from "../connection/catalog";
  import { runtime } from "../lib/runtime";
-+import { endPhoneNoticesOfAccount } from "../phoneNotices";
++import { endPhoneNoticesOfAccount, endPhoneNoticesOfOthers } from "../phoneNotices";
  import { appAtomRegistry } from "../rpc/atomRegistry";
  import { resolveRelayClerkTokenOptions } from "./publicConfig";
  
@@ -134,6 +137,14 @@ index c78ee4e513..0c97199cc5 100644
    const [removal, tokenReset] = await Promise.all([
      runAtomCommand(appAtomRegistry, environmentCatalog.removeRelayEnvironments, undefined, {
        reportFailure: false,
+@@ -60,6 +63,7 @@ const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+   deactivate: deactivateManagedRelayAuthentication,
+   detach: deactivateManagedRelayAuthentication,
+   cleanUp: cleanUpManagedRelayAccount,
++  prepare: ({ accountId }) => endPhoneNoticesOfOthers(accountId),
+   activate: ({ source, accountId }) =>
+     activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
+ });
 diff --git a/apps/web/src/components/ThreadRouteView.tsx b/apps/web/src/components/ThreadRouteView.tsx
 index 1e5ac2c2b3..78e299889e 100644
 --- a/apps/web/src/components/ThreadRouteView.tsx
@@ -490,11 +501,11 @@ index 5e1fe7fab6..639a37a6d1 100644
          !["mobile-app", "privacy-policy", "publish-agent-activity"].includes(item.id)) &&
 diff --git a/apps/web/src/phoneNotices/index.ts b/apps/web/src/phoneNotices/index.ts
 new file mode 100644
-index 0000000000..ae2548c950
+index 0000000000..f1840efeb6
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/index.ts
-@@ -0,0 +1,225 @@
-+import { Discovery } from "@t3tools/client-runtime/relay";
+@@ -0,0 +1,235 @@
++import { Discovery, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 +import {
 +  createPhoneNoticesCommand,
 +  createPhoneNoticesFarewell,
@@ -532,6 +543,7 @@ index 0000000000..ae2548c950
 +  on: Schema.Boolean,
 +  given: Schema.Array(Schema.String),
 +  renew: Schema.Boolean,
++  account: Schema.NullOr(Schema.String),
 +});
 +
 +const LIST_TIMEOUT_MS = 3_000;
@@ -578,6 +590,7 @@ index 0000000000..ae2548c950
 +      writeLocalStorageValue(MEMORY_KEY, memory, NOTHING_KEPT, Memory, { keepRejected: true }),
 +  },
 +  machines: () => appAtomRegistry.get(machinesAtom),
++  account: () => appAtomRegistry.get(managedRelaySessionAtom)?.accountId ?? null,
 +  listed: () =>
 +    new Promise((resolve) => {
 +      const isListed = () => appAtomRegistry.get(relayEnvironmentDiscovery.stateValueAtom).listed;
@@ -617,6 +630,14 @@ index 0000000000..ae2548c950
 +  if (held._tag === "Success") {
 +    void runAtomCommand(appAtomRegistry, farewell.tell, held.value, quietly);
 +  }
++}
++
++/**
++ * Before `accountId` becomes active here: somebody else's notices end first, when this page never
++ * saw them sign out. Nobody gets the notices of another account.
++ */
++export async function endPhoneNoticesOfOthers(accountId: string): Promise<void> {
++  if (phoneNotices.isOfAnother(accountId)) await endPhoneNoticesOfAccount();
 +}
 +
 +// A machine holds what it was told for a minute.
@@ -1035,10 +1056,10 @@ index 0000000000..516119ad62
 +}
 diff --git a/apps/web/src/phoneNotices/phoneNotices.test.ts b/apps/web/src/phoneNotices/phoneNotices.test.ts
 new file mode 100644
-index 0000000000..70e38283d1
+index 0000000000..c65be26937
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/phoneNotices.test.ts
-@@ -0,0 +1,356 @@
+@@ -0,0 +1,394 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1066,6 +1087,7 @@ index 0000000000..70e38283d1
 +    cleared: 0,
 +    /** What the account says while the page waits for its list. */
 +    onListed: () => {},
++    account: "user_1" as string | null,
 +    machines: ids.map((id): NoticesMachine => ({
 +      id,
 +      label: id,
@@ -1129,6 +1151,7 @@ index 0000000000..70e38283d1
 +    },
 +    memory: { read: () => kept, write: (next) => void (kept = next) },
 +    machines: () => world.machines,
++    account: () => world.account,
 +    listed: async () => world.onListed(),
 +    onlyWhenNeeded: () => world.onlyWhenNeeded,
 +  };
@@ -1330,6 +1353,41 @@ index 0000000000..70e38283d1
 +    },
 +  );
 +
++  it.each(["signed out without the push service", "signed out unseen"])(
++    "another account never gets the first one's address: %s",
++    async (how) => {
++      const world = phoneWith("first");
++      const before = world.open();
++      await before.turnOn();
++      expect(world.open().isOfAnother("user_1")).toBe(false);
++      // The first one's machine is off, and keeps what it has.
++      world.change("first", { connected: false });
++      const unseen = how === "signed out unseen";
++      if (!unseen) {
++        world.unsubscribeFails = true;
++        before.signOut();
++        await before.sync();
++        world.unsubscribeFails = false;
++      }
++
++      const page = world.open();
++      expect(page.isOfAnother("user_2")).toBe(unseen);
++      if (unseen) expect(page.signOut()).toEqual(["first"]);
++      world.account = "user_2";
++      const template = world.machines![0]!;
++      world.machines = [{ ...template, id: "second", label: "second", connected: true }];
++      world.keys.second = "key-1";
++      if (unseen) {
++        await page.sync();
++        expect([page.getState().on, world.address()]).toEqual([false, null]);
++      }
++      await page.turnOn();
++      expect(world.has.get("first")?.address).toBe("address-1");
++      expect(world.has.get("second")?.address).toBe("address-2");
++      expect(world.ended).toEqual(["address-1"]);
++    },
++  );
++
 +  it("a question that was closed without an answer is no refusal", async () => {
 +    const world = phoneWith("a");
 +    world.permission = "default";
@@ -1388,6 +1446,7 @@ index 0000000000..70e38283d1
 +      ask: async () => OK,
 +      memory: { read: () => world.kept(), write: () => {} },
 +      machines: () => [],
++      account: () => null,
 +      listed: async () => {},
 +      onlyWhenNeeded: () => false,
 +    });
@@ -1397,10 +1456,10 @@ index 0000000000..70e38283d1
 +});
 diff --git a/apps/web/src/phoneNotices/phoneNotices.ts b/apps/web/src/phoneNotices/phoneNotices.ts
 new file mode 100644
-index 0000000000..f31c0b5b38
+index 0000000000..ca2756908d
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/phoneNotices.ts
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,377 @@
 +import {
 +  keyToUse,
 +  readMachineNotices,
@@ -1455,11 +1514,21 @@ index 0000000000..f31c0b5b38
 +  readonly on: boolean;
 +  /** Machines that may have the address. */
 +  readonly given: ReadonlyArray<string>;
-+  /** A machine that has the address is gone, so the address has to go too. */
++  /**
++   * The address may not be used again: a machine that has it is gone, or it could not be ended
++   * when it was turned off. Whoever turns the notices on next gets a new one.
++   */
 +  readonly renew: boolean;
++  /** Whose notices they are while they are on. */
++  readonly account: string | null;
 +}
 +
-+export const NOTHING_KEPT: PhoneNoticesMemory = { on: false, given: [], renew: false };
++export const NOTHING_KEPT: PhoneNoticesMemory = {
++  on: false,
++  given: [],
++  renew: false,
++  account: null,
++};
 +
 +export interface PhoneNoticesState {
 +  readonly on: boolean;
@@ -1478,6 +1547,8 @@ index 0000000000..f31c0b5b38
 +  };
 +  /** Null until this page knows its machines: none yet is not the same as none any more. */
 +  readonly machines: () => ReadonlyArray<NoticesMachine> | null;
++  /** Who is signed in. */
++  readonly account: () => string | null;
 +  /** Resolves when the account has said which machines it has, or takes too long. */
 +  readonly listed: () => Promise<void>;
 +  readonly onlyWhenNeeded: () => boolean;
@@ -1533,14 +1604,22 @@ index 0000000000..f31c0b5b38
 +  }
 +
 +  /** While it is off no address may be left, also when an earlier try to end it failed. */
-+  const endLeftOver = () =>
-+    Promise.allSettled([browser.unsubscribe(), browser.clearShown()]).then(() => undefined);
++  async function endLeftOver() {
++    await browser.clearShown().catch(() => undefined);
++    try {
++      await browser.unsubscribe();
++      if (memory.read().renew) keep({ renew: false });
++    } catch {
++      // Tried again at the next step.
++    }
++  }
 +
 +  async function endHere(patch: Partial<PhoneNoticesState> = {}) {
-+    keep({ on: false, renew: false });
++    keep({ on: false, renew: true, account: null });
 +    told.clear();
 +    show({ on: false, machines: {}, test: null, ...patch });
 +    await Promise.all([browser.unsubscribe(), browser.clearShown().catch(() => undefined)]);
++    keep({ renew: false });
 +  }
 +
 +  /** A machine that has the address and is no longer this person's: the address has to go. */
@@ -1681,7 +1760,7 @@ index 0000000000..f31c0b5b38
 +          return;
 +        }
 +        await deps.listed();
-+        keep({ on: true });
++        await inTurn(async () => keep({ on: true, account: deps.account() }));
 +        await sync();
 +        if (state.problem === null && !Object.values(state.machines).includes("sends")) {
 +          const { machines } = state;
@@ -1740,10 +1819,16 @@ index 0000000000..f31c0b5b38
 +    signOut(): ReadonlyArray<string> {
 +      const { on, given } = memory.read();
 +      if (!on && given.length === 0) return [];
-+      memory.write(NOTHING_KEPT);
++      memory.write({ ...NOTHING_KEPT, renew: true });
 +      // What fails here is tried again while it is off, see `endLeftOver`.
 +      void inTurn(() => endHere({ problem: null })).catch(() => undefined);
 +      return given;
++    },
++
++    /** Whether they were turned on by somebody else than `account`, whose sign-out went unseen. */
++    isOfAnother(account: string): boolean {
++      const kept = memory.read();
++      return kept.on && kept.account !== account;
 +    },
 +
 +    /** Which thread is open and visible here: its machine sends no notice of it meanwhile. */

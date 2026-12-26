@@ -379,4 +379,17 @@ export const TEXTS = {
     sv: "Den öppnas så snart du är inloggad.",
     zh: "登录后会立即打开。",
   },
+  // patches/08: /connect, when the app asks for another account. Its button is in English too.
+  "Only go on if you have just pressed “Use another account” in the T3 Code app.": {
+    de: "Fahre nur fort, wenn du gerade in der T3 Code-App auf „Use another account“ geklickt hast.",
+    es: "Continúa solo si acabas de pulsar «Use another account» en la app T3 Code.",
+    fr: "Ne continuez que si vous venez de cliquer sur « Use another account » dans l’app T3 Code.",
+    ja: "T3 Code アプリで「Use another account」を押した直後の場合にのみ、続行してください。",
+    ko: "방금 T3 Code 앱에서 ‘Use another account’를 누른 경우에만 계속하세요.",
+    pl: "Kontynuuj tylko wtedy, gdy przed chwilą kliknięto „Use another account” w aplikacji T3 Code.",
+    "pt-BR": "Continue somente se você acabou de clicar em “Use another account” no app T3 Code.",
+    ru: "Продолжайте, только если вы только что нажали «Use another account» в приложении T3 Code.",
+    sv: "Fortsätt bara om du nyss har tryckt på ”Use another account” i T3 Code-appen.",
+    zh: "仅当你刚刚在 T3 Code 应用中点击了“Use another account”时才继续。",
+  },
 };

@@ -7,7 +7,7 @@ use talia_auth::Owner;
 use talia_connect::NoPushSignature;
 use talia_prims::Clock as _;
 
-use crate::support::{Machine, START, account, asks};
+use crate::support::{Machine, START, account, asks, runs};
 
 /// Two devices have notices.
 async fn both() -> Machine {
@@ -80,6 +80,23 @@ async fn one_that_is_revoked_or_off_while_the_signature_is_awaited() {
         machine.push.hears_only(0, "nothing at all").await;
         assert!(!machine.file().exists());
     }
+}
+
+/// Without a phone nobody follows the threads, so what waits to be sent may be over.
+#[tokio::test]
+async fn one_that_comes_back_before_the_next_try() {
+    let machine = Machine::new().await;
+    machine.on("phone").await;
+    machine.push.answers([500]);
+    machine.thread("one", &asks(2, "a1")).await;
+    machine.passes(1).await;
+    machine.push.hears_only(1, "the first try").await;
+    leaves(&machine, false).await;
+    machine.thread("one", &runs(3)).await;
+    let again = machine.subscription("phone");
+    assert_eq!(machine.post("phone", "", &again).await.status, 200);
+    machine.passes(200).await;
+    machine.push.hears_only(1, "it was answered").await;
 }
 
 /// A test is asked for by the phone itself, and takes the same way.

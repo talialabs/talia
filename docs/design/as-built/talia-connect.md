@@ -287,7 +287,7 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 | a signature | the machine, in memory, until an hour before its end | with the link, at a restart, when a push service says 401 or 403 |
 | a push address | the machine, a file in `secrets/` that only the user can read, by device: the thumbprint of its key, or the session of a client without one. Never in a log, an error, `Debug`, an answer | the phone turns it off or signs out; its device or session is revoked or removed; **the last session of its key ends, unless the key is in `auth_connect_devices`** (only what came over Connect is, and only that can be revoked by name later); a client without a key: its session ends; the link ends, also when the service no longer knows it; the push service says 404 or 410; the device was not here for 14 days |
 | what was announced last, for each thread | the machine, beside it | with the thread |
-| that notices are on, "Only when a thread needs you", and the ids of the machines that have the address | the phone's browser; the option also the machine with the address | when it is turned off, or signed out |
+| that notices are on, "Only when a thread needs you", whose they are, and the ids of the machines that have the address | the phone's browser; the option also the machine with the address | when it is turned off, or signed out |
 | the browser's own subscription, and the notices still shown | the phone's browser | at the same moment. Did that fail (no network), it is tried again at every opening of the page while the notices are off. **If the page is never opened again after that**, notices arrive until the machine forgets the device: at most 14 days after the last visit |
 
 - **Which addresses.** `https`, port 443, no user, no redirect followed, and the host one of: below `push.apple.com`,
@@ -311,6 +311,9 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
   Clerk loads the page anew when somebody signs out, and the account's machines are never connected in that new page. So there the page tells
   them with the address and token that it still has stored for each, before it lets go of them. That token lasts an hour and is renewed while the
   page is used; with one that has ended the machine is not told, as if it were off.
+- **Another account on this phone** never gets the first one's address. "Use another account" on `/connect` signs out without loading anew, and
+  the same clean-up runs there. The page keeps whose notices they are: when somebody else is signed in at an opening and it never saw the sign-out,
+  they end before that account becomes active. An address that could not be ended is marked, and whoever turns the notices on next gets a new one.
 - **A machine that leaves the account** may have been taken over. It keeps the addresses if it likes, and any linked machine's signature
   fits, as all share one key. So the page subscribes anew when a machine it gave the address to is no longer in the account, at once or at its next
   opening, and gives the new address to the others. One that it is still paired with is told `N/off` first, and does not get the new one.

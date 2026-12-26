@@ -438,7 +438,9 @@ and without the folder there is nothing of this.
   later: then only what is new comes. What was said since in a thread that is here already does not come.
 - **Claude Code and Codex**: in the app, Settings → Projects → "Import projects and their threads". You choose the sessions.
 
-Keys and sign-ins do not come. The agent goes through them with you afterwards, one at a time.
+Keys and sign-ins do not come, unless one is written into a chat, a command, an address or a workflow, or into a variable that
+does not look like a key: those come as they are. The agent goes through the missing ones with you afterwards, one at a time.
+A key that an earlier import brought stays where it is. Mark its variable as sensitive in Settings, and talia keeps it as a secret.
 
 talia's database from before is kept beside it, as `~/.talia/userdata/statev2.sqlite.before-import-…`, and what came is
 written down in `imported-….txt` there.
@@ -549,7 +551,8 @@ in what both work with:
   while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
-  `talia mcp url` prints the address an outside agent on this machine connects to.
+  `talia mcp url` prints the address you give an outside agent: with Talia Connect on, the one that
+  Claude and ChatGPT reach from the internet, else the one for agents on this machine.
   `talia feedback --kind … --subject … --expected … --actual …` and `talia feedback list` keep
   and show reports about talia on this machine; nothing is sent.
   `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the

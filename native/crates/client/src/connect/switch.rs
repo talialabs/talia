@@ -127,6 +127,13 @@ impl LinkState {
         (is_name && !over_connect(&address)).then_some(address)
     }
 
+    /// Whether the machine was reached from outside when it last looked. None when it has not looked.
+    #[must_use]
+    pub fn is_reached(&self) -> Option<bool> {
+        let looked = self.reachability.as_ref()?;
+        Some(matches!(looked, Reachability::Reachable { .. }))
+    }
+
     /// `cloudChangeReplacesLink` for turning it on. Also of one whose link is gone and whose tunnel
     /// is not yet.
     pub(super) fn needs_link(&self) -> bool {
@@ -262,12 +269,20 @@ pub struct Facts<'a> {
     pub ssh: Option<&'a Target>,
 }
 
+/// "There" alone is read as the computer that the line is typed on.
+fn not_usual(machine: &str) -> String {
+    format!(
+        "If talia is not there on {machine}, it is installed in another place: run the program of \
+         its server with `connect` after it."
+    )
+}
+
 /// What to run on the machine, where it cannot be switched from here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub line: String,
-    /// What to do when that is not there. None for a line that the machine itself gave.
-    pub otherwise: Option<&'static str>,
+    /// What to do when talia is not there. None for a line that the machine itself gave.
+    pub otherwise: Option<String>,
 }
 
 /// What stands at the end of the row.
@@ -324,8 +339,6 @@ const UNCHECKED: &str = "Talia Connect is on. Reachability has not been checked 
 // Not upstream's from here on.
 /// The usual place, for a server that does not say how it is called.
 const USUAL: &str = "~/.local/share/talia-app/talia connect";
-const NOT_USUAL: &str = "If that is not there, talia is installed in another place: run the \
-    program of its server with `connect` after it.";
 /// Longer is no call.
 const LONGEST: usize = 1000;
 const PAIR_AGAIN: &str = "To switch it from here instead, pair the machine again with a new \
@@ -388,17 +401,19 @@ impl Row {
     /// where the command is named.
     fn on_host(facts: &Facts<'_>, why: &str, line: Option<&str>) -> Self {
         let ssh = facts.ssh.filter(|_| !facts.this_computer);
-        let there = if facts.this_computer || ssh.is_some() {
+        // Where talia runs, and where the line is typed: SSH leads from the one to the other.
+        let machine = if facts.this_computer {
             "this computer"
         } else {
             facts.name.unwrap_or("that machine")
         };
+        let there = ssh.map_or(machine, |_| "this computer");
         let row = Self::new(&format!("{why} on {there}:"), Control::Nothing);
         let command = line.unwrap_or(USUAL);
         Self {
             command: Some(Command {
                 line: ssh.map_or_else(|| command.to_owned(), |ssh| ssh.runs(command)),
-                otherwise: line.is_none().then_some(NOT_USUAL),
+                otherwise: line.is_none().then(|| not_usual(machine)),
             }),
             ..row
         }
@@ -830,11 +845,37 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn where_the_usual_command_is_not_is_said_with_the_machine() {
+        let target = Target::typed("workshop", "", "").expect("a target");
+        for (this_computer, ssh, on, not_on) in [
+            (false, None, "Workshop", "Workshop"),
+            // Typed here, but it is the other machine that has it or not.
+            (false, Some(target.clone()), "this computer", "Workshop"),
+            (true, Some(target), "this computer", "this computer"),
+        ] {
+            let shown = row(&off(), |case| {
+                case.known = Known::Old;
+                (case.name, case.ssh) = (Some("Workshop"), ssh);
+                case.this_computer = this_computer;
+            });
+            assert!(shown.words.ends_with(&format!("on {on}:")), "{shown:?}");
+            let words = shown.command.and_then(|command| command.otherwise);
+            let words = words.expect("what to do without it");
+            let start = format!("If talia is not there on {not_on}, ");
+            assert!(words.starts_with(&start), "{words}");
+        }
+    }
+
+    #[test]
     fn a_server_that_does_not_say_its_command_has_the_usual_one() {
         let usual = |shown: Row| {
             let command = shown.command.expect("a command");
             assert_eq!(command.line, USUAL);
-            assert_eq!(command.otherwise, Some(NOT_USUAL));
+            let words = command.otherwise.expect("what to do without it");
+            assert!(
+                words.starts_with("If talia is not there on that machine, "),
+                "{words}"
+            );
         };
         usual(row(&off(), |case| case.known = Known::Old));
         let mut old = off();

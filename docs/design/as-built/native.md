@@ -3632,10 +3632,19 @@ words), `app/src/app/access.rs`, `access_view.rs`.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
   brands' logos and with talia's name. The web app opens it only over T3
-  Connect. Here the URL is the one this app reaches the server at, offered when
-  it is HTTPS or loopback; for a private address only the apps run by commands
-  and "Something else…" are offered. App links of their own schemes are not
-  opened. The line of linked machines and managed-policy refusals are not built.
+  Connect. Here the URL is that of the machine's Talia Connect tunnel once the
+  machine was reached there, else the one this app reaches the server at, when
+  that is HTTPS or loopback. Without a public address only the apps run by
+  commands and "Something else…" are offered, and below them stands what the
+  others need, with the row "Talia Connect" of the page itself, so there is one
+  switch with one set of rules. "Check again" has the machine look at its tunnel
+  (`POST /api/connect/reachability`); without a press it is asked every five
+  seconds while the dialog waits. If the tunnel closes under an app in a cloud,
+  its step gives way to that part: "Open in Claude" never opens with a local
+  address. The way in is the same as before: the tunnel already let `/mcp` and
+  its sign-in through (`talia-server/src/tunnel.rs`, `OPEN`), and the code is
+  what gives access. App links of their own schemes are not opened. The line of
+  linked machines and managed-policy refusals are not built.
 
 ### Devices of Talia Connect
 
@@ -5121,6 +5130,13 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   token that the service turns down before its end is renewed at once, as the clock may have been set
   back, but not twice within ten minutes. A renewal that did not come about is tried at the next use.
 - Signing out tells the sign-in service that the renewing token is over, and waits for no answer.
+- When the browser has come back, with a yes or a no, the app comes to the front (`Account::takes_return`, as
+  `focusWindow` of `@clerk/electron`); not when nobody answered in time. Whether the system lets it is the system's word.
+- "Manage account" opens the settings of our page, whose account menu at the foot has Clerk's pages: the app has no
+  session of Clerk's own to show them. The browser stays signed in there when the app signs out, and `/connect` sends
+  whoever is signed in straight on, so another account needs a sign-out there too. The row says so.
+- The sign-in stands below the settings' list and does not scroll with it. The search finds it and the account as
+  "Talia Connect account" (`preferences::CONNECT_ACCOUNT`), which upstream's search does not.
 - The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through
   `Keys` works over Connect. A request has `Authorization: DPoP` and a proof of its own; a ticket in
   a path is proven as well. A 401 is answered with one new session and the request again, once.
