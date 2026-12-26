@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::Bytes;
-use hyper::{Method, Request, StatusCode, header};
+use hyper::{Method, Request, Response, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -99,7 +99,7 @@ pub(crate) async fn public(
     trust: &Trust,
     agent: &str,
     largest: usize,
-) -> Result<(StatusCode, Bytes), HttpError> {
+) -> Result<Response<Bytes>, HttpError> {
     let at = url.as_str();
     let request = Request::builder()
         .uri(&url[url::Position::BeforePath..url::Position::AfterQuery])
@@ -108,10 +108,10 @@ pub(crate) async fn public(
         .header(header::ACCEPT, "application/json")
         .body(Full::new(Bytes::new()))
         .map_err(|error| HttpError::Unreachable(at.to_owned(), error.to_string()))?;
-    send_one(PATIENCE, at, url, trust, request, largest).await
+    send_whole(PATIENCE, at, url, trust, request, largest).await
 }
 
-/// One request on a connection of its own, and its whole answer.
+/// The status and the body of [`send_whole`].
 pub(crate) async fn send_one(
     patience: Duration,
     origin: &str,
@@ -120,6 +120,19 @@ pub(crate) async fn send_one(
     request: Request<Full<Bytes>>,
     largest: usize,
 ) -> Result<(StatusCode, Bytes), HttpError> {
+    let answer = send_whole(patience, origin, url, trust, request, largest).await?;
+    Ok((answer.status(), answer.into_body()))
+}
+
+/// One request on a connection of its own, and its whole answer.
+async fn send_whole(
+    patience: Duration,
+    origin: &str,
+    url: &Url,
+    trust: &Trust,
+    request: Request<Full<Bytes>>,
+    largest: usize,
+) -> Result<Response<Bytes>, HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
     };
@@ -136,13 +149,13 @@ pub(crate) async fn send_one(
             .send_request(request)
             .await
             .map_err(|error| failed(&error))?;
-        let status = answer.status();
-        let body = Limited::new(answer.into_body(), largest)
+        let (head, body) = answer.into_parts();
+        let body = Limited::new(body, largest)
             .collect()
             .await
             .map_err(|error| HttpError::Unreadable(error.to_string()))?
             .to_bytes();
-        Ok((status, body))
+        Ok(Response::from_parts(head, body))
     };
     tokio::time::timeout(patience, answer)
         .await

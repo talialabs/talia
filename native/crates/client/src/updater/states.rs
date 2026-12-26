@@ -110,6 +110,28 @@ impl Update {
         }
     }
 
+    /// It will be looked later: nothing is known, also not that something is wrong.
+    pub fn check_put_off(&mut self) {
+        if self.status == Status::Checking || self.failed == Some(Failed::Check) {
+            let is_ready = self.downloaded.is_some();
+            let status = if is_ready {
+                Status::Downloaded
+            } else {
+                Status::Idle
+            };
+            self.settle(status, None, None);
+            self.can_retry = is_ready;
+        }
+    }
+
+    /// Whether this version was found before and could not be fetched or installed: that it is
+    /// still the newest is no reason to say so no longer.
+    #[must_use]
+    pub fn has_failed_with(&self, version: &str) -> bool {
+        matches!(self.failed, Some(Failed::Download | Failed::Install))
+            && self.version() == Some(version)
+    }
+
     pub fn found(&mut self, version: &str) {
         let is_ready = self.downloaded.as_deref() == Some(version);
         self.available = Some(version.to_owned());
@@ -322,6 +344,30 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn a_look_that_is_put_off_leaves_nothing_wrong_and_what_lies_ready() {
+        let update = || Update::new("0.1.0", true, true);
+        let mut checked = update();
+        checked.check_started();
+        checked.check_put_off();
+        assert_eq!(checked, update());
+        checked.check_failed("Away.");
+        checked.check_put_off();
+        assert_eq!(checked, update());
+        let mut ready = update();
+        ready.download_done("0.2.0");
+        let before = ready.clone();
+        ready.check_started();
+        ready.check_put_off();
+        assert_eq!(ready, before);
+        ready.install_failed("Busy.");
+        let failed = ready.clone();
+        ready.check_put_off();
+        assert_eq!(ready, failed);
+        assert!(ready.has_failed_with("0.2.0"));
+        assert!(!ready.has_failed_with("0.3.0"));
+    }
 
     fn take(update: &mut Update, step: &str, given: &Value) {
         let words = given.as_str().unwrap_or_default();

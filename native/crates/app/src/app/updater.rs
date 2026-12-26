@@ -340,11 +340,19 @@ impl State {
             || self.watcher.is_some()
     }
 
-    pub(super) fn look_started(&mut self) {
+    /// Unasked, it is said only where nothing was known yet: else nothing is drawn for a look.
+    pub(super) fn look_started(&mut self, asked: bool) {
         let update = self.update.as_mut();
+        let update = update.filter(|update| asked || update.status == Status::Idle);
         // An offer stays on screen while it is looked again.
         if let Some(update) = update.filter(|update| !update.is_offered()) {
             update.check_started();
+        }
+    }
+
+    pub(super) fn look_put_off(&mut self) {
+        if let Some(update) = &mut self.update {
+            update.check_put_off();
         }
     }
 
@@ -533,7 +541,7 @@ impl App {
                 if ready.is_some_and(|ready| releases::offered(&newer.version, ready)) {
                     // The release after it was taken back. What lies ready stays.
                     update.found_none();
-                } else {
+                } else if newer.folder.is_some() || !update.has_failed_with(&newer.version) {
                     update.found(&newer.version);
                 }
             }
