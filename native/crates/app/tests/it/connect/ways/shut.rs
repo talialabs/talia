@@ -20,9 +20,11 @@ const DENIED: &str = "The Keychain did not give the token: Denied";
 
 /// A Keychain that gives everything but the tokens of paired machines, when a test says so.
 #[derive(Debug, Default)]
-struct Keychain {
+pub(super) struct Keychain {
     entries: Mutex<BTreeMap<String, String>>,
     refuses: AtomicBool,
+    /// It takes no token.
+    pub(super) full: AtomicBool,
     /// How often it was asked for a token that it did not give.
     refused: AtomicUsize,
 }
@@ -42,6 +44,9 @@ impl Vault for Keychain {
     }
 
     fn set(&self, account: &str, token: &str) -> io::Result<()> {
+        if of_machine(account) && self.full.load(Ordering::SeqCst) {
+            return Err(io::Error::other("Full"));
+        }
         let mut entries = self.entries.lock().expect("entries");
         entries.insert(account.to_owned(), token.to_owned());
         Ok(())
@@ -63,7 +68,7 @@ impl Keychain {
 }
 
 /// [`stage`] with the tokens in a Keychain.
-fn locked_stage() -> (Stage, Door, Arc<Keychain>) {
+pub(super) fn locked_stage() -> (Stage, Door, Arc<Keychain>) {
     let (mut stage, door) = stage();
     let plain = stage.store().open(MACHINE).expect("saved");
     let keychain = Arc::new(Keychain::default());
@@ -217,6 +222,8 @@ fn another_copy_that_signs_out_leaves_it_with_its_pairing() {
     until(&mut runtime, "its own way alone", |_| {
         ways(&stage) == [&*door.origin]
     });
+    // The other looks for the sign-in once each time that it asks.
+    until_forgotten(&stage, &mut runtime);
     asks_again(&mut other);
     until(&mut other, "the end there", |runtime| {
         runtime.state.connect_who().is_none()
@@ -386,12 +393,12 @@ fn quick_moves_go_on_from_the_newest_order() {
 }
 
 /// The other end of SSH: a scripted `ssh`, and a folder whose record names the machine's port.
-struct Ssh {
-    folder: TempDir,
+pub(super) struct Ssh {
+    pub(super) folder: TempDir,
 }
 
 impl Ssh {
-    fn to(machine: &str) -> Self {
+    pub(super) fn to(machine: &str) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let at = folder.path();
         let home = at.join("there");
@@ -422,7 +429,7 @@ impl Ssh {
     }
 
     /// `ssh` as this computer has it, at home or away from it.
-    fn options(&self, home: bool) -> Options {
+    pub(super) fn options(&self, home: bool) -> Options {
         let at = self.folder.path();
         Options {
             ssh: at.join(if home { "ssh" } else { "away" }),
@@ -433,7 +440,7 @@ impl Ssh {
     }
 }
 
-fn program(file: &PathBuf, text: &str) {
+pub(super) fn program(file: &PathBuf, text: &str) {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::write(file, text).expect("the script");
     std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).expect("a program");
@@ -547,7 +554,7 @@ fn a_way_over_ssh_beside_another_address_ends_with_its_own_removal() {
 }
 
 /// What the machine gives when it is paired once more.
-const NEW: &str = "made-up token of the new pairing";
+pub(super) const NEW: &str = "made-up token of the new pairing";
 
 /// The machine is added over SSH while the token of its old pairing cannot be had. What is new
 /// stays: nobody asks for the old token, and how the machine is reached is not forgotten.

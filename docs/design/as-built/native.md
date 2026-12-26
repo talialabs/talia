@@ -5045,6 +5045,36 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   left once the file is read again (`App::follow_saved`).
 - One way over SSH for each machine: `ssh.json` and all that the app holds for SSH go by the machine. Upstream
   can have several. It ends when no way over SSH is left (`App::keeps_ssh`).
+- "Add route" (`add_way.rs`) is upstream's `AddEnvironmentDialog` with a `targetEnvironment`, on the pairing
+  page. What answers has to say that it is this machine before the one-time code is sent, over SSH before a
+  code is even asked for (upstream asks for the code first there). `Store::add_way` only ever adds: no other
+  way gives its place, which server is shown does not change, and a token that could not be kept in the file
+  is taken out of the Keychain again, so there is no "Save again" for it. The screen of the machine stays; its
+  client is told of the way with the token that was just given (`App::begin_added_way`), so the Keychain is
+  not asked. An answer that comes after the page was left is kept all the same, unless the machine was
+  removed. Different from upstream: an address that the machine has already is refused in words, before the
+  code is used. There a second pairing renews that way's token; here that is "Pair again" at the way, which
+  is offered when its token is refused or gone. This computer's own server has no list and no "Add route".
+  The page does one thing at a time, as the dialog: while one way is being added the others cannot be begun.
+- An attempt over SSH whose page is left is given up until its code is asked for (`OneCode` in `app/ssh.rs`);
+  from then on it goes on and is kept (`registerSshConnection` in upstream's `onboarding.ts`, which goes on from
+  the start). A question that nobody sees the page of any more is so not asked. Until that one has ended, the
+  same machine is not added over SSH again: that would use a second code.
+- SSH may ask for a password, so where another way comes before it the connection over SSH is made only
+  once it is needed (`App::ssh_when_needed`): the machine has been away for 3 s, or 10 s where a way comes after
+  SSH or Talia Connect is among the ways, which are waited for (at the start the sign-in is read first), and the
+  time that the computer slept does not count; or SSH was put first, also after a failed try, as `reorderRoutes` in upstream's
+  `registry.ts` makes a new connection. One that failed is else tried once more after the machine was reached in
+  between. One that ends waits in the same way. "Connect" on the row makes it at once.
+- While any other way carries the machine, also Talia Connect behind SSH, SSH is not begun. Upstream's
+  `checkBetterRoutes` (`supervisor.ts`) goes over only to a route that says "ready", and `checkRoute` in
+  `driver.ts` says "unchecked" of SSH. Only when it connects does upstream begin SSH before Connect; here Connect
+  gets its 10 s first. Another copy of the app may have taken the way over SSH or the machine away, and this one
+  hears of that only when it reads the file: so it does that before each `ssh` for a saved machine
+  (`App::ssh_was_taken_away`), and nothing asks for a password that nobody needs.
+- Whoever answers can claim to be a saved machine, so "Add environment" asks also where nothing goes for it: a
+  machine known over Talia Connect alone gets the address or SSH beside that, and the question says so. The
+  made-up addresses (`.invalid`) are never shown (`ssh_view::name_of_way`).
 - It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of
   the sign-in (`Store::remove_left`), and when the account does not list the machine any more
   (`Store::leave_account`), which a second list has to say, asked for after the first: another running
@@ -5066,9 +5096,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   After another own way has become the first, the next start has no copy to show until it is connected.
 - SSH that does not get there (away from home) is no such case: the door is open and leads nowhere, so the
   client is there and the account is the next way.
-- Not built: adding a further way of its own to a machine from the list; upstream's memory of the way that
-  worked last, for the start; learned routes. `checkHttpOrigin` is no check of a pairing link: upstream asks
-  by it whether the HTTP address still answers after an upload or a picture failed.
+- Not built: upstream's memory of the way that worked last, for the start; learned routes. `checkHttpOrigin` is no
+  check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
 ### Linking a machine (`connect/link.rs`)
 

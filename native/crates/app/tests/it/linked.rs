@@ -519,7 +519,10 @@ fn a_code_entered_by_hand_is_for_the_machine_of_the_thread() {
     runtime.click("connect");
     // A scene is not woken: the answer is looked for.
     let asked = Instant::now();
-    while !says(&runtime, "Another server answers at") {
+    while !says(
+        &runtime,
+        "a different machine. Add it as its own environment",
+    ) {
         assert!(asked.elapsed() < Duration::from_secs(60), "not refused");
         runtime.update(|app, tx| {
             talia_native::app::poll(app, 0.0, tx);

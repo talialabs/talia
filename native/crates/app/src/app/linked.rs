@@ -20,6 +20,7 @@ use crate::app::notices::Notice;
 use crate::app::one_row::Came;
 use crate::app::right::Surface;
 use crate::app::{App, Aside, Main, PaneId, Screen, WHOLE};
+use crate::ssh_view::name_of_way;
 use talia_native_client::connection::State as Connection;
 
 #[derive(Default)]
@@ -673,12 +674,19 @@ impl App {
             }
             Dialled::Unreachable => return true,
         };
-        if (!stayed || ended.unasked) && self.store.elsewhere(&session).is_some() {
+        let was = self.store.elsewhere(&session);
+        if let Some(was) = was.filter(|_| !stayed || ended.unasked) {
             // The question would come over what the person does meanwhile.
             if let Some(main) = self.main_mut() {
                 let title = format!("Could not connect to {}", ended.label);
-                let words = "It is saved here with another address. \"Connect to interact\" in its \
-                             thread asks whether to replace that.";
+                let (saved, asks) = match name_of_way(&was) {
+                    Some("SSH") => ("You reach it over SSH", "replace that"),
+                    Some(_) => ("You reach it over Talia Connect", "add its address"),
+                    None => ("It is saved here with another address", "replace that"),
+                };
+                let words = format!(
+                    "{saved}. \"Connect to interact\" in its thread asks whether to {asks}."
+                );
                 main.notify(Notice::error(title).text(words));
             }
             return true;
