@@ -18,14 +18,18 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize, Serializer};
 
-use crate::connect::over_connect;
+use crate::connect::{no_token, over_connect};
 
 /// What Talia Connect keeps. A child, so that its files are written as the sessions are.
 pub(crate) mod connect;
 /// The one place that sends the token. A child of this module, so that it can read it.
 pub(crate) mod keys;
+/// The machines of an account. A child for the same reason.
+mod of_account;
 /// What a person removed. A child for the same reason.
 mod removed;
+
+pub use of_account::Adopted;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
 /// can read it: whoever else holds a session hands it to one of them.
@@ -515,6 +519,11 @@ impl Store {
         if !session.token.is_empty() {
             return Ok(session);
         }
+        // It never had one. A version from before Talia Connect moved the word in its place away.
+        if over_connect(&session.origin) {
+            session.token = no_token();
+            return Ok(session);
+        }
         let account = account(&session.environment_id, &session.origin);
         let why = match self.vault.as_ref().map(|vault| vault.get(&account)) {
             None => Locked::ElsewhereKept,
@@ -727,9 +736,11 @@ impl Store {
             );
         }
         match &self.vault {
-            None if theirs
-                .iter()
-                .any(|entry| entry["token"].as_str() == Some("")) =>
+            None if theirs.iter().any(|entry| {
+                // One over Talia Connect has none, whatever an older version made of it.
+                entry["token"].as_str() == Some("")
+                    && !entry["origin"].as_str().is_some_and(over_connect)
+            }) =>
             {
                 return Err(io::Error::other(
                     "Its token is in the Keychain of the signed talia: remove it there.",

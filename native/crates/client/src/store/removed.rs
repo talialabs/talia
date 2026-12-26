@@ -76,6 +76,12 @@ impl Store {
         self.write_removed(&removed)
     }
 
+    /// Whether a person removed this server under this sign-in.
+    pub(super) fn was_removed(&self, environment_id: &str, sign_in: &str) -> bool {
+        let removed = self.removed_under(Some(sign_in)).servers;
+        removed.iter().any(|one| one == environment_id)
+    }
+
     /// It is saved again. Called with the lock held.
     pub(super) fn is_back(&self, environment_id: &str) {
         let bytes = bytes_of(&self.removed_file()).ok().flatten();

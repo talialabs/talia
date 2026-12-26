@@ -235,6 +235,12 @@ impl Account {
         &self.0
     }
 
+    /// Which service this is the account of, as the store tells them apart. No secret.
+    #[must_use]
+    pub fn place(&self) -> String {
+        self.0.asker.place.name()
+    }
+
     /// Whether somebody is signed in.
     #[must_use]
     pub fn sign_in_state(&self) -> SignIn {

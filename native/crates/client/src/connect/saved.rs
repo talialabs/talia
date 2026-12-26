@@ -7,12 +7,16 @@
 
 use super::service::Linked;
 use crate::offline::digest;
-use crate::store::Session;
+use crate::store::{Session, Token};
 
 const SCHEME: &str = "https://";
 const TAIL: &str = ".connect.invalid";
 /// In the place of a token.
 const NONE: &str = "talia-connect";
+
+pub(crate) fn no_token() -> Token {
+    NONE.into()
+}
 
 fn origin(sign_in: &str) -> String {
     format!("{SCHEME}{}{TAIL}", &digest(sign_in)[..16])
@@ -37,6 +41,6 @@ pub fn saved(sign_in: &str, linked: &Linked) -> Session {
         origin: origin(sign_in),
         environment_id: linked.environment_id.clone(),
         label: linked.label.clone(),
-        token: NONE.into(),
+        token: no_token(),
     }
 }
