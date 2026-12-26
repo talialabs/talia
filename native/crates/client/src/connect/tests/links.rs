@@ -624,6 +624,50 @@ async fn how_a_machine_stands_is_read_or_not_known() {
 }
 
 #[tokio::test]
+async fn webhooks_are_held_for_a_machine_and_the_rest_stays() {
+    const PREFERENCES: &str = "machine/api/connect/preferences";
+    let stage = Stage::new().await;
+    let press = async |on: bool| {
+        let (tell, mut told) = mpsc::unbounded_channel();
+        link::begin(stage.paired(), link::Ask::Hold { on }, move |heard| {
+            let _ = tell.send(heard);
+        });
+        let heard = tokio::time::timeout(PATIENCE, told.recv()).await;
+        match heard.expect("in time") {
+            Some(link::Heard::Held(held)) => held,
+            other => panic!("{other:?}"),
+        }
+    };
+    let refused = press(true).await.expect_err("it has no tunnel");
+    assert!(refused.words.contains("not on"), "{refused:?}");
+    assert_eq!(stage.times(PREFERENCES), 0);
+
+    stage.linked_to("user_1");
+    stage.set("publishAgentActivity", json!(true));
+    for on in [true, false] {
+        let state = press(on).await.expect("it is changed");
+        assert_eq!(state.hold_webhooks_while_offline, Some(on));
+        // As it was, and not as the page had it.
+        assert!(state.publish_agent_activity);
+        assert_eq!(stage.state()["holdWebhooksWhileOffline"], on);
+    }
+    let refusal =
+        json!({"_tag": "EnvironmentHttpInternalServerError", "message": "The relay is away."});
+    stage.instead(PREFERENCES, 500, refusal);
+    let words = "Could not update environment cloud preferences: The relay is away.";
+    assert_eq!(press(true).await.expect_err("refused").words, words);
+    // A server that knows nothing of it says yes, and holds nothing.
+    let mut old = stage.state();
+    old.as_object_mut()
+        .expect("a state")
+        .remove("holdWebhooksWhileOffline");
+    stage.instead(PREFERENCES, 200, old);
+    let refused = press(true).await.expect_err("it does not hold them");
+    assert!(refused.words.contains("Update it"), "{refused:?}");
+    assert_eq!(format!("{:?}", link::Ask::Hold { on: true }), "Hold(true)");
+}
+
+#[tokio::test]
 async fn no_secret_is_in_what_a_person_sees() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;

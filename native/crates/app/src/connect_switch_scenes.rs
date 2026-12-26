@@ -49,8 +49,8 @@ pub fn unlinked() -> Value {
 pub fn linked() -> Value {
     json!({"linked": true, "cloudUserId": "user_1", "relayUrl": "https://relay.example.org",
         "relayIssuer": "https://relay.example.org", "managedTunnelActive": true,
-        "publishAgentActivity": false, "linkRevoked": false, "linkableHere": true,
-        "reachability": {"status": "reachable", "checkedAt": "2026-12-21T11:59:40.000Z",
+        "publishAgentActivity": false, "holdWebhooksWhileOffline": false, "linkRevoked": false,
+        "linkableHere": true, "reachability": {"status": "reachable", "checkedAt": "2026-12-21T11:59:40.000Z",
             "readyConnections": 4, "protocol": "quic"}})
 }
 
@@ -61,11 +61,15 @@ pub fn asked(main: &Main) -> Vec<(u64, Option<bool>)> {
         return Vec::new();
     };
     let asked = actions.iter().filter_map(|action| match action {
+        Action::Connect {
+            ask: Ask::Hold { .. },
+            ..
+        } => None,
         Action::Connect { number, ask } => Some((
             *number,
             match ask {
-                Ask::State => None,
                 Ask::Switch { on, .. } => Some(*on),
+                Ask::State | Ask::Hold { .. } => None,
             },
         )),
         _ => None,
@@ -83,6 +87,22 @@ pub fn says(main: &mut Main, state: &Value) {
         let heard = Heard::State(Known::Read(state));
         main.heard(Event::Connect { number, heard });
     }
+}
+
+/// What "Hold webhooks while offline" was switched to, in turn, with the numbers.
+#[must_use]
+pub fn holds(main: &Main) -> Vec<(u64, bool)> {
+    let Server::Scripted(actions) = &main.server else {
+        return Vec::new();
+    };
+    let holds = actions.iter().filter_map(|action| match action {
+        Action::Connect {
+            number,
+            ask: Ask::Hold { on },
+        } => Some((*number, *on)),
+        _ => None,
+    });
+    holds.collect()
 }
 
 /// What comes of the last press.

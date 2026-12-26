@@ -45,6 +45,7 @@ pub mod commits;
 pub mod companions;
 pub mod connect;
 mod connect_devices;
+pub(crate) mod connect_requests;
 mod connect_switch;
 pub mod continuation;
 pub mod conversation;
@@ -475,6 +476,8 @@ pub struct App {
     pub everything: everything::State,
     /// The devices that came in through Talia Connect, on every server.
     connect_devices: connect_devices::Devices,
+    /// The machines that ask to join the person's account.
+    pub(crate) connect_requests: connect_requests::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -763,6 +766,7 @@ pub struct Main {
     pub resume: resume::State,
     access_extras: access_extras::State,
     connect_devices: connect_devices::State,
+    joins: connect_requests::Message,
     connect_switch: connect_switch::State,
     restoring: restoring::State,
 }
@@ -1013,6 +1017,7 @@ impl App {
             sweep: None,
             second: second_machine::State::default(),
             connect_devices: connect_devices::Devices::default(),
+            connect_requests: connect_requests::State::default(),
         };
         let device = app.store.device();
         app.smoothing = smoothing(&device);
@@ -1687,6 +1692,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
+    changed |= app.tend_host_requests(tx);
     changed |= app.tend_connect_switch(tx);
     changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
@@ -2175,6 +2181,7 @@ impl Main {
             resume: resume::State::default(),
             access_extras: access_extras::State::default(),
             connect_devices: connect_devices::State::default(),
+            joins: connect_requests::Message::default(),
             connect_switch: connect_switch::State::default(),
         }
     }

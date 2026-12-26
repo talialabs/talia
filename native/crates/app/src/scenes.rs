@@ -146,6 +146,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
     crate::connect_devices_scenes::ALL,
+    crate::connect_requests_scenes::ALL,
     crate::connect_scenes::ALL,
     crate::connect_switch_scenes::ALL,
     crate::tools_scenes::ALL,

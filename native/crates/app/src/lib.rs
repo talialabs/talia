@@ -82,6 +82,8 @@ mod comment_help_view;
 pub mod compaction;
 pub mod composer;
 pub mod connect_devices_scenes;
+mod connect_requests_scenes;
+mod connect_requests_view;
 mod connect_scenes;
 pub mod connect_switch_scenes;
 mod connect_view;
@@ -982,10 +984,20 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.help_look(talia_native_parts::tooltip::look(look.paint()));
     let main = match &app.screen {
         Screen::Pairing(form) => {
-            let page = pairing::view(app, form, dark).grow(1.0);
+            // Nor from a machine that asks to join the account and is gone: the nearest button would
+            // be another one's "Add machine".
+            if app.requests_stood() && !app.can_go_back() {
+                cx.no_focus_rescue();
+            }
+            let page = pairing::view(app, form, dark, cx.window_size().1).grow(1.0);
             let quit = window_frame_view::quit_hint(app, dark);
             // Only the outermost element is told when the window loses the keyboard.
             return col()
+                // Those requests scroll with the page, under a pointer that rests.
+                .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
+                    app.presses.moved([at.window_x, at.window_y]);
+                    tx.live_only();
+                })
                 .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
                     app.window_focus(focused);
                     tx.wake_at_unix_key(terminal_view::WAKE, app.time());
@@ -1160,6 +1172,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     questions.extend(everything_view::window(app, dark));
+    questions.extend(connect_requests_view::question(app, dark));
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     let removing = subject

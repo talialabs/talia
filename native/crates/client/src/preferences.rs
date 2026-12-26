@@ -83,6 +83,7 @@ pub const BUILT: &[&str] = &[
     "terminal-close-confirmation",
     "quit-confirmation",
     "in-app-notifications",
+    JOIN_REQUESTS,
     "archive-confirmation",
     "usage-limits-show-used",
     "time-format",
@@ -224,6 +225,7 @@ pub const BUILT: &[&str] = &[
     "mcp-url",
     "preview-tunnel",
     TALIA_CONNECT,
+    "hold-webhooks-while-offline",
     "connect-device-approval",
     // Environments
     "remote-environments",
@@ -294,10 +296,13 @@ const DETAILS_OPEN_ID: &str = "thread-details-start-open";
 pub const LIVE_WORDS: &str = "voice-live-preview";
 /// Whether a machine is in the person's account.
 pub const TALIA_CONNECT: &str = "talia-connect";
+/// Whether it is told that a machine asks to join the person's account. Upstream's
+/// `host-request-notifications`, which has its name in the title.
+pub const JOIN_REQUESTS: &str = "talia-connect-join-requests";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 6]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 7]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -349,6 +354,15 @@ fn own() -> &'static [Item] {
                 windows: false,
             },
             Item {
+                id: JOIN_REQUESTS.to_owned(),
+                title: "Talia Connect join requests".to_owned(),
+                page: "general".to_owned(),
+                terms: vec!["Notifications".to_owned(), "Add machine".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
                 id: LIVE_WORDS.to_owned(),
                 title: "Show words while dictating".to_owned(),
                 page: "voice".to_owned(),
@@ -365,6 +379,7 @@ fn own() -> &'static [Item] {
 fn also(id: &str) -> &'static [&'static str] {
     match id {
         "connect-device-approval" => &["talia connect devices"],
+        "hold-webhooks-while-offline" => &["talia connect"],
         _ => &[],
     }
 }

@@ -90,7 +90,7 @@ fn browser(app: &mut App, dark: bool) {
 }
 
 /// "Studio" is of the account and saved, "Attic" was removed here, and "Barn" is off.
-fn signed_in(app: &mut App, dark: bool, page: Page) {
+pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
     open(app, dark, page);
     let studio = machine("studio", "Studio", "2026-12-20T09:00:00Z", Reach::Online);
     let session = saved(SIGN_IN, &studio.linked);
@@ -131,7 +131,7 @@ fn remove(app: &mut App, dark: bool) {
     app.ask_to_remove(Some("studio"));
 }
 
-fn account(app: &mut App, dark: bool) {
+pub(crate) fn account(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Connect);
     let roster = Arc::make_mut(&mut app.connect.roster);
     roster.machines.truncate(2);
