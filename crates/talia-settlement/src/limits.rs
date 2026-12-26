@@ -20,7 +20,7 @@ use talia_kernel::ImportedWork;
 use talia_model::{
     ClientCommand, CommandId, MessageId, RunId, Thread, ThreadId, Timestamp, TurnItem,
 };
-use talia_store::rusqlite::{Connection, params};
+use talia_store::rusqlite::{Connection, Row, params};
 use talia_store::{Error, Json};
 
 const CANDIDATES: &str = include_str!("sql/limit_candidates.sql");
@@ -100,58 +100,61 @@ pub fn limited(
     };
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
-        let thread = row.get::<_, Json<Thread>>("payload_json");
-        let item = row.get::<_, Json<TurnItem>>("failure_payload_json");
-        let (Json(thread), Json(item)) = match (thread, item) {
-            (Ok(thread), Ok(item)) => (thread, item),
+        match limited_of(row) {
+            Ok(limited) => found.extend(limited),
             // One that cannot be read must not hide the others' limits.
-            (Err(error), _) | (_, Err(error)) => {
-                let run: String = row.get("run_id")?;
-                tracing::warn!(%run, %error, "a thread at a usage limit cannot be read");
-                continue;
+            Err(error) => {
+                let run = row.get::<_, String>("run_id").ok();
+                tracing::warn!(run, %error, "a thread at a usage limit cannot be read");
             }
-        };
-        let session_error: Option<String> = row.get("last_error")?;
-        let failure = match &item {
-            TurnItem::Error(item) => Some(&item.failure),
-            _ => None,
-        };
-        let summary = talia_rules::thread_error_summary(failure, session_error.as_deref());
-        if summary.last_error_class != Some(FailureClass::UsageLimit) {
-            continue;
         }
-        let requested: String = row.get("requested_at")?;
-        let completed: Option<String> = row.get("completed_at")?;
-        let (Some(run_requested_at), run_completed_at) =
-            (time(&requested), completed.as_deref().and_then(time))
-        else {
-            continue;
-        };
-        let refusals: i64 = row.get("refusals")?;
-        let source: Option<String> = row.get("continuation_of_run_id")?;
-        let refused_continuation_of = source
-            .filter(|_| refusals > 0)
-            .and_then(|id| RunId::try_from(id).ok());
-        let reset_at = match refused_continuation_of {
-            Some(_) => talia_rules::refused_continuation_retry_at(
-                run_completed_at.unwrap_or(run_requested_at),
-                usize::try_from(refusals).unwrap_or(0),
-            ),
-            None => summary.usage_limit_reset_at.map(str::to_owned),
-        };
-        let Ok(run_id) = RunId::try_from(row.get::<_, String>("run_id")?) else {
-            continue;
-        };
-        found.push(Limited {
-            thread,
-            run_id,
-            reset_at,
-            run_requested_at,
-            run_completed_at,
-            refused_continuation_of,
-        });
     }
     Ok(found)
+}
+
+/// Fails only for what the row holds: the database was read before.
+fn limited_of(row: &Row<'_>) -> talia_store::rusqlite::Result<Option<Limited>> {
+    let Json(thread) = row.get::<_, Json<Thread>>("payload_json")?;
+    let Json(item) = row.get::<_, Json<TurnItem>>("failure_payload_json")?;
+    let session_error: Option<String> = row.get("last_error")?;
+    let failure = match &item {
+        TurnItem::Error(item) => Some(&item.failure),
+        _ => None,
+    };
+    let summary = talia_rules::thread_error_summary(failure, session_error.as_deref());
+    if summary.last_error_class != Some(FailureClass::UsageLimit) {
+        return Ok(None);
+    }
+    let requested: String = row.get("requested_at")?;
+    let completed: Option<String> = row.get("completed_at")?;
+    let (Some(run_requested_at), run_completed_at) =
+        (time(&requested), completed.as_deref().and_then(time))
+    else {
+        return Ok(None);
+    };
+    let refusals: i64 = row.get("refusals")?;
+    let source: Option<String> = row.get("continuation_of_run_id")?;
+    let refused_continuation_of = source
+        .filter(|_| refusals > 0)
+        .and_then(|id| RunId::try_from(id).ok());
+    let reset_at = match refused_continuation_of {
+        Some(_) => talia_rules::refused_continuation_retry_at(
+            run_completed_at.unwrap_or(run_requested_at),
+            usize::try_from(refusals).unwrap_or(0),
+        ),
+        None => summary.usage_limit_reset_at.map(str::to_owned),
+    };
+    let Ok(run_id) = RunId::try_from(row.get::<_, String>("run_id")?) else {
+        return Ok(None);
+    };
+    Ok(Some(Limited {
+        thread,
+        run_id,
+        reset_at,
+        run_requested_at,
+        run_completed_at,
+        refused_continuation_of,
+    }))
 }
 
 /// The next time after `now` at which a thread that waits may be due, in

@@ -84,6 +84,17 @@ async fn a_thread_that_cannot_be_read_does_not_hide_the_others() -> Result<()> {
     assert_eq!(changed.await?, 1);
     assert_eq!(ids(read(&database, None, asked).await?), all);
     assert!(read(&database, Some(&damaged), asked).await?.is_empty());
+
+    // A value beside the thread's own that is not what it should be.
+    let damaged = all.remove(0);
+    let sql = "UPDATE orchestration_v2_projection_runs
+        SET payload_json = json_set(payload_json, '$.usageLimitContinuationOfRunId', 7)
+        WHERE thread_id = ?1";
+    let changed = database
+        .store
+        .write(move |tx| Ok::<_, talia_store::Error>(tx.execute(sql, [damaged])?));
+    assert!(changed.await? > 0);
+    assert_eq!(ids(read(&database, None, asked).await?), all);
     Ok(())
 }
 
