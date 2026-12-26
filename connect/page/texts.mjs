@@ -64,4 +64,17 @@ export const TEXTS = {
     sv: "Länken saknar sin auktoriseringsbegäran. Tryck på ”Sign in” i T3 Code-appen igen.",
     zh: "该链接缺少授权请求。请在 T3 Code 应用中再次点击“Sign in”。",
   },
+  // patches/06: /connect, for the command. "h" is what is typed, in every language.
+  "This works only on the computer where you ran “t3 connect”. If that is another one, type h and press Enter in that terminal instead.": {
+    de: "Das funktioniert nur auf dem Computer, auf dem du „t3 connect“ ausgeführt hast. Ist das ein anderer, tippe stattdessen dort im Terminal h und drücke Enter.",
+    es: "Esto solo funciona en el ordenador donde ejecutaste «t3 connect». Si es otro, escribe h y pulsa Intro en esa terminal.",
+    fr: "Cela ne fonctionne que sur l’ordinateur où vous avez lancé « t3 connect ». Si c’en est un autre, tapez plutôt h puis Entrée dans ce terminal.",
+    ja: "これは「t3 connect」を実行したコンピューターでのみ機能します。別のコンピューターの場合は、代わりにそのターミナルで h と入力して Enter を押してください。",
+    ko: "이 링크는 ‘t3 connect’를 실행한 컴퓨터에서만 작동합니다. 다른 컴퓨터라면 대신 그 터미널에서 h를 입력하고 Enter를 누르세요.",
+    pl: "To działa tylko na komputerze, na którym uruchomiono „t3 connect”. Jeśli to inny komputer, wpisz w tamtym terminalu h i naciśnij Enter.",
+    "pt-BR": "Isto só funciona no computador em que você executou “t3 connect”. Se for outro, digite h e pressione Enter naquele terminal.",
+    ru: "Это работает только на компьютере, где вы запустили «t3 connect». Если это другой компьютер, введите h и нажмите Enter в том терминале.",
+    sv: "Det här fungerar bara på datorn där du körde ”t3 connect”. Är det en annan dator, skriv i stället h och tryck på Enter i den terminalen.",
+    zh: "此链接仅在运行“t3 connect”的电脑上有效。如果那是另一台电脑，请改为在那个终端中输入 h 并按 Enter。",
+  },
 };

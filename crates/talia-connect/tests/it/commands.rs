@@ -417,6 +417,7 @@ async fn a_code_signs_in_from_any_device() {
         "{said}"
     );
     assert!(said.contains("Expires in 10 min"), "{said}");
+    assert!(said.ends_with("\n✓ Approved.\n"), "{said}");
 
     for (answer, why) in [
         (failed(400, "access_denied"), "denied"),

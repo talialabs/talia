@@ -39,11 +39,13 @@ All six end up in the page, where anybody can read them. No secret key belongs h
 
 The page says which of the two it is, and sends the person on to Clerk with that one's client id. An address never brings a client id with it.
 
+The command's address leads back to 127.0.0.1, so it works only in a browser on the computer where the command runs. Opened anywhere else it used to end, after the approval, on a page that cannot be reached. So for the command the page says this and waits for "Continue"; before, it went on by itself before anybody could read. The app's address goes on by itself.
+
 Any program on the person's computer can open this address in the app's name, and so can one on a server whose port is forwarded there (`ssh -L`, or an editor that forwards by itself). So for the app the page says "Only go on if you have just pressed “Sign in” in the Talia app", and asks Clerk to ask (`prompt=consent`, which Clerk does each time anyway). Somebody who is signed in sees the sentence only for a moment, since the page goes on by itself; what stops such a program is the question at Clerk. `connect/service/README.md` says why there are two and what each may do.
 
 ## What is changed, and where
 
-- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own.
+- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own. For the command, `/connect` says on which computer it works.
 - `texts.mjs`: the few texts that the patches add and upstream has no translations of, in all of its languages.
 - `brand/`: our icons (`draw.mjs` draws them from `assets/` and `docs/design/logo/`) and `logo.mjs`.
 - `names.mjs`: upstream's names and ours, and the two texts that stay as they are because they say what is so: the name a linked machine is entered under (`T3 Code · …`), and the default branch prefix (`t3`).
