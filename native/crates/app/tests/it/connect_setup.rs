@@ -3,21 +3,26 @@
 //! that of a stand-in on this computer.
 
 use std::cell::Cell;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::Value;
+use talia_native::SIZE;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::connect_devices_scenes::requires;
 use talia_native::connect_switch_scenes::{asked, linked, no_place, says, told, unlinked};
 use talia_native_client::connect::Told;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, Refusal, settings};
 
 use crate::connect::{Stage, some_frames};
 use crate::double_press::{middle, press as hand, wait};
 use crate::server::until;
 use crate::window::{actions, main_of};
-use crate::{goes_on, later, scene, scene_timed, settle};
+use crate::{goes_on, later, scene, scene_folder, scene_timed, scene_with, settle};
 
 const CARD: &str = "connect-setup-card";
 
@@ -37,10 +42,15 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
 
 /// The server on this computer is shown and stands so, and nobody is signed in.
 fn signed_out(stage: &Stage) -> Runtime<App> {
+    signed_out_in(stage, scene_folder())
+}
+
+/// The same in an app that keeps its files in `folder`.
+fn signed_out_in(stage: &Stage, folder: PathBuf) -> Runtime<App> {
     stage.sets_up.set(true);
     // The account's list is empty: what is in it would become a server of this app.
     stage.there.unlinked.store(true, Ordering::SeqCst);
-    let mut runtime = scene_timed("connect-setup", goes_on);
+    let mut runtime = scene_with(folder, "connect-setup", SIZE, goes_on);
     // The scene's account has it, and the saved servers are read again when that goes: these are
     // not on the disk.
     let known = &mut runtime.state.machines.known;
@@ -271,29 +281,113 @@ fn it_waits_for_words_that_are_typed_and_for_what_is_open() {
     opens(&mut runtime);
 }
 
+/// The person has pressed a key or moved the pointer just now.
+fn just_now() -> Option<Instant> {
+    Some(Instant::now())
+}
+
+fn a_second_ago() -> Option<Instant> {
+    Instant::now().checked_sub(Duration::from_secs(1))
+}
+
+#[test]
+fn it_waits_until_the_person_has_rested_for_a_second() {
+    let stage = Stage::new();
+    let mut runtime = signed_out(&stage);
+    runtime.state.rests_by(just_now);
+    sign_in(&stage, &mut runtime);
+    time_goes_on(&mut runtime);
+    assert!(!has(&runtime, CARD), "while the pointer moves");
+    runtime.state.rests_by(a_second_ago);
+    opens(&mut runtime);
+}
+
+#[test]
+fn a_machine_of_another_account_is_not_offered_and_says_where_that_ends() {
+    let stage = Stage::new();
+    let mut runtime = signed_out(&stage);
+    runtime.state.rests_by(just_now);
+    sign_in(&stage, &mut runtime);
+    some_frames(&mut runtime);
+    let mut state = linked();
+    state["relayUrl"] = Value::from(stage.there.service.as_str());
+    state["cloudUserId"] = Value::from("user_9");
+    says(runtime.state.main_mut().expect("the main screen"), &state);
+    some_frames(&mut runtime);
+    runtime.state.rests_by(a_second_ago);
+    opens(&mut runtime);
+    assert!(has(&runtime, "setup-devices-step"));
+    assert!(!has(&runtime, "setup-steps"));
+    assert!(!has(&runtime, "setup-continue"));
+    assert!(shows(&runtime, "linked to another Talia Connect account"));
+    assert!(shows(&runtime, "Settings → Sharing & access"));
+    assert_eq!(links(&runtime), Vec::<bool>::new());
+}
+
+#[test]
+fn a_list_that_cannot_be_read_again_hides_no_machine() {
+    let runtime = scene("connect-setup-unlisted");
+    assert!(has(&runtime, "setup-unlisted"));
+    assert!(has(&runtime, "setup-add:attic"));
+    let top = |key: &str| element(&runtime, key).expect("it is there").rect[1];
+    assert!(top("setup-unlisted") < top("setup-add:attic"));
+}
+
+#[test]
+fn approval_is_not_said_to_hold_while_the_server_is_away() {
+    let mut runtime = scene_timed("connect-setup", goes_on);
+    let main = runtime.state.main_mut().expect("the main screen");
+    requires(main, true);
+    settle(&mut runtime);
+    let unknown = "what it has now is not known, new devices may get in";
+    assert!(!shows(&runtime, unknown));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    view.connection = Connection::Connecting { failures: 3 };
+    main.show_at_once(view);
+    settle(&mut runtime);
+    assert!(shows(&runtime, unknown));
+    wait(&mut runtime, 1.1);
+    press(&mut runtime, "setup-continue");
+    assert!(has(&runtime, "setup-publish-step"));
+    assert_eq!(links(&runtime), Vec::<bool>::new());
+}
+
 #[test]
 fn a_tick_keeps_it_away_for_this_account_after_another_start_too() {
     let stage = Stage::new();
-    let mut runtime = opened(&stage);
+    let folder = scene_folder();
+    let mut runtime = signed_out_in(&stage, folder.clone());
+    sign_in(&stage, &mut runtime);
+    opens(&mut runtime);
     press(&mut runtime, "setup-never");
     runtime.key(KeyEvent::from(Key::Escape));
     some_frames(&mut runtime);
     assert!(!has(&runtime, CARD));
-    let again = |runtime: &mut Runtime<App>| {
+    let leaves = |runtime: &mut Runtime<App>| {
         runtime.state.sign_out_of_connect();
         until(runtime, "the end", |runtime| {
             runtime.state.connect_who().is_none()
         });
         some_frames(runtime);
-        sign_in(&stage, runtime);
-        time_goes_on(runtime);
     };
-    again(&mut runtime);
+    leaves(&mut runtime);
+    sign_in(&stage, &mut runtime);
+    time_goes_on(&mut runtime);
     assert!(!has(&runtime, CARD));
+    leaves(&mut runtime);
+    drop(runtime);
+
+    // The app is started again: it knows that from its files alone.
+    let mut runtime = signed_out_in(&stage, folder);
+    sign_in(&stage, &mut runtime);
+    time_goes_on(&mut runtime);
+    assert!(!has(&runtime, CARD), "after another start");
 
     // Somebody else has not said so.
+    leaves(&mut runtime);
     *stage.there.user.lock().expect("the user") = "user_2".to_owned();
-    again(&mut runtime);
+    sign_in(&stage, &mut runtime);
     opens(&mut runtime);
 }
 
@@ -334,7 +428,9 @@ fn where_it_cannot_be_linked_the_step_is_left_out_and_says_why() {
 /// "Skip for now" is kept, and the second press of a double click does nothing on what comes.
 #[test]
 fn the_first_start_asks_once_and_can_be_skipped() {
-    let mut runtime = scene_timed("welcome-sign-in", goes_on);
+    let folder = scene_folder();
+    let start = || scene_with(folder.clone(), "welcome-sign-in", SIZE, goes_on);
+    let mut runtime = start();
     assert!(shows(&runtime, "Sign in below for the best experience"));
     assert!(!has(&runtime, "agents"));
     let skip = middle(element(&runtime, "welcome-skip").expect("the button").rect);
@@ -351,6 +447,12 @@ fn the_first_start_asks_once_and_can_be_skipped() {
     // Now it is pressed.
     press(&mut runtime, "more");
     assert!(shows(&runtime, "Fewer agents"));
+
+    // It was written down: the app that is started again does not ask.
+    drop(runtime);
+    let runtime = start();
+    assert!(has(&runtime, "agents"));
+    assert!(!has(&runtime, "welcome-skip"));
 }
 
 #[test]

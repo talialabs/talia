@@ -5101,17 +5101,19 @@ check on every connection that it is that one.
   under the web app's key, and not when the sign-in ends under the open dialog. On an empty first screen
   the request is dropped, as the account's machines come there by themselves.
 - It links the server on this computer (`App::this_computer`) that it named when it opened, whichever is
-  shown, and only by "Continue". It ends no link, and leaves one with another account as it is. The state
+  shown, and only by "Continue". It ends no link, and does not offer a server that is linked to another
+  account, but says where that link is ended (upstream offers it, and its server refuses). The state
   of the link is asked for as on Sharing & access (`want_connect_state`); what a press does, its steps and
   its failures are the switch's own.
 - Approval of new devices is off unless it is ticked. It is saved first, and nothing is linked until the
-  server has confirmed it.
+  server has confirmed it. The row is missing for a server that does not know the setting; upstream shows it.
 - Where nothing can be linked (no permission, the organization's policy, an old server, another account
   service) the first step is left out as upstream does it, and the second says why, which upstream does not.
   Without a server on this computer nothing is said.
 - It comes by itself, so it waits: for a second without a key or a movement of the pointer, until no menu,
   list or dialog is open and the field with the keyboard is empty (a terminal and a password count as
-  full), until a press on the switch that led to the sign-in is through, and up to 10 s for the server to
+  full, and so do a web page and a phone's screen while they have the keyboard: on a Mac the app does not
+  hear a page's keys), until a press on the switch that led to the sign-in is through, and up to 10 s for the server to
   say how it stands (upstream waits for ever, and nobody would see the other machines). A press counts only
   once what it is on has stood for a double click; "Not now" has the keyboard; a press beside it does nothing.
 - Left out: "Publish agent activity", which this app cannot do.

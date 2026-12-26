@@ -7,6 +7,7 @@ use talia_native_client::access;
 use talia_native_client::connect::{Control, SignIn};
 use talia_native_parts::checkbox::Checkbox;
 
+use crate::access_extras_view::approval_words;
 use crate::app::connect_setup::{Offer, Setup, Step};
 use crate::app::{App, Main};
 use crate::connect_view::{SIGN_IN, machine_row, not_yet, under};
@@ -229,7 +230,8 @@ fn turn_approval(setup: &mut Setup) {
 fn can_go_on(main: &Main) -> bool {
     let row = main.connect_row();
     let control = row.map(|row| row.control);
-    matches!(control, Some(Control::Switch { on, ready }) if on || ready)
+    // Nor is it known whether new devices need approval while the server is away.
+    !main.tunnel_stale() && matches!(control, Some(Control::Switch { on, ready }) if on || ready)
 }
 
 /// "Publish": this computer's server, by its name, and whether new devices need approval.
@@ -281,7 +283,7 @@ fn publish_step(look: &Look, app: &App, main: &Main, setup: &Setup) -> El {
     };
     // One that is linked stays so: this dialog ends no link.
     let (on, free) = match control {
-        Control::Switch { on: true, .. } => (!main.connect_is_anothers(), false),
+        Control::Switch { on: true, .. } => (true, false),
         Control::Switch { ready, .. } => (setup.publish, ready && !busy),
         _ => (setup.publish, false),
     };
@@ -299,10 +301,9 @@ fn publish_step(look: &Look, app: &App, main: &Main, setup: &Setup) -> El {
         toggle(
             "setup-approval",
             "Require approval for new devices",
-            "Devices that sign in to your Talia Connect account wait until someone already \
-             connected here approves them.",
+            approval_words(main),
             required || setup.approval,
-            (!required && !busy).then_some(turn_approval),
+            (!required && !busy && !main.tunnel_stale()).then_some(turn_approval),
         )
     });
     let problem = setup.problem.clone().map(|why| (why, false));
@@ -352,26 +353,28 @@ fn devices_step(look: &Look, app: &App) -> El {
         )
     };
     let problem = roster.problem.as_ref().filter(|_| !roster.asking);
-    let rows: Vec<El> = if let Some(problem) = problem {
+    let unlisted = problem.map(|problem| {
         let words = format!("Could not load Talia Connect environments: {problem}");
-        vec![
-            col()
-                .key("setup-unlisted")
-                .role("alert")
-                .px(16.0)
-                .py(12.0)
-                .gap(6.0)
-                .items_start()
-                .child(text(words).font(TINY).color(look.failed).wrap())
-                .child(button(
-                    look,
-                    "setup-again",
-                    "Try again",
-                    ButtonVariant::Neutral,
-                    false,
-                    |app, _| app.refresh_connect(),
-                )),
-        ]
+        col()
+            .key("setup-unlisted")
+            .role("alert")
+            .px(16.0)
+            .py(12.0)
+            .gap(6.0)
+            .items_start()
+            .child(text(words).font(TINY).color(look.failed).wrap())
+            .child(button(
+                look,
+                "setup-again",
+                "Try again",
+                ButtonVariant::Neutral,
+                false,
+                |app, _| app.refresh_connect(),
+            ))
+    });
+    // Those that were heard of before stay.
+    let rows: Vec<El> = if machines.is_empty() && unlisted.is_some() {
+        Vec::new()
     } else if machines.is_empty() && roster.sign_in.is_none() {
         vec![alone("Looking for the environments of your account…")]
     } else if machines.is_empty() {
@@ -425,7 +428,7 @@ fn devices_step(look: &Look, app: &App) -> El {
     col()
         .key("setup-devices-step")
         .gap(12.0)
-        .child(card(look, rows).key("setup-machines"))
+        .child(card(look, unlisted.into_iter().chain(rows).collect()).key("setup-machines"))
         .children(left_out)
 }
 

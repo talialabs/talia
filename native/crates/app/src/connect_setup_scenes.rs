@@ -1,8 +1,10 @@
 //! What comes after a sign-in to Talia Connect, and the question of the first start: made-up states
 //! for the pictures and tests.
 
+use std::sync::Arc;
+
 use serde_json::Value;
-use talia_native_client::connect::SignIn;
+use talia_native_client::connect::{Refusal, SignIn};
 
 use crate::app::connect_setup::Step;
 use crate::app::first_run::Welcome;
@@ -20,6 +22,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-setup-full-dark", |app| full(app, true)),
     ("connect-setup-devices", |app| devices(app, false)),
     ("connect-setup-devices-dark", |app| devices(app, true)),
+    ("connect-setup-unlisted", |app| unlisted(app, false)),
+    ("connect-setup-unlisted-dark", |app| unlisted(app, true)),
     ("connect-setup-left-out", |app| left_out(app, false)),
     ("connect-setup-left-out-dark", |app| left_out(app, true)),
     ("welcome-sign-in", |app| welcome(app, false)),
@@ -64,6 +68,12 @@ fn full(app: &mut App, dark: bool) {
 fn devices(app: &mut App, dark: bool) {
     stands(app, dark, &linked());
     app.show_setup(Step::Devices);
+}
+
+/// The account's list could not be read again.
+fn unlisted(app: &mut App, dark: bool) {
+    devices(app, dark);
+    Arc::make_mut(&mut app.connect.roster).problem = Some(Refusal::unreachable());
 }
 
 /// The organization that manages the server does not allow it.

@@ -59,7 +59,8 @@ impl Refusal {
 
     /// The service was not reached. What the system said of it names no secret, but nothing a
     /// person can use either.
-    pub(super) fn unreachable() -> Self {
+    #[must_use]
+    pub fn unreachable() -> Self {
         Self {
             short: Some("Could not reach Talia Connect. Check your network."),
             ..Self::new(

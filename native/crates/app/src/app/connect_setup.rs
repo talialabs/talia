@@ -8,7 +8,7 @@
 //! press links is the server that the dialog has named since it opened.
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rune::{ElementInfo, Tx, WakeKey};
 use serde_json::{Value, json};
@@ -39,6 +39,8 @@ const EMPTY_AGAIN: Millis = 5_000;
 
 const NOT_SAVED: &str = "The server did not confirm that new devices need approval, so nothing was \
     linked. Try again.";
+const ANOTHERS: &str = "It is linked to another Talia Connect account. To link it to yours, turn \
+    Talia Connect off for it first: Settings → Sharing & access.";
 const UNHEARD: &str = "The server on this computer has not said yet whether it can be linked. The \
     switch for it is in the settings, under Sharing & access.";
 
@@ -138,6 +140,8 @@ pub struct State {
     /// When the question of the welcome went, by the window's clock, for as long as a press can
     /// have been meant for it.
     went: Option<f64>,
+    /// When the person last pressed a key or moved the pointer. None: Rune is asked.
+    last_input: Option<fn() -> Option<Instant>>,
 }
 
 /// Why the organization that manages this server does not allow Talia Connect, if so
@@ -153,10 +157,15 @@ fn denied(config: &Value) -> Option<String> {
 
 /// Whether something is open or being typed that the dialog would come over. `drafted`: there are
 /// words in the message field, which has the keyboard also when nobody writes. Any other field is
-/// taken for full: an empty one shows what is to be written there, as if it were in it.
+/// taken for full: an empty one shows what is to be written there, as if it were in it. So is a web
+/// page or a phone's screen for as long as it has the keyboard: what is typed there is not known
+/// here, and on a Mac the keys go to the page's own view, so that [`REST`] does not hear them.
 fn is_taken(shown: &[ElementInfo], drafted: bool) -> bool {
     { shown.iter().filter(|one| !one.exiting) }.any(|one| {
-        let field = matches!(one.role, "textbox" | "searchbox" | "combobox");
+        let field = matches!(
+            one.role,
+            "textbox" | "searchbox" | "combobox" | "document" | "application"
+        );
         let message = one.path.split('/').any(|part| part == composer::FIELD);
         // Another field of messages, as a side chat's, has its own words.
         let empty = message
@@ -261,11 +270,12 @@ impl App {
         self.connect_setup.looked = Some(now);
         tx.wake_at_unix_key(WAKE, now + LOOK);
         let server = self.this_computer().map(str::to_owned);
+        let last_input = self.connect_setup.last_input.unwrap_or(rune::last_input);
         // A press on the switch that led to the sign-in goes on first.
         let main = server.as_deref().and_then(|id| self.screen_of(id));
         let switches = main.is_some_and(Main::switches_connect);
         let unknown = matches!(self.offer_of(server.as_deref()), Offer::Unknown);
-        let rests = rune::last_input().is_none_or(|at| at.elapsed() >= REST);
+        let rests = last_input().is_none_or(|at| at.elapsed() >= REST);
         if switches || unknown && patient || !rests {
             return;
         }
@@ -303,6 +313,11 @@ impl App {
         self.connect_setup.opted_out.push(account.to_owned());
     }
 
+    /// Where the dialog hears of the person's last key and pointer, for tests, which have no window.
+    pub fn rests_by(&mut self, last_input: fn() -> Option<Instant>) {
+        self.connect_setup.last_input = Some(last_input);
+    }
+
     /// Whether this server can be linked in the dialog, where it is this computer's.
     fn offer_of(&self, server: Option<&str>) -> Offer {
         let own = server.filter(|id| self.this_computer() == Some(*id));
@@ -320,6 +335,8 @@ impl App {
         }
         match main.may_connect() {
             _ if main.switches_connect() => Offer::Yes,
+            // The dialog ends no link, and the server refuses a second one.
+            _ if main.connect_is_anothers() => Offer::Not(Some(ANOTHERS.to_owned())),
             Some(false) if main.connect_is_on() => Offer::Not(Some(row.words)),
             Some(false) => Offer::Not(Some(row.note.unwrap_or(row.words))),
             Some(true) if !main.connect_unread() => Offer::Yes,
@@ -656,6 +673,14 @@ mod tests {
         assert!(is_taken(&[focused("textbox", message, 0)], true));
         assert!(is_taken(&[focused("textbox", message, 4)], false));
         assert!(is_taken(&[focused("textbox", "window/terminal", 0)], false));
+        // A page in the browser panel, and a phone's screen, while they have the keyboard.
+        for role in ["document", "application"] {
+            let mut page = focused(role, "window/panel/page", 0);
+            page.edit_range = None;
+            assert!(is_taken(std::slice::from_ref(&page), false), "{role}");
+            page.focused = false;
+            assert!(!is_taken(&[page], false), "{role}");
+        }
         for role in LAYERS {
             let mut open = focused(role, "window/open", 0);
             open.focused = false;
