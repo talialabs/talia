@@ -76,11 +76,15 @@ P
     rm -f "$target/used.json"
     # The unpacked crates come from their archives again in some seconds.
     (cd / && tar -cf - "${top#/}/$target/sources" "${top#/}/$target/release" \
-      "${HOME#/}/.cargo/registry/index" "${HOME#/}/.cargo/registry/cache" "${HOME#/}/.cargo/git") | zstd -q -T0 -3 -o "$3"
+      "${HOME#/}/.cargo/registry/index" "${HOME#/}/.cargo/registry/cache" "${HOME#/}/.cargo/git") | zstd -q -T0 -3 -o "$3.part" ||
+      { rm -f "$3.part"; echo "::warning::the build folder of the $area could not be kept: the next build starts from nothing"; exit 1; }
+    mv "$3.part" "$3"
     ls -l "$3" ;;
   unpack)
-    zstd -q -dc "$3" | (cd / && tar -xpf -)
-    mark ;;
+    if zstd -q -dc "$3" | (cd / && tar -xpf -); then mark; else
+      rm -rf "$target"
+      echo "::warning::the build folder of the $area could not be unpacked: it is built from nothing"
+    fi ;;
   mark) mark ;;
   *) sed -n 2,9p "$0" >&2; exit 2 ;;
 esac

@@ -102,10 +102,11 @@ jobs:
         if: steps.server.outputs.built == 'yes'
         run: |
           mkdir -p "$RUNNER_TEMP/keep"
-          native/scripts/cut/warm pack server "$RUNNER_TEMP/keep/warm.tar.zst"
           cp target/cargo-timings/cargo-timing.html "$RUNNER_TEMP/keep/"
+          native/scripts/cut/warm pack server "$RUNNER_TEMP/keep/warm.tar.zst" || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.server.outputs.built == 'yes'
+        continue-on-error: true
         with:
           name: warm-server
           path: ${{ runner.temp }}/keep
@@ -132,7 +133,7 @@ jobs:
           WARM: ${{ needs.ask.outputs.warm }}
         run: |
           set -euo pipefail
-          native/scripts/cut/fetch "$WARM" warm "$RUNNER_TEMP/warm"
+          native/scripts/cut/fetch "$WARM" warm "$RUNNER_TEMP/warm" || { echo "::warning::without it: this takes longer"; exit 0; }
           native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"
           rm "$RUNNER_TEMP/warm/warm.tar.zst"
           echo "and unpacked at $SECONDS s"
@@ -172,12 +173,19 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      # Only makes the next one quicker. The app is made, tried and kept by now: a full disk here must not cost it. Half a file is none.
       - name: The build folder for the next one
-        run: native/scripts/cut/warm pack app "$RUNNER_TEMP/warm.tar.zst"
+        run: |
+          rm -rf "$RUNNER_TEMP/server" "$RUNNER_TEMP/trial" made out/talia-mac-app-arm64 out/talia-mac-app-arm64.zip
+          df -h / | tail -1
+          native/scripts/cut/warm pack app "$RUNNER_TEMP/warm.tar.zst" || true
+          df -h / | tail -1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        continue-on-error: true
         with:
           name: warm
           path: ${{ runner.temp }}/warm.tar.zst
+          if-no-files-found: ignore
           compression-level: 0
           retention-days: 3
       # Last: a version without it is none for the next one.

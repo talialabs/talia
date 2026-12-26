@@ -21,7 +21,8 @@ use super::{App, Main};
 const WAKE: WakeKey = WakeKey::new(290);
 /// As the web app: the machine looks at its tunnel again as often.
 const AGAIN: Millis = 30_000;
-/// While the row has a command to run on the machine: what came of it is seen soon.
+/// While the row has a command to run on the machine, or an app in a cloud waits for the tunnel: what
+/// came of it is seen soon.
 const SOON: Millis = 5_000;
 
 const READ: &str = "relay:read";
@@ -38,6 +39,8 @@ pub struct State {
     stale: bool,
     /// The question under way how it stands.
     asking: Option<u64>,
+    /// The question that a press on "Check again" asked.
+    looking: Option<u64>,
     /// When it is asked next. None: at once, when the page is shown.
     due: Option<Millis>,
     /// The page was shown at the last look.
@@ -252,6 +255,36 @@ impl Main {
         self.act(Action::Connect { number, ask });
     }
 
+    /// Whether the machine can be told to look again how it is reached, for somebody who waits for
+    /// that: None where it would change nothing, and false while it does.
+    #[must_use]
+    pub fn looks_again(&self) -> Option<bool> {
+        let row = self.connect_row()?;
+        let helps = match row.control {
+            Control::Unknown | Control::Switch { on: true, .. } => true,
+            Control::Nothing => row.command.is_some(),
+            _ => false,
+        };
+        let state = &self.connect_switch;
+        let is_free = state.switching.is_none() && state.holding.is_none();
+        let can = helps && is_free && self.connect_there() && self.may(READ) == Some(true);
+        can.then_some(state.looking.is_none() || state.looking != state.asking)
+    }
+
+    /// "Check again".
+    pub fn look_again(&mut self, now: Millis) {
+        if self.looks_again() != Some(true) {
+            return;
+        }
+        let number = self.next_access();
+        let state = &mut self.connect_switch;
+        state.asking = Some(number);
+        state.looking = Some(number);
+        state.due = Some(now + AGAIN);
+        let ask = Ask::Look;
+        self.act(Action::Connect { number, ask });
+    }
+
     /// Has the state of the link and what this session may do asked for, also when the page is
     /// closed.
     pub(super) fn want_connect_state(&mut self, wanted: bool, now: Millis) {
@@ -301,6 +334,14 @@ impl Main {
         let elsewhere = service.is_some_and(|service| link.is_elsewhere(service));
         let holds = state.fresh && !state.stale && state.switching.is_none() && !elsewhere;
         link.address().filter(|_| holds)
+    }
+
+    /// Whether the machine was reached at that address when it last looked.
+    pub(super) fn connect_reached(&self) -> Option<bool> {
+        match &self.connect_switch.known {
+            Known::Read(link) => link.is_reached(),
+            _ => None,
+        }
     }
 
     /// Whether an address is that of its tunnel, also while it is not offered or nothing was heard
@@ -492,7 +533,9 @@ impl Main {
         if self.may(READ) != Some(true) && ended.is_none() {
             return None;
         }
-        let runs = self.connect_row().is_some_and(|row| row.command.is_some());
+        // Somebody waits for it in "Use in another app (MCP)", too.
+        let runs = self.connect_row().is_some_and(|row| row.command.is_some())
+            || (self.mcp_wizard().is_some() && self.connect_reached() != Some(true));
         let sooner = if runs { AGAIN - SOON } else { 0 };
         let due = self.connect_switch.due.map(|due| due - sooner);
         match due.filter(|due| *due > now) {

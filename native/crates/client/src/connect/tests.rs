@@ -228,6 +228,7 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
         account.sign_in_state(),
         SignIn::Under(Step::Browser { .. })
     ));
+    assert!(!account.takes_return(), "nobody has come back");
     let answer = get(&right).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
     let answer = answer.to_ascii_lowercase();
@@ -239,6 +240,8 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
     };
     assert_eq!(user.as_deref(), Some("user_1"));
     assert_eq!(identity.as_deref(), Some("user_1@example.org"));
+    assert!(account.takes_return());
+    assert!(!account.takes_return(), "it is said once");
     assert!(finish(&account, PATIENCE).await);
 
     let again = stage.app().await;
@@ -311,6 +314,7 @@ async fn a_person_who_does_not_allow_it_can_try_again() {
             "{page}"
         );
         assert_eq!(why(&settled(&account).await), words);
+        assert!(account.takes_return(), "the browser is done with a no too");
     }
     stage.sign_in(&account).await;
 }
@@ -349,6 +353,7 @@ async fn a_cancelled_sign_in_leaves_nothing() {
     let back = stage.there.came_back(&until(&address).await);
     account.cancel();
     assert_eq!(account.sign_in_state(), SignIn::Out { why: None });
+    assert!(!account.takes_return());
     // The way back is closed, and free for the next try.
     let freed = async {
         while tokio::net::TcpStream::connect(("127.0.0.1", port))

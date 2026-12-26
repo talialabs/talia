@@ -110,7 +110,7 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
         .key("preview-tunnel-row")
 }
 
-/// What to run in a terminal, to be copied, and what to do when that is not there.
+/// What to run in a terminal, to be copied, and what to do when talia is not there.
 pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
     let line = row()
         .items_center()
@@ -137,7 +137,7 @@ pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
             "Copy command",
             &command.line,
         ));
-    let otherwise = { command.otherwise }.map(|words| {
+    let otherwise = command.otherwise.clone().map(|words| {
         let words = text(words).font(TINY).color(look.muted);
         words.wrap_anywhere()
     });
@@ -145,7 +145,7 @@ pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
 }
 
 /// Whether the machine is in the person's account. None where the app has no Talia Connect.
-fn connect_row(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
     let shown = main.connect_row()?;
     let button = |key: &'static str, words: &str, press: fn(&mut App)| {
         Button::new(words)

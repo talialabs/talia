@@ -274,6 +274,24 @@ async fn what_cannot_be_read_is_read_again() {
     machine.push.hears_only(1, "readable").await;
 }
 
+/// What came up while nothing could be read is told, and what was old then is not.
+#[tokio::test]
+async fn what_cannot_be_read_for_long_is_as_new_as_it_was() {
+    let machine = Machine::new().await;
+    machine.on("phone").await;
+    machine.world.clock.advance(Duration::from_mins(10)).await;
+    machine.rests().await;
+    *machine.world.are_threads_read.lock().unwrap() = false;
+    machine.thread("new", &asks(601, "a1")).await;
+    machine.thread("imported", &asks(5, "a2")).await;
+    machine.passes(300).await;
+    machine.push.hears_only(0, "nothing is known").await;
+    *machine.world.are_threads_read.lock().unwrap() = true;
+    machine.passes(31).await;
+    let got = machine.push.hears_only(1, "all is known again").await;
+    assert_eq!(got[0].message["threadId"], "new");
+}
+
 #[tokio::test]
 async fn a_project_that_is_gone_has_no_notices() {
     let machine = Machine::new().await;

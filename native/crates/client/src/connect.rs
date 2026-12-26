@@ -36,7 +36,7 @@ pub use account::{Account, SignIn};
 pub(crate) use link::begin;
 pub use link::{Ask, Failure, Heard, Step as LinkStep, Told};
 pub use machine::Machine;
-pub(crate) use machine::{Pass, Yes};
+pub(crate) use machine::{Pass, Unwanted, Yes};
 pub use place::Place;
 pub use refusal::{Kind, Refusal};
 pub use requests::{Decision, HostNotice, HostRequest, HostRequests, Noticed};

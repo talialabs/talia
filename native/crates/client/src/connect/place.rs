@@ -66,6 +66,12 @@ impl Place {
         format!("{} {} {}", self.service, self.sign_in, self.client)
     }
 
+    /// The settings of the page, which have the menu of the account at their foot: the name, the
+    /// addresses, where somebody is signed in, and signing out of the browser.
+    pub(super) fn manage(&self) -> String {
+        format!("{}/settings", self.page)
+    }
+
     /// The address of a machine as the service names it: encrypted, unless all of this is a test's
     /// on this computer.
     pub(super) fn machine(&self, address: &str) -> Option<String> {
@@ -134,6 +140,7 @@ mod tests {
         assert!(server.contains(&format!("\"{COMMAND}\"")));
         let own = read(&[(SERVICE, " ")]).expect("talia's own");
         assert_eq!(own.service, "https://relay.talialabs.dev");
+        assert_eq!(own.manage(), "https://app.talialabs.dev/settings");
         assert_eq!(
             own.sign_in,
             "https://coherent-insect-3144.clerk.accounts.dev"

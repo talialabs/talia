@@ -223,9 +223,11 @@ jobs:
           retention-days: 14
       # Last: the app is there without it.
       - name: The build folder for the next one
+        continue-on-error: true
         if: inputs.keep
         run: src/native/scripts/cut/warm pack app "$RUNNER_TEMP/warm.tar.zst"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        continue-on-error: true
         if: inputs.keep
         with:
           name: warm-linux-app

@@ -9,6 +9,7 @@
 
 mod hosts;
 mod link;
+mod many;
 
 use std::io::{self, Write as _};
 
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 pub use hosts::{Found, From, discover, parse_known_hosts};
 pub use link::{Door, Kind, Link, Opening, Options, Question, Step, Updating};
+pub use many::{Host, hosts};
 
 use crate::store::Store;
 
@@ -163,6 +165,15 @@ impl Target {
         // The shell there reads the command, and not the one here.
         let port = port.unwrap_or_default();
         format!("ssh -t {port}{to} {}", quoted(command))
+    }
+
+    /// How a person is told of it: with its port, where that is not the usual one.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match self.port {
+            None | Some(22) => self.destination(),
+            Some(port) => format!("{}:{port}", self.destination()),
+        }
     }
 
     /// The same for the same machine and sign-in: upstream's `remoteStateKey`.

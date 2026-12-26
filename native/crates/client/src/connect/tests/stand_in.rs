@@ -92,6 +92,10 @@ pub struct StandIn {
     pub paired: Mutex<Option<String>>,
     /// What the machine was sent to be let in with, and at which address (`host`).
     pub signed: Mutex<Vec<(String, String)>>,
+    /// What it was sent for a session, and at which address.
+    pub redeemed: Mutex<Vec<(String, String)>>,
+    /// The machine knows nothing of pairing an address directly.
+    pub is_older: AtomicBool,
     /// What is good now.
     good: Mutex<Good>,
 }
@@ -115,6 +119,10 @@ struct Good {
     ways: BTreeMap<String, String>,
     sessions: BTreeMap<String, String>,
     tickets: BTreeMap<String, String>,
+    /// Pairing codes by their id, each with the key that it is bound to.
+    codes: BTreeMap<String, (String, String)>,
+    /// Every token of a device that such a code let in, with its key: it is good for the next one.
+    direct: BTreeMap<String, String>,
     proofs: HashSet<String>,
 }
 
@@ -219,6 +227,35 @@ impl StandIn {
     /// Takes every session of the machine back.
     pub fn end_sessions(&self) {
         self.good.lock().expect("good").sessions.clear();
+    }
+
+    /// Its owner takes the devices away that were paired directly.
+    pub fn end_direct(&self) {
+        let mut good = self.good.lock().expect("good");
+        for token in std::mem::take(&mut good.direct).into_keys() {
+            good.sessions.remove(&token);
+        }
+    }
+
+    /// How many tokens of devices are good that were paired directly.
+    pub fn direct_devices(&self) -> usize {
+        self.good.lock().expect("good").direct.len()
+    }
+
+    /// Requests that are called so in `heard` wait until [`StandIn::lets_go`].
+    pub fn holds(&self, what: &str) {
+        let mut held = self.held.lock().expect("what waits");
+        held.insert(what.to_owned(), Arc::new(Semaphore::new(0)));
+    }
+
+    pub fn lets_go(&self, what: &str) {
+        let held = self.held.lock().expect("what waits").remove(what);
+        held.expect("it is held").add_permits(1000);
+    }
+
+    /// How many pairing codes are good.
+    pub fn codes(&self) -> usize {
+        self.good.lock().expect("good").codes.len()
     }
 
     /// Takes every token of the account back, and not what renews them.
@@ -797,6 +834,39 @@ impl StandIn {
         }
     }
 
+    /// A session of a device that is paired directly: for a code, or for its last one. None when it
+    /// is neither.
+    fn direct(&self, origin: &str, asked: &Asked, subject: &str, kind: &str) -> Option<Said> {
+        let renews = kind == "urn:ietf:params:oauth:token-type:access_token";
+        let (code, key) = {
+            let good = self.good.lock().expect("good");
+            let code = { good.codes.iter() }.find(|(_, (code, _))| code == subject);
+            match code {
+                Some((id, (_, key))) => (Some(id.clone()), Some(key.clone())),
+                None if renews => (None, good.direct.get(subject).cloned()),
+                None => return None,
+            }
+        };
+        let proven = self.proven(origin, asked, None).ok();
+        let Some(key) = key.filter(|key| proven.as_ref() == Some(key)) else {
+            return Some(refused("another key, or it was taken away"));
+        };
+        if code.is_some() && self.unapproved.load(Ordering::SeqCst) {
+            return Some((500, json!({})));
+        }
+        let token = self.make("direct");
+        let mut good = self.good.lock().expect("good");
+        if let Some(id) = code {
+            good.codes.remove(&id);
+        }
+        good.sessions.insert(token.clone(), key.clone());
+        good.direct.insert(token.clone(), key);
+        let body = json!({
+            "access_token": token, "token_type": "DPoP", "expires_in": HOUR, "scope": "x",
+        });
+        Some((200, body))
+    }
+
     fn machine(&self, origin: &str, asked: &Asked) -> Said {
         if asked.path == "/.well-known/t3/environment" {
             assert!(asked.headers.get(AUTHORIZATION).is_none());
@@ -804,14 +874,23 @@ impl StandIn {
             let id = id.unwrap_or_else(|| MACHINE.to_owned());
             let versions = self.versions.lock().expect("the versions");
             let version = versions.get(asked.header("host")).copied().unwrap_or(2);
-            let body = json!({"environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": version});
+            let pairs = !self.is_older.load(Ordering::SeqCst);
+            let body = json!({
+                "environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": version,
+                "capabilities": {"accessTokenRenewal": pairs, "sessionKeyPairing": pairs},
+            });
             return (200, body);
         }
         if asked.path == "/oauth/token" {
             let form = asked.form();
-            let way = { self.good.lock().expect("good") }
-                .ways
-                .remove(form.get("subject_token").map_or("", String::as_str));
+            let subject = form.get("subject_token").map_or("", String::as_str);
+            { self.redeemed.lock().expect("redeemed") }
+                .push((asked.header("host").to_owned(), subject.to_owned()));
+            let kind = form.get("subject_token_type").map_or("", String::as_str);
+            if let Some(said) = self.direct(origin, asked, subject, kind) {
+                return said;
+            }
+            let way = { self.good.lock().expect("good") }.ways.remove(subject);
             let proven = self.proven(origin, asked, None);
             if way.is_none() || proven.as_ref().ok() != way.as_ref() {
                 return refused("another key");
@@ -853,6 +932,44 @@ impl StandIn {
                     .tickets
                     .insert(ticket.clone(), key);
                 (200, json!({ "ticket": ticket }))
+            }
+            Ok(key) if asked.path == "/api/auth/pairing-token" => {
+                let body: Value = serde_json::from_slice(&asked.body).expect("a body");
+                assert_eq!(body, json!({"bindToSessionKey": true}));
+                let (id, code) = (self.make("link"), self.make("code"));
+                { self.good.lock().expect("good") }
+                    .codes
+                    .insert(id.clone(), (code.clone(), key));
+                let expires = "2030-01-01T00:00:00.000Z";
+                (
+                    200,
+                    json!({"id": id, "credential": code, "expiresAt": expires}),
+                )
+            }
+            Ok(_) if asked.path == "/api/auth/pairing-links/revoke" => {
+                let body: Value = serde_json::from_slice(&asked.body).expect("a body");
+                let id = body["id"].as_str().expect("an id");
+                let gone = { self.good.lock().expect("good") }.codes.remove(id);
+                (200, json!({"revoked": gone.is_some()}))
+            }
+            Ok(_)
+                if asked.path == "/api/auth/session"
+                    && asked.token("DPoP ").contains("-direct-") =>
+            {
+                let id = hashed(asked.token("DPoP "));
+                (200, json!({"sessionId": id, "scopes": []}))
+            }
+            Ok(_) if asked.path == "/api/auth/clients/revoke" => {
+                let body: Value = serde_json::from_slice(&asked.body).expect("a body");
+                assert_ne!(body["sessionId"], hashed(asked.token("DPoP ")), "itself");
+                let mut good = self.good.lock().expect("good");
+                let its = { good.sessions.keys() }.find(|token| body["sessionId"] == hashed(token));
+                let its = its.cloned();
+                if let Some(token) = &its {
+                    good.sessions.remove(token);
+                    good.direct.remove(token);
+                }
+                (200, json!({"revoked": its.is_some()}))
             }
             Ok(_) => (200, json!({"body": String::from_utf8_lossy(&asked.body)})),
         }

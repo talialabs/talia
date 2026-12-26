@@ -188,8 +188,7 @@ async function record(
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
           .replaceAll("t3 ", "talia ")
-          // talia has no T3 Connect to turn on.
-          .replace(" Turn on T3 Connect for hosted agents.", ""),
+          .replaceAll("T3 Connect", "Talia Connect"),
       });
       process.stderr.write(`${ran.status} ${args.join(" ")}\n`);
     }

@@ -42,4 +42,9 @@ next 4; sed -i.old 's/0.1.0/0.2.0/' one/Cargo.toml; rm one/Cargo.toml.old; cargo
 [ "$(find target/release/build/one -name 'libone*.rlib' | wc -l)" -eq 2 ] || wrong "this tries nothing: there is no old build"
 next 5; [ "$(find target/release/build/one -name 'libone*.rlib' | wc -l)" -eq 1 ] || wrong "the old build is still there"
 build; ! grep -q Compiling "$top/said" && [ "$(target/release/two)" = first ] || wrong "too much was thrown away"
+# Half a file is none, and a folder that does not unpack costs only time.
+! native/scripts/cut/warm pack server "$top/nowhere/6.zst" >"$top/packed" 2>&1 || wrong "a folder that could not be kept was not told"
+head -c 2000 "$top/5.zst" >"$top/half.zst"; rm -rf target
+native/scripts/cut/warm unpack server "$top/half.zst" >"$top/unpacked" 2>&1 && [ ! -e target ] || wrong "half a folder was taken"
+build; [ "$(target/release/two)" = first ] || wrong "it is not built from nothing"
 echo "warm-test: passed"
