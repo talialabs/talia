@@ -67,7 +67,7 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 
 | | Web app | App |
 | --- | --- | --- |
-| Title that is being written anew | a light runs over it, 2.2 s in 30 steps | ~ only fainter |
+| Title that is being written anew | a light runs over it, 2.2 s in 30 steps | = (`title_light.rs`); it rests out of sight and while another app is in front. Each step draws the whole window, not the title alone: Rune does that only for words that are not cut off |
 | Offer to undo | fades in 200 ms `ease-out` | = |
 | Chevron | turns in 150 ms | = |
 | Hide the list | the length of "Panel animations", 150 ms `ease-out` | = |

@@ -59,6 +59,7 @@ use crate::short_list;
 use crate::sight;
 use crate::thread_groups_view;
 use crate::tidy_view;
+use crate::title_light;
 use crate::updates_view;
 use crate::{low_limits_view, pressure_view, release_view};
 
@@ -927,7 +928,7 @@ fn cards(
                     version,
                     broadcast_view::on(app),
                     look.stamp,
-                    look.away.get(),
+                    (look.away.get(), look.still.get()),
                 ),
                 || broadcast_view::shown(app, place(None)),
             ),
@@ -1503,10 +1504,9 @@ fn card(
     } else {
         (TITLE, look.title)
     };
-    // While the server writes it another.
-    let ink = if thread.retitling { look.muted } else { ink };
     let title = match field {
         Some(field) => field,
+        None if thread.retitling => retitled(look, thread, font),
         None if layout.title_wraps() => text(thread.title.as_str())
             .font(font)
             .color(ink)
@@ -1769,6 +1769,12 @@ pub(crate) fn wakes(look: &Look, when: &str) -> El {
         .child(text(when).font(TINY).color(look.working))
 }
 
+/// The title while the server writes another.
+pub(crate) fn retitled(look: &Look, thread: &ThreadRow, font: TextStyle) -> El {
+    let title = text(thread.title.as_str()).font(font).color(look.muted);
+    title_light::over(look, title.truncate())
+}
+
 fn slim(
     look: &Look,
     sign: El,
@@ -1808,9 +1814,10 @@ fn slim(
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
+            None if thread.retitling => retitled(look, thread, font).grow(1.0),
             None => text(thread.title.as_str())
                 .font(font)
-                .color(if thread.retitling { look.faint } else { ink })
+                .color(ink)
                 .grow(1.0)
                 .truncate(),
         })

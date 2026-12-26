@@ -377,7 +377,6 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     } else {
         (BODY, look.title)
     };
-    let ink = if thread.retitling { look.faint } else { ink };
     let corner = if thread.pending {
         sidebar::waits_to_sync(look)
     } else if outline {
@@ -437,6 +436,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .children(draft.then(|| sidebar::unsent(look)))
         .child(match title {
             Some(field) => field,
+            None if thread.retitling => sidebar::retitled(look, thread, font).grow(1.0),
             None => text(thread.title.as_str())
                 .font(font)
                 .color(ink)

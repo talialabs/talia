@@ -381,6 +381,7 @@ mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
+mod title_light;
 mod tool_call_scenes;
 mod tools_scenes;
 mod tools_view;
@@ -969,6 +970,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // The sidebar may take the other one.
     for look in &app.looks {
         look.away.set(app.away);
+        look.still.set(app.still.get());
     }
     // Every `help` of this window.
     cx.help_look(talia_native_parts::tooltip::look(look.paint()));
