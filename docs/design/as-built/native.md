@@ -428,6 +428,41 @@ with a real page in `app/tests/it/browser.rs`.
 - Missing: sound and input methods.
 - Missing too: the empty tab's list of pages used before.
 
+**A tab in this computer's web engine** (Linux, "Open pages on this computer", off by default).
+The page runs in the system's WebKitGTK and no picture comes from the server: `app/browser/here.rs`,
+`web_engine/tab.rs`, `web_engine/linux/tabs.rs`, `web-linux/tabs.c`.
+
+- For the panel it is a tab like the others. What its page asks and hands out is put into the words of
+  the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
+  and the address row are drawn by the same code.
+- The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,
+  `preview.reportStatus`) and tells agents that they cannot use it. Such an id has no epoch in it, so
+  this device writes down which are its own (`browser-tabs.json`) and shows no others. A server that
+  starts again counts from one again: a page whose tab is lost has a name of its own until the server
+  gave it another tab, and the server is told nothing before it has said which run it is in.
+- One process of the engine runs for each profile, with its cookies below `browser/profiles` of the
+  app's folder; Incognito's are gone with it. A page runs from when its tab is first shown until the tab
+  is closed, also unseen; at most 60 of a server's.
+- `localhost` of a server on another machine is not this computer's: such an address opens in the
+  server's browser. With the server on this computer it opens here. A page that leads there itself (a
+  link, a redirect, a script) is stopped and the tab says so, with a button to go on in the server's
+  browser. What it only loads from there, such as a frame, comes from this computer, as in any browser.
+- The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
+  that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
+  microphone, place and notifications are refused. A download goes into a folder of this run, under a
+  number and not the page's name, 1 GB at most, and to where the person saves it only when they press "Save".
+- After a load that failed WebKit is at the page before. The tab stays where it failed: every place
+  carries the number of the load it is of.
+- Light or dark counts for all tabs of a profile: GTK has one setting for the process.
+- While the page asks something, keys do not go to it: they would come out in the page after the
+  answer. The question has the keyboard where the page had it.
+- Over the chat the page is laid out anew at the player's width; the server's tab is drawn smaller.
+- A size of a device's is reached by zoom where the panel has less room, so a page can measure a
+  point more than was asked (1281 for 1280).
+- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen.
+- Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
+  of phones, and `localhost` of another machine. It has a find bar, sound and the system's scrolling.
+
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the
 conversation: moved by its dot, sized by its edges, docked back or closed. The

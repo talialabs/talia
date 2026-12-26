@@ -1,4 +1,4 @@
-//! What the program may ask for: surfaces, shared memory, one window with menus, a pointer, a
+//! What the program may ask for: surfaces, shared memory, windows with menus, a pointer, a
 //! keyboard and a clipboard. That is what GTK needs.
 //!
 //! Nothing is dragged out of it or into it, and the cursor's picture is not used.
@@ -350,7 +350,11 @@ answers!(
                     return;
                 };
                 let corner = state.window_corner(&parent);
-                let at = wanted.place(corner, [state.size.width, state.size.height]);
+                let Some(room) = state.room(&parent) else {
+                    popup.popup_done();
+                    return;
+                };
+                let at = wanted.place(corner, room);
                 state.take_role(
                     surface,
                     Role::Menu {
@@ -376,7 +380,11 @@ answers!(
 answers!(
     xdg_toplevel::XdgToplevel,
     ObjectId,
-    |_, _, _, _, _| {},
+    |state, _, request, surface, _| {
+        if let xdg_toplevel::Request::SetTitle { title } = request {
+            state.entitle(surface, &title);
+        }
+    },
     |state, _, surface| {
         state.unroll(surface);
     }

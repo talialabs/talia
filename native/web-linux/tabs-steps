@@ -1,0 +1,150 @@
+size 1 800 600 1
+> open 1 BASE/
+> seen 1 1
+wait 2500
+at 1 100 25
+press
+wait 700
+> back 1
+wait 700
+at 1 100 65
+press
+wait 700
+# The tab the page opened is known, and seen in a window of its own.
+> take 1073741824
+size 1073741824 500 300 2
+> seen 1073741824 1
+wait 1000
+> seen 1073741824 0
+> close 1073741824
+closed 1073741824
+at 1 100 105
+press
+wait 1000
+> take 1073741825
+size 1073741825 400 300 1
+> seen 1073741825 1
+wait 700
+at 1073741825 50 50
+press
+wait 700
+> close 1073741825
+closed 1073741825
+at 1 100 145
+press
+wait 500
+> answer 1 1 zwei%20wörter
+wait 500
+at 1 100 185
+press
+wait 1000
+at 1 100 225
+press
+wait 500
+> give 1 FILES/a.txt FILES/b.txt
+wait 1000
+at 1 100 265
+press
+wait 500
+focus 1
+at 1 100 305
+press
+wait 300
+type aZ ж
+wait 500
+> find 1 needle
+wait 500
+> next 1
+wait 300
+> unfind 1
+> zoom 1 2
+wait 500
+> zoom 1 1
+wait 300
+# The page's menu: a link in a new tab, and saved.
+at 1 30 65
+right
+wait 700
+key ArrowDown
+key Enter
+wait 700
+at 1 30 185
+right
+wait 700
+key ArrowDown
+key ArrowDown
+key Enter
+wait 700
+at 1 100 25
+middle
+wait 500
+> go 1 BASE/size
+wait 700
+size 1 640 480 1
+wait 700
+> seen 1 0
+wait 500
+> seen 1 1
+wait 700
+> go 1 BASE/dark
+wait 700
+> scheme 0 dark
+wait 700
+> go 1 BASE/ask
+wait 700
+> answer 1 0 
+wait 500
+> go 1 BASE/ask
+wait 700
+> go 1 BASE/secret
+wait 700
+> sign 1 me wrong
+wait 700
+> sign 1 me pass%20word
+wait 700
+> go 1 BASE/cookie
+wait 700
+> go 1 http://127.0.0.1:59999/
+wait 700
+> go 1 http://no.such.host.invalid/
+wait 1500
+> go 1 BASE/two
+wait 700
+> go 1 BASE/zip
+wait 700
+save 1
+> drop 0 3
+wait 300
+save 3
+size 2 300 200 1
+> open 2 BASE/cookie
+> seen 2 1
+wait 1000
+> go 2 BASE/flood
+wait 2000
+> close 2
+closed 2
+wait 300
+# What a closed tab still downloads ends, and leaves nothing.
+size 3 300 200 1
+> open 3 BASE/two
+> seen 3 1
+wait 700
+> go 3 BASE/endless
+> go 3 BASE/endless
+wait 1000
+> close 3
+closed 3
+wait 700
+files
+size 4 300 200 1
+> open 4 BASE/many
+> seen 4 1
+wait 700
+at 4 50 50
+press
+wait 700
+crash
+wait 1000
+> go 4 BASE/two
+wait 1500

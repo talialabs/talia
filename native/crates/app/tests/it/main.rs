@@ -36,6 +36,7 @@ mod browser;
 mod browser_draw;
 mod browser_extras;
 mod browser_float;
+mod browser_here;
 mod browser_pick;
 mod browser_record;
 mod browser_settings;

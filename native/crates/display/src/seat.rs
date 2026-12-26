@@ -31,8 +31,8 @@ pub(crate) struct Seat {
     pub(crate) keyboards: Vec<wl_keyboard::WlKeyboard>,
     pub(crate) devices: Vec<wl_data_device::WlDataDevice>,
     board: Board,
-    /// The pointer's place in the window.
-    pointer: Option<(f64, f64)>,
+    /// The window the pointer is over, and its place there.
+    pointer: Option<(u32, f64, f64)>,
     /// The surface that was told so.
     entered: Option<ObjectId>,
     /// The buttons that are down. The surface they were pressed on has the pointer until none is.
@@ -40,8 +40,9 @@ pub(crate) struct Seat {
     keys: HashSet<u32>,
     /// The modifiers the program was told last.
     held: u32,
-    is_focused: bool,
-    /// The window that knows it.
+    /// The window that is to have the keys.
+    focused: Option<u32>,
+    /// The one that knows it.
     focus: Option<ObjectId>,
     /// Whose the clipboard is, when the program has it.
     source: Option<wl_data_source::WlDataSource>,
@@ -60,15 +61,16 @@ fn code(button: Button) -> u32 {
 }
 
 impl State {
-    pub(crate) fn pointer(&mut self, x: f64, y: f64, held: Held) {
+    pub(crate) fn pointer(&mut self, window: u32, x: f64, y: f64, held: Held) {
         self.hold(held);
-        self.seat.pointer = Some((x, y));
+        self.seat.pointer = Some((window, x, y));
         self.point(true);
     }
 
-    pub(crate) fn pointer_left(&mut self) {
+    pub(crate) fn pointer_left(&mut self, window: u32) {
         // With a button down the program still hears of it, as on a desktop.
-        if self.seat.pressed.is_empty() {
+        let is_here = self.seat.pointer.is_some_and(|(over, ..)| over == window);
+        if is_here && self.seat.pressed.is_empty() {
             self.seat.pointer = None;
             self.point(false);
         }
@@ -78,12 +80,12 @@ impl State {
     fn point(&mut self, moved: bool) {
         let place = self.seat.pointer;
         let held = { self.seat.entered.clone() }.filter(|_| !self.seat.pressed.is_empty());
-        let over = place.and_then(|(x, y)| match held {
+        let over = place.and_then(|(window, x, y)| match held {
             Some(id) => {
-                let [left, top] = self.place(&id)?;
+                let (_, [left, top]) = self.place(&id)?;
                 Some((id, x - f64::from(left), y - f64::from(top)))
             }
-            None => self.at(x, y),
+            None => self.at(window, x, y),
         });
         let (serial, time) = (self.serial(), self.time());
         let now = over.as_ref().map(|(id, ..)| id.clone());
@@ -108,10 +110,10 @@ impl State {
 
     /// What is under the pointer may be another surface now.
     pub(crate) fn surface_changed(&mut self) {
-        let Some((x, y)) = self.seat.pointer else {
+        let Some((window, x, y)) = self.seat.pointer else {
             return self.tell_focus();
         };
-        let now = self.at(x, y).map(|(id, ..)| id);
+        let now = self.at(window, x, y).map(|(id, ..)| id);
         if self.seat.pressed.is_empty() && now != self.seat.entered {
             self.point(false);
         }
@@ -217,13 +219,17 @@ impl State {
         }
     }
 
-    pub(crate) fn focus(&mut self, focused: bool) {
-        self.seat.is_focused = focused;
+    pub(crate) fn focus(&mut self, window: u32, focused: bool) {
+        if focused {
+            self.seat.focused = Some(window);
+        } else if self.seat.focused == Some(window) {
+            self.seat.focused = None;
+        }
         self.tell_focus();
     }
 
     fn tell_focus(&mut self) {
-        let wanted = self.window.clone().filter(|_| self.seat.is_focused);
+        let wanted = { self.seat.focused }.and_then(|window| self.window(window).cloned());
         if wanted == self.seat.focus {
             return;
         }

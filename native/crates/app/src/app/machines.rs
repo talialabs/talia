@@ -1138,6 +1138,7 @@ impl Main {
         self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
+        self.browser.here.take_over(old.browser.here);
         self.usage.take_over(old.usage);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {

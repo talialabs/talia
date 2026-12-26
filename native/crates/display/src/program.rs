@@ -6,6 +6,7 @@ use std::io::{self, Write as _};
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
 use crate::Way;
@@ -18,22 +19,38 @@ pub fn is_there() -> bool {
     !PROGRAM.is_empty()
 }
 
-/// Starts it with a display of its own, the one `way` goes to, and the script that runs before a page's. With
-/// `is_app` the page is an MCP app. The
-/// stream takes and gives lines, see `main.c`.
+/// What it is started for.
+#[derive(Clone, Copy, Debug)]
+pub enum Does<'a> {
+    /// One page, with the script that runs before the page's own. See `main.c`.
+    Page(&'a str),
+    /// The same for an MCP app.
+    App(&'a str),
+    /// A browser's tabs (`tabs.c`), whose profile is kept in this folder, or nowhere, and whose
+    /// downloads come into the other one.
+    Tabs(Option<&'a Path>, &'a Path),
+}
+
+/// Starts it with a display of its own, the one `way` goes to. The stream takes and gives lines.
 ///
 /// # Errors
 /// When the system starts no program that is not on a disk.
-pub fn start(way: Way, script: &str, is_app: bool) -> io::Result<(Child, UnixStream)> {
+pub fn start(way: Way, does: Does<'_>) -> io::Result<(Child, UnixStream)> {
     let flags = rustix::fs::MemfdFlags::CLOEXEC;
     let mut file = File::from(rustix::fs::memfd_create("talia-web", flags)?);
     file.write_all(PROGRAM)?;
     let (ours, line) = UnixStream::pair()?;
     let mut command = Command::new(format!("/proc/self/fd/{}", file.as_raw_fd()));
+    command.arg0("talia-web");
+    match does {
+        Does::Page(script) => command.arg(script),
+        Does::App(script) => command.args([script, "app"]),
+        Does::Tabs(folder, downloads) => command
+            .arg("tabs")
+            .arg(folder.unwrap_or(Path::new("")))
+            .arg(downloads),
+    };
     command
-        .arg0("talia-web")
-        .arg(script)
-        .args(is_app.then_some("app"))
         .env("WAYLAND_SOCKET", "0")
         .env("GDK_BACKEND", "wayland")
         // Signs come made up, and nothing of the page is told to the desktop.

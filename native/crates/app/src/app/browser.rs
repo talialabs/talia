@@ -1,10 +1,11 @@
 //! The preview browser: the state, and what changes it.
 //!
-//! The server draws the pages. Each of a thread's browser tabs has a tab beside its conversation,
+//! The server draws the pages, or this computer's web engine runs them ([`here`]). Each of a thread's browser tabs has a tab beside its conversation,
 //! and only those that are shown have a socket: it paints into [`Live::picture`] by itself, so that a
 //! new picture draws the image again and nothing else.
 
 use crate::app::notices::Notice;
+use crate::web_engine::is_web;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,6 +25,7 @@ use talia_native_client::{NOT_REACHED, News, Refusal, STALLED};
 use super::Main;
 use super::right::Surface;
 
+pub mod here;
 mod history;
 
 /// The address field.
@@ -67,6 +69,12 @@ pub struct Live {
     pub thread: String,
     pub tab: String,
     number: u64,
+    /// Its page runs in this computer's web engine: there is no socket and no picture.
+    pub here: bool,
+    /// Such a page has the keyboard.
+    pub has_keys: bool,
+    /// The bar that finds words in such a page.
+    pub find: Option<here::Find>,
     /// Another for every tab, so that a late picture of the one before lands nowhere.
     pub picture: Pixels,
     pub connected: bool,
@@ -100,6 +108,42 @@ pub struct Live {
 }
 
 impl Live {
+    fn new(thread: String, tab: String, number: u64) -> Self {
+        Self {
+            thread,
+            tab,
+            number,
+            here: false,
+            has_keys: false,
+            find: None,
+            picture: Pixels::new(),
+            connected: false,
+            size: None,
+            page: None,
+            control: None,
+            over: None,
+            waiting_since: None,
+            stalled: false,
+            pointer: None,
+            select: None,
+            unavailable: None,
+            answer: TextEdit::new(""),
+            question_id: String::new(),
+            said: None,
+            held: 0,
+            at: (0.0, 0.0),
+            keys: Vec::new(),
+        }
+    }
+
+    fn here(thread: String, tab: String, number: u64) -> Self {
+        Self {
+            here: true,
+            connected: true,
+            ..Self::new(thread, tab, number)
+        }
+    }
+
     /// The socket's number.
     pub(super) fn number(&self) -> u64 {
         self.number
@@ -129,6 +173,8 @@ pub struct State {
     pub(super) records: super::browser_record::State,
     /// What was half typed into a question of a page that is not watched now, by thread and tab.
     half: HashMap<(String, String), Half>,
+    /// The pages that run in this computer's web engine.
+    pub(crate) here: here::State,
 }
 
 /// Words for a page's question that was not answered when the page was left: a prompt's answer
@@ -188,10 +234,10 @@ fn whole(width: f32, height: f32) -> (u32, u32) {
 }
 
 impl Main {
-    /// The server has a browser to draw pages with.
+    /// There is a browser: the server's, which draws pages, or this computer's.
     #[must_use]
     pub fn browser_supported(&self) -> bool {
-        self.server_config().value()["environment"]["capabilities"]["serverBrowser"] == true
+        self.server_draws_pages() || self.opens_here()
     }
 
     /// A tab of the open thread's browser.
@@ -303,9 +349,11 @@ impl Main {
                     return;
                 }
             };
+            main.runs_as(&thread, answer["serverEpoch"].as_str().unwrap_or_default());
+            let own = main.own_tabs(&thread, &answer);
             let tabs = main.browser.threads.entry(thread.clone()).or_default();
             let first = !tabs.listed;
-            tabs.list(&answer);
+            tabs.list(&answer, own);
             if first {
                 // What is there when we first look is shown when it is asked for.
                 for tab in tabs.all() {
@@ -315,6 +363,7 @@ impl Main {
                         .or_insert_with(|| tab.reveal.clone());
                 }
             }
+            main.place_here(&thread);
             main.place_browser_tabs(&thread);
             main.sync_browser();
         });
@@ -325,6 +374,7 @@ impl Main {
             // The new connection's events start from nothing: the lists are asked for again.
             News::Again => {
                 self.browser.asked.clear();
+                self.report_here_again();
                 self.sync_browser();
             }
             News::Values(events) => {
@@ -333,6 +383,12 @@ impl Main {
                     let Some(thread) = event["threadId"].as_str() else {
                         continue;
                     };
+                    self.runs_as(thread, event["serverEpoch"].as_str().unwrap_or_default());
+                    if event["type"] == "closed"
+                        && let Some(tab) = event["tabId"].as_str()
+                    {
+                        self.ends_here(thread, tab);
+                    }
                     let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
                     tabs.apply(event);
                     if let Some(tab) = event["tabId"].as_str().and_then(|tab| tabs.get(tab)) {
@@ -416,7 +472,12 @@ impl Main {
             };
             match lost {
                 Some(lost) => self.reopen_lost(thread, lost),
-                None => self.drop_surface(thread, &surface.id()),
+                None => {
+                    self.drop_surface(thread, &surface.id());
+                    if let Surface::Browser(tab) = &surface {
+                        self.ends_here(thread, tab);
+                    }
+                }
             }
         }
         if let Some((tab, forced, had)) = shown {
@@ -462,31 +523,60 @@ impl Main {
 
     /// A page lost to a restart of the server opens again, in its tab's place.
     fn reopen_lost(&mut self, thread: &str, lost: Tab) {
-        self.browser.reopening.insert(lost.id.clone());
-        let (url, profile) = at_its_page(&lost);
+        let here = lost.here && self.why_not_here().is_none();
+        self.open_as_another(thread, lost, here);
+    }
+
+    /// The page of a tab opens as another one, in its place and `here` or in the server's browser.
+    fn open_as_another(&mut self, thread: &str, old: Tab, here: bool) {
+        if !self.browser.reopening.insert(old.id.clone()) {
+            return;
+        }
+        let (url, profile) = at_its_page(&old);
+        // The server refuses what a page made itself, and hears of it once the page has its tab.
+        let url = url.filter(|url| !here || is_web(url));
         let mut call = browser::open(thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
+        if here {
+            browser::here::runs(&mut call);
+        }
         if let Some(profile) = profile {
             call.payload["profileId"] = profile.into();
         }
         let thread = thread.to_owned();
+        let known = self.browser.threads.get(&thread);
+        let asked_in = known.map(|tabs| tabs.epoch().to_owned());
         self.call(call, move |main, answer| {
-            main.browser.reopening.remove(&lost.id);
-            let old = Surface::Browser(lost.id);
+            main.browser.reopening.remove(&old.id);
+            let was = Surface::Browser(old.id.clone());
+            // One that was lost is none of the server's any more.
+            let known = main.browser.threads.get(&thread);
+            let is_there = known.is_some_and(|tabs| tabs.get(&old.id).is_some());
             match answer {
                 Ok(snapshot) => {
-                    if let Some(tab) = snapshot["tabId"].as_str() {
-                        let tabs = main.browser.threads.entry(thread.clone()).or_default();
-                        tabs.opened(&snapshot);
-                        let reveal = snapshot["revealRequest"]["id"].as_str();
-                        let reveal = reveal.map(str::to_owned);
-                        main.browser.seen.insert(tab.to_owned(), reveal);
-                        let new = Surface::Browser(tab.to_owned());
-                        main.put_surface(&thread, &new, &old, false);
+                    if let Some(tab) = main.knows_browser_tab(&thread, &snapshot) {
+                        if here {
+                            main.moves_here(&thread, &old.id, &tab);
+                        }
+                        main.put_surface(&thread, &Surface::Browser(tab), &was, false);
+                        // Another run of the server can have another tab of that name.
+                        let now = main.browser.threads.get(&thread);
+                        if now.map(|tabs| tabs.epoch().to_owned()) == asked_in {
+                            main.closed_browser(&thread, &old.id);
+                        }
+                    }
+                }
+                // Its page runs on: the next connection asks again.
+                Err(refusal) if here && !is_there && refusal.tag == NOT_REACHED => {
+                    if let Some(tabs) = main.browser.threads.get_mut(&thread) {
+                        tabs.stays_lost(old);
                     }
                 }
                 Err(refusal) => {
-                    main.drop_surface(&thread, &old.id());
+                    if !is_there {
+                        main.drop_surface(&thread, &was.id());
+                        main.ends_here(&thread, &old.id);
+                    }
                     main.notify(Notice::error(refused(&refusal)));
                 }
             }
@@ -529,6 +619,9 @@ impl Main {
         let launcher = self.right.launcher.clone();
         let mut call = browser::open(&thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
+        if self.opens_here_at(url.as_deref()) {
+            browser::here::runs(&mut call);
+        }
         if let Some(profile) = profile {
             call.payload["profileId"] = profile.into();
         }
@@ -544,20 +637,30 @@ impl Main {
     }
 
     fn browser_opened(&mut self, thread: &str, snapshot: &Value, launcher: Option<&str>) {
-        let Some(tab) = snapshot["tabId"].as_str().map(str::to_owned) else {
-            return;
-        };
+        if let Some(tab) = self.knows_browser_tab(thread, snapshot) {
+            self.surface_made(thread, &Surface::Browser(tab), launcher);
+        }
+    }
+
+    /// The tab that the server opened for this app, by its answer.
+    fn knows_browser_tab(&mut self, thread: &str, snapshot: &Value) -> Option<String> {
+        let tab = snapshot["tabId"].as_str()?.to_owned();
+        // The thread may have been heard of last before the server started again.
+        let epoch = self.browser.here.epoch.clone();
+        self.runs_as(thread, &epoch);
         let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
         tabs.opened(snapshot);
-        self.browser.seen.insert(
-            tab.clone(),
-            snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
-        );
-        self.surface_made(thread, &Surface::Browser(tab), launcher);
+        if tabs.get(&tab).is_some_and(|tab| tab.here) {
+            self.keep_own_tab(&(thread.to_owned(), tab.clone()), true);
+        }
+        let reveal = snapshot["revealRequest"]["id"].as_str().map(str::to_owned);
+        self.browser.seen.insert(tab.clone(), reveal);
+        Some(tab)
     }
 
     /// The tab was closed: the server's tab goes with it.
     pub(super) fn closed_browser(&mut self, thread: &str, tab: &str) {
+        self.ends_here(thread, tab);
         let known = self.browser.threads.get(thread);
         if known.and_then(|tabs| tabs.get(tab)).is_none()
             || !self.browser.closing.insert(tab.into())
@@ -611,9 +714,13 @@ impl Main {
         let said = self.leave_marking();
         self.keep_half_answer();
         let watched = self.page.live.as_ref();
+        let is_here = watched.is_some_and(|live| live.here);
         let watched = watched.map(|live| (live.thread.clone(), live.tab.clone(), live.number));
         if let Some((thread, tab, number)) = watched {
-            if self.browser.records.keeps(&thread, &tab, number) {
+            if is_here {
+                self.close_page_find();
+                self.leave_here(&thread, &tab, number);
+            } else if self.browser.records.keeps(&thread, &tab, number) {
                 // A recorded tab keeps its socket for the movie, not for the person's control:
                 // our server never ends that by itself.
                 self.tell_browser(&Input::ReleaseControl);
@@ -626,45 +733,30 @@ impl Main {
     }
 
     fn watch_tab(&mut self, thread: String, tab: String, area: Area) {
+        let known = { self.browser.threads.get(&thread) }.and_then(|tabs| tabs.get(&tab));
+        if known.is_some_and(|tab| tab.here) {
+            return self.watch_here(thread, tab);
+        }
         let number = self.watch_number();
         self.browser.records.watches(number, &thread, &tab);
-        let picture = Pixels::new();
+        let live = Live::new(thread, tab, number);
         let most = whole(area.width * area.scale, area.height * area.scale);
         let watch = Watch {
-            path: browser::path(&thread, &tab, most),
+            path: browser::path(&live.thread, &live.tab, most),
             paint: recorded(
-                painter(picture.clone()),
-                self.browser.records.tap(&thread, &tab),
+                painter(live.picture.clone()),
+                self.browser.records.tap(&live.thread, &live.tab),
             ),
         };
-        self.page.live = Some(Live {
-            thread,
-            tab,
-            number,
-            picture,
-            connected: false,
-            size: None,
-            page: None,
-            control: None,
-            over: None,
-            waiting_since: None,
-            stalled: false,
-            pointer: None,
-            select: None,
-            unavailable: None,
-            answer: TextEdit::new(""),
-            question_id: String::new(),
-            said: None,
-            held: 0,
-            at: (0.0, 0.0),
-            keys: Vec::new(),
-        });
+        self.page.live = Some(live);
         self.act(Action::Watch { number, watch });
     }
 
     /// "Try again" and "Reconnect": a socket from the start.
     pub fn reconnect_browser(&mut self) {
-        if let Some(live) = self.page.live.take() {
+        if let Some(live) = self.page.live.take()
+            && !live.here
+        {
             self.act(Action::Unwatch {
                 number: live.number,
             });
@@ -769,6 +861,9 @@ impl Main {
     /// Sends input to the watched tab. What the page's holder alone may send is dropped while
     /// somebody else moves it.
     pub fn tell_browser(&mut self, input: &Input) {
+        if self.watches_here() {
+            return self.does_here(input);
+        }
         let Some(live) = &self.page.live else {
             return;
         };
@@ -859,7 +954,7 @@ impl Main {
         let Some(live) = &self.page.live else {
             return false;
         };
-        if !live.connected || !live.control.as_ref().is_some_and(Control::yours) {
+        if live.here || !live.connected || !live.control.as_ref().is_some_and(Control::yours) {
             return false;
         }
         let number = live.number;
@@ -873,7 +968,7 @@ impl Main {
     /// When a size that was held back is to go, or the agent's pointer is to fade.
     pub(super) fn browser_due(&self) -> Option<Millis> {
         let drawn = (self.page.live.as_ref())
-            .filter(|live| !live.stalled)
+            .filter(|live| !live.stalled && !live.here)
             .and_then(|live| live.waiting_since)
             .map(|since| since + NO_PICTURE_AFTER_MS);
         let due = [
@@ -892,7 +987,7 @@ impl Main {
             self.size_page(now);
         }
         if let Some(live) = &mut self.page.live {
-            if !live.connected || live.size.is_some() {
+            if !live.connected || live.here || live.size.is_some() {
                 live.waiting_since = None;
                 live.stalled = false;
             } else if now - *live.waiting_since.get_or_insert(now) >= NO_PICTURE_AFTER_MS {
@@ -1142,7 +1237,7 @@ impl Main {
             return;
         };
         let number = live.number;
-        if live.connected {
+        if live.connected && !live.here {
             self.act(Action::Tell {
                 number,
                 message: message.to_string().into(),

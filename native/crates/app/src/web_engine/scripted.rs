@@ -8,6 +8,7 @@ use rune::{El, Pixels, SurfaceFit, Waker, el};
 use serde_json::Value;
 
 use super::mcp::{Opened, Said};
+use super::tab::{self, Clear, Does, News, Profile, Tab};
 use super::{Engine, Lost, Web};
 
 /// One page of it.
@@ -41,9 +42,38 @@ impl Page {
     }
 }
 
-/// All that were run, the oldest first.
+/// One browser's tab of it.
+#[derive(Debug)]
+pub struct Browsed {
+    pub opened: tab::Opened,
+    /// What it was told, the oldest first.
+    pub did: RefCell<Vec<Does>>,
+    pub says: RefCell<Vec<News>>,
+    pub ends: RefCell<Option<Lost>>,
+    pub picture: Pixels,
+}
+
+impl Browsed {
+    #[must_use]
+    pub fn new(opened: tab::Opened) -> Rc<Self> {
+        Rc::new(Self {
+            opened,
+            did: RefCell::default(),
+            says: RefCell::default(),
+            ends: RefCell::default(),
+            picture: Pixels::new(),
+        })
+    }
+}
+
+/// All that were run, the oldest first: pages, and browser's tabs.
 #[derive(Clone, Debug, Default)]
-pub struct Scripted(pub Rc<RefCell<Vec<Rc<Page>>>>);
+pub struct Scripted(
+    pub Rc<RefCell<Vec<Rc<Page>>>>,
+    pub Rc<RefCell<Vec<Rc<Browsed>>>>,
+    /// What of which profile was thrown away.
+    pub Rc<RefCell<Vec<(Profile, Clear)>>>,
+);
 
 impl Scripted {
     fn page(&self, address: &str, ground: [u8; 3]) -> Rc<dyn Web> {
@@ -65,6 +95,57 @@ impl Engine for Scripted {
     fn run(&self, app: Opened) -> Rc<dyn Web> {
         self.page(&app.address, app.ground)
     }
+
+    fn browse(&self, opened: tab::Opened) -> Result<Rc<dyn Tab>, Lost> {
+        let tab = Browsed::new(opened);
+        self.1.borrow_mut().push(Rc::clone(&tab));
+        Ok(Rc::new(tab))
+    }
+
+    fn clear(&self, profile: &Profile, what: Clear) {
+        self.2.borrow_mut().push((profile.clone(), what));
+    }
+}
+
+impl Tab for Rc<Browsed> {
+    fn does(&self, does: Does) {
+        self.did.borrow_mut().push(does);
+    }
+
+    fn news(&self) -> Vec<News> {
+        self.says.take()
+    }
+}
+
+impl Web for Rc<Browsed> {
+    fn show(&self, address: &str) {
+        self.does(Does::Go(address.to_owned()));
+    }
+
+    fn reload(&self) {
+        self.does(Does::Reload);
+    }
+
+    fn tend(&self) -> Result<bool, Lost> {
+        self.ends.borrow_mut().take().map_or(Ok(true), Err)
+    }
+
+    fn links(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn draw(&self, place: El) -> El {
+        drawn(place, &self.picture)
+    }
+}
+
+fn drawn(place: El, picture: &Pixels) -> El {
+    place.focusable(true).child(
+        el().absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .pixels_fit(picture, SurfaceFit::Fit),
+    )
 }
 
 impl Web for Rc<Page> {

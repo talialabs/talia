@@ -95,8 +95,8 @@ fn the_window_goes_on_while_the_keychain_asks_and_a_no_is_not_a_sign_out() {
     let mut runtime = start(&store);
     runtime.click("link");
     enter(&mut runtime, &links_a[0]);
-    until(&mut runtime, "the first server", |runtime| {
-        open(runtime).is_some()
+    until(&mut runtime, "the first server saved", |runtime| {
+        open(runtime).is_some() && store.machines().len() == 1
     });
     let id_a = store.machines()[0].environment_id.clone();
     crate::machines::pair_another(&mut runtime);

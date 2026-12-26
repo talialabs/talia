@@ -20,7 +20,7 @@ mod linux {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use talia_native_display::program::start;
+    use talia_native_display::program::{Does, start};
     use talia_native_display::{Button, Heard, Held, Picture, Press, Screen, Size, Tell};
 
     fn keep(picture: &Picture, file: &str) {
@@ -44,8 +44,8 @@ mod linux {
             scale: 1,
         };
         let last = Arc::clone(&shown);
-        let (screen, theirs) = Screen::open(size, move |heard| match heard {
-            Heard::Shown(picture) => {
+        let (screen, theirs) = Screen::open(move |heard| match heard {
+            Heard::Shown(_, picture) => {
                 let mut last = last.lock().expect("last");
                 *last = (last.0 + 1, picture);
             }
@@ -53,35 +53,39 @@ mod linux {
             Heard::Gone => println!("gone"),
         })
         .expect("a display");
-        let (mut child, ours) =
-            start(theirs, &script, std::env::args().nth(3).is_some()).expect("the program");
+        let does = match std::env::args().nth(3) {
+            Some(_) => Does::App(&script),
+            None => Does::Page(&script),
+        };
+        let (mut child, ours) = start(theirs, does).expect("the program");
         let hears = BufReader::new(ours.try_clone().expect("the same"));
         std::thread::spawn(move || {
             for line in hears.lines().map_while(Result::ok) {
                 println!("{line}");
             }
         });
+        screen.tell(0, Tell::Size(size));
         writeln!(&ours, "show {address}").expect("told");
-        screen.tell(Tell::Focus(true));
+        screen.tell(0, Tell::Focus(true));
         let key = |press: Press, held: Held| {
             for down in [true, false] {
                 let press = press.clone();
-                screen.tell(Tell::Key { press, down, held });
+                screen.tell(0, Tell::Key { press, down, held });
             }
         };
         for step in std::io::stdin().lines().map_while(Result::ok) {
             let (does, with) = step.split_once(' ').unwrap_or((&step, ""));
             let numbers: Vec<f64> = with.split(' ').filter_map(|one| one.parse().ok()).collect();
             let click = |button| {
-                screen.tell(Tell::Button(button, true, Held::default()));
-                screen.tell(Tell::Button(button, false, Held::default()));
+                screen.tell(0, Tell::Button(button, true, Held::default()));
+                screen.tell(0, Tell::Button(button, false, Held::default()));
             };
             match does {
                 "wait" => std::thread::sleep(Duration::from_millis(with.parse().expect("ms"))),
-                "at" => screen.tell(Tell::Pointer(numbers[0], numbers[1], Held::default())),
+                "at" => screen.tell(0, Tell::Pointer(numbers[0], numbers[1], Held::default())),
                 "press" => click(Button::Left),
                 "right" => click(Button::Right),
-                "wheel" => screen.tell(Tell::Wheel(0.0, numbers[0], Held::default())),
+                "wheel" => screen.tell(0, Tell::Wheel(0.0, numbers[0], Held::default())),
                 "type" => { with.chars() }
                     .for_each(|sign| key(Press::Text(sign.to_string()), Held::default())),
                 "key" => key(Press::Name(with.to_owned()), Held::default()),
@@ -92,12 +96,15 @@ mod linux {
                     };
                     key(Press::Text(with.to_owned()), ctrl);
                 }
-                "clipboard" => screen.tell(Tell::Clipboard(with.to_owned())),
-                "size" => screen.tell(Tell::Size(Size {
-                    width: numbers[0] as i32,
-                    height: numbers[1] as i32,
-                    scale: numbers[2] as i32,
-                })),
+                "clipboard" => screen.tell(0, Tell::Clipboard(with.to_owned())),
+                "size" => screen.tell(
+                    0,
+                    Tell::Size(Size {
+                        width: numbers[0] as i32,
+                        height: numbers[1] as i32,
+                        scale: numbers[2] as i32,
+                    }),
+                ),
                 "keep" => keep(&shown.lock().expect("last").1, with),
                 "pictures" => println!("pictures {}", shown.lock().expect("last").0),
                 "run" => writeln!(&ours, "run {with}").expect("told"),

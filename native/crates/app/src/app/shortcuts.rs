@@ -356,7 +356,11 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("preview.toggle", Reach::Thread, surfaces::toggle_preview),
     // The preview's, while the page or its address has the keyboard. The web app has no find bar
     // for a page the server draws.
-    ("preview.find", Reach::Thread, |main, _| {
+    ("preview.find", Reach::Thread, |main, tx| {
+        if main.find_in_page() {
+            pane_view::focus(main, tx, crate::browser_here_view::FIND);
+            return true;
+        }
         let there = main.shown_browser_tab().is_some();
         if there {
             main.notify(Notice::info("Find on page isn't available for this page"));

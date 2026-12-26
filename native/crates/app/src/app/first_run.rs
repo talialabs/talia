@@ -957,6 +957,18 @@ impl App {
                 .is_none_or(|one| first_run::loopback(&one.origin))
     }
 
+    /// Has the servers on the window know which of them is this computer's.
+    pub(super) fn note_servers_here(&mut self) {
+        let Some(id) = self.here.environment_id.clone() else {
+            return;
+        };
+        let is = self.is_this_computer(&id);
+        for main in self.each_on_window_mut() {
+            let is = is && main.quotes.environment == id;
+            main.note_server_here(is);
+        }
+    }
+
     /// The person removed a server from this device.
     pub(crate) fn removed_here(&self, environment_id: &str) {
         if let Some(supervisor) = &self.here.supervisor {

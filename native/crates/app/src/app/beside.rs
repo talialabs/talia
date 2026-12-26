@@ -103,6 +103,14 @@ impl App {
         self.main().is_some_and(&is) || parked.any(is)
     }
 
+    /// For the pages that follow the system's colours.
+    pub(crate) fn note_system_dark(&self, dark: bool) {
+        self.any_on_window(|main| {
+            main.browser.here.dark.set(dark);
+            false
+        });
+    }
+
     /// The servers on the window with their screens, `front` with the keyboard first.
     pub(crate) fn on_screen<'a>(
         &'a self,
