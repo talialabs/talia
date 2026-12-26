@@ -98,6 +98,50 @@ moves. Upstream writes some in JavaScript:
 50, 64 and 66 are in `migrations/repairs.rs`. 50 and 64 keep the rule for pull
 request addresses as it was when they were written, not the one of today.
 
+## Ahead of the pin
+
+`migrations/ahead.rs` makes two indexes of upstream's later migrations, without a row in the ledger:
+the command index without the events that have no command (185, 18a057ef4) and the one that tells when a person or an
+agent last wrote to a thread (186, 46297a77e). Taking the migrations themselves would need 174 to 184 before them,
+since a ledger with a gap is refused, and would cost each user what a migration costs: a copy of the database first (one
+and a half times its size has to be free), and no way back to an older talia without what was written since.
+
+- Only what upstream's migration can run over later belongs there. So at a pin of 185 or later they run by themselves; a
+  constant assertion then stops the build until the list is emptied. Tried with upstream's migrator of December 26,
+  2026: it takes a database with them from 173 to 188, with the schema and ledger of a fresh one.
+- An older talia opens the database as ever: the ledger ends at 173 and its queries work with both.
+- A newer T3 Code's database is brought to the same schema on import (`talia-import`, `newer.rs`), because
+  `empty_at_head()` has them.
+- Only a new database has them from the start. In any other they are made once the server answers, at a moment when no
+  agent works (asked at once, then every minute); until then the queries do without. SQLite makes an index in one step
+  that other writes wait for, so the rows are read before it, in pieces and beside the writer.
+- An index is made in one transaction, which is given up after five seconds, for a slow disk. The database keeps its old
+  index then, as after a stop in the middle. That and one that cannot be made are a warning; the next start tries again.
+- **Still there on purpose**: `idx_orch_events_stream_sequence`, which 185 drops. Until this change talia named it in the
+  search within a thread, and pruned and replayed by it. Without it an older talia that is put back after a failed update
+  could not search there, and would look for a thread's events among all. It goes one version later, and is
+  half of what there is to save.
+
+Pages written for one made-up tool call (its node and item begin, print and end; 300 of them after 60,000 others,
+345 MB, node's SQLite of the same version, the same rows after each):
+
+| | pages | |
+| --- | ---: | ---: |
+| before | 108.1 | |
+| only the columns that change (`talia-fold`) | 102.1 | -5.6 % |
+| and the smaller command index | 98.4 | -9.0 % |
+| and without `idx_orch_events_stream_sequence` | 90.3 | -16.5 % |
+
+The time to make them, for 3.8 million made-up events and 150,000 messages, on a GitHub machine (4 cores), three runs each:
+
+| size of the database | in the start | now: the start | now: beside the work | the longest wait of a write |
+| --- | ---: | ---: | ---: | ---: |
+| 1.4 GB | 3.0 to 3.7 s | under 0.1 s | 4.0 to 5.0 s | 0.9 s |
+| 4.5 GB | 8.0 to 9.3 s | under 0.1 s | 9.7 to 10.8 s | 1.6 s |
+
+No payload there is longer than 1,600 characters. A longer one lies in pages of its own, which neither index reads for an
+event; for a message it is read. Not measured: a file larger than the memory, on a slow disk.
+
 ## Proof
 
 `cargo test` compares with what upstream recorded: schema, ledger, every row and

@@ -8,6 +8,8 @@ use talia_prims::Clock;
 use talia_store::{OWNER_WATCH_INTERVAL, RECLAIM_INTERVAL, Store};
 use tokio_util::sync::CancellationToken;
 
+const LOOK_FOR_INDEXES: Duration = Duration::from_secs(60);
+
 /// Runs `work` every `interval` until it returns false (then this is true) or
 /// `stop` is cancelled.
 async fn every<Fut: Future<Output = bool>>(
@@ -36,6 +38,23 @@ pub async fn reclaim(store: Store, clock: Arc<dyn Clock>, stop: CancellationToke
         true
     })
     .await;
+}
+
+/// Makes the indexes that this version brought, now or at the next look at which
+/// no agent works.
+pub async fn make_missing_indexes(store: Store, clock: Arc<dyn Clock>, stop: CancellationToken) {
+    let is_left = || async {
+        store.make_missing_indexes().await.map_or_else(
+            |error| {
+                tracing::warn!(%error, "could not look for missing indexes of the database");
+                false
+            },
+            |is_done| !is_done,
+        )
+    };
+    if is_left().await {
+        every(clock, LOOK_FOR_INDEXES, stop, is_left).await;
+    }
 }
 
 /// Returns true once another server could take the database.

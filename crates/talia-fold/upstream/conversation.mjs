@@ -537,6 +537,64 @@ const lateAndRepeated = (capabilities) =>
     ]);
   });
 
+/**
+ * Tools that end: with the ids they had, with a node or a parent that arrives late, too large to
+ * be written in place, and begun again.
+ */
+const ended = () =>
+  scenario("ended", ({ event, write }) => {
+    const T = "thread:1";
+    const command = (second, name, over = {}) =>
+      event(
+        "turn-item.updated",
+        T,
+        second,
+        item("command_execution", T, `item:${name}`, {
+          runId: "run:1",
+          nodeId: `node:${name}`,
+          providerThreadId: "provider-thread:1",
+          providerTurnId: "provider-turn:1",
+          status: "running",
+          input: `run ${name}`,
+          updatedAt: at(second),
+          ...over,
+        }),
+      );
+    const tool = (second, name, over = {}, extra = {}) =>
+      event(
+        "node.updated",
+        T,
+        second,
+        node(T, `node:${name}`, {
+          runId: "run:1",
+          parentNodeId: "node:root",
+          rootNodeId: "node:root",
+          kind: "tool_call",
+          providerThreadId: "provider-thread:1",
+          providerTurnId: "provider-turn:1",
+          ...over,
+        }),
+        extra,
+      );
+    const done = (second) => ({ status: "completed", completedAt: at(second) });
+    write([event("thread.created", T, 0, thread(T))]);
+    write([event("run.created", T, 1, run(T, "run:1", { status: "running" }))]);
+    for (const name of ["plain", "failed", "large"]) write([tool(2, name), command(2, name)]);
+    write([tool(2, "late", { parentNodeId: null }), command(2, "late", { nodeId: null })]);
+    write([command(3, "plain", { output: "one line" })]);
+    write([tool(4, "plain", done(4)), command(4, "plain", { ...done(4), output: "two lines" })]);
+    write([
+      tool(5, "failed", { status: "failed", completedAt: at(5) }),
+      command(5, "failed", { status: "failed", completedAt: at(5), exitCode: 1 }),
+    ]);
+    write([tool(6, "late", done(6)), command(6, "late", { ...done(6), output: "late" })]);
+    write([command(7, "large", { ...done(7), output: "é".repeat(40_000) })]);
+    // Written again as it is, begun again, and ended by a cleanup.
+    write([tool(8, "plain", done(4)), command(8, "plain", { ...done(4), output: "two lines" })]);
+    write([tool(9, "plain", { startedAt: at(9) }), command(9, "plain")]);
+    write([tool(10, "large", { status: "cancelled" }, { cleanup: true })]);
+  });
+
 const positions = () =>
   scenario("positions", ({ event, write }) => {
     const T = "thread:1";
@@ -764,6 +822,7 @@ const threadEvents = (capabilities) =>
 export const conversationScenarios = (capabilities) => [
   conversation(capabilities),
   lateAndRepeated(capabilities),
+  ended(),
   positions(),
   inlineOutput(),
   search(),

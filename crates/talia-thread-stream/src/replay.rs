@@ -28,6 +28,8 @@ const PAYLOAD: &str = "CASE
     ELSE orchestration_events.payload_json
   END";
 
+/// Without it SQLite can look for them among the events of all threads.
+const BY_THREAD: &str = "idx_orchestration_events_agent_stream_sequence";
 const OF_THREAD: &str = "application_event_version = 2 AND aggregate_kind = 'thread'
     AND stream_id = ?1 AND sequence > ?2 AND sequence <= ?3";
 
@@ -60,7 +62,7 @@ fn stats(
                 COALESCE(MAX(event_type = 'thread.created'), 0)
          FROM (
            SELECT octet_length({PAYLOAD}) AS payload_bytes, event_type
-           FROM orchestration_events
+           FROM orchestration_events INDEXED BY {BY_THREAD}
            WHERE {OF_THREAD}
            ORDER BY sequence ASC
            LIMIT ?4
@@ -103,7 +105,7 @@ fn read(
     let sql = format!(
         "SELECT sequence, event_id, stream_id, event_type, occurred_at,
                 {PAYLOAD} AS payload_json, metadata_json
-         FROM orchestration_events
+         FROM orchestration_events INDEXED BY {BY_THREAD}
          WHERE {OF_THREAD}
          ORDER BY sequence ASC
          LIMIT ?4"

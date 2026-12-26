@@ -543,6 +543,11 @@ impl Running {
             }
             self.stage.send_replace(Stage::Ready(Box::new(routes)));
             tracing::info!("ready on {origin}");
+            tokio::spawn(intervals::make_missing_indexes(
+                self.store.clone(),
+                Arc::clone(&self.env.clock),
+                self.stop.clone(),
+            ));
             served = serving
                 .as_ref()
                 .map(|serving| serving.start(serve_stop.clone()));

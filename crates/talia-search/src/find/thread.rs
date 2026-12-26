@@ -192,7 +192,7 @@ fn revision(conn: &Connection, sources: &[String]) -> Result<u64, SearchError> {
                WHERE json_extract(t.payload_json, '$.forkedFrom.type') = 'run'
              )
              SELECT COALESCE(MAX(sequence), 0) FROM orchestration_events
-             INDEXED BY idx_orch_events_stream_sequence
+             INDEXED BY idx_orchestration_events_agent_stream_sequence
              WHERE application_event_version = 2 AND aggregate_kind = 'thread'
                AND stream_id IN (SELECT thread_id FROM source_threads)",
         )?

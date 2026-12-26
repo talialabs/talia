@@ -1,6 +1,7 @@
 //! Upstream's migrations, its ledger and its rules for which histories may be
 //! continued.
 
+pub(crate) mod ahead;
 mod data;
 mod manifest;
 mod repairs;
@@ -211,6 +212,7 @@ fn check_through(conn: &Connection, through: u32) -> Result<History> {
 pub fn empty_at_head() -> Result<Connection> {
     let mut conn = Connection::open_in_memory()?;
     run(&mut conn, HEAD, &mut |_| {})?;
+    ahead::make_all(&conn)?;
     Ok(conn)
 }
 

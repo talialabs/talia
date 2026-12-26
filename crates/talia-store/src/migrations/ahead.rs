@@ -1,0 +1,252 @@
+//! Indexes of upstream's migrations after [`super::HEAD`] that talia has
+//! already, without a row in the ledger.
+//!
+//! Only what upstream's own migration may still run over later, and what a
+//! talia that does not know it can work with: the ledger ends at `HEAD`, so a
+//! version from before, put back after an update that failed, opens the
+//! database as ever, and needs no copy to go back to.
+//!
+//! A large history takes long to read, so only a new database has them from the
+//! start: any other gets them from [`Store::make_missing_indexes`] once the
+//! server answers, and until then its queries do without.
+
+use std::pin::pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use rusqlite::{Connection, InterruptHandle, OptionalExtension, Transaction, TransactionBehavior};
+use tokio::sync::oneshot;
+
+use crate::error::{Error, Result};
+use crate::reclaim::agents_work;
+use crate::store::Store;
+
+/// Rows that are read ahead at once.
+const ROWS: i64 = 10_000;
+
+/// How long other writes may wait for an index. One that needs longer, on a
+/// slow disk for one, is given up, and the database stays as it was.
+const LONGEST: Duration = Duration::from_secs(5);
+
+struct Index {
+    /// The migration of upstream that makes it.
+    id: u32,
+    name: &'static str,
+    /// Upstream's statement, byte for byte: the schema keeps it.
+    sql: &'static str,
+    /// The last row of its table.
+    last: &'static str,
+    /// Reads what `sql` does of the rows after the first number, up to the second.
+    read: &'static str,
+}
+
+/// Of upstream's 18a057ef4 and 46297a77e. Migration 185 also drops
+/// `idx_orch_events_stream_sequence`; a talia of before December 27, 2026 names
+/// it in a query, so it goes in a later version than the one that stopped.
+const INDEXES: [Index; 2] = [
+    Index {
+        id: 185,
+        name: "idx_orch_events_command_id",
+        sql: "CREATE INDEX idx_orch_events_command_id
+    ON orchestration_events(command_id)
+    WHERE command_id IS NOT NULL
+  ",
+        last: "SELECT IFNULL(MAX(sequence), 0) FROM orchestration_events",
+        read: "SELECT COUNT(command_id) FROM orchestration_events NOT INDEXED
+    WHERE sequence > ?1 AND sequence <= ?2",
+    },
+    Index {
+        id: 186,
+        name: "orchestration_v2_projection_messages_resuming_idx",
+        sql: "CREATE INDEX orchestration_v2_projection_messages_resuming_idx
+    ON orchestration_v2_projection_messages(thread_id, updated_at DESC, message_id DESC)
+    WHERE role = 'user' AND CASE WHEN json_valid(payload_json) THEN
+    json_extract(payload_json, '$.createdBy') = 'user'
+    OR (json_extract(payload_json, '$.createdBy') = 'agent'
+      AND json_extract(payload_json, '$.creationSource') = 'mcp')
+  END
+  ",
+        last: "SELECT IFNULL(MAX(rowid), 0) FROM orchestration_v2_projection_messages",
+        read: "SELECT COUNT(json_valid(payload_json))
+    FROM orchestration_v2_projection_messages NOT INDEXED
+    WHERE rowid > ?1 AND rowid <= ?2 AND role = 'user'",
+    },
+];
+
+// At a pin that has these migrations they run by themselves: take them out here.
+const _: () = assert!(INDEXES[0].id > super::HEAD);
+
+impl Index {
+    fn is_there(&self, conn: &Connection) -> rusqlite::Result<bool> {
+        let sql: Option<String> = conn
+            .prepare_cached("SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = ?1")?
+            .query_row([self.name], |row| row.get(0))
+            .optional()?;
+        Ok(sql.is_some_and(|sql| sql == self.sql))
+    }
+
+    /// Not committed yet: a stop in the middle leaves what was there.
+    fn build<'a>(&self, conn: &'a Connection) -> rusqlite::Result<Transaction<'a>> {
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        tx.execute_batch(&format!("DROP INDEX IF EXISTS {}", self.name))?;
+        tx.execute_batch(self.sql)?;
+        Ok(tx)
+    }
+
+    /// Makes it on the writer's connection. Says no, and changes nothing, if
+    /// that takes more than `longest`.
+    async fn make_within(&'static self, store: &Store, longest: Duration) -> Result<bool> {
+        // Whoever takes the handle out decides: the builder when it is done, or
+        // the clock. So the clock cannot interrupt the write that comes next.
+        let building: Arc<Mutex<Option<InterruptHandle>>> = Arc::default();
+        let (begin, begun) = oneshot::channel();
+        let mut made = pin!(store.exclusive({
+            let building = Arc::clone(&building);
+            move |conn| {
+                *slot(&building) = Some(conn.get_interrupt_handle());
+                let _ = begin.send(());
+                let built = self.build(conn);
+                if slot(&building).take().is_none() {
+                    return Ok(false);
+                }
+                built?.commit()?;
+                Ok::<_, Error>(true)
+            }
+        }));
+        // The writes before it do not count.
+        let _ = begun.await;
+        if let Ok(made) = tokio::time::timeout(longest, &mut made).await {
+            return made;
+        }
+        if let Some(handle) = slot(&building).take() {
+            handle.interrupt();
+        }
+        made.await
+    }
+}
+
+fn slot(
+    building: &Mutex<Option<InterruptHandle>>,
+) -> std::sync::MutexGuard<'_, Option<InterruptHandle>> {
+    building.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// For a database without rows.
+pub(crate) fn make_all(conn: &Connection) -> rusqlite::Result<()> {
+    INDEXES
+        .iter()
+        .try_for_each(|index| index.build(conn)?.commit())
+}
+
+fn missing(conn: &Connection) -> rusqlite::Result<Vec<&'static Index>> {
+    let mut missing = Vec::new();
+    for index in &INDEXES {
+        if !index.is_there(conn)? {
+            missing.push(index);
+        }
+    }
+    Ok(missing)
+}
+
+impl Store {
+    /// Makes the indexes that this version has and the database lacks. Says no,
+    /// and does nothing, while an agent works: ask again later then.
+    ///
+    /// SQLite makes an index in one step that other writes wait for. What it
+    /// has to read is read before, beside the writer and in short pieces, so
+    /// that they do not wait for the disk too.
+    ///
+    /// Each index only saves time. Where one cannot be made, on a full disk for
+    /// one, or not in five seconds, the database stays as it was and the next
+    /// start tries again.
+    pub async fn make_missing_indexes(&self) -> Result<bool> {
+        self.make_missing_indexes_within(LONGEST).await
+    }
+
+    async fn make_missing_indexes_within(&self, longest: Duration) -> Result<bool> {
+        let (missing, busy) = self
+            .read(|conn| Ok::<_, Error>((missing(conn)?, agents_work(conn)?)))
+            .await?;
+        if busy && !missing.is_empty() {
+            return Ok(false);
+        }
+        for index in missing {
+            let last: i64 = self
+                .read(move |conn| Ok::<_, Error>(conn.query_row(index.last, [], |row| row.get(0))?))
+                .await?;
+            for from in (0..last).step_by(ROWS as usize) {
+                let rows = [from, from.saturating_add(ROWS)];
+                self.read(move |conn| {
+                    let mut read = conn.prepare_cached(index.read)?;
+                    Ok::<_, Error>(read.query_row(rows, |_| Ok(()))?)
+                })
+                .await?;
+            }
+            match index.make_within(self, longest).await {
+                Ok(true) => tracing::info!(index = index.name, "made an index of the database"),
+                Ok(false) => {
+                    tracing::warn!(
+                        index = index.name,
+                        "making an index of the database takes too long"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(%error, index = index.name, "could not make an index of the database");
+                }
+            }
+        }
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Options, StateDir};
+
+    #[tokio::test]
+    async fn one_that_takes_too_long_is_given_up() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let store = Store::open(Options::new(StateDir::new(directory.path())))
+            .await
+            .unwrap();
+        store
+            .exclusive(|conn| {
+                Ok::<_, Error>(conn.execute_batch(
+                    "DROP INDEX idx_orch_events_command_id;
+                     CREATE INDEX idx_orch_events_command_id ON orchestration_events(command_id);
+                     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000)
+                     INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+                       stream_version, event_type, occurred_at, command_id, actor_kind,
+                       payload_json, metadata_json, application_event_version)
+                     SELECT 'e' || i, 'thread', 't', i, 'x', 'x', 'c' || i, 'server', '{}', '{}', 2
+                     FROM n;",
+                )?)
+            })
+            .await
+            .unwrap();
+        let names = |conn: &Connection| {
+            let missing = missing(conn)?;
+            Ok::<_, Error>(missing.iter().map(|index| index.name).collect::<Vec<_>>())
+        };
+        // Nobody asks again before the next start.
+        let done = store.make_missing_indexes_within(Duration::ZERO).await;
+        assert!(done.unwrap());
+        assert_eq!(store.read(names).await.unwrap(), [INDEXES[0].name]);
+        // The old one is whole, and the next write is not interrupted.
+        let found: i64 = store
+            .exclusive(|conn| {
+                conn.execute("UPDATE orchestration_events SET actor_kind = 'client'", [])?;
+                let sql = "SELECT COUNT(*) FROM orchestration_events
+                    INDEXED BY idx_orch_events_command_id WHERE command_id > ''";
+                Ok::<_, Error>(conn.query_row(sql, [], |row| row.get(0))?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(found, 200_000);
+
+        assert!(store.make_missing_indexes().await.unwrap());
+        assert!(store.read(names).await.unwrap().is_empty());
+        store.close().await;
+    }
+}

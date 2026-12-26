@@ -10,6 +10,7 @@ use talia_kernel::{Env, Reactor};
 use talia_model::{EventBody, EventDraft, StoredEvent, Subagent, Thread, ThreadRecords, Timestamp};
 use talia_prims::ManualClock;
 use talia_settlement::{Services, Settlement, closes_a_pull_request};
+use talia_store::rusqlite::params_from_iter;
 use talia_store::{Options, StateDir, Store};
 
 use crate::support::{Recorded, Settings, WithEffects};
@@ -107,5 +108,31 @@ async fn a_resumed_native_subagent_is_not_unsettled_here() -> Result<()> {
         .await
         .map_err(|error| anyhow::anyhow!("{error}"))?;
     ensure!(sink.events().is_empty());
+    Ok(())
+}
+
+/// Without it each look at a thread that only a scheduled task writes to reads
+/// every prompt that the task ever sent.
+#[tokio::test]
+async fn who_wrote_last_is_read_from_its_index() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(directory.path()))).await?;
+    let plans = store.read(|conn| -> Result<Vec<String>> {
+        let mut plans = Vec::new();
+        for sql in [
+            include_str!("../../src/sql/thread.sql"),
+            include_str!("../../src/sql/threads.sql"),
+        ] {
+            let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+            let unknown = vec![""; statement.parameter_count()];
+            let steps = statement.query_map(params_from_iter(unknown), |row| row.get(3))?;
+            plans.push(steps.collect::<Result<Vec<String>, _>>()?.join("\n"));
+        }
+        Ok(plans)
+    });
+    for plan in plans.await? {
+        let index = "orchestration_v2_projection_messages_resuming_idx";
+        ensure!(plan.contains(index), "{plan}");
+    }
     Ok(())
 }

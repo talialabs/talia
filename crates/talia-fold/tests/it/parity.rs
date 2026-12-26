@@ -214,6 +214,11 @@ async fn late_and_repeated_updates() {
 }
 
 #[tokio::test]
+async fn tools_that_end() {
+    check("ended").await;
+}
+
+#[tokio::test]
 async fn turn_item_positions() {
     check("positions").await;
 }
