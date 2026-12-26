@@ -161,8 +161,9 @@ fn off_hides_a_machine_and_on_brings_all_of_it_back() {
 
     // Something that leads there does not switch it on.
     switch_to(&mut runtime, &id_b);
-    let said = runtime.state.machines.said().unwrap_or_default().to_owned();
-    assert!(said.contains("is switched off"), "{said}");
+    let said = runtime.state.main().expect("the first").notices_said();
+    let is_told = |words: &String| words.contains("is switched off");
+    assert!(said.iter().any(|(_, title, _)| is_told(title)), "{said:?}");
     assert!(is_off(&runtime, &id_b));
 
     // The same after another start.
@@ -375,9 +376,8 @@ fn one_that_is_removed_while_it_is_off_is_on_when_it_is_paired_anew() {
     pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &again);
-    until(&mut runtime, "its thread", |runtime| {
-        open(runtime) == Some("two")
-    });
+    // Its tabs went with it, so nothing of it is open.
+    both_are_live(&mut runtime, &id_b, &id_a);
     assert!(!runtime.state.is_switched_off(&id_b));
     drop(runtime);
     tokio.block_on(async {
@@ -415,9 +415,12 @@ fn two_running_apps_do_not_undo_each_other_and_with_none_on_the_start_offers_the
     assert!(says(&runtime, "Every saved environment is switched off."));
     assert!(runtime.find(&format!("switch-on:{id_a}")).is_some());
     press(&mut runtime, &format!("switch-on:{id_b}"));
-    until(&mut runtime, "its thread", |runtime| {
-        open(runtime) == Some("two")
+    until(&mut runtime, "it is shown", |runtime| {
+        runtime.state.machines.current.as_ref() == Some(&id_b)
+            && is_live(runtime.state.main())
+            && runtime.find("two/card").is_some()
     });
+    assert!(runtime.find("one/card").is_none());
     assert!(is_off(&runtime, &id_a));
     drop(runtime);
     tokio.block_on(async {
@@ -494,6 +497,8 @@ fn a_server_that_is_away_for_long_can_be_disconnected_over_the_field() {
     until(&mut runtime, "the way out", |runtime| {
         runtime.find("disconnect-server").is_some()
     });
+    // What has just come under the pointer takes no press.
+    wait_out_a_double_click(&mut runtime);
     press(&mut runtime, "disconnect-server");
     until(&mut runtime, "it is off", |runtime| is_off(runtime, &id));
     assert_eq!(store.machines().len(), 1);
