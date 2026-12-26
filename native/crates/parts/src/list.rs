@@ -95,7 +95,6 @@ pub struct Laid {
     pub top: f32,
     pub height: f32,
     pub block: u8,
-    pub carried: bool,
 }
 
 /// What was let go, and until it is in its place the ground it had on the pointer.
@@ -497,16 +496,27 @@ impl Rows {
     pub fn laid(&self) -> Vec<Laid> {
         let order = self.order.borrow();
         let [_, y, ..] = order.viewport.get();
-        let from = y + order.inset[1] - order.scrolled;
-        { order.rows.iter() }
-            .map(|row| Laid {
+        let mut top = y + order.inset[1] - order.scrolled;
+        // The room above the foot follows the window's height, also when no row changes.
+        let mut room = Some(if order.drawn {
+            order.room.get()[3]
+        } else {
+            order.free.max(0.0)
+        });
+        let mut all = Vec::with_capacity(order.rows.len());
+        for row in &order.rows {
+            if row.block > 0 {
+                top += room.take().unwrap_or(0.0);
+            }
+            all.push(Laid {
                 of: Rc::clone(&row.of),
-                top: from + row.top,
+                top,
                 height: row.height,
                 block: row.block,
-                carried: row.carried,
-            })
-            .collect()
+            });
+            top += row.height;
+        }
+        all
     }
 
     /// Where in the window the row its owner calls so was seen last.

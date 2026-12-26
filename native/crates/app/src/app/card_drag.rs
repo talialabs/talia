@@ -82,7 +82,7 @@ impl App {
                 .into_iter()
                 .collect();
         }
-        among(moving, &rest, &laid, top)
+        among(moving, &rest, &laid, &self.dragged_lines(), top)
     }
 }
 
@@ -91,7 +91,8 @@ fn is_active(it: &Listed) -> bool {
     it.row.section == Section::Active
 }
 
-fn among(moving: &Moving, rest: &[Listed], laid: &[Laid], top: f32) -> Vec<Goal> {
+/// `held` are the lines of the list that are on the pointer.
+fn among(moving: &Moving, rest: &[Listed], laid: &[Laid], held: &[String], top: f32) -> Vec<Goal> {
     let mut known: HashMap<String, (At, usize, bool)> = HashMap::new();
     for (rank, it) in rest.iter().enumerate().filter(|(_, it)| is_active(it)) {
         let row = At::Row(it.server.clone(), it.row.id.clone());
@@ -112,12 +113,13 @@ fn among(moving: &Moving, rest: &[Listed], laid: &[Laid], top: f32) -> Vec<Goal>
     let mut under = 0.0;
     for it in laid.iter().take_while(|it| it.block == 0) {
         let entry = known.remove(&*it.of);
-        if entry.is_none() && !it.carried {
+        let held = held.iter().any(|of| **of == *it.of);
+        if entry.is_none() && !held {
             // What is written and not sent, above them all.
             continue;
         }
         let from = *from.get_or_insert(it.top);
-        if let Some((at, rank, pinned)) = entry.filter(|_| !it.carried) {
+        if let Some((at, rank, pinned)) = entry.filter(|_| !held) {
             others.push(Other {
                 at,
                 rank,

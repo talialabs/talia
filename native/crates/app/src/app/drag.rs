@@ -207,12 +207,21 @@ fn over(items: &[Item], dragged: &str, goal: &Goal) -> Option<String> {
     };
     let divider = groups::marker_name(Marker::PinnedDivider);
     let line = place(&divider)?;
-    let name = |at: Option<&At>| {
+    let named = |at: Option<&At>| {
         let name = at?.name();
         let place = place(&name).filter(|place| (*place < line) == pinned)?;
         Some((place, name))
     };
-    let (above, below) = (name(above), name(below));
+    // Below the heading of a closed group is below the last of its threads, not among them.
+    let last_in = |(at, name): (usize, String)| match above {
+        Some(At::Heading(_, group)) => {
+            let rest = items[at + 1..].iter();
+            let hidden = rest.take_while(|item| item.hidden_in(group)).count();
+            (at + hidden, items[at + hidden].id().to_owned())
+        }
+        _ => (at, name),
+    };
+    let (above, below) = (named(above).map(last_in), named(below));
     if let Some((_, name)) = above.filter(|(at, _)| *at > from) {
         return Some(name);
     }
@@ -352,7 +361,8 @@ impl App {
     }
 
     /// What letting go does besides moving it.
-    pub(crate) fn drop_verb(&self) -> Option<Verb> {
+    #[must_use]
+    pub fn drop_verb(&self) -> Option<Verb> {
         self.dragging.moving.as_ref()?.verb
     }
 

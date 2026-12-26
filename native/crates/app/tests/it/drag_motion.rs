@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native_client::shell::Section;
+use talia_native_client::shell::short_drag::Verb;
 
 use crate::drag::order;
 use crate::list_motion::{pin, put, told};
@@ -373,21 +374,17 @@ fn a_pinned_card_is_unpinned_a_little_below_the_last_pinned_one() {
     });
     settle(&mut runtime);
     let ((second, _), high) = (card(&runtime, "t29"), card_pitch(&runtime));
-    let verb = |runtime: &Runtime<App>| {
-        let mut all = runtime.elements().into_iter();
-        let one = all.find(|one| one.key.as_deref() == Some("drop-verb"));
-        one.and_then(|one| one.label)
-    };
+    let verb = |runtime: &Runtime<App>| runtime.state.drop_verb();
     let at = take(&mut runtime, second, 30.0, [0.0, high * 0.1]);
     settle(&mut runtime);
     assert_eq!(verb(&runtime), None);
     runtime.pointer_move(at[0], at[1] + high * 0.25);
     settle(&mut runtime);
-    assert_eq!(verb(&runtime).as_deref(), Some("Unpin"));
+    assert_eq!(verb(&runtime), Some(Verb::Unpin));
     // It stays so on its way back over the edge, until it is as far above.
     runtime.pointer_move(at[0], at[1]);
     settle(&mut runtime);
-    assert_eq!(verb(&runtime).as_deref(), Some("Unpin"));
+    assert_eq!(verb(&runtime), Some(Verb::Unpin));
     runtime.pointer_move(at[0], at[1] - high * 0.45);
     settle(&mut runtime);
     assert_eq!(verb(&runtime), None);
