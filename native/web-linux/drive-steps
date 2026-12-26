@@ -1,0 +1,44 @@
+> here 0 1
+> drives 0 webkit.messageHandlers.taliaDriver.postMessage(window===parent?'top':'frame').then(a=%3E%7Bdocument.documentElement.dataset.answer=a%7D) window.own=1
+size 1 640 480 1
+> open 1 BASE/agent 1
+> open 2 BASE/agent
+> kept 1 1
+wait 2500
+# Its questions are numbered as they come: one of the page's and one of its frame's.
+> reply 1 1 well%20said
+> reply 1 2 well%20said
+wait 300
+> run 1 7 return%20%5Btypeof%20webkit,%20window.own,%20document.documentElement.dataset.answer,%20document.visibilityState%5D.join('%20')
+> run 1 8 await%200%3B%20throw%20new%20Error('broken')
+> run 2 9 return%20'nobody%20drives%20this%20one'
+wait 500
+# The field of the ship, wherever it stands.
+> run 1 10 ship.focus()%3B%20return%20'focused'
+wait 300
+> key 1 1 z 52 0
+> key 1 0 z 52 0
+> key 1 1 Return 36 0
+> key 1 0 Return 36 0
+wait 300
+> run 1 11 scrollTo(0,0)%3B%20log.style.cssText='position:fixed%3Bleft:0%3Btop:0%3Bwidth:100px%3Bheight:40px'%3B%20return%20'moved'
+wait 500
+> point 1 move 50 20 0 0 0 0
+> point 1 down 50 20 0 1 1 0
+> point 1 up 50 20 0 0 1 0
+wait 500
+# A menu would stay over the page.
+> point 1 down 300 20 2 2 1 0
+> point 1 up 300 20 2 0 1 0
+wait 500
+> run 1 12 return%20%5B...document.querySelectorAll('%23said%20li')%5D.map(one%20=%3E%20one.textContent).join(',')
+> picture 1 13
+wait 1500
+> run 1 14 for%20(%3B%3B)%3B
+wait 300
+> kill 1
+wait 1000
+> reload 1
+wait 2000
+> run 1 15 return%20document.title
+wait 500

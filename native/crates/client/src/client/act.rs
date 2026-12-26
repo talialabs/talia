@@ -248,6 +248,7 @@ impl Worker {
             | Action::Forward { .. }
             | Action::Door { .. }
             | Action::DeviceHub { .. }
+            | Action::Host { .. }
             | Action::BrowserFile { .. }) => {
                 self.watching(action);
                 Ok(())

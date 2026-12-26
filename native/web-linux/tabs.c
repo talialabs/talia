@@ -8,21 +8,24 @@
  * one from FIRST_OF_PAGES on, and is the app's from "take" on. Its window has its number in the
  * title, for the display (crates/display).
  *
- * In:  open <n> <address>, take <n>, seen <n> <0|1>, close <n>, go <n> <address>, back <n>,
- *      forward <n>, stop <n>, reload <n>, hard <n>, zoom <n> <factor>, answer <n> <0|1> <text>,
+ * In:  open <n> <address> [1, for one that the server drives], take <n>, seen <n> <0|1>, close <n>,
+ *      go <n> <address>, back <n>, forward <n>, stop <n>, reload <n>, hard <n>, zoom <n> <factor>, answer <n> <0|1> <text>,
  *      sign <n> [<name> <password>], give <n> [<file>...], find <n> <words>, next <n>,
  *      previous <n>, unfind <n>, drop 0 <download>, scheme 0 <light|dark>, clear 0 <cookies|cache|all>,
- *      here 0 <0|1>, door 0 <wish> [<proxy>]
+ *      here 0 <0|1>, door 0 <wish> [<proxy>], drives 0 <script of a world of its own> <script>,
+ *      kept <n> <0|1>, and those of drive.c
  * Out: at <n> <loads begun> <address> <title> <loading> <back> <forward>,
  *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>, popup <n> <new n>,
  *      opens <n> <address>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
  *      auth <n> <host> <realm> <again>, authed <n>, files <n> <several> <kinds>, filed <n>,
  *      downloaded <n> <id> <name> <bytes>, broken <n> <name>, found <n> <count>, cursor <n> <name>,
- *      local <n> <wish> <|proxy|rules>, free 0 <wish>
+ *      local <n> <wish> <|proxy|rules>, free 0 <wish>, begun <n> <loads begun> <address>,
+ *      came <n> <loads begun> <address> <status> <back> <forward>, and those of drive.c
  *
  * A page may say and do anything. So nothing here grows with what it does: its state is told at
  * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
- * most, and MOST_DOWNLOADS lie here until the app drops them. It has no way to say a word to the app itself.
+ * most, and MOST_DOWNLOADS lie here until the app drops them. It has no way to say a word to the app
+ * itself: a script in a world that it does not reach has one, where "drives" gave it.
  *
  * "localhost" is the server's computer, not this one, unless the app said "here 0 1". A tab that goes
  * there is held: "local" asks the app for a door, a proxy with a secret that leads there
@@ -75,7 +78,8 @@ typedef struct {
   guint number;
   WebKitWebView *view;
   GtkWidget *window;
-  gboolean is_new;
+  Drive *drive;
+  gboolean is_new, is_seen, is_kept;
   guint begun, waits, opened;
   gint64 opened_since;
   WebKitScriptDialog *question;
@@ -110,8 +114,13 @@ static GHashTable *all;
 static GHashTable *running, *kept;
 static WebKitWebContext *context;
 static WebKitSettings *settings;
+/* The first is of every tab that the server does not drive, each other of one that it does. A page's
+ * service worker goes by those of the page that came last, also when that is gone: so they all stay,
+ * and what is forbidden changes in all. */
+static GPtrArray *contents;
 static const char *downloads;
-static WebKitUserContentManager *content;
+/* What a tab gets that the server drives. */
+static char *driver, *console;
 /* What pages may ask for, by where the server is, and the third while no page gets anything of localhost. */
 static WebKitUserContentFilter *for_here, *for_elsewhere, *for_all;
 /* The way to localhost. SHUT is what is left of a door that is gone while a page still counts on it. */
@@ -128,7 +137,7 @@ static gboolean is_guarded;
 static guint looks;
 static guint next_new = FIRST_OF_PAGES, next_download = 1;
 
-static WebKitWebView *made(Tab *tab, WebKitWebView *opener);
+static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives);
 static gboolean is_local(const char *address);
 
 static char *cut(const char *words, glong most) {
@@ -138,7 +147,7 @@ static char *cut(const char *words, glong most) {
 }
 
 /* `fields` end with NULL. */
-static void tell(const char *what, guint of, ...) {
+void tell(const char *what, guint of, ...) {
   GString *line = g_string_new(NULL);
   g_string_append_printf(line, "%u", of);
   va_list fields;
@@ -216,9 +225,29 @@ static void end_sign_in(Tab *tab, WebKitCredential *with) {
   tell("authed", tab->number, NULL);
 }
 
+/* At once, and in order with what the page's script says: it is of the page that came last. */
+static void tell_load(Tab *tab, WebKitLoadEvent event) {
+  if (!tab->drive || (event != WEBKIT_LOAD_STARTED && event != WEBKIT_LOAD_COMMITTED)) return;
+  char *begun = g_strdup_printf("%u", tab->begun);
+  char *address = cut(webkit_web_view_get_uri(tab->view), LONGEST_ADDRESS);
+  if (event == WEBKIT_LOAD_STARTED) {
+    tell("begun", tab->number, begun, address, NULL);
+  } else {
+    WebKitWebResource *page = webkit_web_view_get_main_resource(tab->view);
+    WebKitURIResponse *response = page ? webkit_web_resource_get_response(page) : NULL;
+    char *status = g_strdup_printf("%u", response ? webkit_uri_response_get_status_code(response) : 0);
+    tell("came", tab->number, begun, address, status, yes(webkit_web_view_can_go_back(tab->view)),
+         yes(webkit_web_view_can_go_forward(tab->view)), NULL);
+    g_free(status);
+  }
+  g_free(address);
+  g_free(begun);
+}
+
 static void loads(WebKitWebView *of, WebKitLoadEvent event, gpointer data) {
   Tab *tab = data;
   if (event == WEBKIT_LOAD_STARTED) tab->begun++;
+  tell_load(tab, event);
   if (event == WEBKIT_LOAD_COMMITTED) {
     end_chooser(tab, NULL);
     tab->is_at_local = is_local(webkit_web_view_get_uri(of));
@@ -317,14 +346,28 @@ static gboolean is_local(const char *address) {
   return is;
 }
 
+static void filters(WebKitUserContentFilter *filter, gboolean are) {
+  for (guint at = 0; at < contents->len; at++) {
+    if (are)
+      webkit_user_content_manager_add_filter(contents->pdata[at], filter);
+    else
+      webkit_user_content_manager_remove_filter(contents->pdata[at], filter);
+  }
+}
+
+static WebKitUserContentManager *new_content(void) {
+  WebKitUserContentManager *content = webkit_user_content_manager_new();
+  g_ptr_array_add(contents, content);
+  webkit_user_content_manager_add_filter(content, is_here ? for_here : for_elsewhere);
+  if (is_closed) webkit_user_content_manager_add_filter(content, for_all);
+  return content;
+}
+
 /* Whether pages get nothing from localhost at all: so it is wherever there is no door. */
 static void closes_off(gboolean is) {
   if (is == is_closed || !for_all) return;
   is_closed = is;
-  if (is)
-    webkit_user_content_manager_add_filter(content, for_all);
-  else
-    webkit_user_content_manager_remove_filter(content, for_all);
+  filters(for_all, is);
 }
 
 static void goes_by(Way new_way, const char *proxy) {
@@ -560,9 +603,14 @@ static void server_is_here(gboolean is) {
   if (is == is_here) return;
   is_here = is;
   lets_workers(is);
+  GHashTableIter each;
+  gpointer one;
+  g_hash_table_iter_init(&each, all);
+  while (!is && g_hash_table_iter_next(&each, NULL, &one))
+    g_clear_pointer(&((Tab *)one)->drive, drive_free);
   /* Never without either. */
-  webkit_user_content_manager_add_filter(content, is ? for_here : for_elsewhere);
-  webkit_user_content_manager_remove_filter(content, is ? for_elsewhere : for_here);
+  filters(is ? for_here : for_elsewhere, TRUE);
+  filters(is ? for_elsewhere : for_here, FALSE);
   closes_off(!is);
   if (!is) return;
   needs_no_door();
@@ -679,8 +727,6 @@ static void make_rules(void) {
   if (files) g_dir_close(files);
   g_rmdir(folder);
   g_free(folder);
-  if (for_elsewhere) webkit_user_content_manager_add_filter(content, for_elsewhere);
-  closes_off(TRUE);
 }
 
 static gboolean may_open(Tab *tab) {
@@ -754,7 +800,7 @@ static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpoin
   Tab *new = g_new0(Tab, 1);
   new->number = next_new++;
   new->is_new = TRUE;
-  WebKitWebView *view = made(new, of);
+  WebKitWebView *view = made(new, of, FALSE);
   char *number = g_strdup_printf("%u", new->number);
   tell("popup", tab->number, number, NULL);
   g_free(number);
@@ -854,6 +900,7 @@ static void opens_link(GSimpleAction *action, GVariant *none, gpointer data) {
 static gboolean shows_menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event,
                            WebKitHitTestResult *on, gpointer data) {
   gboolean has_none = only_known(menu, TRUE);
+  if (drive_hides_menu(((Tab *)data)->drive)) return TRUE;
   const char *link = webkit_hit_test_result_context_is_link(on)
                          ? webkit_hit_test_result_get_link_uri(on)
                          : NULL;
@@ -993,13 +1040,17 @@ static void realized(GtkWidget *widget, gpointer data) {
 /* The app closes tabs, the display only asks: nobody else ends one. */
 static gboolean stays(GtkWidget *window, GdkEvent *event, gpointer data) { return TRUE; }
 
-static WebKitWebView *made(Tab *tab, WebKitWebView *opener) {
+static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives) {
+  /* The server's own computer alone: another one's agents do not work here. */
+  drives = drives && driver && is_here;
+  WebKitUserContentManager *content = drives ? new_content() : contents->pdata[0];
   WebKitWebView *view =
       opener ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager",
                             content, "settings", settings, NULL)
              : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager",
                             content, "settings", settings, NULL);
   tab->view = view;
+  if (drives) tab->drive = drive_new(tab->number, view, content, driver, console);
   g_object_set_data(G_OBJECT(view), "tab", tab);
   g_signal_connect(view, "notify::uri", G_CALLBACK(changed), tab);
   g_signal_connect(view, "notify::title", G_CALLBACK(changed), tab);
@@ -1048,18 +1099,19 @@ static void ended(gpointer data) {
   g_signal_handlers_disconnect_by_data(tab->view, tab);
   GdkWindow *window = gtk_widget_get_window(GTK_WIDGET(tab->view));
   if (window) g_signal_handlers_disconnect_by_data(window, tab);
+  drive_free(tab->drive);
   gtk_widget_destroy(tab->window);
   g_free(tab->refused);
   g_free(tab);
 }
 
-static void see(Tab *tab, gboolean is_seen) {
-  if (!is_seen) {
+/* A page that an agent works in is there also while nobody looks: a hidden one draws nothing and
+ * takes no press. */
+static void see(Tab *tab) {
+  if (tab->is_seen || (tab->is_kept && tab->drive))
+    gtk_widget_show(tab->window);
+  else
     gtk_widget_hide(tab->window);
-    return;
-  }
-  gtk_widget_show(tab->window);
-  gtk_widget_grab_focus(GTK_WIDGET(tab->view));
 }
 
 /* What the app says. */
@@ -1091,6 +1143,11 @@ static void told(char *line) {
     server_is_here(is);
   } else if (IS("door")) {
     door(with, more);
+  } else if (IS("drives")) {
+    if (*with && !driver) {
+      driver = g_strdup(with);
+      console = g_strdup(more);
+    }
   } else if (IS("scheme")) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
                  !strcmp(with, "dark"), NULL);
@@ -1110,7 +1167,7 @@ static void told(char *line) {
     tab->number = number;
     /* What the tabs before it left behind has nobody to go wrong for. */
     if (!g_hash_table_size(all)) needs_no_door();
-    made(tab, NULL);
+    made(tab, NULL, !strcmp(more, "1"));
     go(tab, with);
   } else if (!tab) {
     /* It has just been closed. */
@@ -1118,7 +1175,14 @@ static void told(char *line) {
     tab->is_new = FALSE;
     moved(tab);
   } else if (IS("seen")) {
-    see(tab, is);
+    tab->is_seen = is;
+    see(tab);
+    if (is) gtk_widget_grab_focus(GTK_WIDGET(tab->view));
+  } else if (IS("kept")) {
+    tab->is_kept = is;
+    see(tab);
+  } else if (tab->drive && drive_told(tab->drive, what, count - 2, words + 2)) {
+    /* An agent's. */
   } else if (IS("close")) {
     /* The app shuts the door with the last tab, which still says goodbye to its server. */
     if (g_hash_table_size(all) == 1) loses_door();
@@ -1194,10 +1258,12 @@ int tabs(int count, char **words, gboolean boxed) {
   g_signal_connect(context, "download-started", G_CALLBACK(downloads_it), NULL);
 
   held = g_ptr_array_new_with_free_func(drop_held);
-  content = webkit_user_content_manager_new();
   make_rules();
   /* No tab without them: a public page could reach the router. */
   if (!for_here || !for_elsewhere || !for_all) return 1;
+  contents = g_ptr_array_new_with_free_func(g_object_unref);
+  new_content();
+  closes_off(TRUE);
 
   settings = webkit_settings_new_with_settings(
       "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
@@ -1211,7 +1277,7 @@ int tabs(int count, char **words, gboolean boxed) {
   end_downloads(0);
   g_hash_table_destroy(all);
   g_hash_table_destroy(kept);
-  g_object_unref(content);
+  g_ptr_array_unref(contents);
   g_object_unref(context);
   g_object_unref(manager);
   return 0;

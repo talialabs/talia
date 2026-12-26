@@ -10,10 +10,14 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use rune::{El, Key, KeyEvent, NativeView, Tx};
+use talia_native_client::browser::driver::{self, MacEdit, Order};
 use talia_native_client::browser::rules;
 use talia_native_client::browser::stand_in::{self, StandIn};
 use talia_native_client::browser_extras::Scheme;
-use wry::tab::{Clears, Downloads, Lead, Names, Rules, Said, Store, Tab as View};
+use wry::tab::{
+    Button, Clears, Downloads, Lead, MenuEdit, Names, Point, Press, Rules, Said, Scripts, Store,
+    Stroke, Tab as View,
+};
 
 use super::system::has_corners;
 use super::tab::{
@@ -145,7 +149,13 @@ impl Browsers {
                 waker();
             }
         });
-        let view = View::open(&opened.address, &store, &downloads, &wakes);
+        let scripts = opened.drives.then_some(Scripts {
+            page: driver::PAGE,
+            world: driver::WORLD,
+            port: driver::PORT,
+            console: driver::CONSOLE,
+        });
+        let view = View::open(&opened.address, &store, &downloads, &wakes, scripts);
         Ok(Page::with(view.ok_or_else(not_started)?, &store, &names))
     }
 
@@ -228,7 +238,15 @@ struct Page {
     names: StandIn,
     /// What the find bar has: WebKit wants the words with every step.
     words: RefCell<String>,
+    is_seen: Cell<bool>,
+    is_kept: Cell<bool>,
+    /// It stands in a window of its own, where it is worked in and nobody sees it.
+    is_away: Cell<bool>,
+    size: Cell<(u16, u16)>,
 }
+
+/// As large as a page is before anything says how large.
+const FIRST: (u16, u16) = (1280, 800);
 
 impl fmt::Debug for Page {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -249,6 +267,10 @@ impl Page {
             store: Rc::clone(store),
             names: names.clone(),
             words: RefCell::default(),
+            is_seen: Cell::new(false),
+            is_kept: Cell::new(false),
+            is_away: Cell::new(false),
+            size: Cell::new(FIRST),
         })
     }
 }
@@ -263,7 +285,7 @@ impl Web for Page {
     }
 
     fn tend(&self) -> Result<bool, Lost> {
-        if !self.is_placed.get() && self.slot.in_window() {
+        if !self.is_placed.get() && !self.is_away.get() && self.slot.in_window() {
             if !self.view.put_into(&self.slot) {
                 return Err(not_started());
             }
@@ -319,7 +341,22 @@ impl Tab for Page {
                 Scheme::Light => Some(false),
                 Scheme::System => None,
             }),
-            Does::Seen(is) => view.seen(is),
+            Does::Seen(is) => {
+                self.is_seen.set(is);
+                self.stands();
+            }
+            Does::Kept(is) => {
+                self.is_kept.set(is);
+                view.is_kept(is);
+                self.stands();
+            }
+            Does::Size(width, height) => {
+                self.size.set((width, height));
+                if self.is_away.get() {
+                    view.goes_away(width.into(), height.into());
+                }
+            }
+            Does::Driven(order) => self.drive(order),
             Does::Answer(accepts, words) => view.answers(accepts, &words),
             Does::SignIn(with) => {
                 let with = with.as_ref();
@@ -347,8 +384,58 @@ impl Tab for Page {
 }
 
 impl Page {
+    /// A page that is worked in and not looked at goes to a window of its own: a hidden one draws
+    /// nothing and takes no press.
+    fn stands(&self) {
+        let is_away = self.is_kept.get() && !self.is_seen.get();
+        if is_away && !self.is_away.replace(true) {
+            let (width, height) = self.size.get();
+            self.is_placed.set(false);
+            self.view.goes_away(width.into(), height.into());
+        } else if !is_away && self.is_away.replace(false) {
+            self.view.comes_back();
+        }
+        self.view.seen(self.is_seen.get() || is_away);
+    }
+
+    fn drive(&self, order: Order) {
+        let view = &self.view;
+        match order {
+            Order::Reply(question, words) => view.replies(question, &words),
+            Order::Run(number, body) => view.runs(number, &body),
+            Order::Picture(number) => view.pictures(number),
+            Order::Kill => view.kills(),
+            Order::Pointer(at) => view.points(&point(&at)),
+            Order::Key(key) => view.strikes(&stroke(&key)),
+            // Those have words of their own.
+            Order::Go(_)
+            | Order::Back
+            | Order::Forward
+            | Order::Stop
+            | Order::Reload { .. }
+            | Order::Answer(..) => {}
+        }
+    }
+
     fn said(&self, said: Said) -> News {
         match said {
+            Said::Words(question, words) => News::Driven(driver::Heard::Said(question, words)),
+            Said::Ran(number, ran) => News::Driven(driver::Heard::Ran(number, ran)),
+            Said::Pictured(number, png) => News::Driven(driver::Heard::Pictured(number, png)),
+            Said::Begun { begun, url } => News::Driven(driver::Heard::Begun { begun, url }),
+            Said::Came {
+                begun,
+                url,
+                status,
+                back,
+                forward,
+            } => News::Driven(driver::Heard::Came {
+                begun,
+                url,
+                status,
+                back,
+                forward,
+            }),
             Said::At {
                 begun,
                 url,
@@ -412,5 +499,79 @@ impl Page {
             },
             Said::Free(wish) => News::Free(wish),
         }
+    }
+}
+
+fn point(at: &driver::Pointer) -> Point {
+    let button = |number| match number {
+        1 => Button::Middle,
+        2 => Button::Right,
+        _ => Button::Left,
+    };
+    let holds = |bit: u8| at.modifiers & bit != 0;
+    Point {
+        press: match at.press {
+            driver::Press::Move => Press::Move,
+            driver::Press::Down => Press::Down,
+            driver::Press::Up => Press::Up,
+        },
+        x: at.x,
+        y: at.y,
+        button: button(at.button),
+        held: match at.buttons {
+            0 => None,
+            held if held & 1 != 0 => Some(Button::Left),
+            held if held & 2 != 0 => Some(Button::Right),
+            _ => Some(Button::Middle),
+        },
+        clicks: at.clicks,
+        holds: [1, 2, 4, 8].map(holds),
+    }
+}
+
+/// AppKit has signs of its own for the keys that type nothing.
+fn stroke(key: &driver::Key) -> Stroke {
+    let sign = match key.key.as_str() {
+        "Enter" => "\r",
+        "Tab" if key.holds()[3] => "\u{19}",
+        "Tab" => "\t",
+        "Escape" => "\u{1b}",
+        "Backspace" => "\u{7f}",
+        "Delete" => "\u{f728}",
+        "ArrowUp" => "\u{f700}",
+        "ArrowDown" => "\u{f701}",
+        "ArrowLeft" => "\u{f702}",
+        "ArrowRight" => "\u{f703}",
+        "Insert" => "\u{f727}",
+        "Home" => "\u{f729}",
+        "End" => "\u{f72b}",
+        "PageUp" => "\u{f72c}",
+        "PageDown" => "\u{f72d}",
+        "ContextMenu" => "\u{f735}",
+        "F1" => "\u{f704}",
+        "F2" => "\u{f705}",
+        "F3" => "\u{f706}",
+        "F4" => "\u{f707}",
+        "F5" => "\u{f708}",
+        "F6" => "\u{f709}",
+        "F7" => "\u{f70a}",
+        "F8" => "\u{f70b}",
+        "F9" => "\u{f70c}",
+        "F10" => "\u{f70d}",
+        "F11" => "\u{f70e}",
+        "F12" => "\u{f70f}",
+        sign if sign.chars().count() == 1 => sign,
+        _ => "",
+    };
+    Stroke {
+        is_down: key.is_down,
+        sign: sign.to_owned(),
+        code: key.mac,
+        holds: key.holds(),
+        edit: key.mac_edit().map(|edit| match edit {
+            MacEdit::SelectAll => MenuEdit::SelectAll,
+            MacEdit::Undo => MenuEdit::Undo,
+            MacEdit::Redo => MenuEdit::Redo,
+        }),
     }
 }

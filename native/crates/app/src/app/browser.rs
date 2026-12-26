@@ -25,6 +25,7 @@ use talia_native_client::{NOT_REACHED, News, Refusal, STALLED};
 use super::Main;
 use super::right::Surface;
 
+pub(super) mod driven;
 pub mod here;
 mod history;
 
@@ -353,8 +354,10 @@ impl Main {
             };
             main.runs_as(&thread, answer["serverEpoch"].as_str().unwrap_or_default());
             let own = main.own_tabs(&thread, &answer);
+            let draws = main.draws_for_server();
             let tabs = main.browser.threads.entry(thread.clone()).or_default();
             let first = !tabs.listed;
+            tabs.draws(draws);
             tabs.list(&answer, own);
             if first {
                 // What is there when we first look is shown when it is asked for.
@@ -391,12 +394,15 @@ impl Main {
                     {
                         self.ends_here(thread, tab);
                     }
+                    let draws = self.draws_for_server();
                     let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
+                    tabs.draws(draws);
                     tabs.apply(event);
                     if let Some(tab) = event["tabId"].as_str().and_then(|tab| tabs.get(tab)) {
                         let tab = tab.clone();
                         self.record_title(thread, &tab);
                     }
+                    self.server_said(thread, event);
                     if event["type"] == "closed"
                         && let Some(tab) = event["tabId"].as_str()
                     {
@@ -539,7 +545,7 @@ impl Main {
         let url = url.filter(|url| !here || is_web(url));
         let mut call = browser::open(thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
-        if here {
+        if here && !(old.is_servers && self.will_draw_for_server()) {
             browser::here::runs(&mut call);
         }
         if let Some(profile) = profile {
@@ -621,7 +627,7 @@ impl Main {
         let launcher = self.right.launcher.clone();
         let mut call = browser::open(&thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
-        if self.opens_here_at(url.as_deref()) {
+        if self.opens_here_at(url.as_deref()) && !self.draws_for_server() {
             browser::here::runs(&mut call);
         }
         if let Some(profile) = profile {
@@ -650,7 +656,9 @@ impl Main {
         // The thread may have been heard of last before the server started again.
         let epoch = self.browser.here.epoch.clone();
         self.runs_as(thread, &epoch);
+        let draws = self.draws_for_server();
         let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
+        tabs.draws(draws);
         tabs.opened(snapshot);
         if tabs.get(&tab).is_some_and(|tab| tab.here) {
             self.keep_own_tab(&(thread.to_owned(), tab.clone()), true);
@@ -692,18 +700,18 @@ impl Main {
     pub(super) fn watch_shown_tab(&mut self) {
         let wanted = self.watched_tab().and_then(|tab| {
             let thread = self.thread_id()?;
-            self.browser.threads.get(thread)?.get(tab)?;
-            Some((thread.to_owned(), tab.to_owned()))
+            let is_here = self.browser.threads.get(thread)?.get(tab)?.here;
+            Some((thread.to_owned(), tab.to_owned(), is_here))
         });
         let watched = self.page.live.as_ref();
-        let watched = watched.map(|live| (live.thread.clone(), live.tab.clone()));
+        let watched = watched.map(|live| (live.thread.clone(), live.tab.clone(), live.here));
         if wanted == watched {
             return;
         }
         if let Some(said) = self.leave_watched_page() {
             self.notify(Notice::error(said));
         }
-        let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
+        let (Some((thread, tab, _)), Some(area)) = (wanted, self.page.area) else {
             return;
         };
         self.watch_tab(thread, tab, area);
@@ -1130,7 +1138,15 @@ impl Main {
     #[must_use]
     pub fn browser_place(&self, x: f64, y: f64) -> Option<(f32, f32)> {
         let area = self.page.area?;
-        let (width, height) = self.page.live.as_ref()?.page?;
+        let live = self.page.live.as_ref()?;
+        let (width, height) = if live.here {
+            let tabs = self.browser.threads.get(&live.thread)?;
+            let frame = self.frame_here(tabs.get(&live.tab)?)?;
+            let points = |side: f32| f64::from(side) / frame.zoom;
+            (points(frame.width), points(frame.height))
+        } else {
+            live.page?
+        };
         let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
         #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
         let place = |value: f64, room: f32, side: f64| {

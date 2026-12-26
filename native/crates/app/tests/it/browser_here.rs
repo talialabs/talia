@@ -498,6 +498,7 @@ fn a_page_opens_another_tab_in_its_own_profile() {
         profile: opened.opened.profile.clone(),
         downloads: trial.folder.path().to_owned(),
         with_server: false,
+        drives: false,
         waker: None,
     });
     trial.says(0, vec![News::Popup(Rc::new(Rc::clone(&new)))]);
@@ -779,4 +780,177 @@ fn zoom_words_and_what_is_cleared_reach_the_engine() {
         .pop()
         .expect("asked");
     assert_eq!(zoom["zoomFactor"], 1.25);
+}
+
+impl Trial {
+    /// The server is on this computer and takes this app for its own.
+    fn hosts(&mut self) -> u64 {
+        let folder = self.folder.path().to_owned();
+        self.runtime.update(move |app, _| {
+            let main = app.main_mut().expect("main");
+            main.note_server_here(Some(folder));
+        });
+        self.tick();
+        let main = self.runtime.state.main().expect("main");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let host = actions.iter().rev().find_map(|action| match action {
+            Action::Host { number, .. } => Some(*number),
+            _ => None,
+        });
+        let number = host.expect("it comes as the server's app");
+        self.host_says(number, Seen::Open);
+        // The tab that the server had before comes here too; the tests look at those after it.
+        let before = std::mem::take(&mut *self.engine.1.borrow_mut());
+        assert_eq!(before.len(), 1);
+        assert!(before[0].opened.drives);
+        number
+    }
+
+    fn host_says(&mut self, number: u64, seen: Seen) {
+        self.runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Seen { number, seen });
+        });
+        self.tick();
+    }
+
+    /// The server's word of a tab that an agent opened.
+    fn agents(&mut self, kind: &str, id: &str, more: &Value) {
+        let mut snapshot = json!({"tabId": id, "threadId": self.thread(), "runtime": "server",
+            "navStatus": {"_tag": "Loading", "url": "https://a.example/", "title": ""},
+            "automationOwner": "agent", "reveal": false, "canGoBack": false,
+            "canGoForward": false});
+        for (name, value) in more.as_object().into_iter().flatten() {
+            snapshot[name] = value.clone();
+        }
+        let event = json!({"type": kind, "threadId": self.thread(), "tabId": id,
+            "snapshot": snapshot});
+        self.hears(Said::Values(vec![event]));
+    }
+
+    fn thread(&self) -> String {
+        let lists = calls(&self.runtime, "preview.list");
+        let (_, asked) = lists.last().expect("the tabs were asked for");
+        asked["threadId"].as_str().expect("a thread").to_owned()
+    }
+}
+
+#[test]
+fn a_tab_that_an_agent_opens_runs_here_and_nobody_has_to_look() {
+    let mut trial = on();
+    let number = trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    let page = trial.page(0);
+    assert!(page.opened.drives && page.opened.with_server);
+    assert_eq!(page.opened.address, "https://a.example/");
+    let Profile::Kept(folder, _) = &page.opened.profile else {
+        panic!("the person's own profile")
+    };
+    assert!(folder.starts_with(trial.folder.path()));
+    let did = trial.did(0);
+    assert!(
+        did.contains(&Does::Seen(false)) && did.contains(&Does::Size(1280, 800)),
+        "{did:?}"
+    );
+    // The server says it every second until the page is there, which it is.
+    trial.agents("resized", "tab_7", &json!({}));
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+    // The person looks at it: the same page.
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_7".into()));
+    });
+    trial.tick();
+    assert!(trial.did(0).contains(&Does::Seen(true)));
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+    // The server knows where its tabs are.
+    trial.says(0, vec![place(1, "https://a.example/", "A lamp")]);
+    later(0.3);
+    trial.tick();
+    assert!(trial.told().is_empty());
+    // The server drives it by a page of its own from here on: this one ends.
+    trial.agents("resized", "tab_7", &json!({"headless": true}));
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+    // One that comes when this app is not the server's app any more has none.
+    let over = Seen::Over {
+        code: 0,
+        reason: String::new(),
+    };
+    trial.host_says(number, over);
+    trial.agents("opened", "tab_8", &json!({}));
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+}
+
+#[test]
+fn a_file_that_the_server_reads_has_no_page_here() {
+    let mut trial = on();
+    trial.hosts();
+    trial.agents("opened", "tab_7", &json!({"automationOwner": null}));
+    assert!(trial.engine.1.borrow().is_empty());
+}
+
+#[test]
+fn the_persons_own_tab_is_the_servers_when_it_is_on_this_computer() {
+    let mut trial = on();
+    trial.hosts();
+    let asked = trial.opens(Some("https://a.example/"), "tab_5");
+    assert_eq!(asked["runtime"], "server");
+    assert!(trial.page(0).opened.drives);
+    assert!(trial.did(0).contains(&Does::Seen(true)));
+    // The switch: the server's own browser has the tab again, and the page here ends.
+    let page = trial.page(0);
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference("browserOnThisComputer", json!(false));
+    });
+    trial.tick();
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+}
+
+/// As when it is switched off and on again, or a server elsewhere has the same id.
+#[test]
+fn a_server_that_is_not_this_computers_any_more_has_no_app_and_gets_it_again() {
+    let mut trial = on();
+    let number = trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    let page = trial.page(0);
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").note_server_here(None);
+    });
+    trial.tick();
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+    let main = trial.runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let mut ends = actions.iter();
+    assert!(
+        ends.any(|action| matches!(action, Action::Unwatch { number: ended } if *ended == number))
+    );
+    // An agent's next tab is the server's own browser's.
+    trial.agents("opened", "tab_8", &json!({}));
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+
+    let folder = trial.folder.path().to_owned();
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.note_server_here(Some(folder));
+    });
+    trial.tick();
+    let main = trial.runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let again = actions.iter().rev().find_map(|action| match action {
+        Action::Host { number, .. } => Some(*number),
+        _ => None,
+    });
+    let again = again.filter(|again| *again != number);
+    trial.host_says(again.expect("it comes again"), Seen::Open);
+    trial.agents("opened", "tab_9", &json!({}));
+    let opened = trial.engine.1.borrow();
+    let last = opened.last().expect("a page");
+    assert!(opened.len() > 1 && last.opened.drives);
 }

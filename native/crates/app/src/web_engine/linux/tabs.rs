@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use rune::{El, Pixels, SurfaceFit, Tx, Waker, el};
+use talia_native_client::browser::driver::{self, Order, Press};
 use talia_native_client::browser_extras::Scheme;
 use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
@@ -71,8 +72,11 @@ impl Browsers {
             all.insert(opened.profile, runs);
             new
         };
+        if opened.drives {
+            browser.drives();
+        }
         browser.with_server(opened.with_server);
-        Ok(browser.open(&opened.address))
+        Ok(browser.open(&opened.address, opened.drives))
     }
 
     pub(super) fn clear(&self, profile: &Profile, what: Clear) {
@@ -166,7 +170,7 @@ enum Line {
 }
 
 /// News of words alone, which goes from thread to thread.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 enum Words {
     Failed(Failed),
     Crashed(u32),
@@ -182,6 +186,7 @@ enum Words {
     Broken(String),
     Found(u32),
     Local(u64, Option<Cannot>),
+    Driven(driver::Heard),
 }
 
 impl Words {
@@ -197,7 +202,7 @@ impl Words {
             Self::Broken(_) => 6,
             Self::Found(_) => 7,
             Self::Local(..) => 8,
-            Self::Opens(_) | Self::Downloaded(..) => return None,
+            Self::Opens(_) | Self::Downloaded(..) | Self::Driven(_) => return None,
         })
     }
 }
@@ -222,6 +227,8 @@ struct Browser {
     downloads: PathBuf,
     next: Cell<u32>,
     told: Arc<Mutex<Told>>,
+    /// It has the scripts for the tabs that agents work in.
+    drives: Cell<bool>,
     /// Its folder, when the server of the profile was removed.
     forgotten: RefCell<Option<PathBuf>>,
 }
@@ -294,6 +301,7 @@ impl Browser {
             downloads,
             next: Cell::new(1),
             told,
+            drives: Cell::new(false),
             forgotten: RefCell::default(),
         })
     }
@@ -315,10 +323,17 @@ impl Browser {
         self.say("here", 0, [if is { "1" } else { "0" }]);
     }
 
-    fn open(self: &Rc<Self>, address: &str) -> Rc<dyn Tab> {
+    fn drives(&self) {
+        if !self.drives.replace(true) {
+            self.say("drives", 0, [driver::PAGE, driver::CONSOLE]);
+        }
+    }
+
+    fn open(self: &Rc<Self>, address: &str, drives: bool) -> Rc<dyn Tab> {
         let number = self.next.replace(self.next.get() + 1);
         lock(&self.told).tabs.insert(number, Said::default());
-        self.say("open", number, [address]);
+        let drives = drives.then_some("1");
+        self.say("open", number, [address].into_iter().chain(drives));
         self.tab(number)
     }
 
@@ -526,7 +541,10 @@ impl Told {
                 };
                 Words::Local(wish, cannot)
             }
-            _ => return,
+            word => match driven(word, &mut field) {
+                Some(heard) => Words::Driven(heard),
+                None => return,
+            },
         };
         self.say(tab, Line::News(news));
     }
@@ -548,6 +566,37 @@ impl Told {
         }
         said.news.push(line);
     }
+}
+
+/// The words of `drive.c`.
+fn driven(word: &str, field: &mut dyn FnMut() -> String) -> Option<driver::Heard> {
+    let number = field().parse::<u64>().ok()?;
+    let begun = u32::try_from(number).unwrap_or_default();
+    let came = |text: String, why: &str| match text.is_empty() {
+        true => Err(why.to_owned()),
+        false => Ok(text),
+    };
+    Some(match word {
+        "said" => driver::Heard::Said(number, field()),
+        "ran" => {
+            let (went_well, text) = (field() == "1", field());
+            let ran = if went_well { Ok(text) } else { Err(text) };
+            driver::Heard::Ran(number, ran)
+        }
+        "pictured" => driver::Heard::Pictured(number, came(field(), "The page was not drawn")),
+        "begun" => driver::Heard::Begun {
+            begun,
+            url: field(),
+        },
+        "came" => driver::Heard::Came {
+            begun,
+            url: field(),
+            status: field().parse().ok().filter(|status| *status > 0),
+            back: field() == "1",
+            forward: field() == "1",
+        },
+        _ => return None,
+    })
 }
 
 struct Inner {
@@ -590,6 +639,49 @@ impl Inner {
         self.browser.say(word, self.number, fields);
     }
 
+    fn drive(&self, order: Order) {
+        let yes = |is| if is { "1" } else { "0" };
+        match order {
+            Order::Reply(question, words) => self.say("reply", [&*question.to_string(), &words]),
+            Order::Run(number, body) => self.say("run", [&*number.to_string(), &body]),
+            Order::Picture(number) => self.say("picture", [&*number.to_string()]),
+            Order::Kill => self.say("kill", []),
+            Order::Pointer(at) => {
+                let press = match at.press {
+                    Press::Move => "move",
+                    Press::Down => "down",
+                    Press::Up => "up",
+                };
+                let numbers = [at.x.to_string(), at.y.to_string()].into_iter();
+                let more = [
+                    at.button.into(),
+                    at.buttons.into(),
+                    at.clicks,
+                    at.modifiers.into(),
+                ];
+                let numbers: Vec<_> = numbers.chain(more.map(|one| one.to_string())).collect();
+                let numbers = numbers.iter().map(String::as_str);
+                self.say("point", std::iter::once(press).chain(numbers));
+            }
+            Order::Key(key) => {
+                let sign = if key.gdk.is_empty() {
+                    &key.key
+                } else {
+                    key.gdk
+                };
+                let (number, held) = (key.linux.to_string(), key.modifiers.to_string());
+                self.say("key", [yes(key.is_down), sign, &number, &held]);
+            }
+            // Those have words of their own.
+            Order::Go(_)
+            | Order::Back
+            | Order::Forward
+            | Order::Stop
+            | Order::Reload { .. }
+            | Order::Answer(..) => {}
+        }
+    }
+
     fn laid_out(&self, [_, _, width, height]: [f32; 4], scale: f32) {
         if let Some(size) = sized(width, height, scale)
             && self.size.replace(Some(size)) != Some(size)
@@ -627,6 +719,7 @@ impl Inner {
                 Words::Found(0) => News::Found(Found::Nowhere),
                 Words::Found(count) => News::Found(Found::In(count)),
                 Words::Local(wish, cannot) => News::Local { wish, cannot },
+                Words::Driven(heard) => News::Driven(heard),
             },
         }
     }
@@ -774,6 +867,11 @@ impl Tab for Page {
                 let fields = [Some(wish.as_str()), proxy.as_deref()];
                 tab.browser.say("door", 0, fields.into_iter().flatten());
             }
+            Does::Driven(order) => tab.drive(order),
+            Does::Kept(is) => tab.say("kept", [yes(is)]),
+            Does::Size(width, height) => {
+                tab.laid_out([0.0, 0.0, width.into(), height.into()], 1.0);
+            }
         }
     }
 
@@ -814,6 +912,11 @@ mod tests {
             "local 1 70",
             "local 1 80 proxy",
             "local 1 x",
+            "came 1 3 https%3A%2F%2Fa.example%2F 0 1 0",
+            "said 1 7 %7B%7D",
+            "pictured 1 8 ",
+            "ran 1 x 1 5",
+            "ran 9 9 1 5",
             "free 0 60",
             "nonsense",
             "",
@@ -830,6 +933,9 @@ mod tests {
             Line::News(asks),
             Line::News(file),
             Line::News(local),
+            Line::News(came),
+            Line::News(words),
+            Line::News(picture),
         ] = &said.news[..]
         else {
             panic!("{:?}", said.news)
@@ -843,6 +949,21 @@ mod tests {
         assert_eq!(*file, Words::Downloaded(4, "../a.txt".to_owned(), 17));
         // Of the wishes only the last counts.
         assert_eq!(*local, Words::Local(80, Some(Cannot::Proxy)));
+        let heard = driver::Heard::Came {
+            begun: 3,
+            url: "https://a.example/".to_owned(),
+            status: None,
+            back: true,
+            forward: false,
+        };
+        assert_eq!(*came, Words::Driven(heard));
+        assert_eq!(
+            *words,
+            Words::Driven(driver::Heard::Said(7, "{}".to_owned()))
+        );
+        let Words::Driven(driver::Heard::Pictured(8, Err(_))) = picture else {
+            panic!("{picture:?}")
+        };
         assert_eq!(told.free, Some(60));
         assert!(told.tabs.contains_key(&1_073_741_824));
     }

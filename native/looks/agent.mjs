@@ -1,0 +1,178 @@
+// Works in a browser's tab as an agent does, by the server's own tools:
+//   node native/looks/agent.mjs <the thread's MCP config> <address of web-linux/tabs-serve.py> <folder for pictures>
+// claude.mjs writes the config where LOOKS_AGENT says. Every line says what holds or what does not, and the last
+// one is "done" once everything was tried. With "call <tool> <json> …" in the place of the address it only calls these.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const [config, site, out, ...rest] = process.argv.slice(2);
+const servers = JSON.parse(readFileSync(config, "utf8")).mcpServers;
+const { url, headers } = Object.values(servers).find((one) => one.url);
+let session;
+let asked = 0;
+async function send(method, params, isNote) {
+  const id = isNote ? undefined : ++asked;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json", accept: "application/json, text/event-stream", ...(session && { "mcp-session-id": session }) },
+    body: JSON.stringify({ jsonrpc: "2.0", method, params, id }),
+  });
+  session ??= response.headers.get("mcp-session-id");
+  const text = await response.text();
+  const lines = text.startsWith("{") ? [text] : text.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5));
+  for (const line of lines) {
+    const answer = JSON.parse(line);
+    if (!isNote && answer.id === id) return answer;
+  }
+}
+await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "looks", version: "1" } });
+await send("notifications/initialized", {}, true);
+
+let last = 0;
+/** What the tool says as text, and its picture. */
+async function call(name, args = {}) {
+  const since = Date.now();
+  const { result, error } = await send("tools/call", { name, arguments: args });
+  last = Date.now() - since;
+  const parts = result?.content ?? [];
+  const text = parts.filter((part) => part.type === "text").map((part) => part.text).join("\n") || JSON.stringify(error ?? null);
+  const picture = parts.find((part) => part.type === "image");
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {}
+  return { text, value, picture, failed: Boolean(error || result?.isError) };
+}
+const keep = (name, { picture }) => picture && writeFileSync(join(out, `${name}.png`), Buffer.from(picture.data, "base64"));
+
+if (site === "call") {
+  const all = [out, ...rest];
+  while (all.length) {
+    const [name, args] = all.splice(0, 2);
+    const { text, picture } = await call(name, JSON.parse(args ?? "{}"));
+    console.log(`== ${name} ${last} ms${picture ? " and a picture" : ""}\n${text.slice(0, Number(process.env.MOST ?? 3000))}`);
+  }
+  process.exit(0);
+}
+
+const holds = (what, is, more) => console.log(`${is ? "ok     " : "FAILED "} agent: ${what} (${last} ms)${is ? "" : `: ${String(more).slice(0, 600)}`}`);
+const run = async (expression) => {
+  const answer = await call("preview_evaluate", { expression });
+  return answer.value !== undefined && answer.value !== null && typeof answer.value === "object" && "value" in answer.value ? answer.value.value : (answer.value ?? answer.text);
+};
+const said = () => run("[...document.querySelectorAll('#said li')].map((one) => one.textContent).join('|')");
+/** Asks until it is so. */
+async function comes(what, ask, is) {
+  let answer;
+  for (let tries = 0; tries < 20; tries++) {
+    answer = await ask();
+    if (is(answer)) return holds(what, true);
+    await delay(250);
+  }
+  holds(what, false, typeof answer === "string" ? answer : JSON.stringify(answer));
+}
+const act = async (what, action, words) => {
+  const { text, failed } = await call("preview_act", action);
+  if (failed) return holds(what, false, text);
+  await comes(what, said, (list) => String(list).includes(words));
+};
+
+const opened = await call("preview_open", { url: `${site}/agent`, show: process.env.SHOW === "1" });
+holds("a page opens", opened.value?.url === `${site}/agent` && opened.value.loading === false && !opened.failed, opened.text);
+// The answer waits a quarter of a second for the title, and a page's first script can take longer.
+await comes("and has its title", async () => (await call("preview_status")).value?.title, (title) => title === "Harbour desk");
+// The page says itself what draws it. In the server's Chromium every other step would prove nothing of the app.
+const engine = await run("('userAgentData' in navigator ? 'Chromium: ' : '') + navigator.userAgent");
+const isTheApps = /AppleWebKit\/605/.test(engine) && !/Chrom/.test(engine);
+holds("it is the app's, not a browser of the server's", isTheApps, engine);
+if (!isTheApps) process.exit(1);
+const tab = opened.value?.tabId;
+let shot = await call("preview_snapshot", { includeImage: true });
+keep("agent-first", shot);
+holds("the page is read, and its picture is there", shot.text.includes("Log it") && Boolean(shot.picture), shot.text);
+holds("the password is not", !shot.text.includes("lamp oil"), shot.text);
+holds("what it logs is", shot.text.includes("the desk is open"), shot.text);
+await act("a button is pressed", { action: "click", locator: "role=button[name='Log it']" }, "Log it true");
+await call("preview_act", { action: "type", selector: "#ship", text: "Möwe ж", clear: true });
+await act("words are typed, and Enter", { action: "press", key: "Enter" }, "ship Möwe ж true");
+await act("a choice is made", { action: "select", selector: "#berth", values: ["South"] }, "berth South");
+await call("preview_act", { action: "hover", selector: "#hover" });
+await comes("the pointer rests on something", () => run("getComputedStyle(tip).visibility"), (is) => is === "visible");
+await act("a part of the page is scrolled", { action: "scroll", selector: "#box", deltaY: 120 }, "scrolled");
+await act("something below is scrolled to and pressed", { action: "click", selector: "#deep" }, "Below true");
+await act("a key that the page has no use for is its own", { action: "press", key: "k" }, "key k");
+await act("also one of the app's shortcuts", { action: "press", key: "w", modifiers: ["Meta"] }, "key Meta+w");
+await act("a frame is worked in", { action: "click", locator: "iframe >> internal:control=enter-frame >> role=button[name='Signal']" }, "frame signal true");
+await run("setTimeout(() => say('the tide turns'), 400), 0");
+const waited = await call("preview_wait_for", { text: "the tide turns", timeoutMs: 5000 });
+holds("it is waited for", !waited.failed, waited.text);
+holds("a script is run", (await run("await Promise.resolve([1, 'zwei', null])"))?.[1] === "zwei", "");
+const thrown = await call("preview_evaluate", { expression: "throw new Error('broken')" });
+holds("and says what went wrong", thrown.text.includes("Error: broken"), thrown.text);
+
+await call("preview_act", { action: "click", selector: "#ask" });
+const asks = await call("preview_status");
+holds("a question of the page is told", asks.text.includes("Light the lamp?"), asks.text);
+await call("preview_dialog", { accept: true });
+await comes("and answered", said, (list) => String(list).includes("answered true"));
+
+await call("preview_resize", { mode: "preset", preset: "iphone-se" });
+await comes("the page is as large as a phone", () => run("innerWidth"), (width) => width === 375);
+keep("agent-phone", await call("preview_snapshot", { includeImage: true }));
+await call("preview_resize", { mode: "freeform", width: 900, height: 700 });
+// A page that is drawn small may lose some points of its height. Where the scroll bars always show, WebKit takes theirs
+// from the width that a media query sees, but not from innerWidth.
+const measured = `(() => {
+  const inside = document.documentElement.clientWidth;
+  return [innerWidth, innerHeight, matchMedia('(width: 900px)').matches, inside, matchMedia('(min-width: ' + (inside - 1) + 'px) and (max-width: ' + (inside + 1) + 'px)').matches].join(' ');
+})()`;
+await comes("and as large as is asked", () => run(measured), (size) => {
+  const [width, height, is, inside, isInside] = String(size).split(" ");
+  return width === "900" && height > 693 && height <= 700 && (is === "true" || (inside < 900 && isInside === "true"));
+});
+await call("preview_resize", { mode: "fill" });
+await call("preview_set_appearance", { colorScheme: "dark" });
+await comes("the page is told to be dark", () => run("matchMedia('(prefers-color-scheme: dark)').matches"), (is) => is === true);
+shot = await call("preview_snapshot", { includeImage: true });
+keep("agent-dark", shot);
+await call("preview_set_appearance", { colorScheme: "system" });
+
+const went = await call("preview_navigate", { url: `${site}/two` });
+holds("it goes to another page", went.value?.title === "Two", went.text);
+await run("history.back()");
+await comes("and back", () => run("document.title"), (title) => title === "Harbour desk");
+const nowhere = await call("preview_navigate", { url: "http://127.0.0.1:59999/" });
+holds("a page that is not there is told", /ERR_CONNECTION_REFUSED|refused/i.test(nowhere.text), nowhere.text);
+const under = await call("preview_evaluate", { expression: "document.title" });
+holds("and the one below it is not worked in", under.failed && !under.text.includes("Harbour"), under.text);
+shot = await call("preview_snapshot", { includeImage: true });
+holds("nor read", !shot.failed && shot.text.includes("loadError") && !shot.text.includes("Harbour"), shot.text);
+await call("preview_navigate", { url: `${site}/agent` });
+await call("preview_act", { action: "type", selector: "#ship", text: "Tern", clear: true });
+// The list of a page's choices would hold the whole app on a Mac.
+await call("preview_act", { action: "click", selector: "#berth" });
+await act("a list that is pressed holds nobody", { action: "click", locator: "role=button[name='Log it']" }, "Log it true");
+const asking = call("preview_evaluate", { expression: "ask.click()" });
+await delay(1500);
+const still = await call("preview_status");
+holds("a question that a script opens stays open", still.text.includes("Light the lamp?"), still.text);
+await call("preview_dialog", { accept: true });
+await asking;
+await comes("and the page is as it was", () => run("ship.value + ' ' + said.lastChild.textContent"), (is) => is === "Tern answered true");
+await call("preview_act", { action: "click", selector: "#stuck" });
+await delay(500);
+const left = await call("preview_navigate", { url: `${site}/two` });
+holds("a page that never ends is left for another", left.value?.title === "Two", left.text);
+await call("preview_navigate", { url: `${site}/agent` });
+await call("preview_act", { action: "click", selector: "#stuck" });
+await delay(500);
+await call("preview_evaluate", { expression: "1" });
+await comes("a page that never ends is there again", () => run("document.title"), (title) => title === "Harbour desk");
+await run("addEventListener('pagehide', () => { for (;;); }), 0");
+const bye = await call("preview_navigate", { url: `${site}/two` });
+if (bye.value?.title !== "Two") await call("preview_navigate", { url: `${site}/two` });
+await comes("a page whose farewell never ends is left too", () => run("document.title"), (title) => title === "Two");
+const status = await call("preview_status");
+holds("it is the same tab all the time", status.value?.tabId === tab, status.text);
+console.log("done");

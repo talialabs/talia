@@ -21,6 +21,8 @@ use crate::support::{Offline, PATIENCE, app_page, environment, install, installe
 struct Told {
     pages: usize,
     released: Vec<String>,
+    /// Its pages are only on their way.
+    loads: bool,
 }
 
 fn be_the_app(desktop: &Arc<Desktop>) -> (Arc<Line>, Arc<Mutex<Told>>) {
@@ -33,7 +35,10 @@ fn be_the_app(desktop: &Arc<Desktop>) -> (Arc<Line>, Arc<Mutex<Told>>) {
             match message["type"].as_str() {
                 Some("cdp") => {
                     let asked = message["message"].as_str().unwrap_or_default();
-                    let (method, answer) = app_page(asked).expect("an answer");
+                    let (method, mut answer) = app_page(asked).expect("an answer");
+                    if telling.lock().expect("told").loads {
+                        answer = answer.replace("complete", "loading");
+                    }
                     if method == "Target.getTargets" {
                         telling.lock().expect("told").pages += 1;
                     }
@@ -269,6 +274,27 @@ async fn the_app_gets_the_tabs_upstreams_gets() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn a_page_that_nobody_is_to_see_is_not_the_apps() -> anyhow::Result<()> {
+    let world = World::start("hidden", None)?;
+    let (_line, mut messages) = world.desktop.connect().expect("the only app");
+    let tab = world.sessions.open(Open {
+        thread_id: "thread-1".to_owned(),
+        runtime: Some(Runtime::Server),
+        reveal: Some(false),
+        ..Open::default()
+    })?;
+    // At once, and not after the time that an app has.
+    let is_the_servers = || {
+        let session = world.sessions.get("thread-1", &tab.tab_id);
+        session.is_none_or(|session| session.headless == Some(true))
+    };
+    world.settle().await;
+    until("the server takes it", is_the_servers).await?;
+    assert!(messages.try_recv().is_err());
+    Ok(())
+}
+
 fn attached(tab: &str) -> Value {
     json!({ "type": "attached", "threadId": "thread-1", "tabId": tab })
 }
@@ -395,7 +421,14 @@ async fn fill(world: &World, line: &Line) -> anyhow::Result<Vec<String>> {
 
 /// An agent opens a tab of its own.
 fn one_more(world: &World, agent: &str) -> JoinHandle<Result<Value, Failure>> {
-    let input = json!({ "show": false, "reuseExistingTab": false });
+    opens(
+        world,
+        agent,
+        json!({ "show": false, "reuseExistingTab": false }),
+    )
+}
+
+fn opens(world: &World, agent: &str, input: Value) -> JoinHandle<Result<Value, Failure>> {
     let ask = Ask {
         timeout_ms: Some(60_000),
         ..Ask::new(Operation::Open, input, None)
@@ -476,6 +509,146 @@ async fn a_tab_the_app_lost_takes_no_place() -> anyhow::Result<()> {
     tabs.push(newest);
     let there = |tab: &String| world.sessions.get("thread-1", tab).is_some();
     assert!(tabs.iter().all(there));
+    Ok(())
+}
+
+/// The app loads the address itself: the agent is answered when that is over,
+/// and is told when it failed.
+#[tokio::test]
+async fn an_agent_is_answered_when_the_app_has_loaded_the_page() -> anyhow::Result<()> {
+    let world = World::start("first load", None)?;
+    let (line, told) = be_the_app(&world.desktop);
+    told.lock().expect("told").loads = true;
+    let url = "http://localhost:5173/desk";
+    // Its beginning is not heard when the app was faster than the server.
+    for (fails, is_heard) in [(false, true), (true, true), (false, false), (true, false)] {
+        let input = json!({ "url": url, "show": false, "reuseExistingTab": false });
+        let before: Vec<String> = { world.sessions.list("thread-1").sessions.into_iter() }
+            .map(|session| session.tab_id)
+            .collect();
+        let opening = opens(&world, "agent", input);
+        let mut new = None;
+        until("the new session", || {
+            let list = world.sessions.list("thread-1").sessions;
+            new = { list.into_iter().map(|session| session.tab_id) }
+                .find(|tab| !before.contains(tab));
+            new.is_some()
+        })
+        .await?;
+        let tab = new.expect("just found");
+        assert!(line.hear(&attached(&tab).to_string()));
+        let made = || world.server.existing("thread-1", &tab).is_some();
+        until("the tab", made).await?;
+        let says = |method: &str, params: Value| {
+            let event = json!({ "method": method, "params": params, "sessionId": "session" });
+            let mut said = attached(&tab);
+            said["type"] = "cdp".into();
+            said["message"] = event.to_string().into();
+            assert!(line.hear(&said.to_string()));
+        };
+        let request = json!({
+            "requestId": "load", "loaderId": "load", "frameId": "main", "type": "Document",
+            "request": { "url": url, "method": "GET" },
+        });
+        if is_heard {
+            says("Network.requestWillBeSent", request);
+        }
+        world.settle().await;
+        assert!(!opening.is_finished(), "answered before the page was there");
+        let to = if fails {
+            let mut before = attached(&tab);
+            before["type"] = "loadFailed".into();
+            before["url"] = url.into();
+            before["code"] = (-102).into();
+            before["description"] = "ERR_CONNECTION_REFUSED".into();
+            assert!(line.hear(&before.to_string()));
+            let failed = json!({ "requestId": "load", "errorText": "net::ERR_CONNECTION_REFUSED" });
+            says("Network.loadingFailed", failed);
+            "chrome-error://chromewebdata/"
+        } else {
+            url
+        };
+        let frame = json!({ "id": "main", "loaderId": "load", "url": to });
+        says("Page.frameNavigated", json!({ "frame": frame }));
+        let mark = json!({ "frameId": "main", "loaderId": "load", "name": "load" });
+        says("Page.lifecycleEvent", mark);
+        if !fails {
+            says("Page.loadEventFired", json!({}));
+        }
+        let opened = tokio::time::timeout(PATIENCE, opening).await??;
+        if fails {
+            let error = format!("{:?}", opened.expect_err("it failed"));
+            assert!(error.contains("ERR_CONNECTION_REFUSED"), "{error}");
+        } else {
+            let opened = opened.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+            assert_eq!(opened["url"], url);
+            assert_eq!(opened["title"], "In the app");
+            assert_eq!(opened["loading"], false);
+        }
+    }
+    Ok(())
+}
+
+/// Below what the app says of a failure is the page before. An agent neither
+/// reads it nor does anything there.
+#[tokio::test]
+async fn a_page_that_did_not_load_is_none() -> anyhow::Result<()> {
+    let world = World::start("no page", None)?;
+    let (line, _told) = be_the_app(&world.desktop);
+    let opening = one_more(&world, "agent");
+    let tab = taken(&world, &line, &[], opening).await?;
+    let says = |method: &str, params: Value| {
+        let event = json!({ "method": method, "params": params, "sessionId": "session" });
+        let mut said = attached(&tab);
+        said["type"] = "cdp".into();
+        said["message"] = event.to_string().into();
+        assert!(line.hear(&said.to_string()));
+    };
+    let url = "http://localhost:9/";
+    let request = json!({
+        "requestId": "load", "loaderId": "load", "frameId": "main", "type": "Document",
+        "request": { "url": url, "method": "GET" },
+    });
+    says("Network.requestWillBeSent", request);
+    let failed = json!({ "requestId": "load", "errorText": "net::ERR_CONNECTION_REFUSED" });
+    says("Network.loadingFailed", failed);
+    let frame = json!({ "id": "main", "loaderId": "load", "url": "chrome-error://chromewebdata/" });
+    says("Page.frameNavigated", json!({ "frame": frame }));
+    world.settle().await;
+    let asks = async |operation, input| {
+        let ask = Ask {
+            timeout_ms: Some(60_000),
+            ..Ask::new(operation, input, Some(tab.clone()))
+        };
+        let scope = Scope {
+            environment_id: "environment-1".to_owned(),
+            thread_id: "thread-1".to_owned(),
+            provider_session_id: "agent".to_owned(),
+            provider_instance_id: "codex".to_owned(),
+        };
+        tokio::time::timeout(PATIENCE, world.broker.invoke(&scope, ask))
+            .await
+            .map(|answer| answer.result)
+    };
+    for (operation, input) in [
+        (Operation::Evaluate, json!({ "expression": "1" })),
+        (Operation::Press, json!({ "key": "a" })),
+        (Operation::WaitFor, json!({ "text": "In the app" })),
+    ] {
+        let refused = asks(operation, input).await?.expect_err("no page");
+        let refused = format!("{refused:?}");
+        assert!(refused.contains("ERR_CONNECTION_REFUSED"), "{refused}");
+    }
+    let snapshot = asks(Operation::Snapshot, json!({})).await?;
+    let snapshot = snapshot.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(snapshot["url"], url);
+    assert_eq!(snapshot["loadError"]["code"], -102);
+    assert_eq!(snapshot["accessibilityTree"], "");
+    assert_eq!(snapshot["screenshot"]["width"], 64);
+    let status = asks(Operation::Status, json!({})).await?;
+    let status = status.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(status["title"], Value::Null);
+    assert_eq!(status["loadError"]["code"], -102);
     Ok(())
 }
 

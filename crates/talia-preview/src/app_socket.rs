@@ -91,6 +91,10 @@ pub(crate) async fn serve(services: &Services, came: Came, request: Request) -> 
     // Given back if the upgrade comes to nothing.
     let Some((line, messages)) = services.desktop.connect() else {
         let said = "Another app draws this server's tabs.";
+        // It comes again every ten seconds, and says the reason itself.
+        tracing::debug!(
+            "an app on this computer was refused as the one for browser tabs: another has them"
+        );
         return refusal(StatusCode::CONFLICT, said);
     };
     let stopping = services.stopping.clone();
@@ -100,11 +104,16 @@ pub(crate) async fn serve(services: &Services, came: Came, request: Request) -> 
         .max_message_size(usize::MAX)
         .max_frame_size(usize::MAX)
         .on_upgrade(move |socket| async move {
-            tokio::select! {
-                () = carry(socket, line, messages) => {}
-                () = watched.ended.cancelled() => {}
-                () = stopping.cancelled() => {}
-            }
+            tracing::info!("the app on this computer draws the browser tabs from now on");
+            let why = tokio::select! {
+                () = carry(socket, line, messages) => "it left",
+                () = watched.ended.cancelled() => "its sign-in ended",
+                () = stopping.cancelled() => "the server stops",
+            };
+            tracing::info!(
+                why,
+                "the app on this computer draws no browser tabs any more"
+            );
         })
 }
 

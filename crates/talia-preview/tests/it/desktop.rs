@@ -240,7 +240,7 @@ async fn an_app_that_goes_takes_its_tabs_along_and_another_may_come() {
 }
 
 #[tokio::test]
-async fn a_page_that_is_gone_changes_no_size_of_the_next() {
+async fn a_page_that_is_gone_changes_nothing_of_the_next() {
     let mut run = Run::new();
     let say = |run: &Run, what: &str| {
         let (thread, tab) = key("a");
@@ -258,13 +258,18 @@ async fn a_page_that_is_gone_changes_no_size_of_the_next() {
     assert!(new.is_held() && !old.is_held());
     new.viewer_size(Some((800, 600)));
     old.viewer_size(None);
+    new.pointer(Phase::Click, 3.0, 4.0);
+    old.pointer(Phase::Move, 5.0, 6.0);
     drop(old);
     run.settle().await;
-    let mut sizes = Vec::new();
-    while let Ok(message) = run.messages.try_recv() {
-        let message: Value = serde_json::from_str(&message).expect("JSON");
-        sizes.push((message["type"].clone(), message["size"].clone()));
-    }
-    let size = json!({ "width": 800, "height": 600 });
-    assert_eq!(sizes, [(json!("viewerSize"), size)]);
+    let (thread, tab) = key("a");
+    assert_eq!(
+        run.sent(),
+        [
+            json!({ "type": "viewerSize", "threadId": thread, "tabId": tab,
+                    "size": { "width": 800, "height": 600 } }),
+            json!({ "type": "pointer", "threadId": thread, "tabId": tab,
+                    "phase": "click", "x": 3, "y": 4 }),
+        ]
+    );
 }

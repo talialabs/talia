@@ -1150,6 +1150,58 @@ impl Keys {
         Ok(socket)
     }
 
+    /// A socket through a file of this computer, which the caller knows to be this server's. Only what
+    /// it gave this app itself goes there, not what the account gives for it.
+    #[cfg(unix)]
+    pub(crate) async fn socket_in(
+        &self,
+        file: &std::path::Path,
+        path: &str,
+    ) -> Result<Socket, Unopened> {
+        let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string().into());
+        self.up().map_err(|why| Unopened::Failed(why.into()))?;
+        let keys = self.pinned();
+        if matches!(keys.way(), Way::Connect(_)) {
+            return Err(Unopened::SignIn(Failure::sign_in()));
+        }
+        let opens = keys.pass().await?;
+        let opening = async {
+            let stream = tokio::net::UnixStream::connect(file)
+                .await
+                .map_err(|error| failed(&error))?;
+            let own = rustix::process::getuid().as_raw();
+            if stream.peer_cred().map_err(|error| failed(&error))?.uid() != own {
+                return Err(Unopened::OtherServer);
+            }
+            // A session that is bound to a key proves the address that it is for.
+            let address = format!("{}{path}", opens.origin().replacen("http", "ws", 1));
+            let mut request = address
+                .into_client_request()
+                .map_err(|error| failed(&error))?;
+            opens
+                .sign(request.headers_mut(), &Method::GET, path)
+                .map_err(|why| Unopened::Failed(why.into()))?;
+            let stream: Box<dyn transport::Stream> = Box::new(stream);
+            match tokio_tungstenite::client_async(request, stream).await {
+                Ok((socket, _)) => Ok(socket),
+                // The server's own words say more than the number.
+                Err(tokio_tungstenite::tungstenite::Error::Http(refused)) => {
+                    let words = refused.body().as_deref().map(String::from_utf8_lossy);
+                    let words = words.unwrap_or_default();
+                    // JSON is not for people, and has another number in it each time.
+                    let words = if words.starts_with('{') { "" } else { &*words };
+                    let words: String = words.chars().take(300).collect();
+                    let why = format!("{} {words}", refused.status());
+                    Err(Unopened::Failed(why.trim_end().into()))
+                }
+                Err(error) => Err(failed(&error)),
+            }
+        };
+        tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
+            .await
+            .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::Silent.into())))
+    }
+
     async fn upgrade(
         &self,
         address: &str,
@@ -1274,6 +1326,11 @@ impl Keys {
             .map_err(|_| Gone)
     }
 
+    /// Whether there is no client any more. [`Keys::connected`] still gives its last connection then.
+    pub(crate) fn client_is_gone(&self) -> bool {
+        self.up.has_changed().is_err()
+    }
+
     /// Waits until the connection there is now is not any more, or there is no client. That one
     /// over another way took its place at once counts too.
     pub(crate) async fn lost(&self) {
@@ -1337,9 +1394,10 @@ mod tests {
     ];
 
     /// Who may name the header that opens something. `connect/web.rs` asks the account service with
-    /// the account's own token, and opens no connection itself. The stand-in is a server of the
-    /// tests, which reads it.
-    const NAMES_IT: [&str; 3] = [
+    /// the account's own token, and opens no connection itself. The stand-in and the
+    /// host's tests are servers, which read it.
+    const NAMES_IT: [&str; 4] = [
+        "browser/host/tests.rs",
         "connect/tests/stand_in.rs",
         "connect/web.rs",
         "store/keys.rs",

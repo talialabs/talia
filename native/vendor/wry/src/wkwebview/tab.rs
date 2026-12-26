@@ -43,6 +43,8 @@ use objc2_web_kit::{
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+pub use super::drive::{Button, MenuEdit, Point, Press, Scripts, Stroke};
+use super::drive::Drive;
 use super::far::{Decision, Far};
 pub use super::far::{Lead, Names, Rules};
 
@@ -231,7 +233,7 @@ pub(super) fn timer(every: f64, repeats: bool, does: impl Fn() + 'static) -> Ret
   }
 }
 
-fn once(after: f64, does: impl Fn() + 'static) -> Retained<NSTimer> {
+pub(super) fn once(after: f64, does: impl Fn() + 'static) -> Retained<NSTimer> {
   timer(after, false, does)
 }
 
@@ -342,6 +344,24 @@ pub enum Said {
   },
   /// The door of this wish is not used any more.
   Free(u64),
+  /// Words of the script of a tab that is driven, for [`Tab::replies`].
+  Words(u64, String),
+  /// What came of [`Tab::runs`].
+  Ran(u64, Result<String, String>),
+  /// A PNG in base64, of [`Tab::pictures`].
+  Pictured(u64, Result<String, String>),
+  /// A page begins to load in a tab that is driven, and is there.
+  Begun {
+    begun: u32,
+    url: String,
+  },
+  Came {
+    begun: u32,
+    url: String,
+    status: Option<u16>,
+    back: bool,
+    forward: bool,
+  },
 }
 
 impl Said {
@@ -358,7 +378,15 @@ impl Said {
       Self::Found(_) => 7,
       Self::Local { .. } => 8,
       Self::Free(_) => 9,
-      Self::At { .. } | Self::Popup(_) | Self::Opens(_) | Self::Downloaded { .. } => return None,
+      Self::At { .. }
+      | Self::Popup(_)
+      | Self::Opens(_)
+      | Self::Downloaded { .. }
+      | Self::Words(..)
+      | Self::Ran(..)
+      | Self::Pictured(..)
+      | Self::Begun { .. }
+      | Self::Came { .. } => return None,
     })
   }
 }
@@ -437,6 +465,7 @@ pub(super) struct State {
   undo: OnceCell<Retained<NSUndoManager>>,
   /// The key that the page was given last. The very same comes again when the page left it.
   given: RefCell<Option<Retained<NSEvent>>>,
+  drive: OnceCell<Rc<Drive>>,
 }
 
 fn cut(words: &str, most: usize) -> String {
@@ -493,7 +522,19 @@ impl State {
       offers: Cell::new(false),
       left: Cell::new(false),
       given: RefCell::default(),
+      drive: OnceCell::new(),
     })
+  }
+
+  /// The page's process is no more.
+  pub(super) fn crashed(&self) {
+    self.answers(false, "");
+    self.gives(&[]);
+    self.signs_in(None);
+    if let Some(drive) = self.drive.get() {
+      drive.ended();
+    }
+    self.say(Said::Crashed(self.begun.get()));
   }
 
   pub(super) fn say(&self, news: Said) {
@@ -943,7 +984,7 @@ impl Chord {
 }
 
 #[derive(Clone, Copy)]
-enum Edit {
+pub(super) enum Edit {
   Copy,
   Cut,
   Paste,
@@ -1047,6 +1088,10 @@ define_class!(
     fn key_down(&self, event: &NSEvent) {
       let _there = self.retain();
       let state = self.ivars();
+      if state.drive.get().is_some_and(|drive| drive.types.get()) {
+        state.pressed.set(Some(Instant::now()));
+        return unsafe { msg_send![super(self), keyDown: event] };
+      }
       if self.came_back(event) {
         return unsafe { msg_send![super(self), keyDown: event] };
       }
@@ -1066,14 +1111,22 @@ define_class!(
 
     #[unsafe(method(mouseDown:))]
     fn mouse_down(&self, event: &NSEvent) {
-      self.ivars().pressed.set(Some(Instant::now()));
+      self.person_presses();
       unsafe { msg_send![super(self), mouseDown: event] }
     }
 
     #[unsafe(method(otherMouseDown:))]
     fn other_mouse_down(&self, event: &NSEvent) {
-      self.ivars().pressed.set(Some(Instant::now()));
+      self.person_presses();
       unsafe { msg_send![super(self), otherMouseDown: event] }
+    }
+
+    #[unsafe(method(rightMouseDown:))]
+    fn right_mouse_down(&self, event: &NSEvent) {
+      if let Some(drive) = self.ivars().drive.get() {
+        drive.presses.set(false);
+      }
+      unsafe { msg_send![super(self), rightMouseDown: event] }
     }
 
     #[unsafe(method(acceptsFirstMouse:))]
@@ -1084,6 +1137,12 @@ define_class!(
     #[unsafe(method(willOpenMenu:withEvent:))]
     fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {
       let (): () = unsafe { msg_send![super(self), willOpenMenu: menu, withEvent: event] };
+      // It would hold the whole app until the person closes it.
+      if self.ivars().drive.get().is_some_and(|drive| drive.presses.get()) {
+        menu.removeAllItems();
+        menu.cancelTrackingWithoutAnimation();
+        return;
+      }
       for item in menu.itemArray().iter() {
         let Some(id) = item.identifier() else {
           continue;
@@ -1109,7 +1168,22 @@ impl View {
     undo.get_or_init(|| NSUndoManager::new(self.mtm())).clone()
   }
 
-  fn edits(&self, edit: Edit) {
+  /// A press of an agent's is one of the person's for the page, but shows no menu.
+  pub(super) fn agent_presses(&self, presses: impl FnOnce()) {
+    presses();
+    if let Some(drive) = self.ivars().drive.get() {
+      drive.presses.set(true);
+    }
+  }
+
+  fn person_presses(&self) {
+    self.ivars().pressed.set(Some(Instant::now()));
+    if let Some(drive) = self.ivars().drive.get() {
+      drive.presses.set(false);
+    }
+  }
+
+  pub(super) fn edits(&self, edit: Edit) {
     let none = None::<&AnyObject>;
     let undo = self.undoes();
     // SAFETY: a web view has these of AppKit's commands, which take a sender or none.
@@ -1263,6 +1337,12 @@ define_class!(
     ) {
       let shows = unsafe { response.canShowMIMEType() };
       let answer = unsafe { response.response() };
+      if let Some(drive) = self.ivars().drive.get()
+        && unsafe { response.isForMainFrame() }
+      {
+        let status = answer.downcast_ref::<NSHTTPURLResponse>().map(|answer| answer.statusCode());
+        drive.status.set(status.and_then(|status| u16::try_from(status).ok()));
+      }
       let policy = if shows && !is_attachment(&answer) {
         WKNavigationResponsePolicy::Allow
       } else {
@@ -1287,11 +1367,18 @@ define_class!(
     }
 
     #[unsafe(method(webView:didStartProvisionalNavigation:))]
-    fn begins(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>) {
+    fn begins(&self, view: &WKWebView, _navigation: Option<&WKNavigation>) {
       let state = self.ivars();
       // WebKit does not say that what a server asked for the page before is over.
       state.signs_in(None);
       state.begun.set(state.begun.get().wrapping_add(1));
+      if let Some(drive) = state.drive.get() {
+        drive.status.set(None);
+        state.say(Said::Begun {
+          begun: state.begun.get(),
+          url: state.shown(&address(unsafe { view.URL() })),
+        });
+      }
       state.moves();
     }
 
@@ -1303,6 +1390,15 @@ define_class!(
       // The page that wanted files is gone, and one that was left may have asked for a name since.
       self.ivars().gives(&[]);
       self.ivars().signs_in(None);
+      if let Some(drive) = state.drive.get() {
+        state.say(Said::Came {
+          begun: state.begun.get(),
+          url: state.shown(&at),
+          status: drive.status.take(),
+          back: unsafe { view.canGoBack() },
+          forward: unsafe { view.canGoForward() },
+        });
+      }
       self.ivars().moves();
     }
 
@@ -1318,11 +1414,7 @@ define_class!(
 
     #[unsafe(method(webViewWebContentProcessDidTerminate:))]
     fn crashes(&self, _view: &WKWebView) {
-      let state = self.ivars();
-      state.answers(false, "");
-      state.gives(&[]);
-      state.signs_in(None);
-      state.say(Said::Crashed(state.begun.get()));
+      self.ivars().crashed();
     }
 
     #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
@@ -1521,6 +1613,7 @@ impl Tab {
     store: &Rc<Store>,
     downloads: &Rc<Downloads>,
     wakes: &Rc<dyn Fn()>,
+    scripts: Option<Scripts>,
   ) -> Option<Self> {
     let mtm = MainThreadMarker::new()?;
     let configuration = unsafe { WKWebViewConfiguration::new(mtm) };
@@ -1532,6 +1625,11 @@ impl Tab {
       preferences.setJavaScriptCanOpenWindowsAutomatically(false);
     }
     let tab = Self::with(mtm, State::new(store, downloads, wakes), &configuration);
+    if let Some(scripts) = scripts {
+      let drive = Drive::new(scripts);
+      drive.listens(&tab.state, &tab.view);
+      let _ = tab.state.drive.set(drive);
+    }
     if let Some(far) = tab.state.far() {
       tab.state.keeps_rules.set(true);
       let state = Rc::downgrade(&tab.state);
@@ -1703,6 +1801,73 @@ impl Tab {
     self.state.signs_in(with);
   }
 
+  /// The answer to [`Said::Words`] of this number.
+  pub fn replies(&self, question: u64, words: &str) {
+    if let Some(drive) = self.state.drive.get() {
+      drive.replies(question, words);
+    }
+  }
+
+  /// The body of an asynchronous function of the page's own world, which returns a text. It is told by
+  /// [`Said::Ran`] with this number.
+  pub fn runs(&self, number: u64, body: &str) {
+    if let Some(drive) = self.state.drive.get() {
+      drive.runs(&self.state, number, body);
+    }
+  }
+
+  /// See [`Said::Pictured`].
+  pub fn pictures(&self, number: u64) {
+    if let Some(drive) = self.state.drive.get() {
+      drive.pictures(&self.state, number);
+    }
+  }
+
+  pub fn points(&self, at: &Point) {
+    if let Some(drive) = self.state.drive.get()
+      && !self.state.holds()
+    {
+      drive.points(at);
+    }
+  }
+
+  pub fn strikes(&self, stroke: &Stroke) {
+    if let Some(drive) = self.state.drive.get()
+      && !self.state.holds()
+    {
+      drive.strikes(stroke);
+    }
+  }
+
+  /// Ends the page's process. It says [`Said::Crashed`] then.
+  pub fn kills(&self) {
+    if let Some(drive) = self.state.drive.get() {
+      drive.kill(&self.state);
+    }
+  }
+
+  /// Whether the page goes on as one that is looked at while something hides its window.
+  pub fn is_kept(&self, is: bool) {
+    if let Some(drive) = self.state.drive.get() {
+      drive.is_kept(is);
+    }
+  }
+
+  /// Into a window of its own that nobody sees, this large: to be worked in there. [`Tab::put_into`]
+  /// takes it back.
+  pub fn goes_away(&self, width: f64, height: f64) {
+    if let Some(drive) = self.state.drive.get() {
+      drive.goes_away((width, height));
+    }
+  }
+
+  /// Nobody works in it where nobody sees it any more.
+  pub fn comes_back(&self) {
+    if let Some(drive) = self.state.drive.get() {
+      drive.comes_back();
+    }
+  }
+
   /// None cancels the page's picker.
   pub fn gives(&self, files: &[PathBuf]) {
     self.state.gives(files);
@@ -1819,6 +1984,10 @@ impl Drop for Tab {
       self.view.stopLoading();
     }
     self.view.removeFromSuperview();
+    if let Some(drive) = state.drive.get() {
+      let content = unsafe { self.view.configuration().userContentController() };
+      drive.ends(&content);
+    }
     // Tabs and files that nobody has heard of go too.
     let said = state.said.take();
     drop(said);

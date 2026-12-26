@@ -10,7 +10,8 @@
 //! heard its host, called its tool and asked for its height.
 //!
 //! `browser-tab` opens the address in `TALIA_APP_TRIAL_TAB` in a browser's tab beside that thread
-//! and says where its tabs are and what they ask, whenever that changed.
+//! and says where its tabs are and what they ask, whenever that changed. `agents-tab` says the same
+//! beside the thread whose agent works in such a tab.
 //!
 //! In a build for the trial of the update ([`TRIAL`]) `update` presses the arrow once a version is
 //! ready. In every other build it does nothing.
@@ -33,6 +34,8 @@ const PAGE: &str = "web-page";
 const BOARD: &str = "mcp-app";
 /// Its value that opens a browser's tab.
 const TAB: &str = "browser-tab";
+/// Its value that opens the thread of the agent that works in a tab.
+const AGENTS: &str = "agents-tab";
 
 /// Whether an update that is ready is installed without a press.
 pub(super) fn updates() -> bool {
@@ -53,6 +56,9 @@ impl Main {
             }
             if trial == BOARD {
                 self.open_thread("board");
+            }
+            if trial == AGENTS {
+                self.open_thread("buoys");
             }
             if trial == "new-thread" {
                 self.new_thread();
@@ -85,7 +91,7 @@ impl Main {
     /// Whenever the browser's tabs were looked at.
     pub(super) fn trial_of_tab(&mut self) {
         static SAID: Mutex<String> = Mutex::new(String::new());
-        if !std::env::var(NAME).is_ok_and(|trial| trial == TAB) {
+        if !std::env::var(NAME).is_ok_and(|trial| trial == TAB || trial == AGENTS) {
             return;
         }
         let now = self.pages_in_words();

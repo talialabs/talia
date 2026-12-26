@@ -19,6 +19,7 @@ use super::recording;
 use super::snapshot::iso;
 use super::tab::Tab;
 use crate::cdp::CdpError;
+use crate::desktop::Phase;
 use crate::tools::broker::HostError;
 
 const DEFAULT_TIMEOUT_MS: u64 = 15_000;
@@ -746,7 +747,9 @@ impl Tab {
             .recording()
             .as_ref()
             .map(|recording| recording.encoder.clone());
-        if encoder.is_none() && !self.viewers().iter().any(|viewer| viewer.watching()) {
+        let drawn = self.drawn();
+        let is_watched = drawn.is_some() || self.viewers().iter().any(|viewer| viewer.watching());
+        if encoder.is_none() && !is_watched {
             return;
         }
         let show = |phase: &str| {
@@ -754,8 +757,11 @@ impl Tab {
             self.broadcast(&json!({
                 "type": "pointer", "phase": phase, "x": x, "y": y, "sequence": sequence,
             }));
+            let clicked = phase == "click";
+            if let Some(drawn) = drawn {
+                drawn.pointer(if clicked { Phase::Click } else { Phase::Move }, x, y);
+            }
             if let Some(encoder) = &encoder {
-                let clicked = phase == "click";
                 let expression = format!("__t3Recorder.cursor({x}, {y}, {clicked})");
                 // The answer says nothing.
                 drop(self.browser.connection.send(

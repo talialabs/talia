@@ -163,6 +163,13 @@ features = [
     "NSButton",
     "NSControl",
     "NSEvent",
+    "NSBitmapImageRep",
+    "NSGraphicsContext",
+    "NSColor",
+    "NSImage",
+    "NSImageRep",
+    "NSTrackingArea",
+    "block2",
     "NSWindow",
     "NSView",
     "NSPasteboard",
@@ -244,6 +251,7 @@ features = [
     "NSStream",
     "NSDictionary",
     "NSObject",
+    "NSOperation",
     "NSData",
     "NSEnumerator",
     "NSKeyValueObserving",
@@ -268,6 +276,7 @@ features = [
     "NSURLSession",
     "NSUUID",
     "NSUndoManager",
+    "NSNotification",
 ]
 default-features = false
 
@@ -292,6 +301,8 @@ features = [
     "WKPreferences",
     "WKURLSchemeTask",
     "WKScriptMessageHandler",
+    "WKScriptMessageHandlerWithReply",
+    "WKSnapshotConfiguration",
     "WKUIDelegate",
     "WKOpenPanelParameters",
     "WKFrameInfo",

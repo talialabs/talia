@@ -59,7 +59,9 @@ stop() {
     kill -9 "$world" 2>/dev/null
   fi
   rm -rf "$dir"
+  [ -z "$agents_home" ] || rm -rf "$agents_home"
 }
+agents_home=
 trap stop EXIT
 site=
 
@@ -84,7 +86,8 @@ note "$(find "$out/scenes" -name '*.png' | wc -l | tr -d ' ') scenes drawn"
 mkdir -p "$dir/web"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
-LOOKS_MEDIA=1 node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+mkdir -p "$dir/agents"
+LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
 world=$!
 exec 9> "$dir/hold"
 for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
@@ -573,13 +576,109 @@ SWIFT
   kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
+# An agent in such a tab, by the server's own tools (looks/agent.mjs): over the conversation, beside it, and
+# where nobody sees it, while a person writes a message.
+agent_tab() {
+  local home log=$out/agent.log port base written
+  # The app reaches the server's socket through this folder, and a Mac takes no way there of more than 103 letters.
+  home=$(mktemp -d /tmp/talia.XXXXXX) || { error "agent: no folder"; return; }
+  agents_home=$home
+  mkdir -p "$home/Library/Application Support/talia desktop"
+  # Its own: for a server of this computer the app makes itself another one and ends this.
+  cp "$dir/agent-session.json" "$home/Library/Application Support/talia desktop/session.json"
+  echo '{"browserOnThisComputer":true}' > "$home/Library/Application Support/talia desktop/preferences.json"
+  # So the server is the one of this computer for the app, which finds it by what it wrote down there.
+  base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' "$dir/world")
+  ln -s "$base" "$home/.talia"
+  sed 's/.*"environmentId":"\([^"]*\)".*/{"environmentId":"\1"}/' "$dir/session.json" > "$home/Library/Application Support/talia desktop/local-server.json"
+  port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site")
+  [ -s "$dir/agents/buoys.json" ] || { error "agent: no agent says how it reaches its tools"; return; }
+  : > "$log"
+  within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=agents-tab --stdout "$dir/agent.out" --stderr "$log" || { error "agent: the app could not be opened"; return; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  if [ -z "$pid" ] || ! said "$log" "talia: a thread is open"; then error "agent: the app shows no thread"; return; fi
+  # If not, the line says why. The app has just signed in anew here, as at everybody's first start.
+  shows "the app draws the tabs that agents open" '^host open=true'
+  in_front
+  press_field
+  # All that an agent does, with the tab where the round says.
+  works() {
+    ( [ "$1" = unseen ] || SHOW=1; export SHOW=${SHOW:-0}
+      within 150 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" "http://127.0.0.1:$port" "$out" ) > "$out/agent-$1.txt" 2>&1 &
+    written=$!
+    sleep 6
+    # What a person types meanwhile is theirs, and the agent's keys are not in it.
+    keys "keystroke \"$2\""
+    picture "agent-$1"
+    wait "$written"
+    while read -r line; do
+      case $line in FAILED*) error "agent, $1: ${line#FAILED *}" ;; ok*) note "$line, $1" ;; esac
+    done < "$out/agent-$1.txt"
+    grep -qx done "$out/agent-$1.txt" || error "agent, $1: it did not come to its end: $(tail -3 "$out/agent-$1.txt")"
+    for picture in "$out"/agent-{first,phone,dark}.png; do [ -e "$picture" ] && mv "$picture" "${picture%.png}-$1-page.png"; done
+  }
+  local x y width height room place left top
+  works floating "The lamp is lit"
+  # The left one of its two buttons, which come with the pointer, brings it into the panel. The conversation begins 256
+  # points from the window's side and 44 below its upper edge.
+  shows "the page floats over the conversation" '^float '
+  read -r _ left top width < <(last | grep '^float ')
+  read -r _ x y _ < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  touch_ "$((256 + ${left:-0} + ${width:-0} - 76))" "$((44 + ${top:-0} + 21))"
+  shows "the person docks it" '^room Some\(\([0-9.]*, [4-9][0-9][0-9]'
+  press_field
+  works docked ", the fog is gone"
+  agent() { within 60 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" call "$@" 2>&1; }
+  # The round ends on another page.
+  agent preview_navigate "{\"url\":\"http://127.0.0.1:$port/agent\"}" > /dev/null
+  # So it is no picture of a page elsewhere.
+  shows "the tab that the agent works in is the app's own" '^tab .*/agent '
+  # Presses the middle of what this selector names, where the page says that it is.
+  person() {
+    place=$(agent preview_evaluate "{\"expression\":\"(({x, y, width, height}) => 'at ' + Math.round(x + width / 2) + ' ' + Math.round(y + height / 2) + ' .')(document.querySelector('$1').getBoundingClientRect())\"}" | sed -n 's/.*at \([0-9]*\) \([0-9]*\) \..*/\1 \2/p' | head -1)
+    if [ -n "$place" ]; then touch_ "${place% *}" "${place#* }"; else error "agent: the page does not say where $1 is"; fi
+  }
+  # The person in the tab that the agent works in: both are in it at once, and each does what they do.
+  shows "the tab is beside the conversation" '/agent "Harbour desk" loading=false .* seen=true'
+  read -r _ x y width height < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
+  if [ -n "$room" ]; then
+    x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
+    agent preview_act '{"action":"click","locator":"role=button[name=\"Log it\"]"}' > /dev/null
+    picture agent-mark
+    person '#ship'
+    agent preview_act '{"action":"hover","selector":"#hover"}' > /dev/null
+    keys 'keystroke "Gull"'
+    agent preview_act '{"action":"click","locator":"role=button[name=\"Log it\"]"}' > /dev/null
+    person button
+    agent preview_evaluate '{"expression":"ship.value + \" \" + said.textContent"}' > "$out/agent-person.txt"
+    if grep -qF 'Gull Log it trueLog it trueLog it true' "$out/agent-person.txt"; then note "ok      agent: a person works in the same tab"; else error "agent: a person in the same tab: $(cat "$out/agent-person.txt")"; fi
+    picture agent-person
+  else error "agent: the tab has no place"; fi
+  # Another conversation: the first of the list.
+  read -r _ x y _ < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  touch_ 130 136
+  press_field
+  works unseen "The tide is low"
+  local typed
+  for typed in "The lamp is lit, the fog is gone" "The tide is low"; do
+    if grep -rqsF "\"$typed\"" "$home/Library/Application Support" --include='*.json'; then note "ok      agent: what was typed meanwhile is in the message, whole and alone: $typed"
+    else error "agent: what was typed meanwhile is not in the message, or not alone: $(grep -rhoE '"[^"]*(lamp is l|tide is l)[^"]*"' "$home/Library/Application Support" --include='*.json' | head -3 | tr '\n' ' ')"; fi
+  done
+  picture agent-end
+  kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
+}
+
 if [ "$only" = tab ]; then
   browser_tab
+  agent_tab
 else
   paste_from_finder
 fi
 if [ -z "$only" ]; then
   browser_tab
+  agent_tab
   look thread-light Light thread
   look thread-dark Dark thread
   look new-thread-light Light new-thread
