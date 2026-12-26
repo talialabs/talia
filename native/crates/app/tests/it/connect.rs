@@ -27,6 +27,7 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
+mod another;
 mod ways;
 
 pub(crate) struct Stage {
@@ -107,11 +108,12 @@ impl Stage {
 
     /// The person says yes to the page that the app has opened.
     pub(crate) fn say_yes(&self, runtime: &mut Runtime<App>) {
-        let pages = Cell::new(Vec::new());
-        until_page(runtime, &pages);
-        let pages = pages.into_inner();
-        assert_eq!(pages.len(), 1, "one page: {pages:?}");
-        let back = self.there.came_back(&pages[0]);
+        let page = the_page(runtime);
+        self.say_yes_on(&page);
+    }
+
+    fn say_yes_on(&self, page: &str) {
+        let back = self.there.came_back(page);
         let (_, back) = back.split_once("://").expect("an address");
         let (host, path) = back.split_once('/').expect("a path");
         let mut stream = std::net::TcpStream::connect(host).expect("the app");
@@ -137,6 +139,15 @@ fn until_page(runtime: &mut Runtime<App>, pages: &Cell<Vec<String>>) {
         assert!(std::time::Instant::now() < end, "no page was opened");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+}
+
+/// The one page that the app opens now.
+fn the_page(runtime: &mut Runtime<App>) -> String {
+    let pages = Cell::new(Vec::new());
+    until_page(runtime, &pages);
+    let mut pages = pages.into_inner();
+    assert_eq!(pages.len(), 1, "one page: {pages:?}");
+    pages.remove(0)
 }
 
 /// Asks for the sign-in, and keeps what came of it.

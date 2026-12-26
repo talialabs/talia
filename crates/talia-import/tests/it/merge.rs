@@ -10,7 +10,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use talia_app::{Need, ServerOptions, Want};
 use talia_import::{Error, Merged, Merger, Parts, Progress};
-use talia_kernel::{Cause, EventSink, OF_AN_OLD_IMPORT, SettingsTaken, SettingsWriter, cause};
+use talia_kernel::{
+    Cause, EventSink, KeysTaken, KeysToTake, OF_AN_OLD_IMPORT, SettingsTaken, SettingsWriter,
+    StoredSettings, cause,
+};
 use talia_log::Log;
 use talia_store::rusqlite::{Connection, types::ValueRef};
 use talia_store::{Options, StateDir, Store};
@@ -1020,8 +1023,17 @@ async fn an_old_thread_that_is_here_as_its_session_is_named() {
     }
 }
 
-/// Settings that were told what came before, each time, and that took these.
-struct Hearing(Mutex<Vec<BTreeSet<String>>>, Vec<&'static str>);
+/// Which keys to take from where.
+type Told = Option<(PathBuf, Vec<String>)>;
+
+/// Settings that were told what came before, each time, and which keys to take,
+/// and that took these.
+#[derive(Default)]
+struct Hearing(
+    Mutex<Vec<BTreeSet<String>>>,
+    Vec<&'static str>,
+    Mutex<Vec<Told>>,
+);
 
 #[async_trait::async_trait]
 impl SettingsWriter for Hearing {
@@ -1038,16 +1050,36 @@ impl SettingsWriter for Hearing {
         _: &Path,
         _: &BTreeMap<String, String>,
         before: &BTreeSet<String>,
+        keys: Option<KeysToTake<'_>>,
     ) -> Result<SettingsTaken, Cause> {
         self.0.lock().unwrap().push(before.clone());
+        let told = keys.map(|keys| (keys.state.to_owned(), keys.places.to_vec()));
+        self.2.lock().unwrap().push(told);
+        let saved = json!({"name": "WORK_KEY", "value": "", "sensitive": true,
+            "valueRedacted": keys.is_some()});
         let one = |name: &str| vec![name.to_owned()];
         Ok(SettingsTaken {
             taken: self.1.iter().map(|name| (*name).to_owned()).collect(),
             kept: one("another here"),
             keybindings_kept: one("another key"),
             on_both: one("the same"),
+            keys: keys.map(|_| KeysTaken {
+                taken: one(WORK_KEY),
+                apart: one("providerInstances.moved.config.apiKey"),
+                ..KeysTaken::default()
+            }),
+            here: StoredSettings(
+                json!({"providerInstances": {"claude_work": {"environment": [saved]}}}),
+            ),
             ..SettingsTaken::default()
         })
+    }
+
+    fn api_keys(&self, settings: &Value, copy: &Value) -> Vec<String> {
+        // The own settings of the other app, and what comes of them.
+        assert!(settings.to_string().contains("valueRedacted"));
+        assert!(!copy.to_string().contains("valueRedacted"));
+        vec![WORK_KEY.to_owned()]
     }
 }
 
@@ -1056,7 +1088,7 @@ impl SettingsWriter for Hearing {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_setting_that_was_there_is_noted() {
     let home = unpacked(NEWEST);
-    let settings = Arc::new(Hearing(Mutex::default(), vec!["came"]));
+    let settings = Arc::new(Hearing(Mutex::default(), vec!["came"], Mutex::default()));
     let talia = Talia::with(home.to(), Want::ready(settings.clone())).await;
     talia.sql(OWN).await;
     talia.merge(&home).await;
@@ -1166,7 +1198,7 @@ async fn what_talia_does_not_have_is_named() {
                 ACP Registry, in Settings > Providers):\n  Done with\n  Pinned\n";
 
     let came = vec!["providerInstances.pilot", "threadGroupsEnabled"];
-    let settings = Arc::new(Hearing(Mutex::default(), came));
+    let settings = Arc::new(Hearing(Mutex::default(), came, Mutex::default()));
     let talia = Talia::with(home.path("used"), Want::ready(settings)).await;
     talia.sql(OWN).await;
     let merged = talia.merge(&home).await;
@@ -1192,6 +1224,154 @@ async fn what_talia_does_not_have_is_named() {
         assert!(text.contains(said), "{said} is not in {text}");
     }
     assert!(!text.contains("pilot.environment"), "{text}");
+}
+
+/// Where the key of the made-up account belongs.
+const WORK_KEY: &str = "providerInstances.claude_work.environment.WORK_KEY";
+
+/// The keys are read in the other home itself, only when somebody said so, and
+/// nobody has to enter one that came.
+#[tokio::test(flavor = "multi_thread")]
+async fn keys_come_only_when_they_are_asked_for() {
+    let home = unpacked(NEWEST);
+    // The same account has a token too.
+    let file = home.from().join("userdata/settings.json");
+    let mut of_app: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let variables = &mut of_app["providerInstances"]["claude_work"]["environment"];
+    let token = json!({"name": "WORK_TOKEN", "value": "", "sensitive": true,
+        "valueRedacted": true});
+    variables.as_array_mut().unwrap().push(token);
+    std::fs::write(&file, of_app.to_string()).unwrap();
+    let token = "providerInstances.claude_work.environment.WORK_TOKEN".to_owned();
+
+    let settings = Arc::new(Hearing::default());
+    let talia = Talia::with(home.to(), Want::ready(settings.clone())).await;
+    let before = contents(&home.from());
+    let look = talia.merger.look(&home.from()).await.unwrap();
+    assert_eq!(look.api_keys, [WORK_KEY]);
+    assert!(look.keys.len() > 1);
+    let to_enter = |merged: &Merged| -> Vec<String> {
+        let keys = merged.steps.iter().filter(|step| step.id == "keys");
+        keys.flat_map(|step| step.names.clone()).collect()
+    };
+    let merged = talia.merge(&home).await;
+    assert_eq!(merged.keys, None);
+    assert!(to_enter(&merged).contains(&WORK_KEY.to_owned()));
+
+    let keys = Some(look.api_keys.clone());
+    let with_keys = talia.merger.merge_with(home.from(), keys, Box::new(|_| {}));
+    let merged = with_keys.await.unwrap();
+    assert!(!to_enter(&merged).contains(&WORK_KEY.to_owned()));
+    // It is no key that comes, and still missing, also after a second import.
+    assert!(to_enter(&merged).contains(&token));
+    let report = merged.to_string();
+    assert!(report.contains("API keys that came."), "{report}");
+    assert!(report.contains("API keys that did not come,"), "{report}");
+    assert!(!report.contains("has no API key"), "{report}");
+    let state = std::fs::canonicalize(home.from()).unwrap().join("userdata");
+    let told = Some((state, look.api_keys));
+    assert_eq!(*settings.2.lock().unwrap(), [None, told]);
+    assert!(changed(&before, &contents(&home.from())).is_empty());
+
+    // Where the look found none, none is looked for.
+    let none = talia
+        .merger
+        .merge_with(home.from(), Some(Vec::new()), Box::new(|_| {}));
+    let report = none.await.unwrap().to_string();
+    assert!(report.contains("has no API key"), "{report}");
+    assert_eq!(settings.2.lock().unwrap().last(), Some(&None));
+
+    // Nobody can say so of settings that cannot be read at all.
+    std::fs::write(&file, "{").unwrap();
+    let unread = talia
+        .merger
+        .merge_with(home.from(), Some(Vec::new()), Box::new(|_| {}));
+    let report = unread.await.unwrap().to_string();
+    assert!(report.contains("No API key came"), "{report}");
+    assert!(!report.contains("has no API key"), "{report}");
+}
+
+/// The person let them come for one thread, from the app that is at its usual
+/// place, and once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_for_the_keys_is_for_one_thread_and_the_usual_home() {
+    let (home, other) = (unpacked(NEWEST), unpacked(NEWEST));
+    let settings = Arc::new(Hearing::default());
+    let talia = Talia::with(home.to(), Want::ready(settings.clone())).await;
+    let (port, allowed) = talia.merger.port(Some(home.from()));
+    let keys = async |from: &Path, thread: &str| port.look(from, thread).await.unwrap().keys;
+    let wanted = [WORK_KEY.to_owned()];
+    let (usual, other) = (home.from(), other.from());
+
+    assert_eq!(keys(&usual, "one").await, None);
+    allowed.give("one");
+    assert_eq!(keys(&usual, "two").await, None);
+    assert_eq!(keys(&other, "one").await, None);
+    let look = port.look(&usual, "one").await.unwrap();
+    assert_eq!(look.keys.as_deref(), Some(&wanted[..]));
+    assert!(look.question.contains(WORK_KEY), "{}", look.question);
+    // Whoever agreed to keys gets them, or nothing.
+    for (from, thread) in [(&usual, "two"), (&other, "one")] {
+        let refused = port.bring(from, thread, Some(&wanted)).await;
+        let why = refused.err().unwrap().to_string();
+        assert!(why.contains("Nothing was imported"), "{why}");
+    }
+    assert_eq!(settings.2.lock().unwrap().len(), 0);
+
+    // An import that fails is tried again as it was.
+    let database = usual.join("userdata/statev2.sqlite");
+    let whole = std::fs::read(&database).unwrap();
+    std::fs::write(&database, "no database").unwrap();
+    assert!(port.bring(&usual, "one", Some(&wanted)).await.is_err());
+    std::fs::write(&database, whole).unwrap();
+    assert_eq!(keys(&usual, "one").await.as_deref(), Some(&wanted[..]));
+
+    port.bring(&usual, "one", Some(&wanted)).await.unwrap();
+    let state = std::fs::canonicalize(&usual).unwrap().join("userdata");
+    let told = Some((state, wanted.to_vec()));
+    assert_eq!(*settings.2.lock().unwrap(), [told]);
+    assert_eq!(keys(&usual, "one").await, None);
+}
+
+/// Settings that cannot read those of the other app.
+struct Unread;
+
+#[async_trait::async_trait]
+impl SettingsWriter for Unread {
+    async fn update(&self, _: Value) -> Result<Arc<talia_contracts::ServerSettings>, Cause> {
+        Err(cause("nobody changes them"))
+    }
+
+    async fn hold_pulls(&self, _: &[String]) -> Result<bool, Cause> {
+        Ok(false)
+    }
+
+    async fn take_in(
+        &self,
+        _: &Path,
+        _: &BTreeMap<String, String>,
+        _: &BTreeSet<String>,
+        _: Option<KeysToTake<'_>>,
+    ) -> Result<SettingsTaken, Cause> {
+        Ok(SettingsTaken {
+            settings_failed: Some("at one place".to_owned()),
+            ..SettingsTaken::default()
+        })
+    }
+}
+
+/// It would be a guess that the other app has none.
+#[tokio::test(flavor = "multi_thread")]
+async fn keys_that_nobody_could_look_for_are_not_said_to_be_missing() {
+    let home = unpacked(NEWEST);
+    let talia = Talia::with(home.to(), Want::ready(Arc::new(Unread))).await;
+    let keys = Some(vec![WORK_KEY.to_owned()]);
+    let merging = talia.merger.merge_with(home.from(), keys, Box::new(|_| {}));
+    let report = merging.await.unwrap().to_string();
+    assert!(report.contains("No API key came"), "{report}");
+    assert!(!report.contains("has no API key"), "{report}");
+    let steps = "Enter these keys again";
+    assert!(report.contains(steps), "{report}");
 }
 
 /// Nobody knows then what was removed here.

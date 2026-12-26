@@ -25,6 +25,10 @@ use crate::{
 const OTHER_APP: &str = "An agent brings its threads, projects and settings in a new chat. It \
                          asks before it starts, and goes with you through what is left. T3 Code \
                          keeps everything.";
+const KEYS_COPIED: &str = "talia copies them itself and does not show them to the agent that \
+                           imports. Agents that use an account get its key, as in T3 Code. A key \
+                           that talia has already stays. Sign-ins, tokens and passwords do not \
+                           come.";
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
 
@@ -67,7 +71,7 @@ pub(crate) fn welcome(
     let config = main.server_config().value();
     let later = match welcome.place {
         Place::Agents => None,
-        Place::OtherApp => Some(other_app_page(look, config)),
+        Place::OtherApp => Some(other_app_page(look, config, main.import_copies_keys())),
         Place::Connect => Some(connect_setup_view::last_page(look, app, welcome.imports)),
     };
     if let Some(page) = later {
@@ -130,7 +134,7 @@ pub(crate) fn welcome(
     let parts: Vec<El> = if welcome.review {
         let other = main
             .other_app_is_there()
-            .then(|| other_app(look, config, welcome.importing));
+            .then(|| other_app(look, main, config, welcome.importing));
         (other.into_iter().chain(projects))
             .chain([end, agents])
             .collect()
@@ -641,12 +645,12 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
             .build(look.paint())
             .on_press(|app: &mut App| app.import_other_app())
             .key("import-app");
-        let about = OTHER_APP;
-        let title = "Import from T3 Code";
-        settings.push(settings_page::setting(
+        let keys = app.main().and_then(Main::import_copies_keys);
+        settings.push(settings_page::setting_noted(
             look,
-            title,
-            about,
+            "Import from T3 Code",
+            OTHER_APP,
+            keys.map(|on| copies_keys(look, on)),
             None,
             vec![start],
         ));
@@ -654,10 +658,36 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     settings_page::card(look, settings)
 }
 
-/// The second page of the first start, where T3 Code is on this computer.
-fn other_app_page(look: &Look, config: &Value) -> El {
+/// "Also copy API keys" and what that means. `on` is only ever the person's own press.
+fn copies_keys(look: &Look, on: bool) -> El {
+    copies_keys_as(look, on, muted(look, KEYS_COPIED))
+}
+
+fn copies_keys_as(look: &Look, on: bool, about: El) -> El {
+    col()
+        .key("import-keys")
+        .pt(6.0)
+        .gap(2.0)
+        .child(
+            Checkbox::new(on)
+                .label("Also copy API keys")
+                .on_toggle(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.toggle_import_keys();
+                    }
+                })
+                .build(look.paint())
+                .key("import-keys-box"),
+        )
+        .child(about)
+}
+
+/// The second page of the first start, where T3 Code is on this computer. `keys` is the box for
+/// the API keys, where the server can copy them.
+fn other_app_page(look: &Look, config: &Value, keys: Option<bool>) -> El {
     let agent = app_import::agent(config, "");
     let words = |words: &str| muted(look, words).align(Align::Center);
+    let keys = keys.filter(|_| agent.is_ok());
     let import = agent.is_ok().then(|| {
         let import = Button::new("Import")
             .variant(Variant::Default)
@@ -713,6 +743,7 @@ fn other_app_page(look: &Look, config: &Value) -> El {
             Ok(_) => words("An agent shows you what would come and asks before it starts."),
             Err(why) => words(why).role("status"),
         })
+        .children(keys.map(|on| copies_keys_as(look, on, words(KEYS_COPIED)).items_center()))
         .children(import)
         .children(back)
         .child(skip)
@@ -720,7 +751,7 @@ fn other_app_page(look: &Look, config: &Value) -> El {
 }
 
 /// The same in the welcome that was opened from there.
-fn other_app(look: &Look, config: &Value, busy: bool) -> El {
+fn other_app(look: &Look, main: &Main, config: &Value, busy: bool) -> El {
     let ready = app_import::agent(config, "").is_ok();
     let press = Button::new("Import from T3 Code")
         .variant(Variant::Outline)
@@ -737,6 +768,7 @@ fn other_app(look: &Look, config: &Value, busy: bool) -> El {
                 .color(look.text),
         )
         .child(muted(look, OTHER_APP))
+        .children({ main.import_copies_keys() }.map(|on| copies_keys(look, on)))
         .child(row().child(press))
 }
 

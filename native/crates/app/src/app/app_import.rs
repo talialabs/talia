@@ -44,14 +44,30 @@ impl Main {
         { self.first_run.welcome.as_ref() }.is_some_and(|one| one.importing)
     }
 
+    /// The box "Also copy API keys", where the server can do that.
+    #[must_use]
+    pub fn import_copies_keys(&self) -> Option<bool> {
+        app_import::offers_keys(self.server_config().value()).then_some(self.first_run.copies_keys)
+    }
+
+    /// A press on it.
+    pub fn toggle_import_keys(&mut self) {
+        self.first_run.copies_keys = !self.first_run.copies_keys;
+    }
+
     /// Whether the server found T3 Code on its computer and can import it.
     #[must_use]
     pub fn other_app_is_there(&self) -> bool {
         app_import::offered(self.server_config().value())
     }
 
-    /// In the new thread of `project`: chooses an agent that can, and sends the words.
+    /// In the new thread of `project`: chooses an agent that can, and sends the words. Where the
+    /// person ticked the API keys, the server hears first that this thread's import may bring them:
+    /// a tick for a thread that never starts is nothing to another.
     pub(super) fn send_app_import(&mut self, project: &str) {
+        if self.first_run.tells_keys {
+            return;
+        }
         self.new_thread_in(project);
         let new = self.new_draft();
         let Some(thread) = new
@@ -71,6 +87,47 @@ impl Main {
                 return;
             }
         }
+        self.begin_app_import(thread);
+    }
+
+    /// Tells the server what the box says, where it has heard something else of this thread, and
+    /// then sends the words. A new thread that could not start is taken again by the next press, and
+    /// the box may be another by then.
+    fn begin_app_import(&mut self, thread: String) {
+        let copies = self.import_copies_keys() == Some(true);
+        let heard = match &self.first_run.keys_told {
+            Some((told, heard)) if *told == thread => *heard,
+            _ => Some(false),
+        };
+        if heard == Some(copies) {
+            self.say_app_import(&thread);
+            return;
+        }
+        self.first_run.tells_keys = true;
+        self.first_run.keys_told = Some((thread.clone(), None));
+        let call = app_import::allow_keys(&thread, copies);
+        self.call(call, move |main, answer| {
+            main.first_run.tells_keys = false;
+            match answer {
+                Ok(_) => {
+                    main.first_run.keys_told = Some((thread.clone(), Some(copies)));
+                    // The box may have changed meanwhile.
+                    main.begin_app_import(thread);
+                }
+                Err(refusal) => {
+                    main.notify(Notice::error(NOT_STARTED).text(refusal.text));
+                }
+            }
+        });
+    }
+
+    fn say_app_import(&mut self, thread: &str) {
+        // Both could have changed while the server was told.
+        let is_open = { self.new_draft() }.is_some_and(|draft| draft.row.id == thread);
+        if !is_open || !self.field_is_free() {
+            self.notify(Notice::error(NOT_STARTED));
+            return;
+        }
         // One agent, on the computer that has the other app, in the project's own folder and on the
         // branch that is there: an empty new thread may be for several models or for another machine,
         // and a new worktree would wait for a branch.
@@ -81,7 +138,8 @@ impl Main {
             draft.route.manual = true;
         }
         self.set_draft_words(app_import::PROMPT);
-        // The next tick sends it.
-        self.hold(&thread, false, None);
+        // The next tick sends it. The box was for this one.
+        self.hold(thread, false, None);
+        self.first_run.copies_keys = false;
     }
 }

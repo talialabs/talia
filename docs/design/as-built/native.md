@@ -4777,6 +4777,12 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   own folder on the branch that is there, whatever new threads usually get: a new worktree would wait for a branch, and
   "Auto balance" for a machine. The thread takes the default model if that is one of
   Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
+  "Also copy API keys" (`appImportKeys`) is a box at each of the three buttons, off until the person ticks it. With the tick the server
+  is told which thread may bring them, before its first message goes (`appImport.allowKeys`), and nothing is sent without its answer.
+  A thread that could not start is taken again by the next press: the app keeps what the server heard of it and says so when the box is another by
+  then (`allow: false`).
+  The tick goes away once the message is held, so one that could not be sent keeps it. It
+  is written down nowhere: an app that is closed between the page and the import forgets it, and the keys are entered by hand then.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
 - Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).
@@ -5214,8 +5220,12 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - When the browser has come back, with a yes or a no, the app comes to the front (`Account::takes_return`, as
   `focusWindow` of `@clerk/electron`); not when nobody answered in time. Whether the system lets it is the system's word.
 - "Manage account" opens the settings of our page, whose account menu at the foot has Clerk's pages: the app has no
-  session of Clerk's own to show them. The browser stays signed in there when the app signs out, and `/connect` sends
-  whoever is signed in straight on, so another account needs a sign-out there too. The row says so.
+  session of Clerk's own to show them.
+- The browser stays signed in there when the app signs out, and `/connect` sends whoever is signed in straight on. "Use
+  another account" adds `choose=1` to the address, and the page waits and lets the person choose; a page from before that
+  sends them on. With somebody signed in it signs out first, with the one question of a sign-out, and the sign-in begins
+  only once the machines of the old one are leaving (`App::goes_on_to_another`): a new sign-in forgets which of them the
+  person let go of. If it comes to nothing, nobody is signed in, and the page says so (`State::no_other`).
 - The sign-in stands below the settings' list and does not scroll with it. The search finds it and the account as
   "Talia Connect account" (`preferences::CONNECT_ACCOUNT`), which upstream's search does not.
 - The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through

@@ -73,6 +73,7 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ("ExecutionEnvironmentCapabilities", "agentSessionList", FLAG),
     // and imports from the other app (`talia-import`)
     ("ExecutionEnvironmentCapabilities", "appImport", FLAG),
+    ("ExecutionEnvironmentCapabilities", "appImportKeys", FLAG),
     // and keeps the picture that is a project's icon (`talia-projects`)
     (
         "ExecutionEnvironmentCapabilities",
@@ -193,6 +194,7 @@ pub(crate) fn add(methods: &mut Vec<Value>, definitions: &mut Map<String, Value>
     diff_route(methods, definitions);
     report_routes(methods);
     sessions(methods, &plain["error"]);
+    import_keys(methods);
     methods.push(json!({
         "method": "agentSessions.importWithProgress",
         "stream": true,
@@ -217,6 +219,20 @@ fn file_changed(methods: &mut [Value]) {
         "_tag": {"const": "ProjectFileChangedError"}, "cwd": {"type": "string"},
         "relativePath": {"type": "string"}, "message": {"type": "string"}}});
     write["error"] = json!({"anyOf": [write["error"].take(), changed]});
+}
+
+/// "Also copy API keys" of the import from T3 Code (`talia-import`).
+fn import_keys(methods: &mut Vec<Value>) {
+    let of = json!({"type": "object", "additionalProperties": false,
+        "required": ["threadId", "allow"],
+        "properties": {"threadId": {"type": "string"}, "allow": {"type": "boolean"}}});
+    methods.push(json!({
+        "method": "appImport.allowKeys",
+        "stream": false,
+        "payload": of,
+        "success": of,
+        "error": {"not": {}},
+    }));
 }
 
 /// A request of the app that goes over HTTP by a `Call`, with its path as the name: upstream has

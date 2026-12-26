@@ -10,6 +10,7 @@
 
 mod files;
 mod journal;
+mod keys;
 mod look;
 mod port;
 mod report;
@@ -20,10 +21,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use serde_json::Value;
 use talia_app::{EnvironmentCapabilities, Need, Phase, Registry, ServerOptions, Want};
 use talia_kernel::{
-    AppImport, Env, EventSink, OF_AN_OLD_IMPORT, ProjectActions, Reads as _, RecordFilter,
-    ScheduledTaskTools, SettingsTaken, SettingsWriter, Write, cause,
+    AppImport, Env, EventSink, KeysTaken, KeysToTake, OF_AN_OLD_IMPORT, ProjectActions, Reads as _,
+    RecordFilter, ScheduledTaskTools, SettingsTaken, SettingsWriter, Write, cause,
 };
 use talia_log::Log;
 use talia_model::{EventBody, EventDraft, ProjectId, ThreadId};
@@ -33,6 +35,7 @@ use talia_store::{StateDir, Store};
 
 pub(crate) use files::{Names, names as file_names};
 pub(crate) use journal::replace;
+pub use keys::Allowed;
 pub use look::Look;
 pub use report::{LeftOut, Merged};
 pub(crate) use rows::{Keys, no_keys, removable};
@@ -88,9 +91,11 @@ pub(crate) fn register(app: &mut Registry, imported: Arc<Imported>) {
     let merger = Arc::new(Merger::with(parts, imported));
     if usual.is_some() {
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["appImport"]);
+            .announce(&["appImport", "appImportKeys"]);
     }
-    app.provides::<dyn AppImport>(Arc::new(port::Port::new(Arc::clone(&merger), usual)));
+    let (port, allowed) = merger.port(usual);
+    keys::register(app, allowed);
+    app.provides::<dyn AppImport>(port);
     app.provides::<Merger>(Arc::clone(&merger));
     // The copy of an import that ended with its server is as large as the other
     // home, and nobody might import again.
@@ -373,6 +378,10 @@ impl Merger {
             Ok(earlier) => (earlier, None),
             Err(error) => (None, Some(error)),
         };
+        let api_keys = |settings: &Value, copy: &Value| {
+            let ours = self.parts.settings.get();
+            ours.map_or_else(Vec::new, |ours| ours.api_keys(settings, copy))
+        };
         let looked = look::look(
             &source,
             store,
@@ -380,6 +389,7 @@ impl Merger {
             self.state(),
             self.beside(),
             &now,
+            api_keys,
         );
         let mut looked = looked.await?;
         let is_at_work = self.turn.try_lock().is_err();
@@ -396,11 +406,41 @@ impl Merger {
     /// When it cannot begin, or something fails on the way. What came until then
     /// is whole, and the next import goes on after it.
     pub async fn merge(self: &Arc<Self>, from: PathBuf, progress: Progress) -> Result<Merged> {
-        let merger = Arc::clone(self);
-        joined(tokio::spawn(async move { merger.run(&from, &progress).await }).await)
+        self.merge_with(from, None, progress).await
     }
 
-    async fn run(&self, from: &Path, progress: &Progress) -> Result<Merged> {
+    /// [`Self::merge`], and the API keys at the places `keys` come too, which a
+    /// look named: only where a person said so.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::merge`].
+    pub async fn merge_with(
+        self: &Arc<Self>,
+        from: PathBuf,
+        keys: Option<Vec<String>>,
+        progress: Progress,
+    ) -> Result<Merged> {
+        let merger = Arc::clone(self);
+        let run = async move { merger.run(&from, keys, &progress).await };
+        joined(tokio::spawn(run).await)
+    }
+
+    /// The import as the tool of an agent has it, with `usual` for the home of
+    /// the other app, and who may let its API keys come.
+    #[must_use]
+    pub fn port(self: &Arc<Self>, usual: Option<PathBuf>) -> (Arc<dyn AppImport>, Arc<Allowed>) {
+        let allowed = Arc::new(Allowed::default());
+        let port = port::Port::new(Arc::clone(self), usual, Arc::clone(&allowed));
+        (Arc::new(port), allowed)
+    }
+
+    async fn run(
+        &self,
+        from: &Path,
+        keys: Option<Vec<String>>,
+        progress: &Progress,
+    ) -> Result<Merged> {
         let Ok(_turn) = self.turn.try_lock() else {
             return Err(self.importing());
         };
@@ -423,7 +463,8 @@ impl Merger {
         };
         let folder = making.staging.clone();
         let home = making.source.home().to_owned();
-        let result = self.bring(making, earlier, now, progress).await;
+        let bring = self.bring(making, earlier, keys, now, progress);
+        let result = bring.await;
         let detached = self.parts.store.get().exclusive(rows::detach).await;
         let removed = tokio::task::block_in_place(|| {
             fs::remove_dir_all(&folder).map_err(file("remove", &folder))
@@ -443,6 +484,7 @@ impl Merger {
         &self,
         making: Making,
         earlier: Option<Shared>,
+        keys: Option<Vec<String>>,
         now: String,
         progress: &Progress,
     ) -> Result<Merged> {
@@ -560,8 +602,12 @@ impl Merger {
             tools.arrived();
         }
         let before = &earlier.came.settings;
+        // The copy has no keys: they are read where they are.
+        let state = making.source.state();
+        let places = keys.as_deref().filter(|places| !places.is_empty());
+        let take = places.map(|places| KeysToTake { state, places });
         let settings = match self.parts.settings.get() {
-            Some(settings) => { settings.take_in(&folder, &projects.ids, before).await }
+            Some(settings) => { settings.take_in(&folder, &projects.ids, before, take).await }
                 .map_err(|error| failed("take over the settings")(error).to_string()),
             None => Err("this talia has no settings".to_owned()),
         };
@@ -580,6 +626,7 @@ impl Merger {
         let ids = threads.came.clone();
         let twice = store.exclusive(move |conn| rows::twins(conn, &ids)).await?;
 
+        let is_unread = stage.report.unreadable_settings;
         let mut merged = told(
             stage.report,
             threads,
@@ -589,6 +636,11 @@ impl Merger {
             pulls_here,
         );
         merged.source = home;
+        merged.copies_keys = keys.is_some();
+        // Of settings that are not even JSON nobody can say that they have none.
+        if keys.is_some_and(|places| places.is_empty()) && !is_unread {
+            merged.keys = Some(KeysTaken::default());
+        }
         merged.went_on_after = went_on_after;
         merged.backup = backup;
         (merged.there, merged.here) = (there, here);
@@ -879,6 +931,7 @@ fn told(
             &report,
             &Brought {
                 kept: &settings.kept,
+                saved: &crate::settings::separate(&mut settings.here.0.clone()).secrets,
                 tasks: &tasks.came,
                 projects: &titles,
                 pulls_here,
@@ -915,6 +968,8 @@ fn told(
         keybindings_kept: settings.keybindings_kept,
         settings_failed,
         keybindings_failed: settings.keybindings_failed,
+        copies_keys: false,
+        keys: settings.keys,
         settings_not_taken,
         not_known: { report.newer.iter() }
             .flat_map(|newer| newer.left_out.iter().filter_map(|name| in_words(name)))

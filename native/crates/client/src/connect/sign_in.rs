@@ -337,9 +337,11 @@ impl Asker {
         Err(Failure::NoPort)
     }
 
-    /// By the browser of this computer.
+    /// By the browser of this computer. `another`: the page waits, says who is signed in in the
+    /// browser and offers another account. Without it whoever is signed in there is sent straight on.
     pub(super) async fn sign_in(
         &self,
+        another: bool,
         browse: Browse,
         say: &(dyn Fn(Step) + Send + Sync),
     ) -> Result<(Tokens, Who), Failure> {
@@ -349,13 +351,20 @@ impl Asker {
         let state = self.world.word(16);
         // The page signs the person in first: the service's own page for that loses what is asked
         // for on the way. After the `#`, which no server is sent.
-        let asked = url::form_urlencoded::Serializer::new(String::new())
-            .append_pair("state", &state)
-            .append_pair("challenge", &challenge)
-            .append_pair("port", &port.to_string())
-            // Which of the two sign-ins: the page knows what the app is called there.
-            .append_pair("client", "app")
-            .finish();
+        // In a block: the serializer may not live over an await.
+        let asked = {
+            let mut asked = url::form_urlencoded::Serializer::new(String::new());
+            asked
+                .append_pair("state", &state)
+                .append_pair("challenge", &challenge)
+                .append_pair("port", &port.to_string())
+                // Which of the two sign-ins: the page knows what the app is called there.
+                .append_pair("client", "app");
+            if another {
+                asked.append_pair("choose", "1");
+            }
+            asked.finish()
+        };
         let address = format!("{}/connect#{asked}", self.place.page);
 
         let (codes, mut came) = mpsc::unbounded_channel();
