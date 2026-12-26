@@ -5216,6 +5216,13 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   from then on it goes on and is kept (`registerSshConnection` in upstream's `onboarding.ts`, which goes on from
   the start). A question that nobody sees the page of any more is so not asked. Until that one has ended, the
   same machine is not added over SSH again: that would use a second code.
+- **"Your machines over SSH"** in Environments (`app/ssh_many.rs`, talia's own) connects several hosts, one after
+  the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
+  those of `known_hosts`; none is ticked beforehand, none is tried again by itself, and a machine that is in talia
+  under another name is refused before its code is used. "was in T3 Code" marks what the plain
+  `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
+  newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
+  added there since is in the list only when the settings of `ssh` name it, and without the mark.
 - SSH may ask for a password, so where another way comes before it the connection over SSH is made only
   once it is needed (`App::ssh_when_needed`): the machine has been away for 3 s, or 10 s where a way comes after
   SSH or Talia Connect is among the ways, which are waited for (at the start the sign-in is read first), and the

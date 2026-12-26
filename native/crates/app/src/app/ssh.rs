@@ -871,13 +871,7 @@ impl App {
 
     /// Keeps a machine that was added over SSH after its page was left, as one that was paired by its
     /// address is kept ([`App::keep_left_pairing`]). False when it is not, which is said.
-    fn ssh_added_aside(
-        &mut self,
-        target: Target,
-        up: Up,
-        session: Session,
-        number: u64,
-    ) -> bool {
+    fn ssh_added_aside(&mut self, target: Target, up: Up, session: Session, number: u64) -> bool {
         let id = session.environment_id.clone();
         if self.machines.was_removed_since(&id, number) || self.says_it_is_saved(&session) {
             return false;
@@ -1162,12 +1156,8 @@ impl App {
                         }
                         (Purpose::Many(row, _), Some(session)) => {
                             let label = session.label.clone();
-                            let is_kept = self.ssh_added_aside(
-                                attempt.target,
-                                *up,
-                                session,
-                                attempt.number,
-                            );
+                            let is_kept =
+                                self.ssh_added_aside(attempt.target, *up, session, attempt.number);
                             let how = if is_kept {
                                 How::Added(label)
                             } else {

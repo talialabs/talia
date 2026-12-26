@@ -108,7 +108,10 @@ mod tests {
             &home.join(".ssh/config"),
             "Host devbox\n  HostName 192.0.2.7\nHost tower\nHost *.example.test\n",
         );
-        write(&home.join(".ssh/known_hosts"), "elsewhere ssh-ed25519 AAAA\n");
+        write(
+            &home.join(".ssh/known_hosts"),
+            "elsewhere ssh-ed25519 AAAA\n",
+        );
         let own = |name: &str| (name.to_owned(), None, false);
         assert_eq!(names(&hosts(home, &state)), [own("devbox"), own("tower")]);
 

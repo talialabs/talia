@@ -3,6 +3,7 @@
 use rune::TextEdit;
 use talia_native_client::ssh::{Found, From, Host, Kind, Question, Target};
 
+use crate::app::settings::Page;
 use crate::app::ssh::Form;
 use crate::app::ssh_many::{How, Many, Row};
 use crate::app::{App, Screen};
