@@ -1,0 +1,1875 @@
+diff --git a/apps/web/public/notices-worker.js b/apps/web/public/notices-worker.js
+new file mode 100644
+index 0000000000..dd7b572b5e
+--- /dev/null
++++ b/apps/web/public/notices-worker.js
+@@ -0,0 +1,75 @@
++// Shows the notices that a person's machines send to this phone, and opens the thread at a tap.
++// It keeps no page and no data, and never answers for the network: there is no "fetch" here, so
++// the page is always the one the server has.
++const PLAIN = { title: "T3 Code", line: "Something happened in one of your threads." };
++
++const isText = (value) => typeof value === "string" && value.trim() !== "";
++const isId = (value) => isText(value) && value !== "." && value !== "..";
++
++// What cannot be read is a notice all the same: a push that shows nothing costs the permission.
++function read(data) {
++  try {
++    const said = data.json();
++    const thread = said.threadId;
++    if (said.v !== 1 || !isId(said.environmentId) || !(thread === null || isId(thread)))
++      return PLAIN;
++    if (!isText(said.kind) || !isText(said.title) || typeof said.line !== "string") return PLAIN;
++    const { environmentId, title, line } = said;
++    return { title, line, target: { environmentId, threadId: thread } };
++  } catch {
++    return PLAIN;
++  }
++}
++
++// The two ids make the address; nothing that looks like one is taken from the message.
++const pathOf = (target) =>
++  target?.threadId
++    ? `/${encodeURIComponent(target.environmentId)}/${encodeURIComponent(target.threadId)}`
++    : "/";
++
++self.addEventListener("install", () => self.skipWaiting());
++self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
++
++self.addEventListener("push", (event) => {
++  const { title, line, target } = read(event.data);
++  const same = target
++    ? { tag: JSON.stringify([target.environmentId, target.threadId]), renotify: true }
++    : {};
++  event.waitUntil(
++    self.registration.showNotification(title, {
++      body: line,
++      icon: "/icon-192x192.png",
++      data: target ?? null,
++      ...same,
++    }),
++  );
++});
++
++// An open page goes there without loading anew. One that does not answer is loaded with the address.
++function ask(client, target) {
++  return new Promise((resolve) => {
++    const { port1, port2 } = new MessageChannel();
++    const timer = setTimeout(() => resolve(false), 1500);
++    port1.onmessage = () => {
++      clearTimeout(timer);
++      resolve(true);
++    };
++    client.postMessage({ type: "open-thread", target }, [port2]);
++  });
++}
++
++async function open(target) {
++  const address = new URL(pathOf(target), self.location.origin).href;
++  const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
++  const page = pages.find((one) => one.focused) ?? pages[0];
++  if (page === undefined) return self.clients.openWindow(address);
++  // Asked for first: the right to bring a page forward ends soon after the tap.
++  const shown = await page.focus().catch(() => page);
++  if (await ask(shown, target)) return undefined;
++  return shown.navigate(address).catch(() => self.clients.openWindow(address));
++}
++
++self.addEventListener("notificationclick", (event) => {
++  event.notification.close();
++  event.waitUntil(open(event.notification.data));
++});
+diff --git a/apps/web/src/AppRoot.tsx b/apps/web/src/AppRoot.tsx
+index 2c3f671ec0..03a39136e0 100644
+--- a/apps/web/src/AppRoot.tsx
++++ b/apps/web/src/AppRoot.tsx
+@@ -17,6 +17,7 @@ import { appAtomRegistry } from "./rpc/atomRegistry";
+ import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
+ import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
+ import { I18nProvider } from "./i18n/I18nProvider";
++import { startPhoneNotices } from "./phoneNotices";
+ import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
+ import type { AppRouter } from "./router";
+ 
+@@ -32,6 +33,7 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
+       startLegacyThreadMigrationToast(m),
+       startPermissionUpdateNotices(router, m),
+       startGuideRunNotifications(appAtomRegistry, router, m),
++      startPhoneNotices(appAtomRegistry, router),
+     ];
+     if (isElectron) stop.push(startDesktopUpdateLaunchNotice(m));
+     return () => {
+diff --git a/apps/web/src/cloud/managedAuth.test.ts b/apps/web/src/cloud/managedAuth.test.ts
+index 095ad1f7e6..740a6b37dc 100644
+--- a/apps/web/src/cloud/managedAuth.test.ts
++++ b/apps/web/src/cloud/managedAuth.test.ts
+@@ -24,6 +24,9 @@ vi.mock("../connection/catalog", () => ({
+   },
+ }));
+ 
++// Its connections need the whole runtime, which is mocked away here.
++vi.mock("../phoneNotices", () => ({ endPhoneNoticesOfAccount: vi.fn() }));
++
+ afterEach(() => {
+   deactivateManagedRelayAuthentication();
+ });
+diff --git a/apps/web/src/cloud/managedAuth.tsx b/apps/web/src/cloud/managedAuth.tsx
+index c78ee4e513..406f94bc35 100644
+--- a/apps/web/src/cloud/managedAuth.tsx
++++ b/apps/web/src/cloud/managedAuth.tsx
+@@ -15,6 +15,7 @@ import { useEffect, type ReactNode } from "react";
+ 
+ import { environmentCatalog } from "../connection/catalog";
+ import { runtime } from "../lib/runtime";
++import { endPhoneNoticesOfAccount } from "../phoneNotices";
+ import { appAtomRegistry } from "../rpc/atomRegistry";
+ import { resolveRelayClerkTokenOptions } from "./publicConfig";
+ 
+@@ -40,7 +41,9 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
+ }
+ 
+ // A failed route removal fails the switch, so the next account never activates over the old routes.
+-async function cleanUpManagedRelayAccount(): Promise<void> {
++async function cleanUpManagedRelayAccount(accountId: string | null): Promise<void> {
++  // While the machines are still here to be told.
++  await endPhoneNoticesOfAccount(accountId);
+   const [removal, tokenReset] = await Promise.all([
+     runAtomCommand(appAtomRegistry, environmentCatalog.removeRelayEnvironments, undefined, {
+       reportFailure: false,
+@@ -59,7 +62,7 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
+ const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+   deactivate: deactivateManagedRelayAuthentication,
+   detach: deactivateManagedRelayAuthentication,
+-  cleanUp: cleanUpManagedRelayAccount,
++  cleanUp: ({ accountId }) => cleanUpManagedRelayAccount(accountId),
+   activate: ({ source, accountId }) =>
+     activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
+ });
+diff --git a/apps/web/src/components/ThreadRouteView.tsx b/apps/web/src/components/ThreadRouteView.tsx
+index 1e5ac2c2b3..956a7bd20b 100644
+--- a/apps/web/src/components/ThreadRouteView.tsx
++++ b/apps/web/src/components/ThreadRouteView.tsx
+@@ -1,3 +1,4 @@
++import { useAuth } from "@clerk/react";
+ import { useAtomValue } from "@effect/atom-react";
+ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+@@ -9,10 +10,12 @@ import {
+ import type { ScopedThreadRef } from "@t3tools/contracts";
+ import * as Option from "effect/Option";
+ import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
+-import { T, useMessages } from "gt-react";
++import { T, useGT, useMessages } from "gt-react";
+ import { useEffect, useState } from "react";
+ 
++import { hasCloudPublicConfig } from "../cloud/publicConfig";
+ import ChatView from "./ChatView";
++import { useT3ConnectAuthPrompt } from "./clerk/useT3ConnectAuthPrompt";
+ import { PoppedOutThreadState } from "./ThreadPopoutHost";
+ import { WorkspacePageHeader } from "./WorkspacePageHeader";
+ import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
+@@ -304,6 +307,32 @@ function ThreadLoadFailedState({ error }: { error: ThreadSyncError }) {
+ }
+ 
+ function UnreachableEnvironmentState() {
++  // Clerk's hooks need its provider, which is there only with an account service.
++  return hasCloudPublicConfig() ? <SignInToThread /> : <UnreachableEnvironment />;
++}
++
++/** A tapped notice or a link opens a thread also here: the address stays, and it opens after this. */
++function SignInToThread() {
++  const { isLoaded, isSignedIn } = useAuth();
++  const { openAuthPrompt } = useT3ConnectAuthPrompt();
++  const gt = useGT();
++  if (!isLoaded || isSignedIn) return <UnreachableEnvironment />;
++  return (
++    <Empty className="flex-1">
++      <EmptyHeader>
++        <EmptyTitle>{gt`Sign in to open this thread`}</EmptyTitle>
++        <EmptyDescription>{gt`It opens as soon as you are signed in.`}</EmptyDescription>
++      </EmptyHeader>
++      <EmptyContent>
++        <Button size="sm" onClick={openAuthPrompt}>
++          <T>Sign in</T>
++        </Button>
++      </EmptyContent>
++    </Empty>
++  );
++}
++
++function UnreachableEnvironment() {
+   return (
+     <Empty className="flex-1">
+       <EmptyHeader>
+diff --git a/apps/web/src/components/clerk/T3ConnectUserProfilePage.tsx b/apps/web/src/components/clerk/T3ConnectUserProfilePage.tsx
+index 298fcc9050..bd2bd4affd 100644
+--- a/apps/web/src/components/clerk/T3ConnectUserProfilePage.tsx
++++ b/apps/web/src/components/clerk/T3ConnectUserProfilePage.tsx
+@@ -16,6 +16,7 @@ import {
+   useManagedTunnelUsage,
+ } from "../../cloud/managedRelayState";
+ import { relayFailureReason } from "../../cloud/relayFailureReason";
++import { phoneNotices } from "../../phoneNotices";
+ import { relayEnvironmentDiscovery } from "../../state/relay";
+ import { useAtomCommand } from "../../state/use-atom-command";
+ import { T3ConnectHostRequests } from "../cloud/HostRequests";
+@@ -211,6 +212,7 @@ export function T3ConnectUserProfilePage() {
+ 
+     mutationPendingRef.current = true;
+     setDeregisteringEnvironmentId(environment.environmentId);
++    await phoneNotices.leave(environment.environmentId);
+     const result = await deregisterEnvironment({
+       accountId,
+       environmentId: environment.environmentId,
+diff --git a/apps/web/src/components/settings/ConnectionsSettings.tsx b/apps/web/src/components/settings/ConnectionsSettings.tsx
+index e847fbcc0c..93fd3c0b96 100644
+--- a/apps/web/src/components/settings/ConnectionsSettings.tsx
++++ b/apps/web/src/components/settings/ConnectionsSettings.tsx
+@@ -100,6 +100,7 @@ import {
+   supportsDesktopAppUpdate,
+ } from "~/versionSkew";
+ import { hasCloudPublicConfig } from "~/cloud/publicConfig";
++import { phoneNotices } from "../../phoneNotices";
+ import { RemoveT3ConnectEnvironmentDialog } from "../clerk/RemoveT3ConnectEnvironmentDialog";
+ import { authEnvironment } from "~/state/auth";
+ import { environmentCatalog } from "~/connection/catalog";
+@@ -770,6 +771,7 @@ function ConnectionsSettingsContent({
+     const environmentId = environment.environmentId;
+     setRemovingSavedEnvironmentId(environmentId);
+     setSavedBackendError(null);
++    await phoneNotices.leave(environmentId);
+     const result = await removeEnvironment(environmentId);
+     setRemovingSavedEnvironmentId(null);
+     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+diff --git a/apps/web/src/components/settings/PhoneNoticesSettings.tsx b/apps/web/src/components/settings/PhoneNoticesSettings.tsx
+new file mode 100644
+index 0000000000..b0cd6e9ca4
+--- /dev/null
++++ b/apps/web/src/components/settings/PhoneNoticesSettings.tsx
+@@ -0,0 +1,132 @@
++import { useGT } from "gt-react";
++
++import { phoneNotices, usePhoneNotices } from "../../phoneNotices";
++import type { Trouble } from "../../phoneNotices/phoneNotices.logic";
++import { useEnvironments } from "../../state/environments";
++import { Button } from "../ui/button";
++import { Switch } from "../ui/switch";
++import { SettingsRow } from "./settingsLayout";
++import { useSearchableSetting } from "./settingsSearch";
++
++type Translate = ReturnType<typeof useGT>;
++
++function troubleText(trouble: Trouble, gt: Translate): string {
++  switch (trouble) {
++    case "needs-update":
++      return gt`Needs an update of T3 Code first.`;
++    case "not-linked":
++      return gt`Is not connected to T3 Connect.`;
++    case "service":
++      return gt`Cannot send notices right now. Look here again later.`;
++    case "too-many":
++      return gt`Already sends to as many phones as it can.`;
++    case "disk":
++      return gt`Could not save this phone. Its disk may be full.`;
++    case "refused":
++      return gt`Did not accept this phone.`;
++    case "too-soon":
++      return gt`Wait ten seconds before the next test.`;
++    case "not-delivered":
++      return gt`The test notice did not get through.`;
++  }
++}
++
++/** Only on a phone or tablet: elsewhere the row would promise something else than it does. */
++export function PhoneNoticesSettings() {
++  const support = phoneNotices.support();
++  return support === "not-a-phone" ? null : <PhoneNoticesRow support={support} />;
++}
++
++function PhoneNoticesRow({ support }: { support: ReturnType<typeof phoneNotices.support> }) {
++  const gt = useGT();
++  const searchableSetting = useSearchableSetting();
++  const { on, busy, problem, machines, test } = usePhoneNotices();
++  const { environments } = useEnvironments();
++  const steps =
++    support === "home-screen"
++      ? [
++          gt`Tap Share in your browser, then “Add to Home Screen”.`,
++          gt`Open T3 Code from the home screen and sign in there.`,
++          gt`Come back to this setting and switch it on.`,
++        ]
++      : [];
++  const trouble =
++    support === "old-system"
++      ? gt`This needs iOS 16.4 or later. Update this device in its Settings first.`
++      : support === "unsupported"
++        ? gt`This browser cannot receive notices. Open this page in Chrome.`
++        : problem === "blocked"
++          ? gt`Notices from this page are blocked. Allow them in the settings of your phone, then switch this on again.`
++          : problem === "no-machine"
++            ? gt`None of your machines can send notices right now.`
++            : problem === "browser"
++              ? gt`Your browser could not set this up. Check your connection and try again.`
++              : null;
++  const sending = environments.filter((one) => machines[one.environmentId] === "sends");
++  const failing = environments.flatMap((one) => {
++    const how = machines[one.environmentId];
++    return how === undefined || how === "sends" ? [] : [{ ...one, how }];
++  });
++
++  return (
++    <SettingsRow
++      {...searchableSetting("phone-notices")}
++      devicePreference
++      description={gt`Your machines tell this phone when a thread finishes, fails or needs you, also while T3 Code is closed.`}
++      control={
++        <Switch
++          checked={on}
++          disabled={busy || (support !== "ready" && !on)}
++          onCheckedChange={(checked) =>
++            void (checked ? phoneNotices.turnOn() : phoneNotices.turnOff())
++          }
++          aria-label={gt`Notify me on this phone`}
++        />
++      }
++    >
++      <div className="flex flex-col gap-2 pb-3 text-xs text-muted-foreground empty:hidden">
++        {steps.length > 0 ? (
++          <>
++            <p>{gt`On an iPhone or iPad this works only from the home screen:`}</p>
++            <ol className="list-decimal space-y-1 ps-5">
++              {steps.map((step) => (
++                <li key={step}>{step}</li>
++              ))}
++            </ol>
++          </>
++        ) : null}
++        {trouble === null ? null : (
++          <p role="alert" className="text-warning-foreground">
++            {trouble}
++          </p>
++        )}
++        {failing.map((machine) => (
++          <p key={machine.environmentId}>
++            <span className="font-medium text-foreground">{machine.label}</span>
++            {": "}
++            {troubleText(machine.how, gt)}
++          </p>
++        ))}
++        {on && sending.length > 0 ? (
++          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
++            <Button
++              size="sm"
++              variant="outline"
++              disabled={busy}
++              onClick={() => void phoneNotices.test()}
++            >
++              {gt`Send a test notice`}
++            </Button>
++            <span role="status">
++              {test === null
++                ? null
++                : test === "sent"
++                  ? gt`Sent. It should be here in a few seconds.`
++                  : troubleText(test, gt)}
++            </span>
++          </div>
++        ) : null}
++      </div>
++    </SettingsRow>
++  );
++}
+diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
+index 782b02bc65..a5d481dbb7 100644
+--- a/apps/web/src/components/settings/SettingsPanels.tsx
++++ b/apps/web/src/components/settings/SettingsPanels.tsx
+@@ -1,6 +1,8 @@
+ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+ 
+ import { useAtomValue } from "@effect/atom-react";
++import { PhoneNoticesSettings } from "./PhoneNoticesSettings";
++import { usePhoneNotices } from "../../phoneNotices";
+ import { NotificationSettings } from "./NotificationSettings";
+ import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
+ import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+@@ -875,6 +877,7 @@ function AutoSettleDaysInput({
+ }
+ 
+ export function GeneralSettingsPanel() {
++  const { on: phoneNoticesOn } = usePhoneNotices();
+   const gt = useGT();
+   const m = useMessages();
+   const setting = useSearchableSetting();
+@@ -890,6 +893,7 @@ export function GeneralSettingsPanel() {
+   return (
+     <SettingsPageContainer>
+       <SettingsSection id="notifications" title={gt`Notifications`}>
++        <PhoneNoticesSettings />
+         <NotificationSettings />
+         <SettingsRow
+           {...setting("notifications-only-when-needed")}
+@@ -897,7 +901,7 @@ export function GeneralSettingsPanel() {
+           control={
+             <Switch
+               checked={settings.notificationsOnlyWhenNeeded}
+-              disabled={settings.notificationMode === "off"}
++              disabled={settings.notificationMode === "off" && !phoneNoticesOn}
+               onCheckedChange={(checked) =>
+                 updateSettings({ notificationsOnlyWhenNeeded: checked })
+               }
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index 5e1fe7fab6..639a37a6d1 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
+ import { mSource, msg, useMessages, type Msg } from "gt-react";
+ import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
+ import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
++import { pushBrowser } from "../../phoneNotices/pushBrowser";
+ import type { MessageResolver } from "../../i18n/messages";
+ import { commandLabel } from "./KeybindingsSettings.logic";
+ import type { ResolvedSettingsScope } from "./settingsScope";
+@@ -61,6 +62,8 @@ export interface SettingsSearchItem {
+   readonly searchTerms?: ReadonlyArray<string | Msg>;
+   readonly scope?: SettingsSearchScope;
+   readonly desktopOnly?: boolean;
++  /** Only in a browser on a phone or tablet. */
++  readonly phoneOnly?: boolean;
+   readonly macOnly?: boolean;
+   readonly windowsOnly?: boolean;
+   readonly releaseChannelOnly?: boolean;
+@@ -872,6 +875,13 @@ const SETTINGS_SEARCH_ITEMS = [
+     requiresThreadAutoSettlement: true,
+     scope: "project-defaults",
+   },
++  {
++    id: "phone-notices",
++    title: msg("Notify me on this phone"),
++    to: "/settings/general",
++    phoneOnly: true,
++    searchTerms: [msg("notification sound alert completion input approval desktop")],
++  },
+   {
+     id: "thread-notifications",
+     title: msg("Thread notifications"),
+@@ -1925,6 +1935,8 @@ export function filterAvailableSettingsSearchItems(
+   );
+ }
+ 
++const isPhone = () => typeof window !== "undefined" && pushBrowser.support() !== "not-a-phone";
++
+ /** The settings that exist on this platform and app channel. */
+ export function settingsForThisPlatform(
+   items: ReadonlyArray<SettingsSearchItem>,
+@@ -1933,6 +1945,7 @@ export function settingsForThisPlatform(
+   return items.filter(
+     (item) =>
+       (isElectron || item.desktopOnly !== true) &&
++      (item.phoneOnly !== true || isPhone()) &&
+       (!item.releaseChannelOnly || isElectron || (UPSTREAM_ONLY && HOSTED_APP_CHANNEL !== null)) &&
+       (UPSTREAM_ONLY ||
+         !["mobile-app", "privacy-policy", "publish-agent-activity"].includes(item.id)) &&
+diff --git a/apps/web/src/phoneNotices/index.ts b/apps/web/src/phoneNotices/index.ts
+new file mode 100644
+index 0000000000..47f806b709
+--- /dev/null
++++ b/apps/web/src/phoneNotices/index.ts
+@@ -0,0 +1,208 @@
++import { hasRelayRoute } from "@t3tools/client-runtime/connection";
++import { Discovery } from "@t3tools/client-runtime/relay";
++import {
++  createPhoneNoticesCommand,
++  createPhoneNoticesFarewell,
++  type PhoneNoticesRequest,
++} from "@t3tools/client-runtime/state/phone-notices";
++import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
++import { EnvironmentId, ThreadId } from "@t3tools/contracts";
++import type { AnyRouter } from "@tanstack/react-router";
++import * as Schema from "effect/Schema";
++import { Atom, type AtomRegistry } from "effect/reactivity";
++import { useSyncExternalStore } from "react";
++
++import { environmentCatalog } from "../connection/catalog";
++import { connectionAtomRuntime } from "../connection/runtime";
++import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
++import {
++  readLocalStorageValue,
++  subscribeLocalStorageKey,
++  writeLocalStorageValue,
++} from "../hooks/useLocalStorage";
++import { getDocumentActivity, subscribeDocumentActivity } from "../lib/documentActivity";
++import { appAtomRegistry } from "../rpc/atomRegistry";
++import { environmentPresentations } from "../state/presentation";
++import { relayEnvironmentDiscovery } from "../state/relay";
++import {
++  createPhoneNotices,
++  NOTHING_KEPT,
++  type NoticesMachine,
++  type NoticesRoute,
++} from "./phoneNotices";
++import { pushBrowser } from "./pushBrowser";
++
++const MEMORY_KEY = "talia:phone-notices:v1";
++const Memory = Schema.Struct({
++  on: Schema.Boolean,
++  given: Schema.Record(Schema.String, Schema.Struct({ inAccount: Schema.Boolean })),
++  renew: Schema.Boolean,
++});
++
++const askMachine = createPhoneNoticesCommand(connectionAtomRuntime);
++const farewell = createPhoneNoticesFarewell(connectionAtomRuntime);
++const quietly = { reportFailure: false, reportDefect: false } as const;
++
++/** The machines as far as notices go, or null while the page still reads which it has. */
++const machinesAtom = Atom.make((get): ReadonlyArray<NoticesMachine> | null => {
++  if (!get(environmentCatalog.catalogValueAtom).isReady) return null;
++  const discovery = get(relayEnvironmentDiscovery.stateValueAtom);
++  return [...get(environmentPresentations.presentationsAtom)].map(([id, machine]) => {
++    const registration = Discovery.relayEnvironmentRegistration(discovery, id);
++    const listed = registration === "unknown" ? null : registration === "registered";
++    return {
++      id,
++      label: machine.entry.target.label,
++      // Its configuration says what it can do, and arrives a moment after the connection.
++      connected: machine.connection.phase === "connected" && machine.serverConfig !== null,
++      capable: machine.serverConfig?.environment.capabilities.phoneNotices === true,
++      inAccount: listed ?? (hasRelayRoute(machine.entry) ? true : null),
++    };
++  });
++}).pipe(Atom.withLabel("web-phone-notices-machines"));
++
++export const phoneNotices = createPhoneNotices({
++  browser: pushBrowser,
++  ask: async (id: string, route: NoticesRoute, body?: object) => {
++    const input: PhoneNoticesRequest = body === undefined ? { route: "" } : { route, body };
++    const result = await runAtomCommand(
++      appAtomRegistry,
++      askMachine,
++      { environmentId: EnvironmentId.make(id), input },
++      quietly,
++    );
++    if (result._tag !== "Success") throw squashAtomCommandFailure(result);
++    return result.value;
++  },
++  memory: {
++    read: () => readLocalStorageValue(MEMORY_KEY, NOTHING_KEPT, Memory),
++    write: (memory) =>
++      writeLocalStorageValue(MEMORY_KEY, memory, NOTHING_KEPT, Memory, { keepRejected: true }),
++  },
++  machines: () => appAtomRegistry.get(machinesAtom),
++  onlyWhenNeeded: () => getClientSettings().notificationsOnlyWhenNeeded,
++  alone: (work) =>
++    navigator.locks === undefined ? work() : navigator.locks.request(MEMORY_KEY, () => work()),
++});
++
++export const usePhoneNotices = () =>
++  useSyncExternalStore(phoneNotices.subscribe, phoneNotices.getState);
++
++/**
++ * Has this phone get no more notices, when the account is signed out or changed. Waits only for
++ * what the requests need; they go out by themselves while the page lets go of the machines.
++ */
++export async function endPhoneNoticesOfAccount(accountId: string | null): Promise<void> {
++  const given = phoneNotices.signOut(accountId !== null);
++  if (given.length === 0) return;
++  const held = await runAtomCommand(
++    appAtomRegistry,
++    farewell.hold,
++    given.map((id) => EnvironmentId.make(id)),
++    quietly,
++  );
++  if (held._tag === "Success") {
++    void runAtomCommand(appAtomRegistry, farewell.tell, held.value, quietly);
++  }
++}
++
++// A machine holds what it was told for a minute.
++const LOOKING_AGAIN_MS = 40_000;
++const SETTLE_MS = 500;
++
++/** Keeps the machines up to date while the page is open, and opens the thread of a tapped notice. */
++export function startPhoneNotices(
++  registry: AtomRegistry.AtomRegistry,
++  router: AnyRouter,
++): () => void {
++  const support = phoneNotices.support();
++  if (support !== "ready") return () => {};
++
++  let settle: ReturnType<typeof setTimeout> | undefined;
++  const syncSoon = () => {
++    clearTimeout(settle);
++    settle = setTimeout(() => void phoneNotices.sync(), SETTLE_MS);
++  };
++  let machines = "";
++  let onlyWhenNeeded = getClientSettings().notificationsOnlyWhenNeeded;
++
++  let looked: { readonly id: string; readonly threadId: string } | null = null;
++  const look = (again: boolean) => {
++    const params = (router.state.matches.at(-1)?.params ?? {}) as {
++      environmentId?: string;
++      threadId?: string;
++    };
++    const { environmentId: id, threadId } = params;
++    const now =
++      getDocumentActivity().visible && id !== undefined && threadId !== undefined
++        ? { id, threadId }
++        : null;
++    if (looked !== null && looked.id !== now?.id) void phoneNotices.looking(looked.id, null);
++    if (now !== null && (again || looked?.id !== now.id || looked.threadId !== now.threadId)) {
++      void phoneNotices.looking(now.id, now.threadId);
++    }
++    looked = now;
++  };
++
++  const opened = (event: MessageEvent) => {
++    const { type, target } = (event.data ?? {}) as {
++      type?: unknown;
++      target?: { environmentId?: unknown; threadId?: unknown } | null;
++    };
++    if (type !== "open-thread") return;
++    event.ports[0]?.postMessage("opened");
++    if (typeof target?.environmentId === "string" && typeof target.threadId === "string") {
++      void router.navigate({
++        to: "/$environmentId/$threadId",
++        params: {
++          environmentId: EnvironmentId.make(target.environmentId),
++          threadId: ThreadId.make(target.threadId),
++        },
++      });
++    } else void router.navigate({ to: "/" });
++  };
++  navigator.serviceWorker.addEventListener("message", opened);
++  navigator.serviceWorker.startMessages();
++
++  let sending = "";
++  const stop = [
++    registry.subscribe(
++      machinesAtom,
++      (next) => {
++        const text = JSON.stringify(next);
++        if (text === machines) return;
++        machines = text;
++        syncSoon();
++      },
++      { immediate: true },
++    ),
++    subscribeClientSettings(() => {
++      const next = getClientSettings().notificationsOnlyWhenNeeded;
++      if (next === onlyWhenNeeded) return;
++      onlyWhenNeeded = next;
++      syncSoon();
++    }),
++    subscribeLocalStorageKey(MEMORY_KEY, () => {
++      // Its own writes come back here too; only another tab's differ from what is shown.
++      const { on } = readLocalStorageValue(MEMORY_KEY, NOTHING_KEPT, Memory);
++      const shown = phoneNotices.getState();
++      if (!shown.busy && on !== shown.on) syncSoon();
++    }),
++    router.subscribe("onResolved", () => look(false)),
++    subscribeDocumentActivity(() => look(false)),
++    // A machine that begins to send has not heard yet what is open here.
++    phoneNotices.subscribe(() => {
++      const next = JSON.stringify(phoneNotices.getState().machines);
++      if (next === sending) return;
++      sending = next;
++      look(true);
++    }),
++  ];
++  const again = setInterval(() => look(true), LOOKING_AGAIN_MS);
++  return () => {
++    clearTimeout(settle);
++    clearInterval(again);
++    navigator.serviceWorker.removeEventListener("message", opened);
++    for (const end of stop) end();
++  };
++}
+diff --git a/apps/web/src/phoneNotices/noticesWorker.test.ts b/apps/web/src/phoneNotices/noticesWorker.test.ts
+new file mode 100644
+index 0000000000..025fc11526
+--- /dev/null
++++ b/apps/web/src/phoneNotices/noticesWorker.test.ts
+@@ -0,0 +1,129 @@
++import { readFileSync } from "node:fs";
++import { describe, expect, it, vi } from "vite-plus/test";
++
++const source = readFileSync(new URL("../../public/notices-worker.js", import.meta.url), "utf8");
++const ORIGIN = "https://page.test";
++
++interface Page {
++  readonly focused: boolean;
++  readonly focus: () => Promise<Page>;
++  readonly postMessage: (message: unknown, ports: MessagePort[]) => void;
++  readonly navigate: (address: string) => Promise<unknown>;
++}
++
++/** The worker's own file, with a stand-in for the browser around it. */
++function worker(pages: ReadonlyArray<Page> = []) {
++  const handlers = new Map<string, (event: unknown) => void>();
++  const showNotification = vi.fn(async (_title: string, _options: object) => {});
++  const openWindow = vi.fn(async (_address: string) => null);
++  const self = {
++    location: { origin: ORIGIN },
++    registration: { showNotification },
++    clients: { matchAll: async () => pages, openWindow, claim: async () => {} },
++    skipWaiting: () => {},
++    addEventListener: (name: string, handler: (event: unknown) => void) =>
++      void handlers.set(name, handler),
++  };
++  // oxlint-disable-next-line no-new-func -- the file is a classic script, not a module
++  new Function("self", source)(self);
++  const send = async (name: string, event: object) => {
++    let done: unknown;
++    handlers.get(name)!({ ...event, waitUntil: (work: unknown) => (done = work) });
++    await done;
++  };
++  return {
++    handlers,
++    showNotification,
++    openWindow,
++    push: (data: string) => send("push", { data: { json: () => JSON.parse(data) as unknown } }),
++    pushNothing: () => send("push", { data: null }),
++    tap: (target: unknown) =>
++      send("notificationclick", { notification: { close: () => {}, data: target } }),
++  };
++}
++
++const NOTICE = {
++  v: 1,
++  environmentId: "env 1",
++  threadId: "thread/1",
++  kind: "approval",
++  title: "A made-up thread",
++  line: "Approval needed: a made-up project",
++};
++const PLAIN = ["T3 Code", { body: "Something happened in one of your threads.", data: null }];
++
++describe("the worker", () => {
++  it("shows what the machine says, a newer one of the thread in place of the older", async () => {
++    const { push, showNotification } = worker();
++    await push(JSON.stringify(NOTICE));
++    await push(JSON.stringify({ ...NOTICE, kind: "one of tomorrow", more: true }));
++    expect(showNotification).toHaveBeenCalledTimes(2);
++    for (const [title, options] of showNotification.mock.calls) {
++      expect(title).toBe(NOTICE.title);
++      expect(options).toMatchObject({
++        body: NOTICE.line,
++        tag: '["env 1","thread/1"]',
++        data: { environmentId: "env 1", threadId: "thread/1" },
++      });
++    }
++  });
++
++  it.each([
++    ["another version", JSON.stringify({ ...NOTICE, v: 2 })],
++    ["no JSON", "hello"],
++    ["a field that is missing", JSON.stringify({ ...NOTICE, title: undefined })],
++    ["no thread and no null", JSON.stringify({ ...NOTICE, threadId: undefined })],
++    ["an id that would climb", JSON.stringify({ ...NOTICE, environmentId: ".." })],
++    ["null", "null"],
++  ])("shows a notice all the same: %s", async (_name, data) => {
++    const { push, showNotification } = worker();
++    await push(data);
++    expect(showNotification.mock.lastCall).toMatchObject(PLAIN);
++  });
++
++  it("shows one for a push without words too", async () => {
++    const { pushNothing, showNotification } = worker();
++    await pushNothing();
++    expect(showNotification.mock.lastCall).toMatchObject(PLAIN);
++  });
++
++  it("opens the thread, and the start for a test or an unreadable one", async () => {
++    const { tap, openWindow } = worker();
++    await tap({ environmentId: "env 1", threadId: "thread/1" });
++    await tap({ environmentId: "env 1", threadId: null });
++    await tap(null);
++    expect(openWindow.mock.calls.flat()).toEqual([
++      `${ORIGIN}/env%201/thread%2F1`,
++      `${ORIGIN}/`,
++      `${ORIGIN}/`,
++    ]);
++  });
++
++  it("asks a page that is open, and loads the address in one that does not answer", async () => {
++    const navigate = vi.fn(async (_address: string) => null);
++    const page = (answers: boolean): Page => ({
++      focused: false,
++      focus: async () => page(answers),
++      postMessage: (message, [port]) => {
++        expect(message).toMatchObject({ type: "open-thread", target: { threadId: "t" } });
++        if (answers) port!.postMessage("opened");
++      },
++      navigate,
++    });
++    const target = { environmentId: "e", threadId: "t" };
++    await worker([page(true)]).tap(target);
++    expect(navigate).not.toHaveBeenCalled();
++    await worker([page(false)]).tap(target);
++    expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/e/t`);
++  });
++
++  it("never answers for the network, so it cannot keep an old page", () => {
++    expect([...worker().handlers.keys()].sort()).toEqual([
++      "activate",
++      "install",
++      "notificationclick",
++      "push",
++    ]);
++    expect(source).not.toMatch(/caches|importScripts/);
++  });
++});
+diff --git a/apps/web/src/phoneNotices/phoneNotices.logic.test.ts b/apps/web/src/phoneNotices/phoneNotices.logic.test.ts
+new file mode 100644
+index 0000000000..98b47da38a
+--- /dev/null
++++ b/apps/web/src/phoneNotices/phoneNotices.logic.test.ts
+@@ -0,0 +1,58 @@
++import { describe, expect, it } from "vite-plus/test";
++
++import { keyToUse, phoneSupport, readMachineNotices, troubleOf } from "./phoneNotices.logic";
++
++const IPHONE = (version: string) =>
++  `Mozilla/5.0 (iPhone; CPU iPhone OS ${version} like Mac OS X) AppleWebKit/605.1.15 Safari/604.1`;
++const IPAD_AS_MAC = (version: string) =>
++  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/${version} Safari/605.1.15`;
++const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0.0.0 Mobile Safari/537.36";
++const phone = (userAgent: string, more: Partial<Parameters<typeof phoneSupport>[0]> = {}) =>
++  phoneSupport({
++    ...{ userAgent, platform: "", maxTouchPoints: 5, standalone: false, hasPush: true },
++    ...more,
++  });
++
++describe("phoneSupport", () => {
++  it.each([
++    ["an iPhone in Safari", phone(IPHONE("18_1"), { hasPush: false }), "home-screen"],
++    ["the first iOS that can", phone(IPHONE("16_4"), { standalone: true }), "ready"],
++    ["one before it", phone(IPHONE("16_3"), { standalone: true }), "old-system"],
++    [
++      "an old one in Safari, which the home screen would not help",
++      phone(IPHONE("15_8")),
++      "old-system",
++    ],
++    ["an iPad", phone(IPAD_AS_MAC("18.0"), { platform: "MacIntel" }), "home-screen"],
++    ["an old iPad", phone(IPAD_AS_MAC("16.1"), { platform: "MacIntel" }), "old-system"],
++    [
++      "a Mac",
++      phone(IPAD_AS_MAC("18.0"), { platform: "MacIntel", maxTouchPoints: 0 }),
++      "not-a-phone",
++    ],
++    ["Chrome on Android", phone(ANDROID), "ready"],
++    ["a browser inside another app", phone(ANDROID, { hasPush: false }), "unsupported"],
++  ])("%s", (_name, support, expected) => expect(support).toBe(expected));
++});
++
++describe("keyToUse", () => {
++  it.each([
++    ["keeps the key that a machine still names", ["new", "old"], "old", "old"],
++    ["takes the new one that all name", ["new", "new"], "old", "new"],
++    ["leaves things as they are when they differ", ["new", "other"], "old", "old"],
++    ["leaves things as they are when none answers", [], "old", "old"],
++    ["begins with what most name", ["a", "b", "b"], null, "b"],
++    ["has none without a machine", [], null, null],
++  ])("%s", (_name, named, current, expected) => expect(keyToUse(named, current)).toBe(expected));
++});
++
++describe("what a machine answers", () => {
++  it("is read by its reason", () => {
++    expect(troubleOf({ status: 409, body: { reason: "notLinked" } })).toBe("not-linked");
++    expect(troubleOf({ status: 503, body: { reason: "one of tomorrow" } })).toBe("refused");
++    expect(troubleOf({ status: 404, body: null })).toBe("needs-update");
++    expect(
++      readMachineNotices({ status: 200, body: { publicKey: null, reason: "noKey" } }),
++    ).toBeNull();
++  });
++});
+diff --git a/apps/web/src/phoneNotices/phoneNotices.logic.ts b/apps/web/src/phoneNotices/phoneNotices.logic.ts
+new file mode 100644
+index 0000000000..c152dd2e03
+--- /dev/null
++++ b/apps/web/src/phoneNotices/phoneNotices.logic.ts
+@@ -0,0 +1,108 @@
++export type PhoneSupport =
++  | "ready"
++  /** An iPhone or iPad gives notices only to a page that was put on its home screen. */
++  | "home-screen"
++  | "old-system"
++  | "unsupported"
++  | "not-a-phone";
++
++export interface PhoneTraits {
++  readonly userAgent: string;
++  readonly platform: string;
++  readonly maxTouchPoints: number;
++  /** Opened from the home screen, without a browser around it. */
++  readonly standalone: boolean;
++  readonly hasPush: boolean;
++}
++
++const FIRST_APPLE_VERSION = [16, 4] as const;
++
++function appleVersion(userAgent: string): readonly [number, number] | null {
++  // An iPad says that it is a Mac, with Safari's version, which is the system's.
++  const match = /\bOS (\d+)_(\d+)/.exec(userAgent) ?? /\bVersion\/(\d+)\.(\d+)/.exec(userAgent);
++  return match ? [Number(match[1]), Number(match[2])] : null;
++}
++
++export function phoneSupport(phone: PhoneTraits): PhoneSupport {
++  const apple =
++    /iPhone|iPad|iPod/.test(phone.userAgent) ||
++    (phone.platform === "MacIntel" && phone.maxTouchPoints > 1);
++  if (!apple && !/Android/.test(phone.userAgent)) return "not-a-phone";
++  if (apple) {
++    const version = appleVersion(phone.userAgent);
++    const [major, minor] = FIRST_APPLE_VERSION;
++    if (version && (version[0] < major || (version[0] === major && version[1] < minor))) {
++      return "old-system";
++    }
++    if (!phone.standalone) return "home-screen";
++  }
++  return phone.hasPush ? "ready" : "unsupported";
++}
++
++/**
++ * The key to have the browser's address made for. An address is good for one key, so it stays with
++ * the one it has while a machine still names that, and also when the machines do not agree.
++ */
++export function keyToUse(named: ReadonlyArray<string>, current: string | null): string | null {
++  const counts = new Map<string, number>();
++  for (const key of named) counts.set(key, (counts.get(key) ?? 0) + 1);
++  if (current !== null && (counts.has(current) || counts.size !== 1)) return current;
++  return [...counts].sort(([, a], [, b]) => b - a)[0]?.[0] ?? null;
++}
++
++/** Why a machine sends no notices here, or why a test did not arrive, as the page tells it. */
++export type Trouble =
++  | "needs-update"
++  | "not-linked"
++  | "service"
++  | "too-many"
++  | "disk"
++  | "refused"
++  | "too-soon"
++  | "not-delivered";
++
++const TROUBLES: Readonly<Record<string, Trouble>> = {
++  notLinked: "not-linked",
++  noKey: "service",
++  closed: "service",
++  serviceAway: "service",
++  otherKey: "service",
++  tooMany: "too-many",
++  unkept: "disk",
++  tooSoon: "too-soon",
++  off: "not-delivered",
++  gone: "not-delivered",
++  pushServiceRefused: "not-delivered",
++  pushServiceAway: "not-delivered",
++};
++
++const field = (body: unknown, name: string): unknown =>
++  typeof body === "object" && body !== null ? (body as Record<string, unknown>)[name] : undefined;
++
++export function troubleOf(answer: { readonly status: number; readonly body: unknown }): Trouble {
++  if (answer.status === 404) return "needs-update";
++  const reason = field(answer.body, "reason");
++  return (typeof reason === "string" && TROUBLES[reason]) || "refused";
++}
++
++export const worked = (answer: { readonly status: number; readonly body: unknown }): boolean =>
++  answer.status === 200 && field(answer.body, "ok") === true;
++
++export interface MachineNotices {
++  readonly publicKey: string;
++  readonly on: boolean;
++  readonly onlyWhenNeeded: boolean;
++}
++
++export function readMachineNotices(answer: {
++  readonly status: number;
++  readonly body: unknown;
++}): MachineNotices | null {
++  const publicKey = field(answer.body, "publicKey");
++  if (answer.status !== 200 || typeof publicKey !== "string") return null;
++  return {
++    publicKey,
++    on: field(answer.body, "on") === true,
++    onlyWhenNeeded: field(answer.body, "onlyWhenNeeded") === true,
++  };
++}
+diff --git a/apps/web/src/phoneNotices/phoneNotices.test.ts b/apps/web/src/phoneNotices/phoneNotices.test.ts
+new file mode 100644
+index 0000000000..5d5211c1d3
+--- /dev/null
++++ b/apps/web/src/phoneNotices/phoneNotices.test.ts
+@@ -0,0 +1,268 @@
++import { describe, expect, it, vi } from "vite-plus/test";
++
++import {
++  createPhoneNotices,
++  NOTHING_KEPT,
++  type NoticesMachine,
++  type PhoneNoticesMemory,
++  type PushAddress,
++} from "./phoneNotices";
++
++const OK = { status: 200, body: { ok: true } };
++
++/** A phone with made-up machines that keep what they are told, as talia does. */
++function phoneWith(...ids: ReadonlyArray<string>) {
++  let kept: PhoneNoticesMemory = NOTHING_KEPT;
++  let mine: PushAddress | null = null;
++  let made = 0;
++  const ended: string[] = [];
++  const world = {
++    permission: "granted" as NotificationPermission,
++    onlyWhenNeeded: false,
++    subscribeFails: false,
++    machines: ids.map((id): NoticesMachine => ({
++      id,
++      label: id,
++      connected: true,
++      capable: true,
++      inAccount: true,
++    })) as ReadonlyArray<NoticesMachine> | null,
++    keys: Object.fromEntries(ids.map((id) => [id, "key-1"])) as Record<string, string | null>,
++    /** What each machine has: the address and the option. */
++    has: new Map<string, { address: string; onlyWhenNeeded: boolean }>(),
++    refuses: new Map<string, string>(),
++    asked: [] as string[],
++    ended,
++    kept: () => kept,
++    address: () => mine?.address ?? null,
++    change: (id: string, patch: Partial<NoticesMachine>) => {
++      world.machines = world.machines!.map((one) => (one.id === id ? { ...one, ...patch } : one));
++    },
++    open: () => createPhoneNotices(deps),
++  };
++  const deps: Parameters<typeof createPhoneNotices>[0] = {
++    browser: {
++      support: () => "ready",
++      permission: () => world.permission,
++      askPermission: async () => world.permission,
++      current: async () => mine,
++      subscribe: async (publicKey) => {
++        if (world.subscribeFails) throw new Error("no push service");
++        made += 1;
++        mine = { publicKey, address: `address-${made}`, keys: { p256dh: "p", auth: "a" } };
++        return mine;
++      },
++      unsubscribe: async () => {
++        if (mine !== null) ended.push(mine.address);
++        mine = null;
++      },
++    },
++    ask: async (id, route, body) => {
++      world.asked.push(`${id} ${body === undefined ? "GET" : "POST"}${route}`);
++      if (world.machines?.find((one) => one.id === id)?.connected !== true) throw new Error("away");
++      const has = world.has.get(id);
++      if (body === undefined) {
++        const publicKey = world.keys[id] ?? null;
++        return {
++          status: 200,
++          body: {
++            publicKey,
++            ...(publicKey === null ? { reason: "notLinked" } : {}),
++            on: has !== undefined,
++            onlyWhenNeeded: has?.onlyWhenNeeded ?? false,
++          },
++        };
++      }
++      const reason = world.refuses.get(id);
++      if (reason !== undefined) return { status: 409, body: { reason } };
++      if (route === "/off") world.has.delete(id);
++      if (route === "") world.has.set(id, body as { address: string; onlyWhenNeeded: boolean });
++      return OK;
++    },
++    memory: { read: () => kept, write: (next) => void (kept = next) },
++    machines: () => world.machines,
++    onlyWhenNeeded: () => world.onlyWhenNeeded,
++  };
++  return world;
++}
++
++describe("notices on this phone", () => {
++  it("go on for every machine that can, and say why one cannot", async () => {
++    const world = phoneWith("a", "b", "old", "alone");
++    world.change("old", { capable: false });
++    world.keys.alone = null;
++    const notices = world.open();
++    await notices.turnOn();
++
++    expect(notices.getState()).toMatchObject({
++      on: true,
++      busy: false,
++      problem: null,
++      machines: { a: "sends", b: "sends", old: "needs-update", alone: "not-linked" },
++    });
++    expect([...world.has.keys()]).toEqual(["a", "b"]);
++    expect(world.asked).not.toContain("old GET");
++  });
++
++  it.each([
++    ["the permission is refused", { permission: "denied" as const }, "blocked"],
++    ["the browser makes no address", { subscribeFails: true }, "browser"],
++    ["no machine can", { keys: { a: null } }, "no-machine"],
++  ])("stay off when %s", async (_name, patch, problem) => {
++    const world = Object.assign(phoneWith("a"), patch);
++    const notices = world.open();
++    await notices.turnOn();
++
++    expect(notices.getState()).toMatchObject({ on: false, busy: false, problem });
++    expect([world.kept().on, world.address(), world.has.size]).toEqual([false, null, 0]);
++  });
++
++  it("tell a machine once, and again at the next opening or when the option changes", async () => {
++    const world = phoneWith("a");
++    const notices = world.open();
++    await notices.turnOn();
++    const posts = () => world.asked.filter((one) => one === "a POST").length;
++    await notices.sync();
++    expect(posts()).toBe(1);
++
++    world.onlyWhenNeeded = true;
++    await notices.sync();
++    expect([posts(), world.has.get("a")?.onlyWhenNeeded]).toEqual([2, true]);
++
++    await world.open().sync();
++    expect(posts()).toBe(3);
++  });
++
++  it("turned off: the address ends at once, and a machine that was away hears it later", async () => {
++    const world = phoneWith("a", "away");
++    const notices = world.open();
++    await notices.turnOn();
++    world.change("away", { connected: false });
++    await notices.turnOff();
++
++    expect(notices.getState().on).toBe(false);
++    expect([world.address(), world.ended]).toEqual([null, ["address-1"]]);
++    expect([...world.has.keys()]).toEqual(["away"]);
++
++    // At a later opening, when it is back.
++    world.change("away", { connected: true });
++    await world.open().sync();
++    expect([world.has.size, world.kept()]).toEqual([0, NOTHING_KEPT]);
++  });
++
++  it("a machine that left the account loses the address, and the others get the new one", async () => {
++    const world = phoneWith("a", "gone");
++    await world.open().turnOn();
++    world.change("gone", { connected: false, inAccount: false });
++    await world.open().sync();
++
++    expect(world.ended).toEqual(["address-1"]);
++    expect(world.has.get("a")?.address).toBe("address-2");
++    expect(Object.keys(world.kept().given)).toEqual(["a"]);
++  });
++
++  it("the same for one that was removed here, also when the new address fails at first", async () => {
++    const world = phoneWith("a", "gone");
++    const notices = world.open();
++    await notices.turnOn();
++    await notices.leave("gone");
++    expect(world.has.has("gone")).toBe(false);
++    world.machines = world.machines!.filter((one) => one.id !== "gone");
++    world.subscribeFails = true;
++    await notices.sync();
++    expect([world.address(), notices.getState().problem]).toEqual([null, "browser"]);
++
++    world.subscribeFails = false;
++    await world.open().sync();
++    expect(world.has.get("a")?.address).toBe("address-2");
++  });
++
++  it("machines that are not read yet are not machines that are gone", async () => {
++    const world = phoneWith("a");
++    await world.open().turnOn();
++    world.machines = null;
++    await world.open().sync();
++    expect([world.ended, Object.keys(world.kept().given)]).toEqual([[], ["a"]]);
++  });
++
++  it("one that is only paired, and never was in the account, keeps the address", async () => {
++    const world = phoneWith("paired");
++    world.change("paired", { inAccount: false });
++    await world.open().turnOn();
++    await world.open().sync();
++    expect(world.ended).toEqual([]);
++
++    expect(world.open().signOut(false)).toEqual([]);
++    expect(world.kept().on).toBe(true);
++  });
++
++  it("signed out: the whole phone is off, and the caller hears whom to tell", async () => {
++    const world = phoneWith("a", "b");
++    const notices = world.open();
++    await notices.turnOn();
++    expect(notices.signOut(true)).toEqual(["a", "b"]);
++    await notices.sync();
++
++    expect(notices.getState().on).toBe(false);
++    expect([world.address(), world.ended, world.kept()]).toEqual([
++      null,
++      ["address-1"],
++      NOTHING_KEPT,
++    ]);
++  });
++
++  it("another key that all machines name: a new address by itself", async () => {
++    const world = phoneWith("a", "b");
++    await world.open().turnOn();
++    world.keys.a = "key-2";
++    await world.open().sync();
++    expect(world.address()).toBe("address-1");
++
++    world.keys.b = "key-2";
++    await world.open().sync();
++    expect([...world.has.values()].map((one) => one.address)).toEqual(["address-2", "address-2"]);
++  });
++
++  it("the permission taken away outside of the page ends it", async () => {
++    const world = phoneWith("a");
++    await world.open().turnOn();
++    world.permission = "denied";
++    const notices = world.open();
++    await notices.sync();
++    expect(notices.getState()).toMatchObject({ on: false, problem: "blocked" });
++    expect(world.has.size).toBe(0);
++  });
++
++  it("a test goes to each machine that sends, and says when one did not arrive", async () => {
++    const world = phoneWith("a", "b");
++    const notices = world.open();
++    await notices.turnOn();
++    await notices.test();
++    expect(notices.getState().test).toBe("sent");
++
++    world.refuses.set("b", "tooSoon");
++    await notices.test();
++    expect(notices.getState().test).toBe("too-soon");
++  });
++
++  it("asks the browser within the tap, before anything else", () => {
++    const world = phoneWith("a");
++    const asked = vi.fn(async () => "default" as const);
++    const notices = createPhoneNotices({
++      browser: {
++        support: () => "ready",
++        permission: () => "default",
++        askPermission: asked,
++        current: async () => null,
++        subscribe: async () => Promise.reject(new Error("not asked")),
++        unsubscribe: async () => {},
++      },
++      ask: async () => OK,
++      memory: { read: () => world.kept(), write: () => {} },
++      machines: () => [],
++      onlyWhenNeeded: () => false,
++    });
++    void notices.turnOn();
++    expect(asked).toHaveBeenCalledOnce();
++  });
++});
+diff --git a/apps/web/src/phoneNotices/phoneNotices.ts b/apps/web/src/phoneNotices/phoneNotices.ts
+new file mode 100644
+index 0000000000..dc9a856525
+--- /dev/null
++++ b/apps/web/src/phoneNotices/phoneNotices.ts
+@@ -0,0 +1,324 @@
++import {
++  keyToUse,
++  readMachineNotices,
++  troubleOf,
++  worked,
++  type PhoneSupport,
++  type Trouble,
++} from "./phoneNotices.logic";
++
++/** The browser's push address: where a machine sends, and the keys it encrypts with. */
++export interface PushAddress {
++  readonly publicKey: string;
++  readonly address: string;
++  readonly keys: { readonly p256dh: string; readonly auth: string };
++}
++
++/** What this browser can do, so that the tests need no push service. */
++export interface PhoneBrowser {
++  readonly support: () => PhoneSupport;
++  readonly permission: () => NotificationPermission;
++  readonly askPermission: () => Promise<NotificationPermission>;
++  readonly current: () => Promise<PushAddress | null>;
++  readonly subscribe: (publicKey: string) => Promise<PushAddress>;
++  /** Ends the address at its push service: whoever has it can send nothing any more. */
++  readonly unsubscribe: () => Promise<void>;
++}
++
++export interface NoticesMachine {
++  readonly id: string;
++  readonly label: string;
++  readonly connected: boolean;
++  /** It has the routes for this at all. */
++  readonly capable: boolean;
++  /** Whether the account lists it; null while the account has not said. */
++  readonly inAccount: boolean | null;
++}
++
++export type NoticesRoute = "" | "/off" | "/test" | "/looking";
++export type AskMachine = (
++  id: string,
++  route: NoticesRoute,
++  body?: object,
++) => Promise<{ readonly status: number; readonly body: unknown }>;
++
++/** Kept in the browser. */
++export interface PhoneNoticesMemory {
++  readonly on: boolean;
++  /** Machines that may have the address, and whether they were in the account then. */
++  readonly given: Readonly<Record<string, { readonly inAccount: boolean }>>;
++  /** A machine that has the address is gone, so the address has to go too. */
++  readonly renew: boolean;
++}
++
++export const NOTHING_KEPT: PhoneNoticesMemory = { on: false, given: {}, renew: false };
++
++export interface PhoneNoticesState {
++  readonly on: boolean;
++  readonly busy: boolean;
++  readonly problem: "blocked" | "browser" | "no-machine" | null;
++  readonly machines: Readonly<Record<string, "sends" | Trouble>>;
++  readonly test: "sent" | Trouble | null;
++}
++
++export interface PhoneNoticesDeps {
++  readonly browser: PhoneBrowser;
++  readonly ask: AskMachine;
++  readonly memory: {
++    readonly read: () => PhoneNoticesMemory;
++    readonly write: (memory: PhoneNoticesMemory) => void;
++  };
++  /** Null until this page knows its machines: none yet is not the same as none any more. */
++  readonly machines: () => ReadonlyArray<NoticesMachine> | null;
++  readonly onlyWhenNeeded: () => boolean;
++  /** One tab at a time. */
++  readonly alone?: <T>(work: () => Promise<T>) => Promise<T>;
++}
++
++export type PhoneNotices = ReturnType<typeof createPhoneNotices>;
++
++export function createPhoneNotices(deps: PhoneNoticesDeps) {
++  const { browser, ask, memory } = deps;
++  const alone = deps.alone ?? ((work) => work());
++  const listeners = new Set<() => void>();
++  let state: PhoneNoticesState = {
++    on: memory.read().on,
++    busy: false,
++    problem: null,
++    machines: {},
++    test: null,
++  };
++  /** What each machine was told since this page was opened. */
++  const told = new Map<string, string>();
++  let tail: Promise<unknown> = Promise.resolve();
++
++  const show = (patch: Partial<PhoneNoticesState>) => {
++    state = { ...state, ...patch };
++    for (const listener of listeners) listener();
++  };
++  const keep = (patch: Partial<PhoneNoticesMemory>) => memory.write({ ...memory.read(), ...patch });
++  const keepGiven = (id: string, entry: { readonly inAccount: boolean } | null) => {
++    const { [id]: _before, ...others } = memory.read().given;
++    keep({ given: entry === null ? others : { ...others, [id]: entry } });
++  };
++  /** Steps run one after another: each reads what the one before it left. */
++  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
++    const run = tail.then(() => alone(work));
++    tail = run.catch(() => undefined);
++    return run;
++  };
++  const askQuietly: AskMachine = (id, route, body) =>
++    ask(id, route, body).catch(() => ({ status: 0, body: null }));
++
++  async function tellOff(machines: ReadonlyArray<NoticesMachine>) {
++    const { given } = memory.read();
++    await Promise.all(
++      machines
++        .filter((machine) => machine.connected && given[machine.id] !== undefined)
++        .map(async ({ id }) => {
++          // One that is not reached now is told when it is back. Until then it has a dead address.
++          if (worked(await askQuietly(id, "/off", {}))) keepGiven(id, null);
++        }),
++    );
++  }
++
++  async function endHere(patch: Partial<PhoneNoticesState> = {}) {
++    keep({ on: false, renew: false });
++    told.clear();
++    show({ on: false, machines: {}, test: null, ...patch });
++    await browser.unsubscribe();
++  }
++
++  /** Whether the address was given to a machine that this person no longer has. */
++  function forgetGone(machines: ReadonlyArray<NoticesMachine>) {
++    const byId = new Map(machines.map((machine) => [machine.id, machine]));
++    for (const [id, { inAccount }] of Object.entries(memory.read().given)) {
++      const machine = byId.get(id);
++      if (machine !== undefined && !(inAccount && machine.inAccount === false)) continue;
++      keepGiven(id, null);
++      keep({ renew: true });
++    }
++  }
++
++  async function bringUpToDate(): Promise<void> {
++    const machines = deps.machines();
++    if (machines === null || browser.support() !== "ready") return;
++    if (!memory.read().on) {
++      // Another tab may have turned it off.
++      if (state.on) show({ on: false, machines: {}, test: null });
++      const known = new Set(machines.map((machine) => machine.id));
++      for (const id of Object.keys(memory.read().given)) if (!known.has(id)) keepGiven(id, null);
++      await tellOff(machines);
++      return;
++    }
++    if (browser.permission() !== "granted") {
++      await endHere({ problem: "blocked" });
++      await tellOff(machines);
++      return;
++    }
++    let mine = await browser.current();
++    forgetGone(machines);
++    if (memory.read().renew) {
++      const publicKey = mine?.publicKey;
++      await browser.unsubscribe();
++      told.clear();
++      mine = publicKey === undefined ? null : await browser.subscribe(publicKey);
++      keep({ renew: false });
++    }
++
++    const troubles: Record<string, "sends" | Trouble> = {};
++    const answers = await Promise.all(
++      machines
++        .filter((machine) => machine.connected)
++        .map(async (machine) => {
++          if (!machine.capable) {
++            troubles[machine.id] = "needs-update";
++            return [];
++          }
++          const answer = await askQuietly(machine.id, "");
++          const notices = readMachineNotices(answer);
++          if (notices === null && answer.status !== 0) troubles[machine.id] = troubleOf(answer);
++          return notices === null ? [] : [{ machine, notices }];
++        }),
++    );
++    const able = answers.flat();
++    const publicKey = keyToUse(
++      able.map(({ notices }) => notices.publicKey),
++      mine?.publicKey ?? null,
++    );
++    if (publicKey !== null && mine?.publicKey !== publicKey) {
++      if (mine !== null) await browser.unsubscribe();
++      told.clear();
++      mine = await browser.subscribe(publicKey);
++    }
++
++    const onlyWhenNeeded = deps.onlyWhenNeeded();
++    if (mine !== null) {
++      const address = mine;
++      const wanted = JSON.stringify([address, onlyWhenNeeded]);
++      await Promise.all(
++        able.map(async ({ machine, notices }) => {
++          if (notices.publicKey !== address.publicKey) {
++            troubles[machine.id] = "service";
++            return;
++          }
++          const upToDate =
++            told.get(machine.id) === wanted &&
++            notices.on &&
++            notices.onlyWhenNeeded === onlyWhenNeeded;
++          if (!upToDate) {
++            // Written down first: an answer that is lost may still have been a yes.
++            keepGiven(machine.id, { inAccount: machine.inAccount === true });
++            const answer = await askQuietly(machine.id, "", { ...address, onlyWhenNeeded });
++            if (!worked(answer)) {
++              if (answer.status !== 0) troubles[machine.id] = troubleOf(answer);
++              return;
++            }
++            told.set(machine.id, wanted);
++          } else if (machine.inAccount === true) {
++            keepGiven(machine.id, { inAccount: true });
++          }
++          troubles[machine.id] = "sends";
++        }),
++      );
++    }
++    show({ on: true, problem: null, machines: troubles });
++  }
++
++  /** Runs `bringUpToDate`, and says in the settings when the browser itself did not take part. */
++  const sync = () =>
++    inTurn(() =>
++      bringUpToDate().catch((error: unknown) => {
++        console.warn("Notices on this phone could not be brought up to date.", error);
++        show({ problem: "browser" });
++      }),
++    );
++
++  return {
++    getState: () => state,
++    subscribe: (listener: () => void) => {
++      listeners.add(listener);
++      return () => void listeners.delete(listener);
++    },
++    support: browser.support,
++    sync,
++
++    /** Has to be called from a tap: the browser asks the person only then. */
++    async turnOn(): Promise<void> {
++      const permission = browser.askPermission();
++      show({ busy: true, problem: null, test: null });
++      try {
++        if ((await permission) !== "granted") {
++          show({ problem: "blocked" });
++          return;
++        }
++        keep({ on: true });
++        await sync();
++        if (state.problem === null && !Object.values(state.machines).includes("sends")) {
++          const { machines } = state;
++          await inTurn(() => endHere({ problem: "no-machine", machines }));
++        } else if (state.problem === "browser") {
++          await inTurn(() => endHere({ problem: "browser" })).catch(() => undefined);
++        }
++      } catch {
++        show({ problem: "browser" });
++      } finally {
++        show({ busy: false });
++      }
++    },
++
++    async turnOff(): Promise<void> {
++      show({ busy: true, problem: null });
++      try {
++        await inTurn(async () => {
++          // The address goes first: it is what makes sure that nothing arrives any more.
++          const ended = endHere().catch(() => show({ problem: "browser" }));
++          await Promise.all([ended, tellOff(deps.machines() ?? [])]);
++        });
++      } finally {
++        show({ busy: false });
++      }
++    },
++
++    async test(): Promise<void> {
++      show({ busy: true, test: null });
++      try {
++        const sending = Object.entries(state.machines).flatMap(([id, how]) =>
++          how === "sends" ? [id] : [],
++        );
++        const answers = await Promise.all(sending.map((id) => askQuietly(id, "/test", {})));
++        const failed = answers.find((answer) => !worked(answer));
++        if (failed === undefined && answers.length > 0) show({ test: "sent" });
++        else show({ test: failed && failed.status !== 0 ? troubleOf(failed) : "not-delivered" });
++      } finally {
++        show({ busy: false });
++      }
++    },
++
++    /** Before this person lets go of a machine that is still reachable. */
++    async leave(id: string): Promise<void> {
++      if (memory.read().given[id] === undefined) return;
++      // It stays written down, so the next step makes a new address in any case.
++      await askQuietly(id, "/off", {});
++    },
++
++    /**
++     * Signing out ends it for the whole phone. The caller tells the machines, since the page
++     * lets go of them at the same time; returned are those that have the address. When nobody was
++     * signed in (`byPerson` false, at an opening), machines that were only paired keep it.
++     */
++    signOut(byPerson: boolean): ReadonlyArray<string> {
++      const { given: entries } = memory.read();
++      if (!byPerson && !Object.values(entries).some((entry) => entry.inAccount)) return [];
++      const given = Object.keys(entries);
++      memory.write(NOTHING_KEPT);
++      void inTurn(() => endHere({ problem: null })).catch(() => undefined);
++      return given;
++    },
++
++    /** Which thread is open and visible here: its machine sends no notice of it meanwhile. */
++    async looking(id: string, threadId: string | null): Promise<void> {
++      if (state.machines[id] === "sends") await askQuietly(id, "/looking", { threadId });
++    },
++  };
++}
+diff --git a/apps/web/src/phoneNotices/pushBrowser.ts b/apps/web/src/phoneNotices/pushBrowser.ts
+new file mode 100644
+index 0000000000..832bbda2ca
+--- /dev/null
++++ b/apps/web/src/phoneNotices/pushBrowser.ts
+@@ -0,0 +1,66 @@
++import type { PhoneBrowser, PushAddress } from "./phoneNotices";
++import { phoneSupport } from "./phoneNotices.logic";
++
++const WORKER = "/notices-worker.js";
++
++function base64Url(bytes: ArrayBuffer): string {
++  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
++    .replaceAll("+", "-")
++    .replaceAll("/", "_")
++    .replace(/=+$/, "");
++}
++
++function toAddress(subscription: PushSubscription): PushAddress {
++  const { keys = {} } = subscription.toJSON();
++  const key = subscription.options.applicationServerKey;
++  return {
++    publicKey: key === null ? "" : base64Url(key),
++    address: subscription.endpoint,
++    keys: { p256dh: keys.p256dh ?? "", auth: keys.auth ?? "" },
++  };
++}
++
++/** Registering again is how a new version of the worker is looked for, past any cache. */
++async function pushManager(): Promise<PushManager> {
++  await navigator.serviceWorker.register(WORKER, { scope: "/", updateViaCache: "none" });
++  return (await navigator.serviceWorker.ready).pushManager;
++}
++
++const isStandalone = () =>
++  window.matchMedia("(display-mode: standalone)").matches ||
++  (navigator as { readonly standalone?: boolean }).standalone === true;
++
++export const pushBrowser: PhoneBrowser = {
++  support: () =>
++    phoneSupport({
++      userAgent: navigator.userAgent,
++      platform: navigator.platform,
++      maxTouchPoints: navigator.maxTouchPoints,
++      standalone: isStandalone(),
++      hasPush:
++        window.isSecureContext &&
++        "serviceWorker" in navigator &&
++        "PushManager" in window &&
++        "Notification" in window,
++    }),
++  permission: () => Notification.permission,
++  askPermission: () => Notification.requestPermission(),
++  current: async () => {
++    const subscription = await (await pushManager()).getSubscription();
++    return subscription === null ? null : toAddress(subscription);
++  },
++  subscribe: async (publicKey) =>
++    toAddress(
++      await (
++        await pushManager()
++      ).subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }),
++    ),
++  unsubscribe: async () => {
++    if (!("serviceWorker" in navigator)) return;
++    const registration = await navigator.serviceWorker.getRegistration("/");
++    const subscription = await registration?.pushManager?.getSubscription();
++    if (subscription && !(await subscription.unsubscribe())) {
++      throw new Error("The browser kept its push address.");
++    }
++  },
++};
+diff --git a/packages/client-runtime/package.json b/packages/client-runtime/package.json
+index 2263c20a06..0761c09a58 100644
+--- a/packages/client-runtime/package.json
++++ b/packages/client-runtime/package.json
+@@ -280,6 +280,10 @@
+       "types": "./src/rpc/index.ts",
+       "default": "./src/rpc/index.ts"
+     },
++    "./state/phone-notices": {
++      "types": "./src/state/phoneNotices.ts",
++      "default": "./src/state/phoneNotices.ts"
++    },
+     "./state/resume-thread": {
+       "types": "./src/state/resumeThread.ts",
+       "default": "./src/state/resumeThread.ts"
+diff --git a/packages/client-runtime/src/state/phoneNotices.ts b/packages/client-runtime/src/state/phoneNotices.ts
+new file mode 100644
+index 0000000000..1c637a3572
+--- /dev/null
++++ b/packages/client-runtime/src/state/phoneNotices.ts
+@@ -0,0 +1,167 @@
++/**
++ * Notices on a phone (Web Push): a machine with the capability `phoneNotices` answers below
++ * `/api/connect/notices`. The page gives it the browser's push address there, with the session
++ * it already has on that machine.
++ */
++import type { EnvironmentId } from "@t3tools/contracts";
++import * as Effect from "effect/Effect";
++import * as Option from "effect/Option";
++import * as SubscriptionRef from "effect/SubscriptionRef";
++import * as HttpClient from "effect/http/HttpClient";
++import * as HttpClientRequest from "effect/http/HttpClientRequest";
++import type { Atom } from "effect/reactivity";
++
++import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
++import * as TokenStore from "../authorization/tokenStore.ts";
++import type { PreparedConnection } from "../connection/model.ts";
++import * as EnvironmentRegistry from "../connection/registry.ts";
++import * as EnvironmentSupervisor from "../connection/supervisor.ts";
++import { environmentEndpointUrl } from "../environment/endpoint.ts";
++import * as ManagedRelay from "../relay/managedRelay.ts";
++import {
++  executeAuthenticatedEnvironmentHttpRequest,
++  executeConnectedEnvironmentHttpRequest,
++} from "./environmentHttpAuth.ts";
++import { createEnvironmentCommand, createRuntimeCommand } from "./runtime.ts";
++
++const NOTICES_PATH = "/api/connect/notices";
++const REQUEST_TIMEOUT_MS = 10_000;
++const FAREWELL_TIMEOUT_MS = 5_000;
++
++export type PhoneNoticesRequest =
++  | { readonly route: "" }
++  | { readonly route: "" | "/off" | "/test" | "/looking"; readonly body: object };
++
++/** What the machine said, a refusal included: the caller goes by its `reason`. */
++export interface PhoneNoticesAnswer {
++  readonly status: number;
++  readonly body: unknown;
++}
++
++function exchange(input: PhoneNoticesRequest, timeoutMs: number) {
++  let address = "";
++  return {
++    // Any group: only its origin is used, since these routes are not in upstream's contract.
++    group: "auth",
++    method: "body" in input ? "POST" : "GET",
++    timeoutMs,
++    url: (urls: { readonly session: () => string }) =>
++      (address = environmentEndpointUrl(urls.session(), `${NOTICES_PATH}${input.route}`)),
++    request: Effect.fnUntraced(function* ({ headers }: { readonly headers: object }) {
++      const client = yield* HttpClient.HttpClient;
++      const response = yield* client.execute(
++        "body" in input
++          ? HttpClientRequest.post(address, { headers: { ...headers } }).pipe(
++              HttpClientRequest.bodyJsonUnsafe(input.body),
++            )
++          : HttpClientRequest.get(address, { headers: { ...headers } }),
++      );
++      const body: unknown = yield* response.json.pipe(Effect.orElseSucceed(() => null));
++      return { status: response.status, body } satisfies PhoneNoticesAnswer;
++    }),
++    isUnauthorizedResponse: (answer: PhoneNoticesAnswer) => answer.status === 401,
++  } as const;
++}
++
++/** One request to a machine that this page is connected to. */
++export function createPhoneNoticesCommand<R, E>(
++  runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | HttpClient.HttpClient | R, E>,
++) {
++  return createEnvironmentCommand(runtime, {
++    label: "environment-data:phone-notices",
++    execute: (input: PhoneNoticesRequest) =>
++      executeConnectedEnvironmentHttpRequest(exchange(input, REQUEST_TIMEOUT_MS)),
++  });
++}
++
++/** The connections of `environmentIds` with a token each, which is good without the account. */
++const holdConnections = Effect.fn("clientRuntime.state.holdPhoneNoticesConnections")(function* (
++  environmentIds: ReadonlyArray<EnvironmentId>,
++) {
++  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
++  const tokens = yield* Effect.serviceOption(TokenStore.RemoteDpopAccessTokenStore);
++  const held = yield* Effect.forEach(
++    environmentIds,
++    Effect.fnUntraced(function* (environmentId) {
++      const prepared = yield* registry
++        .run(
++          environmentId,
++          EnvironmentSupervisor.EnvironmentSupervisor.pipe(
++            Effect.flatMap((supervisor) => SubscriptionRef.get(supervisor.prepared)),
++          ),
++        )
++        .pipe(Effect.orElseSucceed(() => Option.none<PreparedConnection>()));
++      if (Option.isNone(prepared)) return [];
++      const authorization = prepared.value.httpAuthorization;
++      if (authorization?._tag !== "Dpop" || Option.isNone(tokens)) return [prepared.value];
++      // The connection's own token is the one it began with, and ends after an hour.
++      const newest = yield* tokens.value
++        .get(environmentId)
++        .pipe(Effect.orElseSucceed(() => Option.none<TokenStore.RemoteDpopAccessToken>()));
++      if (Option.isNone(newest)) return [prepared.value];
++      return [
++        {
++          ...prepared.value,
++          httpAuthorization: { ...authorization, accessToken: newest.value.accessToken },
++        },
++      ];
++    }),
++    { concurrency: "unbounded" },
++  );
++  return held.flat();
++});
++
++const sayFarewell = Effect.fn("clientRuntime.state.phoneNoticesFarewell")(function* (
++  connections: ReadonlyArray<PreparedConnection>,
++) {
++  const signer = yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner);
++  const remote = yield* Effect.serviceOption(
++    RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization,
++  );
++  yield* Effect.forEach(
++    connections,
++    (prepared) => {
++      const held = prepared.httpAuthorization;
++      return executeAuthenticatedEnvironmentHttpRequest({
++        ...exchange({ route: "/off", body: {} }, FAREWELL_TIMEOUT_MS),
++        prepared,
++        signer,
++        // Nobody is signed in any more who could be asked for a new token: the one in hand has to do.
++        remoteAuthorization: Option.map(remote, (service) =>
++          held?._tag !== "Dpop"
++            ? service
++            : RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.of({
++                ...service,
++                authorizeDpopHttp: () =>
++                  Effect.succeed({
++                    environmentId: prepared.environmentId,
++                    label: prepared.label,
++                    httpBaseUrl: prepared.httpBaseUrl,
++                    httpAuthorization: held,
++                  }),
++              }),
++        ),
++      }).pipe(Effect.ignore);
++    },
++    { concurrency: "unbounded", discard: true },
++  );
++});
++
++/**
++ * For signing out: `hold` takes what the requests need while the machines are still here, and
++ * `tell` has them forget this phone, also after the page has let go of them.
++ */
++export function createPhoneNoticesFarewell<R, E>(
++  runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | HttpClient.HttpClient | R, E>,
++) {
++  return {
++    hold: createRuntimeCommand(runtime, {
++      label: "environment-data:phone-notices:hold",
++      execute: holdConnections,
++    }),
++    tell: createRuntimeCommand(runtime, {
++      label: "environment-data:phone-notices:farewell",
++      execute: sayFarewell,
++    }),
++  };
++}
+diff --git a/packages/contracts/src/environment.ts b/packages/contracts/src/environment.ts
+index 7973e536ac..1f1fecb1ad 100644
+--- a/packages/contracts/src/environment.ts
++++ b/packages/contracts/src/environment.ts
+@@ -270,6 +270,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
+   gitLabIssueSummaries: Schema.optionalKey(Schema.Boolean),
+   /** Keeps more than one account per standalone issue tracker; older servers keep one. */
+   issueTrackerAccounts: Schema.optionalKey(Schema.Boolean),
++  /** Sends notices to a phone's browser, and is told of it below `/api/connect/notices`. */
++  phoneNotices: Schema.optionalKey(Schema.Boolean),
+   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */
+   wsAckWindow: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+ });
