@@ -60,6 +60,14 @@ pub struct Banner {
     pub trouble: Option<Trouble>,
 }
 
+/// The code first: the closed notice has room for no more than a few words.
+fn approval(why: &Failure) -> String {
+    match &why.code {
+        Some(code) => format!("The code is {}. {}", code.as_str(), why.words),
+        None => why.words.clone(),
+    }
+}
+
 impl App {
     /// The app closes: what each server's copy waits to write goes to the disk now, and what was
     /// last asked of each server leaves.
@@ -226,7 +234,11 @@ impl Main {
             countdown: { offline.retry_at.filter(|_| !awaits) }
                 .map(|at| countdown(at - offline.now)),
             headline: failure.filter(|_| !awaits).map(|why| headline(host, why)),
-            reason: { failure.filter(|_| awaits || !connecting) }.map(Failure::to_string),
+            reason: if awaits {
+                failure.map(approval)
+            } else {
+                failure.filter(|_| !connecting).map(Failure::to_string)
+            },
             blocked,
             awaits,
             pair,

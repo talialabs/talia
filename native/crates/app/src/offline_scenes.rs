@@ -21,6 +21,9 @@ fn away(app: &mut App, dark: bool, connection: Connection) {
     let now = app.now;
     if let Some(main) = app.main_mut() {
         main.environment = "Workshop".to_owned();
+        if is_over_connect(&connection) {
+            main.sharing.saved = Some(OF_ACCOUNT.to_owned());
+        }
         let mut view = main.view.clone();
         view.connection = connection;
         view.retry_in = Duration::from_secs(7);
@@ -29,6 +32,17 @@ fn away(app: &mut App, dark: bool, connection: Connection) {
         main.offline_tick(now - 3_000);
         main.offline_tick(now);
     }
+}
+
+/// What a machine of the account is saved under.
+pub(crate) const OF_ACCOUNT: &str = "https://made-up.connect.invalid";
+
+pub(crate) fn is_over_connect(connection: &Connection) -> bool {
+    matches!(
+        connection,
+        Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. }
+            if reason.via == Via::Connect
+    )
 }
 
 fn waiting() -> Connection {
@@ -63,6 +77,29 @@ fn tunnel_down() -> Connection {
     }
 }
 
+/// The same without a cause, as a service says it that does not know one.
+fn tunnel_unknown() -> Connection {
+    Connection::Waiting {
+        failures: 2,
+        reason: over_connect(
+            "Relay could not reach the environment endpoint (endpoint_request_failed).",
+            Stop::at(Hop::Tunnel),
+        ),
+    }
+}
+
+fn expired() -> Connection {
+    Connection::Blocked {
+        reason: over_connect(
+            "The environment session has expired.",
+            Stop::at(Hop::Machine)
+                .class(Class::Authentication)
+                .cause(Cause::SessionExpired),
+        ),
+        way_out: WayOut::None,
+    }
+}
+
 fn no_service() -> Connection {
     Connection::Waiting {
         failures: 2,
@@ -93,6 +130,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("offline-refused-dark", |app| away(app, true, refused())),
     ("offline-tunnel", |app| away(app, false, tunnel_down())),
     ("offline-service", |app| away(app, false, no_service())),
+    ("offline-unknown", |app| away(app, false, tunnel_unknown())),
+    ("offline-expired", |app| away(app, false, expired())),
     ("offline-unapproved", |app| {
         away(app, false, unapproved("Workshop"))
     }),
@@ -100,6 +139,11 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         away(app, true, unapproved("Workshop"));
     }),
     ("offline-row-tunnel", |app| not_reached(app, tunnel_down())),
+    ("offline-row-banner", |app| not_reached(app, waiting())),
+    ("offline-row-unknown", |app| {
+        not_reached(app, tunnel_unknown());
+    }),
+    ("offline-row-expired", |app| not_reached(app, expired())),
     ("offline-row-unapproved", |app| {
         not_reached(app, unapproved("Tower"));
     }),

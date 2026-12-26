@@ -12,6 +12,7 @@ use talia_native_client::{Action, Machine, usage};
 use crate::app::adding::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
+use crate::offline_scenes::{OF_ACCOUNT, is_over_connect};
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
 
@@ -220,6 +221,9 @@ pub(crate) fn away(app: &mut App, dark: bool) {
 pub(crate) fn not_reached(app: &mut App, connection: Connection) {
     spread(app, false);
     app.machines.map.as_list = true;
+    if is_over_connect(&connection) {
+        app.machines.known[1].origin = OF_ACCOUNT.to_owned();
+    }
     if let Some(tower) = app.screen_of_mut("env-tower") {
         tower.view.connection = connection;
     }

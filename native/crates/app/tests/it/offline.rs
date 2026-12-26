@@ -420,12 +420,23 @@ fn the_banner_names_the_part_that_failed() {
         service.headline.as_deref(),
         Some("This device can't reach Talia Connect")
     );
+    let expired = banner(&scene("offline-expired"));
+    assert_eq!(
+        expired.headline.as_deref(),
+        Some("This device's session on Workshop expired")
+    );
+    // Where it stopped is known, and why is not.
+    let unknown = banner(&scene("offline-unknown"));
+    assert_eq!(
+        unknown.headline.as_deref(),
+        Some("Talia Connect could not reach Workshop's tunnel")
+    );
 }
 
 #[test]
 fn a_device_that_waits_to_be_approved_shows_no_fault_and_keeps_its_words_while_it_asks() {
     const TITLE: &str = "Workshop is waiting to approve this device";
-    const WORDS: &str = "Approve this device on Workshop. It shows code K7QX-29MD.";
+    const WORDS: &str = "The code is K7QX-29MD. Approve this device on Workshop.";
     let mut runtime = scene("offline-unapproved");
     let look = |runtime: &Runtime<App>| {
         let said = banner(runtime);
