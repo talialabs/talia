@@ -32,8 +32,9 @@ A tunnel that was only just switched on takes a minute or two.
 The tunnel goes from the machine to Cloudflare over **port 7844, TCP and UDP**. A network can block that while
 web pages still open.
 
-- **Tailscale exit node:** `tailscale set --exit-node=` on the machine goes back to its own network. Or allow port
-  7844 on the exit node.
+- **Tailscale exit node:** `tailscale set --exit-node=` on the machine goes back to its own network. That changes how
+  the machine is reached: an SSH or other connection to it that needs the exit node ends, so do it where you can still
+  get to the machine. Or allow port 7844 on the exit node.
 - **VPN or firewall, often at work:** allow port 7844 to the outside. If you may not change that, go without
   the tunnel: see [Another way to the machine](#another-way-to-the-machine).
 
@@ -131,4 +132,5 @@ Open an [issue on GitHub](https://github.com/talialabs/talia/issues) with
 - the time at which it happened.
 
 An issue can be read by everybody. The copied text has no sign-in, no code and no e-mail address in it, but the name of
-the machine, and its address where the error names it: change them if you do not want to show them.
+the machine, and its address where the error names it, which can be your own one if you paired directly or with an
+address of your own: change them if you do not want to show them.
