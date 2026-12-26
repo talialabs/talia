@@ -18,7 +18,7 @@ double click would be over.
 | Remove a machine, a theme, a side chat | "Cancel" / "Keep" (tried) | asks again or misses |
 | Delete a thread; its worktree | "Cancel"; "Keep worktree" | waits 0.5 s |
 | Delete a project | "Cancel" | confirm is on the other side; a quick second press at one place is not heard |
-| Clean up now, reclaim the database, end a process | "Cancel" | waits |
+| Clean up now, reclaim the database, delete old tool calls, end a process | "Cancel" | waits |
 | Clear or remove a browser profile | "Cancel" | waits |
 | Remove a provider, usage source, text generator, linked machine | "Cancel" | waits |
 | Delete an action, retry many, restore defaults | "Cancel" | waits |

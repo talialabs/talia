@@ -481,6 +481,78 @@ async fn folded_pages_are_cut_the_same() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Old tool calls are deleted without an event, so a client can still show a
+/// fold whose first row is gone.
+#[tokio::test]
+async fn a_fold_whose_first_row_is_deleted_opens_with_the_rest() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(home.path()))).await?;
+    let opened = store
+        .write(move |conn| {
+            let made = thread_of(conn, &mut Dice(11), "t", 40, None, true)?;
+            let thread = ThreadId::new(made.thread.as_str()).map_err(crate::error::invalid)?;
+            let cache = HistoryCache::default();
+            let last = made.rows.last().expect("rows");
+            let request = HistoryRequest {
+                cursor: Cursor {
+                    snapshot_sequence: 1,
+                    source_thread_id: made.thread.clone(),
+                    source_item_id: last.id.clone(),
+                    position: made.rows.len() as u64 - 1,
+                    ordinal: Some(last.ordinal),
+                    inclusive: true,
+                    deferred_turn: false,
+                    deferred_subagents: None,
+                },
+                through_entry_id: None,
+                through_start: false,
+                conversation_only: false,
+                detach: false,
+                work: Work::Folded(Fold::Work),
+            };
+            let ids = |page: &str| -> Result<Vec<String>> {
+                let page: Value = serde_json::from_str(page)?;
+                let rows = page["items"].as_array().into_iter().flatten();
+                Ok({ rows.filter_map(|row| row["sourceItemId"].as_str()) }
+                    .map(str::to_owned)
+                    .collect())
+            };
+            let folded: Value = serde_json::from_str(&page(conn, None, &thread, &request, None)?)?;
+            let mut opened = 0;
+            for row in folded["items"].as_array().into_iter().flatten() {
+                let Some(cursor) = row["item"]["deferredWork"]["cursor"].as_str() else {
+                    continue;
+                };
+                let anchor = row["sourceItemId"].as_str().expect("a row").to_owned();
+                let open = HistoryRequest {
+                    cursor: Cursor::decode(cursor)?,
+                    through_entry_id: Some(anchor.clone()),
+                    work: Work::Opened,
+                    ..request.clone()
+                };
+                let mut before = ids(&page(conn, Some(&cache), &thread, &open, None)?)?;
+                before.retain(|id| *id != anchor);
+                if before.is_empty() || open.cursor.source_item_id == anchor {
+                    continue;
+                }
+                let gone = "DELETE FROM orchestration_v2_projection_turn_items
+                    WHERE turn_item_id = ?1";
+                assert_eq!(conn.execute(gone, [&anchor])?, 1);
+                for (cache, step) in [(None, None), (Some(&cache), None), (None, Some(1))] {
+                    let after = ids(&page(conn, cache, &thread, &open, step)?)?;
+                    assert!(!after.contains(&anchor), "{after:?}");
+                    let missing = before.iter().find(|id| !after.contains(id));
+                    assert_eq!(missing, None, "of {before:?} in {after:?}");
+                }
+                opened += 1;
+            }
+            Ok::<_, Error>(opened)
+        })
+        .await?;
+    assert!(opened > 0);
+    Ok(())
+}
+
 /// A folded opening is measured by fewer statements than upstream's where they
 /// cannot matter: it keeps the same rows as with them all.
 #[tokio::test]

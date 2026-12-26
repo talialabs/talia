@@ -39,6 +39,19 @@ and needs the `Store` and the `Env`.
   | version 1 events and `legacy` receipts of threads | the thread's old messages were imported | those of threads not imported, and of projects |
   | effects | done or cancelled a week ago | failed, waiting and running ones; the continuation an unfinished run goes on from |
 
+- Old tool calls (`steps.rs`, upstream's `StepRetention.ts` of 82b9c8121 and its repairs, all after the pin), only where
+  the setting `deleteOldToolCalls` is on and more than 1 GiB of the database is in use, at the end of the same pass. The
+  setting is asked before every write; without a reader, a readable file or the key it is off.
+
+  | What | Goes when | Stays |
+  | --- | --- | --- |
+  | commands, file edits, searches, other tool calls, reasoning | their thread was not touched for 30 days, a subagent's for 2 | failed and unfinished ones, what is shown inline, a stopped recording's call |
+  | long input and output of commands and other tool calls (over 4 KiB) | 2 days after a compaction later in the same conversation | the call, how it ended, both ends of the input, the last 2,000 characters a command printed |
+
+  Nothing goes from a thread at work, a side chat, a thread that a live fork or a waiting merge-back reads, or one whose
+  row is damaged. Upstream also deletes the nodes of finished calls in threads that go on, and makes them up again in
+  every reader; talia keeps them. Upstream's limit of 128 KiB for each value of a new call is not here either.
+
   All other receipts stay for ever. A pass runs a minute after the start and
   every six hours (`compacted-at-v2` beside the database says when the last one
   ended, as upstream's does), effects every hour. A restart in the middle loses

@@ -63,6 +63,17 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ("PullRequestActivity", "reviewRequests", ANY),
     // §5 server settings
     ("ServerSettings", "layout", ANY),
+    // Upstream's 82b9c8121, after the pin: old tool calls are deleted (`talia-log`, `steps.rs`)
+    ("ServerSettings", "deleteOldToolCalls", FLAG),
+    ("ServerSettingsFullWire", "deleteOldToolCalls", FLAG),
+    ("ServerSettingsUpdateResult", "deleteOldToolCalls", FLAG),
+    ("ClientServerSettingsPatch", "deleteOldToolCalls", FLAG),
+    (
+        "ExecutionEnvironmentCapabilities",
+        "deleteOldToolCalls",
+        FLAG,
+    ),
+    ("OrchestrationV2TurnItemDynamicTool", "outputExpired", FLAG),
     // §1 the capability of the new method
     (
         "ExecutionEnvironmentCapabilities",
