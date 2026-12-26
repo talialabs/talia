@@ -168,8 +168,8 @@ impl Worker {
         };
         self.ways.refused.retain(same);
         self.ways.forget_silence();
-        // Put in another order: that is what counts. The connection that is there is one over the way
-        // that works, whichever place it has.
+        // Put in another order: that is what counts from now on, also at the next start
+        // (`reorderRoutes`). The way that is used then is remembered once it is gone over to.
         let saved = |routes: &[Route]| -> Vec<String> {
             { routes.iter() }
                 .map(|route| route.saved().to_owned())
@@ -179,7 +179,7 @@ impl Worker {
         let moved = old != new;
         old.sort_unstable();
         new.sort_unstable();
-        if moved && old == new && !matches!(self.state, State::Connected { .. }) {
+        if moved && old == new {
             self.ways.hint = None;
             self.remember(None);
         }

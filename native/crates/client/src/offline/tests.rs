@@ -730,3 +730,20 @@ fn the_kept_configuration_is_of_one_sign_in() {
     assert!(config::read(&later).is_none());
     assert!(!place.config().exists());
 }
+
+#[tokio::test]
+async fn the_way_that_worked_last_is_kept_and_forgotten() {
+    let (_folder, store, session) = saved();
+    let mut keeper = Keeper::new(store.clone(), &session);
+    assert_eq!(keeper.read_way().await, None);
+    // To forget what is not there is nothing.
+    keeper.way(None);
+    keeper.way(Some("http://192.168.1.10:3773".to_owned()));
+    written(&mut keeper);
+    let mut next = Keeper::new(store.clone(), &session);
+    let way = next.read_way().await;
+    assert_eq!(way.as_deref(), Some("http://192.168.1.10:3773"));
+    next.way(None);
+    written(&mut next);
+    assert_eq!(Keeper::new(store, &session).read_way().await, None);
+}
