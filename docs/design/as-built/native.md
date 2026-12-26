@@ -5291,6 +5291,9 @@ is paired with: talia's server gives the right to the session that asks ("The ri
 `talia-auth.md`), and the app asks only as a part of a press. The server decides; `connectRight` in the
 link state says beforehand whether it would.
 
+- However the machine was paired: with the printed link, `talia pair`, over SSH or with a link that has a name.
+- The right is for this app alone. "Configure relay (admin)" stays in the dialog for a new link, as only the
+  server knows where the right came from; when it refuses, the dialog says why.
 - Everything else has no switch but the command to run there, with a button to copy it: an older server, a
   sign-in over the account, one for less, one that `talia auth session issue` made. That last one may do as much
   as a paired one, but it is no sign-in of the app's kind; the row says to pair the machine again.

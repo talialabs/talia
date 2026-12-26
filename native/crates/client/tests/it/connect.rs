@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use talia_native_client::access;
 use talia_native_client::attached::Source;
 use talia_native_client::connect::{
     Account, Ask, Failure, Heard, Known, LinkState, Place, SignIn, Told,
@@ -230,20 +231,30 @@ async fn a_real_server_gives_the_right_to_the_paired_app_at_the_press() {
     let home = Home::new();
     let server = Server::start(&home, 0).await;
     let first = server.pair().await;
-    let link = server.new_pairing_url(&first).await;
-    let link = Pairing::parse(&link).expect("a link");
-    let session = http::pair(&link).await.expect("a session");
     let (_there, account) = signed_in(&home, &server).await;
-    let mut client = connected(&session).await;
+    // The name of a link takes the place of the app's own.
+    let unnamed = server.new_pairing_url(&first).await;
+    let links = [
+        Pairing::parse(&unnamed).expect("a link"),
+        server.pair_command(&home, None).await,
+        server.pair_command(&home, Some("talia over SSH")).await,
+    ];
+    for link in links {
+        let session = http::pair(&link).await.expect("a session");
+        is_given_it(&session, &account).await;
+    }
+}
 
+async fn is_given_it(session: &Session, account: &Account) {
+    let mut client = connected(session).await;
     let state = stands(&mut client).await;
     assert!(!state.linkable_here(), "{state:?}");
-    let (_, before) = http::own_session(&session).await.expect("a session");
+    let (_, before) = http::own_session(session).await.expect("a session");
     assert!(!before.iter().any(|scope| scope == CONFIGURE), "{before:?}");
 
-    let failure = pressed(&mut client, &account).await;
+    let failure = pressed(&mut client, account).await;
     assert!(failure.words.ends_with(NOT_SECURE), "{failure:?}");
-    let (_, now) = http::own_session(&session).await.expect("a session");
+    let (_, now) = http::own_session(session).await.expect("a session");
     let mut expected = before;
     expected.push(CONFIGURE.to_owned());
     let sorted = |mut scopes: Vec<String>| {
@@ -252,6 +263,24 @@ async fn a_real_server_gives_the_right_to_the_paired_app_at_the_press() {
     };
     assert_eq!(sorted(now), sorted(expected));
     assert!(stands(&mut client).await.linkable_here());
+
+    // It is for this app alone. Whoever ticks it for another device hears why there is no link.
+    let mut link = async |number, scopes: Vec<&'static str>| {
+        let label = None;
+        let ask = access::Ask::Link { label, scopes };
+        client.act(Action::Access { number, ask });
+        loop {
+            if let Event::Access { number: of, answer } = event(&mut client).await
+                && of == number
+            {
+                return answer;
+            }
+        }
+    };
+    let refusal = link(3, vec!["orchestration:read", CONFIGURE]).await;
+    let refusal = refusal.expect_err("not to be passed on");
+    assert!(refusal.text.contains("may not pass on"), "{refusal:?}");
+    link(4, vec!["orchestration:read"]).await.expect("a link");
 }
 
 /// Not to one that a command issued, although it has the app's name and may do all the same.

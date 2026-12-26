@@ -69,8 +69,7 @@ pub fn unlinked_for(right: &str) -> Value {
 /// The machine did not give the right to link it.
 #[must_use]
 pub fn not_given() -> Failure {
-    let words = "This app was not allowed to switch Talia Connect on for the machine: The \
-        server did not answer in time.";
+    let words = "Could not switch Talia Connect on: The server did not answer in time.";
     Failure {
         words: words.to_owned(),
         short: words.to_owned(),

@@ -206,7 +206,7 @@ pub(super) const ELSEWHERE: &str = "This machine is linked with another service,
     Connect. End that link where it was made, then turn this on here.";
 const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
     was linked.";
-const NOT_GIVEN: &str = "This app was not allowed to switch Talia Connect on for the machine";
+const NOT_GIVEN: &str = "Could not switch Talia Connect on";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";

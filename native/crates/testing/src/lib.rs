@@ -443,6 +443,26 @@ impl Server {
         }
     }
 
+    /// A link as `talia pair` prints it, under its own name or under `label`.
+    pub async fn pair_command(&self, home: &Home, label: Option<&str>) -> Pairing {
+        let mut command = Command::new(program("talia"));
+        command
+            .env_clear()
+            .envs(server_environment(home))
+            .args(["pair", "--base-dir"])
+            .arg(home.path().join("base"));
+        if let Some(label) = label {
+            command.args(["--label", label]);
+        }
+        let said = command.output().await.expect("it runs");
+        assert!(said.status.success(), "{said:?}");
+        let said = String::from_utf8(said.stdout).expect("text");
+        let link = said
+            .lines()
+            .find_map(|line| line.strip_prefix("Pairing URL: "));
+        Pairing::parse(link.expect("a link")).expect("a pairing link")
+    }
+
     /// Another way in, after the printed one is used.
     pub async fn new_pairing_url(&self, session: &Session) -> String {
         let host = self.origin.strip_prefix("http://").expect("an origin");

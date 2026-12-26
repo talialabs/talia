@@ -452,7 +452,10 @@ fn a_machine_that_was_paired_without_the_right_has_the_switch() {
     // The row says why it failed, and it can be pressed again.
     let done = Told::Done(Err(not_given()));
     end(&mut runtime, done, &unlinked_for("press"));
-    assert!(shows(&runtime, "This app was not allowed"));
+    assert!(shows(
+        &runtime,
+        "Could not switch Talia Connect on: The server did not"
+    ));
     assert_eq!(switch(&runtime), OFF);
 }
 
@@ -460,14 +463,14 @@ fn a_machine_that_was_paired_without_the_right_has_the_switch() {
 #[test]
 fn where_it_cannot_be_switched_the_row_has_the_command_to_copy() {
     let stage = Stage::new();
-    let mut runtime = page(&stage, &unlinked_for("never"));
+    let mut runtime = page(&stage, &unlinked());
+    state_is(&mut runtime, &unlinked_for("never"));
     assert_eq!(switch(&runtime), None);
     assert!(shows(&runtime, "run this in a terminal"));
     assert_eq!(text_of(&runtime, COMMAND).as_deref(), Some(LINE));
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
-    runtime.click("talia-connect-command-copy");
-    settle(&mut runtime);
+    press(&mut runtime, "talia-connect-command-copy");
     let copied = board.text().map(|text| text.to_string());
     assert_eq!(copied.as_deref(), Some(LINE));
 
@@ -493,12 +496,24 @@ fn where_it_cannot_be_switched_the_row_has_the_command_to_copy() {
     assert_eq!(asks(&mut runtime), before + 1);
 }
 
+/// The command signs in by itself: nobody is asked here to do it first, for nothing.
+#[test]
+fn the_command_is_there_without_a_sign_in() {
+    let stage = Stage::new();
+    let mut runtime = without(&stage, &unlinked());
+    state_is(&mut runtime, &unlinked_for("never"));
+    assert_eq!(switch(&runtime), None);
+    assert_eq!(text_of(&runtime, COMMAND).as_deref(), Some(LINE));
+    assert!(runtime.find("connect-sign-in").is_none());
+}
+
 #[test]
 fn an_older_server_has_the_usual_command_and_what_to_do_without_it() {
     let stage = Stage::new();
     let mut older = unlinked();
     older["linkableHere"] = Value::from(false);
-    let runtime = page(&stage, &older);
+    let mut runtime = page(&stage, &unlinked());
+    state_is(&mut runtime, &older);
     assert_eq!(switch(&runtime), None);
     assert_eq!(text_of(&runtime, COMMAND).as_deref(), Some(LINE));
     assert!(shows(&runtime, "If that is not there"));
