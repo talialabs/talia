@@ -11,6 +11,7 @@ use std::time::Duration;
 use tokio::sync::{Notify, oneshot, watch};
 
 use crate::files::{FileError, Files, Link, Wish};
+use crate::request::{HostRequest, Stands};
 use crate::service::ServiceError;
 
 /// The tunnel that the service told an app of. Its run token is not kept: the
@@ -251,17 +252,34 @@ impl Desk {
         self.news.notify_one();
     }
 
+    /// For [`Self::link`]: whatever is said from here on is newer.
+    pub(crate) fn turn(&self, files: &Files) -> u64 {
+        let _ = self.notice(files);
+        self.now().turn
+    }
+
     /// Keeps `link` and that it is wanted, unless somebody else said something
-    /// newer since `turn`. Says how many ends there were before it.
+    /// newer since `turn`, or the request that it is of is not open any more.
+    /// `token`: of its tunnel, if it is known. Says how many ends there were
+    /// before it.
     pub(crate) fn link(
         &self,
         files: &Files,
         turn: u64,
         link: &Link,
         wish: &Wish,
+        token: Option<&str>,
     ) -> Result<Option<u64>, FileError> {
         let _one = files.lock_wish()?;
         let _ = self.notice(files);
+        let request = files.open_request();
+        let request = match &wish.request {
+            Some(id) => match request?.filter(|request| request.id == *id) {
+                None => return Ok(None),
+                request => request,
+            },
+            None => None,
+        };
         {
             let mut now = self.now();
             if now.turn != turn {
@@ -273,7 +291,10 @@ impl Desk {
             now.wish = None;
         }
         files.make_room()?;
-        files.set_link(link)?;
+        match token {
+            Some(token) => files.set_link_and_token(link, token)?,
+            None => files.set_link(link)?,
+        }
         files.set_wish(wish)?;
         let mut now = self.now();
         // An end that did not get the lock did not wait for this.
@@ -282,28 +303,56 @@ impl Desk {
             return Ok(None);
         }
         now.wish = Some(wish.since.clone());
+        if let Some(request) = request {
+            let request = HostRequest {
+                status: Stands::Linked,
+                last_error: None,
+                wish: now.wish.clone(),
+                ..request
+            };
+            // Else the service says it when it is asked next.
+            if let Err(error) = files.set_request(&request) {
+                tracing::warn!("{error}");
+            }
+        }
         Ok(Some(self.unlinks()))
     }
 
     /// Nobody wants a link any more. What an app brought before this is not
-    /// taken up either. Says which end it is, for [`Self::follows`]. `_one`: from
+    /// taken up either, nor what this machine asked for. Says which end it is,
+    /// for [`Self::follows`], and what the service should hear of. `_one`: from
     /// [`Files::lock_to_end`].
-    pub(crate) fn unlink(&self, files: &Files, _one: Option<File>) -> Result<u64, FileError> {
+    pub(crate) fn unlink(
+        &self,
+        files: &Files,
+        _one: Option<File>,
+    ) -> Result<(u64, Option<HostRequest>), FileError> {
+        let request = files.open_request().ok().flatten();
+        let gone;
         {
             let mut now = self.now();
             files.forget_wish()?;
             now.wish = None;
+            let forgotten = files.forget_request();
             // What is known here counts, also when that cannot be written.
-            match files.count_end() {
-                Ok(ends) => now.ends = Some(ends),
-                Err(error) => tracing::warn!("{error}"),
-            }
+            gone = match files.count_end() {
+                Ok(ends) => {
+                    now.ends = Some(ends);
+                    Ok(())
+                }
+                Err(error) => {
+                    tracing::warn!("{error}");
+                    // One of the two has to end the request.
+                    forgotten
+                }
+            };
             now.overtake();
             self.ended();
         }
         let unlinks = self.unlinks();
+        gone?;
         files.forget_preferences()?;
-        Ok(unlinks)
+        Ok((unlinks, request))
     }
 
     /// What `read` finds, and how many ends there were before it.

@@ -60,6 +60,8 @@ Usage: talia [start|serve] [options] [cwd]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
        talia connect [login] [--headless|--browser] [--base-dir <dir>]
+       talia connect --for <email> [--json] [--base-dir <dir>]
+       talia connect request status|cancel [--json]
        talia connect status [--json] | unlink | logout
 
   start  (default) opens a browser; `serve` does not, and creates no project
@@ -164,12 +166,17 @@ Usage: talia [start|serve] [options] [cwd]
   connect lets you reach this machine from anywhere with an account of Talia
   Connect: it signs you in and links the machine, which then has an address and a
   tunnel of its own. login only signs in, status says how it is, unlink ends the
-  link, and logout signs out as well.
+  link, and logout signs out as well. Both also end a request.
+    --for <email>    without a sign-in on this machine: ask to add it to the
+                     account with this address. Somebody signed in to that
+                     account compares the code and approves it on another
+                     device. request status says how that stands
     --headless       sign in with a code on any device. By itself over SSH and
                      without a terminal
     --browser        sign in with a browser that comes back to 127.0.0.1:34338
                      here, over SSH with `ssh -L 34338:127.0.0.1:34338`
-    --json           the status for scripts
+    --json           the answer for scripts, of status and of what is about a
+                     request
 
   methods lists the calls of the web app as built, placeholder (a fixed, empty
   or refusing answer) or missing.
@@ -959,10 +966,12 @@ fn connect(
     mut arguments: impl Iterator<Item = OsString>,
     around: &Surroundings<'_>,
 ) -> Result<Command, UsageError> {
+    use talia_connect::NoAddress;
     use talia_connect::command::{Browser, Command as Connect};
 
     let refused = |why: String| Err(UsageError(why));
     let (mut what, mut browser, mut json, mut base_dir) = (None, None, false, None);
+    let (mut address, mut act) = (None, None);
     while let Some(argument) = arguments.next() {
         let argument = argument.to_string_lossy().into_owned();
         match argument.as_str() {
@@ -979,24 +988,58 @@ fn connect(
                 let given = given.ok_or("--base-dir needs a value");
                 base_dir = Some(given.map_err(|error| UsageError(error.to_owned()))?);
             }
-            "link" | "login" | "status" | "unlink" | "logout" if what.is_none() => {
+            "--for" => {
+                let given = arguments.next().and_then(|value| value.into_string().ok());
+                address = Some(given.ok_or_else(|| UsageError("--for needs a value".to_owned()))?);
+            }
+            "link" | "login" | "status" | "unlink" | "logout" | "request" if what.is_none() => {
                 what = Some(argument);
             }
-            other => match other.strip_prefix("--base-dir=") {
-                Some(given) if !given.trim().is_empty() => base_dir = Some(given.to_owned()),
+            "status" | "cancel" if what.as_deref() == Some("request") && act.is_none() => {
+                act = Some(argument);
+            }
+            other => match (
+                other.strip_prefix("--base-dir="),
+                other.strip_prefix("--for="),
+            ) {
+                (Some(given), _) if !given.trim().is_empty() => base_dir = Some(given.to_owned()),
+                (_, Some(given)) => address = Some(given.to_owned()),
                 _ => return refused(format!("connect does not take {other}")),
             },
         }
     }
+    if address.is_some() && (what.is_some() || browser.is_some()) {
+        return refused("--for stands alone: it needs no sign-in here".to_owned());
+    }
     let command = match what.as_deref() {
+        None if address.is_some() => Connect::Ask {
+            // Without the address: what is refused ends up in logs.
+            address: address
+                .unwrap_or_default()
+                .parse()
+                .map_err(|error: NoAddress| UsageError(error.to_string()))?,
+            json,
+        },
         None | Some("link") => Connect::Link(browser),
+        Some("request") => match act.as_deref() {
+            Some("status") => Connect::RequestStatus { json },
+            Some(_) => Connect::RequestCancel { json },
+            None => return refused("connect request status or cancel?".to_owned()),
+        },
         Some("login") => Connect::Login(browser),
         Some("status") => Connect::Status { json },
         Some("unlink") => Connect::Unlink,
         Some(_) => Connect::Logout,
     };
-    if json && !matches!(command, Connect::Status { .. }) {
-        return refused("--json is for connect status".to_owned());
+    let has_json = matches!(
+        command,
+        Connect::Status { .. }
+            | Connect::Ask { .. }
+            | Connect::RequestStatus { .. }
+            | Connect::RequestCancel { .. }
+    );
+    if json && !has_json {
+        return refused("--json is for connect status, --for and connect request".to_owned());
     }
     if browser.is_some() && !matches!(command, Connect::Link(_) | Connect::Login(_)) {
         return refused("--headless and --browser are for signing in".to_owned());
@@ -1696,6 +1739,28 @@ mod tests {
             ),
             ("connect status", Connect::Status { json: false }),
             ("connect --json status", Connect::Status { json: true }),
+            (
+                "connect --for a@b.org",
+                Connect::Ask {
+                    address: "a@b.org".parse().unwrap(),
+                    json: false,
+                },
+            ),
+            (
+                "connect --json --for=a@b.org",
+                Connect::Ask {
+                    address: "a@b.org".parse().unwrap(),
+                    json: true,
+                },
+            ),
+            (
+                "connect request status",
+                Connect::RequestStatus { json: false },
+            ),
+            (
+                "connect request cancel --json",
+                Connect::RequestCancel { json: true },
+            ),
             ("connect unlink", Connect::Unlink),
             ("connect logout", Connect::Logout),
         ] {
@@ -1716,6 +1781,13 @@ mod tests {
             ("connect --headless --browser", "--headless or --browser"),
             ("connect logout --headless", "for signing in"),
             ("connect --base-dir", "needs a value"),
+            ("connect --for", "needs a value"),
+            ("connect --for me", "Enter a valid email address."),
+            ("connect --for a@b.org --headless", "stands alone"),
+            ("connect status --for a@b.org", "stands alone"),
+            ("connect request", "status or cancel"),
+            ("connect request unlink", "does not take unlink"),
+            ("connect cancel", "does not take cancel"),
             ("connect --base-dir ~/.t3", "the data of T3 Code"),
         ] {
             let error = read(arguments).unwrap_err();

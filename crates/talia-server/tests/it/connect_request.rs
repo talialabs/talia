@@ -1,0 +1,177 @@
+//! `talia connect --for` with the real binary: nobody signs in on this machine,
+//! and the server links it once somebody said yes elsewhere. The account service
+//! is a stand-in on 127.0.0.1, and `cloudflared` is that of `tunnel.rs`.
+#![allow(clippy::unwrap_used)]
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::extract::Request;
+use axum::routing::any;
+use axum::{Json, Router};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+
+use crate::server::{PATIENCE, mode};
+use crate::tunnel::{Bench, HOST, token};
+
+const PERSON: &str = "theo@example.com";
+const KEY: &str = "-----BEGIN PUBLIC KEY-----\n\
+    MCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n";
+
+/// The account service, as far as a request goes.
+#[derive(Clone)]
+struct Service {
+    address: String,
+    /// How the request stands, and what was asked.
+    status: Arc<Mutex<&'static str>>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl Service {
+    async fn open(environment_id: &Path) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let service = Self {
+            address: format!("http://{}", listener.local_addr().unwrap()),
+            status: Arc::new(Mutex::new("pending")),
+            asked: Arc::default(),
+        };
+        let (at, id) = (service.clone(), environment_id.to_owned());
+        let answer = move |request: Request| {
+            let answer = at.answer(request.uri().path(), &id);
+            async move { Json(answer) }
+        };
+        let app = Router::new().fallback(any(answer));
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        service
+    }
+
+    fn answer(&self, path: &str, environment_id: &Path) -> Value {
+        let last = path.rsplit('/').next().unwrap();
+        self.asked.lock().unwrap().push(last.to_owned());
+        let mut status = self.status.lock().unwrap();
+        match last {
+            "link" => {
+                assert_eq!(*status, "approved");
+                *status = "linked";
+                return json!({
+                    "ok": true,
+                    "cloudUserId": "user_who_said_yes",
+                    "environmentId": std::fs::read_to_string(environment_id).unwrap().trim(),
+                    "endpoint": {
+                        "httpBaseUrl": format!("https://{HOST}"),
+                        "wsBaseUrl": format!("wss://{HOST}"),
+                        "providerKind": "cloudflare_tunnel",
+                    },
+                    "endpointRuntime": {
+                        "providerKind": "cloudflare_tunnel", "connectorToken": token(),
+                        "tunnelId": "tunnel-1", "tunnelName": "the-tunnel",
+                    },
+                    "relayIssuer": self.address,
+                    "environmentCredential": "the-credential",
+                    "cloudMintPublicKey": KEY,
+                });
+            }
+            "cancel" => *status = "cancelled",
+            "host-requests" => *status = "pending",
+            "poll" => {}
+            _ => return json!({ "status": "ready" }),
+        }
+        json!({
+            "requestId": "hr_aaaaaaaaaaaaaaaa",
+            "status": *status,
+            "expiresAt": "2099-01-01T00:00:00.000Z",
+            "challenge": (*status == "approved").then_some("the-challenge"),
+        })
+    }
+
+    async fn hears(&self, what: &str) {
+        let heard = async {
+            while !self.asked.lock().unwrap().iter().any(|asked| asked == what) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let heard = tokio::time::timeout(PATIENCE, heard).await;
+        assert!(heard.is_ok(), "{what}");
+    }
+}
+
+#[tokio::test]
+async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed() {
+    let bench = Bench::new().await;
+    let state = bench.home.state_dir();
+    let service = Service::open(&state.join("environment-id")).await;
+    let host = service.address.strip_prefix("http://").unwrap();
+    let key = format!("pk_test_{}", STANDARD.encode(format!("{host}$")));
+    let variables = [
+        ("TALIA_CONNECT_URL", service.address.as_str()),
+        ("TALIA_CONNECT_PAGE_URL", "https://page.example"),
+        ("TALIA_CONNECT_CLERK_KEY", &key),
+        ("TALIA_CONNECT_CLI_CLIENT_ID", "the-client"),
+    ];
+    let mut all_said = Vec::new();
+    let mut ask = async |arguments: &[&str]| {
+        let (well, said) = bench.talia(arguments, &variables).await;
+        assert!(well, "{arguments:?}: {said}");
+        all_said.push(said.clone());
+        said
+    };
+    // Before talia ever ran here.
+    let asked = ask(&["connect", "--for", PERSON, "--json"]).await;
+    let asked: Value = serde_json::from_str(&asked).unwrap();
+    assert_eq!(
+        (&asked["status"], &asked["for"]),
+        (&json!("pending"), &json!("t***@example.com"))
+    );
+    assert_eq!(mode(&state.join("secrets/connect-request.bin")), "600");
+    let said = ask(&["connect", "status"]).await;
+    assert!(said.contains(asked["code"].as_str().unwrap()), "{said}");
+
+    let (server, _) = bench.start().await;
+    service.hears("poll").await;
+    let first = server.log.clone();
+    server.kill().await;
+    *service.status.lock().unwrap() = "approved";
+    let (server, _) = bench.start().await;
+    let open = async {
+        loop {
+            let status = ask(&["connect", "status", "--json"]).await;
+            let status: Value = serde_json::from_str(&status).unwrap();
+            if status["state"] == "open" {
+                return status;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let status = tokio::time::timeout(PATIENCE, open).await;
+    let status = status.unwrap_or_else(|_| panic!("it is not open:\n{}", server.log.text()));
+    assert_eq!(status["address"], format!("https://{HOST}"));
+    assert_eq!(
+        (&status["signedIn"], &status["byRequest"]),
+        (&json!(false), &json!(true))
+    );
+    let said = ask(&["connect", "request", "status"]).await;
+    assert!(said.contains("Linked."), "{said}");
+    let said = ask(&["connect", "--for", "ann@example.org"]).await;
+    assert!(said.contains("already linked"), "{said}");
+
+    let said = ask(&["connect", "unlink"]).await;
+    assert!(said.contains("can no longer be reached"), "{said}");
+    assert!(!state.join("secrets/connect-link.bin").exists());
+    assert!(!state.join("secrets/connect-request.bin").exists());
+    // Asked once more, and thought better of.
+    ask(&["connect", "--for", PERSON]).await;
+    let said = ask(&["connect", "request", "cancel"]).await;
+    assert_eq!(said, "Request cancelled. It cannot be approved now.\n");
+
+    all_said.extend([first.text(), server.log.text()]);
+    let token = token();
+    for text in all_said {
+        for secret in ["theo", "the-credential", "the-challenge", &token] {
+            assert!(!text.contains(secret), "{secret}: {text}");
+        }
+    }
+    server.stop().await;
+}

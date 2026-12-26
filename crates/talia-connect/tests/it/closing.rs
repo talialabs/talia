@@ -434,13 +434,13 @@ async fn the_last_word_counts() {
 }
 
 /// `talia connect unlink`, or `logout`, beside the server.
-fn runs(server: &Linked, command: Command) -> impl Future<Output = Result<String, String>> {
+pub fn runs(server: &Linked, command: Command) -> impl Future<Output = Result<String, String>> {
     let (person, state_dir) = (Person::default(), server.path(""));
     let (service, clock) = (&server.service, &server.clock);
     told(service, clock, state_dir, person, command, nothing_typed())
 }
 
-fn owner(server: &Linked) -> OwnerLock {
+pub fn owner(server: &Linked) -> OwnerLock {
     OwnerLock::acquire(&StateDir::new(server.path(""))).unwrap()
 }
 

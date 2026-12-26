@@ -23,6 +23,7 @@ use tempfile::NamedTempFile;
 
 use crate::jwt::SigningKey;
 use crate::place::Place;
+use crate::request::HostRequest;
 
 const SECRETS: &str = "secrets";
 const LINK: &str = "connect-link.bin";
@@ -30,6 +31,8 @@ const KEY: &str = "connect-key.bin";
 const SIGN_IN: &str = "connect-sign-in.bin";
 /// The run token of the tunnel, alone in its file: `cloudflared` reads it.
 const TUNNEL: &str = "connect-tunnel-token.bin";
+/// What this machine asked an account for.
+const REQUEST: &str = "connect-request.bin";
 /// How often a link was ended here. Who changes the wish or what goes with it
 /// locks this file.
 const ENDS: &str = "ends";
@@ -121,6 +124,10 @@ pub struct Wish {
     /// in, and makes no other link by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
+    /// Which request of this machine got the yes that the link was made with.
+    /// Such a link is otherwise as one that an app brought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
 }
 
 /// What a person chose about the link. Goes with it when it is ended.
@@ -326,6 +333,66 @@ impl Files {
         forget_for_good(&self.open("wanted.json"))
     }
 
+    /// Whether an account has this machine, as far as it is known here.
+    pub(crate) fn is_linked(&self) -> Result<bool, FileError> {
+        let link = match self.link() {
+            Err(error) if error.damaged => None,
+            link => link?,
+        };
+        Ok(link.is_some_and(|link| !link.revoked) && self.wish()?.is_some())
+    }
+
+    /// The last request of this machine, unless there was an end since. One that
+    /// cannot be understood is none, so that another can take its place.
+    pub(crate) fn request(&self) -> Result<Option<HostRequest>, FileError> {
+        let request: Option<HostRequest> = match read(&self.secret(REQUEST)) {
+            Err(error) if error.damaged => None,
+            request => request?,
+        };
+        let Some(request) = request else {
+            return Ok(None);
+        };
+        let is_wished = request.wish.is_none() || !matches!(self.wish(), Ok(None));
+        Ok((is_wished && request.ends == self.ends()?).then_some(request))
+    }
+
+    /// The one that may still become a link.
+    pub(crate) fn open_request(&self) -> Result<Option<HostRequest>, FileError> {
+        Ok(self.request()?.filter(|request| request.status.is_open()))
+    }
+
+    /// Under [`Self::lock_wish`].
+    pub(crate) fn set_request(&self, request: &HostRequest) -> Result<(), FileError> {
+        write_json(&self.secret(REQUEST), request)
+    }
+
+    pub(crate) fn forget_request(&self) -> Result<(), FileError> {
+        forget_for_good(&self.secret(REQUEST))
+    }
+
+    /// Does `change` if `id` is still the open request. That one as it is then.
+    pub(crate) fn change_request(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut HostRequest),
+    ) -> Result<Option<HostRequest>, FileError> {
+        let _one = self.lock_wish()?;
+        let Some(was) = self.open_request()?.filter(|request| request.id == id) else {
+            return Ok(None);
+        };
+        let mut request = was.clone();
+        change(&mut request);
+        if request != was {
+            self.set_request(&request)?;
+        }
+        Ok(Some(request))
+    }
+
+    /// Two `talia connect --for` take turns.
+    pub(crate) fn lock_asking(&self) -> Result<File, FileError> {
+        self.lock("request.lock")
+    }
+
     pub(crate) fn told(&self) -> Option<Told> {
         read(&self.open("status.json")).ok().flatten()
     }
@@ -394,8 +461,10 @@ impl Files {
     pub(crate) fn count_end(&self) -> Result<u64, FileError> {
         let ends = self.ends()?.wrapping_add(1);
         let path = self.open(ENDS);
-        let written = lock_file(&path)
-            .and_then(|file| file.write_all_at(format!("{ends:020}\n").as_bytes(), 0));
+        let written = lock_file(&path).and_then(|file| {
+            file.write_all_at(format!("{ends:020}\n").as_bytes(), 0)?;
+            file.sync_all()
+        });
         written.map(|()| ends).map_err(failed(&path))
     }
 

@@ -89,6 +89,8 @@ pub async fn told(
         },
         browser: Browser::Elsewhere,
         callback_port: 0,
+        host_name: " box ".to_owned(),
+        version: "1.0.0",
         screen: Screen {
             say: &|what| *say.said.lock().unwrap() += &format!("{what}\n"),
             browse: &|address| {
@@ -722,6 +724,8 @@ async fn another_service_that_is_set_by_half_is_refused() {
         },
         browser: Browser::Elsewhere,
         callback_port: 0,
+        host_name: " box ".to_owned(),
+        version: "1.0.0",
         screen: Screen {
             say: &|_| {},
             browse: &|_| false,

@@ -72,6 +72,10 @@ pub fn opened(note: &str) -> [String; 2] {
 /// That `got` is what upstream sent, whose service was at another address.
 fn compare(server: &Linked, recorded: &Value, got: &[Got], note: &str) {
     let sent = step(recorded, note)["sent"].as_array().unwrap();
+    compare_sent(server, recorded, got, sent, note);
+}
+
+pub fn compare_sent(server: &Linked, recorded: &Value, got: &[Got], sent: &[Value], note: &str) {
     assert_eq!(got.len(), sent.len(), "{note}");
     for (got, sent) in got.iter().zip(sent) {
         assert_eq!(got.method, text(&sent["method"]), "{note}");

@@ -8,7 +8,8 @@
 //!
 //! `talia connect` ([`command`]) signs in and writes down what is wanted; the
 //! server ([`ConnectFeature`]) follows that. An app that is signed in to the
-//! server can bring a link too.
+//! server can bring a link too, or the machine asks an account to add it
+//! (`talia connect --for`).
 //!
 //! Upstream: T3 Connect, `apps/server/src/cloud/`.
 
@@ -24,6 +25,7 @@ mod keeper;
 mod link;
 mod place;
 mod reach;
+mod request;
 mod service;
 mod sign_in;
 mod web;
@@ -32,6 +34,7 @@ pub use feature::ConnectFeature;
 pub use files::{FileError, Files, Link, Preferences, Standing, Tunnel, Wish};
 pub use place::{NoPlace, Place};
 pub use reach::{Endpoint, Outside};
+pub use request::{Address, NoAddress};
 pub use service::{Kind, ServiceError};
 pub use sign_in::{CALLBACK_PORT, Screen, SignInError};
 pub use web::NoAnswer;
