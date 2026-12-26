@@ -211,7 +211,8 @@ fn lost(look: &Look, there: &There, list: &[Value]) -> El {
     };
     let alike = { gone.iter() }.any(|one| list.iter().any(|other| bare(other) == bare(one)));
     let alike = alike.then(|| {
-        text("Where an action is in both lists, only what changes nothing of its work is another, as its icon.")
+        text("Where an action is in both lists, only its icon, its inner name or a switch that is off \
+             is another. A shortcut set for it there may stop working.")
             .font(TINY)
             .color(look.muted)
             .wrap()
