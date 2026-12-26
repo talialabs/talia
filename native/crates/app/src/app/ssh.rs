@@ -369,9 +369,10 @@ fn connect(
         }
         // Before a code is asked for. The server there may be of another saved machine: it stays.
         Purpose::Route(id) if other(id) => {
+            let label: Vec<&str> = environment.label.split_whitespace().collect();
             return Err(SshError::Failed(format!(
                 "That host reaches {}, a different machine. Add it as its own environment instead.",
-                environment.label
+                label.join(" ")
             )));
         }
         _ => {}

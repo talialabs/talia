@@ -69,11 +69,12 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         .role("list")
         .label(format!("Routes to {label}, preferred first"))
         .children(rows);
-    col().gap(4.0).items_start().child(list.w_full()).child(add(
-        look,
-        &machine.environment_id,
-        label,
-    ))
+    col()
+        .key(format!("ways:{}", machine.environment_id))
+        .gap(4.0)
+        .items_start()
+        .child(list.w_full())
+        .child(add(look, &machine.environment_id, label))
 }
 
 /// "Add route": the pairing page, for one more way to this machine.

@@ -434,7 +434,7 @@ async fn exchange(
     let environment = environment_trusting(&pairing.origin, trust).await?;
     // The code is not given to a server that is not the one it is for.
     if expected.is_some_and(|expected| expected != environment.environment_id) {
-        return Err(HttpError::OtherMachine(environment.label));
+        return Err(HttpError::OtherMachine(crate::one_line(&environment.label)));
     }
     let body = Serializer::new(String::new())
         .append_pair(
