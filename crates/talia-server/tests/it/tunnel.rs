@@ -19,11 +19,13 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 
 use crate::client::QUERY;
-use crate::server::{Home, PATIENCE, Server, command_on, mode};
+use crate::server::{Home, PATIENCE, SECRET, Server, command_on, mode};
 use crate::sign_in::http_with;
 use crate::strangers;
 
-pub const HOST: &str = "talia.example.org";
+/// Ends its first part as the names that the account service of Talia Connect
+/// gives.
+pub const HOST: &str = "talia-0123456789abcdef.example.org";
 
 const PROGRAM: &str = r#"#!/bin/sh
 if [ "$1" = version ]; then echo "cloudflared version 2026.12.2 (built today)"; exit 0; fi
@@ -132,6 +134,13 @@ impl Bench {
     /// A server with real sign-in, and its way out for the pairing links.
     pub async fn start(&self) -> (Server, Tunnel) {
         self.spawn(self.command()).await
+    }
+
+    /// The same, where `Client::connect` is signed in.
+    pub async fn start_signed_in(&self) -> (Server, Tunnel) {
+        let mut command = self.command();
+        command.env("TALIA_TEST_SESSION", SECRET);
+        self.spawn(command).await
     }
 
     /// What [`Bench::start`] runs, but for where its output goes.

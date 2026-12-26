@@ -4,6 +4,7 @@ mod busy;
 mod client;
 mod clone_killed;
 mod commands;
+mod connect_hooks;
 mod connect_request;
 mod desktop;
 mod documents;

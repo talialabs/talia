@@ -23,15 +23,15 @@ const KEY: &str = "-----BEGIN PUBLIC KEY-----\n\
 
 /// The account service, as far as a request goes.
 #[derive(Clone)]
-struct Service {
-    address: String,
+pub struct Service {
+    pub address: String,
     /// How the request stands, and what was asked.
-    status: Arc<Mutex<&'static str>>,
+    pub status: Arc<Mutex<&'static str>>,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Service {
-    async fn open(environment_id: &Path) -> Self {
+    pub async fn open(environment_id: &Path) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let service = Self {
             address: format!("http://{}", listener.local_addr().unwrap()),
@@ -87,7 +87,19 @@ impl Service {
         })
     }
 
-    async fn hears(&self, what: &str) {
+    /// Has the commands go to this one.
+    pub fn variables(&self) -> [(&'static str, String); 4] {
+        let host = self.address.strip_prefix("http://").unwrap();
+        let key = format!("pk_test_{}", STANDARD.encode(format!("{host}$")));
+        [
+            ("TALIA_CONNECT_URL", self.address.clone()),
+            ("TALIA_CONNECT_PAGE_URL", "https://page.example".to_owned()),
+            ("TALIA_CONNECT_CLERK_KEY", key),
+            ("TALIA_CONNECT_CLI_CLIENT_ID", "the-client".to_owned()),
+        ]
+    }
+
+    pub async fn hears(&self, what: &str) {
         let heard = async {
             while !self.asked.lock().unwrap().iter().any(|asked| asked == what) {
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -103,14 +115,10 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
     let bench = Bench::new().await;
     let state = bench.home.state_dir();
     let service = Service::open(&state.join("environment-id")).await;
-    let host = service.address.strip_prefix("http://").unwrap();
-    let key = format!("pk_test_{}", STANDARD.encode(format!("{host}$")));
-    let variables = [
-        ("TALIA_CONNECT_URL", service.address.as_str()),
-        ("TALIA_CONNECT_PAGE_URL", "https://page.example"),
-        ("TALIA_CONNECT_CLERK_KEY", &key),
-        ("TALIA_CONNECT_CLI_CLIENT_ID", "the-client"),
-    ];
+    let variables = service.variables();
+    let variables = variables
+        .each_ref()
+        .map(|(name, value)| (*name, value.as_str()));
     let mut all_said = Vec::new();
     let mut ask = async |arguments: &[&str]| {
         let (well, said) = bench.talia(arguments, &variables).await;
