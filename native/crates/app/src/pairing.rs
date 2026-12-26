@@ -10,8 +10,6 @@ use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 
 pub const FIELD: &str = "link";
-/// The height of this page without the machines that ask to join the account, and some air.
-const REST: f32 = 520.0;
 
 /// Escape puts away "Add environment", as it closes the web app's dialog: what "Cancel" does,
 /// and only where that button is. Not under a question that lies over the page.
@@ -74,8 +72,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         .build(&look.kit)
         .data(crate::broadcast_view::Mask::Field)
         .key("code");
-    let or_code = col()
-        .key("by-code")
+    let or_code = shown_by_tab("by-code")
         .gap(4.0)
         .child(
             text("Or give only the server’s address above, and its pairing code here.")
@@ -179,8 +176,6 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             card
         }
     };
-    // What the window has left over for them, and never less than one of them.
-    let requests = (high - REST).clamp(150.0, 320.0);
     let page = col().w_full().min_h(high).center().child(escapes(
         col()
             .key("pairing")
@@ -203,7 +198,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             .children(said)
             .children(unsaved)
             .children(wanted)
-            .child(field)
+            .child(shown_by_tab("by-link").child(field))
             .child(or_code)
             .children(linked)
             .children(problem)
@@ -212,7 +207,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             .children(ssh)
             .children(
                 (!more)
-                    .then(|| crate::connect_view::beside_pairing(look, app, requests))
+                    .then(|| crate::connect_view::beside_pairing(look, app))
                     .flatten(),
             )
             .children((cancel && connect_shown).then(|| {
@@ -230,11 +225,23 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         .min_h(0.0)
         .fill(look.window)
         .window_drag()
-        // What does not fit into a small window is reached all the same.
+        // What does not fit is reached all the same: a small window, or many machines that ask to join
+        // the account. Those are the last of the page, so they push nothing away.
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
         .child(page)
+}
+
+/// What a field stands in. Rune scrolls to a button that Tab comes to, but not to a field.
+fn shown_by_tab(key: &'static str) -> El {
+    col()
+        .key(key)
+        .on_focus_within_change(move |_: &mut App, within, tx: &mut Tx| {
+            if within && tx.focus_visible() {
+                tx.scroll_into_view(key);
+            }
+        })
 }
 
 fn alert(look: &Look, words: &str) -> El {

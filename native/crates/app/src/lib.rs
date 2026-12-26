@@ -986,13 +986,18 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Pairing(form) => {
             // Nor from a machine that asks to join the account and is gone: the nearest button would
             // be another one's "Add machine".
-            if app.requests_stood() {
+            if app.requests_stood() && !app.can_go_back() {
                 cx.no_focus_rescue();
             }
             let page = pairing::view(app, form, dark, cx.window_size().1).grow(1.0);
             let quit = window_frame_view::quit_hint(app, dark);
             // Only the outermost element is told when the window loses the keyboard.
             return col()
+                // Those requests scroll with the page, under a pointer that rests.
+                .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
+                    app.presses.moved([at.window_x, at.window_y]);
+                    tx.live_only();
+                })
                 .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
                     app.window_focus(focused);
                     tx.wake_at_unix_key(terminal_view::WAKE, app.time());

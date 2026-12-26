@@ -5074,11 +5074,14 @@ Anybody who knows the address can ask under any name, so what counts is the code
   `preferences.json`. "Talia Connect join requests" in the settings ends it for good. The rows on the
   account's page stand all the same.
 - With no server yet there is no screen for a message: the rows stand on the first screen, beside
-  the pairing link, at most 320 points high with a scroll of their own, and the page scrolls where the
-  window is too small, so that ten requests do not push the pairing fields away. While they stand
-  there, and in the frame after, Rune does not hand on the keyboard (`requests_stood`): from the
+  the pairing link and below its fields, and the page scrolls, so that ten requests do not push those
+  away. While they stand there, and in the frame after, Rune does not hand on the keyboard (`requests_stood`): from the
   button of a request that is gone it would go to another one's "Add machine".
-- A yes whose answer was lost is not called a failure as upstream does: the notice says that the machine
+- The rows scroll under a resting pointer, so the first screen too tells `Presses` where that is. A press
+  on "Add machine" counts only while the code is wholly on the window, and a key only while the whole
+  row is; else the row is scrolled there. The keyboard coming into a row shows all of it, and coming into
+  a pairing field that field: by itself Rune scrolls to a button alone, and to a field not at all.
+- A yes whose answer was lost, or that was perhaps never sent, is not called a failure as upstream does: the notice says that the machine
   may have been added, and the list is asked for anew.
 - Asked every 10 seconds while the rows or the question show or a machine that was let in is
   awaited, else every minute, and only while the window is visible.

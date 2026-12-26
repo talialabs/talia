@@ -1,7 +1,7 @@
 //! Machines that ask to join the person's Talia Connect account: the message, the question and the
 //! rows on the account's page. The account's service is a stand-in on this computer.
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
@@ -10,11 +10,13 @@ use talia_native_client::connect::Decision;
 use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, TITLE};
 
 use crate::connect::{Stage, at_the_machine, signed_in, some_frames};
-use crate::double_press::wait;
+use crate::double_press::{has as holds, middle, wait};
 use crate::server::until;
-use crate::{scene, scene_in, settle};
+use crate::{FRAME, scene, scene_in, settle};
 
 const LIST: &str = "/v1/client/host-requests";
+/// By the wheel, to the top.
+const TO_THE_TOP: f32 = 4_000.0;
 
 fn has(runtime: &Runtime<App>, key: &str) -> bool {
     let mut all = runtime.elements().into_iter();
@@ -375,23 +377,139 @@ fn return_does_not_add_another_machine_when_one_has_gone_from_the_accounts_page(
     the_keyboard_goes_with_its_request(&stage, &mut runtime);
 }
 
+/// The one element with this key.
+fn one(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    let mut all = runtime.elements().into_iter().filter(|one| !one.exiting);
+    let one = all.find(|one| one.key.as_deref() == Some(key));
+    one.unwrap_or_else(|| panic!("no {key}"))
+}
+
+/// Nothing of it is cut off by what scrolls or by the window.
+fn wholly_seen(runtime: &Runtime<App>, key: &str, window: (f32, f32)) -> bool {
+    let one = one(runtime, key);
+    let [_, y, _, high] = one.rect;
+    let cut = { one.rect.iter().zip(one.visible) }.any(|(side, seen)| (side - seen).abs() >= 1.0);
+    !cut && y >= -0.5 && y + high <= window.1 + 0.5
+}
+
+fn tab_to(runtime: &mut Runtime<App>, key: &str) {
+    let mut passed = Vec::new();
+    for _ in 0..50 {
+        let now = focused(runtime);
+        if now.as_deref() == Some(key) {
+            return settle(runtime);
+        }
+        passed.push(now);
+        runtime.key(KeyEvent::from(Key::Tab));
+        runtime.frame(FRAME);
+    }
+    panic!("Tab does not come to {key}: {passed:?}");
+}
+
 #[test]
 fn many_that_ask_do_not_push_the_pairing_link_away() {
-    let place = |runtime: &Runtime<App>, key: &str| {
-        let mut all = runtime.elements().into_iter();
-        let one = all.find(|one| one.key.as_deref() == Some(key));
-        one.unwrap_or_else(|| panic!("no {key}")).rect
-    };
     for size in [SIZE, (900.0, 640.0), (640.0, 480.0), LEAST_SIZE] {
         let runtime = scene_in("join-first-many", size, || talia_native::scenes::NOW);
         assert_eq!(runtime.state.host_requests().all.len(), 10);
-        let [.., high] = place(&runtime, "join-rows");
-        assert!((100.0..=320.0).contains(&high), "{size:?}: {high}");
         for key in ["link", "code", "connect"] {
-            let [_, y, _, high] = place(&runtime, key);
-            assert!(y >= 0.0 && y + high <= size.1, "{size:?}: {key} at {y}");
+            assert!(wholly_seen(&runtime, key, size), "{size:?}: {key}");
         }
     }
+}
+
+#[test]
+fn tab_shows_the_code_that_its_add_machine_is_for() {
+    for size in [(1360.0, 640.0), (900.0, 560.0), (640.0, 480.0), LEAST_SIZE] {
+        let mut runtime = scene_in("join-first-many", size, || talia_native::scenes::NOW);
+        for at in [2, 10] {
+            let id = format!("hr_machine-{at}_");
+            let add = key_of(&runtime, &format!("join-add:{id}"));
+            tab_to(&mut runtime, &add);
+            let (row, code) = (format!("join:{id}"), format!("join-code:{id}"));
+            for key in [key_of(&runtime, &row), key_of(&runtime, &code), add] {
+                assert!(wholly_seen(&runtime, &key, size), "{size:?}: {key}");
+            }
+        }
+        // And back to the fields, of which the link is the first.
+        tab_to(&mut runtime, "input");
+        assert!(wholly_seen(&runtime, "link", size), "{size:?}");
+    }
+}
+
+#[test]
+fn a_key_adds_only_the_machine_whose_whole_row_is_seen() {
+    let stage = Stage::new();
+    for at in 0..10 {
+        stage.there.asks(&format!("shed-{at}"));
+    }
+    let mut runtime = at_the_machine(&stage);
+    let main = runtime.state.main_mut().expect("its screen");
+    main.open_settings(Page::Connect);
+    until(&mut runtime, "the rows", |runtime| {
+        has(runtime, "join-requests")
+    });
+    wait(&mut runtime, 1.1);
+    let add = key_of(&runtime, "join-add:hr_shed-9_");
+    let row = key_of(&runtime, "join:hr_shed-9_");
+    tab_to(&mut runtime, &add);
+    assert!(wholly_seen(&runtime, &row, SIZE));
+    // The person scrolls away. The keyboard stays there.
+    let [x, y, ..] = one(&runtime, &row).rect;
+    runtime.wheel(x + 40.0, y + 40.0, TO_THE_TOP);
+    settle(&mut runtime);
+    assert!(!wholly_seen(&runtime, &row, SIZE));
+    assert_eq!(focused(&runtime).as_ref(), Some(&add));
+    runtime.key(KeyEvent::from(Key::Enter));
+    some_frames(&mut runtime);
+    settle(&mut runtime);
+    assert_eq!(answers(&stage), []);
+    assert!(wholly_seen(&runtime, &row, SIZE), "it is shown instead");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the yes", |_| !answers(&stage).is_empty());
+    let all = answers(&stage);
+    assert!(all[0].0.contains("hr_shed-9_"), "{all:?}");
+}
+
+/// The page is scrolled by one row, and the next "Add machine" is where the pointer rests.
+#[test]
+fn a_press_does_not_add_the_machine_that_has_just_scrolled_under_the_pointer() {
+    let stage = Stage::new();
+    { &stage.there.unlinked }.store(true, std::sync::atomic::Ordering::SeqCst);
+    for at in 0..5 {
+        stage.there.asks(&format!("shed-{at}"));
+    }
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the rows", |runtime| {
+        has(runtime, "join-requests")
+    });
+    wait(&mut runtime, 1.1);
+    let [first, second] = [0, 1].map(|at| key_of(&runtime, &format!("join-add:hr_shed-{at}_")));
+    let (was, next) = (one(&runtime, &first).rect, one(&runtime, &second).rect);
+    let [x, y] = middle(was);
+    runtime.pointer_move(x, y);
+    wait(&mut runtime, 1.1);
+    let by = next[1] - was[1];
+    runtime.wheel(x, y, -by);
+    runtime.frame(FRAME);
+    assert!(holds(one(&runtime, &second).rect, [x, y]));
+    press_there(&mut runtime, [x, y]);
+    some_frames(&mut runtime);
+    assert_eq!(answers(&stage), []);
+
+    wait(&mut runtime, 1.5);
+    press_there(&mut runtime, [x, y]);
+    until(&mut runtime, "the yes", |_| !answers(&stage).is_empty());
+    let all = answers(&stage);
+    assert_eq!(all.len(), 1);
+    assert!(all[0].0.contains("hr_shed-1_"), "{all:?}");
+}
+
+/// Down and up, without a move before it.
+fn press_there(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_up(x, y);
+    runtime.frame(FRAME);
 }
 
 /// Only the service's word for where a machine is begins a line so.

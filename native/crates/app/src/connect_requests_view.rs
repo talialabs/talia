@@ -2,7 +2,7 @@
 //! account's page (`HostRequests.tsx` of the web app). What a machine says of itself can be anything:
 //! the code is what counts, so it is drawn largest, and a machine without one cannot be added.
 
-use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Color, El, ElementInfo, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, NO_MATCH, TITLE};
 use talia_native_client::connect::{Decision, HostRequest};
@@ -148,9 +148,8 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
     )
 }
 
-/// "Machines waiting to join". None when there are none. Where `most` is given the rows are no higher
-/// than that and scroll: anybody can ask, and must not push away what else is there.
-pub(crate) fn section(look: &Look, app: &App, most: Option<f32>) -> Option<El> {
+/// "Machines waiting to join". None when there are none.
+pub(crate) fn section(look: &Look, app: &App) -> Option<El> {
     let known = &app.connect_requests.list;
     if known.all.is_empty() && known.problem.is_none() {
         return None;
@@ -184,20 +183,45 @@ pub(crate) fn section(look: &Look, app: &App, most: Option<f32>) -> Option<El> {
     let now = app.time();
     let rows = known.all.iter().map(|one| waiting(look, app, one, now));
     let rows: Vec<El> = problem.into_iter().chain(rows).collect();
-    let rows = card(look, rows).key("join-rows");
-    let rows = match most {
-        Some(most) => rows.max_h(most).scroll(ScrollSpec {
-            stick_bottom: false,
-        }),
-        None => rows,
-    };
     Some(
         col()
             .key("join-requests")
             .gap(12.0)
             .child(heading(look, HEADING))
-            .child(rows),
+            .child(card(look, rows).key("join-rows")),
     )
+}
+
+fn row_key(request: &HostRequest) -> String {
+    format!("join:{}", request.id)
+}
+
+fn code_key(request: &HostRequest) -> String {
+    format!("join-code:{}", request.id)
+}
+
+/// Lets in the machine of a row whose code is seen: the page scrolls, and a button can be on the window
+/// without it. A key needs the whole row, as nothing else says which one it presses. Where that is not
+/// so the row is shown instead.
+fn add_if_seen(request: &HostRequest, tx: &mut Tx) {
+    let request = request.clone();
+    let needed = if tx.press_point().is_none() {
+        row_key(&request)
+    } else {
+        code_key(&request)
+    };
+    tx.read_elements(move |app: &mut App, shown, tx| {
+        let sees = |one: &ElementInfo| {
+            let mut sides = one.rect.iter().zip(one.visible);
+            let whole = sides.all(|(side, seen)| (side - seen).abs() < 1.0);
+            whole && !one.exiting && one.key.as_ref() == Some(&needed)
+        };
+        if shown.iter().any(sees) {
+            app.answer_host_request(&request, Decision::Approve);
+        } else {
+            tx.scroll_into_view(row_key(&request));
+        }
+    });
 }
 
 fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
@@ -213,7 +237,10 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
             .disabled(busy)
             .on_press(meant_here(move |app: &mut App, tx: &mut Tx| {
                 if app.takes_request_presses(tx) {
-                    app.answer_host_request(&pressed, decision);
+                    match decision {
+                        Decision::Approve => add_if_seen(&pressed, tx),
+                        Decision::Reject => app.answer_host_request(&pressed, decision),
+                    }
                 }
             }))
             .build(&look.kit)
@@ -233,7 +260,7 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
     let compares = match &request.code {
         Some(code) => vec![
             text(code.clone())
-                .key(format!("join-code:{id}"))
+                .key(code_key(request))
                 .font(look::TITLE.mono())
                 .color(look.text)
                 .selectable(true),
@@ -246,8 +273,15 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
         None => vec![no_match(look)],
     };
     let asked = format!("Requested {}", issues::ago_millis(request.created, now));
+    let place = row_key(request);
     row()
-        .key(format!("join:{id}"))
+        .key(place.clone())
+        // Tab shows the button alone, and what is to be compared stands below it.
+        .on_focus_within_change(move |_: &mut App, within, tx: &mut Tx| {
+            if within && tx.focus_visible() {
+                tx.scroll_into_view(place.clone());
+            }
+        })
         .role("listitem")
         .px(16.0)
         .py(12.0)
