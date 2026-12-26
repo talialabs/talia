@@ -181,7 +181,7 @@ fn settings(app: &mut App, tx: &mut Tx) {
 fn new_thread(app: &mut App, tx: &mut Tx) {
     reopen(app, tx);
     if behind(app, Front::Nothing).is_some() {
-        app.new_thread_asked(tx);
+        app.new_thread_asked(false, tx);
     }
 }
 

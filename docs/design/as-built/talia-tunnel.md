@@ -74,6 +74,8 @@ What this does not cover:
 service and lends it here: `TunnelFeature` provides `Lent`. The same connector
 holds it open, with the same check of where it leads. One is open at a time, and
 the user's own goes first. `status.json` is only about the user's own.
+`Lent::restart` has its program end and another start, for when the lender knows
+that Cloudflare lost it.
 
 **The program** (`relay_client.rs`, after `relayClient.ts`): the one
 `T3CODE_CLOUDFLARED_PATH` names, else talia's own copy of the pinned 2026.12.2 in

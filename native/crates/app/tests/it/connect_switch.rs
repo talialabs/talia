@@ -174,6 +174,40 @@ fn the_switch_links_the_machine_and_says_what_happens() {
     assert_eq!(titles(&mut runtime)[0], "Talia Connect unlinked");
 }
 
+/// How far the knob is from the left edge of its track.
+fn knob(runtime: &Runtime<App>) -> f32 {
+    let all = runtime.elements();
+    let track = all
+        .iter()
+        .position(|one| one.key.as_deref() == Some(SWITCH));
+    let track = track.expect("the switch");
+    let knob = all.iter().rfind(|one| one.parent == Some(track));
+    knob.expect("the knob").rect[0] - all[track].rect[0]
+}
+
+#[test]
+fn the_knob_goes_with_the_switch() {
+    const LEFT: f32 = 2.0;
+    const RIGHT: f32 = 14.0;
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    assert_eq!(knob(&runtime), LEFT);
+    press(&mut runtime, SWITCH);
+    assert_eq!((switch(&runtime), knob(&runtime)), (HELD, RIGHT));
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Step(LinkStep::Opening));
+    settle(&mut runtime);
+    assert_eq!((switch(&runtime), knob(&runtime)), (HELD, RIGHT));
+    end(&mut runtime, Told::Done(Ok(None)), &ours(&stage));
+    let main = runtime.state.main_mut().expect("the main screen");
+    may_everything(main, "remote-reachable");
+    settle(&mut runtime);
+    assert_eq!((switch(&runtime), knob(&runtime)), (ON, RIGHT));
+    // Off again, as the machine says it by itself.
+    state_is(&mut runtime, &unlinked());
+    assert_eq!((switch(&runtime), knob(&runtime)), (OFF, LEFT));
+}
+
 #[test]
 fn why_it_failed_stands_in_the_row() {
     let stage = Stage::new();

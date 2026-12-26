@@ -11,7 +11,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
 
 const QUOTE: &str = "[Assistant quote](t3-citation://v1/environment/t1/message-source?text=";
 
@@ -180,6 +180,69 @@ fn a_sent_message_shows_what_it_quotes() {
     // Its card goes to the answer it quotes, as a search's result does.
     press(&mut runtime, "quote-card");
     assert_eq!(main_of(&runtime).found_row(), Some("source"));
+}
+
+/// Time goes by, and the window looks at its clock as when woken.
+fn pass(runtime: &mut Runtime<App>, seconds: f64) {
+    later(seconds);
+    settle(runtime);
+}
+
+/// Where everything in the conversation stands.
+fn places(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
+    let elements = runtime.elements().into_iter();
+    let rows = elements.filter(|one| one.path.contains("/rows/"));
+    rows.map(|one| (one.path.to_string(), one.rect)).collect()
+}
+
+#[test]
+fn the_light_on_a_quoted_answer_goes_by_itself_and_moves_nothing() {
+    let mut runtime = scene_timed("quoted", goes_on);
+    let light = |runtime: &Runtime<App>| main_of(runtime).found_light();
+    for _ in 0..2 {
+        press(&mut runtime, "quote-card");
+        assert_eq!(light(&runtime), 0, "it comes with a pulse");
+        pass(&mut runtime, 1.5);
+        assert_eq!(light(&runtime), 255);
+        let lit = places(&runtime);
+        assert!(lit.iter().any(|(path, _)| path.contains("found-message")));
+        pass(&mut runtime, 1.2);
+        let fading = light(&runtime);
+        assert!(fading > 0 && fading < 255, "{fading}");
+        pass(&mut runtime, 0.3);
+        assert_eq!(light(&runtime), 0);
+        assert_eq!(places(&runtime), lit);
+        // What was opened for it stays open.
+        assert_eq!(main_of(&runtime).found_row(), Some("source"));
+    }
+}
+
+#[test]
+fn the_light_does_not_come_back_with_the_thread() {
+    let mut runtime = scene_timed("quoted", goes_on);
+    press(&mut runtime, "quote-card");
+    pass(&mut runtime, 1.5);
+    for thread in ["t2", "t1"] {
+        runtime.update(move |app, _| {
+            app.main_mut().expect("the main screen").open_thread(thread);
+        });
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).found_light(), 0, "{thread}");
+    }
+}
+
+#[test]
+fn with_reduced_motion_the_light_does_not_pulse() {
+    let mut runtime = scene_timed("quoted", goes_on);
+    runtime.set_system_reduced_motion(true);
+    settle(&mut runtime);
+    press(&mut runtime, "quote-card");
+    for _ in 0..4 {
+        assert_eq!(main_of(&runtime).found_light(), 255);
+        pass(&mut runtime, 0.5);
+    }
+    pass(&mut runtime, 1.0);
+    assert_eq!(main_of(&runtime).found_light(), 0);
 }
 
 #[test]

@@ -422,3 +422,81 @@ fn a_way_that_could_not_be_taken_out_of_the_file_keeps_its_token() {
     let left = ring.0.lock().expect("the entries").clone();
     assert_eq!(left.into_values().collect::<Vec<_>>(), ["of the tailnet"]);
 }
+
+/// "Add route": nothing that is there gives its place, and no token goes with another address.
+#[test]
+fn a_way_that_is_added_leaves_every_other_one_and_its_token() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let ring = Arc::new(Ring::default());
+    let store = Store::new(folder.path().join("app")).kept_in(ring.clone());
+    store.make_folder().expect("a folder");
+    let desk = json!({
+        "origin": "http://desk:3773", "environmentId": "desk", "label": "Desk", "token": "of the desk",
+    });
+    let file = json!({ "current": "desk", "sessions": [three_ways(), desk] });
+    std::fs::write(store.file(), file.to_string()).expect("written");
+    store.settle().expect("settled");
+    let ways = || store.machines_by_way().1.remove("studio").expect("saved");
+    let tokens = || ring.0.lock().expect("the entries").clone();
+    let before = tokens();
+
+    // At an address that it has, with or without the slash, nothing changes.
+    for known in [LAN.to_owned(), format!("{LAN}/")] {
+        let added = store.add_way(&session(&known, "another one"));
+        assert_eq!(added.expect("the file"), Added::Known);
+    }
+    assert_eq!(tokens(), before);
+
+    // The kind it is of says its place, and among those it is the first.
+    let new = "https://studio.example.com";
+    let added = store.add_way(&session(new, "of the new one"));
+    assert_eq!(added.expect("the file"), Added::Saved);
+    assert_eq!(ways(), [LAN, TAILNET, new, CONNECT]);
+    let mut all = before.clone();
+    all.insert(format!("studio {new}"), "of the new one".to_owned());
+    assert_eq!(tokens(), all);
+    let near = "http://192.168.7.7:3773";
+    let added = store.add_way(&session(near, "of the near one"));
+    assert_eq!(added.expect("the file"), Added::Saved);
+    assert_eq!(ways(), [near, LAN, TAILNET, new, CONNECT]);
+    // The one that is shown is another one.
+    let current = store.load().expect("open").environment_id;
+    assert_eq!(current, "desk");
+
+    // One over SSH, and no second one.
+    let ssh = |name: &str| {
+        let target = crate::ssh::Target::typed(name, "", "").expect("a name");
+        target.saved_origin()
+    };
+    let added = store.add_way(&session(&ssh("studio"), "of the tunnel"));
+    assert_eq!(added.expect("the file"), Added::Saved);
+    assert_eq!(ways(), [near, LAN, TAILNET, new, &ssh("studio"), CONNECT]);
+    let before = tokens();
+    let added = store.add_way(&session(&ssh("other"), "of the other tunnel"));
+    assert_eq!(added.expect("the file"), Added::OverSsh);
+    assert_eq!(tokens(), before);
+
+    // Not where it cannot be written, and not for a server that is gone.
+    let next = super::super::beside(&store.file(), "new");
+    std::fs::create_dir_all(next.join("in the way")).expect("a folder");
+    let late = session("https://late.example.com", "of a late one");
+    store.add_way(&late).expect_err("not written");
+    assert_eq!(tokens(), before);
+    std::fs::remove_dir_all(next).expect("gone");
+    store.remove("studio").expect("removed");
+    assert_eq!(store.add_way(&late).expect("the file"), Added::Gone);
+    let left: Vec<_> = tokens().into_values().collect();
+    assert_eq!(left, ["of the desk"]);
+}
+
+#[test]
+fn a_machine_of_the_account_gets_a_way_of_its_own_and_keeps_that_one() {
+    let mut one = entry(json!({
+        "origin": CONNECT, "environmentId": "studio", "label": "In the account", "token": "",
+    }));
+    assert_eq!(one.refuses(LAN), None);
+    one.add(session(LAN, "of the lan"));
+    assert_eq!(one.origins(), [LAN, CONNECT]);
+    // It has the name that the machine itself says.
+    assert_eq!(one.session, session(LAN, "of the lan"));
+}

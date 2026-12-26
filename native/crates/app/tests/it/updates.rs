@@ -650,7 +650,6 @@ fn no_key_reaches_the_page_beneath_the_removal_question() {
         let mut config = main.server_config().value().clone();
         config["keybindings"] = json!([
             rule("sidebar.toggle", "b"),
-            rule("navigation.back", "["),
             rule("commandPalette.toggle", "k"),
             rule("chat.new", "n"),
         ]);
@@ -666,7 +665,7 @@ fn no_key_reaches_the_page_beneath_the_removal_question() {
         logo: mac,
         ..Mods::default()
     };
-    for letter in ['b', '[', 'k', 'n'] {
+    for letter in ['b', 'k', 'n'] {
         let key = Key::Command(letter);
         runtime.key(KeyEvent { key, mods });
         settle(&mut runtime);

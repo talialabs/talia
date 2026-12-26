@@ -381,7 +381,8 @@ pub struct Connector {
     metrics: Option<Http>,
     state: watch::Sender<State>,
     program: watch::Sender<Option<Program>>,
-    lent: bool,
+    /// Of a lent tunnel: which program its lender wants to start again.
+    lent: Option<watch::Receiver<Option<u32>>>,
 }
 
 /// The programs that ran for this state directory, and no others.
@@ -414,15 +415,16 @@ impl Connector {
             metrics: Http::new(true),
             state: watch::channel(State::Starting).0,
             program: watch::channel(None).0,
-            lent: false,
+            lent: None,
         }
     }
 
     /// For a tunnel that the user did not make: whoever lent it repairs it, so
-    /// the log does not say how the user would.
+    /// the log does not say how the user would. `restarts` is
+    /// [`Lent::restarts`](crate::Lent::restarts).
     #[must_use]
-    pub(crate) fn lent(mut self) -> Self {
-        self.lent = true;
+    pub(crate) fn lent(mut self, restarts: watch::Receiver<Option<u32>>) -> Self {
+        self.lent = Some(restarts);
         self
     }
 
@@ -465,10 +467,10 @@ impl Connector {
         // Once for each reason, not at each try.
         if *self.state.borrow() != State::Failed(failure.clone()) {
             match &failure {
-                Failure::Token(_) if self.lent => {
+                Failure::Token(_) if self.lent.is_some() => {
                     tracing::warn!("Cloudflare does not accept the run token of the lent tunnel");
                 }
-                Failure::Elsewhere(where_to) if self.lent => {
+                Failure::Elsewhere(where_to) if self.lent.is_some() => {
                     tracing::warn!("The settings of the lent tunnel lead {where_to}; it is ended");
                 }
                 failure => tracing::error!("There is no tunnel. {failure}"),
@@ -695,6 +697,11 @@ impl Connector {
         stop: &CancellationToken,
     ) -> Ended {
         let pid = started.pid;
+        let mut restarts = self.lent.clone();
+        if let Some(restarts) = &mut restarts {
+            // What was asked before was about another program.
+            restarts.mark_unchanged();
+        }
         self.program.send_replace(Some(Program {
             pid,
             connections: 0,
@@ -742,6 +749,9 @@ impl Connector {
                     tracing::warn!(pid, status, "Relay client exited; restarting");
                     break Ended::Exited { registered: run.registered };
                 }
+                () = is_to_restart(&mut restarts, pid) => Verdict::Restart(
+                    "Cloudflare has no live connection from the relay client; restarting it"
+                ),
                 () = &mut settling => {
                     settling = Box::pin(std::future::pending());
                     run.settled = true;
@@ -780,7 +790,7 @@ impl Connector {
             }
         };
         let mut gone = started.end(&*self.clock).await;
-        if !gone && self.lent {
+        if !gone && self.lent.is_some() {
             tracing::error!(pid, "The relay client of the lent tunnel does not end");
             // Whoever lent it says that it is closed once it is.
             while !gone {
@@ -957,6 +967,18 @@ impl Connector {
         }
         Verdict::GoOn
     }
+}
+
+/// Returns when the lender of the tunnel wants `pid` to start again.
+async fn is_to_restart(restarts: &mut Option<watch::Receiver<Option<u32>>>, pid: u32) {
+    if let Some(restarts) = restarts {
+        while restarts.changed().await.is_ok() {
+            if *restarts.borrow_and_update() == Some(pid) {
+                return;
+            }
+        }
+    }
+    std::future::pending().await
 }
 
 struct Started {

@@ -9,6 +9,7 @@ mod access_extras;
 pub mod acp_registry;
 pub(crate) mod action_copies;
 pub mod activity;
+pub(crate) mod add_way;
 pub(crate) mod adding;
 pub mod alerts;
 pub mod appearance;
@@ -520,6 +521,9 @@ pub struct Pairing {
     pub expected: Option<(String, String)>,
     /// "Pair again" was pressed at this way to this machine: another address takes its place.
     pub(crate) again: Option<(String, String)>,
+    /// "Add route" of the machine that is `expected`: what is paired is one more way to it, and takes
+    /// the place of none.
+    pub(crate) adds_route: bool,
     /// The request this page waits for, by its number in `machines.asking`.
     asked: Option<u64>,
 }
@@ -588,7 +592,7 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads and pages left behind, and those gone back from: of every server, the window's.
+    /// The threads that were left, of every server: the window's.
     trail: going::Trail,
     /// Where the reader left each thread.
     pub(crate) readings: reading_place::Readings,
@@ -1351,7 +1355,17 @@ impl App {
         if self.just_filled() {
             return;
         }
+        // One thing at a time, as in the web app's dialog.
+        if self.ssh.adding() {
+            return;
+        }
         let waker = self.waker.clone();
+        // Another running app may have changed the server that gets a way.
+        let route = self.adds_route_to().map(str::to_owned);
+        if route.is_some() {
+            self.read_machines();
+        }
+        let gone = route.is_some_and(|id| self.name_of(&id).is_none());
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
@@ -1364,7 +1378,14 @@ impl App {
         }
         let read =
             talia_native_client::Pairing::from_fields(&pairing.link.text, &pairing.code.text);
+        // Said before the code is used up: a way that works is not paired anew by this.
+        let known = |link: &talia_native_client::Pairing| {
+            let of = { pairing.expected.as_ref() }.filter(|_| pairing.adds_route);
+            of.is_some_and(|(id, _)| self.machines.has_way_at(id, &link.origin))
+        };
         pairing.phase = match read {
+            Ok(_) if gone => Phase::Refused(add_way::GONE.to_owned()),
+            Ok(link) if known(&link) => Phase::Refused(add_way::KNOWN.to_owned()),
             Ok(link) => {
                 let answer = Latest::default();
                 if let Some(waker) = waker {
@@ -1378,7 +1399,7 @@ impl App {
                     };
                     paired.map_err(|error| error.to_string())
                 });
-                pairing.asked = Some(self.machines.ask(answer));
+                pairing.asked = Some(self.machines.ask(answer, pairing.adds_route));
                 Phase::Asking
             }
             Err(error) => Phase::Refused(error.to_string()),
@@ -1446,18 +1467,19 @@ impl App {
 
     fn take_pairing(&mut self) -> bool {
         let mut any = false;
-        while let Some((number, answer)) = self.machines.answered_pairing() {
+        while let Some(answered) = self.machines.answered_pairing() {
             any = true;
             let pairing = match &mut self.screen {
-                Screen::Pairing(pairing) if pairing.asked == Some(number) => pairing,
+                Screen::Pairing(pairing) if pairing.asked == Some(answered.number) => pairing,
                 _ => {
-                    self.keep_left_pairing(number, answer);
+                    self.keep_left_pairing(answered);
                     continue;
                 }
             };
             pairing.asked = None;
-            match answer {
+            match answered.answer {
                 Err(reason) => pairing.phase = Phase::Refused(reason),
+                Ok(session) if answered.adds_route => self.take_way(session, None, false),
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
                 Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
                     Some(was) => {
@@ -1798,7 +1820,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // What was heard by the microphones just now.
     changed |= app.relay_voice();
     changed |= app.tell_keys();
-    changed |= app.window_asks(tx);
+    changed |= app.window_asks();
     changed |= one_row::pass_keyboard(app, tx);
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
@@ -1918,6 +1940,9 @@ impl Main {
         wakes.at(REWIND, self.rewind_clock(now));
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
+        let (turned, due) = self.found_light_tick(now);
+        changed |= turned;
+        wakes.at(find::LIT, due);
         let (turned, due) = self.segment_tick(now);
         changed |= turned;
         wakes.at(usage_segment::WAKE, due);

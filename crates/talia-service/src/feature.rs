@@ -4,8 +4,11 @@
 //! `cloud/selfUpdate.ts`, and `ServerEnvironment.ts` for what it says.
 //!
 //! A client names a version and nothing else, and only the release that waits is
-//! installed. What does it runs outside the service (`press.rs`), because the
-//! server ends on the way.
+//! installed. One that names a newer release than waits here, as talia's app does
+//! that is newer itself, makes the server look at once and not at the next hour:
+//! the same look with the same checks, for the newest release of this server's
+//! own channel, whatever was named. What installs it runs outside the service
+//! (`press.rs`), because the server ends on the way.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,6 +39,11 @@ const AGAIN: Duration = Duration::from_secs(60 * 60);
 const LOOK: Duration = Duration::from_millis(250);
 /// And every how many of these, whether that program is still there.
 const ASK: u32 = 20;
+/// How often, and how many times, a release that lacks its files for a moment is
+/// looked at again for somebody who pressed: five minutes.
+const PUBLISHED: (Duration, u32) = (Duration::from_secs(30), 10);
+/// What a client can show meanwhile.
+const PUBLISHING: &str = "Its files are being published…";
 
 /// How far a press is.
 enum Step {
@@ -75,6 +83,10 @@ struct Updates {
     environment: Need<dyn Environment>,
     notices: Need<dyn LifecycleNotices>,
     waits: Mutex<Option<waiting::Release>>,
+    /// Why it cannot update itself, in words for a person.
+    cannot: Mutex<Option<String>>,
+    /// Held while somebody looks for a newer release: the hour or a press.
+    looking: tokio::sync::Mutex<()>,
     installing: AtomicBool,
 }
 
@@ -106,6 +118,18 @@ impl ServerUpdates for Updates {
         })
     }
 
+    fn installation(&self) -> Map<String, Value> {
+        let release = release::of_package(&self.around.own);
+        let release = release.map(|release| ("release".to_owned(), json!(release)));
+        let cannot = self.cannot.lock().unwrap_or_else(PoisonError::into_inner);
+        let updates = match &*cannot {
+            Some(why) => ("cannotUpdate".to_owned(), json!(why)),
+            // A press may name any newer release of the channel.
+            None => ("updatesTo".to_owned(), json!("newest")),
+        };
+        release.into_iter().chain([updates]).collect()
+    }
+
     fn outcome(&self) -> Option<Value> {
         let record = journal::read(&self.journal())?;
         record.outcome(release::of_package(&self.around.own))
@@ -124,6 +148,13 @@ impl Updates {
 
     fn set_waits(&self, waits: Option<waiting::Release>) {
         *self.waits.lock().unwrap_or_else(PoisonError::into_inner) = waits;
+    }
+
+    /// Whether the organisation of this machine lets it update itself now.
+    fn see_policy(&self) {
+        let Some(own) = &self.own else { return };
+        let cannot = ahead::forbidden(&self.around, release::Channel::of(own));
+        *self.cannot.lock().unwrap_or_else(PoisonError::into_inner) = cannot;
     }
 
     /// The package of `waits`, looked at once more before it is installed, here
@@ -159,6 +190,11 @@ impl Updates {
                 () = clock.sleep(wait) => {}
             }
             wait = AGAIN;
+            let _one = tokio::select! {
+                () = stop.cancelled() => return,
+                one = self.looking.lock() => one,
+            };
+            self.see_policy();
             if self.installing.load(Ordering::SeqCst) {
                 continue;
             }
@@ -177,7 +213,8 @@ impl Updates {
                     warned = None;
                     self.set_waits(waits);
                 }
-                Err(why) => {
+                Err(unfit) => {
+                    let why = unfit.why;
                     // A policy says the same every hour.
                     if warned.as_ref() != Some(&why) {
                         tracing::warn!(
@@ -192,6 +229,66 @@ impl Updates {
                 }
             }
         }
+    }
+
+    /// `target` is the name of a release of this server's own channel. What
+    /// upstream's clients ask for is none of talia.
+    fn could_be(&self, own: &str, target: &str) -> bool {
+        target != self.speaks
+            && release::is_exact(target)
+            && release::Channel::of(target) == release::Channel::of(own)
+    }
+
+    /// The release that `payload` names, when it is one that this server could
+    /// have and that is newer than what waits.
+    fn unseen(&self, payload: &Value) -> Option<String> {
+        let own = self.own.as_ref()?;
+        let target = payload["targetVersion"].as_str()?.trim();
+        if !self.could_be(own, target)
+            || ahead::forbidden(&self.around, release::Channel::of(own)).is_some()
+        {
+            return None;
+        }
+        let waits = self.waits();
+        let newest = waits.as_ref().map_or(own, |waits| &waits.version);
+        release::compare(target, newest)
+            .is_gt()
+            .then(|| target.to_owned())
+    }
+
+    /// Looks now, because somebody knows of `target`. Gives the newest release,
+    /// which is that one or a newer one. `comes` is called while its files are
+    /// still being put there.
+    async fn look_now(&self, target: &str, comes: impl Fn()) -> Result<waiting::Release, Refused> {
+        let _one = self.looking.lock().await;
+        let has_it = |waits: &waiting::Release| release::compare(&waits.version, target).is_ge();
+        // Whoever had the lock can have fetched it.
+        if let Some(waits) = self.waits().filter(has_it) {
+            return Ok(waits);
+        }
+        let clock = Arc::clone(&self.env.get().clock);
+        let (pause, mut tries) = PUBLISHED;
+        let waits = loop {
+            // What failed its checks an hour ago is tried again for a person.
+            match ahead::look(&self.around, self.speaks, &mut None).await {
+                Ok(waits) => break waits,
+                Err(unfit) if unfit.comes && tries > 0 => {
+                    tries -= 1;
+                    comes();
+                    clock.sleep(pause).await;
+                }
+                Err(unfit) => {
+                    self.set_waits(ahead::newer(&self.around));
+                    return Err(unfit.why);
+                }
+            }
+        };
+        self.set_waits(waits.clone());
+        waits.filter(has_it).ok_or_else(|| {
+            Refused(format!(
+                "talia {target} is not among the releases yet. Nothing was changed."
+            ))
+        })
     }
 
     /// The release that `payload` asks for.
@@ -209,9 +306,13 @@ impl Updates {
             )));
         };
         let target = payload["targetVersion"].as_str().unwrap_or_default().trim();
+        // The hour can have brought a newer one than the client has heard of.
+        let is_passed = self.could_be(own, target)
+            && release::compare(target, own).is_gt()
+            && release::compare(target, &waits.version).is_lt();
         // A client that is of the version this server speaks asks for that, and
         // means the one that waits (`environment.rs` in talia-web).
-        if [self.speaks, &waits.version, &waits.speaks].contains(&target) {
+        if is_passed || [self.speaks, &waits.version, &waits.speaks].contains(&target) {
             return Ok(waits);
         }
         Err(refusal(format!(
@@ -230,7 +331,29 @@ impl Updates {
     ) -> Result<(), RpcError> {
         // Nobody listening any more is fine.
         let say = |step| drop(steps.send(step));
-        let waits = self.asked(&payload)?;
+        let is_staging = payload["stageOnly"] == true;
+        let id = self.env.get().uuids.v4();
+        let waits = match self.unseen(&payload) {
+            Some(_) if self.installing.load(Ordering::SeqCst) => {
+                return Err(refusal(ONE_AT_A_TIME));
+            }
+            Some(target) => {
+                let mut stage = json!({ "stage": "downloading" });
+                if !is_staging {
+                    stage["updateId"] = json!(id);
+                }
+                say(Step::Stage(stage.clone()));
+                stage["note"] = json!(PUBLISHING);
+                let comes = || say(Step::Stage(stage.clone()));
+                let looked = self.look_now(&target, comes).await;
+                looked.inspect_err(|why| {
+                    if !is_staging {
+                        self.not_found(&id, &target, &why.0);
+                    }
+                })?
+            }
+            None => self.asked(&payload)?,
+        };
         let result = |id: Option<&str>| {
             let mut result = json!({ "targetVersion": waits.speaks, "method": "boot-service" });
             if let Some(id) = id {
@@ -238,7 +361,7 @@ impl Updates {
             }
             result
         };
-        if payload["stageOnly"] == true {
+        if is_staging {
             if self.installing.load(Ordering::SeqCst) {
                 return Err(refusal(ONE_AT_A_TIME));
             }
@@ -250,7 +373,6 @@ impl Updates {
         if self.installing.swap(true, Ordering::SeqCst) {
             return Err(refusal(ONE_AT_A_TIME));
         }
-        let id = self.env.get().uuids.v4();
         let stage = |stage: &str| {
             say(Step::Stage(
                 json!({ "stage": stage, "updateId": id, "targetVersion": waits.speaks }),
@@ -307,6 +429,27 @@ impl Updates {
         let logs = path.with_file_name("logs");
         let handed = service.manager.hand_over(program, &words, &logs).await;
         handed.inspect_err(|why| self.failed(record, &why.0))
+    }
+
+    /// Notes for a client that lost the connection during the download that there
+    /// is no update to wait for. One that a program outside is at stays noted.
+    fn not_found(&self, id: &str, target: &str, why: &str) {
+        let is_open = |record: Record| record.status.is_open();
+        if journal::read(&self.journal()).is_some_and(is_open) {
+            return;
+        }
+        let record = Record {
+            id: id.to_owned(),
+            from_version: self.speaks.to_owned(),
+            from_release: self.own.clone().unwrap_or_default(),
+            target_version: self.speaks.to_owned(),
+            release: target.to_owned(),
+            status: Status::Pending,
+            tries: 0,
+            reason: None,
+            begun: None,
+        };
+        self.failed(record, why);
     }
 
     /// Notes that an update ended that nobody else will say anything of.
@@ -442,6 +585,7 @@ impl Feature for SelfUpdateFeature {
     fn register(&self, app: &mut Registry) {
         let own = ahead::own_release(&self.around).filter(|_| self.serves);
         let waits = own.and_then(|_| ahead::newer(&self.around));
+        let cannot = ahead::why_not(&self.around, self.serves).map(str::to_owned);
         let updates = Arc::new(Updates {
             around: Arc::clone(&self.around),
             speaks: self.speaks,
@@ -451,8 +595,11 @@ impl Feature for SelfUpdateFeature {
             environment: app.needs::<dyn Environment>(),
             notices: app.needs::<dyn LifecycleNotices>(),
             waits: Mutex::new(waits),
+            cannot: Mutex::new(cannot),
+            looking: tokio::sync::Mutex::default(),
             installing: AtomicBool::new(false),
         });
+        updates.see_policy();
         app.provides::<dyn ServerUpdates>(updates.clone());
         app.stream(
             "server.updateServerWithProgress",

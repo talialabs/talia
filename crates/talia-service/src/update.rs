@@ -306,13 +306,10 @@ impl Around {
         package: &Path,
     ) -> Result<Option<u32>, Unfit> {
         // Room comes, and a disk that did not answer once does the next time.
-        let now = |why: Refused| Unfit {
-            why,
-            for_good: false,
-        };
+        let now = <Unfit as From<Refused>>::from;
         let ever = |why: String| Unfit {
-            why: Refused(why),
             for_good: true,
+            ..Unfit::from(Refused(why))
         };
         let state = server::state(base_dir);
         let last = talia_store::last_migration(&state).map_err(|error| now(unseen(&error)))?;

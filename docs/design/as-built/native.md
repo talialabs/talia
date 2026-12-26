@@ -259,7 +259,11 @@ draft is kept as the words (`Main::draft_words`).
   (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
   the first of them win again.
 - A press on a sent message's card goes to the quoted message, in this thread or
-  another.
+  another. The light on its row, and on that of a search result, goes by itself by
+  the times of `AssistantCitationSource.tsx` (`app/src/app/find/light.rs`). The row
+  stays `Main::found_row` after it: the parts opened for it must not close. Missing:
+  the web app lights the quoted words alone, which may run over several blocks, and
+  opens its find in the thread for a search result.
 - A `t3-context://` link in the words is a chip too, whatever its kind.
   `quotes::context_links` reads them; what a kind's record is belongs to whoever
   writes it.
@@ -1903,9 +1907,10 @@ the sidebar and the palette show all projects.
   `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
   closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
   workflows go on as they were left: a file may be half written.
-- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
-  row of places (`Trail`) is the window's and each place has its server: one of another server
-  shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
+- Unlike the web app there is no Back and Forward through what was open: no buttons, and
+  `navigation.back` and `navigation.forward` are no commands here, whatever keys the server sends
+  for them (`shortcuts::left_out`). The settings and the usage have a cross and Escape, a page has
+  "Back" at the foot of the list, which goes to the thread left last (`app/going.rs`, `Trail`).
 - Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
@@ -2791,6 +2796,10 @@ field a name or a placeholder, a list its rows (a line alone that says there is
 nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
+Four questions that stand in their page keep Tab with `keys::holds_tab` and are
+not modal, the pointer stays free beside them: before a machine is removed, before
+a route is removed, before a machine is deregistered and before signing out of
+Talia Connect. The one about the local environment does not keep Tab yet.
 
 #### A try with VoiceOver (for a person with a Mac)
 
@@ -4856,10 +4865,9 @@ on this device (`sidebarThreadList`) and holds at once.
 - A wake by the clock and results that no longer count as unread move rows without any news from a
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
-- The first row has search, the project filter and a new thread beside the ways (`short_list/top.rs`), in a
-  list of 256 and wider; a narrower one has the two rows of the cards. The mark stands there
-  only where there is room, so not at 256.
-- A difference from the fork: in a list under 318 the open field takes the place of Hide, Back and Forward
+- The first row has search, the project filter and a new thread beside "Hide sidebar" (`short_list/top.rs`),
+  in a list of any width. The mark stands there from 230, and the logo from 296.
+- A difference from the fork: in a list under 262 the open field takes the place of "Hide sidebar"
   too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
   field then shows one letter of what is typed, or none.
 - The results of a search and the project folders are those of the cards.
@@ -5058,6 +5066,36 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   left once the file is read again (`App::follow_saved`).
 - One way over SSH for each machine: `ssh.json` and all that the app holds for SSH go by the machine. Upstream
   can have several. It ends when no way over SSH is left (`App::keeps_ssh`).
+- "Add route" (`add_way.rs`) is upstream's `AddEnvironmentDialog` with a `targetEnvironment`, on the pairing
+  page. What answers has to say that it is this machine before the one-time code is sent, over SSH before a
+  code is even asked for (upstream asks for the code first there). `Store::add_way` only ever adds: no other
+  way gives its place, which server is shown does not change, and a token that could not be kept in the file
+  is taken out of the Keychain again, so there is no "Save again" for it. The screen of the machine stays; its
+  client is told of the way with the token that was just given (`App::begin_added_way`), so the Keychain is
+  not asked. An answer that comes after the page was left is kept all the same, unless the machine was
+  removed. Different from upstream: an address that the machine has already is refused in words, before the
+  code is used. There a second pairing renews that way's token; here that is "Pair again" at the way, which
+  is offered when its token is refused or gone. This computer's own server has no list and no "Add route".
+  The page does one thing at a time, as the dialog: while one way is being added the others cannot be begun.
+- An attempt over SSH whose page is left is given up until its code is asked for (`OneCode` in `app/ssh.rs`);
+  from then on it goes on and is kept (`registerSshConnection` in upstream's `onboarding.ts`, which goes on from
+  the start). A question that nobody sees the page of any more is so not asked. Until that one has ended, the
+  same machine is not added over SSH again: that would use a second code.
+- SSH may ask for a password, so where another way comes before it the connection over SSH is made only
+  once it is needed (`App::ssh_when_needed`): the machine has been away for 3 s, or 10 s where a way comes after
+  SSH or Talia Connect is among the ways, which are waited for (at the start the sign-in is read first), and the
+  time that the computer slept does not count; or SSH was put first, also after a failed try, as `reorderRoutes` in upstream's
+  `registry.ts` makes a new connection. One that failed is else tried once more after the machine was reached in
+  between. One that ends waits in the same way. "Connect" on the row makes it at once.
+- While any other way carries the machine, also Talia Connect behind SSH, SSH is not begun. Upstream's
+  `checkBetterRoutes` (`supervisor.ts`) goes over only to a route that says "ready", and `checkRoute` in
+  `driver.ts` says "unchecked" of SSH. Only when it connects does upstream begin SSH before Connect; here Connect
+  gets its 10 s first. Another copy of the app may have taken the way over SSH or the machine away, and this one
+  hears of that only when it reads the file: so it does that before each `ssh` for a saved machine
+  (`App::ssh_was_taken_away`), and nothing asks for a password that nobody needs.
+- Whoever answers can claim to be a saved machine, so "Add environment" asks also where nothing goes for it: a
+  machine known over Talia Connect alone gets the address or SSH beside that, and the question says so. The
+  made-up addresses (`.invalid`) are never shown (`ssh_view::name_of_way`).
 - It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of
   the sign-in (`Store::remove_left`), and when the account does not list the machine any more
   (`Store::leave_account`), which a second list has to say, asked for after the first: another running
@@ -5079,9 +5117,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   After another own way has become the first, the next start has no copy to show until it is connected.
 - SSH that does not get there (away from home) is no such case: the door is open and leads nowhere, so the
   client is there and the account is the next way.
-- Not built: adding a further way of its own to a machine from the list; upstream's memory of the way that
-  worked last, for the start; learned routes. `checkHttpOrigin` is no check of a pairing link: upstream asks
-  by it whether the HTTP address still answers after an upload or a picture failed.
+- Not built: upstream's memory of the way that worked last, for the start; learned routes. `checkHttpOrigin` is no
+  check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
 ### Linking a machine (`connect/link.rs`)
 
@@ -5835,7 +5872,8 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   lines, the code in colours and, for a part of a file, the line numbers.
 - The marks at the left edge are as wide as the free edge allows and stay hidden until the pointer is
   there when it is narrower than 48.
-- A subagent's thread has "Subagent of … on …" over its rows, also where the parent is on another machine.
+- A subagent's thread has "Subagent of …" over its rows, which opens the parent ("… on …" for one on another
+  machine). The web app names the parent in the thread's header too; here the title is a tab, so there is none.
 
 ## Fold each turn's work
 
@@ -6026,10 +6064,10 @@ in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
 
 - **Where:** the drawn name with タリア under it (`name-ja.svg`), one picture called "talia", at the top of the list, on the
-  first pairing screen, the welcome and About. In a list narrower than 255 there is no room for it: the mark, the t, stands
-  there instead; the web app keeps its name in sight too, by not letting the list get narrower than it.
-- **The mark's cut is open** while a thread of the list works or starts, on any server in the list; so only a narrow list
-  shows that. It is one drawing in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced
+  first pairing screen, the welcome and About. The cards' list has room for it at every width. The short list has it from
+  296; a narrower one has the mark, the t, and one under 230 neither.
+- **The mark's cut is open** while a thread of the list works or starts, on any server in the list; so only a narrow
+  short list shows that. It is one drawing in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced
   motion to stop. The opening and the blink of `mark-opens.gif` are not built.
 - **Colours** are the files' own, by whether the look is dark, also under a theme of the user's.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry

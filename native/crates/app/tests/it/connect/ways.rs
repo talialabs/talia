@@ -10,7 +10,11 @@ use talia_native_client::first_run::Marker;
 
 use super::*;
 
+#[cfg(unix)]
+mod add;
 mod list;
+#[cfg(unix)]
+mod needed;
 #[cfg(unix)]
 mod shut;
 
@@ -278,6 +282,8 @@ fn another_copy_of_the_app_takes_the_way_only_from_its_own_sign_in() {
     until(&mut runtime, "its own way alone", |_| {
         ways(&stage) == [&*door.origin]
     });
+    // The other looks for the sign-in once each time that it asks.
+    until_forgotten(&stage, &mut runtime);
     asks_again(&mut other);
     until(&mut other, "the end there", |runtime| {
         runtime.state.connect_who().is_none()

@@ -240,11 +240,16 @@ fn a_held_key_does_not_remove_a_machine() {
         assert!(runtime.find(row).is_some());
     };
     for code in [SPACE, ENTER] {
+        // The question of the round before keeps the keyboard until "Cancel", which has it.
+        if runtime.find("remove-confirm").is_some() {
+            stroke(&mut runtime, SPACE, false);
+            assert!(runtime.find("remove-confirm").is_none());
+        }
         tab_to(&mut runtime, "machine-remove:laptop");
         stroke(&mut runtime, code, false);
         hold(&mut runtime, code);
     }
-    // The question stands, from Space; "Cancel" has the keyboard.
+    // The question stands, from Return; "Cancel" has the keyboard.
     if runtime.find("remove-confirm").is_none() {
         tab_to(&mut runtime, "machine-remove:laptop");
         stroke(&mut runtime, SPACE, false);

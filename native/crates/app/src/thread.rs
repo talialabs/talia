@@ -358,16 +358,37 @@ fn bare(look: &Look, main: &Main, words: &str) -> El {
     }
 }
 
-/// Over the first message of a thread that an agent on another machine delegated: whose subagent it
-/// is, and the way there where this app has that machine (`TimelineSystemDivider`).
+/// Over the first message of a subagent's thread: whose it is, and the way there. A parent on another
+/// machine can be opened where this app has that machine (`TimelineSystemDivider`).
 fn delegated(app: &App, main: &Main, dark: bool) -> Option<El> {
+    if let Some((parent, title)) = main.parent_agent() {
+        let pane = main.pane();
+        let line = subagent_of(app, title, dark);
+        let line = opens_parent(app, line, dark).on_press(move |app: &mut App| {
+            if let Some(main) = app.main_with_mut(pane) {
+                main.in_pane(pane, |main| main.open_thread(&parent));
+            }
+        });
+        return Some(over_the_first(app, main, dark, line));
+    }
     let parent = app.delegator(main)?;
-    let look = app.look(dark);
     let named = match &parent.on {
         Some(on) => format!("{} on {on}", parent.title),
         None => parent.title.clone(),
     };
-    let line = rows::work_line(&icons::AGENT, look.muted)
+    let line = subagent_of(app, named, dark);
+    let line = match parent.paired {
+        true => opens_parent(app, line, dark).on_press(move |app: &mut App, tx: &mut Tx| {
+            app.open_delegator(tx, &parent.machine, &parent.thread);
+        }),
+        false => line.role("note"),
+    };
+    Some(over_the_first(app, main, dark, line))
+}
+
+fn subagent_of(app: &App, named: String, dark: bool) -> El {
+    let look = app.look(dark);
+    rows::work_line(&icons::AGENT, look.muted)
         .key("subagent-of")
         .label(format!("Subagent of {named}"))
         .child(text("Subagent of").font(WORK).color(look.muted))
@@ -377,26 +398,25 @@ fn delegated(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .color(look.text)
                 .min_w(0.0)
                 .truncate(),
-        );
-    let line = match parent.paired {
-        true => line
-            .role("button")
-            .focusable(true)
-            .help("Open parent thread")
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                app.open_delegator(tx, &parent.machine, &parent.thread);
-            }),
-        false => line.role("note"),
-    };
-    let lane = col()
+        )
+}
+
+fn opens_parent(app: &App, line: El, dark: bool) -> El {
+    line.role("button")
+        .focusable(true)
+        .help("Open parent thread")
+        .hover_fill(app.look(dark).hover)
+}
+
+fn over_the_first(app: &App, main: &Main, dark: bool, line: El) -> El {
+    col()
         .key("delegated")
         .w_full()
-        .max_w(look.column + 2.0 * main.lane_pad())
+        .max_w(app.look(dark).column + 2.0 * main.lane_pad())
         .px(main.lane_pad())
         .pt(8.0)
-        .pb(8.0);
-    Some(lane.child(line))
+        .pb(8.0)
+        .child(line)
 }
 
 /// Under the last message of a thread that is put away: that it is, and the way back. Under one
@@ -591,7 +611,7 @@ pub(crate) fn row_at(
         .then(|| main.setup_card())
         .flatten();
     // Versions count by themselves in each server's thread.
-    let found = main.found_row() == Some(entry.row.key());
+    let found = (main.found_row() == Some(entry.row.key())).then(|| main.found_light());
     // The find in the thread marks its words, and the hit it is at.
     let find = main.navigate.find.as_ref();
     let words = find.and_then(|find| find.marked());
@@ -616,10 +636,9 @@ pub(crate) fn row_at(
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
             let row = rows::view(&entry.row, &shown);
-            let row = if found {
-                find_view::mark(shown.look, row)
-            } else {
-                row
+            let row = match found {
+                Some(light) => find_view::mark(shown.look, row, light),
+                None => row,
             };
             // With and without the card: its coming must not move the message's buttons.
             let card = card

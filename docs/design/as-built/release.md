@@ -42,6 +42,8 @@ The Linux app's download holds `talia` beside `talia-desktop` (without `web/`, b
 download), and the licences of what that compiles in as `THIRD-PARTY-server.txt`. The two are updated together (native.md, "The app
 updates itself"): an archive without `talia` is refused by an app that has one, so `assemble linux-app` asks for the server.
 
+The servers are built by `servers.yml`, which `version.yml` calls too: every version of the Mac app has those for Linux (versions.md).
+
 The Linux app is built by `linux-app.yml`, which `linux.yml` calls too, for each version of the app (versions.md).
 
 A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
@@ -125,9 +127,9 @@ and one folder, one line for it in `SHA256SUMS`, and `release <version>` in `VER
 team in `TEAM` of `native/crates/client/src/store.rs`, which has to be the one of `APPLE_TEAM_ID`, and on
 `CFBundleShortVersionString`. A renamed file or folder cuts off every copy that is out there.
 
-Otherwise talia never replaces itself: `server.updateServer` refuses as a server started by hand does
-(talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
-A person runs `talia update`. A copy of the native app that
+A server that runs as the service fetches a newer version ahead and installs it by a press in the app or the web app
+(talia-service.md, "An update by a press"). One that was started by hand refuses: a person runs `talia update`.
+talia-maintenance's updates are of the agents' CLIs. A copy of the native app that
 cannot replace itself says that there is a newer one and opens its page. `talia --version` prints the release from the VERSION file.
 
 ## What is missing

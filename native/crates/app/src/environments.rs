@@ -77,7 +77,16 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
             .color(look.failed)
             .wrap()
     });
-    col()
+    let account = crate::connect_view::stays_in_account(look, app, machine);
+    let leads = "remove-connect-settings";
+    let has_leads = { account.iter() }
+        .flat_map(|part| part.children.iter())
+        .any(|one| one.key.as_deref() == Some(leads));
+    let mut stops = vec!["remove-cancel", "remove-confirm"];
+    if has_leads {
+        stops.insert(0, leads);
+    }
+    let question = col()
         .key("remove-question")
         .role("alertdialog")
         .label("Remove environment")
@@ -103,7 +112,7 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
             .color(look.muted)
             .wrap(),
         )
-        .children(crate::connect_view::stays_in_account(look, app, machine))
+        .children(account)
         // Two servers may have one name. One of the account has said above how it is reached.
         .children((!is_of_account(machine)).then(|| {
             text(crate::ssh_view::address(&machine.origin).to_owned())
@@ -148,7 +157,8 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                         .on_press(keys::meant(move |app, tx| app.answer_removal(&id, tx)))
                         .child(text("Remove").font(SMALL_MEDIUM).color(look.failed)),
                 ),
-        )
+        );
+    keys::holds_tab(question, "remove-question", stops)
 }
 
 /// A thread, with two invented servers.

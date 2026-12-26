@@ -53,7 +53,7 @@ pub(super) fn until_looked(
     }
 }
 
-fn is_over(door: &Door) -> impl Fn(&Runtime<App>) -> bool {
+pub(super) fn is_over(door: &Door) -> impl Fn(&Runtime<App>) -> bool {
     let origin = door.origin.clone();
     move |runtime| over(runtime).as_ref() == Some(&origin)
 }
@@ -71,7 +71,7 @@ pub(super) fn removes(runtime: &mut Runtime<App>, way: &str) {
     runtime.click("remove-route-confirm");
 }
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(super) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let elements = runtime.elements();
     elements
         .iter()

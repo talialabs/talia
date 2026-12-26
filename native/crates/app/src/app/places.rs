@@ -1382,6 +1382,8 @@ pub struct Adding {
     pub(crate) machine: Option<String>,
     /// The folder that was listed, and what is in it.
     listed: Option<(String, Vec<Folder>)>,
+    /// Where the server says that folder is, without `~`.
+    listed_at: Option<String>,
     listing: Option<String>,
     /// What went wrong last.
     pub error: Option<String>,
@@ -1432,6 +1434,20 @@ impl Adding {
         self.highlighted
     }
 
+    /// The typed folder as the listing has it, where it does (`resolvedAddProjectPath`): the
+    /// listed folder itself, or the one in it of that name.
+    fn in_full(&self, typed: &str) -> Option<&str> {
+        let (folder, folders) = self.listed.as_ref()?;
+        if folder != projects::folder_of(typed) {
+            return None;
+        }
+        if typed.ends_with('/') {
+            return self.listed_at.as_deref();
+        }
+        let named = folders.iter().find(|one| one.name == projects::leaf(typed));
+        named.map(|one| one.path.as_str())
+    }
+
     /// Whether the typed path is not there and will be made.
     #[must_use]
     pub fn creates(&self) -> bool {
@@ -1473,6 +1489,7 @@ impl Main {
             highlighted: Some(0),
             machine: None,
             listed: None,
+            listed_at: None,
             listing: None,
             error: None,
             busy: false,
@@ -1620,6 +1637,11 @@ impl Main {
                 return;
             };
             adding.listing = None;
+            let at = answer
+                .as_ref()
+                .ok()
+                .and_then(|one| one["parentPath"].as_str());
+            adding.listed_at = at.map(str::to_owned);
             // A folder that is not there has nothing in it; it can still be made.
             let folders = answer.map(|answer| projects::folders(&answer));
             adding.listed = Some((folder, folders.unwrap_or_default()));
@@ -1742,14 +1764,21 @@ impl Main {
             );
             return;
         }
-        if let Some(existing) = self.project_at(path) {
+        // A project is found by the folder's full path, which `~` is not (`findProjectByPath`).
+        let full = self
+            .places
+            .adding
+            .as_ref()
+            .and_then(|one| one.in_full(path));
+        let path = full.unwrap_or(path).to_owned();
+        if let Some(existing) = self.project_at(&path) {
             self.bring_project_back(&existing);
             self.project_added(existing);
             return;
         }
         let project = self.new_id("project");
         let command = self.new_id("command");
-        let call = projects::create(&command, &project, path);
+        let call = projects::create(&command, &project, &path);
         self.busy_adding();
         self.call(call, move |main, answer| match answer {
             Ok(_) => main.project_added(project),

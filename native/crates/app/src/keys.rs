@@ -269,6 +269,23 @@ pub(crate) fn hands_on_nothing(card: El, name: String) -> El {
     })
 }
 
+/// A question that stands in its page, under what it is about, and has the key `scope`. Tab goes
+/// round its buttons `stops`, which are in the order they are drawn: the keyboard leaves it with an
+/// answer or Escape. It is not modal, as the pointer stays free beside it.
+pub(crate) fn holds_tab(question: El, scope: &'static str, stops: Vec<&'static str>) -> El {
+    question.on_key(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let mods = event.mods;
+        if event.key != Key::Tab || mods.cmd || mods.ctrl || mods.alt || mods.logo {
+            return false;
+        }
+        let step = if mods.shift { stops.len() - 1 } else { 1 };
+        let here = { stops.iter() }.position(|key| tx.focused() == Some(*key));
+        let to = here.map_or(0, |here| (here + step) % stops.len());
+        tx.focus_in(scope, stops[to], true);
+        true
+    })
+}
+
 /// Whether a press is one of its own, not the second of two quick ones at one place: that one was
 /// for what was there before ([`crate::steady`]). A key, or what reads the screen aloud, presses at
 /// no place.

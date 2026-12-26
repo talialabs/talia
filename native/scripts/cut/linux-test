@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tries `linux` with a stand-in for `gh`: which version still wants its Linux app, and that the Mac's files and lines are never lost.
+# Tries `linux` with a stand-in for `gh`: which version still wants its Linux app, that the servers of a run come to their version, and that
+# the Mac's files and lines are never lost.
 #
 #   native/scripts/cut/linux-test
 set -euo pipefail
@@ -10,7 +11,7 @@ export STATE=$top/state PATH=$top/bin:$PATH GITHUB_REPOSITORY=talialabs/talia GI
 # $STATE/<tag>/<asset>; an asset's number is its inode. $STATE/fail: the step that GitHub refuses. $STATE/log: what was changed.
 cat >"$top/bin/gh" <<'P'
 #!/usr/bin/env python3
-import base64, json, os, subprocess, sys
+import base64, hashlib, json, os, subprocess, sys
 S = os.environ["STATE"]; g = sys.argv[1:]
 C = "c" * 40
 tags = sorted(d for d in os.listdir(S) if d.startswith("v"))
@@ -40,6 +41,15 @@ elif path.startswith("releases/tags/"): t = path.split("/")[2]; a = {"id": tags.
 elif path.startswith("releases/"): a = assets(tags[int(path.split("/")[1])])
 elif path.startswith("git/ref/published/"): a = {"object": {"type": "blob", "sha": "b" * 40}}
 elif path.startswith("git/blobs/"): a = {"content": base64.b64encode(C.encode()).decode()}
+elif path.startswith("actions/artifacts/"):
+    sys.stdout.buffer.write(open(f"{S}/run/{path.split('/')[2]}.zip", "rb").read()); sys.exit()
+elif path.startswith("actions/runs/"):
+    run, name = path.split("/")[2], path.split("name=")[1].split("&")[0]
+    names = {"talia-linux-x64": 1, "talia-linux-arm64": 2}
+    made = f"{S}/run/{names[name]}.zip"
+    there = run == "77" and os.path.exists(made)
+    a = {"artifacts": [{"id": names[name], "expired": False, "digest": "sha256:" + hashlib.sha256(open(made, "rb").read()).hexdigest()}] if there else []}
+    if os.path.exists(f"{S}/swapped"): a["artifacts"][0]["digest"] = "sha256:" + "0" * 64
 elif path.startswith("compare/"): a = {"status": open(f"{S}/status").read().strip()}
 sys.exit(subprocess.run(["jq", "-r", g[g.index("--jq") + 1]], input=json.dumps(a), text=True).returncode)
 P
@@ -48,6 +58,17 @@ file=$top/talia-desktop-linux-x64.tar.gz
 echo "release 0.1.0-rehearsal.10" >"$top/talia-desktop-linux-x64/VERSION"
 tar -czf "$file" -C "$top" talia-desktop-linux-x64
 sum=$(sha256sum "$file" | cut -d' ' -f1)
+# What a run of version.yml leaves: an archive in GitHub's own zip. servers_of <version> <platform>…
+servers_of() {
+  local version=$1 platform n=0; shift
+  mkdir -p "$STATE/run"
+  for platform in "$@"; do
+    [ "$platform" = linux-x64 ] && n=1 || n=2
+    mkdir -p "$top/talia-$platform"; echo "release $version" >"$top/talia-$platform/VERSION"
+    tar -czf "$top/talia-$platform.tar.gz" -C "$top" "talia-$platform"
+    rm -f "$STATE/run/$n.zip"; (cd "$top" && python3 -m zipfile -c "$STATE/run/$n.zip" "talia-$platform.tar.gz")
+  done
+}
 fresh() {
   rm -rf "$STATE"; mkdir "$STATE"; echo behind >"$STATE/status"; : >"$top/out"
   for v in 9 10; do
@@ -61,7 +82,9 @@ ok() { n=$((n + 1)); echo "ok $1"; }
 no() { echo "NOT OK $1" >&2; exit 1; }
 which_() { "$here/linux" which >"$top/said" 2>&1; }
 add() { "$here/linux" add 0.1.0-rehearsal.10 "$file" "${1:-$sum}" >"$top/said" 2>&1; }
-whole() { (cd "$at" && sha256sum --quiet -c SHA256SUMS) && [ "$(grep mac-app "$at/SHA256SUMS")" = "$(cat "$top/mac")" ] && [ "$(wc -l <"$at/SHA256SUMS")" = 3 ] && [ ! -e "$at/SHA256SUMS.new" ]; }
+servers() { rm -rf "$top/got"; "$here/linux" servers "${1:-77}" "$top/got" >"$top/said" 2>&1; }
+# whole [number of files]
+whole() { (cd "$at" && sha256sum --quiet -c SHA256SUMS) && [ "$(grep mac-app "$at/SHA256SUMS")" = "$(cat "$top/mac")" ] && [ "$(wc -l <"$at/SHA256SUMS")" -eq "${1:-3}" ] && [ ! -e "$at/SHA256SUMS.new" ]; }
 
 fresh; which_ && grep -qx version=0.1.0-rehearsal.10 "$top/out" && grep -qx "commit=$(printf 'c%.0s' {1..40})" "$top/out" && ok "10 comes after 9, and its commit is read from the file" || no "which"
 touch "$at/talia-desktop-linux-x64.tar.gz"; : >"$top/out"; which_ && [ ! -s "$top/out" ] && ok "the newest has one: nothing, also when an older one has none" || no "which, there"
@@ -82,4 +105,22 @@ for step in "upload SHA256SUMS.new" "delete SHA256SUMS" "upload talia-desktop-li
 done
 # Between the two steps nothing has the name, until the next attempt.
 fresh; mv "$at/SHA256SUMS" "$at/SHA256SUMS.new"; add && whole && ok "stopped before the new name: the next time it is whole" || { cat "$top/said"; no "stopped"; }
+
+ten=0.1.0-rehearsal.10
+fresh; servers_of $ten linux-x64 linux-arm64; servers && whole 4 && ok "the servers of a run come to their version" || { cat "$top/said"; no "servers"; }
+[ "$(cat "$STATE/log")" = "upload SHA256SUMS.new
+delete SHA256SUMS
+name SHA256SUMS
+upload talia-linux-x64.tar.gz
+upload talia-linux-arm64.tar.gz" ] && ok "their sums before them, in one step" || no "order of the servers"
+which_ && grep -qx version=$ten "$top/out" && add && whole 5 && ok "the Linux app comes to them later" || { cat "$top/said"; no "the app after the servers"; }
+servers && whole 5 && ok "the servers a second time change nothing" || no "servers twice"
+fresh; add && servers_of $ten linux-x64 linux-arm64 && servers && whole 5 && ok "or the app was there first" || { cat "$top/said"; no "the servers after the app"; }
+fresh; servers_of $ten linux-x64; ! servers && whole 3 && grep -q "did not make talia-linux-arm64.tar.gz" "$top/said" && ok "one that was not built holds the other not back, and is told" || { cat "$top/said"; no "one server"; }
+fresh; ! servers && [ ! -e "$STATE/log" ] && grep -q "made no server" "$top/said" && ok "a run without servers is told" || no "no server"
+fresh; servers_of $ten linux-x64 linux-arm64; touch "$STATE/swapped"; ! servers && [ ! -e "$STATE/log" ] && ok "another file than GitHub's sum says is refused" || no "swapped"
+fresh; servers_of $ten linux-x64; servers_of 0.1.0-rehearsal.9 linux-arm64; ! servers && [ ! -e "$STATE/log" ] && ok "servers of two versions are refused" || no "two versions"
+fresh; servers_of $ten linux-x64 linux-arm64; echo "upload talia-linux-arm64.tar.gz" >"$STATE/fail"; ! servers || no "a server was refused and nobody said so"
+rm "$STATE/fail"; servers && whole 4 && ok "one server refused: the next time it is whole" || { cat "$top/said"; no "after a refused server"; }
+fresh; echo "$(printf '0%.0s' {1..64})  something-else" >>"$at/SHA256SUMS"; ! add && [ ! -e "$STATE/log" ] && ok "a list with something else is left alone" || no "something else"
 echo "PASS: $n"

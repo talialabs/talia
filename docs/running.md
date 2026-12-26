@@ -216,6 +216,9 @@ does not start, the one before runs again and you read why. That can take half a
 `restart` and `uninstall` refuse meanwhile. Only somebody who may maintain the server can press.
 `talia update` in a terminal does the same at any time.
 
+talia's own app does not wait for the hour: when it is of a newer release than the server, its press names that
+release, and the server downloads and checks it then.
+
 When a press fails, nothing has to be repaired: talia runs, and the update can be pressed for again. If the
 machine loses power in the moment in which it installs, `talia service status` says what runs, and
 `talia service update ~/.local/share/talia-apps/<version>` goes back to the version before.
@@ -584,7 +587,8 @@ holds the Node installs of the development tools.)
   saved nowhere else, or a checkout that you locked: a command that begins with an empty folder
   would delete it. What is gone then comes back as plain checkouts.
 - **What the server says of itself** has one thing more: it was installed as `talia`
-  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update.
+  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update,
+  with its release and whether it can update itself.
   Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the
   version talia names still offers that command, which would install T3 Code beside talia: do not
   run it, and update talia as [Updating](#updating) says. The web app that talia serves has the

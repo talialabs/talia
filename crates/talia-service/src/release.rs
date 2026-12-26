@@ -154,6 +154,9 @@ pub(crate) struct Release {
     pub draft: bool,
     #[serde(default)]
     pub prerelease: bool,
+    /// When it came out. A draft has none.
+    #[serde(default)]
+    pub published_at: Option<String>,
     #[serde(default)]
     pub assets: Vec<Asset>,
 }
