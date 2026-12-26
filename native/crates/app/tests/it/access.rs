@@ -464,6 +464,7 @@ fn a_machine_reached_over_the_account_has_no_other_address_by_itself() {
         saved: "https://0123456789abcdef.connect.invalid".into(),
         origin: format!("https://{ANYWHERE}"),
         refused: Vec::new(),
+        pairs: false,
     });
     settle(&mut runtime);
     // Nothing leads there until the person says so.

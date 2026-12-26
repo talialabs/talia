@@ -1,7 +1,8 @@
 //! `POST /api/talia/reports` lists the reports with their exact public text,
 //! `POST /api/talia/reports/send` sends one. `POST /api/talia/report-box/look`,
 //! `/check` and `/send` are for the issue a person reads in the app's report
-//! box. Upstream has no such routes.
+//! box, and `/write` has it written by a model without tools. Upstream has no
+//! such routes.
 //!
 //! They answer talia's app for the desktop only. The sessions of this
 //! program's commands, of agents (`/mcp`) and of browsers are refused, a
@@ -17,17 +18,22 @@ use axum::extract::Request;
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use talia_app::Need;
+use talia_app::{Need, Want};
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
+use talia_kernel::ReportModel;
+use talia_model::ModelSelection;
 use talia_store::Store;
 
 use crate::{Sender, Shown};
 
 /// More than the longest report as JSON.
 const MOST: usize = 64 * 1024;
+/// What a person wrote, with the titles of the open issues.
+const MOST_ASKED: usize = 512 * 1024;
 const SESSION: &str = "SELECT method, client_device_type, subject FROM auth_sessions
   WHERE session_id = ?1";
 /// The subject of agents that sign in at `/mcp` (`talia-auth`).
@@ -38,6 +44,14 @@ pub struct Reports {
     pub sender: Arc<Sender>,
     pub auth: Need<dyn SessionCheck>,
     pub store: Need<Store>,
+    pub model: Want<dyn ReportModel>,
+}
+
+/// What the app asks a model without tools.
+#[derive(Deserialize)]
+struct Asked {
+    selection: ModelSelection,
+    prompt: String,
 }
 
 fn refused() -> Response {
@@ -98,6 +112,7 @@ impl Reports {
         &self,
         request: Request,
         scope: Scope,
+        most: usize,
     ) -> Result<T, Response> {
         let (parts, body) = request.into_parts();
         self.only_the_app(&parts, scope).await?;
@@ -106,7 +121,7 @@ impl Reports {
         if !kind.is_some_and(|it| it.as_bytes().starts_with(b"application/json")) {
             return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
         }
-        let Ok(body) = axum::body::to_bytes(body, MOST).await else {
+        let Ok(body) = axum::body::to_bytes(body, most).await else {
             return Err(StatusCode::PAYLOAD_TOO_LARGE.into_response());
         };
         serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST.into_response())
@@ -114,7 +129,7 @@ impl Reports {
 
     pub async fn send(&self, request: Request) -> Response {
         let shown = match self
-            .read::<Shown>(request, Scope::OrchestrationOperate)
+            .read::<Shown>(request, Scope::OrchestrationOperate, MOST)
             .await
         {
             Ok(shown) => shown,
@@ -133,9 +148,31 @@ impl Reports {
         Json(self.sender.look().await).into_response()
     }
 
+    /// The fields of an issue from a person's words, by a model that is given no
+    /// tools: `{answer}`, or `{why}`. It files nothing. When the app stops
+    /// waiting, the model is stopped.
+    pub async fn write(&self, request: Request) -> Response {
+        let asked = self.read::<Asked>(request, Scope::OrchestrationOperate, MOST_ASKED);
+        let Asked { selection, prompt } = match asked.await {
+            Ok(asked) => asked,
+            Err(refusal) => return refusal,
+        };
+        let Some(model) = self.model.get() else {
+            return Json(json!({ "why": "This server has no models that write." })).into_response();
+        };
+        Json(match model.write(selection, prompt).await {
+            Ok(answer) => json!({ "answer": answer }),
+            Err(why) => json!({ "why": why }),
+        })
+        .into_response()
+    }
+
     /// What there is to change in the issue before it can be filed.
     pub async fn check(&self, request: Request) -> Response {
-        match self.read::<Shown>(request, Scope::OrchestrationRead).await {
+        match self
+            .read::<Shown>(request, Scope::OrchestrationRead, MOST)
+            .await
+        {
             Ok(shown) => Json(self.sender.check(shown).await).into_response(),
             Err(refusal) => refusal,
         }
@@ -143,7 +180,7 @@ impl Reports {
 
     pub async fn send_box(&self, request: Request) -> Response {
         let shown = match self
-            .read::<Shown>(request, Scope::OrchestrationOperate)
+            .read::<Shown>(request, Scope::OrchestrationOperate, MOST)
             .await
         {
             Ok(shown) => shown,

@@ -224,6 +224,7 @@ pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
+pub mod ssh_many;
 pub mod starts;
 pub mod strip;
 pub(crate) mod sweep;
@@ -2075,6 +2076,7 @@ impl Main {
                 retry_in: std::time::Duration::ZERO,
                 way: None,
                 found: Arc::default(),
+                pairing: None,
                 unencrypted: Default::default(),
                 connection: Connection::START,
                 shell: Arc::default(),
@@ -2370,6 +2372,7 @@ impl Main {
             retry_in,
             way,
             found,
+            pairing,
             unencrypted,
             shell,
             thread,
@@ -2391,6 +2394,7 @@ impl Main {
             && *retry_in == before.retry_in
             && *way == before.way
             && *found == before.found
+            && *pairing == before.pairing
             && *unencrypted == before.unencrypted
             && still(thread, &before.thread)
             && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))

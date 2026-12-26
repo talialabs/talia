@@ -121,7 +121,8 @@ impl Store {
     }
 
     /// Takes away the way over the account that is saved at `origin`, as the machine is not in that
-    /// account any more. One that has no other way stays as it is.
+    /// account any more. One that has no other way stays as it is, and so does one that this device
+    /// was paired with directly over that account: it goes on working, and would go with that way.
     ///
     /// # Errors
     /// When the file cannot be read or written.
@@ -131,7 +132,10 @@ impl Store {
         let Some(known) = all.of_mut(environment_id) else {
             return Ok(Left::Machine);
         };
-        if known.over_account() != Some(origin) || !known.leave_account() {
+        if known.over_account() != Some(origin)
+            || self.has_direct(environment_id, origin)?
+            || !known.leave_account()
+        {
             return Ok(Left::Nothing);
         }
         self.write(&mut all, true)?;

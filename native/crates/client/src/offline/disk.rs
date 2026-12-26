@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use crate::store::{Session, Store};
+use crate::store::{DirectWays, Session, Store};
 
 pub(super) const VERSION: u32 = 1;
 /// The web app keeps every thread it ever showed, within what the browser gives it. Here the
@@ -144,6 +144,14 @@ impl Place {
     /// Whether the person lets what is not encrypted be used for this server.
     pub(super) fn allows_unencrypted(&self) -> bool {
         self.store.allows_unencrypted(&self.server_id)
+    }
+
+    pub(super) fn direct_ways(&self) -> DirectWays {
+        self.store.direct_ways(&self.server_id)
+    }
+
+    pub(super) fn forget_direct(&self, origin: &str) -> io::Result<()> {
+        self.store.forget_direct(&self.server_id, origin, None)
     }
 
     /// Whether the session this copy is of is still there.

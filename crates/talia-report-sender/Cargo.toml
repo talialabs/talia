@@ -21,6 +21,7 @@ talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-issues = { path = "../talia-issues" }
 talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-reports = { path = "../talia-reports" }

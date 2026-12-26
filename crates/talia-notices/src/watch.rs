@@ -165,6 +165,17 @@ struct Known {
     told: HashMap<ThreadId, Standing>,
 }
 
+impl Known {
+    /// These could not be read.
+    fn ask_again(&mut self, threads: BTreeSet<ThreadId>, now: i64) {
+        for thread in threads {
+            let course = self.courses.entry(thread.clone()).or_default();
+            course.is_asked_again(now);
+            self.again.insert(thread, now + AGAIN);
+        }
+    }
+}
+
 /// A notice holds for as long as this stays the same.
 type Standing = (Option<Phase>, Option<String>, bool);
 
@@ -264,9 +275,7 @@ impl Watch {
                 Ok(found) => threads.extend(found),
                 Err(error) => {
                     tracing::warn!(%error, "could not look up which threads wait");
-                    for thread in threads {
-                        known.again.insert(thread, now + AGAIN);
-                    }
+                    known.ask_again(threads, now);
                     return;
                 }
             }
@@ -275,9 +284,7 @@ impl Watch {
             && let Err(error) = self.look_at(known, &threads).await
         {
             tracing::warn!(%error, "could not read how threads stand");
-            for thread in threads {
-                known.again.insert(thread, now + AGAIN);
-            }
+            known.ask_again(threads, now);
             return;
         }
         if !known.has_looked {
@@ -337,6 +344,8 @@ impl Watch {
             tops.extend(top);
             if shell.is_none_or(|shell| is_listed_thread_lineage(&shell.lineage)) {
                 tops.insert(thread.clone());
+            } else {
+                known.courses.remove(thread);
             }
         }
         // Those above that were not asked for, and all that waits below one: a
@@ -406,13 +415,14 @@ impl Watch {
             known.told.remove(thread);
             self.desk.overtake(thread.as_str());
         }
-        let before = known.courses.get(thread).cloned().unwrap_or_default();
+        let mut before = known.courses.get(thread).cloned().unwrap_or_default();
         let mut course = before.clone();
         let step = course.look(&view, now, known.since);
         if let (Some(news), Some(shell)) = (&step.news, shell) {
             if !self.tell(shell, news).await {
                 // As if it had not been looked at.
-                known.courses.insert(thread.clone(), before.owing());
+                before.is_asked_again(now);
+                known.courses.insert(thread.clone(), before);
                 known.again.insert(thread.clone(), now + AGAIN);
                 return;
             }

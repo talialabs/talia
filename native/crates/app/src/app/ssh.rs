@@ -25,6 +25,7 @@ use talia_native_client::{Pairing as Code, Session};
 
 use super::notices::Notice;
 use super::server_ways::gives_way;
+use super::ssh_many::{How, Many};
 use super::{App, Pairing, Phase, Screen};
 
 /// The key of the answer's field: one for each question, so that what is typed for one machine
@@ -100,6 +101,8 @@ enum Purpose {
     Route(String),
     /// Of the machine with this environment.
     Again(String),
+    /// Of the list of several: its row there, and the machines that are in talia, with their names.
+    Many(String, Vec<(String, String)>),
 }
 
 impl Purpose {
@@ -168,6 +171,8 @@ pub struct State {
     /// No door can be opened, as when this computer has no port left. A test's.
     pub no_door: bool,
     pub form: Option<Form>,
+    /// The list to choose several from.
+    pub many: Option<Many>,
     /// One for each machine, so that one that waits for an answer holds up no other.
     attempts: Vec<Attempt>,
     questions: u64,
@@ -204,7 +209,7 @@ impl State {
     #[must_use]
     pub fn asked(&self) -> Option<(&Asked, String)> {
         let attempt = &self.attempts[self.asking(self.shown?)?];
-        Some((attempt.asked.as_ref()?, attempt.target.destination()))
+        Some((attempt.asked.as_ref()?, attempt.target.name()))
     }
 
     fn question_mut(&mut self, id: u32) -> Option<&mut Asked> {
@@ -256,12 +261,18 @@ impl State {
         self.keeps || self.attempts.iter().any(of_form)
     }
 
-    /// Whether this is still being added from a page that was left. Its code is used, and another
-    /// attempt would use a second one.
+    /// Whether one is still being added whose page was left.
+    pub(super) fn is_left(&self) -> bool {
+        self.attempts.iter().any(|attempt| attempt.left)
+    }
+
+    /// Whether this is still being added, from a page that was left or by the list of several.
+    /// Another attempt would use a second code.
     fn adds_aside(&self, route: Option<&str>, target: &Target) -> bool {
         let same = |attempt: &Attempt| {
             let of_route = matches!(&attempt.purpose, Purpose::Route(id) if Some(&**id) == route);
-            attempt.left && (of_route || attempt.target == *target)
+            let adds = !matches!(attempt.purpose, Purpose::Again(_));
+            (attempt.left && of_route) || (adds && attempt.target == *target)
         };
         self.attempts.iter().any(same) || route.is_some_and(|id| self.keeps_aside.contains(id))
     }
@@ -413,6 +424,10 @@ fn connect(
             },
         }
     };
+    // Given up in the last moment: no server is started there.
+    if given_up() {
+        return Ok(None);
+    }
     let (port, environment) = loop {
         match link.reach(launcher) {
             // Its new server comes by itself, and this sign-in is good until then.
@@ -437,6 +452,15 @@ fn connect(
                 "That host reaches {}, a different machine. Add it as its own environment instead.",
                 label.join(" ")
             )));
+        }
+        // Nor a second time under another name.
+        Purpose::Many(_, here) => {
+            let known = { here.iter() }.find(|(id, _)| *id == environment.environment_id);
+            if let Some((_, label)) = known {
+                return Err(SshError::Failed(format!(
+                    "It is in talia already, as \u{201c}{label}\u{201d}."
+                )));
+            }
         }
         _ => {}
     }
@@ -626,6 +650,8 @@ impl App {
         let wanted = match &purpose {
             Purpose::Add | Purpose::Route(_) => true,
             Purpose::Again(id) => self.ssh.wanted.remove(id),
+            // The person may do something else by the time that its turn comes.
+            Purpose::Many(..) => false,
         };
         let hidden = Arc::new(AtomicBool::new(false));
         let behind = Arc::clone(&hidden);
@@ -656,6 +682,30 @@ impl App {
             left: false,
             number: self.machines.next_number(),
         });
+    }
+
+    /// The next one of the list.
+    pub(super) fn ssh_start_of_many(&mut self, target: Target) {
+        if self.ssh.adds_aside(None, &target) {
+            return self.ssh_many_ended(&target.key(), How::Failed(STILL_ADDED.to_owned()));
+        }
+        let here = { self.machines.known.iter() }
+            .map(|one| (one.environment_id.clone(), one.label.clone()))
+            .collect();
+        self.ssh_start(Purpose::Many(target.key(), here), target);
+    }
+
+    /// The list was closed. One whose code is used is kept once it is there.
+    pub(super) fn ssh_gives_up_many(&mut self) {
+        self.ssh.attempts.retain_mut(|attempt| {
+            if !matches!(attempt.purpose, Purpose::Many(..)) {
+                return true;
+            }
+            attempt.left = true;
+            !attempt.code.becomes(OneCode::GIVEN_UP)
+        });
+        let now = self.time();
+        self.ssh.show_next(now);
     }
 
     /// Answers the question `id`: a second press finds another one, or none.
@@ -768,6 +818,9 @@ impl App {
                     form.problem = (!cancelled).then(|| error.to_string());
                 }
             }
+            Purpose::Many(row, _) => {
+                self.ssh_many_ended(row, How::Failed(error.to_string()));
+            }
             Purpose::Again(id) => {
                 self.ssh.trouble.insert(id.clone(), error.to_string());
                 if self.place_of_ssh(id).is_some_and(|at| at > 0) {
@@ -847,15 +900,17 @@ impl App {
     }
 
     /// Keeps a machine that was added over SSH after its page was left, as one that was paired by its
-    /// address is kept ([`App::keep_left_pairing`]).
-    fn ssh_added_aside(&mut self, target: Target, up: Up, session: Session, number: u64) {
+    /// address is kept ([`App::keep_left_pairing`]). False when it is not, which is said.
+    fn ssh_added_aside(&mut self, target: Target, up: Up, session: Session, number: u64) -> bool {
         let id = session.environment_id.clone();
         if self.machines.was_removed_since(&id, number) || self.says_it_is_saved(&session) {
-            return;
+            return false;
         }
-        if self.ssh_keeps(&id, target, up) {
+        let keeps = self.ssh_keeps(&id, target, up);
+        if keeps {
             self.keep_left_session(session);
         }
+        keeps
     }
 
     /// The answer to whether an added machine takes a saved server's place.
@@ -1129,7 +1184,18 @@ impl App {
                         (Purpose::Route(_), Some(session)) => {
                             self.take_way(session, Some((attempt.target, up)), attempt.left);
                         }
-                        (Purpose::Add | Purpose::Route(_), None) => {}
+                        (Purpose::Many(row, _), Some(session)) => {
+                            let label = session.label.clone();
+                            let is_kept =
+                                self.ssh_added_aside(attempt.target, *up, session, attempt.number);
+                            let how = if is_kept {
+                                How::Added(label)
+                            } else {
+                                How::Failed("It was not saved.".to_owned())
+                            };
+                            self.ssh_many_ended(&row, how);
+                        }
+                        (Purpose::Add | Purpose::Route(_) | Purpose::Many(..), None) => {}
                     }
                 }
             }
@@ -1180,6 +1246,10 @@ impl App {
                     self.ssh.trouble.insert(id, gone.to_owned());
                 }
             }
+        }
+        // One that was left and failed says nothing, and the list may wait for it.
+        if changed {
+            self.ssh_many_next();
         }
         changed
     }
