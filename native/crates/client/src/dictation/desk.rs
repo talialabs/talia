@@ -550,10 +550,7 @@ impl Take {
         let number = self.number;
         // The ticket is good only where it was given.
         let wires = self.wires.pinned();
-        let Some(address) = hearing(&mut feed, &mut sound, Self::socket_address(&wires)).await
-        else {
-            return None;
-        };
+        let address = hearing(&mut feed, &mut sound, Self::socket_address(&wires)).await?;
         let address = match address {
             Ok(Some(address)) => address,
             Ok(None) => {
@@ -564,9 +561,7 @@ impl Take {
         };
         let connect = wires.keys.socket(&address, false);
         let connect = tokio::time::timeout(PATIENCE, connect);
-        let Some(socket) = hearing(&mut feed, &mut sound, connect).await else {
-            return None;
-        };
+        let socket = hearing(&mut feed, &mut sound, connect).await?;
         let Ok(Ok(mut socket)) = socket else {
             if !self.wires.keys.reachable().await {
                 return Some((sound, feed));
