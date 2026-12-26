@@ -1,0 +1,75 @@
+# Only for a measurement, never merged: what the release profile of the server costs in time and gives in size and speed.
+name: Build try
+on:
+  push:
+    branches: ["build-try/**"]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1"
+jobs:
+  build:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: thin-1, lto: "thin", cgu: 1, inc: 0 }
+          - { name: thin-16, lto: "thin", cgu: 16, inc: 0 }
+          - { name: none-1, lto: "false", cgu: 1, inc: 0 }
+          - { name: none-16, lto: "false", cgu: 16, inc: 0 }
+          - { name: none-inc, lto: "false", cgu: 16, inc: 1 }
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.cgu }}
+      CARGO_INCREMENTAL: ${{ matrix.inc }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0 }
+      - name: The last versions one after the other, in one build folder
+        run: |
+          set -euo pipefail
+          nproc; free -m
+          mkdir out
+          for commit in 757e4e1d9a 5c798b5f23 9a34f82df1; do
+            git checkout -q "$commit"
+            begin=$SECONDS
+            cargo build --release --locked -p talia-server --bin talia --timings 2>&1 | tail -1
+            echo "TIME ${{ matrix.name }} $commit $((SECONDS - begin)) s"
+            cp "$(ls -t target/cargo-timings/cargo-timing-*.html | head -1)" "out/$commit.html"
+          done
+          strip --strip-debug -o "out/talia-${{ matrix.name }}" target/release/talia
+          echo "SIZE ${{ matrix.name }} $(stat -c %s "out/talia-${{ matrix.name }}") packed $(zstd -19 -T0 -c "out/talia-${{ matrix.name }}" | wc -c)"
+          du -sm target/release target/release/deps target/release/incremental target/release/build
+          (cd target && tar -cf - release) | zstd -T0 -3 -q | wc -c | sed 's/^/PACKED FOLDER /'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: "built-${{ matrix.name }}", path: out, retention-days: 3 }
+  speed:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/upstream
+        with: { cache: "false", browser: "true" }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { pattern: "built-*", path: built, merge-multiple: true }
+      - name: A large home on each program, in turns
+        run: |
+          set -euo pipefail
+          export PATH=$TALIA_NODE_DIR/bin:$PATH TALIA_WEB_APP=$TALIA_WEB_DIR
+          chmod +x built/talia-*
+          sudo env "PATH=$PATH" node "$TALIA_UPSTREAM/apps/web/node_modules/playwright/cli.js" install-deps chromium >/dev/null
+          node crates/talia-server/tests/web/large/seed.mjs "$RUNNER_TEMP/large"
+          node crates/talia-server/tests/web/large/grow.mjs "$RUNNER_TEMP/large"
+          du -sm "$RUNNER_TEMP/large"
+          built/talia-thin-1 import "$RUNNER_TEMP/large/origin/base" "$RUNNER_TEMP/ready" || built/talia-thin-1 import --help
+          for round in 1 2 3 4; do for one in built/talia-*; do
+            rm -rf "$RUNNER_TEMP/base"; cp -r "$RUNNER_TEMP/ready" "$RUNNER_TEMP/base"
+            echo "RESULT $(basename "$one") $round $(node crates/talia-server/tests/web/large/measure.mjs "$RUNNER_TEMP/large" --base "$RUNNER_TEMP/base" --binary "$one" 2>"$RUNNER_TEMP/err" || { tail -5 "$RUNNER_TEMP/err"; echo failed; })"
+          done; done
