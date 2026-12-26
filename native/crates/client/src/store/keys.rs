@@ -19,6 +19,9 @@
 //! uploads, pictures and streams go over either kind. Where this device was paired with an address of
 //! such a machine directly, its token is the machine's own and is bound to the key as well.
 //!
+//! So is that of a server that was paired by its address, where the server can renew such a session
+//! ([`ByKey`]). One that was paired before, over SSH or as this computer's own has a plain token.
+//!
 //! A server can be reached in several ways ([`Route`]). Each is opened with what it was given and
 //! nothing else: one request or socket takes its address, its token and what is had after a refusal
 //! from the same way, also when the client goes over to another one meanwhile.
@@ -39,9 +42,10 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::Role;
 use url::Url;
+use url::form_urlencoded::Serializer;
 
 use crate::client::NOT_CONNECTED;
-use crate::connect::{Kind, Machine, Pass, Refusal, Yes};
+use crate::connect::{ByKey, DeviceKey, Kind, Machine, Pass, Refusal, Yes};
 use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
@@ -69,9 +73,25 @@ impl Route {
     /// the saved one of a machine over SSH.
     #[must_use]
     pub fn paired(saved: &str, session: Session) -> Self {
+        Self::paired_with(saved, session, None)
+    }
+
+    /// [`Route::paired`] where the session may be bound to the key of this `device`.
+    #[must_use]
+    pub fn paired_with(saved: &str, session: Session, device: Option<&DeviceKey>) -> Self {
+        let by_key = device.and_then(|device| ByKey::of(&session, device));
+        let way = match by_key {
+            Some(by_key) => Way::ByKey(by_key),
+            None if session.token.as_bound().is_none() => Way::Paired(Arc::new(session)),
+            None => {
+                let words = "This talia has no key to open this server with. Pair it again.";
+                let why = Shut::Blocked(words.to_owned(), WayOut::Pair);
+                Way::Shut(session.environment_id.into(), why)
+            }
+        };
         Self {
             saved: saved.to_owned(),
-            way: Way::Paired(Arc::new(session)),
+            way,
             kind: routes::Kind::of(saved),
         }
     }
@@ -142,9 +162,19 @@ impl Route {
         &self.saved
     }
 
+    /// The session that pairing gave, as it is saved.
+    fn session(&self) -> Option<&Session> {
+        match &self.way {
+            Way::Paired(session) => Some(session),
+            Way::ByKey(by_key) => Some(by_key.session()),
+            Way::Connect(_) | Way::Shut(..) => None,
+        }
+    }
+
     fn environment_id(&self) -> &str {
         match &self.way {
             Way::Paired(session) => &session.environment_id,
+            Way::ByKey(by_key) => &by_key.session().environment_id,
             Way::Connect(machine) => machine.environment_id(),
             Way::Shut(environment_id, _) => environment_id,
         }
@@ -154,6 +184,7 @@ impl Route {
         self.saved == other.saved
             && match (&self.way, &other.way) {
                 (Way::Paired(one), Way::Paired(other)) => one == other,
+                (Way::ByKey(one), Way::ByKey(other)) => one.session() == other.session(),
                 (Way::Connect(one), Way::Connect(other)) => one.is_same(other),
                 (Way::Shut(_, one), Way::Shut(_, other)) => one == other,
                 _ => false,
@@ -166,12 +197,8 @@ impl Route {
         &'a self,
         before: &'a Self,
     ) -> Option<(&'a Session, &'a Session)> {
-        match (&before.way, &self.way) {
-            (Way::Paired(old), Way::Paired(new)) => {
-                (self.saved == before.saved && new.token != old.token).then_some((old, new))
-            }
-            _ => None,
-        }
+        let (old, new) = (before.session()?, self.session()?);
+        (self.saved == before.saved && new.token != old.token).then_some((old, new))
     }
 
     /// Whether this is the same way as `before`, with what another pairing gave.
@@ -406,10 +433,15 @@ impl Gate {
 
     /// Keeps the session good while the connection is up. Dropped, it stops.
     pub(crate) fn keep_fresh(&self) -> Fresh {
-        let Way::Connect(machine) = self.active.borrow().route.way.clone() else {
-            return Fresh(None);
+        let way = self.active.borrow().route.way.clone();
+        let task = match way.clone() {
+            Way::Connect(machine) => tokio::spawn(async move { machine.keep_fresh().await }),
+            Way::ByKey(by_key) => {
+                let keys = self.keys().fixed(way);
+                tokio::spawn(async move { by_key.keep_fresh(&keys).await })
+            }
+            Way::Paired(_) | Way::Shut(..) => return Fresh(None),
         };
-        let task = tokio::spawn(async move { machine.keep_fresh().await });
         Fresh(Some(task))
     }
 
@@ -430,7 +462,7 @@ impl Dial for Dialing {
     /// Who answers there is public: nothing of the session or the person is sent.
     fn check(&self, at: usize) -> impl Future<Output = Check> + Send + 'static {
         let own = { self.0.get(at) }
-            .filter(|(route, _)| matches!(route.way, Way::Paired(_)) || route.is_found())
+            .filter(|(route, _)| route.session().is_some() || route.is_found())
             .map(|(_, keys)| keys.clone());
         async move {
             let Some(keys) = own else {
@@ -566,6 +598,8 @@ pub(crate) struct Gone;
 enum Way {
     /// A token that pairing gave.
     Paired(Arc<Session>),
+    /// One that pairing gave and that is bound to this device's key.
+    ByKey(ByKey),
     /// Whatever the account gives for its machine now.
     Connect(Machine),
     /// It cannot be begun, to the server with this id.
@@ -585,7 +619,7 @@ impl Way {
     /// Never, for a server that was paired.
     async fn over(&self) {
         match self {
-            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Paired(_) | Self::ByKey(_) | Self::Shut(..) => std::future::pending().await,
             Self::Connect(machine) => machine.over().await,
         }
     }
@@ -593,7 +627,7 @@ impl Way {
     /// Waits for the first of the two alone, with which all ways over the account end.
     async fn signed_out(&self) {
         match self {
-            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Paired(_) | Self::ByKey(_) | Self::Shut(..) => std::future::pending().await,
             Self::Connect(machine) => machine.signed_out().await,
         }
     }
@@ -601,7 +635,7 @@ impl Way {
     /// And for the second.
     async fn taken_back(&self) {
         match self {
-            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Paired(_) | Self::ByKey(_) | Self::Shut(..) => std::future::pending().await,
             Self::Connect(machine) => machine.taken_back().await,
         }
     }
@@ -609,7 +643,7 @@ impl Way {
     /// Whether what opens the server may be sent over it now.
     fn may_be_sent(&self) -> Result<(), String> {
         match self {
-            Self::Paired(_) | Self::Shut(..) => Ok(()),
+            Self::Paired(_) | Self::ByKey(_) | Self::Shut(..) => Ok(()),
             Self::Connect(machine) => machine.may_be_sent().map_err(|why| why.to_string()),
         }
     }
@@ -626,14 +660,15 @@ fn secret(text: &str) -> Result<HeaderValue, String> {
 /// The session as it is good for one request.
 enum Opens {
     Paired(Arc<Session>),
-    Connect(Pass),
+    /// Bound to this device's key.
+    ByKey(Pass),
 }
 
 impl Opens {
     fn origin(&self) -> &str {
         match self {
             Self::Paired(session) => &session.origin,
-            Self::Connect(pass) => &pass.origin,
+            Self::ByKey(pass) => &pass.origin,
         }
     }
 
@@ -641,7 +676,7 @@ impl Opens {
     fn sign(&self, headers: &mut HeaderMap, method: &Method, path: &str) -> Result<(), String> {
         let token = match self {
             Self::Paired(session) => format!("Bearer {}", session.token.0),
-            Self::Connect(pass) => {
+            Self::ByKey(pass) => {
                 let token = &pass.token.0;
                 let proof = pass.prove(method.as_str(), path, token);
                 headers.insert("dpop", secret(&proof.map_err(|bad| bad.to_string())?)?);
@@ -654,7 +689,7 @@ impl Opens {
 
     /// Proves a ticket in `path`: one that a session bound to a key was given is bound as well.
     fn prove_ticket(&self, headers: &mut HeaderMap, path: &str) -> Result<(), String> {
-        let Self::Connect(pass) = self else {
+        let Self::ByKey(pass) = self else {
             return Ok(());
         };
         let query = path.split_once('?').map_or("", |(_, query)| query);
@@ -713,7 +748,12 @@ impl Keys {
         let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
             .await
             .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())));
-        let (Way::Connect(machine), Opens::Connect(pass)) = (&route.way, &pass) else {
+        if let (Way::ByKey(by_key), Opens::ByKey(pass), Err(Unopened::SignIn)) =
+            (&route.way, &pass, &opened)
+        {
+            by_key.drop_pass(pass);
+        }
+        let (Way::Connect(machine), Opens::ByKey(pass)) = (&route.way, &pass) else {
             let (socket, capabilities) = opened?;
             return Ok(Landed {
                 route,
@@ -753,6 +793,7 @@ impl Keys {
     pub(crate) fn origin(&self) -> String {
         match self.way() {
             Way::Paired(session) => session.origin.clone(),
+            Way::ByKey(by_key) => by_key.session().origin.clone(),
             Way::Connect(machine) => machine.origin(),
             Way::Shut(..) => String::new(),
         }
@@ -762,6 +803,7 @@ impl Keys {
     pub(crate) fn environment_id(&self) -> String {
         match self.way() {
             Way::Paired(session) => session.environment_id.clone(),
+            Way::ByKey(by_key) => by_key.session().environment_id.clone(),
             Way::Connect(machine) => machine.environment_id().to_owned(),
             Way::Shut(environment_id, _) => environment_id.to_string(),
         }
@@ -771,7 +813,8 @@ impl Keys {
     async fn pass(&self) -> Result<Opens, Unopened> {
         match self.way() {
             Way::Paired(session) => Ok(Opens::Paired(session)),
-            Way::Connect(machine) => Ok(Opens::Connect(machine.pass().await?)),
+            Way::ByKey(by_key) => Ok(Opens::ByKey(by_key.pass(self).await?)),
+            Way::Connect(machine) => Ok(Opens::ByKey(machine.pass().await?)),
             Way::Shut(_, Shut::Later(reason)) => Err(Unopened::Failed(reason)),
             Way::Shut(_, Shut::Blocked(reason, way_out)) => Err(Unopened::Blocked(reason, way_out)),
         }
@@ -780,11 +823,15 @@ impl Keys {
     /// Another session after the server turned this one down. None where there is no other: then
     /// the refusal stands.
     async fn another(&self, refused: &Opens) -> Option<Result<Opens, Unopened>> {
-        let (Way::Connect(machine), Opens::Connect(pass)) = (self.way(), refused) else {
+        let Opens::ByKey(pass) = refused else {
             return None;
         };
-        let another = machine.another(pass).await?;
-        Some(another.map(Opens::Connect).map_err(Unopened::from))
+        let another = match self.way() {
+            Way::Connect(machine) => machine.another(pass).await?.map_err(Unopened::from),
+            Way::ByKey(by_key) => by_key.another(pass, self).await?,
+            Way::Paired(_) | Way::Shut(..) => return None,
+        };
+        Some(another.map(Opens::ByKey))
     }
 
     fn up(&self) -> Result<(), String> {
@@ -894,6 +941,45 @@ impl Keys {
         ))
     }
 
+    /// Asks the server at `origin` for the next session of one that is bound to a key, on the
+    /// connection on which it has just said that it is the one of this session.
+    pub(crate) async fn exchange(
+        &self,
+        origin: &str,
+        proof: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<(StatusCode, Bytes), Unopened> {
+        let failed = |error: &dyn std::fmt::Display| {
+            let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
+            Unopened::Failed(error.to_string())
+        };
+        let url = Url::parse(origin).map_err(|error| failed(&error))?;
+        let body = Serializer::new(String::new()).extend_pairs(fields).finish();
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/oauth/token")
+            .header(header::HOST, url.authority())
+            .header(header::USER_AGENT, crate::rpc::AGENT)
+            .header("x-t3-orchestration-protocol", PROTOCOL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::CONTENT_LENGTH, body.len())
+            .header("dpop", secret(proof).map_err(Unopened::Failed)?)
+            .body(Full::new(Bytes::from(body)))
+            .map_err(|error| failed(&error))?;
+        let answered = self.on_checked(origin, request, None, false).await;
+        let (answer, _) = answered.map_err(|error| match error {
+            Unsent::Words(why) => Unopened::Failed(why),
+            Unsent::Lost(why) => failed(&why),
+            Unsent::Unopened(why) => why,
+        })?;
+        let status = answer.status();
+        let body = Limited::new(answer.into_body(), LARGEST_DESCRIPTION)
+            .collect()
+            .await
+            .map_err(|error| failed(&error))?;
+        Ok((status, body.to_bytes()))
+    }
+
     /// One request, with the token where `signed`. An address that carries what allows it (an
     /// upload, a file's) is not signed, and goes only to the checked server all the same.
     pub(crate) async fn request(
@@ -917,7 +1003,7 @@ impl Keys {
             .body(Full::new(body))
             .map_err(|error| Unanswered::NotSent(error.to_string()))?;
         let mut pass = self.pass().await;
-        let mut again = matches!(self.way(), Way::Connect(_)) && signed;
+        let mut again = matches!(self.way(), Way::Connect(_) | Way::ByKey(_)) && signed;
         loop {
             let opens = pass.map_err(|why| Unanswered::NotSent(why.words()))?;
             self.address(&opens, &mut request, signed)?;

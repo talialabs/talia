@@ -18,6 +18,7 @@ use tokio::sync::watch;
 
 use super::World;
 use super::account::{Account, SignIn, account_read, lock};
+use super::device::DeviceKey;
 use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
@@ -33,14 +34,16 @@ use crate::wire::Environment;
 /// A session this close to its end is had anew first (`DPOP_ACCESS_TOKEN_REFRESH_SKEW_MS`).
 const EARLY: Millis = 60 * 1000;
 /// How long all of it may take, as upstream (`authorization/service.ts`).
-const PATIENCE: Duration = Duration::from_secs(30);
+pub(super) const PATIENCE: Duration = Duration::from_secs(30);
 /// Between two tries to renew, at least.
-const PAUSE: Duration = Duration::from_secs(5);
+pub(super) const PAUSE: Duration = Duration::from_secs(5);
 /// A computer that slept notices a session's end this much later at most: a pause does not count
 /// the time asleep.
-const LONGEST_PAUSE: Duration = Duration::from_secs(60);
+pub(super) const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 /// One that is turned down this soon after it was given is not asked for again.
 const YOUNG: Millis = 10 * 1000;
+/// How long a session is good that is bound to a key (`RENEWABLE_ACCESS_TOKEN_TTL`).
+const HOUR: Millis = 60 * 60 * 1000;
 
 /// A machine of the account, as somebody who is signed in uses it. Every clone is the same one.
 #[derive(Clone)]
@@ -123,6 +126,42 @@ impl Pass {
         self.key
             .prove(method, &address, Some(token), &self.world.once())
     }
+
+    /// One that `device` got by itself, with its `key`.
+    pub(super) fn new(origin: &str, token: Token, device: &DeviceKey, key: Arc<Key>) -> Self {
+        let given_at = device.world().now();
+        Self {
+            origin: origin.to_owned(),
+            token,
+            key,
+            world: device.world().clone(),
+            given_at,
+            expires_at: given_at.saturating_add(HOUR),
+        }
+    }
+
+    /// For as long as the machine said.
+    pub(super) fn lasting(mut self, seconds: i64) -> Self {
+        let lasts = seconds.saturating_mul(1000);
+        self.expires_at = self.given_at.saturating_add(lasts);
+        self
+    }
+
+    /// Whether it is good for a while at `now`.
+    pub(super) fn is_good(&self, now: Millis) -> bool {
+        self.left(now) > 0
+    }
+
+    /// How long until it is had anew.
+    pub(super) fn left(&self, now: Millis) -> Millis {
+        self.expires_at - EARLY - now
+    }
+
+    /// Whether asking again would give the same.
+    pub(super) fn is_new(&self, now: Millis) -> bool {
+        // Not of one from the future: the clock was set back since.
+        (0..YOUNG).contains(&(now - self.given_at))
+    }
 }
 
 /// Said to a pairing that is under way: the person took the address away, or the way over the account
@@ -145,16 +184,27 @@ const TAKEN_AWAY: &str = "The route was removed while pairing.";
 
 /// What the machine lets a device in with once. It names itself nowhere.
 #[derive(Deserialize)]
-struct Code {
-    id: String,
-    credential: String,
+pub(super) struct Code {
+    pub(super) id: String,
+    pub(super) credential: String,
 }
 
+/// A session as a machine gives it.
 #[derive(Deserialize)]
-struct Given {
-    access_token: String,
-    token_type: String,
-    expires_in: i64,
+pub(super) struct Given {
+    pub(super) access_token: String,
+    pub(super) token_type: String,
+    pub(super) expires_in: i64,
+    /// What it may do, with a space between.
+    #[serde(default)]
+    pub(super) scope: String,
+}
+
+impl Given {
+    /// One that is not bound to the key would open the machine for whoever has it.
+    pub(super) fn is_bound(&self) -> bool {
+        self.token_type == "DPoP"
+    }
 }
 
 /// Names the machine and not what opens it.
@@ -321,7 +371,7 @@ impl Machine {
         let mut pass = lock(&self.0.pass);
         self.may_be_sent().inspect_err(|_| *pass = None)?;
         let now = self.now();
-        Ok(pass.clone().filter(|pass| pass.expires_at - EARLY > now))
+        Ok(pass.clone().filter(|pass| pass.is_good(now)))
     }
 
     /// What opens the machine: the session there is, or a new one.
@@ -370,8 +420,7 @@ impl Machine {
 
     /// Whether asking again would give the same.
     pub(crate) fn is_new(&self, pass: &Pass) -> bool {
-        // Not of one from the future: the clock was set back since.
-        (0..YOUNG).contains(&(self.now() - pass.given_at))
+        pass.is_new(self.now())
     }
 
     /// Another session after the machine turned `refused` down. None when that one was new: then
@@ -446,23 +495,7 @@ impl Machine {
         there: &Environment,
         credential: &str,
     ) -> Result<Pass, Refusal> {
-        let fields = [
-            (
-                "grant_type",
-                "urn:ietf:params:oauth:grant-type:token-exchange",
-            ),
-            ("subject_token", credential),
-            (
-                "subject_token_type",
-                "urn:t3:params:oauth:token-type:environment-bootstrap",
-            ),
-            (
-                "requested_token_type",
-                "urn:ietf:params:oauth:token-type:access_token",
-            ),
-            ("client_label", "talia desktop"),
-            ("client_device_type", "desktop"),
-        ];
+        let fields = http::redeeming(credential);
         self.exchange(origin, there, &fields).await
     }
 
@@ -484,7 +517,7 @@ impl Machine {
             });
         }
         let there = self.who_is_there(&origin).await?;
-        let given = self.exchange(origin, &there, &way.renewal()).await;
+        let given = self.exchange(origin, &there, &way.token.renewal()).await;
         let given = given.map_err(|mut refusal| {
             if refusal.bad_token {
                 refusal.kind = Kind::NotTaken;
@@ -645,25 +678,14 @@ impl Machine {
                 refusal
             });
         }
-        let given: Given = answer
-            .json()
-            .filter(|given: &Given| given.token_type == "DPoP")
-            // One that is not bound to the key would open the machine for whoever has it.
-            .ok_or_else(|| {
-                Refusal::new(
-                    Kind::Blocked,
-                    "The machine gave no session for this device's key.",
-                )
-            })?;
-        let given_at = world.now();
-        Ok(Pass {
-            origin,
-            token: given.access_token.into(),
-            key,
-            world: world.clone(),
-            given_at,
-            expires_at: given_at.saturating_add(given.expires_in.saturating_mul(1000)),
-        })
+        let given: Given = answer.json().filter(Given::is_bound).ok_or_else(|| {
+            Refusal::new(
+                Kind::Blocked,
+                "The machine gave no session for this device's key.",
+            )
+        })?;
+        let pass = Pass::new(&origin, given.access_token.into(), &inner.device, key);
+        Ok(pass.lasting(given.expires_in))
     }
 
     /// Waits until this address of the machine is not to be used any more: [`Machine::signed_out`],
@@ -688,8 +710,8 @@ impl Machine {
     pub(crate) async fn keep_fresh(&self) {
         let mut asks = true;
         while self.may_be_sent().is_ok() {
-            let ends = lock(&self.0.pass).as_ref().map(|pass| pass.expires_at);
-            let left = ends.map_or(0, |ends| ends - EARLY - self.now());
+            let now = self.now();
+            let left = lock(&self.0.pass).as_ref().map_or(0, |pass| pass.left(now));
             let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));
             let left = if asks { left } else { LONGEST_PAUSE };
             tokio::time::sleep(left.clamp(PAUSE, LONGEST_PAUSE)).await;

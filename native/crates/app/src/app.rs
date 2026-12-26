@@ -277,9 +277,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::appearance as look_settings;
+use talia_native_client::connect::pair_by_address_blocking;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::hidden_limits::Hidden;
-use talia_native_client::http::{pair_blocking, pair_blocking_expecting};
 use talia_native_client::model_switch;
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
@@ -1384,6 +1384,7 @@ impl App {
             self.read_machines();
         }
         let gone = route.is_some_and(|id| self.name_of(&id).is_none());
+        let device = self.device_key();
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
@@ -1411,10 +1412,8 @@ impl App {
                 }
                 let expected = { pairing.expected.as_ref() }.map(|(machine, _)| machine.clone());
                 answer.request(link, move |link| {
-                    let paired = match &expected {
-                        Some(machine) => pair_blocking_expecting(&link, machine),
-                        None => pair_blocking(&link),
-                    };
+                    let paired =
+                        pair_by_address_blocking(&link, expected.as_deref(), device.as_ref());
                     paired.map_err(|error| error.to_string())
                 });
                 pairing.asked = Some(self.machines.ask(answer, pairing.adds_route));
@@ -1743,6 +1742,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
     changed |= app.tend_unencrypted();
+    changed |= app.tell_of_an_hour();
     changed |= app.tend_host_requests(tx);
     app.tend_own_sign_in();
     changed |= app.tend_connect_switch(tx);

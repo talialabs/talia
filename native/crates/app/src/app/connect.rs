@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use rune::Tx;
 use talia_native_client::connect::{
-    self, Account, Listed, Place, Reach, Refusal, Roster, SignIn, Step, over_connect,
+    self, Account, DeviceKey, Listed, Place, Reach, Refusal, Roster, SignIn, Step, over_connect,
 };
 use talia_native_client::first_run::{Marker, Status};
 use talia_native_client::{Adopted, InUse, Left, Machine, Session};
@@ -189,6 +189,12 @@ impl App {
     pub fn use_connect(&mut self, account: Account) {
         self.connect.seen = Some(account.sign_in_state());
         self.connect.account = Some(account);
+    }
+
+    /// This device's key, with which a server that is paired by its address is opened. The real app
+    /// has one, whoever is signed in.
+    pub(super) fn device_key(&self) -> Option<DeviceKey> {
+        self.connect.account.as_ref().map(Account::device_key)
     }
 
     /// The account itself, for what is done with it.

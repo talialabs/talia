@@ -27,22 +27,6 @@ pub(crate) struct Direct {
     pub(crate) expires_at: Millis,
 }
 
-impl Direct {
-    /// What the machine is sent for the next one, to be proven with the key it is bound to.
-    pub(crate) fn renewal(&self) -> [(&'static str, &str); 4] {
-        const ACCESS: &str = "urn:ietf:params:oauth:token-type:access_token";
-        [
-            (
-                "grant_type",
-                "urn:ietf:params:oauth:grant-type:token-exchange",
-            ),
-            ("subject_token", &self.token.0),
-            ("subject_token_type", ACCESS),
-            ("requested_token_type", ACCESS),
-        ]
-    }
-}
-
 /// Only here, so that a token is not had by writing anything else out.
 fn written<S: Serializer>(token: &Token, to: S) -> Result<S::Ok, S::Error> {
     to.serialize_str(&token.0)
