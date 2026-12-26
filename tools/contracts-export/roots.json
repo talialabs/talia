@@ -61,6 +61,28 @@
       }
     },
     {
+      "key": "deleteOldToolCalls",
+      "schema": { "type": "boolean", "x-talia-undefined-or": true, "default": false, "x-talia-null-as-default": true },
+      "after": {
+        "ServerSettings": "fastWorktreeCheckout",
+        "ServerSettingsFullWire": "fastWorktreeCheckout",
+        "ServerSettingsUpdateResult": "fastWorktreeCheckout"
+      }
+    },
+    {
+      "key": "deleteOldToolCalls",
+      "schema": { "type": "boolean" },
+      "after": {
+        "ClientServerSettingsPatch": "fastWorktreeCheckout",
+        "ExecutionEnvironmentCapabilities": "storageCleanupRun"
+      }
+    },
+    {
+      "key": "outputExpired",
+      "schema": { "type": "boolean", "x-talia-undefined-or": true },
+      "after": { "OrchestrationV2TurnItemDynamicTool": "outputOmitted" }
+    },
+    {
       "key": "lastCommitAt",
       "schema": { "$ref": "#/$defs/NonNegativeInt", "x-talia-undefined-or": true },
       "after": { "VcsRef": "isDefault" }

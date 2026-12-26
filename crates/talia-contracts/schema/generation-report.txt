@@ -1,7 +1,7 @@
 definitions: 2489 (core 986, rpc 1503)
 rpc methods: 281
 literal types: 489
-decoding defaults: 334
+decoding defaults: 337
 boxed union members: 239
 
 # Fields typed serde_json::Value because upstream's schema is unknown or free-form JSON (113)

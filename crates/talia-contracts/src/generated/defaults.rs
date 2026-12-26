@@ -274,6 +274,14 @@ pub(crate) fn server_settings__fast_worktree_checkout_or_null<'de, D: Deserializ
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__fast_worktree_checkout))
 }
 
+/// Default of `ServerSettings.deleteOldToolCalls`.
+pub(crate) fn server_settings__delete_old_tool_calls() -> bool {
+    crate::serde_util::decoding_default("ServerSettings.deleteOldToolCalls", r#"false"#)
+}
+pub(crate) fn server_settings__delete_old_tool_calls_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__delete_old_tool_calls))
+}
+
 /// Default of `ServerSettings.previousWorktreesDirectories`.
 pub(crate) fn server_settings__previous_worktrees_directories() -> Vec<TrimmedString> {
     crate::serde_util::decoding_default("ServerSettings.previousWorktreesDirectories", r#"[]"#)
@@ -981,6 +989,14 @@ pub(crate) fn server_settings_full_wire__fast_worktree_checkout() -> bool {
 }
 pub(crate) fn server_settings_full_wire__fast_worktree_checkout_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__fast_worktree_checkout))
+}
+
+/// Default of `ServerSettingsFullWire.deleteOldToolCalls`.
+pub(crate) fn server_settings_full_wire__delete_old_tool_calls() -> bool {
+    crate::serde_util::decoding_default("ServerSettingsFullWire.deleteOldToolCalls", r#"false"#)
+}
+pub(crate) fn server_settings_full_wire__delete_old_tool_calls_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__delete_old_tool_calls))
 }
 
 /// Default of `ServerSettingsFullWire.previousWorktreesDirectories`.
@@ -1799,6 +1815,14 @@ pub(crate) fn server_settings_update_result__fast_worktree_checkout() -> bool {
 }
 pub(crate) fn server_settings_update_result__fast_worktree_checkout_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__fast_worktree_checkout))
+}
+
+/// Default of `ServerSettingsUpdateResult.deleteOldToolCalls`.
+pub(crate) fn server_settings_update_result__delete_old_tool_calls() -> bool {
+    crate::serde_util::decoding_default("ServerSettingsUpdateResult.deleteOldToolCalls", r#"false"#)
+}
+pub(crate) fn server_settings_update_result__delete_old_tool_calls_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__delete_old_tool_calls))
 }
 
 /// Default of `ServerSettingsUpdateResult.previousWorktreesDirectories`.
@@ -2645,6 +2669,7 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = server_settings__storage_cleanup();
     let _ = server_settings__worktrees_directory();
     let _ = server_settings__fast_worktree_checkout();
+    let _ = server_settings__delete_old_tool_calls();
     let _ = server_settings__previous_worktrees_directories();
     let _ = server_settings__response_streaming_mode();
     let _ = server_settings__agent_feedback();
@@ -2734,6 +2759,7 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = server_settings_full_wire__storage_cleanup();
     let _ = server_settings_full_wire__worktrees_directory();
     let _ = server_settings_full_wire__fast_worktree_checkout();
+    let _ = server_settings_full_wire__delete_old_tool_calls();
     let _ = server_settings_full_wire__previous_worktrees_directories();
     let _ = server_settings_full_wire__response_streaming_mode();
     let _ = server_settings_full_wire__agent_feedback();
@@ -2837,6 +2863,7 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = server_settings_update_result__storage_cleanup();
     let _ = server_settings_update_result__worktrees_directory();
     let _ = server_settings_update_result__fast_worktree_checkout();
+    let _ = server_settings_update_result__delete_old_tool_calls();
     let _ = server_settings_update_result__previous_worktrees_directories();
     let _ = server_settings_update_result__response_streaming_mode();
     let _ = server_settings_update_result__agent_feedback();
@@ -2936,5 +2963,5 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = usage_limit_source_config__management_key();
     let _ = usage_limit_source_config__enabled();
     let _ = worktree_cleanup_rules__worktree_keep_when();
-    327
+    330
 }

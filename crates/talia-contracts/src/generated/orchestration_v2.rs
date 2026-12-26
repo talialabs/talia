@@ -8525,6 +8525,8 @@ pub struct OrchestrationV2TurnItemDynamicTool {
     pub output: Option<Option<serde_json::Value>>,
     #[serde(rename = "outputOmitted", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub output_omitted: Option<Option<bool>>,
+    #[serde(rename = "outputExpired", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub output_expired: Option<Option<bool>>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
