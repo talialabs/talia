@@ -36,7 +36,7 @@ const ASIDE: &str = "aside";
 
 /// The app, running and filling the window.
 pub fn full(app: &mut App) {
-    let Some(page) = running(app) else {
+    let Some(page) = running(app, false) else {
         return;
     };
     let Some(main) = app.main_mut() else {
@@ -123,8 +123,8 @@ fn engine(app: &mut App) {
 
 /// Runs the app of [`app`] as if the server had drawn it. Its picture is one loud colour: where
 /// that shows, the app may draw.
-fn running(app: &mut App) -> Option<Rc<Page>> {
-    self::app(app, false);
+fn running(app: &mut App, dark: bool) -> Option<Rc<Page>> {
+    self::app(app, dark);
     let engine = Scripted::default();
     let main = app.main_mut()?;
     main.set_web_engine(Some(Rc::new(engine.clone())), None);
@@ -155,9 +155,22 @@ fn says(main: &mut Main, page: &Page, id: u32, method: &str, params: Value) {
     main.tick_live(scenes::NOW);
 }
 
+/// The same, asking to send a short one, which can be allowed at once.
+pub fn may_send(app: &mut App, dark: bool) {
+    let Some(page) = running(app, dark) else {
+        return;
+    };
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let text = "Raise the north gate by two notches.";
+    let params = json!({ "role": "user", "content": [{ "type": "text", "text": text }] });
+    says(main, &page, 2, "ui/message", params);
+}
+
 /// The same, asking to send a long message.
 pub fn asks(app: &mut App) {
-    let Some(page) = running(app) else {
+    let Some(page) = running(app, false) else {
         return;
     };
     let Some(main) = app.main_mut() else {
