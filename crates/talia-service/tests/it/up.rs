@@ -456,7 +456,11 @@ async fn a_no_ends_a_request_and_what_is_not_named_leaves_it() {
         let said = machine.run(up_connect(&machine, false)).await.unwrap();
         assert!(said.starts_with("It is no longer linked.\n"), "{said}");
         assert!(told().contains("account: end"));
-        machine.around.choose = |_, _| Picked::These(vec![false, false]);
+        machine.around.choose = |_, choices| {
+            let says = choices[0].description;
+            assert!(says.contains("also ends the request"), "{says}");
+            Picked::These(vec![false, false])
+        };
         let said = machine.run(up(&machine, None, false)).await.unwrap();
         assert!(said.starts_with("It is no longer linked.\n"), "{said}");
         assert!(told().contains("account: end"));

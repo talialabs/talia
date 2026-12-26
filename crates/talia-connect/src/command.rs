@@ -286,10 +286,12 @@ async fn taken_back(around: &Around<'_>, why: &str) -> Refused {
             "Service setup failed: {why}\nTalia Connect was turned on for this, and is off again. \
              The sign-in stays.\n{said}Repair that, then run `talia connect` again."
         )),
-        Err(still) => {
+        Err(still) if around.files().standing().wished => {
             (around.screen.say)(&still.to_string());
             Refused::Stuck(why.to_owned())
         }
+        // The wish is gone, and what is left of the link is in `still`.
+        Err(still) => Refused::Failed(format!("Service setup failed: {why}\n{still}")),
     }
 }
 

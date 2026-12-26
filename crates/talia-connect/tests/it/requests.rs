@@ -842,6 +842,8 @@ async fn a_server_that_knows_no_requests_is_not_said_to_link() {
     let said = asks(&server).await;
     assert!(said.contains("has not taken this up yet"), "{said}");
     server.service.always([("poll", view("pending"))]);
+    // Only the server's own are waited for: a late one would take an answer.
+    server.service.got();
     server.start().await;
     server.service.hears(1).await;
     let said = asks(&server).await;

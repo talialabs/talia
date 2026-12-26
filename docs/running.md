@@ -135,8 +135,8 @@ The other commands, each after `~/.local/share/talia-app/talia`:
 **For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks which ways are to be open:
 Talia Connect (with your account, from anywhere) and the local network with the tailnet (with a pairing code). It
 sets the service up for it (and installs it if there is none), and leaves its other options as they are.
-`up --connect`, `up --no-connect`, `up --lan` and `up --no-lan` do it without the question. For the network it, like
-`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+`up --connect`, `up --no-connect`, `up --lan` and `up --no-lan` do it without the question. For the network, like
+`install`, it writes the unit file anew, and says before the restart which lines of yours go. If another
 version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
 restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
 also one that you started by hand, with `--json` for scripts.

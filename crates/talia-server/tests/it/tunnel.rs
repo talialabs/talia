@@ -188,6 +188,17 @@ impl Bench {
 
     /// Any command of `talia` about this server.
     pub async fn talia(&self, arguments: &[&str], variables: &[(&str, &str)]) -> (bool, String) {
+        let (well, answer, beside) = self.talia_apart(arguments, variables).await;
+        (well, answer + &beside)
+    }
+
+    /// The same, with the answer apart from what is said to a person meanwhile:
+    /// scripts read only the answer.
+    pub async fn talia_apart(
+        &self,
+        arguments: &[&str],
+        variables: &[(&str, &str)],
+    ) -> (bool, String, String) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
         command
             .env_clear()
@@ -206,8 +217,9 @@ impl Bench {
             .kill_on_drop(true);
         let output = tokio::time::timeout(PATIENCE, command.output()).await;
         let output = output.expect("it ends in time").unwrap();
-        let said = [output.stdout, output.stderr].concat();
-        (output.status.success(), String::from_utf8(said).unwrap())
+        let text = |said| String::from_utf8(said).unwrap();
+        let (answer, beside) = (text(output.stdout), text(output.stderr));
+        (output.status.success(), answer, beside)
     }
 
     /// Where `systemctl` and the like are looked for first.

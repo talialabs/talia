@@ -132,8 +132,11 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
         said
     };
     // Before talia ever ran here.
-    let asked = ask(&["connect", "--for", PERSON, "--json"]).await;
-    let asked: Value = serde_json::from_str(&asked).unwrap();
+    let arguments = ["connect", "--for", PERSON, "--json"];
+    let (well, answer, beside) = bench.talia_apart(&arguments, &variables).await;
+    assert!(well, "{answer}{beside}");
+    let asked: Value = serde_json::from_str(&answer).expect("nothing but JSON");
+    assert!(beside.contains(asked["code"].as_str().unwrap()), "{beside}");
     assert_eq!(
         (&asked["status"], &asked["for"]),
         (&json!("pending"), &json!("t***@example.com"))
@@ -150,7 +153,8 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
     let (server, _) = bench.start().await;
     let open = async {
         loop {
-            let status = ask(&["connect", "status", "--json"]).await;
+            let status = ["connect", "status", "--json"];
+            let (_, status, _) = bench.talia_apart(&status, &variables).await;
             let status: Value = serde_json::from_str(&status).unwrap();
             if status["state"] == "open" {
                 return status;
@@ -180,7 +184,7 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
     let said = ask(&["connect", "request", "cancel"]).await;
     assert_eq!(said, "Request cancelled. It cannot be approved now.\n");
 
-    all_said.extend([first.text(), server.log.text()]);
+    all_said.extend([first.text(), server.log.text(), answer, beside]);
     let token = token();
     for text in all_said {
         for secret in ["theo", "the-credential", "the-challenge", &token] {
@@ -231,7 +235,7 @@ async fn asking_starts_talia_in_the_background() {
     let open = async {
         loop {
             let status = ["connect", "status", "--json"];
-            let (_, status) = bench.talia(&status, &variables).await;
+            let (_, status, _) = bench.talia_apart(&status, &variables).await;
             let status: Value = serde_json::from_str(&status).unwrap();
             if status["state"] == "open" {
                 return;

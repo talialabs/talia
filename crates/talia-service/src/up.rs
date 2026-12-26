@@ -217,7 +217,13 @@ impl Up {
             if connect.is_some() {
                 let account = Choice {
                     title: "Talia Connect",
-                    description: "Creates a tunnel to control your PC.",
+                    description: match now.connect.is_some_and(|connect| connect.asks) {
+                        true => {
+                            "Creates a tunnel to control your PC. Left out, it also ends the \
+                             request to an account that is still open."
+                        }
+                        false => "Creates a tunnel to control your PC.",
+                    },
                     chosen: routes.connect,
                 };
                 choices.insert(0, account);
