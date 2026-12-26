@@ -130,6 +130,9 @@ pub struct Shown {
     is_touched: bool,
     /// The worker said of it that something is missing, since it was opened.
     is_lacking: bool,
+    /// It was let go for want of room. It is painted when it is on the screen again, not when it is
+    /// only near: two such pages would take each other's room at each step of a scroll.
+    is_let_go: bool,
 }
 
 impl Shown {
@@ -156,6 +159,7 @@ impl Shown {
             is_new: false,
             is_touched: false,
             is_lacking: false,
+            is_let_go: false,
         }
     }
 
@@ -239,7 +243,7 @@ impl Shown {
         let seen = self.visible.iter().min().zip(self.visible.iter().max());
         match seen {
             Some((first, last)) => first.saturating_sub(1)..last + 3,
-            None if self.strips.is_empty() => 0..FIRST,
+            None if self.strips.is_empty() && !self.is_let_go => 0..FIRST,
             None => 0..0,
         }
     }
@@ -530,6 +534,9 @@ impl State {
                 idle += 1;
                 if idle > MOST_IDLE {
                     self.close(key);
+                    if let Some(one) = self.pages.get_mut(key) {
+                        one.is_let_go = true;
+                    }
                 }
             }
             if at >= MOST_OPEN {
@@ -540,12 +547,22 @@ impl State {
                     one.wanted = None;
                 }
             }
-            if let Some(one) = self.pages.get_mut(key) {
-                bytes += one.bytes();
-                if bytes > KEPT && !is_new && !one.strips.is_empty() {
-                    one.strips.clear();
-                    let_go = true;
-                }
+            let Some(one) = self.pages.get_mut(key) else {
+                continue;
+            };
+            let more = one.bytes();
+            if bytes + more <= KEPT || is_new || more == 0 {
+                bytes += more;
+                continue;
+            }
+            one.strips.clear();
+            one.is_let_go = true;
+            let_go = true;
+            // The worker paints them anew only when it was told that they are not here any more.
+            one.held = 0..0;
+            if let Some(page) = one.number {
+                let strips = 0..0;
+                self.ask(Ask::Hold { page, strips });
             }
         }
         let_go
@@ -680,6 +697,7 @@ impl Main {
         one.used = used;
         if on {
             one.visible.insert(strip);
+            one.is_let_go = false;
             if one.laid.is_none() {
                 one.wanted.get_or_insert(now);
             }
@@ -1335,7 +1353,7 @@ impl Main {
             return false;
         };
         let own = &mut self.html.own;
-        let Some(one) = own.pages.get(key) else {
+        let Some(one) = own.pages.get_mut(key) else {
             return false;
         };
         let is_turning = now - own.passed < TURNING;
@@ -1343,6 +1361,7 @@ impl Main {
             own.passed = now;
             return false;
         }
+        one.is_touched = true;
         let css = one.css_per_point();
         let by = (f64::from(by.0 * css), f64::from(by.1 * css));
         self.tell_own_page(key, Input::Wheel(mouse, by.0, by.1));
