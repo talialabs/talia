@@ -2,6 +2,7 @@
 //! (`talia_native_client::first_run::app_import`).
 
 use talia_native_client::first_run::app_import;
+use talia_native_client::threads::Mode;
 
 use super::notices::Notice;
 use super::{App, Main};
@@ -60,6 +61,10 @@ impl Main {
             self.notify(Notice::error(NOT_STARTED));
             return;
         };
+        // One agent, in the project's own folder: a new worktree would wait for a branch first, and of
+        // several models that are chosen in an empty new thread each would import.
+        self.leave_several();
+        self.choose_mode(Mode::Checkout);
         let instance = self.selection().map(|now| now.instance_id.clone());
         let instance = instance.unwrap_or_default();
         match app_import::agent(self.server_config().value(), &instance) {
