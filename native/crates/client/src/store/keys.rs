@@ -959,11 +959,11 @@ impl Keys {
         keys.up().is_ok() && keys.checked(&keys.origin()).await.is_ok()
     }
 
-    /// For a test that has no client. The client's own connection counts as up.
-    #[cfg(test)]
+    /// For a question without a client. The client's own connection counts as up.
     pub(crate) fn of(session: Session) -> Self {
-        let mut gate = Gate::new(session, Trust::default());
-        gate.open(gate.routes[0].clone());
+        let route = Route::paired(&session.origin.clone(), session);
+        let mut gate = Gate::by(route.clone(), Vec::new(), Trust::default());
+        gate.open(route);
         gate.keys()
     }
 

@@ -4519,19 +4519,30 @@ cannot be turned on for this computer. That goes for this one sign-in alone. Wha
 SSH or over Talia Connect has what it was given.
 
 - Which scopes those are is the server's program's to say (`talia pair --administrative`, not upstream's), so
-  a newer one loses none. An older program does not know the word: then the app signs in with the standard
-  scopes.
+  a newer one loses none. An older program says that it does not know the flag: then the app signs in with the
+  standard scopes, and `local-server.json` has which program said so (`noEveryScope`: path, size, time of
+  change). That one is not asked again, another one is. The version that the server tells is of no use for
+  this: it is that of the web app. Any other failure is not written down. It is tried a few times, and again
+  after the next connection.
 - A saved sign-in from before is replaced by itself (`app/own_sign_in.rs`). On each connection to this
   server the app asks which session it has and what that may do. Has it all standard scopes and not that one,
   another sign-in is made. It is saved first; the client then opens a connection with it beside the one there
-  is and goes over when nothing would be cut off (`Gate::change`, as between two ways), and the session before
-  is ended, as `replaceActiveForSubjectAndMethod` does it. So no screen changes, and "Authorized clients" has
-  one entry. The copy for a start without the server moves to the new token's name (`Keeper::goes_by`).
-- `local-server.json` has the version of the server that was asked (`askedEveryScope`), written before
-  anything is made: each version is asked once, whatever came of it. It also has the session that is to be
-  ended (`replaces`): after a quit in between the next start ends it.
-- A sign-in that lacks a standard scope was made for less by somebody, and is left alone.
-- A second running copy of the app with the same folder is signed out by that, and has "Pair again".
+  is and goes over when nothing is being asked (`Gate::change`, as between two ways), and the session before
+  is ended, as `replaceActiveForSubjectAndMethod` does it. The screen stays; browser pages, device screens and
+  forwarded ports begin anew. The copy for a start without the server moves to the new token's name
+  (`Keeper::goes_by`).
+- No session with every right stays that nobody holds. Each that is made is written down by its id before the
+  app is told of it (`made`), with the one it is to replace (`replaces`). One that cannot be saved is ended at
+  once, and after a quit in between the next start ends all that the app does not go by. Left: a quit between
+  the server's answer and that note, which are one request apart.
+- With a Keychain, a new token that it does not take is not kept at all, so none is in the file in clear.
+- A sign-in that lacks a standard scope was made for less by somebody (`less`). It is left alone, and what is
+  made in its place by itself, as after a changed port, has the standard scopes at most. An app from before did
+  not write that down: then the saved session is asked, and where it cannot be, it counts as one for less.
+  Removing this computer from the app and connecting to it again begins anew.
+- Two running copies of the app with the same folder: one that sees that the other is making a sign-in makes
+  none. Both starting at the same moment can each make one (no lock is held while the server is asked: it would
+  stop everything else that is saved). The copy whose session was replaced is signed out and has "Pair again".
 
 What the review of this settled:
 

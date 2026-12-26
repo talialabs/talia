@@ -197,12 +197,26 @@ fn standard_scopes() -> impl Iterator<Item = &'static str> {
         .filter(|scope| *scope != RELAY_CONFIGURE)
 }
 
-/// Whether a session has every standard scope and not the relay's administration: all that `talia
-/// pair` gives, and nobody took something of it away.
+/// How much a session may do, seen from what `talia pair` gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extent {
+    /// A standard scope is missing: somebody made it for less.
+    Less,
+    /// Every standard scope, and not the relay's administration.
+    Standard,
+    Every,
+}
+
 #[must_use]
-pub fn is_standard(allowed: &[String]) -> bool {
+pub fn extent(allowed: &[String]) -> Extent {
     let has = |scope: &str| allowed.iter().any(|one| one == scope);
-    standard_scopes().all(has) && !has(RELAY_CONFIGURE)
+    if !standard_scopes().all(has) {
+        Extent::Less
+    } else if has(RELAY_CONFIGURE) {
+        Extent::Every
+    } else {
+        Extent::Standard
+    }
 }
 
 /// The scopes a new link can carry: those this session has, in the list's order.
@@ -784,6 +798,27 @@ pub fn expires_in(expires: Millis, now: Millis) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_in_that_lacks_a_standard_scope_was_made_for_less() {
+        let standard: Vec<String> = standard_scopes().map(str::to_owned).collect();
+        assert_eq!(standard.len(), 16);
+        assert_eq!(extent(&standard), Extent::Standard);
+        let mut every = standard.clone();
+        every.push(RELAY_CONFIGURE.to_owned());
+        assert_eq!(extent(&every), Extent::Every);
+        // One of a newer server, which this app does not know, takes nothing away.
+        every.push("later:read".to_owned());
+        assert_eq!(extent(&every), Extent::Every);
+        for at in 0..standard.len() {
+            let (mut less, mut configures) = (standard.clone(), every.clone());
+            less.remove(at);
+            configures.remove(at);
+            assert_eq!(extent(&less), Extent::Less);
+            assert_eq!(extent(&configures), Extent::Less);
+        }
+        assert_eq!(extent(&[]), Extent::Less);
+    }
 
     fn all() -> Vec<String> {
         SCOPES.iter().map(|one| one.scope.to_owned()).collect()

@@ -85,6 +85,12 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let (mut scopes, ttl) = (auth::scopes(line)?, auth::ttl(line)?);
     // Not upstream's: its desktop app has a credential of its own instead.
     if line.switch("administrative") {
+        // One of the two would not be what was asked for.
+        if line.all("scope").next().is_some() {
+            return Err(Failure::new(
+                "--administrative grants every scope and cannot be used with --scope.",
+            ));
+        }
         scopes = talia_auth::administrative_client_scopes();
     }
     let serve_port = serve_port(line)?;

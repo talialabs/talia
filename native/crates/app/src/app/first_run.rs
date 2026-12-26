@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 
 use serde_json::json;
+use talia_native_client::access::Extent;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
 use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor};
@@ -611,6 +612,16 @@ impl Here {
     pub(super) fn ask_every_scope(&self, session_id: &str) {
         if let Some(supervisor) = &self.supervisor {
             supervisor.every_scope(session_id);
+        }
+    }
+
+    /// See [`Supervisor::goes_by`]. Said only where it is news: an order interrupts what the
+    /// supervisor is at.
+    pub(super) fn goes_by(&self, marker: &Marker, session_id: &str, extent: Extent) {
+        let mut now = marker.clone();
+        now.went_by(session_id, extent);
+        if let Some(supervisor) = self.supervisor.as_ref().filter(|_| now != *marker) {
+            supervisor.goes_by(session_id, extent);
         }
     }
 

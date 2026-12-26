@@ -73,6 +73,10 @@ async fn a_link_gives_the_scopes_it_was_made_for() {
     assert_eq!(given, serde_json::to_value(all).expect("scopes"));
 
     let made = count(&home, links);
+    let both = ["pair", "--scope", "terminal:read", "--administrative"];
+    let refused = talia(&home, &both).await;
+    assert_eq!((refused.code, refused.stdout.as_str()), (1, ""));
+    assert_eq!(count(&home, links), made, "a link was made");
     let refused = talia(&home, &["pair", "--scope", "review:write"]).await;
     assert_eq!((refused.code, refused.stdout.as_str()), (1, ""));
     assert_eq!(count(&home, links), made, "a link was made");

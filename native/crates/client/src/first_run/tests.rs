@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::*;
+use crate::access::Extent;
 use crate::store::{Session, Store};
 
 fn file(path: &Path, text: &str) {
@@ -108,6 +109,35 @@ fn what_is_shown_of_a_server_holds_no_secret() {
     let shown = shown_lines(many.iter().map(String::as_str));
     assert_eq!(shown.first().map(String::as_str), Some("line 14"));
     assert_eq!(shown.len(), 6);
+}
+
+#[test]
+fn what_is_left_over_of_other_sign_ins() {
+    let mut gone = std::process::Command::new("true").spawn().unwrap();
+    let ended = gone.id();
+    gone.wait().unwrap();
+    let made = |session: &str, by: u32| Made {
+        session: session.to_owned(),
+        by,
+    };
+    let here = std::process::id();
+    let mut marker = Marker {
+        replaces: vec!["old".to_owned()],
+        made: vec![made("lost", ended), made("under way", here)],
+        ..Marker::default()
+    };
+    assert_eq!(marker.left_over("new"), ["old", "lost"]);
+    assert_eq!(marker.left_over("old"), ["lost"], "not gone over yet");
+    assert_eq!(marker.left_over("lost"), ["old"]);
+    assert_eq!(marker.made_here(), ["under way"]);
+
+    marker.went_by("under way", Extent::Every);
+    assert_eq!(marker.made, [made("lost", ended)]);
+    assert_eq!(marker.less, Some(false));
+    marker.went_by("theirs", Extent::Less);
+    // What is made in its place has the standard scopes, and is still in the place of one for less.
+    marker.went_by("instead", Extent::Standard);
+    assert_eq!(marker.less, Some(true));
 }
 
 #[test]

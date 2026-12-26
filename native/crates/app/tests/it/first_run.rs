@@ -8,9 +8,9 @@ use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::first_run::{Local, Marker, record, welcome};
-use talia_native_client::{Store, http};
-use talia_native_testing::{Home, server_environment, server_program};
+use talia_native_client::first_run::{Local, Made, Marker, pairing_url, record, welcome};
+use talia_native_client::{Pairing, Session, Store, http};
+use talia_native_testing::{Home, Server, server_environment, server_program};
 
 use crate::FRAME;
 use crate::server::{now, until};
@@ -65,11 +65,14 @@ fn past_the_welcome(runtime: &mut Runtime<App>) {
 }
 
 fn answers(origin: &str) -> bool {
-    let runtime = tokio::runtime::Builder::new_current_thread()
+    tokio().block_on(http::environment(origin)).is_ok()
+}
+
+fn tokio() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .expect("a runtime");
-    runtime.block_on(http::environment(origin)).is_ok()
+        .expect("a runtime")
 }
 
 #[test]
@@ -139,42 +142,57 @@ fn a_server_that_does_not_start_is_spoken_of_and_can_be_tried_again() {
     until(&mut runtime, "the second round", |_| count() == 10);
 }
 
-/// An app from before it asked for every scope left a sign-in without that for Talia Connect.
-#[test]
-fn an_older_sign_in_at_this_computer_is_replaced_without_a_break() {
-    let home = Home::new();
+/// An app from before it asked for every scope left a sign-in without that for Talia Connect. Its
+/// server is not running any more.
+fn an_older_sign_in(home: &Home) -> Session {
     let script = home.path().join("talia");
     let text = format!(
-        "#!/bin/sh\ncase \" $* \" in *' --administrative '*) exit 1;; esac\nexec '{}' \"$@\"\n",
+        "#!/bin/sh\ncase \" $* \" in *' --administrative '*) \
+         echo 'Unrecognized flag: --administrative' >&2; exit 1;; esac\nexec '{}' \"$@\"\n",
         server_program().display()
     );
     std::fs::write(&script, text).expect("the script");
     let run = std::fs::Permissions::from_mode(0o755);
     std::fs::set_permissions(&script, run).expect("a program");
-    let mut runtime = start(&home, script);
+    let mut runtime = start(home, script);
     past_the_welcome(&mut runtime);
     drop(runtime);
-    // Which did not know of this either.
-    let mut marker = Marker::read(&store(&home));
-    assert!(marker.asked_every_scope.take().is_some());
-    marker.write(&store(&home)).expect("written");
+    store(home).load().expect("a session")
+}
 
-    let mut runtime = start(&home, server_program());
+fn configures(runtime: &Runtime<App>) -> bool {
+    let scopes = runtime.state.main().and_then(|main| main.session_scopes());
+    scopes.is_some_and(|scopes| scopes.iter().any(|scope| scope == "relay:configure"))
+}
+
+fn at_the_devices(home: &Home) -> Runtime<App> {
+    let mut runtime = start(home, server_program());
     until(&mut runtime, "its screen", |runtime| {
         runtime.state.main().is_some()
     });
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Access);
-    let configures = |runtime: &Runtime<App>| {
-        let scopes = runtime.state.main().and_then(|main| main.session_scopes());
-        scopes.is_some_and(|scopes| scopes.iter().any(|scope| scope == "relay:configure"))
-    };
+    runtime
+}
+
+/// The server has no other session than the app's, and the app has written that down.
+fn alone(home: &Home, runtime: &Runtime<App>) -> bool {
+    let marker = Marker::read(&store(home));
+    let devices = runtime.state.main().and_then(|main| main.devices());
+    devices.is_some_and(|devices| devices.len() == 1 && devices[0].current)
+        && marker.replaces.is_empty()
+        && marker.made.is_empty()
+}
+
+#[test]
+fn an_older_sign_in_at_this_computer_is_replaced_without_a_break() {
+    let home = Home::new();
+    an_older_sign_in(&home);
+    let mut runtime = at_the_devices(&home);
     until(&mut runtime, "the scope", configures);
     // The one before is ended, and that is written down.
     until(&mut runtime, "the end of the one before", |runtime| {
-        let devices = runtime.state.main().and_then(|main| main.devices());
-        devices.is_some_and(|devices| devices.len() == 1 && devices[0].current)
-            && Marker::read(&store(&home)).replaces.is_none()
+        alone(&home, runtime)
     });
     // The same screen: one that is paired anew by hand closes its settings.
     let main = runtime.state.main().expect("the main screen");
@@ -184,13 +202,103 @@ fn an_older_sign_in_at_this_computer_is_replaced_without_a_break() {
 
     // The new sign-in is the one that was kept, and it is not replaced again.
     let kept = store(&home).load().expect("a session");
-    let mut runtime = start(&home, server_program());
-    until(&mut runtime, "the server at the next start", connected);
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.open_settings(Page::Access);
+    let mut runtime = at_the_devices(&home);
     until(&mut runtime, "the scope at the next start", configures);
+    assert!(connected(&runtime));
     drop(runtime);
     assert!(store(&home).load() == Some(kept));
+}
+
+/// A session and its id, made at the server that runs, as the app makes one.
+fn another_session(home: &Home) -> (Session, String) {
+    let printed = std::process::Command::new(server_program())
+        .env_clear()
+        .envs(server_environment(home))
+        .args(["pair", "--administrative", "--base-dir"])
+        .arg(home.path().join("base"))
+        .output()
+        .expect("it runs");
+    let printed = String::from_utf8(printed.stdout).expect("text");
+    let link = pairing_url(&printed).expect("a link");
+    let session = http::pair_blocking(&Pairing::parse(link).expect("a link"));
+    let session = session.expect("a session");
+    let id = id_of(&session);
+    (session, id)
+}
+
+fn id_of(session: &Session) -> String {
+    let own = tokio().block_on(http::own_session(session));
+    own.expect("it is signed in").0
+}
+
+/// The app quit after it kept the new sign-in and before it ended the one before; and earlier it
+/// quit before it kept one that it had made, whose token nobody has.
+#[test]
+fn what_a_quit_left_of_other_sign_ins_is_ended_at_the_next_start() {
+    let home = Home::new();
+    let older = an_older_sign_in(&home);
+    let tokio = tokio();
+    let server = tokio.block_on(Server::start(&home, 0));
+    let older = id_of(&Session {
+        origin: record(&home.path().join("base")).expect("it runs").origin,
+        ..older
+    });
+    let (new, new_id) = another_session(&home);
+    let (_, lost) = another_session(&home);
+    store(&home).save(&new).expect("it is kept");
+    let mut gone = std::process::Command::new("true").spawn().expect("it runs");
+    let by = gone.id();
+    gone.wait().expect("it ends");
+    let made = [&lost, &new_id].map(|session| Made {
+        session: session.clone(),
+        by,
+    });
+    let marker = Marker {
+        replaces: vec![older],
+        made: made.to_vec(),
+        ..Marker::read(&store(&home))
+    };
+    marker.write(&store(&home)).expect("written");
+
+    let mut runtime = at_the_devices(&home);
+    until(&mut runtime, "the end of the others", |runtime| {
+        alone(&home, runtime)
+    });
+    assert!(connected(&runtime));
+    assert_eq!(Marker::read(&store(&home)).goes_by, Some(new_id));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The app goes on with what it has, and nothing stays that may do more and nobody holds.
+#[test]
+fn a_new_sign_in_that_cannot_be_kept_is_ended() {
+    let home = Home::new();
+    let older = an_older_sign_in(&home);
+    let mut runtime = start(&home, server_program());
+    // Nothing can take the place of the file of the sessions.
+    let beside = crate::kept_folder(&home.path().join("home")).join("sessions.json.new");
+    std::fs::create_dir_all(beside.join("in the way")).expect("a folder");
+    until(&mut runtime, "its screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Access);
+    until(&mut runtime, "another sign-in and its end", |runtime| {
+        let marker = Marker::read(&store(&home));
+        let devices = runtime.state.main().and_then(|main| main.devices());
+        // Both are written down at once: whose place it was to take, and what was made.
+        !marker.replaces.is_empty()
+            && marker.made.is_empty()
+            && devices.is_some_and(|devices| devices.len() == 1 && devices[0].current)
+    });
+    assert!(connected(&runtime));
+    assert!(!configures(&runtime));
+    drop(runtime);
+    assert_eq!(
+        store(&home).load().map(|kept| kept.token),
+        Some(older.token)
+    );
 }
 
 /// A history of Claude Code with one thread, about a folder of the user's.

@@ -4,7 +4,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::Duration;
 
-use talia_native_client::access::{self, Reply};
+use talia_native_client::access::{self, Extent, Reply};
 use talia_native_client::connect::{Ask, Heard, Known};
 use talia_native_client::connection::State;
 use talia_native_client::first_run::{
@@ -275,17 +275,37 @@ async fn may_link(session: &Session) -> (bool, String) {
 
 /// By a link of `talia pair`, as a person makes one.
 async fn by_a_link(home: &Home) -> Session {
+    by_a_link_for(home, &[]).await
+}
+
+async fn by_a_link_for(home: &Home, scopes: &[&str]) -> Session {
     let printed = std::process::Command::new(server_program())
         .env_clear()
         .envs(server_environment(home))
         .args(["pair", "--base-dir"])
         .arg(home.path().join("base"))
+        .args(scopes.iter().flat_map(|scope| ["--scope", scope]))
         .output()
         .expect("it runs");
     let printed = String::from_utf8(printed.stdout).expect("text");
     let link = pairing_url(&printed).expect("a link");
     let link = Pairing::parse(link).expect("a link");
     http::pair(&link).await.expect("a session")
+}
+
+async fn id_and_extent(session: &Session) -> (String, Extent) {
+    let (id, scopes) = http::own_session(session).await.expect("it is signed in");
+    (id, access::extent(&scopes))
+}
+
+/// Nothing more was made: what is said is that the server is there.
+fn none_made(told: &mut UnboundedReceiver<Status>) {
+    while let Ok(status) = told.try_recv() {
+        assert!(
+            matches!(status, Status::Ready { session: None, .. }),
+            "{status:?}"
+        );
+    }
 }
 
 /// `cloud/http.test.ts`, "offers Turn on to any session allowed to configure the relay": the app has
@@ -299,7 +319,7 @@ async fn the_apps_own_sign_in_may_link_the_server_and_that_of_a_link_may_not() {
     let session = signed_in(settled(&mut told).await);
     store.save(&session).expect("it is kept");
     assert!(may_link(&session).await.0);
-    assert_eq!(Marker::read(&store).asked_every_scope, None);
+    assert_eq!(Marker::read(&store).no_every_scope, None);
     assert!(!may_link(&by_a_link(&home).await).await.0);
     drop(supervisor);
 }
@@ -323,26 +343,29 @@ async fn a_sign_in_of_an_older_app_gets_another_beside_it_once() {
     let session = signed_in(settled(&mut told).await);
     let (may, new) = may_link(&session).await;
     assert!(may && new != id);
-    // Which one is to be ended is known also after a quit.
-    assert_eq!(Marker::read(&store).replaces.as_ref(), Some(&id));
+    // Which one is to be ended is known also after a quit, and that nobody goes by the new one yet.
+    let marker = Marker::read(&store);
+    assert_eq!(marker.replaces, [id.clone()]);
+    assert_eq!(marker.made_here(), [new.clone()]);
+    supervisor.goes_by(&new, Extent::Every);
     supervisor.ended(&id);
-    let Status::Ready { session: None, .. } = settled(&mut told).await else {
-        panic!("one sign-in is enough");
-    };
     supervisor.every_scope(&id);
-    let said = tokio::time::timeout(Duration::from_secs(5), told.recv()).await;
-    assert!(said.is_err(), "it was asked again: {said:?}");
-    assert_eq!(Marker::read(&store).replaces, None);
+    supervisor.have_asked().await;
+    none_made(&mut told);
+    let marker = Marker::read(&store);
+    assert!(marker.replaces.is_empty() && marker.made.is_empty());
+    assert_eq!(marker.goes_by, Some(new));
     drop(supervisor);
     server.kill().await;
 }
 
-/// A program of a time before `talia pair --administrative`. How often it was asked is in `asked`.
-fn older(home: &Home) -> std::path::PathBuf {
+/// A program that does `instead` when it is asked for every scope. How often it was asked is in
+/// `asked`.
+fn asked_for_every_scope(home: &Home, instead: &str) -> std::path::PathBuf {
     let script = home.path().join("talia");
     let text = format!(
-        "#!/bin/sh\ncase \" $* \" in *' --administrative '*) echo asked >> '{}'\n\
-         echo 'Unrecognized flag: --administrative' >&2; exit 1;; esac\nexec '{}' \"$@\"\n",
+        "#!/bin/sh\ncase \" $* \" in *' --administrative '*) echo asked >> '{0}'\n{instead};; esac\n\
+         exec '{1}' \"$@\"\n",
         home.path().join("asked").display(),
         server_program().display()
     );
@@ -352,29 +375,121 @@ fn older(home: &Home) -> std::path::PathBuf {
     script
 }
 
+fn times_asked(home: &Home) -> usize {
+    let asked = std::fs::read_to_string(home.path().join("asked"));
+    asked.unwrap_or_default().lines().count()
+}
+
+/// One of a time before `talia pair --administrative`.
+const OLDER: &str = "echo 'Unrecognized flag: --administrative in command talia pair' >&2; exit 1";
+
 #[tokio::test]
-async fn a_server_that_does_not_give_every_scope_is_signed_in_to_and_not_asked_again() {
+async fn a_program_that_does_not_know_every_scope_is_asked_once_and_the_next_one_too() {
     let _turn = ONE_AT_A_TIME.lock().await;
     let home = Home::new();
     let store = Store::in_home(&home.path().join("home"));
     let local = Local {
-        program: Some(older(&home)),
+        program: Some(asked_for_every_scope(&home, OLDER)),
         ..local(&home)
     };
     let (supervisor, mut told) = look_after(local, &store);
     let session = signed_in(settled(&mut told).await);
     store.save(&session).expect("it is kept");
-    let (may, id) = may_link(&session).await;
-    assert!(!may);
-    let Status::Ready { session: None, .. } = settled(&mut told).await else {
-        panic!("one sign-in is enough");
-    };
+    let (id, extent) = id_and_extent(&session).await;
+    assert_eq!(extent, Extent::Standard);
+    supervisor.goes_by(&id, extent);
     supervisor.every_scope(&id);
-    let said = tokio::time::timeout(Duration::from_secs(5), told.recv()).await;
-    assert!(said.is_err(), "{said:?}");
-    let asked = std::fs::read_to_string(home.path().join("asked")).expect("it was asked");
-    assert_eq!(asked.lines().count(), 1);
+    supervisor.have_asked().await;
+    none_made(&mut told);
+    assert_eq!(times_asked(&home), 1);
+
+    // Another version takes its place, as an update puts it there.
+    asked_for_every_scope(&home, "true");
+    supervisor.every_scope(&id);
+    supervisor.have_asked().await;
+    let session = signed_in(told_session(&mut told).await);
+    assert_eq!(id_and_extent(&session).await.1, Extent::Every);
+    assert_eq!(times_asked(&home), 2);
     drop(supervisor);
+}
+
+/// The next that has a sign-in.
+async fn told_session(told: &mut UnboundedReceiver<Status>) -> Status {
+    loop {
+        match settled(told).await {
+            Status::Ready { session: None, .. } => {}
+            status => return status,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_failure_that_passes_does_not_cost_the_scopes() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let store = Store::in_home(&home.path().join("home"));
+    let asked = home.path().join("asked");
+    // Busy at the first two questions.
+    let busy = format!(
+        "[ $(wc -l < '{}') -gt 2 ] || {{ echo 'database is locked' >&2; exit 1; }}",
+        asked.display()
+    );
+    let local = Local {
+        program: Some(asked_for_every_scope(&home, &busy)),
+        ..local(&home)
+    };
+    let (supervisor, mut told) = look_after(local, &store);
+    let session = signed_in(settled(&mut told).await);
+    store.save(&session).expect("it is kept");
+    let (id, extent) = id_and_extent(&session).await;
+    assert_eq!((extent, times_asked(&home)), (Extent::Standard, 1));
+    assert_eq!(Marker::read(&store).no_every_scope, None);
+
+    supervisor.goes_by(&id, extent);
+    supervisor.every_scope(&id);
+    // As after a connection that was lost meanwhile.
+    supervisor.every_scope(&id);
+    supervisor.have_asked().await;
+    let session = signed_in(told_session(&mut told).await);
+    let (new, extent) = id_and_extent(&session).await;
+    assert_eq!((extent, times_asked(&home)), (Extent::Every, 3));
+    assert_eq!(Marker::read(&store).made_here(), [new]);
+    drop(supervisor);
+}
+
+/// The server has another port than the saved sign-in: the app signs in anew by itself.
+#[tokio::test]
+async fn what_is_made_in_the_place_of_a_sign_in_for_less_has_the_standard_scopes_at_most() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let less = ["orchestration:read", "access:read"];
+    for (scopes, extent) in [(&[][..], Extent::Every), (&less[..], Extent::Standard)] {
+        let home = Home::new();
+        let server = Server::start(&home, 0).await;
+        let store = Store::in_home(&home.path().join("home"));
+        let session = by_a_link_for(&home, scopes).await;
+        let (old, _) = id_and_extent(&session).await;
+        let saved = Session {
+            origin: "http://127.0.0.1:9".to_owned(),
+            ..session
+        };
+        store.save(&saved).expect("it is kept");
+        let (supervisor, mut told) = look_after(local(&home), &store);
+        let session = signed_in(settled(&mut told).await);
+        let (new, now) = id_and_extent(&session).await;
+        assert_eq!(now, extent);
+        assert_eq!(Marker::read(&store).replaces, [old]);
+
+        // Nor is it widened afterwards, although it looks like one of an older app.
+        store.save(&session).expect("it is kept");
+        supervisor.goes_by(&new, now);
+        if now == Extent::Standard {
+            supervisor.every_scope(&new);
+            supervisor.have_asked().await;
+        }
+        none_made(&mut told);
+        drop(supervisor);
+        server.kill().await;
+    }
 }
 
 // ---- Review of 2c3041902 ----

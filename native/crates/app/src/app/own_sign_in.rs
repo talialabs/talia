@@ -1,11 +1,12 @@
 //! The app's own sign-in at the server of this computer has every scope, as upstream's desktop app
 //! has at its own (`AuthAdministrativeClientScopes`). One that was made before the app asked for that,
 //! or at a server that did not give it, is replaced by itself: another is made beside it, the client
-//! goes over to it when nothing would be cut off, and then the session before is ended, as upstream
-//! ends it (`replaceActiveForSubjectAndMethod`). What is reached by a link, over SSH or over Talia
+//! goes over to it when nothing is being asked, and then the session before is ended, as upstream
+//! ends it (`replaceActiveForSubjectAndMethod`). One that was made and not gone over to is ended too:
+//! nobody else has its token. What is reached by a link, over SSH or over Talia
 //! Connect has the scopes it was given.
 
-use talia_native_client::access::{Ask, Reply, is_standard};
+use talia_native_client::access::{Ask, Extent, Reply, extent};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::Marker;
 use talia_native_client::{Action, Refusal, Session};
@@ -18,9 +19,11 @@ pub(super) struct State {
     asked: bool,
     asking: Option<u64>,
     heard: Option<Own>,
-    /// The request that ends the session before, and which one that is.
-    ending: Option<(u64, String)>,
-    ended: Option<String>,
+    /// The requests that end sessions, and which ones those are.
+    ending: Vec<(u64, String)>,
+    ended: Vec<String>,
+    /// This session is to have another beside it with every scope, once nothing is being ended.
+    widen: Option<String>,
 }
 
 struct Own {
@@ -71,19 +74,24 @@ impl Main {
             }
             return true;
         }
-        let Some((_, session)) = state.ending.take_if(|(ending, _)| *ending == number) else {
+        let Some(at) = { state.ending.iter() }.position(|(ending, _)| *ending == number) else {
             return false;
         };
-        // One that was over already is ended too. A refusal: the next start tries again.
+        let (_, session) = state.ending.remove(at);
+        // One that was over already is ended too. A refusal: the next connection tries again.
         if answer.is_ok() {
-            state.ended = Some(session);
+            state.ended.push(session);
         }
         true
     }
 
-    fn end_session_before(&mut self, session_id: String) {
+    fn end_session(&mut self, session_id: String) {
+        let ending = { self.own_sign_in.ending.iter() }.any(|(_, one)| *one == session_id);
+        if ending {
+            return;
+        }
         let number = self.next_access();
-        self.own_sign_in.ending = Some((number, session_id.clone()));
+        self.own_sign_in.ending.push((number, session_id.clone()));
         let ask = Ask::RevokeClient { session_id };
         self.act(Action::Access { number, ask });
     }
@@ -106,22 +114,32 @@ impl App {
             return;
         };
         main.ask_own_session();
-        let ended = main.own_sign_in.ended.take();
+        let ended = std::mem::take(&mut main.own_sign_in.ended);
         let own = main.own_sign_in.heard.take();
-        if let Some(session) = ended {
-            self.here.session_ended(&session);
+        for session in &ended {
+            self.here.session_ended(session);
         }
-        let Some(own) = own else {
+        if let Some(Own { session_id, scopes }) = own {
+            let extent = extent(&scopes);
+            let marker = Marker::read(&self.store);
+            self.here.goes_by(&marker, &session_id, extent);
+            let left = marker.left_over(&session_id);
+            let Some(main) = self.screen_of_mut(&id) else {
+                return;
+            };
+            for session in left {
+                main.end_session(session);
+            }
+            // Not one that somebody made for less: that would take back what they decided.
+            main.own_sign_in.widen = (extent == Extent::Standard).then_some(session_id);
+        }
+        let Some(main) = self.screen_of_mut(&id) else {
             return;
         };
-        let before = Marker::read(&self.store).replaces;
-        if let Some(before) = before.filter(|before| *before != own.session_id) {
-            if let Some(main) = self.screen_of_mut(&id) {
-                main.end_session_before(before);
-            }
-        } else if is_standard(&own.scopes) {
-            // Not one that somebody made for less: that would take back what they decided.
-            self.here.ask_every_scope(&own.session_id);
+        if main.own_sign_in.ending.is_empty()
+            && let Some(session) = main.own_sign_in.widen.take()
+        {
+            self.here.ask_every_scope(&session);
         }
     }
 
@@ -143,13 +161,25 @@ impl App {
             None,
             move |store| store.renew(&kept),
             move |app, renewed, _| {
-                // One that was not kept is not gone over to: the next start would be shut out. A
-                // server that was removed or paired by hand meanwhile stays so.
-                if matches!(renewed, Ok(true)) && app.machines.times_paired(&id) == made {
+                // One that was not kept is not gone over to: the next start would be shut out.
+                if !matches!(renewed, Ok(true)) {
+                    app.end_what_was_made(&id);
+                // A server that was paired by hand meanwhile stays so until the next start.
+                } else if app.machines.times_paired(&id) == made {
                     app.renew_own_way(session);
                 }
             },
         );
         true
+    }
+
+    /// Nobody will have its token. Without a connection the next start ends it.
+    fn end_what_was_made(&mut self, id: &str) {
+        let made = Marker::read(&self.store).made_here();
+        if let Some(main) = self.screen_of_mut(id) {
+            for session in made {
+                main.end_session(session);
+            }
+        }
     }
 }
