@@ -1,4 +1,4 @@
-# Only for a measurement, never merged: what the release profile of the server costs in time and gives in size and speed.
+# Only for a measurement, never merged.
 name: Build try
 on:
   push:
@@ -7,39 +7,38 @@ permissions:
   contents: read
   actions: read
 env:
-  CARGO_TERM_COLOR: never
   TALIA_AGENT_SCOPES: ""
-  TALIA_HEAVY: "1"
 jobs:
-  speed:
+  page:
     runs-on: ubuntu-22.04-arm
-    timeout-minutes: 60
+    timeout-minutes: 15
     strategy:
-      fail-fast: false
-      matrix: { round: [1, 2, 3, 4] }
+      matrix: { round: [1, 2] }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/upstream
-        with: { cache: "false", browser: "false" }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { pattern: "built-*", path: built, merge-multiple: true, run-id: "51997244640", github-token: "${{ github.token }}" }
-      - name: A large home on each program, in turns
+      - shell: python
         run: |
-          set -euo pipefail
-          export PATH=$TALIA_NODE_DIR/bin:$PATH TALIA_WEB_APP=$TALIA_WEB_DIR
-          chmod +x built/talia-*
-          sudo env "PATH=$PATH" node "$TALIA_UPSTREAM/apps/web/node_modules/playwright/cli.js" install-deps chromium | tail -3
-          node "$TALIA_UPSTREAM/apps/web/node_modules/playwright/cli.js" install --only-shell chromium | tail -2
-          node crates/talia-server/tests/web/large/seed.mjs "$RUNNER_TEMP/large"
-          node crates/talia-server/tests/web/large/grow.mjs "$RUNNER_TEMP/large"
-          du -sm "$RUNNER_TEMP/large"
-          built/talia-thin-1 import --from "$RUNNER_TEMP/large/origin/base" --to "$RUNNER_TEMP/ready"
-          shell=$(ls -d ~/.cache/ms-playwright/chromium_headless_shell-*/*/*shell | head -1); ls ~/.cache/ms-playwright; ldd "$shell" | grep "not found" || true; "$shell" --version || true
-          # Each round on a machine of its own, and in another order.
-          round=${{ matrix.round }}
-          all=(built/talia-*); n=${#all[@]}
-          for turn in 1 2; do for i in $(seq 0 $((n - 1))); do
-            one=${all[$(((i + round) % n))]}
-            rm -rf "$RUNNER_TEMP/base"; cp -r "$RUNNER_TEMP/ready" "$RUNNER_TEMP/base"
-            echo "RESULT $(basename "$one") $round.$turn $(node crates/talia-server/tests/web/large/measure.mjs "$RUNNER_TEMP/large" --base "$RUNNER_TEMP/base" --binary "$one" 2>"$RUNNER_TEMP/err" || { head -60 "$RUNNER_TEMP/err" >&2; echo failed; exit 1; })"
-          done; done
+          import json, os, resource, statistics, subprocess, time
+          rows = "".join(f"<tr><td>{i}</td><td>Row number {i} with some words that wrap</td><td><b>{i*37%101}</b> %</td></tr>" for i in range(300))
+          bars = "".join(f'<rect x="{i*6}" y="{100-i*7%97}" width="5" height="{i*7%97}" fill="hsl({i*3},60%,50%)"/>' for i in range(100))
+          html = f"""<!doctype html><style>body{{font:14px sans-serif;margin:24px}} table{{border-collapse:collapse}} td{{border:1px solid #888;padding:4px;border-radius:3px}}
+          .g{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}} .g div{{background:linear-gradient(#abc,#def);box-shadow:0 2px 8px #0004;padding:12px}}</style>
+          <h1>A page</h1><div class=g>{"<div><h3>Part</h3><p>Some text about it that is long enough to need three lines or more.</p></div>"*30}</div>
+          <svg width=600 height=100>{bars}</svg><table>{rows}</table><ul id=l></ul><script>let s=0;for(let i=0;i<300000;i++)s=(s*31+i)%65521;
+          for(let i=0;i<100;i++){{const e=document.createElement('li');e.textContent='made '+i+' '+s;document.getElementById('l').append(e)}}</script>"""
+          ask = json.dumps(dict(html=html, variables="", dark=False, widths=[760, 390], picture=True)).encode()
+          names = ["thin-1", "thin-16", "none-1", "none-16", "none-inc"]
+          took = {n: [] for n in names}
+          for n in names: os.chmod(f"built/talia-{n}", 0o755)
+          for turn in range(13):
+              for k in range(5):
+                  n = names[(k + turn) % 5]
+                  a = resource.getrusage(resource.RUSAGE_CHILDREN); t = time.time()
+                  p = subprocess.run([f"built/talia-{n}", "__draw-page"], input=ask, capture_output=True)
+                  b = resource.getrusage(resource.RUSAGE_CHILDREN)
+                  if p.returncode: raise SystemExit(f"{n}: {p.returncode} {p.stdout[:300]} {p.stderr[:300]}")
+                  if turn: took[n].append((time.time() - t, b.ru_utime + b.ru_stime - a.ru_utime - a.ru_stime))
+          print("heights", json.loads(p.stdout)["heights"], "png", len(json.loads(p.stdout)["png"]))
+          for n in names:
+              print("PAGE", n, "ms", round(1000 * statistics.median(x[0] for x in took[n])), "processor ms", round(1000 * statistics.median(x[1] for x in took[n])), "from", round(1000 * min(x[1] for x in took[n])), "to", round(1000 * max(x[1] for x in took[n])))
