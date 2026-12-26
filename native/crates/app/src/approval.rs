@@ -11,14 +11,13 @@ use rune::{
     Color, El, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row,
     text,
 };
-use rune_kit::{
-    Button, ButtonVariant, ControlSize, Menu, MenuItem, Placement, ScrollBar, ScrollBarStyle,
-};
+use rune_kit::{Menu, MenuItem, Placement, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Kept, Part, Text};
 use talia_native_client::output::Fetch;
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Aside, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE, WORK};
@@ -595,10 +594,7 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     let off = drawn.aside.decided || approval.waiting.reply == Reply::Lost;
     let buttons = approval.buttons();
     let request = &approval.request;
-    // The web sets the card's buttons a point larger than the kit does.
-    let mut kit = look.kit.clone();
-    kit.ty.ui_medium = TITLE;
-    let answer = |one: &Choose, key: &'static str, variant: ButtonVariant| {
+    let answer = |one: &Choose, key: &'static str, variant: Variant| {
         let (request, decision) = (request.clone(), one.decision);
         let label = approval_text::line(&one.label, LINE);
         let warning = one.warning.as_deref().map(approval_text::named);
@@ -628,20 +624,22 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             }
         } else {
             let button = Button::new(label.as_str())
-                .label_with(cut(label.clone()))
                 .variant(variant)
-                .control_size(ControlSize::Large)
-                .disabled(off)
-                .on_press(act);
+                .size(Size::Default)
+                .disabled(off);
+            let button = match warning {
+                Some(_) => button
+                    .icon(&icons::WARNING)
+                    .icon_size(13.0)
+                    .icon_color(look.waiting),
+                None => button,
+            };
+            let button = button.build(look.paint()).on_press(act);
             let button = match help {
                 Some(help) => button.help(help),
                 None => button,
             };
-            let button = match sign {
-                Some(sign) => button.leading(sign),
-                None => button,
-            };
-            let button = button.build(&kit).key(key).press_on_return();
+            let button = button.key(key).press_on_return();
             button.shrink().min_w(0.0)
         };
         keys::comes(
@@ -658,20 +656,20 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
         };
         Button::new(words)
             .variant(match drawn.in_pill {
-                true => ButtonVariant::Ghost,
-                false => ButtonVariant::Neutral,
+                true => Variant::Ghost,
+                false => Variant::Secondary,
             })
-            .control_size(match drawn.in_pill {
-                true => ControlSize::Small,
-                false => ControlSize::Large,
+            .size(match drawn.in_pill {
+                true => Size::Micro,
+                false => Size::Default,
             })
-            .pressed(card.diff)
+            .build(look.paint())
+            .checked(card.diff)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.review(&request);
                 }
             })
-            .build(&kit)
             .key("review")
             .press_on_return()
     });
@@ -705,9 +703,8 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             .build_trigger(&look.kit)
     });
     let decline =
-        { buttons.decline.as_ref() }.map(|one| answer(one, "decline", ButtonVariant::Neutral));
-    let primary =
-        { buttons.primary.as_ref() }.map(|one| answer(one, "approve", ButtonVariant::Contrast));
+        { buttons.decline.as_ref() }.map(|one| answer(one, "decline", Variant::Secondary));
+    let primary = { buttons.primary.as_ref() }.map(|one| answer(one, "approve", Variant::Default));
 
     // Left and Right go from one of these to the next, and round (`onActionsKeyDown` of the web
     // app); switched off, none of them takes the keyboard.

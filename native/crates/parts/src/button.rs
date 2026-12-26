@@ -44,6 +44,8 @@ pub enum Variant {
     Destructive,
     /// As [`Variant::Secondary`], with the words of what destroys.
     DestructiveOutline,
+    /// As [`Variant::Secondary`], with the words of a warning.
+    Warning,
     /// Nothing but its words until the pointer is there.
     Ghost,
     /// The same, muted until then.
@@ -55,9 +57,8 @@ impl From<ButtonVariant> for Variant {
     fn from(kit: ButtonVariant) -> Self {
         match kit {
             ButtonVariant::Contrast | ButtonVariant::Submit => Self::Default,
-            ButtonVariant::Neutral | ButtonVariant::Warning | ButtonVariant::Loading => {
-                Self::Secondary
-            }
+            ButtonVariant::Neutral | ButtonVariant::Loading => Self::Secondary,
+            ButtonVariant::Warning => Self::Warning,
             ButtonVariant::Danger => Self::DestructiveOutline,
             ButtonVariant::Outline => Self::Outline,
             ButtonVariant::Ghost => Self::Ghost,
@@ -183,17 +184,22 @@ impl Look {
     fn dress(self, paint: Paint) -> Dress {
         let kind = match self.variant {
             Variant::Default => ButtonVariant::Contrast,
-            Variant::Secondary | Variant::DestructiveOutline => ButtonVariant::Neutral,
+            Variant::Secondary | Variant::DestructiveOutline | Variant::Warning => {
+                ButtonVariant::Neutral
+            }
             Variant::Outline => ButtonVariant::Outline,
             Variant::Destructive => ButtonVariant::Danger,
             Variant::Ghost => ButtonVariant::Ghost,
             Variant::GhostMuted => ButtonVariant::GhostMuted,
         };
         let danger = paint.kit.c.danger.fg;
+        let warning = paint.kit.c.warning.fg;
         let mut skin = ButtonSkin::for_variant(paint.kit, kind);
         skin.disabled_opacity = values::DIMMED;
         if self.variant == Variant::DestructiveOutline {
             (skin.ink, skin.icon) = (danger, danger);
+        } else if self.variant == Variant::Warning {
+            (skin.ink, skin.icon) = (warning, warning);
         }
         if paint.styled {
             if self.on {
@@ -226,6 +232,14 @@ impl Look {
                 paint.red.alpha(values::RED_HOVER),
                 paint.red.alpha(values::RED_ACTIVE),
             ],
+            Variant::Warning => {
+                let share = if paint.kit.dark {
+                    values::WARNING_HOVER_DARK
+                } else {
+                    values::WARNING_HOVER
+                };
+                [over, warning.alpha(share), warning.alpha(share)]
+            }
             Variant::Outline | Variant::Ghost | Variant::GhostMuted => [plain, over, held],
         };
         let (ink, sign) = match self.variant {
@@ -233,6 +247,7 @@ impl Look {
             Variant::Destructive => (Color::WHITE, Color::WHITE),
             Variant::Secondary => (paint.words, paint.words),
             Variant::DestructiveOutline => (danger, danger),
+            Variant::Warning => (warning, warning),
             Variant::Outline | Variant::Ghost => (paint.words, paint.muted),
             Variant::GhostMuted => (paint.muted, paint.muted),
         };

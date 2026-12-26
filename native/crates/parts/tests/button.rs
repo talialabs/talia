@@ -353,6 +353,24 @@ fn the_keys_are_seen_behind_the_words_and_fainter() {
 }
 
 #[test]
+fn a_warning_has_its_words_on_the_ground_of_one_beside_it() {
+    for theme in ["light", "dark"] {
+        let mut runtime = window(theme);
+        change(&mut runtime, |page| {
+            page.kit.c.warning.fg = Color::srgb_u8(120, 75, 0);
+        });
+        let ground = ground_of(&runtime, "words");
+        change(&mut runtime, |page| page.variant = Variant::Warning);
+        assert_eq!(ground_of(&runtime, "words"), ground, "{theme}");
+        let (icon, words) = inside(&runtime, "words");
+        for one in [icon, words] {
+            let ink = one.expect("what is in it").text_color;
+            assert_eq!(ink, Some(Color::srgb_u8(120, 75, 0)), "{theme}");
+        }
+    }
+}
+
+#[test]
 fn an_icon_alone_has_the_box_of_the_web_apps() {
     let mut runtime = window("light");
     let web = web();

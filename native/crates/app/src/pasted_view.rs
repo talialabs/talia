@@ -2,9 +2,9 @@
 //! the choice between files and a secret, and "Add a secret".
 
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, ControlSize, Menu, MenuItem, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::pasted::{AS_IS, NameProblem, PRIVACY};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::pasted::{self, Place};
 use crate::app::{App, Main, PaneId};
@@ -74,11 +74,11 @@ pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
         count => format!("Secure all ({count})"),
     };
     let secured = place.clone();
-    let secure = small(words, ButtonVariant::Neutral)
+    let secure = small(words, Variant::Secondary)
+        .disabled(duplicates || busy || !main.can_store_keys())
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.secure_keys_at(&secured)))
-        .build(&look.kit)
-        .key("secure")
-        .disabled(duplicates || busy || !main.can_store_keys());
+        .key("secure");
     Some(
         col()
             .key("pasted-keys")
@@ -92,10 +92,8 @@ pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
     )
 }
 
-fn small(words: impl Into<String>, variant: ButtonVariant) -> KitButton {
-    KitButton::new(words.into())
-        .variant(variant)
-        .control_size(ControlSize::Small)
+fn small(words: impl Into<String>, variant: Variant) -> Button {
+    Button::new(words.into()).variant(variant).size(Size::Micro)
 }
 
 /// What the web app shows in a chip's popover.
@@ -116,15 +114,15 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::hide_keys))
         .focus_return(pane_view::way_back(main, &format!("key-{id}")));
     if key.confirming {
-        let cancel = small("Cancel", ButtonVariant::Ghost)
+        let cancel = small("Cancel", Variant::Ghost)
+            .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.confirm_plain_key(id, false)))
-            .build(&look.kit)
             .key("cancel");
-        let paste = small("Paste as is", ButtonVariant::Danger)
+        let paste = small("Paste as is", Variant::DestructiveOutline)
+            .disabled(busy)
+            .build(look.paint())
             .on_press(crate::keys::meant_for(move |main| main.paste_plain_key(id)))
-            .build(&look.kit)
-            .key("paste")
-            .disabled(busy);
+            .key("paste");
         return shell
             .child(
                 text(AS_IS)
@@ -153,11 +151,11 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .key("name")
         .grow(1.0);
     let rename = (key.rename.text != key.name).then(|| {
-        small("Rename", ButtonVariant::Neutral)
-            .on_press(move |app: &mut App| act(app, |main| main.rename_key(id)))
-            .build(&look.kit)
-            .key("rename")
+        small("Rename", Variant::Secondary)
             .disabled(busy || main.new_key_name(id).is_none())
+            .build(look.paint())
+            .on_press(move |app: &mut App| act(app, |main| main.rename_key(id)))
+            .key("rename")
     });
     let shown = key.shown;
     let value = if shown {
@@ -166,20 +164,20 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         key.mask()
     };
     let sign = if shown { &icons::EYE_OFF } else { &icons::EYE };
-    let show = KitButton::new(format!("Show {}", key.name))
-        .label_with(move |_, ink| icon(sign, 14.0).color(ink))
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
-        .pressed(shown)
+    let show = IconButton::new(sign, format!("Show {}", key.name))
+        .icon_size(14.0)
+        .variant(Variant::Ghost)
+        .size(Square::Micro)
+        .build(look.paint())
+        .checked(shown)
         .on_press(move |app: &mut App| act(app, |main| main.reveal_key(id)))
-        .build(&look.kit)
         .key("show");
     let replace = duplicate.then(|| {
-        let button = small("Replace existing", ButtonVariant::Warning)
+        let button = small("Replace existing", Variant::Warning)
+            .disabled(busy)
+            .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.replace_key(id)))
-            .build(&look.kit)
-            .key("replace")
-            .disabled(busy);
+            .key("replace");
         row()
             .key("duplicate")
             .gap(8.0)
@@ -188,16 +186,16 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
             .child(text("Duplicate key name").font(TINY).color(look.waiting))
             .child(button)
     });
-    let remove = small("Remove", ButtonVariant::Ghost)
+    let remove = small("Remove", Variant::Ghost)
+        .disabled(busy)
+        .build(look.paint())
         .on_press(crate::keys::meant_for(move |main| main.remove_key(id)))
-        .build(&look.kit)
-        .key("remove")
-        .disabled(busy);
-    let plain = small("Paste as is", ButtonVariant::Neutral)
+        .key("remove");
+    let plain = small("Paste as is", Variant::Secondary)
+        .disabled(busy)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.confirm_plain_key(id, true)))
-        .build(&look.kit)
-        .key("plain")
-        .disabled(busy);
+        .key("plain");
     shell
         .child(
             row()

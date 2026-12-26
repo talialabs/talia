@@ -1,10 +1,11 @@
 //! The cards of comments under the lines of the diff and of a file (`DiffCommentAnnotation`).
 
 use rune::{Align, Cursor, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune_kit::TextArea;
 use rune_kit::diff::Annotation;
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
 use talia_native_client::review::{self, Record};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
@@ -20,21 +21,21 @@ pub const FIELD: &str = "diff-comment";
 pub const PEEK: &str = "comment-peek";
 const MONO: rune::TextStyle = TINY.mono().lh(18.0);
 
-fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
+fn button(words: &str, variant: Variant, off: bool) -> Button {
     Button::new(words)
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
         .disabled(off)
 }
 
-fn action(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&mut Main)) -> El {
+fn action(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Main)) -> El {
     button(words, variant, false)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 run(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -203,13 +204,13 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     let area = comment_help_view::sending_field(look, main, Field::Note, FIELD, area, |app| {
         add(app, false);
     });
-    let done = button("Done", ButtonVariant::Contrast, empty || prepares)
+    let done = button("Done", Variant::Default, empty || prepares)
+        .build(look.paint())
         .on_press(|app: &mut App| add(app, false))
-        .build(&look.kit)
         .key("comment-done");
-    let quote = button("Quote", ButtonVariant::Neutral, prepares)
+    let quote = button("Quote", Variant::Secondary, prepares)
+        .build(look.paint())
         .on_press(|app: &mut App| add(app, true))
-        .build(&look.kit)
         .key("comment-quote");
     let keys = send_keys();
     let foot = row()
@@ -232,7 +233,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             look,
             "comment-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             Main::cancel_line_comment,
         ))
         .child(quote)

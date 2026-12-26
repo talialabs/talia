@@ -2,10 +2,11 @@
 //! `SecretRequestCard.tsx`). What is typed lives in `app/secrets.rs`.
 
 use rune::{El, Icon, Link, Span, Tx, col, el, icon, rich, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::approval_text;
 use talia_native_client::secret::{Input, Request, State};
 use talia_native_client::thread::Item;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::secrets::Form;
 use crate::app::{App, PaneId};
@@ -170,13 +171,13 @@ fn field(
     let reveal = input.secret.then(|| {
         let item = item.to_owned();
         let sign: &'static Icon = if shown { &icons::EYE_OFF } else { &icons::EYE };
-        Button::new(format!("Show {}", input.label))
-            .label_with(move |_, ink| icon(sign, 14.0).color(ink))
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .pressed(shown)
+        IconButton::new(sign, format!("Show {}", input.label))
+            .icon_size(14.0)
+            .variant(Variant::Ghost)
+            .size(Square::Micro)
             .disabled(form.busy)
-            .build(&look.kit)
+            .build(look.paint())
+            .checked(shown)
             .key("reveal")
             .help(format!("Show {}", input.label))
             .on_press(move |app: &mut App| {
@@ -204,11 +205,8 @@ fn field(
 }
 
 fn actions(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
-    let button = |words: &str, variant: ButtonVariant| {
-        Button::new(words)
-            .variant(variant)
-            .control_size(ControlSize::Small)
-    };
+    let button =
+        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Micro);
     let save = item.to_owned();
     let decline = item.to_owned();
     row()
@@ -217,11 +215,11 @@ fn actions(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
         .justify_end()
         .flex_wrap()
         .child(
-            button("Save securely", ButtonVariant::Contrast)
+            button("Save securely", Variant::Default)
                 .shortcut("enter")
                 .show_shortcut()
                 .disabled(form.busy || !form.complete(asked))
-                .build(&look.kit)
+                .build(look.paint())
                 .key("save")
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
@@ -230,9 +228,9 @@ fn actions(item: &str, asked: &Request, form: &Form, look: &Look) -> El {
                 }),
         )
         .child(
-            button("Decline", ButtonVariant::Ghost)
+            button("Decline", Variant::Ghost)
                 .disabled(form.busy)
-                .build(&look.kit)
+                .build(look.paint())
                 .key("decline")
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {

@@ -120,6 +120,16 @@ pub const RED_HOVER: f32 = 0.1;
 /// `refurnish, apps/web/src/components/ui/button.tsx:56`
 pub const RED_ACTIVE: f32 = 0.16;
 
+/// The amber behind a warning's button, under the pointer and held down.
+///
+/// `apps/web/src/components/ui/button.tsx:81`
+pub const WARNING_HOVER: f32 = 0.16;
+
+/// The same, where the ground is dark.
+///
+/// `apps/web/src/components/ui/button.tsx:81`
+pub const WARNING_HOVER_DARK: f32 = 0.24;
+
 // Corners, by what has them.
 
 /// A key, and a checkbox.

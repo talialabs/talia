@@ -2,8 +2,8 @@
 //! "Run failed" over the message field.
 
 use rune::{El, LiveRegion, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::readable_error;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::PaneId;
 use crate::app::{App, Main};
@@ -71,10 +71,10 @@ fn pressed_where(
 pub(crate) fn button(look: &Look, run: &str, asked: bool, pane: PaneId) -> El {
     let words = if asked { "Retrying..." } else { "Retry" };
     let button = Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(asked)
-        .build(&look.kit)
+        .build(look.paint())
         .key("retry")
         .label(words);
     match asked {
