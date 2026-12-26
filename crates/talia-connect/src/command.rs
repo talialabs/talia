@@ -18,6 +18,7 @@ use talia_prims::{DateTimeUtc, Random};
 use talia_store::{StateDir, is_owner_lock_held};
 
 use crate::files::{FileError, Files, Link, SignedIn, Told, Wish, Word};
+use crate::guide::Section;
 use crate::place::{NoPlace, Place};
 use crate::request::Address;
 use crate::service::Service;
@@ -449,7 +450,13 @@ pub async fn arrive(around: &mut Around<'_>) -> Result<String, Refused> {
             host: Some(host),
             ..
         }) => reached(around, &host, &place).await,
-        Some(told) => Err(Refused::Failed(told.why.unwrap_or_default())),
+        Some(told) => {
+            let why = told.why.unwrap_or_default();
+            Err(Refused::Failed(format!(
+                "{why}\n{}",
+                Section::Stages.more()
+            )))
+        }
         None => {
             let told = files.told();
             let said = told.as_ref().map_or(NOT_BEGUN, |told| told.state.words());
@@ -457,8 +464,9 @@ pub async fn arrive(around: &mut Around<'_>) -> Result<String, Refused> {
             let why = why.map_or_else(String::new, |why| format!("\n{why}"));
             Err(Refused::Failed(format!(
                 "After {} minutes this machine is not reachable: {said}.{why}\ntalia goes on. \
-                 `talia connect status` says how it is.",
-                OPENS.as_secs() / 60
+                 `talia connect status` says how it is.\n{}",
+                OPENS.as_secs() / 60,
+                Section::Stages.more()
             )))
         }
     }
@@ -493,7 +501,8 @@ async fn reached(around: &Around<'_>, host: &str, place: &Place) -> Result<Strin
             // The name may still be on its way to this machine's resolver.
             return Ok(format!(
                 "The tunnel is open, but https://{host} does not lead here yet, as far as this \
-                 machine can see. A new name can take some minutes.\n{open}\n"
+                 machine can see. A new name can take some minutes.\n{}\n{open}\n",
+                Section::Address.more()
             ));
         }
         clock.sleep(AGAIN).await;
@@ -610,6 +619,12 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         (Some(_), Some(told)) => format!("{}, since {}", told.state.words(), told.since),
     };
     let why = why.map_or_else(String::new, |why| format!("\n{why}"));
+    let fails = |told: &Told| matches!(told.state, Word::Failed | Word::Retrying);
+    let more = if wish.is_some() && told.as_ref().is_some_and(fails) {
+        format!("\n{}", Section::Stages.more())
+    } else {
+        String::new()
+    };
     let whose = if other_account {
         format!("\n{ANOTHERS}")
     } else {
@@ -626,7 +641,7 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     });
     Ok(format!(
         "Talia Connect\n  Account: {account}\n  Address: {address}\n  This machine: \
-         {state}.{why}{whose}{asks}\n"
+         {state}.{why}{more}{whose}{asks}\n"
     ))
 }
 

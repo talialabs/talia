@@ -327,6 +327,9 @@ What talia logs is also in `~/.talia/userdata/logs/talia.log`, with older parts 
 and passwords and keys that it recognises are cut out. **One sentence and the time it happened
 is enough to report a problem**; the times in the log are UTC.
 
+When a machine cannot be reached through Talia Connect:
+[what to look at, for each cause](connect-troubleshooting.md).
+
 ## Opening it from elsewhere
 
 - A browser that opened talia's own link stays signed in for thirty days, over restarts too.

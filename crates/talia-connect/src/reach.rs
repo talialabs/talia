@@ -14,6 +14,7 @@ use tokio::sync::Notify;
 
 use crate::dead::Dead;
 use crate::files::{Files, Link};
+use crate::guide::Section;
 
 /// Of Cloudflare, where `cloudflared` connects to.
 pub(crate) const EDGE_PORT: u16 = 7844;
@@ -67,6 +68,20 @@ pub(crate) enum Cause {
     DnsFailed,
     Timeout,
     UnexpectedResponse,
+}
+
+impl Cause {
+    pub(crate) fn section(self) -> Section {
+        match self {
+            Self::NotLinked => Section::Account,
+            Self::ConnectorNotRunning | Self::ConnectorNotReady | Self::NoConnector => {
+                Section::Tunnel
+            }
+            Self::EdgeUnreachable => Section::Port,
+            Self::OriginUnreachable | Self::UnexpectedResponse => Section::Answer,
+            Self::DnsFailed | Self::Timeout => Section::Address,
+        }
+    }
 }
 
 /// `EnvironmentConnectReachability`.
@@ -420,8 +435,11 @@ impl Reach {
                 cause: Cause::NotLinked,
                 ..
             } => {}
-            Reached::Unreachable { reason, fix, .. } => {
-                tracing::warn!("Other devices cannot reach this server. {reason} {fix}");
+            Reached::Unreachable {
+                cause, reason, fix, ..
+            } => {
+                let more = cause.section().more();
+                tracing::warn!("Other devices cannot reach this server. {reason} {fix} {more}");
             }
         }
     }

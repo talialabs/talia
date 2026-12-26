@@ -14,6 +14,7 @@ const { presentConnectionDiagnosis, connectionDiagnosisText } = await file("pack
 const errors = await file("packages/client-runtime/src/connection/errors.ts");
 const model = await file("packages/client-runtime/src/connection/model.ts");
 const relay = await file("packages/contracts/src/relay.ts");
+const http = await file("packages/contracts/src/environmentHttp.ts");
 
 const host = "Workshop";
 const presented = (lastFailure, via = "relay", more = {}) => {
@@ -109,6 +110,8 @@ const unanswered = {
 const TRANSIENT = ["network", "timeout", "transport", "endpoint-unavailable", "relay-unavailable", "remote-unavailable"];
 const BLOCKED = ["authentication", "configuration", "permission", "unsupported"];
 const headlines = [];
+// The heading of its guide that a link leads to.
+const section = (url) => url && new URL(url).hash.slice(1);
 const labels = {};
 const add = (hop, cause, reason, via, more) => {
   const failure = {
@@ -119,10 +122,10 @@ const add = (hop, cause, reason, via, more) => {
     ...(cause === "outdated" ? { serverUpdateRequired: true } : cause ? { failureCause: cause } : {}),
     ...more,
   };
-  const { headline, hops, steps } = presented(failure, via);
+  const { headline, hops, steps, moreInfoUrl } = presented(failure, via);
   for (const { hop, label } of hops) labels[hop] = label;
   const stages = Object.fromEntries(hops.map(({ hop, result }) => [hop, result]));
-  headlines.push({ hop, cause, reason, via, ...more, headline, stages, steps });
+  headlines.push({ hop, cause, reason, via, ...more, headline, stages, steps, more: section(moreInfoUrl) });
 };
 for (const hop of [null, ...model.ConnectionHop.literals]) {
   for (const reason of [...TRANSIENT, ...BLOCKED]) {
@@ -137,6 +140,10 @@ for (const hop of model.ConnectionHop.literals) {
 add("server", "outdated", "unsupported", "relay");
 add("server", "outdated", "unsupported", "direct");
 add("server", "approval_pending", "remote-unavailable", "relay", { verificationCode: "K7QX-29MD" });
+
+// The same for what a machine finds when it looks at its own tunnel from outside.
+const causes = http.EnvironmentConnectReachabilityCause.literals;
+const looks = Object.fromEntries(causes.map((cause) => [cause, section(http.connectReachabilityHelpUrl(cause))]));
 
 // What "Copy diagnostics" copies.
 const copied = connectionDiagnosisText(
@@ -164,7 +171,7 @@ const [, awaits] = banners.match(/awaitingApproval\s*\? gt`\$\{\{ environment: [
 const LINES = "each in one line";
 const lines = headlines.map((one) => JSON.stringify(one)).join(",\n  ");
 const awaiting = `${host}${awaits}`;
-const answers = { host, awaiting, service, statuses, machine, unanswered, headlines: LINES, labels, copied };
+const answers = { host, awaiting, service, statuses, machine, unanswered, headlines: LINES, labels, looks, copied };
 const written = JSON.stringify(answers, null, 1).replace(`"${LINES}"`, () => `[\n  ${lines}\n ]`);
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(new URL("expected/diagnosis.json", import.meta.url), `${written}\n`);

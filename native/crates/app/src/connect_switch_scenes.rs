@@ -207,7 +207,7 @@ fn on(app: &mut App, dark: bool) {
 pub fn linked_unreached() -> Value {
     let mut state = linked_open();
     state["reachability"] = json!({"status": "unreachable",
-        "checkedAt": "2026-12-21T11:59:40.000Z", "cause": "port_blocked",
+        "checkedAt": "2026-12-21T11:59:40.000Z", "cause": "edge_unreachable",
         "reason": "The tunnel cannot connect: port 7844 is blocked.", "hint": null,
         "fix": "Allow outgoing connections to port 7844 on this machine's network."});
     state

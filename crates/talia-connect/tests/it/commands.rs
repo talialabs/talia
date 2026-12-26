@@ -530,7 +530,11 @@ async fn a_server_is_started_in_the_background_for_the_link() {
         ..Person::default()
     };
     let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
-    assert_eq!(link.await.unwrap_err(), "The account is full.");
+    assert_eq!(
+        link.await.unwrap_err(),
+        "The account is full.\nMore info: https://github.com/talialabs/talia/blob/main/docs/\
+         connect-troubleshooting.md#when-a-machine-cannot-be-reached-through-talia-connect"
+    );
     assert_eq!(
         person.said(),
         "✓ Signed in as me@example.org\nService installed · talia 1 · Log: /x\nLinking this \
