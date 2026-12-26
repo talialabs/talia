@@ -494,6 +494,9 @@ fn checked(link: Option<&Link>, program: Option<&Program>) -> Checked {
 }
 
 #[cfg(test)]
+mod times;
+
+#[cfg(test)]
 mod tests {
     use serde_json::Value;
 

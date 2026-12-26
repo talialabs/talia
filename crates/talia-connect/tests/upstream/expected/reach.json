@@ -1,0 +1,814 @@
+{
+ "host": "prod-0123456789.connect.example",
+ "scenarios": [
+  {
+   "name": "the edge is behind for some seconds",
+   "stuck": false,
+   "until": 720000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "changes": true
+    },
+    {
+     "at": 10000,
+     "answers": {
+      "status": 200
+     }
+    }
+   ],
+   "looks": [
+    4000,
+    19000,
+    300000,
+    600000
+   ],
+   "restarts": [],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 4000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 19000,
+     "status": "reachable",
+     "cause": null
+    }
+   ]
+  },
+  {
+   "name": "switched off and on: a minute and a half",
+   "stuck": false,
+   "until": 720000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "changes": true
+    },
+    {
+     "at": 91000,
+     "answers": {
+      "status": 200
+     }
+    }
+   ],
+   "looks": [
+    4000,
+    19000,
+    124000,
+    300000,
+    600000
+   ],
+   "restarts": [],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 4000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 124000,
+     "status": "reachable",
+     "cause": null
+    }
+   ]
+  },
+  {
+   "name": "another check comes before the second look",
+   "stuck": false,
+   "until": 360000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "asks": true
+    },
+    {
+     "at": 9000,
+     "asks": true
+    },
+    {
+     "at": 20000,
+     "answers": {
+      "status": 200
+     },
+     "asks": true
+    }
+   ],
+   "looks": [
+    1000,
+    9000,
+    20000,
+    300000
+   ],
+   "restarts": [],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 1000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 20000,
+     "status": "reachable",
+     "cause": null
+    }
+   ]
+  },
+  {
+   "name": "no network for a while",
+   "stuck": false,
+   "until": 660000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "network": false
+     },
+     "asks": true
+    },
+    {
+     "at": 40000,
+     "asks": true
+    },
+    {
+     "at": 50000,
+     "answers": {
+      "status": 200
+     }
+    }
+   ],
+   "looks": [
+    1000,
+    16000,
+    40000,
+    55000,
+    300000,
+    600000
+   ],
+   "restarts": [],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 1000,
+     "status": "unreachable",
+     "cause": "timeout"
+    },
+    {
+     "at": 55000,
+     "status": "reachable",
+     "cause": null
+    }
+   ]
+  },
+  {
+   "name": "nothing that a restart helps",
+   "stuck": false,
+   "until": 660000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1016
+     },
+     "asks": true
+    },
+    {
+     "at": 240000,
+     "answers": {
+      "status": 502
+     },
+     "asks": true
+    }
+   ],
+   "looks": [
+    1000,
+    240000,
+    300000,
+    600000
+   ],
+   "restarts": [],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 1000,
+     "status": "unreachable",
+     "cause": "dns_failed"
+    },
+    {
+     "at": 240000,
+     "status": "unreachable",
+     "cause": "origin_unreachable"
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare never knows it",
+   "stuck": false,
+   "until": 18000000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "changes": true
+    }
+   ],
+   "looks": [
+    4000,
+    19000,
+    124000,
+    127000,
+    142000,
+    300000,
+    315000,
+    367000,
+    370000,
+    385000,
+    600000,
+    615000,
+    850000,
+    853000,
+    868000,
+    900000,
+    915000,
+    1200000,
+    1215000,
+    1500000,
+    1515000,
+    1800000,
+    1813000,
+    1816000,
+    1831000,
+    2100000,
+    2115000,
+    2400000,
+    2415000,
+    2700000,
+    2715000,
+    3000000,
+    3015000,
+    3300000,
+    3315000,
+    3600000,
+    3615000,
+    3736000,
+    3739000,
+    3754000,
+    3900000,
+    3915000,
+    4200000,
+    4215000,
+    4500000,
+    4515000,
+    4800000,
+    4815000,
+    5100000,
+    5115000,
+    5400000,
+    5415000,
+    5700000,
+    5715000,
+    6000000,
+    6015000,
+    6300000,
+    6315000,
+    6600000,
+    6615000,
+    6900000,
+    6915000,
+    7200000,
+    7215000,
+    7339000,
+    7342000,
+    7357000,
+    7500000,
+    7515000,
+    7800000,
+    7815000,
+    8100000,
+    8115000,
+    8400000,
+    8415000,
+    8700000,
+    8715000,
+    9000000,
+    9015000,
+    9300000,
+    9315000,
+    9600000,
+    9615000,
+    9900000,
+    9915000,
+    10200000,
+    10215000,
+    10500000,
+    10515000,
+    10800000,
+    10815000,
+    10942000,
+    10945000,
+    10960000,
+    11100000,
+    11115000,
+    11400000,
+    11415000,
+    11700000,
+    11715000,
+    12000000,
+    12015000,
+    12300000,
+    12315000,
+    12600000,
+    12615000,
+    12900000,
+    12915000,
+    13200000,
+    13215000,
+    13500000,
+    13515000,
+    13800000,
+    13815000,
+    14100000,
+    14115000,
+    14400000,
+    14415000,
+    14545000,
+    14548000,
+    14563000,
+    14700000,
+    14715000,
+    15000000,
+    15015000,
+    15300000,
+    15315000,
+    15600000,
+    15615000,
+    15900000,
+    15915000,
+    16200000,
+    16215000,
+    16500000,
+    16515000,
+    16800000,
+    16815000,
+    17100000,
+    17115000,
+    17400000,
+    17415000,
+    17700000,
+    17715000,
+    18000000
+   ],
+   "restarts": [
+    {
+     "at": 124000,
+     "pid": 1
+    },
+    {
+     "at": 367000,
+     "pid": 2
+    },
+    {
+     "at": 850000,
+     "pid": 3
+    },
+    {
+     "at": 1813000,
+     "pid": 4
+    },
+    {
+     "at": 3736000,
+     "pid": 5
+    },
+    {
+     "at": 7339000,
+     "pid": 6
+    },
+    {
+     "at": 10942000,
+     "pid": 7
+    },
+    {
+     "at": 14545000,
+     "pid": 8
+    }
+   ],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 4000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 124000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 127000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 367000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 370000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 850000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 853000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 1813000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 1816000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 3736000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 3739000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 7339000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 7342000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 10942000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 10945000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 14545000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 14548000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    }
+   ]
+  },
+  {
+   "name": "the same process stays",
+   "stuck": true,
+   "until": 1200000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "asks": true
+    }
+   ],
+   "looks": [
+    1000,
+    16000,
+    121000,
+    136000,
+    300000,
+    315000,
+    376000,
+    391000,
+    600000,
+    615000,
+    871000,
+    886000,
+    900000,
+    915000,
+    1200000
+   ],
+   "restarts": [
+    {
+     "at": 121000,
+     "pid": 1
+    },
+    {
+     "at": 376000,
+     "pid": 1
+    },
+    {
+     "at": 871000,
+     "pid": 1
+    }
+   ],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 1000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    }
+   ]
+  },
+  {
+   "name": "a good look makes the wait short again",
+   "stuck": false,
+   "until": 1800000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "asks": true
+    },
+    {
+     "at": 510000,
+     "answers": {
+      "status": 200
+     }
+    },
+    {
+     "at": 660000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "asks": true
+    },
+    {
+     "at": 840000,
+     "answers": {
+      "status": 200
+     },
+     "asks": true
+    }
+   ],
+   "looks": [
+    1000,
+    16000,
+    121000,
+    124000,
+    139000,
+    300000,
+    315000,
+    364000,
+    367000,
+    382000,
+    600000,
+    660000,
+    675000,
+    780000,
+    783000,
+    798000,
+    840000,
+    900000,
+    1200000,
+    1500000,
+    1800000
+   ],
+   "restarts": [
+    {
+     "at": 121000,
+     "pid": 1
+    },
+    {
+     "at": 364000,
+     "pid": 2
+    },
+    {
+     "at": 780000,
+     "pid": 3
+    }
+   ],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 1000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 121000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 124000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 364000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 367000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 600000,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 660000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 780000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 783000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 840000,
+     "status": "reachable",
+     "cause": null
+    }
+   ]
+  },
+  {
+   "name": "another reason between two dead looks",
+   "stuck": false,
+   "until": 540000,
+   "events": [
+    {
+     "at": 1000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "asks": true
+    },
+    {
+     "at": 60000,
+     "answers": {
+      "status": 502
+     },
+     "asks": true
+    },
+    {
+     "at": 90000,
+     "answers": {
+      "status": 530,
+      "cloudflare": 1033
+     },
+     "asks": true
+    }
+   ],
+   "looks": [
+    1000,
+    16000,
+    60000,
+    90000,
+    105000,
+    210000,
+    213000,
+    228000,
+    300000,
+    315000,
+    453000,
+    456000,
+    471000
+   ],
+   "restarts": [
+    {
+     "at": 210000,
+     "pid": 1
+    },
+    {
+     "at": 453000,
+     "pid": 2
+    }
+   ],
+   "said": [
+    {
+     "at": 0,
+     "status": "reachable",
+     "cause": null
+    },
+    {
+     "at": 1000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 60000,
+     "status": "unreachable",
+     "cause": "origin_unreachable"
+    },
+    {
+     "at": 90000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 210000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 213000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    },
+    {
+     "at": 453000,
+     "status": "none",
+     "cause": null
+    },
+    {
+     "at": 456000,
+     "status": "unreachable",
+     "cause": "no_connector"
+    }
+   ]
+  }
+ ]
+}

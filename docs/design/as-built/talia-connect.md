@@ -169,6 +169,17 @@ request's id and this machine's key, computed as upstream does.
 phone goes, and tells why when that does not end here. When an app asks, some
 seconds after the tunnel changed, and every five minutes. What was found is told
 with the link's state as long as it is about the program that runs now.
+`internet.rs` is what asks for real; its tests run it against an HTTPS server on
+127.0.0.1, as a stand-in once hid that it never sent anything.
+
+It looks once more after 15 seconds when Cloudflare had no live connection (530
+with 1033) or there was no network. A program that reports connections while
+Cloudflare knows none for two minutes is started again (`dead.rs`,
+`Lent::restart`); each time that did not help doubles the wait, up to an hour,
+and a good look ends that. After a machine was switched off and on again some of
+Cloudflare's servers answer 530 for a minute or two. The app then shows the red
+line with "Restart talia", as upstream's does, until the look at two minutes at
+the latest finds it well.
 
 **What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
 `/api/t3-connect/mint-credential` for a code for one device's key. Both take
@@ -228,8 +239,13 @@ the service takes that for delivered.
   `talia`. The cause, which the app goes by, is upstream's, and so are all other
   messages of the routes, also where they say "T3 Connect". What the account
   service says no with is told in talia's words.
-- Not in a check: whether a Tailscale exit node is the reason. And it does not
-  start the connector again: `talia-tunnel` watches that itself.
+- Not in a check: whether a Tailscale exit node is the reason (only a hint in the
+  words), and the record of when a machine was on (`saveUptime`), which upstream
+  needs for a mark "always on" that talia does not have. The tunnel's address is
+  not written for the command line either (`tunnelChanges`): `talia connect
+  status` has a file of its own.
+- Upstream says "no network" only when no address of the name had a way there;
+  here the last one tried is enough.
 - A preference is not kept when the link was ended meanwhile.
 - `connect --for` starts no service of its own and downloads no `cloudflared`; it
   says whether talia runs and names `talia up`. `cloudflared` comes when the
@@ -243,7 +259,7 @@ the service takes that for delivered.
 `tests/upstream/record.sh` runs upstream's own code: 186 steps of its handling
 of the service's questions, and the requests, proofs and meaning of 18 refusals
 of `CloudLink`, 20 answers about a machine's request, 125 requests of an app with what the service hears of each, and
-what 86 findings of a check mean, which of 40 requests on a webhook count as the service's, and when it asks for held ones. The tests hold ours against the answers. The rest runs against a
+what 86 findings of a check mean, when it looks and has the connector started again in nine courses of events, which of 40 requests on a webhook count as the service's, and when it asks for held ones. The tests hold ours against the answers. The rest runs against a
 stand-in for the service on 127.0.0.1.
 
 ## Missing
