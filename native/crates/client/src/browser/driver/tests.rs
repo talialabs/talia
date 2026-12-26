@@ -196,10 +196,12 @@ async fn what_does_not_load_is_told_with_chromiums_word_for_it() {
     stage.events();
     stage.asks(1, "Page.navigate", json!({"url": "https://gone.example/"}));
     Stage::rest().await;
-    assert_eq!(
-        stage.driver.orders().last(),
-        Some(&Order::Go("https://gone.example/".into()))
-    );
+    let goes = Order::Go("https://gone.example/".into());
+    let orders = stage.driver.orders();
+    assert!(orders.contains(&goes));
+    for order in orders {
+        stage.plays(order, &mut |_, _| Value::Null);
+    }
     stage.driver.hears(Heard::Begun {
         begun: 2,
         url: "https://gone.example/".into(),
@@ -533,6 +535,34 @@ async fn who_leaves_a_page_that_hangs_gets_to_the_next() {
         assert_eq!(answer["result"]["loaderId"], "load-2");
         assert!(answer["result"].get("errorText").is_none());
     }
+}
+
+/// Nobody has noticed yet that it hangs.
+#[tokio::test(start_paused = true)]
+async fn a_page_that_hangs_unseen_is_ended_by_who_leaves_it() {
+    let mut stage = Stage::on_a_page();
+    let _ = stage.driver.orders();
+    let next = "https://b.example/";
+    stage.asks(1, "Page.navigate", json!({"url": next}));
+    Stage::rest().await;
+    let go = Order::Go(next.into());
+    assert!(stage.driver.orders().contains(&go));
+    // WebKitGTK has the address at once, and goes nowhere.
+    stage.driver.hears(Heard::At {
+        begun: 1,
+        url: next.into(),
+        loading: true,
+        back: false,
+        forward: false,
+    });
+    tokio::time::sleep(STUCK * 2).await;
+    assert_eq!(stage.driver.orders(), [Order::Kill]);
+    stage.driver.hears(Heard::Crashed);
+    Stage::rest().await;
+    assert_eq!(stage.driver.orders(), [go]);
+    stage.loads(2, next, "next");
+    let answer = stage.answer(1, |_, _| Value::Null).await;
+    assert_eq!(answer["result"]["loaderId"], "load-2");
 }
 
 #[tokio::test(start_paused = true)]

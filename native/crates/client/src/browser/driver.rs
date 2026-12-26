@@ -845,21 +845,23 @@ impl Driver {
     }
 
     async fn end_script(&self) {
-        {
-            let mut state = self.lock();
-            state.end_scripts("Execution was terminated");
-            if std::mem::replace(&mut state.ends, true) {
-                return;
-            }
+        self.lock().end_scripts("Execution was terminated");
+        self.end_if_stuck().await;
+    }
+
+    /// Ends the page's process if one of its scripts holds on to it, and says whether it did.
+    async fn end_if_stuck(&self) -> bool {
+        if std::mem::replace(&mut self.lock().ends, true) {
+            return false;
         }
         let _ends = Ends(self);
         if tokio::time::timeout(STUCK, self.ping()).await.is_ok() {
-            return;
+            return false;
         }
         let load = {
             let mut state = self.lock();
             if state.asks {
-                return;
+                return false;
             }
             state.kills = true;
             state.load.begun
@@ -869,7 +871,7 @@ impl Driver {
         let ended = changed.wait_for(|()| !self.lock().kills);
         if tokio::time::timeout(COMES, ended).await.is_err() {
             self.lock().kills = false;
-            return;
+            return false;
         }
         // It was the page the person looks at, so it comes back, if nobody goes elsewhere.
         let stays = {
@@ -879,6 +881,7 @@ impl Driver {
         if stays {
             self.order(Order::Reload { is_hard: false });
         }
+        true
     }
 
     // Input.
@@ -968,21 +971,36 @@ impl Driver {
         json!({ "currentIndex": current, "entries": entries })
     }
 
-    /// Sends the page somewhere, and waits until it is on its way.
+    /// Sends the page somewhere, and waits until it is on its way. One that is stuck goes nowhere:
+    /// it is ended first.
     async fn goes(&self, order: Order) -> Option<u32> {
+        let _leaves = Leaves::new(self);
+        // Without a document there is nothing that could be stuck.
+        let stuck = async { self.lock().main().is_some() && self.end_if_stuck().await };
+        let sent = self.sends(order.clone());
+        tokio::pin!(sent);
+        tokio::select! {
+            biased;
+            begun = &mut sent => return begun,
+            is = stuck => if !is { return sent.await; },
+        }
+        self.sends(order).await
+    }
+
+    async fn sends(&self, order: Order) -> Option<u32> {
         let mut changed = self.0.changed.subscribe();
         // What a page that is being ended was told to load would end with it.
         if self.lock().ends {
-            let _leaves = Leaves::new(self);
             let _ = changed.wait_for(|()| !self.lock().ends).await;
         }
         let (before, from) = {
             let state = self.lock();
             (state.load.begun, state.load.url.clone())
         };
-        let to = match &order {
-            Order::Go(url) => Some(url.clone()),
-            _ => None,
+        // Within a page the engine says nothing when it is there already.
+        let is_within = match &order {
+            Order::Go(to) => is_within(&from, to),
+            _ => true,
         };
         self.order(order);
         let begins = async {
@@ -994,16 +1012,12 @@ impl Driver {
                 if state.load.begun > before {
                     return Some(state.load.begun);
                 }
-                if state.load.url != from {
+                if is_within && state.load.url != from {
                     return None;
                 }
             }
         };
-        // Within a page the engine says nothing when it is there already.
-        let limit = match to {
-            Some(to) if !is_within(&from, &to) => COMES,
-            _ => BEGINS,
-        };
+        let limit = if is_within { BEGINS } else { COMES };
         tokio::time::timeout(limit, begins).await.ok().flatten()
     }
 

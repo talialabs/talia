@@ -138,11 +138,12 @@ await call("preview_act", { action: "type", selector: "#ship", text: "Tern", cle
 // The list of a page's choices would hold the whole app on a Mac.
 await call("preview_act", { action: "click", selector: "#berth" });
 await act("a list that is pressed holds nobody", { action: "click", locator: "role=button[name='Log it']" }, "Log it true");
-await call("preview_evaluate", { expression: "ask.click()", timeoutMs: 1500 });
+const asking = call("preview_evaluate", { expression: "ask.click()" });
 await delay(1500);
 const still = await call("preview_status");
 holds("a question that a script opens stays open", still.text.includes("Light the lamp?"), still.text);
 await call("preview_dialog", { accept: true });
+await asking;
 await comes("and the page is as it was", () => run("ship.value + ' ' + said.lastChild.textContent"), (is) => is === "Tern answered true");
 await call("preview_act", { action: "click", selector: "#stuck" });
 await delay(500);
@@ -151,7 +152,7 @@ holds("a page that never ends is left for another", left.value?.title === "Two",
 await call("preview_navigate", { url: `${site}/agent` });
 await call("preview_act", { action: "click", selector: "#stuck" });
 await delay(500);
-await call("preview_evaluate", { expression: "1", timeoutMs: 5000 });
+await call("preview_evaluate", { expression: "1" });
 await comes("a page that never ends is there again", () => run("document.title"), (title) => title === "Harbour desk");
 const status = await call("preview_status");
 holds("it is the same tab all the time", status.value?.tabId === tab, status.text);
