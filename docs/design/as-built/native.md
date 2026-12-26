@@ -445,7 +445,9 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   with its last tab. On Linux one process of the engine runs for each profile and keeps all in there. On a Mac
   the system keeps it under the profile's number (`WKWebsiteDataStore`, macOS 14; before that until the app
   ends), and the folder only says that there is one. All of a server's goes when the server is
-  removed from the device (`Engine::forget`). A page runs from when its tab is first shown until the tab
+  removed from the device (`Engine::forget`). An engine that still uses a store cannot delete it, so the
+  folder gets a file `gone` first and is tried again for a minute, and the next start of the app takes
+  what is left (`Engine::sweep`). A page runs from when its tab is first shown until the tab
   is closed, also unseen; at most 60 of a server's.
 - `localhost` of a server on another machine is not this computer's: such an address opens in the
   server's browser. With the server on this computer it opens here. A page that leads there itself (a
