@@ -1,5 +1,5 @@
 diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
-index 47391cb51d..cf9d7dbd0e 100644
+index 47391cb51d..9306e1f20f 100644
 --- a/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
 +++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
 @@ -1,15 +1,26 @@
@@ -32,8 +32,13 @@ index 47391cb51d..cf9d7dbd0e 100644
  }));
  vi.mock(import("../clerk/clerkLoadFailure"), async (original) => ({
    ...(await original()),
-@@ -21,6 +32,16 @@ vi.mock(import("../../cloud/connectCliAuth"), async (original) => ({
+@@ -19,8 +30,21 @@ vi.mock(import("../clerk/clerkLoadFailure"), async (original) => ({
+ vi.mock(import("../../cloud/connectCliAuth"), async (original) => ({
+   ...(await original()),
    buildConnectCliClerkAuthorizeUrl: () => "#sent-on",
++  // Which request the sign-in leads on with. The real one needs the page's settings.
++  connectCliSignInRedirectUrl: ({ state, challenge, loopbackPort, client }) =>
++    ["#signed-in", state, challenge, loopbackPort, client ?? "command"].join(" "),
  }));
  
 +function useIsSignedIn() {
@@ -49,7 +54,7 @@ index 47391cb51d..cf9d7dbd0e 100644
  const COMMAND = "#state=state-1&challenge=challenge-1&port=34338";
  const ONLY_HERE = /only on the computer where you ran “t3 connect”.*type h and press Enter/;
  
-@@ -30,8 +51,16 @@ async function open(hash: string, isSignedIn: boolean) {
+@@ -30,8 +54,16 @@ async function open(hash: string, isSignedIn: boolean) {
    return await render(<ConnectCliAuthorizeSurface />, { router: false });
  }
  
@@ -66,19 +71,20 @@ index 47391cb51d..cf9d7dbd0e 100644
    window.location.hash = "";
  });
  
-@@ -61,4 +90,38 @@ describe("ConnectCliAuthorizeSurface", () => {
+@@ -61,4 +93,40 @@ describe("ConnectCliAuthorizeSurface", () => {
      await expect.poll(() => window.location.hash).toBe("#sent-on");
      await expect.element(screen.getByText(ONLY_HERE)).not.toBeInTheDocument();
    });
 +
 +  it.each([
-+    ["the command", COMMAND, ONLY_HERE],
++    ["the command", COMMAND, ONLY_HERE, "command"],
 +    [
 +      "the app that asked for it",
 +      `${COMMAND}&client=app&choose=1`,
 +      /just pressed “Use another account” in the T3 Code app/,
++      "app",
 +    ],
-+  ])("lets the person use another account for %s", async (_, hash, words) => {
++  ])("lets the person use another account for %s", async (_, hash, words, client) => {
 +    await using screen = await open(hash, true);
 +
 +    await expect.element(screen.getByText(words)).toBeInTheDocument();
@@ -90,9 +96,10 @@ index 47391cb51d..cf9d7dbd0e 100644
 +    await expect.element(screen.getByText("robin@example.org")).not.toBeInTheDocument();
 +    expect(testState.signOut).toHaveBeenCalledOnce();
 +    // The sign-in leads on with the same request, which is still in the address too.
++    const next = `#signed-in state-1 challenge-1 34338 ${client}`;
 +    expect(testState.openSignIn).toHaveBeenCalledExactlyOnceWith({
-+      forceRedirectUrl: "#sent-on",
-+      signUpForceRedirectUrl: "#sent-on",
++      forceRedirectUrl: next,
++      signUpForceRedirectUrl: next,
 +    });
 +    expect(window.location.hash).toBe(hash);
 +  });
