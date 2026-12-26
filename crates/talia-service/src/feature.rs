@@ -385,11 +385,22 @@ impl Updates {
                 self.follow(&id, || say(Step::Done(result(Some(&id)))))
                     .await
             }
-            Err(why) => Err(why.into()),
+            Err(why) => {
+                // How an update outside ends stays noted, also while its program is ending.
+                if why.0 != ONE_AT_A_TIME {
+                    self.not_found(&id, &waits.version, &why.0);
+                }
+                Err(why.into())
+            }
         };
         // It can be gone, or older than what somebody else has installed.
         self.set_waits(ahead::newer(&self.around));
         self.installing.store(false, Ordering::SeqCst);
+        // Whoever pressed meanwhile was told that this one is in progress, and waits for its end.
+        let is_its = |record: Record| record.id == id && !record.status.is_open();
+        if done.is_err() && journal::read(&self.journal()).is_some_and(is_its) {
+            self.tell_again().await;
+        }
         done
     }
 
@@ -431,11 +442,12 @@ impl Updates {
         handed.inspect_err(|why| self.failed(record, &why.0))
     }
 
-    /// Notes for a client that lost the connection during the download that there
-    /// is no update to wait for. One that a program outside is at stays noted.
+    /// Notes for a client that lost the connection during the download, or that
+    /// pressed after another, that there is no update to wait for. One that a
+    /// program outside is at stays noted, and so does how this one ended.
     fn not_found(&self, id: &str, target: &str, why: &str) {
-        let is_open = |record: Record| record.status.is_open();
-        if journal::read(&self.journal()).is_some_and(is_open) {
+        let is_known = |record: Record| record.status.is_open() || record.id == id;
+        if journal::read(&self.journal()).is_some_and(is_known) {
             return;
         }
         let record = Record {

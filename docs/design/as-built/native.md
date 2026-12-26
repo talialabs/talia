@@ -4056,16 +4056,19 @@ Missing or not tried:
 - A run presses what the pages press (`Main::update_all_providers`, `start_server_update`), so there is one
   way for each update. Closing the window stops nothing. A failure keeps the run with "Retry" and "Dismiss". One that failed is done
   as soon as its machine is up to date, whoever did that (`App::settle`); what "Retry" cannot try stays, with why. A server that
-  answers that it is at an update already is followed to that one's end (`Accepted::joined`): no id is known, so its release ends it.
+  answers that it is at an update already is followed to that one's end (`Accepted::joined`): no id is known, so its release ends it, or a `ready` with a new `at`. A server of talia that
+  does not say its `release` ends it only so: its `0.1.17` compares as newer than every release.
 - **This app is a line of the run** (`OwnStep`), and why it failed stays there. It waits for each server to take its update on, not for the end
   of it, as upstream. Then it restarts when the person pauses, with "Later" in a message and in the window. After a failure it does not restart by
-  itself (`Own::Asks`): the window has "Restart to update". During a run the machines have no messages of their own (upstream's `quiet`);
+  itself (`Own::Asks`), also when the failure comes while it is about to: the window has "Restart to update". During a run the machines have no messages of their own (upstream's `quiet`);
   when nothing of it goes on any more and the window is closed, one message says how all of it went. "Later" and "Dismiss" leave the version ready, and the arrow offers it.
 - **What is left of a run is in `update-run.json`** (`updates/kept.rs`: names, reasons, ids; no token), written whenever it
   changes, so that it outlives the replacement, a quit and a crash. The next start reads it once the list of machines was read
   (`App::resume`, not `App::found`, which comes before the first frame), says in one message how it went, and the arrow and the window go
   on with it. Each server is followed by the id of its update, also one that had only said that it is at it, for what is left of the 32
-  minutes. What had not reached its server is not pressed again: it failed, and there is "Retry".
+  minutes. What had not reached its server is not pressed again: it failed, and there is "Retry". An app that was
+  put off, or was closed before it was replaced, is remembered (`Run::behind`): the message then says that it is not updated yet, since a start does not
+  know of the newer version for some moments.
 - A server can say in `note` what it waits for ("Its files are being published…"). For `SHA256SUMS`, which GitHub does not
   have for a moment while files are added to a release, this app asks again for some seconds (`updater/fetch.rs`).
 - The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates

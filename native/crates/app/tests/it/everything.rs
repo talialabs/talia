@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 use talia_native::app::everything::{Own, Part, Sign, What};
 use talia_native::app::updater::Installed;
 use talia_native::app::{App, Server};
-use talia_native::updates_scenes::{NEW, config, session, talia, updates_to_newest};
+use talia_native::updates_scenes::{NEW, OLD, config, session, talia, updates_to_newest};
 use talia_native::{SIZE, scenes};
 use talia_native_client::releases::Newer;
 use talia_native_client::updater::LINUX;
+use talia_native_client::updater::states::Update;
 use talia_native_client::updates::kept;
 use talia_native_client::updates::{LIFECYCLE, UPDATE_PROVIDER, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Action, Event, News, Refusal, Store};
@@ -455,6 +456,49 @@ fn a_run_outlives_a_crash_and_a_quit() {
     let kept = kept::take(&store).expect("a run");
     let why = kept.steps[1].failed.as_deref();
     assert!(why.is_some_and(|why| why.contains("There is no room.")));
+}
+
+/// It was closed before it was replaced, while it waited or was about to restart. The start after it
+/// has not heard of the newer version yet.
+#[test]
+fn the_app_that_was_closed_too_early_does_not_say_that_everything_is_updated() {
+    for (name, stands) in [
+        ("updates-machines-running", Own::Waits),
+        ("updates-machines-later", Own::Restarts),
+    ] {
+        let before = scene(name);
+        assert_eq!(own(&before), Some(stands), "{name}");
+        let kept = before.state.kept_run().expect("a run");
+        let mut runtime = scene("updates-machines");
+        runtime.update(|app, _| {
+            app.close_updates();
+            app.updater.show(Update::new(OLD, true, true), None);
+            app.go_on_with_run(kept);
+        });
+        settle(&mut runtime);
+        if name == "updates-machines-running" {
+            // Its servers go on, and a second quit forgets nothing.
+            assert!(main_of(&runtime).notices_said().is_empty());
+            let again = runtime.state.kept_run().and_then(|run| run.app);
+            assert_eq!(
+                again.map(|app| (app.to, app.replaced)),
+                Some((NEW.to_owned(), false))
+            );
+            aside_is(&mut runtime, "harbour", "Harbour", NEW);
+            aside_is(&mut runtime, "attic", "Attic", NEW);
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("main");
+                main.set_config(&talia("Lighthouse", &updates_to_newest(NEW)));
+            });
+            settle(&mut runtime);
+        }
+        let said = main_of(&runtime).notices_said();
+        let said: Vec<_> = { said.iter() }
+            .map(|(_, title, text)| (title.as_str(), text.as_deref().unwrap_or_default()))
+            .collect();
+        let words = "This app is not updated yet: press the arrow in the sidebar.";
+        assert_eq!(said, [("Everything else is updated", words)], "{name}");
+    }
 }
 
 #[test]

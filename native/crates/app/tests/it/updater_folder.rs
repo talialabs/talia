@@ -16,13 +16,13 @@ use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::updater::{LINUX, STAND_IN};
-use talia_native_client::updates::UPDATE_SERVER_PROGRESS;
+use talia_native_client::updates::{LIFECYCLE, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Event, News, Refusal};
 
 use crate::everything::program_ends;
 use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
-use crate::updates::{followed, hear};
+use crate::updates::{followed, hear, says_to};
 use crate::window::{main_of, toast, toasted};
 use crate::{scene, scene_timed, settle};
 
@@ -736,6 +736,37 @@ fn after_a_failure_the_app_restarts_only_when_the_person_says_so() {
     assert_eq!(own(&folder), Some(Own::Asks));
     folder.pass(0);
     folder.pass(60_000);
+    assert!(!folder.runtime.state.updater.preparing());
+    folder.runtime.update(|app, _| app.open_updates());
+    settle(&mut folder.runtime);
+    folder.click("updates-restart");
+    folder.is_restarting("the person's word");
+}
+
+/// The server had taken its update on, and says only then that it failed.
+#[test]
+fn a_late_failure_keeps_the_app_from_its_restart_until_the_person_says_so() {
+    let mut folder = with_a_machine();
+    let done = serde_json::json!({"status": "succeeded", "message": null});
+    program_ends(&mut folder.runtime, &done);
+    let complete = serde_json::json!({"type": "complete", "result": {"targetVersion": "0.1.17",
+        "method": "boot-service", "updateId": "this"}});
+    says_to(&mut folder.runtime, UPDATE_SERVER_PROGRESS, complete);
+    let own = |folder: &Folder| {
+        let run = folder.runtime.state.everything.run().expect("a run");
+        run.own().cloned()
+    };
+    assert_eq!(own(&folder), Some(Own::Restarts));
+    assert!(folder.runtime.state.updater.versions.waits());
+    let ready = serde_json::json!({"type": "ready", "payload": {"at": "later",
+        "environment": {"serverVersion": "0.1.16"}, "updateOutcome": {"id": "this",
+        "status": "rolled-back", "fromVersion": "0.1.16", "targetVersion": "0.1.17",
+        "reason": "It did not start."}}});
+    says_to(&mut folder.runtime, LIFECYCLE, ready);
+    assert_eq!(own(&folder), Some(Own::Asks));
+    folder.pass(0);
+    folder.pass(60_000);
+    assert!(!folder.runtime.state.updater.versions.waits());
     assert!(!folder.runtime.state.updater.preparing());
     folder.runtime.update(|app, _| app.open_updates());
     settle(&mut folder.runtime);

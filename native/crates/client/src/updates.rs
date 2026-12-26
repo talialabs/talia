@@ -430,9 +430,16 @@ pub struct Accepted {
     pub token: Option<String>,
     /// The connection broke before the answer, so whether the server took it on is not known.
     pub unheard: bool,
-    /// Somebody else began it, so its id is not known: it ends with this version or a newer one,
-    /// or when the server comes back without it.
-    pub joined: Option<String>,
+    /// Somebody else began it, so its id is not known.
+    pub joined: Option<Joined>,
+}
+
+/// It ends with this version or a newer one, or when the server comes back without it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Joined {
+    pub to: String,
+    /// `to` is a release of talia.
+    pub talia: bool,
 }
 
 impl Accepted {
@@ -471,14 +478,17 @@ impl Accepted {
 
     /// An update to `to`, or to a newer version, that the server was at already when it was asked.
     #[must_use]
-    pub fn joined(to: &str) -> Self {
+    pub fn joined(to: &str, talia: bool) -> Self {
         Self {
             target: String::new(),
             desktop: false,
             update_id: None,
             token: None,
             unheard: true,
-            joined: Some(to.to_owned()),
+            joined: Some(Joined {
+                to: to.to_owned(),
+                talia,
+            }),
         }
     }
 }
@@ -546,8 +556,8 @@ impl Ready {
     /// on this very update does.
     #[must_use]
     pub fn ends(&self, accepted: &Accepted, accepted_at: Option<&str>) -> bool {
-        if let Some(to) = &accepted.joined {
-            return self.is_at(to) || accepted_at.is_some_and(|at| at != self.at);
+        if let Some(joined) = &accepted.joined {
+            return self.is_at(joined) || accepted_at.is_some_and(|at| at != self.at);
         }
         if accepted.desktop && accepted.token.is_some() {
             return true;
@@ -561,19 +571,22 @@ impl Ready {
         }
     }
 
-    /// It is `to` or newer.
-    fn is_at(&self, to: &str) -> bool {
-        let runs = self.release.as_deref().unwrap_or(&self.version);
-        compare(runs, to).is_ge()
+    /// It is that version or newer. A talia from before `release` is not: what it says instead
+    /// ("0.1.17") is no release of talia.
+    fn is_at(&self, joined: &Joined) -> bool {
+        let version = Some(self.version.as_str()).filter(|_| !joined.talia);
+        let runs = self.release.as_deref().or(version);
+        runs.is_some_and(|runs| compare(runs, &joined.to).is_ge())
     }
 
     /// # Errors
     /// The sentence why the server is not on the new version
     /// (`validateServerUpdateReadyEvent`).
     pub fn check(&self, accepted: &Accepted) -> Result<(), String> {
-        if let Some(to) = &accepted.joined
-            && !self.is_at(to)
+        if let Some(joined) = &accepted.joined
+            && !self.is_at(joined)
         {
+            let to = &joined.to;
             let reason = { self.outcome.as_ref() }.and_then(|one| one.reason.clone());
             return Err(reason.unwrap_or_else(|| format!("The server came back without {to}.")));
         }
@@ -1731,7 +1744,7 @@ mod tests {
 
     #[test]
     fn an_update_that_somebody_else_began_ends_with_that_version_or_without_it() {
-        let accepted = Accepted::joined("0.2.0");
+        let accepted = Accepted::joined("0.2.0", true);
         let ready = |at: &str, release: &str, outcome: Value| {
             let environment = &talia("0.1.17", &json!({"release": release}))["environment"];
             let ready = json!({"type": "ready", "payload": {"at": at, "environment": environment,
@@ -1749,6 +1762,23 @@ mod tests {
         let old = ready("b", "0.1.0", failed);
         assert!(old.ends(&accepted, Some("a")));
         assert_eq!(old.check(&accepted), Err("It did not start.".to_owned()));
+        // A talia from before `release` compares as newer than the release it is to go to.
+        for version in ["0.1.17", "talia 0.3.0 (0.4.0 is ready)"] {
+            let ready = |at: &str| {
+                let environment = json!({ "serverVersion": version });
+                let payload = json!({"at": at, "environment": environment});
+                Ready::read(&json!({"type": "ready", "payload": payload})).expect("ready")
+            };
+            let accepted = Accepted::joined("0.1.0-rehearsal.40", true);
+            assert!(!ready("a").ends(&accepted, Some("a")), "{version}");
+            assert!(ready("b").ends(&accepted, Some("a")), "{version}");
+            assert!(ready("b").check(&accepted).is_err(), "{version}");
+        }
+        // Upstream's says only that.
+        let upstream = json!({"at": "a", "environment": {"serverVersion": "0.1.18"}});
+        let upstream = Ready::read(&json!({"type": "ready", "payload": upstream})).expect("ready");
+        assert!(upstream.ends(&Accepted::joined("0.1.18", false), Some("a")));
+        assert!(!upstream.ends(&Accepted::joined("0.1.19", false), Some("a")));
         let refusal = |reason: &str| Refusal {
             tag: "ServerSelfUpdateError".to_owned(),
             text: json!({ "reason": reason }).to_string(),

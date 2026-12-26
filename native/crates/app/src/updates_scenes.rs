@@ -178,7 +178,7 @@ pub fn session(main: &mut Main) {
 }
 
 /// What this app and its machines are of, and what a press brings them to.
-const OLD: &str = "0.1.0-rehearsal.34";
+pub const OLD: &str = "0.1.0-rehearsal.34";
 pub const NEW: &str = "0.1.0-rehearsal.40";
 
 /// The configuration of a talia that says this of how it was installed.

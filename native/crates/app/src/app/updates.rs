@@ -15,7 +15,7 @@ use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::limits::driver_name;
 use talia_native_client::time::Millis;
 use talia_native_client::updates::{
-    self as update, Accepted, Handed, Method, Offer, Pill, Ran, Ready, Stage, Told, Way,
+    self as update, Accepted, Handed, Joined, Method, Offer, Pill, Ran, Ready, Stage, Told, Way,
 };
 use talia_native_client::usage;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
@@ -537,7 +537,10 @@ impl Main {
 
     /// An update that the server took on before this app restarted is followed to its end.
     pub(super) fn follow_handed_over(&mut self, handed: Handed) {
-        let joined = { handed.update_id.is_none() && handed.talia }.then(|| handed.to.clone());
+        let joined = { handed.update_id.is_none() && handed.talia }.then(|| Joined {
+            to: handed.to.clone(),
+            talia: true,
+        });
         let number = self.begin_run(handed.to, handed.talia, Method::BootService, true);
         let accepted = Accepted {
             target: handed.target,
@@ -672,7 +675,7 @@ impl Main {
         } else if update::is_at_one(refusal) && run.method != Method::Desktop {
             // Another window or person was quicker, or this app before it was closed.
             run.note = Some("It is updating already…".to_owned());
-            let accepted = Accepted::joined(&run.to);
+            let accepted = Accepted::joined(&run.to, run.talia);
             self.accept(number, accepted);
         } else {
             self.server_failed(number, update::words(refusal));
