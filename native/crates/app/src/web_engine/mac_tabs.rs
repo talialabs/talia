@@ -278,6 +278,8 @@ impl Tab for Page {
                 self.words.replace(words);
             }
             Does::FindOn(on) => view.find_on(&self.words.borrow(), on),
+            // It takes none ([`Engine::takes_doors`]).
+            Does::WithServer(_) | Does::Door(_) => {}
         }
     }
 

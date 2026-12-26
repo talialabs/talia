@@ -1,0 +1,90 @@
+# Without a door: another site gets nothing of this computer's localhost, and what leads there waits.
+size 1 400 300 1
+> open 1 OTHER/steals
+> seen 1 1
+wait 14000
+> go 1 OTHER/leads/page
+wait 1500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+wait 2000
+# With it: another site gets nothing of the server's either.
+> open 2 OTHER/steals
+wait 14000
+> close 2
+# Who has another key gets nothing.
+door socks5://talia:wrong@127.0.0.1:DOOR
+wait 300
+> go 1 http://127.0.0.1:OWN/wrong-key
+wait 1500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+> go 1 http://app.localhost:OWN/named
+wait 1000
+> go 1 OTHER/away
+wait 16000
+# It was free, and a page that is gone back to wishes for it anew. The app has none this time.
+> back 1
+wait 1500
+door
+wait 500
+> go 1 http://localhost:OWN/none
+wait 1000
+door
+wait 1000
+# Other sites load on without a door.
+> open 2 OTHER/after-refusal
+wait 1000
+> close 2
+# A page that is left for one that never comes still runs, and so does its door.
+> go 1 http://localhost:OWN/polls
+wait 500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+wait 3000
+> go 1 OTHER/never
+wait 17000
+> stop 1
+wait 300
+> go 1 OTHER/left
+wait 20000
+# One that leads there from another site is told by the address it was not let to.
+> go 1 OTHER/leads/led
+wait 1000
+door
+wait 1000
+# A tab that is closed while it waits is no trouble.
+> open 3 http://localhost:OWN/closed
+wait 500
+> close 3
+closed 3
+wait 300
+# A page of another site has tried too often. The person still gets there.
+> go 1 OTHER/tries
+wait 40000
+> go 1 http://localhost:OWN/wanted
+wait 500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+wait 1500
+# The door is lost and none follows: other sites are back after a while, and the tab can leave.
+door
+wait 20000
+> open 5 OTHER/after-loss
+wait 1000
+> close 5
+closed 5
+> go 1 OTHER/left-again
+wait 1000
+# The last tab says goodbye, and nobody here hears it.
+> go 1 http://localhost:OWN/polls?last
+wait 500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+wait 2000
+> close 1
+closed 1
+wait 5000
+size 4 400 300 1
+> open 4 OTHER/after-all
+wait 1000
+# The app says that the server is on this computer.
+> here 0 1
+wait 300
+> go 4 http://localhost:OWN/here
+wait 1500

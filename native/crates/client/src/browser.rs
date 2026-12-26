@@ -6,6 +6,7 @@
 //! computer's web engine is [`here`]: the server only knows where it is, as it does of the tabs of
 //! upstream's desktop app (`runtime: "desktop"`).
 
+pub mod door;
 pub mod here;
 pub mod history;
 pub mod stream;

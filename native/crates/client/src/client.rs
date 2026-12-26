@@ -44,6 +44,7 @@ use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::access;
 use crate::attached::{Decoder, File, Source};
+use crate::browser::door::Door;
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
@@ -296,6 +297,12 @@ pub enum Action {
     Forward {
         number: u64,
         forward: Forward,
+    },
+    /// The way of a browser's tabs to `localhost` of the server's machine. It says
+    /// [`Seen::Open`] once it is there and [`Seen::Over`] when it ended by itself.
+    Door {
+        number: u64,
+        door: Door,
     },
 }
 
@@ -893,6 +900,7 @@ impl Worker {
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
                     | Action::Forward { .. }
+                    | Action::Door { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -1010,6 +1018,7 @@ impl Worker {
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
                     | Action::Forward { .. }
+                    | Action::Door { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -1049,7 +1058,9 @@ impl Worker {
                 return Ok(refused("This server speaks another version.", WayOut::None));
             }
             // Only a tunnel is told that; the client opens none.
-            Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),
+            Err(error @ (Unopened::NothingThere | Unopened::OwnPort | Unopened::TunnelOff)) => {
+                return Ok(failed(error.words()));
+            }
         };
         let mut tried = Some(tried);
         loop {
@@ -1410,6 +1421,12 @@ impl Worker {
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
                 tokio::spawn(forward::run(self.gate.keys(), forward, inbox, tell));
+            }
+            Action::Door { number, door } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                tokio::spawn(door.run(self.gate.keys(), inbox, tell));
             }
             Action::DeviceHub { number, follow } => {
                 let tell = Arc::new(self.seen(number));

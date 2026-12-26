@@ -234,6 +234,7 @@ impl Worker {
             | Action::Unwatch { .. }
             | Action::Screen { .. }
             | Action::Forward { .. }
+            | Action::Door { .. }
             | Action::DeviceHub { .. }
             | Action::BrowserFile { .. }) => {
                 self.watching(action);

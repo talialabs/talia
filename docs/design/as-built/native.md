@@ -449,10 +449,39 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   folder gets a file `gone` first and is tried again for a minute, and the next start of the app takes
   what is left (`Engine::sweep`). A page runs from when its tab is first shown until the tab
   is closed, also unseen; at most 60 of a server's.
-- `localhost` of a server on another machine is not this computer's: such an address opens in the
-  server's browser. With the server on this computer it opens here. A page that leads there itself (a
-  link, a redirect, a script) is stopped and the tab says so, with a button to go on in the server's
-  browser. What it only loads from there, such as a frame, comes from this computer, as in any browser.
+- `localhost` of a server on another machine is not this computer's. On Linux the page comes from there
+  (`client/src/browser/door.rs`): the engine gets a SOCKS proxy on this computer, and each connection to
+  `localhost`, `*.localhost`, 127.x or `::1` rides a socket of its own to the server's preview tunnel. The page
+  keeps its address, so cookies, sockets and hot reload work. With the server on this computer nothing of
+  this is there.
+  - WebKitGTK can only send everything through a proxy, not just some hosts. So the door is there only while a tab
+    of the profile is on such an address: `tabs.c` holds the load, says `local`, and goes on once the app
+    answers `door`; ten seconds after the last use it says `free`. A page that is being left counts until the next
+    one is there. Meanwhile other sites of the profile go through the app too, which looks their names up
+    itself and connects to the address it looked at, never to one of this computer's own.
+  - WebKit breaks off what it is loading when its proxy changes. So a door waits with its end up to two minutes
+    while something else loads. Its coming, and what a page streams without an end, cannot be helped.
+  - A computer that has a proxy of its own gets no door (`Why::Proxy`): the other tabs would go past it.
+  - Any program here can connect to the port. Those of other users are turned away, and the key is 128 random
+    bits, new for each door, which go to the engine over its own socket only. The port of a door that is shut is held
+    for three seconds more, so that nobody is told the key in its place.
+  - Two lists of rules in the engine (`make_rules`): a page of another site gets nothing from any `localhost`, by
+    whatever it asks and also after a redirect, and without a door no page does. A door that is lost while a page
+    still counts on it leaves the engine at a port where nothing can listen (`SHUT`), for ten seconds: then other
+    sites load again, and the page needs a reload if a door comes later. Before WebKitGTK 2.52 such rules
+    do not hold for service workers, so there a page has none while the server is on another computer.
+  - A page of another site can still send the whole tab there, as in every browser; a sign-in needs that. Nothing
+    tells its frames from itself when they ask, so it can have the door opened, for nothing, a few times. A frame
+    of another site inside a page of `localhost` is not held off. A site's own name that leads to 127.0.0.1 reaches
+    this computer while there is no door, as in every browser.
+  - The engine connects to where a pressed link leads before it asks whether it may. So a link of another site to
+    `localhost` can knock at that port of this computer. Nothing is sent.
+  - The tabs of a server that is not on the window are not listened to, so its door stays until it is shown.
+  - The server refuses its own port. What did not come through is said by its reason (`Why`).
+- On a Mac such an address opens in the server's browser still: WKWebView never asks a proxy for `localhost`. A
+  page that leads there itself (a link, a redirect, a script) is stopped and the tab says so, with a button
+  to go on in the server's browser. What it only loads from there, such as a frame, comes from this
+  computer, as in any browser.
 - The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
   that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
   microphone, place and notifications are refused. A download goes into a folder of this run, under a
@@ -478,10 +507,11 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - Over the chat the page is laid out anew at the player's width; the server's tab is drawn smaller.
 - A size of a device's is reached by zoom where the panel has less room, so a page can measure a
   point more than was asked (1281 for 1280).
-- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen. On a Mac
+- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
+  door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
 - Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
-  of phones, and `localhost` of another machine. It has a find bar, sound and the system's scrolling.
+  of phones, and on a Mac `localhost` of another machine. It has a find bar, sound and the system's scrolling.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the

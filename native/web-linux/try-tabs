@@ -69,6 +69,7 @@ heard 'at\|4\|2\|BASE/two\|Two\|0\|.\|0'
 heard 'ended Ok\(Some\(0\)\)'
 
 cat >"$work/steps" <<'END'
+> here 0 1
 size 1 300 200 1
 > open 1 BASE/cookie
 > seen 1 1
@@ -78,4 +79,43 @@ run "$work/profile" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
 run "" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had none\|0\|0\|0'
+
+# The way to localhost of a server on another computer.
+other=$(python3 -c 'import socket; s = socket.socket(type=socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
+python3 "$here/tabs-door.py" "$other" >"$work/asked" 2>&1 & doors=$!
+trap 'kill $server $doors 2>/dev/null; rm -rf "$work"' EXIT
+for _ in $(seq 50); do ! grep -q ^ports "$work/asked" || break; sleep 0.1; done
+read -r _ _ own _ away _ door _ <"$work/asked"
+sed "s#OTHER#http://$other:$away#g; s/OWN/$own/g; s/DOOR/$door/g" "$here/tabs-door-steps" >"$work/steps"
+run "" "$work/steps"
+sed -i "s#http://$other:$away#OTHER#g; s/$own/OWN/g" "$work/heard"
+fail() { cat "$work/heard" "$work/errors" "$work/asked"; echo "try-tabs: $1" >&2; exit 1; }
+nothing='fetch nothing, name nothing, number nothing, dots nothing, dotted socket nothing, redirect nothing, script nothing, socket nothing, worker nothing'
+for tab in 1 2; do heard "at\|$tab\|1\|OTHER/steals\|$nothing\|0\|0\|0"; done
+heard 'local\|1\|[0-9]*\|'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/page\|http://localhost:OWN page=yes hello true\|0\|1\|0'
+heard 'failed\|1\|[0-9]*\|http://127.0.0.1:OWN/wrong-key\|.*'
+heard 'at\|1\|[0-9]*\|http://app.localhost:OWN/named\|server /named\|0\|1\|0'
+heard 'free\|0\|[0-9]*'
+for one in none led; do heard "failed\|1\|[0-9]*\|http://localhost:OWN/$one\|g-io-error-quark\|39\|"; done
+sed -n '/^failed|1|[0-9]*|http:..localhost:OWN.none|/,$p' "$work/heard" | sed -n 2,3p | grep -q '^at|1|' ||
+  fail 'a refused address says nothing of where the tab is'
+heard 'at\|2\|1\|OTHER/after-refusal\|other /after-refusal\|0\|0\|0'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/polls\|polls with(out)? a worker\|0\|1\|0'
+heard 'at\|1\|[0-9]*\|OTHER/left\|other /left\|0\|1\|0'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/wanted\|server /wanted\|0\|1\|0'
+heard 'at\|5\|1\|OTHER/after-loss\|other /after-loss\|0\|0\|0'
+heard 'at\|1\|[0-9]*\|OTHER/left-again\|other /left-again\|0\|1\|0'
+heard 'at\|4\|1\|OTHER/after-all\|other /after-all\|0\|0\|0'
+heard 'at\|4\|[0-9]*\|http://localhost:OWN/here\|own /here\|0\|1\|0'
+# Where the engine's rules do not hold for a worker there is none.
+! grep -q 'polls with a worker' "$work/heard" || grep -qx 'server /worker-poll' "$work/asked" ||
+  fail 'the worker does not poll'
+# Each time the tab goes there anew, and no more.
+[ "$(grep '^local|1|' "$work/heard" | sort -u | wc -l)" = 7 ] || fail 'not seven wishes'
+grep -qx 'door: wrong key' "$work/asked" || fail 'the other key was not tried'
+# This computer was asked nothing before the server was on it.
+[ "$(grep -n '^own' "$work/asked" | head -1 | cut -d: -f1)" -gt "$(grep -n ' /after-all$' "$work/asked" | tail -1 | cut -d: -f1)" ] ||
+  fail 'this computer was asked'
+! grep -v ' /leads/' "$work/asked" | grep stolen || fail 'another site got something'
 echo PASS

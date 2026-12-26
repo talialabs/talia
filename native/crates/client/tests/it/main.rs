@@ -8,6 +8,7 @@ mod composer_tokens;
 mod connect;
 mod device_settings;
 mod dictation;
+mod door;
 mod first_run;
 mod folders;
 mod forward;

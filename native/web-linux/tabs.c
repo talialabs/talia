@@ -11,16 +11,25 @@
  * In:  open <n> <address>, take <n>, seen <n> <0|1>, close <n>, go <n> <address>, back <n>,
  *      forward <n>, stop <n>, reload <n>, hard <n>, zoom <n> <factor>, answer <n> <0|1> <text>,
  *      sign <n> [<name> <password>], give <n> [<file>...], find <n> <words>, next <n>,
- *      previous <n>, unfind <n>, drop 0 <download>, scheme 0 <light|dark>, clear 0 <cookies|cache|all>
+ *      previous <n>, unfind <n>, drop 0 <download>, scheme 0 <light|dark>, clear 0 <cookies|cache|all>,
+ *      here 0 <0|1>, door 0 <wish> [<proxy>]
  * Out: at <n> <loads begun> <address> <title> <loading> <back> <forward>,
  *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>, popup <n> <new n>,
  *      opens <n> <address>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
  *      auth <n> <host> <realm> <again>, authed <n>, files <n> <several> <kinds>, filed <n>,
- *      downloaded <n> <id> <name> <bytes>, broken <n> <name>, found <n> <count>, cursor <n> <name>
+ *      downloaded <n> <id> <name> <bytes>, broken <n> <name>, found <n> <count>, cursor <n> <name>,
+ *      local <n> <wish> <|proxy|rules>, free 0 <wish>
  *
  * A page may say and do anything. So nothing here grows with what it does: its state is told at
  * most every PACE, it asks one thing at a time, opens a tab only after a press and MOST_NEW at
- * most, and MOST_DOWNLOADS lie here until the app drops them. It has no way to say a word to the app itself. */
+ * most, and MOST_DOWNLOADS lie here until the app drops them. It has no way to say a word to the app itself.
+ *
+ * "localhost" is the server's computer, not this one, unless the app said "here 0 1". A tab that goes
+ * there is held: "local" asks the app for a door, a proxy with a secret that leads there
+ * (client/src/browser/door.rs), and "door" gives it, or none, and then the page does not load. All
+ * that this program asks goes through it, so it is there only while a tab is at such an address;
+ * "free" says that it is not used any more. No page gets anything from this
+ * computer's localhost, and none but one of localhost from the server's. */
 
 #include <glib/gstdio.h>
 #include <libsoup/soup.h>
@@ -28,6 +37,14 @@
 #include <string.h>
 
 #include "web.h"
+
+/* Newer than what the program can do without (2.42): none of them is there where they are not. */
+#pragma weak webkit_settings_get_all_features
+#pragma weak webkit_settings_set_feature_enabled
+#pragma weak webkit_feature_list_get_length
+#pragma weak webkit_feature_list_get
+#pragma weak webkit_feature_get_identifier
+#pragma weak webkit_feature_list_unref
 
 /* Milliseconds from one word on where a tab is to the next. */
 #define PACE 50
@@ -42,6 +59,17 @@
 #define LONGEST_TITLE 512
 #define LONGEST_ADDRESS 16384
 #define LONGEST_QUESTION 4096
+/* Loads of a tab that wait for the door: its frames ask too, and nothing tells them from the page. */
+#define MOST_HELD 16
+/* Seconds between two looks at whether the door is used, for how long it stays after the last load
+ * that went there, and for how long more while something else loads, which its end breaks off. */
+#define LOOK 2
+#define LINGER 10
+#define LONGEST_LINGER 120
+/* So many times a page of another site has the door opened without a press. */
+#define MOST_LEADS 3
+/* Nothing listens there, and only the system's own programs can. */
+#define NOWHERE "socks5://127.0.0.1:1"
 
 typedef struct {
   guint number;
@@ -54,6 +82,12 @@ typedef struct {
   WebKitAuthenticationRequest *sign_in;
   WebKitFileChooserRequest *chooser;
   const char *cursor;
+  /* The page that is there, not the one that is to come, is one of localhost. */
+  gboolean is_at_local;
+  guint leads;
+  gint64 led;
+  /* Where it, or a frame of it, was not let. */
+  char *refused;
 } Tab;
 
 typedef struct {
@@ -63,15 +97,39 @@ typedef struct {
   char *name, *file;
 } Download;
 
+/* What a page or a frame wants, or without a decision what the app said. */
+typedef struct {
+  WebKitPolicyDecision *decision;
+  char *address;
+  guint of;
+  gboolean is_told;
+} Held;
+
 static GHashTable *all;
 /* The downloads that run, and the files of those that have ended. */
 static GHashTable *running, *kept;
 static WebKitWebContext *context;
 static WebKitSettings *settings;
 static const char *downloads;
+static WebKitUserContentManager *content;
+/* Nothing of localhost for other sites, and nothing for any page. */
+static WebKitUserContentFilter *for_others, *for_all;
+/* The way to localhost. SHUT is what is left of a door that is gone while a page still counts on it. */
+static gboolean is_here, is_closed;
+typedef enum { STRAIGHT, OPEN, SHUT } Way;
+static Way way = STRAIGHT;
+static GPtrArray *held;
+/* The last one wished for, a number that grows also from one program to the next. */
+static gint64 wish, went_local, went_shut, unused;
+static gboolean wishes, is_looked_up;
+static const char *cannot = "";
+/* None but pages ask for anything while no door is there. */
+static gboolean is_guarded;
+static guint looks;
 static guint next_new = FIRST_OF_PAGES, next_download = 1;
 
 static WebKitWebView *made(Tab *tab, WebKitWebView *opener);
+static gboolean is_local(const char *address);
 
 static char *cut(const char *words, glong most) {
   char *whole = g_utf8_make_valid(words ? words : "", -1);
@@ -161,7 +219,12 @@ static void end_sign_in(Tab *tab, WebKitCredential *with) {
 static void loads(WebKitWebView *of, WebKitLoadEvent event, gpointer data) {
   Tab *tab = data;
   if (event == WEBKIT_LOAD_STARTED) tab->begun++;
-  if (event == WEBKIT_LOAD_COMMITTED) end_chooser(tab, NULL);
+  if (event == WEBKIT_LOAD_COMMITTED) {
+    end_chooser(tab, NULL);
+    tab->is_at_local = is_local(webkit_web_view_get_uri(of));
+    tab->leads = 0;
+    g_clear_pointer(&tab->refused, g_free);
+  }
   moved(tab);
 }
 
@@ -182,6 +245,12 @@ static gboolean load_failed(WebKitWebView *of, WebKitLoadEvent event, const char
       g_error_matches(error, WEBKIT_POLICY_ERROR,
                       WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
     return TRUE;
+  Tab *tab = data;
+  /* It has no word for this one, and after a redirect it has the address before it. */
+  if (tab->refused && error->domain == WEBKIT_POLICY_ERROR) {
+    failed(tab, tab->refused, "g-io-error-quark", G_IO_ERROR_CONNECTION_REFUSED, "");
+    return TRUE;
+  }
   failed(data, address, g_quark_to_string(error->domain), error->code, error->message);
   return TRUE;
 }
@@ -213,6 +282,355 @@ static gboolean is_attachment(WebKitURIResponse *response) {
   g_free(kind);
   g_hash_table_unref(more);
   return is;
+}
+
+/* The way to localhost. */
+
+/* As crates/client/src/browser/here.rs has it. */
+static const char *own_names[] = {"localhost", "localhost.localdomain", "ip6-localhost",
+                                  "ip6-loopback"};
+
+static gboolean is_local(const char *address) {
+  if (!address) return FALSE;
+  if (g_str_has_prefix(address, "blob:")) address += 5;
+  if (!is_web(address)) return FALSE;
+  char *host = NULL;
+  /* What cannot be read is not let through. */
+  if (!g_uri_split_network(address, G_URI_FLAGS_PARSE_RELAXED, NULL, &host, NULL, NULL) || !host)
+    return TRUE;
+  for (gsize end = strlen(host); end && host[end - 1] == '.'; end--) host[end - 1] = 0;
+  gboolean is = g_str_has_suffix(host, ".localhost");
+  for (gsize at = 0; !is && at < G_N_ELEMENTS(own_names); at++)
+    is = !g_ascii_strcasecmp(host, own_names[at]);
+  GInetAddress *ip = g_inet_address_new_from_string(host);
+  if (ip) {
+    const guint8 *bytes = g_inet_address_to_bytes(ip);
+    static const guint8 mapped[12] = {[10] = 0xff, [11] = 0xff};
+    is = g_inet_address_get_is_loopback(ip) || g_inet_address_get_is_any(ip);
+    if (g_inet_address_get_family(ip) == G_SOCKET_FAMILY_IPV6 && !memcmp(bytes, mapped, 12)) {
+      static const guint8 any[4];
+      is = bytes[12] == 127 || !memcmp(bytes + 12, any, 4);
+    }
+    g_object_unref(ip);
+  }
+  g_free(host);
+  return is;
+}
+
+/* Whether pages get nothing from localhost at all: so it is wherever there is no door. */
+static void closes_off(gboolean is) {
+  if (is == is_closed || !for_all) return;
+  is_closed = is;
+  if (is)
+    webkit_user_content_manager_add_filter(content, for_all);
+  else
+    webkit_user_content_manager_remove_filter(content, for_all);
+}
+
+static void goes_by(Way new_way, const char *proxy) {
+  if (new_way != OPEN) closes_off(!is_here);
+  if (new_way != way || new_way == OPEN) {
+    WebKitWebsiteDataManager *of = webkit_web_context_get_website_data_manager(context);
+    WebKitNetworkProxySettings *by =
+        new_way == STRAIGHT ? NULL
+                            : webkit_network_proxy_settings_new(new_way == OPEN ? proxy : NOWHERE, NULL);
+    webkit_website_data_manager_set_network_proxy_settings(
+        of, by ? WEBKIT_NETWORK_PROXY_MODE_CUSTOM : WEBKIT_NETWORK_PROXY_MODE_DEFAULT, by);
+    if (by) webkit_network_proxy_settings_free(by);
+  }
+  if (new_way == SHUT) went_shut = g_get_monotonic_time();
+  way = new_way;
+  if (way == OPEN) closes_off(FALSE);
+}
+
+static void drop_held(gpointer data) {
+  Held *one = data;
+  if (one->decision) g_object_unref(one->decision);
+  g_free(one->address);
+  g_free(one);
+}
+
+/* The person wants it, which the engine does not know: no page before has used that up. */
+static void goes_to(Tab *tab, const char *address) {
+  tab->leads = 0;
+  webkit_web_view_load_uri(tab->view, address);
+}
+
+/* What waited loads, or fails. A page and its frames look the same: a load that is let go where all is
+ * closed off fails by itself, and the engine says so for the page alone. */
+static void let_go(gboolean loads) {
+  GPtrArray *all_held = held;
+  held = g_ptr_array_new_with_free_func(drop_held);
+  for (guint at = 0; at < all_held->len; at++) {
+    Held *one = all_held->pdata[at];
+    Tab *tab = g_hash_table_lookup(all, GUINT_TO_POINTER(one->of));
+    if (tab && one->decision && !loads) {
+      g_free(tab->refused);
+      tab->refused = g_strdup(one->address);
+    }
+    if (one->decision && (loads || is_closed))
+      webkit_policy_decision_use(one->decision);
+    else if (one->decision)
+      webkit_policy_decision_ignore(one->decision);
+    else if (tab && loads)
+      goes_to(tab, one->address);
+    else if (tab) {
+      failed(tab, one->address, "g-io-error-quark", G_IO_ERROR_CONNECTION_REFUSED, "");
+      moved(tab);
+    }
+  }
+  g_ptr_array_unref(all_held);
+}
+
+/* The tab goes somewhere else, or is gone. */
+static void forget_held(guint of) {
+  for (guint at = held->len; at-- > 0;) {
+    Held *one = held->pdata[at];
+    if (one->of != of) continue;
+    one = g_ptr_array_steal_index(held, at);
+    if (one->decision) webkit_policy_decision_ignore(one->decision);
+    drop_held(one);
+    /* The other one could have let go of some. */
+    at = MIN(at, held->len);
+  }
+}
+
+static void say_free(gint64 which) {
+  char *number = g_strdup_printf("%" G_GINT64_FORMAT, which);
+  tell("free", 0, number, NULL);
+  g_free(number);
+}
+
+static void needs_no_door(void) {
+  if (looks) g_source_remove(looks);
+  looks = 0;
+  unused = 0;
+  if (way == STRAIGHT && !wishes) return;
+  wishes = FALSE;
+  goes_by(STRAIGHT, NULL);
+  /* Said after it: nobody comes to a door that is not there any more. */
+  say_free(wish);
+}
+
+/* A door whose app gave it up, or lost it. */
+static void loses_door(void) {
+  if (way == OPEN) goes_by(SHUT, NULL);
+}
+
+static gboolean is_used(gboolean *loads) {
+  gint64 now = g_get_monotonic_time();
+  gboolean is = held->len || (way != SHUT && now - went_local < LINGER * G_USEC_PER_SEC);
+  /* A page that lost its door does not keep other sites from the network for ever: by then it has
+   * heard that localhost is closed off. */
+  gboolean counts = way != SHUT || now - went_shut < LINGER * G_USEC_PER_SEC;
+  GHashTableIter each;
+  gpointer one;
+  g_hash_table_iter_init(&each, all);
+  while (g_hash_table_iter_next(&each, NULL, &one)) {
+    Tab *tab = one;
+    is |= counts && (tab->is_at_local || is_local(webkit_web_view_get_uri(tab->view)));
+    *loads |= webkit_web_view_is_loading(tab->view);
+  }
+  g_hash_table_iter_init(&each, running);
+  while (g_hash_table_iter_next(&each, NULL, &one)) *loads |= !((Download *)one)->has_ended;
+  return is;
+}
+
+static gboolean look_for_use(gpointer data) {
+  gboolean loads = FALSE;
+  gint64 now = g_get_monotonic_time();
+  if (is_used(&loads)) {
+    unused = 0;
+    if (way == OPEN) closes_off(FALSE);
+    return G_SOURCE_CONTINUE;
+  }
+  if (!unused) unused = now;
+  if (way == OPEN && loads && now - unused < LONGEST_LINGER * G_USEC_PER_SEC)
+    return G_SOURCE_CONTINUE;
+  /* First all pages hear that localhost is closed off, and the door goes with the next look. */
+  if (way == OPEN && !is_closed) {
+    closes_off(TRUE);
+    return G_SOURCE_CONTINUE;
+  }
+  looks = 0;
+  needs_no_door();
+  return G_SOURCE_REMOVE;
+}
+
+static void tell_held(void) {
+  char *number = g_strdup_printf("%" G_GINT64_FORMAT, wish);
+  for (guint at = 0; at < held->len; at++) {
+    Held *one = held->pdata[at];
+    if (!one->is_told) tell("local", one->of, number, cannot, NULL);
+    one->is_told = TRUE;
+  }
+  g_free(number);
+}
+
+/* The door cannot do what this computer's proxy does for other sites, and does not go by it. */
+static void looked_up(GObject *of, GAsyncResult *result, gpointer data) {
+  char **ways = g_proxy_resolver_lookup_finish(G_PROXY_RESOLVER(of), result, NULL);
+  if (ways && ways[0] && !g_str_has_prefix(ways[0], "direct:")) cannot = "proxy";
+  g_strfreev(ways);
+  is_looked_up = TRUE;
+  tell_held();
+}
+
+static void hold(Tab *tab, WebKitPolicyDecision *decision, const char *address) {
+  guint waits = 0;
+  for (guint at = 0; at < held->len; at++) waits += ((Held *)held->pdata[at])->of == tab->number;
+  if (waits >= MOST_HELD) {
+    webkit_policy_decision_ignore(decision);
+    return;
+  }
+  Held *one = g_new0(Held, 1);
+  one->decision = decision ? g_object_ref(decision) : NULL;
+  one->address = g_strdup(address);
+  one->of = tab->number;
+  g_ptr_array_add(held, one);
+  if (!looks) looks = g_timeout_add_seconds(LOOK, look_for_use, NULL);
+  if (!wishes) {
+    wishes = TRUE;
+    is_looked_up = FALSE;
+    cannot = is_guarded ? "" : "rules";
+    wish = MAX(wish + 1, g_get_monotonic_time());
+    g_proxy_resolver_lookup_async(g_proxy_resolver_get_default(), "https://example.com/", NULL,
+                                  looked_up, NULL);
+  } else if (is_looked_up) {
+    tell_held();
+  }
+}
+
+/* Where the app sends a tab. The engine knocks at an address before it asks whether it may go there, so
+ * it hears of one of localhost only with the door. */
+static void go(Tab *tab, const char *address) {
+  forget_held(tab->number);
+  if (is_here || way == OPEN || !is_local(address))
+    goes_to(tab, address);
+  else
+    hold(tab, NULL, address);
+}
+
+/* Whether what the page wants may have a door opened, or keep it: a page of another site could do so
+ * for ever with its frames. */
+static gboolean may_lead(Tab *tab, gboolean is_pressed) {
+  gint64 now = g_get_monotonic_time();
+  if (tab->is_at_local || is_pressed) return TRUE;
+  if (!tab->leads || now - tab->led > LINGER * G_USEC_PER_SEC) {
+    if (tab->leads >= MOST_LEADS) return FALSE;
+    tab->leads++;
+    tab->led = now;
+  }
+  return TRUE;
+}
+
+static void door(const char *of, const char *proxy) {
+  gint64 which = g_ascii_strtoll(of, NULL, 10);
+  if (which != wish || (way == STRAIGHT && !wishes)) {
+    say_free(which);
+    return;
+  }
+  wishes = FALSE;
+  gboolean is = *proxy && is_guarded;
+  if (is)
+    goes_by(OPEN, proxy);
+  else
+    loses_door();
+  let_go(is);
+}
+
+/* Before 2.52 the rules do not hold for service workers, which run on when their page is gone and ask
+ * for whatever they like. */
+static gboolean lets_workers(gboolean are) {
+  if (webkit_get_major_version() > 2 || webkit_get_minor_version() >= 52) return TRUE;
+  if (!webkit_settings_get_all_features) return FALSE;
+  gboolean is_done = FALSE;
+  WebKitFeatureList *features = webkit_settings_get_all_features();
+  for (gsize at = 0; at < webkit_feature_list_get_length(features); at++) {
+    WebKitFeature *one = webkit_feature_list_get(features, at);
+    if (strcmp(webkit_feature_get_identifier(one), "ServiceWorkers")) continue;
+    webkit_settings_set_feature_enabled(settings, one, are);
+    is_done = TRUE;
+  }
+  webkit_feature_list_unref(features);
+  return is_done;
+}
+
+static void server_is_here(gboolean is) {
+  if (is == is_here) return;
+  is_here = is;
+  lets_workers(is);
+  if (for_others && is) webkit_user_content_manager_remove_filter(content, for_others);
+  if (for_others && !is) webkit_user_content_manager_add_filter(content, for_others);
+  closes_off(!is);
+  if (!is) return;
+  needs_no_door();
+  let_go(TRUE);
+}
+
+typedef struct {
+  WebKitUserContentFilter *filter;
+  gboolean is_done;
+} Compiled;
+
+static void compiled(GObject *store, GAsyncResult *result, gpointer data) {
+  Compiled *to = data;
+  GError *error = NULL;
+  to->filter = webkit_user_content_filter_store_save_finish(WEBKIT_USER_CONTENT_FILTER_STORE(store),
+                                                            result, &error);
+  if (error) g_printerr("talia: no rules for localhost: %s\n", error->message);
+  g_clear_error(&error);
+  to->is_done = TRUE;
+}
+
+static WebKitUserContentFilter *filter(WebKitUserContentFilterStore *store, const char *name,
+                                       const char *more) {
+  /* A name ends in any number of dots, as the app reads it. */
+  static const char *hosts[] = {
+      "localhost\\\\.*", "[^/:@]*\\\\.localhost\\\\.*", "localhost\\\\.localdomain\\\\.*",
+      "ip6-localhost\\\\.*", "ip6-loopback\\\\.*", "127\\\\.[0-9.]+", "0\\\\.0\\\\.0\\\\.0\\\\.*",
+      "\\\\[::1?\\\\]", "\\\\[::ffff:7f[0-9a-f:]+\\\\]", "\\\\[::ffff:0:0\\\\]"};
+  GString *all_hosts = g_string_new(NULL), *json = g_string_new("[");
+  for (gsize at = 0; at < G_N_ELEMENTS(hosts); at++)
+    g_string_append_printf(all_hosts, "%s\"^[a-z]+://([^/@]*@)?%s(:[0-9]+)?/\"", at ? "," : "",
+                           hosts[at]);
+  for (gsize at = 0; at < G_N_ELEMENTS(hosts); at++) {
+    g_string_append_printf(json, "%s{\"trigger\":{\"url-filter\":\"^[a-z]+://([^/@]*@)?%s(:[0-9]+)?/\"",
+                           at ? "," : "", hosts[at]);
+    if (more) g_string_append_printf(json, ",\"%s\":[%s]", more, all_hosts->str);
+    g_string_append(json, "},\"action\":{\"type\":\"block\"}}");
+  }
+  g_string_append_c(json, ']');
+  g_string_free(all_hosts, TRUE);
+  GBytes *source = g_string_free_to_bytes(json);
+  Compiled one = {0};
+  webkit_user_content_filter_store_save(store, name, source, NULL, compiled, &one);
+  while (!one.is_done) g_main_context_iteration(NULL, TRUE);
+  g_bytes_unref(source);
+  return one.filter;
+}
+
+/* A page of another site gets nothing from localhost, by whatever it asks: only a page of localhost
+ * does, and that only while there is a door. */
+static void make_rules(void) {
+  char *folder = g_dir_make_tmp("talia-rules-XXXXXX", NULL);
+  if (!folder) return;
+  WebKitUserContentFilterStore *store = webkit_user_content_filter_store_new(folder);
+  for_others = filter(store, "others", "unless-top-url");
+  for_all = filter(store, "all", NULL);
+  g_object_unref(store);
+  /* The engine has them open. */
+  GDir *files = g_dir_open(folder, 0, NULL);
+  for (const char *name; files && (name = g_dir_read_name(files));) {
+    char *file = g_build_filename(folder, name, NULL);
+    g_unlink(file);
+    g_free(file);
+  }
+  if (files) g_dir_close(files);
+  g_rmdir(folder);
+  g_free(folder);
+  if (for_others) webkit_user_content_manager_add_filter(content, for_others);
+  closes_off(TRUE);
 }
 
 static gboolean may_open(Tab *tab) {
@@ -256,6 +674,19 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
       g_free(whole);
     }
     webkit_policy_decision_ignore(decision);
+    return TRUE;
+  }
+  if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && !is_here && is_local(address)) {
+    if (!may_lead(tab, webkit_navigation_action_is_user_gesture(action))) {
+      webkit_policy_decision_ignore(decision);
+      return TRUE;
+    }
+    went_local = g_get_monotonic_time();
+    if (way == OPEN) {
+      closes_off(FALSE);
+      return FALSE;
+    }
+    hold(tab, decision, address);
     return TRUE;
   }
   return FALSE;
@@ -455,8 +886,11 @@ static void drop_file(gpointer file) {
 static void downloads_it(WebKitWebContext *of, WebKitDownload *download, gpointer data) {
   WebKitWebView *view = webkit_download_get_web_view(download);
   Tab *tab = view ? tab_of(view) : NULL;
-  if (!tab || g_hash_table_size(running) + g_hash_table_size(kept) >= MOST_DOWNLOADS) {
-    const char *address = webkit_uri_request_get_uri(webkit_download_get_request(download));
+  const char *address = webkit_uri_request_get_uri(webkit_download_get_request(download));
+  /* From a page's menu it comes without having been asked for. */
+  gboolean is_this_computers = !is_here && way != OPEN && is_local(address);
+  if (!tab || is_this_computers ||
+      g_hash_table_size(running) + g_hash_table_size(kept) >= MOST_DOWNLOADS) {
     char *last = g_path_get_basename(address ? address : "");
     char *name = cut(last, LONGEST_TITLE);
     if (tab) tell("broken", tab->number, name, NULL);
@@ -511,8 +945,10 @@ static gboolean stays(GtkWidget *window, GdkEvent *event, gpointer data) { retur
 
 static WebKitWebView *made(Tab *tab, WebKitWebView *opener) {
   WebKitWebView *view =
-      opener ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "settings", settings, NULL)
-             : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "settings", settings, NULL);
+      opener ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager",
+                            content, "settings", settings, NULL)
+             : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager",
+                            content, "settings", settings, NULL);
   tab->view = view;
   g_object_set_data(G_OBJECT(view), "tab", tab);
   g_signal_connect(view, "notify::uri", G_CALLBACK(changed), tab);
@@ -552,6 +988,7 @@ static WebKitWebView *made(Tab *tab, WebKitWebView *opener) {
 static void ended(gpointer data) {
   Tab *tab = data;
   end_downloads(tab->number);
+  forget_held(tab->number);
   end_question(tab);
   end_chooser(tab, NULL);
   end_sign_in(tab, NULL);
@@ -562,6 +999,7 @@ static void ended(gpointer data) {
   GdkWindow *window = gtk_widget_get_window(GTK_WIDGET(tab->view));
   if (window) g_signal_handlers_disconnect_by_data(window, tab);
   gtk_widget_destroy(tab->window);
+  g_free(tab->refused);
   g_free(tab);
 }
 
@@ -595,9 +1033,15 @@ static void told(char *line) {
   gboolean is = !strcmp(with, "1");
 #define IS(name) (!strcmp(what, name))
   /* A page that asks waits, and goes nowhere before it is answered. */
-  if (tab && (IS("go") || IS("back") || IS("forward") || IS("reload") || IS("hard")))
+  if (tab && (IS("go") || IS("back") || IS("forward") || IS("reload") || IS("hard"))) {
     end_question(tab);
-  if (IS("scheme")) {
+    tab->leads = 0;
+  }
+  if (IS("here")) {
+    server_is_here(is);
+  } else if (IS("door")) {
+    door(with, more);
+  } else if (IS("scheme")) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
                  !strcmp(with, "dark"), NULL);
   } else if (IS("drop")) {
@@ -614,7 +1058,10 @@ static void told(char *line) {
   } else if (IS("open") && !tab && number < FIRST_OF_PAGES) {
     tab = g_new0(Tab, 1);
     tab->number = number;
-    webkit_web_view_load_uri(made(tab, NULL), with);
+    /* What the tabs before it left behind has nobody to go wrong for. */
+    if (!g_hash_table_size(all)) needs_no_door();
+    made(tab, NULL);
+    go(tab, with);
   } else if (!tab) {
     /* It has just been closed. */
   } else if (IS("take")) {
@@ -623,15 +1070,19 @@ static void told(char *line) {
   } else if (IS("seen")) {
     see(tab, is);
   } else if (IS("close")) {
+    /* The app shuts the door with the last tab, which still says goodbye to its server. */
+    if (g_hash_table_size(all) == 1) loses_door();
     g_hash_table_remove(all, GUINT_TO_POINTER(number));
   } else if (IS("go")) {
-    webkit_web_view_load_uri(tab->view, with);
+    go(tab, with);
   } else if (IS("back")) {
     webkit_web_view_go_back(tab->view);
   } else if (IS("forward")) {
     webkit_web_view_go_forward(tab->view);
   } else if (IS("stop")) {
+    forget_held(number);
     webkit_web_view_stop_loading(tab->view);
+    moved(tab);
   } else if (IS("reload")) {
     webkit_web_view_reload(tab->view);
   } else if (IS("hard")) {
@@ -692,10 +1143,15 @@ int tabs(int count, char **words, gboolean boxed) {
   webkit_web_context_set_sandbox_enabled(context, boxed);
   g_signal_connect(context, "download-started", G_CALLBACK(downloads_it), NULL);
 
+  held = g_ptr_array_new_with_free_func(drop_held);
+  content = webkit_user_content_manager_new();
+  make_rules();
+
   settings = webkit_settings_new_with_settings(
       "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
       "media-playback-requires-user-gesture", TRUE, "enable-back-forward-navigation-gestures", FALSE,
       "enable-smooth-scrolling", FALSE, "enable-fullscreen", FALSE, NULL);
+  is_guarded = lets_workers(FALSE) && for_others && for_all;
 
   listen(told);
   gtk_main();
@@ -703,6 +1159,7 @@ int tabs(int count, char **words, gboolean boxed) {
   end_downloads(0);
   g_hash_table_destroy(all);
   g_hash_table_destroy(kept);
+  g_object_unref(content);
   g_object_unref(context);
   g_object_unref(manager);
   return 0;

@@ -771,6 +771,53 @@ async fn a_forwarded_port_ends_with_the_sign_in() {
     assert!(another.is_err());
 }
 
+/// A machine that is paired as well keeps its door, and not what went over the account.
+#[tokio::test]
+async fn a_pages_connection_over_the_account_ends_with_the_sign_in() {
+    use crate::browser::{door::Door, stream::Seen};
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    machine.pass().await.expect("a session");
+    let session = crate::Session {
+        origin: "http://127.0.0.1:9".to_owned(),
+        environment_id: MACHINE.to_owned(),
+        label: String::new(),
+        token: "made-up-paired".into(),
+    };
+    let paired = Route::paired("paired", session);
+    let mut gate = Gate::by(
+        Route::over_connect("", machine),
+        vec![paired],
+        Trust::default(),
+    );
+    gate.open(gate.routes()[0].clone());
+    let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+    let tell = Arc::new(move |seen| drop(tell.send(seen)));
+    let (_inbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+    let door = Door::default();
+    let run = tokio::spawn(door.clone().run(gate.keys(), inbox, tell));
+    assert_eq!(told.recv().await, Some(Seen::Open));
+    let address = door.address().expect("it listens");
+    let (key, at) = { address.strip_prefix("socks5://talia:") }
+        .and_then(|rest| rest.split_once('@'))
+        .expect("a key and a place");
+    let mut page = tokio::net::TcpStream::connect(at).await.expect("a door");
+    let length = u8::try_from(key.len()).expect("a short key");
+    let mut says = [&[5, 1, 2, 1, 5][..], b"talia", &[length], key.as_bytes()].concat();
+    says.extend([5, 1, 0, 1, 127, 0, 0, 1, 0x1f, 0x90]);
+    page.write_all(&says).await.expect("said");
+    let mut answer = [0; 14];
+    let heard = tokio::time::timeout(PATIENCE, page.read_exact(&mut answer)).await;
+    heard.expect("in time").expect("an answer");
+    assert_eq!(answer[..6], [5, 2, 1, 0, 5, 0]);
+
+    account.sign_out();
+    let read = tokio::time::timeout(PATIENCE, page.read(&mut [0])).await;
+    assert!(matches!(read.expect("in time"), Ok(0) | Err(_)));
+    assert!(!run.is_finished() && door.address().is_some());
+}
+
 /// The other running copy of the app has a machine open.
 #[tokio::test]
 async fn another_running_app_hears_of_a_sign_out_within_a_minute() {
