@@ -50,14 +50,28 @@ where
     }
 }
 
+/// Why the service did not confirm a link: for the keeper, and for the app.
+struct Unsure {
+    error: LinkError,
+    why: NotLinked,
+}
+
 /// `None` is a service that is still at it when the app has to have an answer.
 /// To the keeper it is one that did not answer, which it asks again later.
-fn in_time<T>(answer: Option<Result<T, LinkError>>) -> Result<T, (LinkError, NotLinked)> {
+fn in_time<T>(answer: Option<Result<T, LinkError>>) -> Result<T, Box<Unsure>> {
     match answer {
-        Some(answer) => answer.map_err(|error| (error.clone(), error.into())),
+        Some(answer) => answer.map_err(|error| {
+            Box::new(Unsure {
+                error: error.clone(),
+                why: error.into(),
+            })
+        }),
         None => {
             let error = ServiceError::from(NoAnswer::Late);
-            Err((error.into(), NotLinked::Overdue))
+            Err(Box::new(Unsure {
+                error: error.into(),
+                why: NotLinked::Overdue,
+            }))
         }
     }
 }
@@ -191,7 +205,8 @@ impl Keeper {
                 link = with_tunnel;
                 self.keeps(&link, Some(token)).await?;
             }
-            Err((error, why)) => {
+            Err(unsure) => {
+                let Unsure { error, why } = *unsure;
                 course.repair.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
                 self.not_repaired(course, &mut link, error.into()).await?;
                 return Err(why);
@@ -209,7 +224,8 @@ impl Keeper {
                     Registered::RecoveryRequired => Err(NotLinked::Unconfirmed),
                 }
             }
-            Err((error, why)) => {
+            Err(unsure) => {
+                let Unsure { error, why } = *unsure;
                 self.refused(course, &mut link, error.into()).await?;
                 Err(why)
             }
