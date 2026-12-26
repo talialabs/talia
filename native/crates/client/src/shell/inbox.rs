@@ -481,7 +481,7 @@ fn marked(
         match word {
             Some(Word::Reconnecting | Word::Offline) => Some(Mark::NoWifi),
             Some(Word::SettingUp | Word::Goal | Word::Working) => Some(Mark::Working),
-            Some(Word::Waiting | Word::Connecting) => Some(Mark::Waiting),
+            Some(Word::Waiting | Word::Connecting | Word::Unapproved) => Some(Mark::Waiting),
             _ => None,
         }
     };
@@ -611,7 +611,7 @@ pub fn line(row: &ThreadRow, link: Option<Link>, before: Millis, now: Millis) ->
         }
         Some(Word::Limited) => Line::Fixed("Usage limit reached"),
         Some(Word::Waiting) => awaited().map_or(Line::Fixed(Word::Waiting.words()), Line::Said),
-        Some(word @ (Word::Connecting | Word::Reconnecting | Word::Offline)) => {
+        Some(word @ (Word::Connecting | Word::Reconnecting | Word::Unapproved | Word::Offline)) => {
             Line::Fixed(word.words())
         }
         Some(Word::SettingUp | Word::Goal | Word::Working) => project(),

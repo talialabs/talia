@@ -144,6 +144,7 @@ pub(crate) fn strip(look: &Look, main: &Main) -> Option<Said> {
         more: Some(failure.words),
         ends: retry.into_iter().chain([dismiss]).collect(),
         alert: true,
+        brief: false,
     })
 }
 

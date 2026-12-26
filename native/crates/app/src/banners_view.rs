@@ -151,6 +151,7 @@ pub(crate) fn fresh(look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends: vec![keep],
         alert: false,
+        brief: false,
     })
 }
 
@@ -194,6 +195,7 @@ pub(crate) fn limit(look: &Look, main: &Main, now: Millis) -> Option<Said> {
         body: None,
         ends,
         alert: true,
+        brief: false,
     })
 }
 
@@ -245,6 +247,7 @@ pub(crate) fn branch(look: &Look, main: &Main) -> Option<Said> {
             body: None,
             ends,
             alert: true,
+            brief: false,
         });
     }
     let more = format!(
@@ -271,6 +274,7 @@ pub(crate) fn branch(look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends,
         alert: true,
+        brief: false,
     })
 }
 
@@ -338,5 +342,6 @@ pub(crate) fn stop(look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends,
         alert: stop.unresponsive,
+        brief: false,
     })
 }

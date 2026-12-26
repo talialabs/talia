@@ -1195,6 +1195,8 @@ impl Worker {
                     // It was connected: what broke is not known, and the next attempt says it.
                     reason: Failure {
                         via,
+                        // The server may have said it on the socket.
+                        foreign: true,
                         ..reason.into()
                     },
                     held: Some(since.elapsed()),

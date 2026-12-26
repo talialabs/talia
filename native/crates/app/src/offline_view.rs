@@ -4,6 +4,7 @@
 use rune::{El, Tx, col, el, text};
 
 use crate::app::{App, Main};
+use crate::connection_details_view::{At, panel, toggle};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::notices_over_view::Said;
 use crate::pill_view::once_still;
@@ -32,17 +33,22 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
     };
     let said = main.connection_banner()?;
     let line = |words: String| text(words).font(TINY).color(look.muted).wrap_anywhere();
-    // While it reconnects its name is the whole story; the reason matters once it gives up. All
-    // that is known stands in the opened pill.
-    let (more, headline, reason) = if said.blocked && said.trouble.is_none() {
-        let all: Vec<String> = [said.headline, said.reason].into_iter().flatten().collect();
-        ((!all.is_empty()).then(|| all.join("\n")), None, None)
-    } else if said.awaits {
-        // The code that is compared with the one on the machine.
-        (said.reason, None, None)
-    } else {
-        (None, said.headline, said.reason)
-    };
+    // While it reconnects its name is the whole story; the reason matters once it gives up, and
+    // where the code of this device is compared with the one on the machine.
+    let more = said.reason.filter(|_| said.trouble.is_none());
+    // The first of "What to try" stands in the opened details as well.
+    let open = main.shows_details();
+    let brief = said.headline.is_some();
+    let lines = [said.headline, said.advice.filter(|_| !open)];
+    let at = if in_pill { At::Pill } else { At::Page };
+    let why = main.why_unconnected().filter(|_| !said.first);
+    let details = why.map(|why| {
+        col()
+            .key("way")
+            .child(toggle(look, main, at, said.countdown.clone()))
+            .children(open.then(|| panel(look, main, why, at, false)))
+    });
+    let countdown = said.countdown.filter(|_| details.is_none());
     let retry = if said.blocked {
         "Reconnect"
     } else {
@@ -87,8 +93,8 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
             .child(line(trouble.reason))
             .children((!trouble.lines.is_empty()).then(|| line(trouble.lines.join("\n"))))
     });
-    let lines = [said.countdown, headline, reason].into_iter().flatten();
-    let lines: Vec<El> = lines.map(line).chain(trouble).collect();
+    let lines = { countdown.into_iter() }.chain(lines.into_iter().flatten());
+    let lines: Vec<El> = { lines.map(line) }.chain(details).chain(trouble).collect();
     Some(Said {
         key: "connection",
         sign: &icons::CLOUD,
@@ -99,7 +105,7 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
         },
         title: said.title,
         more,
-        body: (!lines.is_empty()).then(|| col().gap(4.0).children(lines)),
+        body: (!lines.is_empty()).then(|| col().key("why").gap(4.0).children(lines)),
         // Retry is the last, so that nothing that comes slides it away from under the pointer.
         ends: { disconnect.into_iter() }
             .chain(pair)
@@ -107,5 +113,6 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
             .chain([retry])
             .collect(),
         alert: said.blocked,
+        brief,
     })
 }

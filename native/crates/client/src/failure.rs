@@ -82,6 +82,32 @@ impl Cause {
             _ => return None,
         })
     }
+
+    /// As upstream calls it, for whoever reads what was copied.
+    pub(crate) fn wire(self) -> &'static str {
+        match self {
+            Self::TunnelDown => "tunnel_down",
+            Self::OriginUnreachable => "origin_unreachable",
+            Self::Dns => "dns",
+            Self::Tls => "tls",
+            Self::Refused => "refused",
+            Self::Timeout => "timeout",
+            Self::InvalidResponse => "invalid_response",
+            Self::ClockSkew => "clock_skew",
+            Self::SessionExpired => "session_expired",
+            Self::SessionRevoked => "session_revoked",
+            Self::MissingCredential => "missing_credential",
+            Self::ProofRejected => "dpop_proof_rejected",
+            Self::NotLinked => "not_linked",
+            Self::ServiceError => "relay_error",
+            Self::TunnelPending => "tunnel_pending",
+            Self::TunnelNotEnabled => "tunnel_not_enabled",
+            Self::ApprovalPending => "approval_pending",
+            Self::Outdated => "outdated",
+            // Upstream has no word for this one.
+            Self::Newer => "newer",
+        }
+    }
 }
 
 /// What kind of failure it is, for where no cause is known (`reason` in upstream's errors).
@@ -188,6 +214,9 @@ pub struct Failure {
     pub via: Via,
     /// What the service or the machine calls the request that failed.
     pub trace: Option<String>,
+    /// Something of `words` may be another program's own, who can write there what it likes: they
+    /// are shown, and never copied for others.
+    pub foreign: bool,
 }
 
 impl Failure {
@@ -199,6 +228,7 @@ impl Failure {
             stop,
             via: Via::Direct,
             trace: None,
+            foreign: false,
         }
     }
 
@@ -253,7 +283,11 @@ impl From<HttpError> for Failure {
             HttpError::Status(status) => Stop::default().status(status.as_u16()),
             _ => Stop::default(),
         };
-        Self::new(error.to_string(), stop)
+        let foreign = matches!(&error, HttpError::Refused(..) | HttpError::Unreadable(_));
+        Self {
+            foreign,
+            ..Self::new(error.to_string(), stop)
+        }
     }
 }
 

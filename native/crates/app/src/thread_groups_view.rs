@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
-use talia_native_client::glance::{self, Link, Mark};
+use talia_native_client::glance::{self, Mark};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Group, Part};
@@ -60,7 +60,9 @@ pub(crate) fn rank(mark: Mark) -> Option<u8> {
         Mark::SettingUp | Mark::Goal | Mark::Working => Some(4),
         Mark::Waiting => Some(5),
         Mark::Done => Some(6),
-        Mark::Connecting | Mark::Reconnecting | Mark::Offline | Mark::Woke => None,
+        Mark::Connecting | Mark::Reconnecting | Mark::Unapproved | Mark::Offline | Mark::Woke => {
+            None
+        }
     }
 }
 
@@ -75,7 +77,7 @@ fn title(app: &App, look: &Look, head: &Arc<Head>, threads: &[Listed]) -> El {
     let status = head.closed.then(|| {
         let marks = members().filter_map(|it| {
             let main = app.server_screen(&it.server)?;
-            let mark = glance::shown(&it.row, Link::of(&main.view.connection)).mark?;
+            let mark = glance::shown(&it.row, main.link()).mark?;
             Some((rank(mark)?, mark))
         });
         marks.min_by_key(|(rank, _)| *rank).map(|(_, mark)| mark)

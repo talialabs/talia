@@ -6,11 +6,13 @@ use talia_native_client::Machine;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::failure::Failure;
 use talia_native_client::machines_map::node_id;
+use talia_native_client::offline::details::advice;
 use talia_native_client::offline::{awaiting, headline};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
+use crate::connection_details_view::{At, panel, toggle};
 use crate::environments::{self, connection_of};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -191,8 +193,12 @@ pub(crate) fn state_words(connection: Option<&Connection>, connecting: bool) -> 
     }
 }
 
-/// What failed on the way to the machine, and what was said of it.
-fn said_why(look: &Look, id: &str, label: &str, why: &Failure) -> El {
+/// What failed on the way to the machine and what to try first, with "Details" of it. `refused`: no
+/// attempt follows by itself, and "Reconnect" stands beside it.
+fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) -> El {
+    let label = screen.environment.as_str();
+    let open = screen.shows_details();
+    let given_up = matches!(screen.view.connection, Connection::Blocked { .. });
     let (headline, ink) = if why.awaits_approval() {
         (awaiting(label), look.text)
     } else {
@@ -202,12 +208,15 @@ fn said_why(look: &Look, id: &str, label: &str, why: &Failure) -> El {
         .key(format!("machine-why:{id}"))
         .gap(2.0)
         .child(text(headline).font(TINY).color(ink).wrap())
-        .child(
-            text(why.to_string())
+        // The opened details begin with it.
+        .children((!open).then(|| {
+            text(advice(label, why, given_up))
                 .font(TINY)
                 .color(look.muted)
-                .wrap_anywhere(),
-        )
+                .wrap_anywhere()
+        }))
+        .child(toggle(look, screen, At::Row(id), None))
+        .children(open.then(|| panel(look, screen, why, At::Row(id), !refused)))
 }
 
 /// `details`: it is alone on the map, with all that there is to it.
@@ -236,15 +245,9 @@ fn entry(
     } else {
         state_words(connection, connecting)
     };
-    let why = match connection {
-        Some(Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. })
-            if !connecting =>
-        {
-            Some(reason)
-        }
-        _ if awaits => screen.and_then(Main::why_unconnected),
-        _ => None,
-    };
+    // Why the last attempt failed stays while the next one is under way.
+    let why = { screen.filter(|_| !connecting) }
+        .and_then(|screen| Some((screen, screen.why_unconnected()?)));
     // Where nothing but a new pairing helps, or may.
     let pair = !connecting
         && !awaits
@@ -280,7 +283,7 @@ fn entry(
     // settings about one machine has the picker of it.
     let there = (!app.has_screen(id) && !is_off).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
-    let shut = app.own_way_words(machine, why.map(|why| why.words.as_str()));
+    let shut = app.own_way_words(machine, why.map(|(_, why)| why.words.as_str()));
     let begins = id.to_owned();
     // The app looks after the server of this computer itself, as upstream after its own.
     let has_routes = !app.is_this_computer(id);
@@ -405,7 +408,7 @@ fn entry(
                 .child(actions),
         )
         .children(routes)
-        .children(why.map(|why| said_why(look, id, label, why)))
+        .children(why.map(|(screen, why)| said_why(look, screen, id, why, refused)))
         .children(shut.map(|own| {
             let try_again = || {
                 of_row(

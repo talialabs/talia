@@ -29,12 +29,19 @@ pub(crate) struct Said {
     pub ends: Vec<El>,
     /// It is told at once.
     pub alert: bool,
+    /// `more` is for the closed pill alone: the body says it whole.
+    pub brief: bool,
 }
 
 impl Said {
     /// Whether its line leaves something out.
     pub(crate) fn has_more(&self) -> bool {
         self.more.is_some() || self.body.is_some()
+    }
+
+    /// What stands beside the body where there is room for all of it.
+    fn more_whole(&self) -> Option<&String> {
+        self.more.as_ref().filter(|_| !self.brief)
     }
 
     fn words(&self) -> String {
@@ -108,7 +115,7 @@ impl Said {
     /// All its words, above its line.
     pub(crate) fn whole(&mut self, look: &Look) -> Option<El> {
         let body = self.body.take();
-        let more = self.more.as_ref().map(|more| words(look, more));
+        let more = self.more_whole().map(|more| words(look, more));
         (more.is_some() || body.is_some()).then(|| {
             col()
                 .key(format!("{}-whole", self.key))
@@ -135,14 +142,16 @@ impl Said {
                     .grow(1.0)
                     .min_w(0.0),
             );
-        let more = self.more.as_ref().map(|more| words(look, more));
+        let more = self.more_whole().map(|more| words(look, more));
         let body = self.body.take();
         self.named(col().pl(14.0).pr(8.0).py(8.0).gap(4.0))
             .child(title)
             .children(more)
             .children(body)
+            // By its key it stays the same one when words come above it.
             .children((!ends.is_empty()).then(|| {
                 row()
+                    .key("ends")
                     .gap(4.0)
                     .items_center()
                     .justify_end()
