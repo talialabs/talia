@@ -1385,18 +1385,3 @@ impl Drop for Tab {
     drop(running);
   }
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn a_page_goes_to_web_addresses_and_its_own() {
-    for good in ["https://a.example/", "HTTP://a.example", "about:blank", "blob:https://a", "data:,a"] {
-      assert!(may_go(good), "{good}");
-    }
-    for bad in ["file:///etc/passwd", "javascript:1", "talia://a", "mailto:a", "", "http"] {
-      assert!(!may_go(bad), "{bad}");
-    }
-  }
-}

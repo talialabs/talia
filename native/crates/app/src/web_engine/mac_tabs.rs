@@ -89,7 +89,8 @@ impl Browsers {
             Clear::Cache => Clears::Cache,
             Clear::All => Clears::All,
         };
-        let there = { self.stores.borrow().get(profile) }.and_then(Keeps::store);
+        let stores = self.stores.borrow();
+        let there = stores.get(profile).and_then(Keeps::store);
         let there = there.or_else(|| match profile {
             Profile::Kept(_, number) => Store::kept(number.to_be_bytes()).map(Rc::new),
             Profile::Incognito(_) => None,
