@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use rune::Runtime;
 use serde_json::{Value, json};
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
 use talia_native_client::usage::pools::REFRESH;
@@ -24,7 +25,7 @@ fn times(runtime: &Runtime<App>, key: &str) -> Vec<String> {
     { all.iter() }
         .filter(|one| one.path.starts_with(&inside))
         .filter_map(|one| one.text.clone())
-        .filter(|words| words.starts_with('↻') || words.starts_with("resets"))
+        .filter(|words| words.starts_with('↻') || words.to_lowercase().starts_with("resets"))
         .collect()
 }
 
@@ -75,7 +76,7 @@ fn the_times_on_the_usage_page_go_down_each_minute_while_it_is_seen() {
     assert_eq!(asked(main_of(&runtime)), 0);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.open_settings(talia_native::app::settings::Page::Providers);
+        main.open_settings(Page::Providers);
     });
     settle(&mut runtime);
     assert_eq!(next(&mut runtime, true), None);
@@ -89,7 +90,7 @@ fn a_reset_that_has_passed_is_asked_after_once() {
     answer_reads(&mut runtime);
     PASSED.store(95 * MINUTE + 30_000, SeqCst);
     settle(&mut runtime);
-    assert_eq!(times(&runtime, &card), ["resets in 1m"]);
+    assert_eq!(times(&runtime, &card), ["Resets momentarily"]);
     assert_eq!(asked(main_of(&runtime)), 0);
     PASSED.store(96 * MINUTE, SeqCst);
     settle(&mut runtime);
@@ -233,6 +234,22 @@ fn the_rows_of_the_details_card_say_when_and_go_down() {
     let mut runtime = scene_timed("limits-plain", || scenes::NOW + PASSED.load(SeqCst));
     assert_eq!(times(&runtime, "limit-five_hour"), ["↻ 3h 0m"]);
     assert_eq!(times(&runtime, "limit-seven_day"), ["↻ 2d 19h"]);
+    assert_eq!(next(&mut runtime, true), Some(Duration::from_secs(60)));
+    // Behind the settings nobody sees it.
+    let settings = |runtime: &mut Runtime<App>, open: bool| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            if open {
+                main.open_settings(Page::Providers);
+            } else {
+                main.close_settings();
+            }
+        });
+        settle(runtime);
+    };
+    settings(&mut runtime, true);
+    assert_eq!(next(&mut runtime, true), None, "the settings cover it");
+    settings(&mut runtime, false);
     assert_eq!(next(&mut runtime, true), Some(Duration::from_secs(60)));
     PASSED.store(MINUTE, SeqCst);
     settle(&mut runtime);

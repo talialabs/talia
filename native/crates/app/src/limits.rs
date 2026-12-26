@@ -22,7 +22,7 @@ pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
         let windows = group
             .rows
             .iter()
-            .map(|one| window(look, app, group, one, now));
+            .map(|one| window(look, (app, main), group, one, now));
         if group.plain {
             rows.extend(windows);
             continue;
@@ -100,7 +100,7 @@ fn refill_fits(one: &Row, refill: &str) -> bool {
 }
 
 /// One window: its name, when it is reset where there is room, and how much of it is left.
-fn window(look: &Look, app: &App, group: &Group, one: &Row, now: Millis) -> El {
+fn window(look: &Look, (app, main): (&App, &Main), group: &Group, one: &Row, now: Millis) -> El {
     let at = |then| limits::clock_time(then, now);
     let mut help = vec![one.title.clone(), group.label.clone()];
     help.extend(one.account.clone());
@@ -126,9 +126,16 @@ fn window(look: &Look, app: &App, group: &Group, one: &Row, now: Millis) -> El {
     let time = refill(one, now)
         .filter(|words| refill_fits(one, words))
         .map(|words| {
-            app.card_times.set(true);
+            // The settings cover the card, which is drawn all the same. Another key, so that the
+            // time comes anew once they close.
+            let covered = main.settings_page().is_some();
+            app.card_times.set(!covered);
             text(words)
-                .key("limit-time")
+                .key(if covered {
+                    "limit-time-covered"
+                } else {
+                    "limit-time"
+                })
                 .font(TINY)
                 .color(look.muted)
                 .on_mount(App::limits_time_came)
