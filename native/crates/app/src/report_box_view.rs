@@ -13,7 +13,7 @@ use crate::about_view::open_link;
 use crate::app::report_box::{FIELD, Report, Sign, Stage, WAKE};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
-use crate::keys::meant_for;
+use crate::keys::meant;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::prose::Prose as _;
 use crate::sign_in_view::alert;
@@ -82,7 +82,7 @@ pub(crate) fn overlay(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
     // As much of the text as the window has room for, under its title and over the buttons.
     let rows = ((window.1 - 270.0) / 18.0).clamp(6.0, 24.0) as usize;
     let part = || match main.report_shown() {
-        Some(report) => one(look, report, main.report_says(report), rows),
+        Some(report) => one(look, app, main, report, rows),
         None => new(look, main),
     };
     let drawn = match server {
@@ -128,6 +128,17 @@ fn quiet(look: &Look, words: &str) -> El {
         .font(TINY.lh(16.0))
         .color(look.muted)
         .wrap()
+}
+
+/// A press in the box, at its own time: whether an account has room depends on it.
+fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    meant(move |app, _| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.report_pressed(now);
+            act(main);
+        }
+    })
 }
 
 fn press(look: &Look, key: &str, words: &str, off: bool, act: impl Fn(&mut Main) + 'static) -> El {
@@ -190,9 +201,11 @@ fn new(look: &Look, main: &Main) -> El {
             })
         })
         .on_submit(|app: &mut App, tx: &mut Tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut()
                 && !tx.key_repeat()
             {
+                main.report_pressed(now);
                 main.send_report_box();
             }
         })
@@ -330,8 +343,9 @@ fn line(look: &Look, name: &str, words: &str, needs: bool) -> El {
 }
 
 /// One report that is on its way.
-/// `said`: what became of the last reply.
-fn one(look: &Look, report: &Report, said: Option<String>, rows: usize) -> El {
+fn one(look: &Look, app: &App, main: &Main, report: &Report, rows: usize) -> El {
+    // What became of the last reply.
+    let said = main.report_says(report);
     let stage = report.stage();
     let thread = report.thread.clone();
     let title = match stage {
@@ -454,24 +468,26 @@ fn one(look: &Look, report: &Report, said: Option<String>, rows: usize) -> El {
                     })),
             )
         }
-        Stage::Stopped => part
-            .child(alert(look, "The agent ended without a text for the issue."))
-            .children(said)
-            .child(
-                foot()
-                    .child(discard("Discard", false))
-                    .child(space())
-                    .child(look_in)
-                    .child(primary(
-                        look,
-                        "report-again",
-                        "Try again",
-                        false,
-                        move |main| {
-                            main.answer_report(&again);
-                        },
-                    )),
-            ),
+        Stage::Stopped => {
+            let stopped = main.report_stopped(report, app.time());
+            part.child(alert(look, &stopped.why).key("report-stopped"))
+                .children(said)
+                .child(
+                    foot()
+                        .child(discard("Discard", false))
+                        .child(space())
+                        .child(look_in)
+                        .child(primary(
+                            look,
+                            "report-again",
+                            "Try again",
+                            !stopped.again,
+                            move |main| {
+                                main.answer_report(&again);
+                            },
+                        )),
+                )
+        }
         Stage::Filed => {
             let address = report.issue().unwrap_or_default().to_owned();
             part.child(quiet(look, &address).selectable(true).key("report-address"))

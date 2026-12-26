@@ -6327,6 +6327,11 @@ points on, else the list. The choice of the list is not kept over a start.
   wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
 - The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
   server that is too old for reports do not count.
+- **Which account writes** (`report_box::model`): the configured one if it is a Claude with room, else the first of the server's
+  list that has room. "Room" is the rule by which the server holds delegated work back (`exhausted_window` of
+  `talia-launch-slots`); load balancing ("Auto balance") chooses machines, not accounts, and has no part in it. "Try again" sends
+  the whole failed message once more (`retry::payload`), with another account if its own is at the limit. Where none has room
+  the box says when the first one resets.
 - **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
   `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
   Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.
