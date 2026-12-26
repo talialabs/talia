@@ -1,0 +1,127 @@
+//! The indexes of upstream's migrations past the pin (`migrations/ahead.rs`).
+
+use std::sync::mpsc;
+
+use talia_store::rusqlite::Connection;
+use talia_store::{HEAD, Store, empty_at_head};
+use tempfile::TempDir;
+
+use crate::{number, open, options, script};
+
+/// Each with what upstream's migration of 18a057ef4 and 46297a77e runs.
+pub(crate) const INDEXES: [(&str, &str); 2] = [
+    (
+        "idx_orch_events_command_id",
+        "DROP INDEX IF EXISTS idx_orch_events_stream_sequence;
+         DROP INDEX IF EXISTS idx_orch_events_command_id;
+         CREATE INDEX idx_orch_events_command_id
+    ON orchestration_events(command_id)
+    WHERE command_id IS NOT NULL
+  ;",
+    ),
+    (
+        "orchestration_v2_projection_messages_resuming_idx",
+        "CREATE INDEX IF NOT EXISTS orchestration_v2_projection_messages_resuming_idx
+    ON orchestration_v2_projection_messages(thread_id, updated_at DESC, message_id DESC)
+    WHERE role = 'user' AND CASE WHEN json_valid(payload_json) THEN
+    json_extract(payload_json, '$.createdBy') = 'user'
+    OR (json_extract(payload_json, '$.createdBy') = 'agent'
+      AND json_extract(payload_json, '$.creationSource') = 'mcp')
+  END
+  ;",
+    ),
+];
+
+/// A database at `HEAD` as a talia without them left it, with rows.
+const AS_BEFORE: &str = "
+    DROP INDEX orchestration_v2_projection_messages_resuming_idx;
+    DROP INDEX idx_orch_events_command_id;
+    CREATE INDEX idx_orch_events_command_id ON orchestration_events(command_id);
+    INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version,
+      event_type, occurred_at, command_id, actor_kind, payload_json, metadata_json,
+      application_event_version)
+    VALUES ('e1', 'thread', 't', 0, 'thread.created', 'x', 'c1', 'server', '{}', '{}', 2),
+      ('e2', 'thread', 't', 1, 'node.updated', 'x', NULL, 'provider', '{}', '{}', 2);
+    INSERT INTO orchestration_v2_projection_messages (message_id, thread_id, role, streaming,
+      created_at, updated_at, payload_json)
+    VALUES ('m1', 't', 'user', 0, 'x', 'x', '{\"createdBy\":\"user\"}'),
+      ('m2', 't', 'user', 0, 'x', 'x', 'not json');";
+
+fn made(conn: &Connection) -> Vec<Option<String>> {
+    let sql = "SELECT (SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = ?1)";
+    { INDEXES.iter() }
+        .map(|(name, _)| conn.query_row(sql, [name], |row| row.get(0)).unwrap())
+        .collect()
+}
+
+async fn made_in(store: &Store) -> Vec<Option<String>> {
+    store
+        .read(|conn| Ok::<_, talia_store::Error>(made(conn)))
+        .await
+        .unwrap()
+}
+
+/// Opens as a server does; which steps it told of and what it said of a copy.
+async fn open_as_a_server(directory: &TempDir) -> (Store, Vec<u32>, Vec<String>) {
+    let (step, steps) = mpsc::channel();
+    let (tell, told) = mpsc::channel();
+    let mut options = options(directory);
+    options.progress = Box::new(move |progress| step.send(progress.id).unwrap());
+    options.backup = Some(Box::new(move |what| tell.send(what.to_owned()).unwrap()));
+    let store = Store::open(options).await.unwrap();
+    (store, steps.try_iter().collect(), told.try_iter().collect())
+}
+
+#[tokio::test]
+async fn a_database_at_head_gets_them_without_a_copy_or_a_migration() {
+    let directory = TempDir::new().unwrap();
+    let store = open(&directory).await;
+    script(&store, AS_BEFORE).await;
+    store.close().await;
+
+    let (store, steps, told) = open_as_a_server(&directory).await;
+    assert_eq!(steps, [185, 186]);
+    assert_eq!(told, [""; 0]);
+    assert_eq!(store.applied_migrations(), []);
+    // A talia from before, put back, continues this history.
+    let latest = "SELECT MAX(migration_id) FROM effect_sql_migrations";
+    assert_eq!(number(&store, latest).await, i64::from(HEAD));
+    assert_eq!(made_in(&store).await, made(&empty_at_head().unwrap()));
+    let found = "SELECT COUNT(*) FROM orchestration_events
+        INDEXED BY idx_orch_events_command_id WHERE command_id = 'c1'";
+    assert_eq!(number(&store, found).await, 1);
+    store.close().await;
+
+    let (store, steps, _) = open_as_a_server(&directory).await;
+    assert_eq!(steps, [0; 0]);
+    store.close().await;
+}
+
+/// Each saves time only, so a database that cannot have one is opened.
+#[tokio::test]
+async fn one_that_cannot_be_made_does_not_stop_the_start() {
+    let directory = TempDir::new().unwrap();
+    let store = open(&directory).await;
+    let taken = "CREATE TABLE orchestration_v2_projection_messages_resuming_idx (a);";
+    script(&store, format!("{AS_BEFORE}{taken}")).await;
+    store.close().await;
+    let store = open(&directory).await;
+    let made = made_in(&store).await;
+    assert!(made[0].as_ref().unwrap().contains("IS NOT NULL"));
+    assert_eq!(made[1], None);
+    let events = "SELECT COUNT(*) FROM orchestration_events";
+    assert_eq!(number(&store, events).await, 2);
+    store.close().await;
+}
+
+/// At a later pin upstream's own migrations run over them.
+#[test]
+fn upstreams_migrations_can_run_afterwards() {
+    let conn = empty_at_head().unwrap();
+    let before = made(&conn);
+    assert!(before.iter().all(Option::is_some));
+    for (_, sql) in INDEXES {
+        conn.execute_batch(sql).unwrap();
+    }
+    assert_eq!(made(&conn), before);
+}

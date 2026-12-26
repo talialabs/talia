@@ -11,12 +11,12 @@ use crate::error::Cause;
 use crate::inline;
 use crate::turn_item::TurnItemFields;
 
-/// The statements that write one row of a table rows of which are rewritten
-/// while their record streams.
-struct Upsert {
+/// The statements that write one row of a table whose rows are written again
+/// and again as their record goes on.
+pub(super) struct Upsert {
     /// Inserts or replaces the row.
     full: String,
-    /// Rewrites only the time and the JSON, and only where every other column
+    /// Rewrites only the columns that change, and only where every other one
     /// stays. Naming unchanged keys would rewrite their indexes.
     guarded: String,
     /// The full statement, run when the guard turned the row away.
@@ -24,7 +24,15 @@ struct Upsert {
 }
 
 impl Upsert {
-    fn new(table: &str, key: &str, columns: &[&str]) -> Self {
+    /// `changing`: what the guarded statement writes. `cleared`: columns that an
+    /// update empties, and that the row has no value for.
+    pub(super) fn new(
+        table: &str,
+        key: &str,
+        columns: &[&str],
+        changing: &[&str],
+        cleared: &[&str],
+    ) -> Self {
         let names = std::iter::once(key)
             .chain(columns.iter().copied())
             .collect::<Vec<_>>();
@@ -33,30 +41,32 @@ impl Upsert {
             .collect::<Vec<_>>()
             .join(", ");
         let insert = format!("INSERT INTO {table} ({})", names.join(", "));
-        let set = columns
-            .iter()
-            .map(|column| format!("{column} = excluded.{column}"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let set = |columns: &[&str]| {
+            let kept = { columns.iter() }.map(|column| format!("{column} = excluded.{column}"));
+            let cleared = cleared.iter().map(|column| format!("{column} = NULL"));
+            kept.chain(cleared).collect::<Vec<_>>().join(", ")
+        };
+        let (all, some) = (set(columns), set(changing));
         let on_conflict = format!("ON CONFLICT({key}) DO UPDATE SET");
         let same = columns
             .iter()
-            .filter(|column| !matches!(**column, "updated_at" | "payload_json"))
+            .filter(|column| !changing.contains(column))
             .map(|column| format!("{column} IS excluded.{column}"))
             .collect::<Vec<_>>()
             .join(" AND ");
         Self {
-            full: format!("{insert} VALUES ({values}) {on_conflict} {set}"),
-            guarded: format!(
-                "{insert} VALUES ({values}) {on_conflict}
-                 updated_at = excluded.updated_at, payload_json = excluded.payload_json
-                 WHERE {same}"
-            ),
-            fallback: format!("{insert} SELECT {values} WHERE changes() = 0 {on_conflict} {set}"),
+            full: format!("{insert} VALUES ({values}) {on_conflict} {all}"),
+            guarded: format!("{insert} VALUES ({values}) {on_conflict} {some} WHERE {same}"),
+            fallback: format!("{insert} SELECT {values} WHERE changes() = 0 {on_conflict} {all}"),
         }
     }
 
-    fn run(&self, tx: &WriteTx<'_>, repeating: bool, row: &[&dyn ToSql]) -> Result<(), Cause> {
+    pub(super) fn run(
+        &self,
+        tx: &WriteTx<'_>,
+        repeating: bool,
+        row: &[&dyn ToSql],
+    ) -> Result<(), Cause> {
         if repeating {
             tx.run(&self.guarded, row)?;
             tx.run(&self.fallback, row)?;
@@ -83,10 +93,19 @@ static MESSAGES: LazyLock<Upsert> = LazyLock::new(|| {
             "search_text",
             "cjk_bigrams",
         ],
+        &["updated_at", "payload_json"],
+        &[],
     )
 });
 
-static TURN_ITEMS: LazyLock<Upsert> = LazyLock::new(|| {
+/// An active item is mostly written again with the same status.
+static ACTIVE_ITEMS: LazyLock<Upsert> =
+    LazyLock::new(|| turn_items(&["updated_at", "payload_json"]));
+/// One that ends changes it.
+static ENDED_ITEMS: LazyLock<Upsert> =
+    LazyLock::new(|| turn_items(&["status", "updated_at", "payload_json", "inline_work_output"]));
+
+fn turn_items(changing: &[&str]) -> Upsert {
     Upsert::new(
         "orchestration_v2_projection_turn_items",
         "turn_item_id",
@@ -104,8 +123,10 @@ static TURN_ITEMS: LazyLock<Upsert> = LazyLock::new(|| {
             "payload_json",
             "inline_work_output",
         ],
+        changing,
+        &[],
     )
-});
+}
 
 pub(super) fn write_message(tx: &WriteTx<'_>, message: &Message) -> Result<(), Cause> {
     let payload_json = payload(message)?;
@@ -153,10 +174,10 @@ pub(super) fn write_turn_item(tx: &WriteTx<'_>, item: &TurnItem) -> Result<(), C
         _ => false,
     };
     let active = matches!(fields.status, "pending" | "running" | "waiting");
-    let repeating = active && repeatable(&payload_json);
-    TURN_ITEMS.run(
+    let upsert = if active { &ACTIVE_ITEMS } else { &ENDED_ITEMS };
+    upsert.run(
         tx,
-        repeating,
+        repeatable(&payload_json),
         params![
             text(fields.id.as_str()),
             text(fields.thread_id.as_str()),

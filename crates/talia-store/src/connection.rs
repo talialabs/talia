@@ -10,7 +10,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::backup;
 use crate::error::{Error, Result, is_busy, is_damaged};
 use crate::files;
-use crate::migrations::{self, Applied, MigrationProgress};
+use crate::migrations::{self, Applied, MigrationProgress, ahead};
 
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 
@@ -152,10 +152,14 @@ fn set_up(
         |_| Ok(()),
     )?;
     let mut applied = Vec::new();
+    // Index builds sort the whole history; let SQLite spill to disk.
     if latest < migrate_through {
-        // Index builds sort the whole history; let SQLite spill to disk.
         conn.execute_batch("PRAGMA temp_store = FILE")?;
         applied = migrations::run(&mut conn, migrate_through, progress)?;
+    }
+    if migrate_through == migrations::HEAD && ahead::is_pending(&conn)? {
+        conn.execute_batch("PRAGMA temp_store = FILE")?;
+        ahead::run(&mut conn, progress)?;
     }
     // Also when nothing was left to do: the one before may have ended here.
     if copies && let Err(error) = backup::finish(path) {

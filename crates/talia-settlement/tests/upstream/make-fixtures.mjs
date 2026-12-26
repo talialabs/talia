@@ -353,9 +353,22 @@ const record = (world) => {
   }).pipe(Effect.provide(Layer.mergeAll(layers.layerAll, TestClock.layer())));
 };
 
+// Who wrote a message, in the words of the index that upstream has for it since 46297a77e, past
+// the pin (`talia-store`, migrations/ahead.rs). SQLite uses an index only for its own words.
+const AUTHORS = /AND \(\s+json_extract\(message\.payload_json, '\$\.createdBy'\) = 'user'\s+OR \(\s+json_extract\(message\.payload_json, '\$\.createdBy'\) = 'agent'\s+AND json_extract\(message\.payload_json, '\$\.creationSource'\) = 'mcp'\s+\)\s+\)/;
+const resuming = (text) =>
+  text.replace(
+    AUTHORS,
+    `AND CASE WHEN json_valid(message.payload_json) THEN
+    json_extract(message.payload_json, '$.createdBy') = 'user'
+    OR (json_extract(message.payload_json, '$.createdBy') = 'agent'
+      AND json_extract(message.payload_json, '$.creationSource') = 'mcp')
+  END`,
+  );
+
 // The header names each parameter, in the order upstream bound them.
 const sqlText = (name, { text, parameters }) => {
-  const trimmed = text
+  const trimmed = resuming(text)
     .split("\n")
     .map((line) => line.trimEnd())
     .join("\n")

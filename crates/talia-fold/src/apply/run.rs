@@ -6,6 +6,7 @@ use talia_model::{Event, Node, Run, RunAttempt, RunBackgroundWorkCancelled, RunO
 use talia_store::rusqlite::params;
 use talia_store::{Query, WriteTx};
 
+use super::content::Upsert;
 use super::{payload, text};
 use crate::error::Cause;
 
@@ -127,28 +128,32 @@ pub(super) fn write_attempt(
     Ok(())
 }
 
+/// Node readers use the provider ids in `payload_json`. Copies an older writer
+/// put in the columns are cleared.
+static NODES: LazyLock<Upsert> = LazyLock::new(|| {
+    Upsert::new(
+        "orchestration_v2_projection_nodes",
+        "node_id",
+        &[
+            "thread_id",
+            "run_id",
+            "parent_node_id",
+            "root_node_id",
+            "kind",
+            "status",
+            "started_at",
+            "completed_at",
+            "payload_json",
+        ],
+        &["status", "started_at", "completed_at", "payload_json"],
+        &["provider_thread_id", "provider_turn_id"],
+    )
+});
+
 pub(super) fn write_node(tx: &WriteTx<'_>, node: &Node) -> Result<(), Cause> {
-    // Node readers use the provider ids in `payload_json`. Copies an older
-    // writer put in the columns are cleared.
-    tx.run(
-        "INSERT INTO orchestration_v2_projection_nodes (
-           node_id, thread_id, run_id, parent_node_id, root_node_id, kind, status, started_at,
-           completed_at, payload_json
-         )
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-         ON CONFLICT(node_id)
-         DO UPDATE SET
-           thread_id = excluded.thread_id,
-           run_id = excluded.run_id,
-           parent_node_id = excluded.parent_node_id,
-           root_node_id = excluded.root_node_id,
-           kind = excluded.kind,
-           status = excluded.status,
-           provider_thread_id = NULL,
-           provider_turn_id = NULL,
-           started_at = excluded.started_at,
-           completed_at = excluded.completed_at,
-           payload_json = excluded.payload_json",
+    NODES.run(
+        tx,
+        true,
         params![
             text(node.id.as_str()),
             text(node.thread_id.as_str()),
@@ -161,8 +166,7 @@ pub(super) fn write_node(tx: &WriteTx<'_>, node: &Node) -> Result<(), Cause> {
             node.completed_at.map(|at| at.to_string()),
             payload(node)?,
         ],
-    )?;
-    Ok(())
+    )
 }
 
 /// Only this field changes, so a lifecycle write made meanwhile stays.

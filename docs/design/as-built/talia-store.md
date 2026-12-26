@@ -98,6 +98,36 @@ moves. Upstream writes some in JavaScript:
 50, 64 and 66 are in `migrations/repairs.rs`. 50 and 64 keep the rule for pull
 request addresses as it was when they were written, not the one of today.
 
+## Ahead of the pin
+
+`migrations/ahead.rs` makes two indexes of upstream's later migrations at the start, without a row in the ledger:
+the command index without the events that have no command (185, 18a057ef4) and the one that tells when a person or an
+agent last wrote to a thread (186, 46297a77e). Taking the migrations themselves would need 174 to 184 before them,
+since a ledger with a gap is refused, and would cost each user what a migration costs: a copy of the database first (one
+and a half times its size has to be free), and no way back to an older talia without what was written since.
+
+- Only what upstream's migration can run over later belongs there. So at a pin of 185 or later they run by themselves; a
+  constant assertion then stops the build until the list is emptied. Tried with upstream's migrator of December 26,
+  2026: it takes a database with them from 173 to 188, with the schema and ledger of a fresh one.
+- An older talia opens the database as ever: the ledger ends at 173 and its queries work with both.
+- A newer T3 Code's database is brought to the same schema on import (`talia-import`, `newer.rs`), because
+  `empty_at_head()` has them.
+- One that cannot be made is a warning, and the next start tries again.
+- **Still there on purpose**: `idx_orch_events_stream_sequence`, which 185 drops. Until this change talia named it in the
+  search within a thread, and pruned and replayed by it. Without it an older talia that is put back after a failed update
+  could not search there, and would look for a thread's events among all. It goes one version later, and is
+  half of what there is to save.
+
+Pages written for one made-up tool call (its node and item begin, print and end; 300 of them after 60,000 others,
+345 MB, node's SQLite of the same version, the same rows after each):
+
+| | pages | |
+| --- | ---: | ---: |
+| before | 108.1 | |
+| only the columns that change (`talia-fold`) | 102.1 | -5.6 % |
+| and the smaller command index | 98.4 | -9.0 % |
+| and without `idx_orch_events_stream_sequence` | 90.3 | -16.5 % |
+
 ## Proof
 
 `cargo test` compares with what upstream recorded: schema, ledger, every row and
