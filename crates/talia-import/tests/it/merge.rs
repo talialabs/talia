@@ -1075,7 +1075,9 @@ async fn an_old_thread_with_an_agent_that_talia_does_not_have_is_named() {
         .execute_batch(
             "UPDATE projection_threads
              SET model_selection_json = json_set(model_selection_json, '$.instanceId', 'cursor')
-             WHERE thread_id = 'made-settled'",
+             WHERE thread_id IN ('made-settled', 'made-long');
+             -- This one does not come, so nobody can read it here.
+             UPDATE projection_thread_messages SET text = x'ff' WHERE thread_id = 'made-long';",
         )
         .unwrap();
     let said = "This thread came and can be read, but talia cannot run Grok Build. To go on in it, \
@@ -1122,8 +1124,11 @@ async fn what_talia_does_not_have_is_named() {
     let text = std::fs::read_to_string(&path).unwrap();
     let mut theirs: Value = serde_json::from_str(&text).unwrap();
     theirs["deleteOldToolCalls"] = json!(true);
-    let pilot = json!({"driver": "githubCopilot", "displayName": "Pilot at work"});
-    theirs["providerInstances"]["pilot"] = pilot;
+    // Nobody can use its key here, so nobody is asked for it.
+    let token = json!({"name": "TOKEN", "value": "made-up", "sensitive": true});
+    theirs["providerInstances"]["pilot"] = json!({
+        "driver": "githubCopilot", "displayName": "Pilot at work", "environment": [token],
+    });
     std::fs::write(&path, theirs.to_string()).unwrap();
     home.database()
         .execute_batch(
@@ -1161,6 +1166,7 @@ async fn what_talia_does_not_have_is_named() {
     for said in [said, unknown] {
         assert!(text.contains(said), "{said} is not in {text}");
     }
+    assert!(!text.contains("pilot.environment"), "{text}");
     // What is here already is not said again.
     assert_eq!(talia.merge(&home).await.unrunnable, []);
 
@@ -1169,6 +1175,7 @@ async fn what_talia_does_not_have_is_named() {
     for said in [said, unknown] {
         assert!(text.contains(said), "{said} is not in {text}");
     }
+    assert!(!text.contains("pilot.environment"), "{text}");
 }
 
 /// Nobody knows then what was removed here.

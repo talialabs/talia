@@ -560,7 +560,8 @@ impl Making {
         let (mut shared, parked, (threads, old)) = parked?;
         let sign_ins = sign_ins?;
         let access = access?;
-        let by_account = by_account?;
+        let mut by_account = by_account?;
+        by_account.retain(|[id, ..]| !old.left_out.contains(id));
         if rewritten? {
             take_place(&anew, &state.database())?;
         }
@@ -602,7 +603,7 @@ impl Making {
             projects: projects.len(),
             threads: threads + old.listed,
             old_threads: old.listed,
-            unreadable_old_threads: old.left_out,
+            unreadable_old_threads: i64::try_from(old.left_out.len()).unwrap_or(i64::MAX),
             unreadable,
             moves_stopped: moves.under_way,
             moved_away: moves.done,

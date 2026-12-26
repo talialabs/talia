@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::access::Access;
 use crate::antigravity::Antigravity;
 use crate::newer::Newer;
-use crate::not_here::{Account, COPILOT, UNKNOWN_SETTING, Unrunnable, in_words};
+use crate::not_here::{Account, COPILOT, UNKNOWN_SETTING, Unrunnable, in_words, is_of_none};
 use crate::park::{MovedThread, Stopped, SwitchedOff};
 use crate::sign_ins::SignIn;
 use crate::unreadable::Unreadable;
@@ -260,6 +260,12 @@ impl Access {
 }
 
 impl Report {
+    /// The places of the keys that a person enters again: not those of an
+    /// account that nobody can use here.
+    pub(crate) fn keys_to_enter(&self) -> impl Iterator<Item = &String> {
+        { self.secrets.iter() }.filter(|path| !is_of_none(path, &self.accounts))
+    }
+
     fn tell_moves(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut tell = |threads: &[MovedThread], what: &str| {
             if threads.is_empty() {
@@ -396,12 +402,12 @@ impl fmt::Display for Report {
         if self.unreadable_settings {
             writeln!(f, "\nNot copied: settings.json, which is not valid JSON.")?;
         }
-        if !self.secrets.is_empty() {
+        if self.keys_to_enter().next().is_some() {
             writeln!(
                 f,
                 "\nSecrets are not copied. Enter these again in the settings:"
             )?;
-            for secret in &self.secrets {
+            for secret in self.keys_to_enter() {
                 writeln!(f, "  {secret}")?;
             }
         }

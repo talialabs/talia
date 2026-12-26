@@ -1,6 +1,7 @@
 //! What the other app has and talia has not, in the words of a report: settings,
 //! agents, and what only a newer database holds.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -53,6 +54,18 @@ pub(crate) struct Account {
 /// Its account is one of the other app's own. talia runs the same agent from the
 /// ACP Registry.
 pub(crate) const COPILOT: &str = "GitHub Copilot";
+
+/// Whether this place in the settings is one of an account whose agent talia
+/// cannot run.
+pub(crate) fn is_of_none(path: &str, accounts: &BTreeMap<String, Account>) -> bool {
+    let of = path.strip_prefix(ACCOUNTS).unwrap_or_default();
+    { accounts.iter() }
+        .filter(|(_, account)| account.missing.is_some())
+        .any(|(id, _)| {
+            of.strip_prefix(id.as_str())
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
+}
 
 pub(crate) fn runs(driver: &str) -> bool {
     RUNS.contains(&driver)
@@ -156,14 +169,14 @@ pub(crate) fn settings(settings: &Value) -> Vec<String> {
             continue;
         }
         if key != PROJECTS {
-            look(&schema, &[key.as_str()], value, &mut found);
+            look(&schema, &[key.as_str()], &long(key, value), &mut found);
             continue;
         }
         for (project, own) in value.as_object().into_iter().flatten() {
             for (setting, value) in own.as_object().into_iter().flatten() {
                 let place = [key.as_str(), project, setting];
                 if !is_kept_unread(&schema, &place) {
-                    look(&schema, &place, value, &mut found);
+                    look(&schema, &place, &long(setting, value), &mut found);
                 } else if !value.is_null() {
                     found.push(place.join("."));
                 }
@@ -173,6 +186,22 @@ pub(crate) fn settings(settings: &Value) -> Vec<String> {
     found
 }
 
+/// The setting without the MCP servers in the short form of other agents, which
+/// a server reads first (`readMcpServerSnippet`).
+fn long<'a>(setting: &str, value: &'a Value) -> Cow<'a, Value> {
+    match value.as_object().filter(|_| setting == "mcpServers") {
+        Some(servers) => {
+            let long = { servers.iter() }
+                .filter(|(_, server)| !server.is_object() || server.get("transport").is_some());
+            Cow::Owned(
+                long.map(|(id, server)| (id.clone(), server.clone()))
+                    .collect(),
+            )
+        }
+        None => Cow::Borrowed(value),
+    }
+}
+
 /// `value` alone at its place in the settings, as talia reads it: `None` where
 /// that is no setting that it has. `Err` when it cannot be read.
 fn read(schema: &Schema, place: &[&str], value: &Value) -> Result<Option<Value>, ()> {
@@ -180,8 +209,14 @@ fn read(schema: &Schema, place: &[&str], value: &Value) -> Result<Option<Value>,
         Value::Object(Map::from_iter([((*key).to_owned(), value)]))
     });
     let read = schema.decode(&settings).map_err(|_| ())?;
-    let at = place.iter().try_fold(&read, |at, key| at.get(key));
-    Ok(at.cloned())
+    let at = |place: &[&str]| place.iter().try_fold(&read, |at, key| at.get(key));
+    // One of a project that cannot be read is no error: it is left out whole.
+    if let [PROJECTS, _, _, ..] = place
+        && at(&place[..3]).is_none()
+    {
+        return Err(());
+    }
+    Ok(at(place).cloned())
 }
 
 /// Whether a project keeps this setting of its own whatever is in it, as it does
@@ -204,10 +239,12 @@ fn look(schema: &Schema, place: &[&str], value: &Value, found: &mut Vec<String>)
 }
 
 /// Whether a server reads `key` of `place` in another way than by its name: an
-/// older name of `instanceId`, and a path that it moves into `config`.
+/// older name of `instanceId`, a path that it moves into `config`, and the place
+/// of a secret in a password manager, which becomes the value.
 fn is_older(place: &str, key: &str, ours: &Map<String, Value>) -> bool {
     match key {
         "provider" => ours.contains_key("instanceId"),
+        "secret" => ours.get("value").is_some_and(Value::is_object),
         "binaryPath" => { place.strip_prefix(ACCOUNTS) }.is_some_and(|id| !id.contains('.')),
         _ => false,
     }
@@ -259,24 +296,34 @@ mod tests {
             "enabled": true, "eager": true,
             "transport": {"type": "http", "url": "https://mcp.invalid"},
         });
+        let sse = json!({"transport": {"type": "sse", "url": "https://mcp.invalid"}});
+        let short = json!({"command": "npx", "args": ["tracker"]});
+        let in_a_manager = json!({
+            "name": "KEY", "value": "", "sensitive": true,
+            "secret": {"provider": "1password", "reference": "op://a/b"},
+        });
         let theirs = json!({
             "deleteOldToolCalls": true,
             "eagerMcpServers": ["tracker"],
+            // One that talia cannot read hides nothing of the others.
+            "mcpServers": {"short": short, "sse": sse, "tracker": tracker},
             "sidebarAutoSettleAfterDays": 3,
             "notSaid": null,
             "providers": {"codex": {"binaryPath": "/bin/codex"}},
             "providerInstances": {
                 "work": {"driver": "githubCopilot", "config": {"only": "there"}},
                 // Read in another way.
-                "codex": {"driver": "codex", "binaryPath": "/bin/codex"},
+                "codex": {
+                    "driver": "codex", "binaryPath": "/bin/codex", "environment": [in_a_manager],
+                },
             },
             "textGenerationModelSelection": {"provider": "codex", "model": "one"},
             "projectSettingsOverrides": {
                 "p": {
-                    // One that talia cannot read hides nothing of the others.
-                    "mcpServers": {"broken": {"enabled": true}, "tracker": tracker},
+                    "mcpServers": {"short": short, "sse": sse, "tracker": tracker},
                     "defaultThreadEnvMode": "worktree",
                     "deleteOldToolCalls": true,
+                    "disabledSkills": {"not": "a list"},
                 },
                 "q": {"defaultRuntimeMode": "careless", "later": 1, "notSaid": null},
             },
@@ -286,6 +333,7 @@ mod tests {
             [
                 "deleteOldToolCalls",
                 "eagerMcpServers",
+                "mcpServers.tracker.eager",
                 "projectSettingsOverrides.p.mcpServers.tracker.eager",
                 "projectSettingsOverrides.p.deleteOldToolCalls",
                 "projectSettingsOverrides.q.later",
@@ -317,7 +365,7 @@ mod tests {
              INSERT INTO projection_threads VALUES
                ('one', 'converted', NULL, '{\"instanceId\": \"older\"}'),
                ('old', 'old', NULL, '{\"instanceId\": \"work\"}'),
-               ('oldest', 'oldest', NULL, '{\"provider\": \"cursor\"}'),
+               ('oldest', 'oldest', NULL, '{\"provider\": \"cursor\", \"model\": \"one\"}'),
                ('old gone', 'old gone', 'now', '{\"provider\": \"cursor\"}'),
                ('old broken', 'old broken', NULL, 'no');",
         )
