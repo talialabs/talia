@@ -115,7 +115,8 @@ and a half times its size has to be free), and no way back to an older talia wit
 - Only a new database has them from the start. In any other they are made once the server answers, at a moment when no
   agent works (asked at once, then every minute); until then the queries do without. SQLite makes an index in one step
   that other writes wait for, so the rows are read before it, in pieces and beside the writer.
-- One that cannot be made is a warning, and the next start tries again.
+- An index is made in one transaction, which is given up after five seconds, for a slow disk. The database keeps its old
+  index then, as after a stop in the middle. That and one that cannot be made are a warning; the next start tries again.
 - **Still there on purpose**: `idx_orch_events_stream_sequence`, which 185 drops. Until this change talia named it in the
   search within a thread, and pruned and replayed by it. Without it an older talia that is put back after a failed update
   could not search there, and would look for a thread's events among all. It goes one version later, and is
