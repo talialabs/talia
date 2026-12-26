@@ -381,10 +381,15 @@ impl Descriptor {
     /// The descriptor as this server tells it: with how it was installed, a
     /// kind of talia's own. The contract's type knows upstream's kinds only and
     /// reads any other as absent, as upstream's web app does, so it is added
-    /// after. talia's own apps read it and offer no `npx t3@…` as its update.
+    /// after. talia's own apps read it and offer no `npx t3@…` as its update;
+    /// they compare its release with their own, too.
     pub(crate) async fn told(&self) -> Result<Value, HookError> {
         let mut told = serde_json::to_value(self.read().await?)?;
-        told["capabilities"]["serverInstallation"] = json!({ "kind": "talia" });
+        let mut installation = Map::from_iter([("kind".to_owned(), json!("talia"))]);
+        if let Some(updates) = self.updates.get() {
+            installation.extend(updates.installation());
+        }
+        told["capabilities"]["serverInstallation"] = Value::Object(installation);
         Ok(told)
     }
 }

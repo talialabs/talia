@@ -165,9 +165,16 @@ program that they run once.
    `connection/layer.ts:59`, `outdatedHostUpdate.ts:106,246`, the web's `connection/platform.ts:333`, several
    screens of the phone apps, the server's `cli/pair.ts:562`, and the text of a new triage draft ("v talia …").
    None of them breaks; the words look odd.
+   For talia's own app, `capabilities.serverInstallation` says at all times: `release`, and either
+   `updatesTo: "newest"` or `cannotUpdate`, the reason in words for a person (`ahead::why_not`, the policy).
 3. **The press** (`feature.rs`): `server.updateServer` and its stream, with `environment:maintain`. A client
    can name upstream's version, which is what the web app asks for and means the one that waits, or the waiting
-   version itself. Everything else is refused; no address and no file can be named. The answer's `targetVersion`
+   version itself. **A newer release of the server's own channel than waits here** makes it look at once
+   (`look_now`): the app was updated, and nobody waits for the hour. It is the hourly look, `ahead::look`, with
+   every check and with the channel's newest release as the only one it can bring; the name only says that there
+   is something to look for, and what is found has to be that version or a newer one. One looks at a time. A
+   release that failed its checks is tried again for a press. Everything else is refused; no address and no file
+   can be named. The answer's `targetVersion`
    is what the next server will say (`talia service server-version` of the package). GitHub is asked once more
    whether the release was withdrawn, for ten seconds at most; no answer does not stop the press. The events
    `downloading` and `installing` carry `updateId` and `targetVersion`, which upstream sends only at the end:

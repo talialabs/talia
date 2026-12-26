@@ -39,6 +39,33 @@ pub(crate) fn own_release(around: &Around) -> Option<&str> {
     (is_version && !around.has_folder() && Channel::of(own) != Channel::Preview).then_some(own)
 }
 
+/// Why the talia that runs here cannot update itself, for the person who would
+/// press for it. `serves`: it runs as the service.
+pub(crate) fn why_not(around: &Around, serves: bool) -> Option<&'static str> {
+    let (os, arch) = around.machine;
+    if release::platform(os, arch).is_none() {
+        return Some("There are no releases of talia for this kind of machine.");
+    }
+    let Some(own) = release::of_package(&around.own) else {
+        return Some(
+            "This talia was built from source. `talia update --allow-downgrade` on that machine \
+             installs a release in its place.",
+        );
+    };
+    if Channel::of(own) == Channel::Preview {
+        return Some("A preview does not update itself. Run `talia update` on that machine.");
+    }
+    if !serves {
+        return Some(
+            "talia was started by hand there, not as its background service. Stop it, run `talia \
+             update` on that machine, and start it again.",
+        );
+    }
+    own_release(around)
+        .is_none()
+        .then_some("This talia is not the installed one. Run `talia update` on that machine.")
+}
+
 /// Why the organisation that manages this machine allows no update to
 /// `channel` (`managedUpdateRefusal`). talia reads the file of upstream's policy
 /// for this alone. One that cannot be read forbids it: upstream's server does
