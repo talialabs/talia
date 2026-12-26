@@ -3643,6 +3643,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   it has none (refurnish then says "image"). It is saved and added to the chat under the file's name.
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
   else asks a foreign server.
+- What is drawn on a picture goes to the message it was opened in (`Open::message`): a chip that was copied puts the very
+  same picture into two.
 - A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
   is copied as the picture that is on the screen and saved as its SVG.
 - "Open in …" over an open file follows the thread's folder (`app/open_in.rs`): a file of another

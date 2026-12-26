@@ -308,7 +308,8 @@ fn a_drawing_over_it_is_still_of_that_window() {
         let main = app.main_mut().expect("main");
         let old = Arc::clone(&main.pictures()[0].bytes);
         let drawn = Picture::new("drawn.png", old.to_vec()).expect("a picture");
-        main.replace_picture(&old, drawn);
+        let thread = main.thread_id().expect("open").to_owned();
+        assert!(main.replace_picture(&thread, &old, drawn));
     });
     let [picture] = main_of(&runtime).pictures() else {
         panic!("one picture");
