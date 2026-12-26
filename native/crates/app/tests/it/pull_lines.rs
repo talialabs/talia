@@ -716,5 +716,5 @@ fn the_question_about_removal_names_a_comment_typed_on_a_pull_request() {
     // The scene has one that is being written.
     let mut runtime = scene("pull-lines");
     let loses = lost_on_removal(&mut runtime);
-    assert!(loses.contains("1 unfinished line comment"), "{loses}");
+    assert!(loses.contains("the comment on "), "{loses}");
 }

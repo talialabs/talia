@@ -1493,20 +1493,11 @@ impl App {
         let drafts: Vec<String> = (shown.into_iter())
             .chain(self.machines.every_parked_by_id())
             .flat_map(|(id, main)| {
-                let file = main.definition_dirty().then(|| {
-                    let file = main.definition_file().map_or("", |open| open.name.as_str());
-                    file.to_owned()
-                });
-                let secrets = main.unsendable_secrets().into_iter();
-                let secrets = secrets.map(|name| format!("the typed secret of {name}"));
-                // Words in a box on lines of a diff that were not added: no file has them.
-                let comments = main.open_comments().into_iter();
-                let comments = comments.map(|at| format!("the comment on {at}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secrets).chain(comments))
-                    .map(move |what| format!("{what} on {server}"))
+                let unsaved = main.unsaved_work(true).into_iter();
+                unsaved.map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();

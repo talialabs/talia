@@ -581,7 +581,11 @@ impl App {
         self.connect.held.remove(&id);
         // The fields of these are not handed on to another connection.
         let screen = self.screen_of(&id);
-        let typed = screen.and_then(Main::being_written_anywhere);
+        let card = screen.and_then(Main::being_written_anywhere);
+        let card = card.map(|card| format!("What was typed into {card}"));
+        let secrets = screen.map_or_else(Vec::new, |main| main.typed_secrets(false));
+        let secrets = { secrets.into_iter() }.map(|name| format!("The typed secret of {name}"));
+        let typed: Vec<String> = card.into_iter().chain(secrets).collect();
         // It may be listed by now.
         let mut known = self.machines.known.iter();
         let alone = known.all(|one| one.environment_id == id);
@@ -605,8 +609,8 @@ impl App {
             self.connect_aside(session);
         }
         self.read_machines();
-        if let Some(card) = typed {
-            let notice = Notice::warning(format!("What was typed into {card} is gone"));
+        for typed in typed {
+            let notice = Notice::warning(format!("{typed} is gone"));
             self.notify_shown(notice.text("Its machine was connected anew."));
         }
     }
@@ -821,6 +825,40 @@ mod tests {
         assert_eq!(kept[0].written.text, "my own words");
         let said = app.machines.said().expect("it is told");
         assert!(said.contains("what is written on 1 issue"), "{said}");
+    }
+
+    /// The person signs in again, or pairs it again: the machine has another connection.
+    #[test]
+    fn a_rewritten_issue_goes_over_to_the_new_connection() {
+        use crate::app::issues::Wording;
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut app = App::new(Store::new(folder.path()), || 0);
+        crate::issues_scenes::rewrite(&mut app, false);
+        app.machines.current = Some("one".to_owned());
+        let main = app.main_mut().expect("the main screen");
+        let id = main.issues.selected().expect("an issue").to_owned();
+        let editor = main.issue_editor(&id, Wording::Body).expect("its text");
+        editor.field = TextEdit::new("another description");
+        // Its answer goes with the old connection.
+        main.save_issue_text(&id, Wording::Body);
+        let lost = app.lost_with_screen("one").expect("it is unsaved");
+        assert!(lost.contains("what is written on 1 issue"), "{lost}");
+
+        app.put_in_place(Session {
+            origin: "http://127.0.0.1:1".to_owned(),
+            environment_id: "one".to_owned(),
+            label: "Studio".to_owned(),
+            token: "made-up".into(),
+        });
+        let lost = app.lost_with_screen("one").expect("it is unsaved still");
+        assert!(lost.contains("what is written on 1 issue"), "{lost}");
+        let main = app.main_mut().expect("the main screen");
+        let opened = main.issues.opened(&id).expect("the issue");
+        assert_eq!(crate::app::issues::id(&opened.reference), id);
+        assert!(opened.detail.is_some() && opened.problem.is_some());
+        let editor = main.issue_editor(&id, Wording::Body).expect("its text");
+        assert_eq!(editor.field.text.to_string(), "another description");
+        assert!(!editor.saving);
     }
 
     /// Gives and takes nothing.

@@ -174,6 +174,27 @@ struct Pressed {
 }
 
 impl Opened {
+    /// The editors of the same issue on a screen that is replaced, with what they are compared to.
+    /// This one may be being read already, and goes on with that.
+    fn take_over(&mut self, old: Self) {
+        self.reference = old.reference;
+        self.seed = self.seed.take().or(old.seed);
+        self.detail = self.detail.take().or(old.detail);
+        if self.url.is_empty() {
+            self.url = old.url;
+        }
+        self.title = old.title;
+        self.body = old.body;
+        for editor in [&mut self.title, &mut self.body].into_iter().flatten() {
+            // Its answer does not come any more.
+            if std::mem::take(&mut editor.saving) {
+                let words = "No answer came; the change may have been saved. Look before saving it \
+                             again.";
+                self.problem = Some(words.to_owned());
+            }
+        }
+    }
+
     fn editor(&mut self, what: Wording) -> &mut Option<Rewriting> {
         match what {
             Wording::Title => &mut self.title,
@@ -268,10 +289,16 @@ pub fn id(issue: &Reference) -> String {
 }
 
 impl State {
-    /// The unsent comments of a screen this one takes the place of.
+    /// The unsent comments of a screen this one takes the place of, and the titles and texts that
+    /// were being rewritten there.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
         self.public = old.public;
+        for (id, old) in old.opened {
+            if old.title.is_some() || old.body.is_some() {
+                self.opened.entry(id).or_default().take_over(old);
+            }
+        }
     }
 
     #[must_use]

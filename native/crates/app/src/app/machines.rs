@@ -890,8 +890,12 @@ impl App {
         let main = self.screen_of(environment_id)?;
         let mut lost = main.unsaved_files();
         lost.extend(main.only_on_screen());
-        let secrets = main.unkept_secrets().into_iter();
-        lost.extend(secrets.map(|name| format!("the typed secret of {name}")));
+        for secret in main.unkept_secrets().iter().map(|name| secret_of(name)) {
+            // Typed again while the one before it is on its way.
+            if !lost.contains(&secret) {
+                lost.push(secret);
+            }
+        }
         if main.attachments_too_large() {
             lost.push("an attachment that is too large to be kept".to_owned());
         }
@@ -1109,17 +1113,32 @@ impl App {
     }
 }
 
+fn secret_of(provider: &str) -> String {
+    format!("the typed secret of {provider}")
+}
+
 impl Main {
-    /// What stands on this screen and is kept nowhere else, but for files.
+    /// What a quit, "Remove" and the end of a sign-in all name before they take it. Something new
+    /// that can be left unsaved belongs here, but for files of a project, which are asked about by
+    /// their own rule. `sends` as in [`Main::typed_secrets`].
+    pub(super) fn unsaved_work(&self, sends: bool) -> Vec<String> {
+        let file = self.definition_file().filter(|_| self.definition_dirty());
+        let secrets = self.typed_secrets(sends).into_iter();
+        // Words in a box on lines of a diff that were not added: no file has them.
+        let comments = self.open_comments().into_iter();
+        { file.map(|open| open.name.clone()).into_iter() }
+            .chain(secrets.map(|name| secret_of(&name)))
+            .chain(comments.map(|at| format!("the comment on {at}")))
+            .collect()
+    }
+
+    /// What stands on this screen and is kept nowhere else, but for files. More than a quit asks
+    /// about: that loses a rewritten title without a word, as the web app does.
     fn only_on_screen(&self) -> Vec<String> {
-        let mut lost = Vec::new();
+        let mut lost = self.unsaved_work(false);
         let issues = self.issues_written_on();
         if issues > 0 {
             lost.push(format!("what is written on {}", counted(issues, "issue")));
-        }
-        let lines = self.open_comments().len();
-        if lines > 0 {
-            lost.push(counted(lines, "unfinished line comment"));
         }
         let rewritten = self.pulls_rewritten();
         if rewritten > 0 {

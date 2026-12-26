@@ -554,5 +554,5 @@ fn the_question_about_removal_names_a_comment_typed_on_a_line() {
     plus(&mut runtime, LINE);
     enter_field(&mut runtime, "half");
     let loses = lost_on_removal(&mut runtime);
-    assert!(loses.contains("1 unfinished line comment"), "{loses}");
+    assert!(loses.contains("the comment on src/signal.rs +2"), "{loses}");
 }

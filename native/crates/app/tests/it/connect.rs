@@ -492,15 +492,59 @@ fn a_sign_in_that_ends_by_itself_leaves_the_screen_with_unsaved_work() {
     assert!(runtime.state.machines.parked(MACHINE).is_none());
 }
 
+/// What a quit asks about, the end of a sign-in does not take either.
+#[test]
+fn an_unsaved_definition_is_asked_about_at_the_sign_out_and_outlives_an_end_by_itself() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    let main = runtime.state.main_mut().expect("its screen");
+    // A new file, which exists once it is saved.
+    main.open_definition("ship.ts");
+    assert!(main.definition_dirty());
+    main.open_settings(Page::Connect);
+    until(&mut runtime, "the button", |runtime| {
+        runtime.find("connect-sign-out").is_some()
+    });
+    runtime.click("connect-sign-out");
+    crate::double_press::wait(&mut runtime, 0.6);
+    assert!(runtime.find("connect-sign-out-confirm").is_some());
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("ship.ts"), "{said}");
+    runtime.click("connect-sign-out-cancel");
+    some_frames(&mut runtime);
+    assert!(runtime.state.connect_who().is_some());
+
+    signed_out_elsewhere(&stage, &mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+    let kept = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.is_some_and(talia_native::app::Main::definition_dirty)
+    };
+    assert!(kept(&runtime));
+
+    let ended = ask(&mut runtime);
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    assert_eq!(ended.get(), Some(true));
+    assert!(kept(&runtime));
+}
+
 #[test]
 fn a_sign_in_that_cannot_be_read_removes_nothing() {
     let stage = Stage::new();
     drop(at_the_machine(&stage));
     let file = stage.folder.path().join("app/connect.json");
+    let good = std::fs::read(&file).expect("the sign-in");
     std::fs::write(&file, "{ no").expect("damaged");
     let mut runtime = stage.app();
-    until(&mut runtime, "its screen", |runtime| {
-        runtime.state.main().is_some()
+    // The machine is seen, and says why it is not connected.
+    until(&mut runtime, "its reason", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            matches!(&main.view.connection, Connection::Waiting { reason, .. }
+                if reason.contains("sign-in could not be read"))
+        })
     });
     let main = runtime.state.main_mut().expect("its screen");
     main.open_settings(Page::Environments);
@@ -511,6 +555,13 @@ fn a_sign_in_that_cannot_be_read_removes_nothing() {
     some_frames(&mut runtime);
     assert_eq!(saved(&stage).len(), 1);
     assert!(runtime.state.main().is_some());
+
+    // Once it can be read it goes on by itself.
+    std::fs::write(&file, good).expect("whole again");
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    assert!(runtime.state.connect_who().is_some());
 }
 
 /// Two copies of the app run, and what this one knows of the saved servers is of before.
