@@ -2,8 +2,9 @@
 //! what is known of it, also as the text that is copied for a report (the web app's
 //! `connection/diagnosis.ts`, whose answers are in `tests/upstream/expected/diagnosis.json`).
 //!
-//! The copied text goes to others. It holds no sign-in, no code and nothing of a person: the words
-//! of the failure are the only part that could bring one along, and [`clean`] goes over them.
+//! The copied text goes to others. It holds no sign-in, no code and no e-mail address: what another
+//! program had a hand in could bring one along, and [`clean`] goes over that. The machine's name is in
+//! it, as in the web app's, and that may be a person's ("Robin's laptop").
 
 use url::Url;
 
@@ -313,6 +314,10 @@ pub fn copied(host: &str, failure: &Failure, around: &Around) -> String {
         server: around.server.as_ref().map(|server| clean(server, None)),
         ..around.clone()
     };
+    let failure = &Failure {
+        trace: failure.trace.clone().filter(|trace| is_trace(trace)),
+        ..failure.clone()
+    };
     let mut lines = vec![
         format!("talia connection to {host}: {}", headline(host, failure)),
         String::new(),
@@ -323,6 +328,13 @@ pub fn copied(host: &str, failure: &Failure, around: &Around) -> String {
     let facts = told(failure, &around, Some(error)).into_iter();
     lines.extend(facts.map(|(name, value)| format!("{name}: {value}")));
     lines.join("\n")
+}
+
+/// Whether it looks like the number of a request. The machine sends it, or a proxy before it, and
+/// they can write there what they like.
+fn is_trace(trace: &str) -> bool {
+    let mut letters = trace.bytes();
+    (1..=64).contains(&trace.len()) && letters.all(|one| one.is_ascii_hexdigit() || one == b'-')
 }
 
 /// In the place of what is not copied.
@@ -427,6 +439,8 @@ fn is_opaque(run: &str) -> bool {
     let mixed = small > 0 && large > 0;
     match run.chars().count() {
         0..8 => false,
+        // As ECONNREFUSED: no code of a server has one of these two letters (`CODE_ALPHABET`).
+        8..20 if run.chars().all(char::is_uppercase) && run.contains(['I', 'O']) => false,
         8.. if small == 0 && large > 1 => true,
         8..20 => mixed && digits > 0,
         _ => mixed || digits > 0,
@@ -496,7 +510,7 @@ mod tests {
         let stop = Stop::at(Hop::Tunnel).cause(Cause::TunnelDown).status(530);
         Failure {
             via: Via::Connect,
-            trace: Some("trace-1".to_owned()),
+            trace: Some("4bf92f3577b34da6a3ce929d0e0e4736".to_owned()),
             ..Failure::new(
                 "Relay could not reach the environment endpoint (endpoint_request_failed).",
                 stop,
@@ -546,6 +560,7 @@ mod tests {
         const SECRETS: &[(&str, &[&str])] = &[
             ("It shows code K7QX-29MD.", &["K7QX", "29MD"]),
             ("Used ABCD2345EFGH already", &["ABCD2345EFGH"]),
+            ("Used ABCDEFGHJKLM already", &["ABCDEFGHJKLM"]),
             ("Bearer hunter2 was refused", &["hunter2"]),
             ("authorization: DPoP short", &["short"]),
             (
@@ -604,12 +619,27 @@ mod tests {
     }
 
     #[test]
+    fn a_trace_id_is_copied_only_where_it_looks_like_one() {
+        let long = "a".repeat(65);
+        for odd in ["keeper@example.test", "my cat Tom", "K7QX-29MD", "", &long] {
+            let mut failure = asleep();
+            failure.trace = Some(odd.to_owned());
+            let text = copied("Workshop", &failure, &Around::default());
+            assert!(!text.contains("Trace ID"), "{text}");
+        }
+        let text = copied("Workshop", &asleep(), &Around::default());
+        let last = text.lines().last();
+        assert_eq!(last, Some("Trace ID: 4bf92f3577b34da6a3ce929d0e0e4736"));
+    }
+
+    #[test]
     fn what_helps_to_find_the_fault_stays() {
         for kept in [
             "Relay could not reach the environment endpoint (endpoint_request_failed).",
             "https://tower.example.test:8443 cannot be reached: Connection refused (os error 111)",
             "http://192.0.2.7:3773 cannot be reached: No route to host (os error 113)",
             "The server answered with 502 Bad Gateway.",
+            "connect ECONNREFUSED 192.0.2.7:3773",
             "Clocks differ. Hint: Check that automatic date and time is enabled on both devices, then try again.",
             "HTTP/1.1 is not spoken there. What now?",
         ] {

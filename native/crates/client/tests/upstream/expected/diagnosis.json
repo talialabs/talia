@@ -957,5 +957,5 @@
   "tunnel": "Workshop tunnel",
   "server": "T3 Code on Workshop"
  },
- "copied": "T3 Code connection to Workshop: Workshop's tunnel is offline\n\nThis device: ok\nT3 Connect: ok\nWorkshop tunnel: FAILED\nT3 Code on Workshop: not checked\n\nCause: tunnel_down\nHTTP status: 530\nAttempts: 2\nNext retry: 2026-01-02T03:04:05.000Z\nRoute: T3 Connect\nApp version: 1.2.3\nHost version: 1.2.2\nError: Relay could not reach the environment endpoint (endpoint_request_failed).\nTrace ID: trace-1\n\nMore info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
+ "copied": "T3 Code connection to Workshop: Workshop's tunnel is offline\n\nThis device: ok\nT3 Connect: ok\nWorkshop tunnel: FAILED\nT3 Code on Workshop: not checked\n\nCause: tunnel_down\nHTTP status: 530\nAttempts: 2\nNext retry: 2026-01-02T03:04:05.000Z\nRoute: T3 Connect\nApp version: 1.2.3\nHost version: 1.2.2\nError: Relay could not reach the environment endpoint (endpoint_request_failed).\nTrace ID: 4bf92f3577b34da6a3ce929d0e0e4736\n\nMore info: https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md#the-hosts-tunnel-is-offline"
 }

@@ -149,7 +149,8 @@ const copied = connectionDiagnosisText(
       hop: "tunnel",
       failureCause: "tunnel_down",
       httpStatus: 530,
-      traceId,
+      // As the service makes them; only one that looks so is copied.
+      traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
     },
     "relay",
     { state: { retryAt: Date.UTC(2026, 0, 2, 3, 4, 5) }, input: { clientVersion: "1.2.3", serverVersion: "1.2.2" } },
