@@ -239,7 +239,7 @@ fn entry(
         {
             Some(reason)
         }
-        _ if awaits => screen.and_then(Main::failure),
+        _ if awaits => screen.and_then(Main::why_unconnected),
         _ => None,
     };
     // Where nothing but a new pairing helps, or may.

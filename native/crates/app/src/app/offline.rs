@@ -180,7 +180,7 @@ impl Main {
     }
 
     /// Why there is no connection. While the next attempt is under way it is why the last one failed.
-    pub(crate) fn failure(&self) -> Option<&Failure> {
+    pub(crate) fn why_unconnected(&self) -> Option<&Failure> {
         match &self.view.connection {
             Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. } => Some(reason),
             Connection::Connecting { .. } => self.offline.reason.as_ref(),
@@ -190,7 +190,7 @@ impl Main {
 
     /// Whether the machine waits for somebody to approve this device.
     pub(crate) fn awaits_approval(&self) -> bool {
-        self.failure().is_some_and(Failure::awaits_approval)
+        self.why_unconnected().is_some_and(Failure::awaits_approval)
     }
 
     #[must_use]
@@ -214,7 +214,7 @@ impl Main {
         let host = self.environment.as_str();
         let connecting = matches!(state, Connection::Connecting { .. });
         // An attempt that somebody asked for begins anew.
-        let failure = self.failure().filter(|_| awaits || !first);
+        let failure = self.why_unconnected().filter(|_| awaits || !first);
         Some(Banner {
             title: if awaits {
                 awaiting(host)
