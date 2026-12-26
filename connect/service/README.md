@@ -168,6 +168,12 @@ names that begin with `prod-` must be free, since the service makes those.
 - Note the **account id** (32 hex digits).
 - Set a [Workers spending limit](https://developers.cloudflare.com/workers/platform/spend-management/), if
   the account has no other Worker that must go on: above it Cloudflare stops *every* Worker of the account.
+  **Durable Objects have a limit of their own**, and the service keeps held webhooks in one: set both. Queues have none.
+  Neither is an exact maximum of the bill.
+- Enter an **abuse contact** that somebody reads every day (**Manage Account > Configurations > Abuse report contact email
+  address**). Without one, reports go to a super administrator. Cloudflare wants
+  [an answer within 24 hours](https://developers.cloudflare.com/fundamentals/reference/report-abuse/abuse-report-obligations/),
+  and may otherwise suspend the account.
 - Make two tokens under **Manage account > Account API tokens**, "Custom token":
 
 | token | permissions | for |
@@ -225,7 +231,9 @@ steps the tables have taken) and `pg_restore`, change
 
 1. Make an application (it begins as a development instance). Sign-in by email code needs nothing else;
    sign-in with Google or GitHub needs an app of our own there for production.
-2. **Production instance**, with `talialabs.dev` as its domain. Clerk lists some DNS records: enter them
+2. **Production instance**, with `talialabs.dev` as its domain. **Unlink every machine before the service goes over to
+   another instance**: people get new ids there, so a machine that is still linked stays with the old account. Its tunnel
+   goes on, it holds its place, and nobody can take it out on the page any more. Clerk lists some DNS records: enter them
    at Cloudflare by hand, each as **DNS only** (grey cloud). They are not the service's, and it does not
    touch them.
 3. **Domains > Allowed subdomains** (a production instance has it, a development instance does not): switch on "Enable allowed subdomains" and enter **only the page's
@@ -239,7 +247,7 @@ steps the tables have taken) and `pg_restore`, change
    To be confirmed: whether it also shuts out Clerk's own sign-in pages (`accounts.talialabs.dev`), which
    Clerk does not say. So sign in with the command line after switching it on, once in a browser and once with
    a device code; if that fails, enter `accounts.talialabs.dev` as well.
-4. **Restrictions**: "Restricted" (only invited people) is free, and right for the beginning. An
+4. **Access mode**: "Invite-only" is free, and right for the beginning (it was called "Restrictions" and "Restricted"). An
    allowlist needs a paid plan in production.
 5. **JWT templates > New**: name `talia-connect`, claims `{ "aud": "talia-connect" }`. The audience is
    `CLERK_JWT_AUDIENCE`. Leave the rest as it is.
@@ -277,7 +285,7 @@ steps the tables have taken) and `pg_restore`, change
 What a **development instance** does differently:
 
 - **Anybody can sign up**, up to 100 people, and in its test mode everybody knows the code of an address with
-  `+clerk_test` in it (424242). So as soon as the owner has signed in once, close it: "Restricted" (step 4), and
+  `+clerk_test` in it (424242). So as soon as the owner has signed in once, close it: "Invite-only" (step 4), and
   test mode off. Through the API: the owner's address with `POST /allowlist_identifiers`, then
   `PATCH /beta_features/instance_settings` with `{"restricted_to_allowlist": true, "test_mode": false}`.
 - `talia connect` with a browser asks for the sign-in twice, once in our page and once on Clerk's own
@@ -337,8 +345,11 @@ run `check` of `connect.yml`: it names the *public* key, which anybody may know,
   itself the next time it is opened on that phone; nobody has to press anything. Tokens of the old key end within 12 hours.
 - **What somebody with the key can do**: nothing alone. A notice needs the phone's push address and its keys as well, and those are
   only on the phone and its machines. They could name themselves as us to a push service, and get the key blocked.
-- **To switch phone notices off for everybody**: delete the secret and run `deploy`. Machines can go on for up to 12
-  hours with what they have.
+- **To switch phone notices off for everybody**: give the secret the value `none` (or delete it) and run `deploy`, which says
+  that they are off. Machines can go on for up to 12 hours with what they have. Any other value that is no key ends `deploy`.
+  The word takes the key's place at GitHub, so switching them on again needs a new key, as if it were lost:
+
+      printf none | gh secret set CONNECT_PUSH_KEY --env connect --repo talialabs/talia
 
 ### 5. GitHub
 
@@ -364,7 +375,7 @@ as it can allow a run through GitHub's API, but one saw the question. The owner 
 
 The **secrets** of `connect`: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `DATABASE_URL`,
 `ALCHEMY_STATE_PASSPHRASE`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`,
-`CONNECT_PUSH_KEY` (may be missing, then phones get no notices),
+`CONNECT_PUSH_KEY` (may be missing or `none`, then phones get no notices),
 and one that opens nothing but would otherwise stand in the public log of a run: `CLOUDFLARE_ACCOUNT_ID`
 (step 1).
 
@@ -378,7 +389,7 @@ Its **variables** (not secret):
 | `CLERK_APP_OAUTH_CLIENT_ID` | the client id of the desktop app's, another one (step 3). `none` deploys without it, on purpose: then nobody gets in with the app |
 | `RELAY_API_ZONE_NAME` | `talialabs.dev` |
 | `RELAY_DOMAIN` | may be left out: `relay.` and the zone |
-| `RELAY_TUNNEL_ZONE_NAME` | the zone of the machines' names: `talialabs.dev` for now, see "Before anybody else may sign up" |
+| `RELAY_TUNNEL_ZONE_NAME` | the zone of the machines' names: `taliahost.org`, a registered domain of its own; why, see "Before anybody else may sign up" |
 | `CONNECT_PAGE_ORIGIN` | the page that people sign in to, `https://app.talialabs.dev`, without a `/` at the end |
 | `CONNECT_CLOSED` | `false`; `true` ends the service |
 | `RELAY_MAX_TUNNELS` | may be left out: 150 |
@@ -402,6 +413,9 @@ deployments", which appears after some minutes of rehearsal):
 
 Each begins with what `check` does alone: are the settings there and right?
 
+**If a `deploy-large` run was interrupted**, start `plan`, read it, and then start a new `deploy-large` run ("Re-run" is refused):
+the tables take their missing steps all or none, and the rest goes on from what the state says was done. (By reading the code; not tried.)
+
 **Later**, after a change on `main`: `deploy`, alone.
 
 Cloudflare took about an hour until it ran the timers of a new Worker (seen on 25 December 2026). Until then
@@ -424,23 +438,28 @@ changes:
    `RELAY_TUNNEL_ZONE_NAME`. A machine serves whatever its owner likes, and a browser counts all names below
    one registered domain as one site: a page of a stranger's machine could use what the browser keeps
    for our page and for Clerk. `CONNECT_PAGE_ORIGIN` and Clerk's allowed subdomains stop the ways that we
-   know, a separate domain all of them. A subdomain (`machines.talialabs.dev`) does **not** help.
+   know, a separate domain all of them. A subdomain (`machines.talialabs.dev`) does **not** help. That domain is
+   `taliahost.org` now. For the change to it, or to another one:
    - Unlink every machine first, then change the variable and run `deploy-large`, then link them again.
      Otherwise they keep names that no longer work, and their DNS records stay in the old zone.
    - `RELAY_CLOUDFLARE_API_TOKEN` needs DNS Edit for the new zone and no longer for the old one, and
      `CLOUDFLARE_API_TOKEN` Zone Read for both. The new zone needs nothing else in it.
-2. **A rate-limiting rule** in the zone of the service (**Security > WAF > Rate limiting rules**), for the
-   host name `relay.talialabs.dev`, counted for each address. The free plan has
-   [one rule, with 10 seconds](https://developers.cloudflare.com/waf/rate-limiting-rules/). Without it
+2. **A rate-limiting rule** in the zone of the service (**Security > Security rules > Create rule > Rate limiting rules**).
+   The free plan has [one rule](https://developers.cloudflare.com/waf/rate-limiting-rules/), which goes **by path and not by host
+   name**, counts each address over 10 seconds and blocks for 10: URI path starts with `/v1/`, and not with `/v1/hooks/` or
+   `/v1/webhooks/`; 100 requests; Block. It is for the whole zone, where nothing else uses `/v1/`. Webhooks are left out, as
+   GitHub and others send those for many people from few addresses, and the service has limits of its own for them.
+   To be confirmed: whether the free plan offers "starts with" and "not"; the form shows it. Without the rule
    anybody can make the Worker and the database work, and Workers Paid charges for it.
-3. **The Workers spending limit** (step 1), if it is not set yet.
+3. **The spending limits** (step 1), the one for Workers and the one for Durable Objects, if they are not set yet.
 4. **How many machines fit**: `RELAY_MAX_TUNNELS` against the DNS records of the new zone (step 1). An
    account has 5 places and holds them also while its machines are off, so 150 are 30 accounts that use
    all of theirs.
 5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them, so a person should allow each run of `connect` again. An
    account at Cloudflare for this service alone keeps the owner's other Workers out of it.
-6. **A privacy policy and terms**, linked from Clerk's sign-in, and an address where somebody answers.
-7. Last, **Clerk's Restrictions** (step 3): "Restricted" off.
+6. **A privacy policy and terms**, linked from Clerk's sign-in, and an address where somebody answers, also to reports
+   of abuse (step 1).
+7. Last, **Clerk's access mode** (step 3): no longer "Invite-only".
 
 ## Ending it, or making it smaller
 
