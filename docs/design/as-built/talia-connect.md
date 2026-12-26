@@ -353,10 +353,12 @@ Decided on the way, and not in the task:
 - Upstream says "no network" only when no address of the name had a way there;
   here the last one tried is enough.
 - A preference is not kept when the link was ended meanwhile.
-- `connect --for` starts no service of its own and downloads no `cloudflared`; it
-  says whether talia runs and names `talia up`. `cloudflared` comes when the
-  tunnel opens, as with `talia connect`. While the user has a tunnel of their own
-  it refuses, and an approval that comes then waits until that is gone.
+- `connect` and `connect --for` have a server run in the background when none has
+  the folder, as upstream's do (`Host::background`, which is `ensure.rs` of
+  `talia-service`). `--for` starts it after the account was asked, and fetches
+  `cloudflared` at the same time; upstream fetches it before it asks. A server
+  that runs is never restarted: it sees the wish by itself, upstream's only when
+  it starts. While the user has a tunnel of their own `--for` refuses, and an approval that comes then waits until that is gone.
 - That the service is away for a moment is logged and not shown in `request
   status`, as upstream; talia then also keeps to the time in `retry-after`.
 

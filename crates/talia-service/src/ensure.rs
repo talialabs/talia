@@ -2,6 +2,8 @@
 //! (upstream's `ensureBackgroundServer`). What is installed stays as it is: a
 //! service that is down is started, and none is written anew.
 
+use std::net::TcpListener;
+
 use crate::manager::Manager;
 use crate::{Around, Install, PATIENCE, Refused, Service, Started, indented, release, server};
 
@@ -33,7 +35,14 @@ impl Service<'_> {
     async fn ensure(&self, fresh: &Install) -> Result<String, Refused> {
         self.refuse_other_home()?;
         let Some(there) = self.installed()? else {
-            self.install(fresh, false).await?;
+            // Nobody named the port, so the next one is as good.
+            let is_free = |port: &u16| TcpListener::bind((fresh.host.as_str(), *port)).is_ok();
+            let port = (fresh.port..=fresh.port.saturating_add(20)).find(is_free);
+            let options = Install {
+                port: port.unwrap_or(fresh.port),
+                ..fresh.clone()
+            };
+            self.install(&options, false).await?;
             let version = self.program().canonicalize();
             let version = version.map(|program| (self.around.version_of)(&program));
             let version = version.unwrap_or_default();

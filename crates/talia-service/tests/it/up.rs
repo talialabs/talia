@@ -357,16 +357,20 @@ async fn without_a_service_talia_connect_waits_for_a_server() {
 async fn a_server_in_the_background_is_there_for_whoever_needs_one() {
     let machine = Machine::new();
     let fresh = options(&machine);
+    let taken = std::net::TcpListener::bind(("127.0.0.1", machine.port)).unwrap();
     let installed = match ensure(&fresh, &machine.around).await {
         Ensured::Runs(how) => how,
         other => panic!("{other:?}"),
     };
     assert!(
-        installed.starts_with("Service installed · 1111111 · Log: ")
-            || installed.starts_with("Service installed · talia 1111111 · Log: "),
+        installed.starts_with("Service installed · talia 1111111 · Log: "),
         "{installed}"
     );
     assert_eq!(installed.lines().count(), 1);
+    // Another program has the port.
+    let unit = machine.unit().unwrap();
+    assert!(!unit.contains(&machine.port.to_string()), "{unit}");
+    drop(taken);
 
     let own = machine.unit().unwrap() + "MemoryMax=16G\n";
     machine.write_unit(&own);

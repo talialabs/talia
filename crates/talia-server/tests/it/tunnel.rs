@@ -19,7 +19,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 
 use crate::client::QUERY;
-use crate::server::{Home, PATIENCE, Server, command_on, mode};
+use crate::server::{Home, PATIENCE, Server, command_on, mode, path};
 use crate::sign_in::http_with;
 use crate::strangers;
 
@@ -65,6 +65,25 @@ pub struct Answer {
     pub status: u16,
     pub head: String,
     pub body: String,
+}
+
+/// No command of a test gets to the services of whoever runs it: these are found
+/// first, and say that there is no manager to talk to.
+fn no_managers(folder: &std::path::Path) {
+    std::fs::create_dir(folder).unwrap();
+    let script = "#!/bin/sh\necho 'Failed to connect to bus: No medium found' >&2\nexit 1\n";
+    for name in [
+        "systemctl",
+        "systemd-run",
+        "loginctl",
+        "journalctl",
+        "launchctl",
+        "sudo",
+    ] {
+        let program = folder.join(name);
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }
 
 /// Cloudflare and `cloudflared`, on their way to a server.
@@ -118,6 +137,7 @@ impl Bench {
         let program = home.path().join("cloudflared");
         std::fs::write(&program, PROGRAM.replace("ADDRESS", &address)).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        no_managers(&home.path().join("managers"));
         let web = home.path().join("web");
         std::fs::create_dir(&web).unwrap();
         std::fs::write(web.join("index.html"), "<title>the app</title>").unwrap();
@@ -166,8 +186,11 @@ impl Bench {
         let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
         command
             .env_clear()
-            .env("PATH", std::env::var("PATH").unwrap())
+            .env("PATH", format!("{}:{}", self.managers().display(), path()))
             .env("HOME", self.home.path().join("home"))
+            // Nor is one fetched.
+            .env("T3CODE_CLOUDFLARED_PATH", &self.program)
+            .env("TALIA_MODEL_MANIFEST_URL", "")
             .env(talia_agent_scope::SWITCH, "")
             .envs(variables.iter().copied())
             .current_dir(self.home.path())
@@ -180,6 +203,11 @@ impl Bench {
         let output = output.expect("it ends in time").unwrap();
         let said = [output.stdout, output.stderr].concat();
         (output.status.success(), String::from_utf8(said).unwrap())
+    }
+
+    /// Where `systemctl` and the like are looked for first.
+    pub fn managers(&self) -> PathBuf {
+        self.home.path().join("managers")
     }
 
     pub async fn set_up(&self) -> (bool, String) {

@@ -147,9 +147,10 @@ impl talia_service::Link for Account {
         base_dir: &'a Path,
         headless: bool,
     ) -> talia_service::Doing<'a, Result<(), String>> {
+        let state_dir = base_dir.join("userdata");
         Box::pin(async move {
             let browser = headless.then_some(Browser::Elsewhere);
-            let wanted = with(&base_dir.join("userdata"), async |around| {
+            let wanted = with(&state_dir, async |around| {
                 command::want(around, browser).await.map(|()| String::new())
             });
             told(wanted.await, base_dir).map(drop)
@@ -160,17 +161,17 @@ impl talia_service::Link for Account {
         &'a self,
         base_dir: &'a Path,
     ) -> talia_service::Doing<'a, Result<String, String>> {
+        let state_dir = base_dir.join("userdata");
         Box::pin(async move {
-            let arrived = with(&base_dir.join("userdata"), async |around| {
-                command::arrive(around).await
-            });
+            let arrived = with(&state_dir, async |around| command::arrive(around).await);
             told(arrived.await, base_dir)
         })
     }
 
     fn end<'a>(&'a self, base_dir: &'a Path) -> talia_service::Doing<'a, Result<String, String>> {
+        let state_dir = base_dir.join("userdata");
         Box::pin(async move {
-            let ended = with(&base_dir.join("userdata"), async |around| {
+            let ended = with(&state_dir, async |around| {
                 command::run(Command::Unlink, around).await
             });
             told(ended.await, base_dir)

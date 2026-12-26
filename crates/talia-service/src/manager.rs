@@ -10,7 +10,7 @@ use tokio::process::Command;
 use crate::launchd::Launchd;
 use crate::systemd::Systemd;
 use crate::unit::{self, LABEL, UNIT};
-use crate::{LOOK, Around, Install, Refused, shown};
+use crate::{Around, Install, LOOK, Refused, shown};
 
 /// For what only asks or tells.
 pub const SHORT: Duration = Duration::from_secs(20);

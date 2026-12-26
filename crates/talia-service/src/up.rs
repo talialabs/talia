@@ -17,7 +17,7 @@ use crate::{Answer, Around, Install, Refused, Service, server};
 
 const NOTHING: &str = "Nothing changed.\n";
 
-pub type Doing<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+pub type Doing<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 /// What `up` needs of Talia Connect. Errors are for a person.
 pub trait Link: Send + Sync {

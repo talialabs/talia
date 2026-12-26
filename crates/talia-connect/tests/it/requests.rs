@@ -9,12 +9,13 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
-use talia_connect::command::Command;
+use talia_connect::command::{Background, Command};
 use talia_connect::{Link, Tunnel};
 use talia_tunnel::State;
 
 use crate::apps::held;
 use crate::closing::{owner, runs};
+use crate::commands::{Person, nothing_typed, told};
 use crate::linking::{answers_of, compare_sent, like, opened, recorded, text};
 use crate::service::{Got, LOOK, Linked, a_moment, soon};
 
@@ -613,7 +614,13 @@ async fn it_says_how_a_request_stands_and_keeps_what_is_secret() {
         said.contains(&format!("Verification code  {code}\n")),
         "{said}"
     );
-    assert!(said.contains("talia up"), "{said}");
+    assert!(
+        said.contains(
+            "This command can exit now.\nNo background service on this machine. Keep `talia serve` \
+             running so it can link after approval.\nCheck: `talia connect request status`\n"
+        ),
+        "{said}"
+    );
     let status = runs(&server, STATUS).await.unwrap();
     assert_eq!(
         status,
@@ -739,6 +746,66 @@ async fn a_full_disk_uses_up_no_yes() {
     later(&server, FAST).await;
     stands(&server, "linked").await;
     server.stop().await;
+}
+
+/// Once the account was asked, a server is started and the program for the
+/// tunnel is fetched.
+#[tokio::test]
+async fn whoever_asks_has_a_server_that_goes_on() {
+    let recorded = recorded();
+    let server = machine(&recorded).await;
+    let kept = server.path(FILE);
+    let person = |comes: Background, no_program| {
+        let kept = kept.clone();
+        let mut person = Person::default();
+        person.background = Some(Arc::new(move || {
+            assert!(kept.exists(), "asked first");
+            comes.clone()
+        }));
+        person.no_program = no_program;
+        person
+    };
+    let asks = async |person: &Person, json| {
+        server.service.answers([view("pending")]);
+        let command = Command::Ask {
+            address: "theo@example.com".parse().unwrap(),
+            json,
+        };
+        let (person, state) = (person.clone(), server.path(""));
+        let typed = nothing_typed();
+        let said = told(
+            &server.service,
+            &server.clock,
+            state,
+            person,
+            command,
+            typed,
+        );
+        said.await.unwrap()
+    };
+    let installed = "Service installed · talia 1 · Log: /x";
+    let runs = person(Background::Runs(installed.to_owned()), None);
+    let said = asks(&runs, true).await;
+    let said: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(
+        (&said["status"], &said["service"]),
+        (&json!("pending"), &json!(installed))
+    );
+    assert_eq!(runs.said(), "");
+
+    let failed = person(
+        Background::Failed("It is full.".to_owned()),
+        Some("The network is down."),
+    );
+    let said = asks(&failed, false).await;
+    assert!(
+        said.contains(
+            "\nBackground service not ready: It is full. Start `talia serve` to finish linking.\n"
+        ),
+        "{said}"
+    );
+    let why = "could not be fetched yet: The network is down. talia tries again";
+    assert!(failed.said().contains(why), "{}", failed.said());
 }
 
 #[tokio::test]

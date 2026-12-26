@@ -13,7 +13,7 @@ use hyper::body::Bytes;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_connect::Screen;
-use talia_connect::command::{Around, Browser, Command, run};
+use talia_connect::command::{Around, Background, Browser, Command, Doing, Host, run};
 use talia_kernel::Env;
 use talia_opencode::ledger::Ledger;
 use talia_prims::{ManualClock, SystemRandom, Uuids};
@@ -36,10 +36,27 @@ pub struct Person {
     has_no_browser: bool,
     /// What happens elsewhere while the command reads its variables.
     meanwhile: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// What comes of starting a server in the background: none can be, usually.
+    pub background: Option<Arc<dyn Fn() -> Background + Send + Sync>>,
+    /// Why there is no program for the tunnel.
+    pub no_program: Option<&'static str>,
+}
+
+impl Host for Person {
+    fn background(&self) -> Doing<'_, Background> {
+        let started = self.background.as_ref().map(|starts| starts());
+        let started = started.unwrap_or(Background::Unavailable);
+        Box::pin(std::future::ready(started))
+    }
+
+    fn tunnel_program(&self) -> Doing<'_, Result<(), String>> {
+        let why = self.no_program.map(str::to_owned);
+        Box::pin(std::future::ready(why.map_or(Ok(()), Err)))
+    }
 }
 
 impl Person {
-    fn said(&self) -> String {
+    pub fn said(&self) -> String {
         self.said.lock().unwrap().clone()
     }
 }
@@ -75,6 +92,7 @@ pub async fn told(
     let clock = Arc::new(Patient(clock.clone()));
     let (say, browse) = (person.clone(), person.clone());
     let mut around = Around {
+        host: &person,
         state_dir,
         env: Env {
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone())),
@@ -357,14 +375,13 @@ async fn a_token_near_its_end_is_renewed_once_for_everybody() {
     let machine = Machine::new().await;
     machine.signed_in(Duration::from_secs(299));
     machine.service.answers([granted(None)]);
-    let link = || machine.run(Command::Link(None));
-    let (one, two) = tokio::join!(link(), link());
-    for said in [one.unwrap(), two.unwrap()] {
+    let people = [Person::default(), Person::default()];
+    let link =
+        |person: &Person| machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    let (one, two) = tokio::join!(link(&people[0]), link(&people[1]));
+    for (person, said) in people.iter().zip([one.unwrap(), two.unwrap()]) {
         // The renewal does not say who it is; the sign-in did.
-        assert!(
-            said.starts_with("✓ Signed in as me@example.org\n"),
-            "{said}"
-        );
+        assert_eq!(person.said(), "✓ Signed in as me@example.org\n");
         assert!(said.contains("linked when talia starts"), "{said}");
     }
     let got = machine.service.got();
@@ -402,6 +419,52 @@ async fn a_sign_in_that_ended_asks_for_another_and_a_service_that_is_down_does_n
     let got = machine.service.got();
     let paths: Vec<&str> = got.iter().map(|got| got.path.as_str()).collect();
     assert_eq!(paths, ["/oauth/token", "/oauth/device_authorization"]);
+}
+
+/// No server runs: one is started, and then the machine is linked by it. Where
+/// that cannot be, the command to run is named.
+#[tokio::test]
+async fn a_server_is_started_in_the_background_for_the_link() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    let said = machine.run(Command::Link(None)).await.unwrap();
+    let keep = "Keep this command running: `talia serve`\nThis machine is linked when talia starts";
+    let expected = format!("Background service unavailable.\n{keep}");
+    assert!(said.starts_with(&expected), "{said}");
+    let person = Person {
+        background: Some(Arc::new(|| Background::Failed("It is full.".to_owned()))),
+        ..Person::default()
+    };
+    let said = machine.run_as(person, Command::Link(None), nothing_typed());
+    let said = said.await.unwrap();
+    let expected = format!("Service setup failed: It is full.\n{keep}");
+    assert!(said.starts_with(&expected), "{said}");
+
+    // The server that starts takes up the wish and says how it goes.
+    let (wanted, status) = (
+        machine.path("connect/wanted.json"),
+        machine.path("connect/status.json"),
+    );
+    let person = Person {
+        background: Some(Arc::new(move || {
+            let wish = std::fs::read(&wanted).expect("it is wanted before that");
+            let wish: Value = serde_json::from_slice(&wish).unwrap();
+            let told = json!({
+                "pid": 1, "wish": wish["since"], "state": "failed", "since": "then",
+                "why": "The account is full.",
+            });
+            std::fs::write(&status, told.to_string()).unwrap();
+            Background::Runs("Service installed · talia 1 · Log: /x".to_owned())
+        })),
+        ..Person::default()
+    };
+    let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    assert_eq!(link.await.unwrap_err(), "The account is full.");
+    assert_eq!(
+        person.said(),
+        "✓ Signed in as me@example.org\nService installed · talia 1 · Log: /x\nLinking this \
+         machine ...\n"
+    );
 }
 
 #[tokio::test]
@@ -713,6 +776,7 @@ async fn another_service_that_is_set_by_half_is_refused() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(ManualClock::at(START));
     let mut around = Around {
+        host: &Person::default(),
         state_dir: dir.path().join("userdata"),
         env: Env {
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone())),

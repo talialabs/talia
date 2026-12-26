@@ -189,3 +189,100 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
     }
     server.stop().await;
 }
+
+/// On a machine where talia never ran, one command is enough: the server that it
+/// starts links the machine after the yes.
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn asking_starts_talia_in_the_background() {
+    let bench = Bench::new().await;
+    let state = bench.home.state_dir();
+    let user = bench.home.path().join("home");
+    let _started = crate::service::stand_in(&bench.managers(), &user);
+    let service = Service::open(&state.join("environment-id")).await;
+    let variables = service.variables();
+    let variables = variables
+        .each_ref()
+        .map(|(name, value)| (*name, value.as_str()));
+    let (well, said) = bench.talia(&["connect", "--for", PERSON], &variables).await;
+    assert!(well, "{said}");
+    for part in [
+        "Asked to add this machine to the Talia Connect account for t***@example.com.\n",
+        "even after a restart. This command can exit now.\nService installed · ",
+        "~/.local/share/talia-app/talia connect request status --base-dir ",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    service.hears("poll").await;
+    let pid = || std::fs::read_to_string(bench.managers().join("pid")).unwrap();
+    let server = pid();
+    *service.status.lock().unwrap() = "approved";
+    let open = async {
+        loop {
+            let status = ["connect", "status", "--json"];
+            let (_, status) = bench.talia(&status, &variables).await;
+            let status: Value = serde_json::from_str(&status).unwrap();
+            if status["state"] == "open" {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let open = tokio::time::timeout(PATIENCE, open).await;
+    let log = std::fs::read_to_string(state.join("logs/talia.log")).unwrap_or_default();
+    assert!(open.is_ok(), "{log}");
+    assert_eq!(pid(), server, "nothing is restarted");
+}
+
+#[tokio::test]
+async fn what_is_typed_wrong_is_one_line_and_the_help_has_examples() {
+    let bench = Bench::new().await;
+    let run = |arguments: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_talia"))
+            .env_clear()
+            .env("PATH", bench.managers())
+            .env("HOME", bench.home.path().join("home"))
+            .env(talia_agent_scope::SWITCH, "")
+            .args(arguments)
+            .output()
+            .unwrap();
+        let said = [output.stdout, output.stderr].concat();
+        (output.status.success(), String::from_utf8(said).unwrap())
+    };
+    for (typed, says, command) in [
+        (
+            "connect --four a@b.org",
+            "connect does not take --four.",
+            "connect",
+        ),
+        (
+            "connect --for me",
+            "Enter a valid email address.",
+            "connect",
+        ),
+        ("up --lam", "unknown option --lam.", "up"),
+        ("status here", "unexpected argument here.", "status"),
+        ("service instal", "service instal`.", "service"),
+        ("--nope", "unknown option --nope.", ""),
+    ] {
+        let arguments: Vec<&str> = typed.split(' ').collect();
+        let (well, said) = run(&arguments);
+        assert!(!well && said.lines().count() == 1, "{typed}: {said}");
+        let help = format!("{command} --help`.\n");
+        assert!(
+            said.contains(says) && said.ends_with(help.trim_start()),
+            "{typed}: {said}"
+        );
+        if !command.is_empty() {
+            let (well, help) = run(&[command, "--help"]);
+            assert!(
+                well && help.starts_with(&format!("Usage: talia {command} ")),
+                "{help}"
+            );
+            assert!(
+                help.contains(&format!("\nExamples:\n  talia {command}")),
+                "{help}"
+            );
+        }
+    }
+}
