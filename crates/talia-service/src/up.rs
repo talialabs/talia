@@ -166,7 +166,8 @@ impl Turned {
                  stays.\n{}",
                 ended.trim_end()
             ),
-            // The wish is gone, and what is left of the link is in `still`.
+            // Nothing links it any more: the wish is gone, or the account took the
+            // machine out. What is left is in `still`.
             Err(still) if !(around.connect)(base_dir).is_some_and(|connect| connect.wished) => {
                 format!("{said}{why}\n\n{}", still.trim_end())
             }

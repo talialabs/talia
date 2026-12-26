@@ -434,9 +434,10 @@ impl SignIn {
         let polled = self.poll(place, &code);
         let answer = timeout(self.env.clock.as_ref(), lasts, polled).await;
         let answer = answer.unwrap_or(Err(SignInError::Late))?;
+        let granted = self.granted(place, &answer, None)?;
         // At once: whoever pressed the button looks here for it.
         say("✓ Approved.");
-        self.finish(place, &answer).await
+        self.keep(granted).await
     }
 
     async fn poll(&self, place: &Place, code: &Code) -> Result<Answer, SignInError> {

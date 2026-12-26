@@ -6,7 +6,7 @@ The app that a machine serves by itself (`scripts/build-upstream-web.sh`) stays 
 
 ## Build
 
-Once per machine: `scripts/setup-upstream.sh`. Then, with all six settings in the environment:
+Once per machine: `scripts/setup-upstream.sh`, and Playwright's Chromium headless shell in the revision that upstream names (1248 at this pin), which the test in patch 06 runs in. Then, with all six settings in the environment:
 
 ```sh
 export TALIA_CONNECT_PAGE_URL=https://app.talialabs.dev

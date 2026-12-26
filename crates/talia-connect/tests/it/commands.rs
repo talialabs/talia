@@ -423,10 +423,11 @@ async fn a_code_signs_in_from_any_device() {
         (failed(400, "access_denied"), "denied"),
         (failed(400, "expired_token"), "in time"),
         (failed(400, "invalid_client"), "invalid_client (HTTP 400)"),
+        (json!({ "body": {} }), "talia cannot read"),
     ] {
-        let machine = Machine::new().await;
+        let (machine, person) = (Machine::new().await, Person::default());
         machine.service.answers([code.clone(), answer]);
-        let login = machine.run(Command::Login(None));
+        let login = machine.run_as(person.clone(), Command::Login(None), nothing_typed());
         let time = async {
             machine.service.hears(1).await;
             a_moment().await;
@@ -435,6 +436,7 @@ async fn a_code_signs_in_from_any_device() {
         let (login, ()) = tokio::join!(login, time);
         let refused = login.unwrap_err();
         assert!(refused.contains(why), "{refused}");
+        assert!(!person.said().contains("Approved"), "{}", person.said());
         assert_eq!(machine.read("secrets/connect-sign-in.bin"), Value::Null);
     }
 }
