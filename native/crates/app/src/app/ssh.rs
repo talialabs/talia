@@ -887,6 +887,7 @@ impl App {
             all.machines.insert(id.to_owned(), saved);
         });
         if let Err(error) = written {
+            self.is_not_on_again(id);
             self.say(format!("Could not save SSH settings: {error}"));
             return false;
         }

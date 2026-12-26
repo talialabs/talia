@@ -46,7 +46,14 @@ impl App {
     /// is kept, and does not switch it on.
     pub(super) fn is_off_since(&self, environment_id: &str, number: u64) -> bool {
         let sent = self.machines.off_since.get(environment_id);
-        self.is_switched_off(environment_id) && sent.is_some_and(|&sent| number <= sent)
+        self.goes_off(environment_id) && sent.is_some_and(|&sent| number <= sent)
+    }
+
+    /// Whether it is switched off, or will be once the store has heard of the press.
+    pub(super) fn goes_off(&self, environment_id: &str) -> bool {
+        self.is_switched_off(environment_id)
+            || (self.machines.going_off.contains(environment_id)
+                && !self.is_this_computer(environment_id))
     }
 
     /// The switch in the row of a machine.
@@ -109,12 +116,15 @@ impl App {
         self.machines.switching_off = None;
         let sent = self.machines.next_number();
         (self.machines.off_since).insert(environment_id.to_owned(), sent);
+        self.machines.on_again.remove(environment_id);
+        (self.machines.going_off).insert(environment_id.to_owned());
         let id = environment_id.to_owned();
         let of = id.clone();
         self.keep(
             Some(tx),
             move |store| store.switch_off(&of, true),
             move |app, done, tx| {
+                app.machines.going_off.remove(&id);
                 app.read_machines();
                 if let Err(error) = done {
                     app.say(format!("Could not disconnect server: {error}"));
@@ -130,6 +140,7 @@ impl App {
     pub fn switch_on(&mut self, environment_id: &str, tx: &mut Tx) {
         let id = environment_id.to_owned();
         let of = id.clone();
+        self.machines.going_off.remove(environment_id);
         self.keep(
             Some(tx),
             move |store| store.switch_off(&of, false),
@@ -176,6 +187,16 @@ impl App {
     pub(super) fn is_on_again(&mut self, environment_id: &str) {
         self.machines.off.remove(environment_id);
         self.machines.off_since.remove(environment_id);
+        self.machines.going_off.remove(environment_id);
+        let number = self.machines.next_number();
+        (self.machines.on_again).insert(environment_id.to_owned(), number);
+    }
+
+    /// It was not added after all.
+    pub(super) fn is_not_on_again(&mut self, environment_id: &str) {
+        if self.machines.on_again.remove(environment_id).is_some() {
+            self.read_machines();
+        }
     }
 
     /// Lets go of the machines that another running app switched off, once this one has read that.
@@ -246,6 +267,94 @@ mod tests {
         app.take_session(session("one", 1));
         assert!(!app.is_switched_off("one") && app.has_screen("one"));
         assert!(store.switched_off().is_empty());
+    }
+
+    /// Hears all that was asked of the store by now.
+    fn hear(app: &mut App) {
+        for _ in 0..5 {
+            app.finish_keeping();
+            app.hear_keeper(&mut Tx::default());
+        }
+    }
+
+    /// Another running app holds the lock.
+    fn hold(store: &Store) -> Store {
+        let mut tries = (0..1_000_000).map(|_| {
+            std::thread::yield_now();
+            store.try_hold()
+        });
+        tries.find_map(|held| held).expect("the lock")
+    }
+
+    /// Another running app holds the lock, so the store hears of the press only some time after it.
+    #[test]
+    fn a_session_that_is_saved_right_after_the_press_does_not_switch_it_on() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let mut app = App::new(store.clone(), || 0);
+        app.take_session(session("one", 1));
+        hear(&mut app);
+        assert!(app.machines.on_again.is_empty());
+        let asked = app.machines.next_number();
+
+        let held = hold(&store);
+        app.switch_off("one", &mut Tx::default());
+        assert!(!app.is_switched_off("one") && app.goes_off("one"));
+        // Its session is renewed, and the answers to two requests of before the press come.
+        app.save(session("one", 1));
+        assert!(!app.take_linked(session("one", 1), None));
+        assert!(app.is_off_since("one", asked));
+        drop(held);
+        hear(&mut app);
+        assert!(app.is_switched_off("one") && !app.has_screen("one"));
+        assert!(store.switched_off().contains("one"));
+        assert_eq!(store.machines().len(), 1);
+
+        // What a person does after it counts, also when the store has not heard of the press yet.
+        app.take_session(session("one", 1));
+        hear(&mut app);
+        let held = hold(&store);
+        app.switch_off("one", &mut Tx::default());
+        app.take_session(session("one", 1));
+        assert!(!app.goes_off("one"));
+        drop(held);
+        hear(&mut app);
+        assert!(!app.is_switched_off("one") && app.has_screen("one"));
+        assert!(store.switched_off().is_empty());
+
+        // And the other way round.
+        let held = hold(&store);
+        app.take_session(session("one", 1));
+        app.switch_off("one", &mut Tx::default());
+        drop(held);
+        hear(&mut app);
+        assert!(app.is_switched_off("one") && !app.has_screen("one"));
+        assert!(store.switched_off().contains("one"));
+    }
+
+    /// This one has not read yet that it is off.
+    #[test]
+    fn a_session_that_is_saved_does_not_undo_the_switch_of_another_running_app() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let mut app = App::new(store.clone(), || 0);
+        let other = Store::new(folder.path());
+        for linked in [false, true] {
+            app.take_session(session("one", 1));
+            hear(&mut app);
+            assert!(app.has_screen("one") && store.switched_off().is_empty());
+            other.switch_off("one", true).expect("switched off");
+            assert!(!app.is_switched_off("one"));
+            if linked {
+                assert!(!app.take_linked(session("one", 1), None));
+            } else {
+                app.save(session("one", 1));
+            }
+            hear(&mut app);
+            assert!(store.switched_off().contains("one"));
+            assert!(app.is_switched_off("one"));
+            assert!(app.follow_switches(&mut Tx::default()) && !app.has_screen("one"));
+        }
     }
 
     /// Upstream has no such switch for it, so what another device wrote does not hide it.

@@ -5455,7 +5455,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   aside in memory, so a restart in between makes no difference.
 - **What switches it on:** its switch, and a person who pairs it, adds it by hand or adds a route to it. Not the list of
   the account, not a thread that leads there, and not the answer to a request from before the press (`off_since`): its
-  pairing is saved, and waits.
+  pairing is saved, and waits. A save writes "on" only for one that a person has just added (`on_again`), so a renewed
+  session undoes neither a press that the store has not heard of yet (`going_off`) nor the press in another running app.
 - Signing out forgets a machine that is known over the account alone, and its flag: signed in again it is on. One with its
   own pairing stays off. Both as upstream.
 - **Over SSH only the connection ends**, unlike upstream, whose "Disconnect" stops the server there: its agents may be at

@@ -74,6 +74,11 @@ pub struct State {
     /// Those that were switched off since the start, each with the number of the pairing requests
     /// by then: the answer to one of those does not switch it on.
     pub(super) off_since: HashMap<String, u64>,
+    /// Those whose switch was pressed, until the store has heard that they are off.
+    pub(super) going_off: HashSet<String>,
+    /// Those that a person paired or added again, until the store has heard that they are on. Each
+    /// has a number of its own time, by which the answer of the store knows which one it is about.
+    pub(super) on_again: HashMap<String, u64>,
     /// The question before one is switched off.
     pub switching_off: Option<super::switched_off::Asked>,
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
@@ -369,7 +374,7 @@ impl App {
         self.machines.ways = ways;
         // The store hears of one that was just paired by hand, which is on, with its session.
         self.machines.off = { self.store.switched_off().into_iter() }
-            .filter(|id| self.machines.off.contains(id) || !self.machines.is_being_saved(id))
+            .filter(|id| !self.machines.on_again.contains_key(id))
             .collect();
         for (id, _) in self.switched_off() {
             // Else only its connection reads how it is reached.
@@ -882,13 +887,15 @@ impl App {
         let held = session.clone();
         let replaces = self.machines.replaced(&id).map(str::to_owned);
         let instead = replaces.clone();
-        let is_on = !self.machines.off.contains(&id);
+        // Any other session of it is kept without a word on that: it may be switched off by now, here
+        // or by another running app.
+        let turns_on = self.machines.on_again.get(&id).copied();
         *self.machines.saving.entry(id.clone()).or_default() += 1;
         self.keep(
             None,
             move |store| {
                 store.save_for(&session, instead.as_deref())?;
-                if is_on {
+                if turns_on.is_some() {
                     store.switch_off(&session.environment_id, false)?;
                 }
                 if let Some(shown) = shown {
@@ -899,6 +906,9 @@ impl App {
             move |app, kept, _| {
                 if let Some(saving) = app.machines.saving.get_mut(&id) {
                     *saving = saving.saturating_sub(1);
+                }
+                if kept.is_ok() && app.machines.on_again.get(&id).copied() == turns_on {
+                    app.machines.on_again.remove(&id);
                 }
                 if let Err(error) = kept
                     && app.machines.times_paired(&id) == made
@@ -1175,6 +1185,7 @@ impl App {
         if is_off {
             self.keep_copy_of(environment_id);
         } else {
+            self.machines.on_again.remove(environment_id);
             self.machines.routes.forget(environment_id);
         }
         let parked = self.machines.take(environment_id);

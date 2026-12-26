@@ -796,8 +796,10 @@ impl App {
             self.ask_to_replace(was, session);
             return false;
         }
-        // Switched off while it was asked for: what it gave is kept for when it is on.
-        if self.is_switched_off(&session.environment_id) {
+        // Switched off while it was asked for, here or by another running app: what it gave is kept
+        // for when it is on.
+        self.read_machines();
+        if self.goes_off(&session.environment_id) {
             self.save(session);
             return false;
         }

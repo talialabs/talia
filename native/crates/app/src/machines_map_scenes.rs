@@ -133,6 +133,8 @@ fn map(app: &mut App, dark: bool) {
 fn off(app: &mut App, dark: bool) {
     map(app, dark);
     app.machines.off.insert("env-attic".to_owned());
+    // "Desk" is this computer's own, which has no switch.
+    app.show_as_own();
 }
 
 fn off_in_list(app: &mut App, dark: bool) {

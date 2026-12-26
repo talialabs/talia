@@ -259,8 +259,9 @@ fn signed_in(store: Store, link: Option<&str>) -> Runtime<App> {
         runtime.find("open-settings").is_some()
     });
     runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::Access));
+    // The switches are there before the server has said what may be changed, and take no press then.
     until(&mut runtime, "the machine's rows", |runtime| {
-        runtime.find("preview-tunnel").is_some()
+        runtime.find("preview-tunnel").is_some() && main_of(runtime).may(WRITE) == Some(true)
     });
     runtime
 }
