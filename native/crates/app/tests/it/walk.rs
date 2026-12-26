@@ -268,23 +268,27 @@ fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &El
         && runtime.elements().iter().any(|one| one.role == "alert")
 }
 
-/// Whether a notice lies over the place where a pointer would press it.
-fn under_a_notice(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+/// Whether a notice or the open report box lies over the place where a pointer would press it.
+fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     let [x, y, width, height] = element.rect;
     let (x, y) = (x + width / 2.0, y + height / 2.0);
-    !element.path.starts_with("#0/notices/") && { runtime.elements().into_iter() }.any(|one| {
-        let [left, top, width, height] = one.rect;
-        one.path.starts_with("#0/notices/")
-            && !one.exiting
-            && (left..left + width).contains(&x)
-            && (top..top + height).contains(&y)
+    let all = runtime.elements();
+    ["#0/notices/", "/report-box"].iter().any(|over| {
+        !element.path.contains(over)
+            && all.iter().any(|one| {
+                let [left, top, width, height] = one.rect;
+                one.path.contains(over)
+                    && !one.exiting
+                    && (left..left + width).contains(&x)
+                    && (top..top + height).contains(&y)
+            })
     })
 }
 
 /// Presses it and says whether anything came of it; none when a pointer cannot reach it, as with a
-/// row that is scrolled away or one that a notice lies over.
+/// row that is scrolled away or one that something lies over.
 fn press(runtime: &mut Runtime<App>, element: &ElementInfo) -> Option<bool> {
-    if under_a_notice(runtime, element) {
+    if is_covered(runtime, element) {
         return None;
     }
     drop(runtime.take_copy_request());
@@ -389,7 +393,8 @@ fn walk(
     off: &mut BTreeSet<String>,
 ) -> usize {
     let screens = Screens { screen };
-    let first = controls(&screens.open());
+    let shown = screens.open();
+    let first = controls(&shown);
     let known: BTreeSet<_> = first.iter().map(place).collect();
     let mut pressed = 0;
     let mut one = |parent: Option<&ElementInfo>, control: &ElementInfo| {
@@ -424,7 +429,8 @@ fn walk(
             off.insert(name(control));
             continue;
         }
-        if !first_to_press(taken, control) {
+        // What is covered here is left to a screen where it is not.
+        if is_covered(&shown, control) || !first_to_press(taken, control) {
             continue;
         }
         let Some((true, opened)) = one(None, control) else {
@@ -437,7 +443,7 @@ fn walk(
             if known.contains(&place(&next)) || one_too_many(&mut crowds, &next) {
                 continue;
             }
-            if !first_to_press(taken, &next) {
+            if is_covered(&opened, &next) || !first_to_press(taken, &next) {
                 continue;
             }
             if next.disabled {
