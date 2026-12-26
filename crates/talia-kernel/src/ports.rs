@@ -258,6 +258,11 @@ pub trait SettingsWriter: Send + Sync {
     }
 }
 
+/// An import before December 27, 2026 noted this as seen, and with it
+/// `idleCompaction`, which it could not bring though nobody had set it here. The
+/// next one that reads the settings brings that, and forgets this.
+pub const OF_AN_OLD_IMPORT: &str = "providerDisplayNamesMigrated";
+
 /// What became of the settings of another server, each by its path in the
 /// settings, or by its command and keys.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

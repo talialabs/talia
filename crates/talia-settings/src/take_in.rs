@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_kernel::{Cause, SettingsTaken, cause};
+use talia_kernel::{Cause, OF_AN_OLD_IMPORT, SettingsTaken, cause};
 use talia_store::{StateDir, Store};
 
 use crate::error::ServerSettingsError;
@@ -25,9 +25,6 @@ const PULL: &str = "defaultAutoPull";
 /// Whether the settings of projects have moved here from their rows. It has to
 /// come, or a start would read those of the other app from the rows again.
 const FOLDED: &str = "projectSettingsFolded";
-/// An import before December 27, 2026 noted `idleCompaction` as one that was
-/// here, though nobody had set it. It noted this too, which none does since.
-const OF_AN_OLD_IMPORT: &str = "providerDisplayNamesMigrated";
 /// These repeat other settings for older clients: a merge makes them anew.
 const REPEATED: [&str; 4] = [
     "compactIdleThreads",

@@ -536,5 +536,21 @@ async fn old_settings_in_the_rows_of_projects_that_come_are_not_read() {
     let settings = started.call("server.getSettings", json!({})).await.unwrap();
     let own = &settings["projectSettingsOverrides"]["p"];
     assert_eq!(own, &json!({"branchNamePrefix": "me"}));
+
+    // Those of an app that has never moved them come from its own rows.
+    fs::write(theirs.path().join("settings.json"), "{}").unwrap();
+    let old = Store::open(Options::new(StateDir::new(theirs.path()))).await;
+    let old = old.unwrap();
+    let wrote = old.write(|tx| Ok::<_, talia_store::Error>(tx.execute(row, [])?));
+    assert_eq!(wrote.await.unwrap(), 1);
+    old.close().await;
+    let taken = writer.get().take_in(theirs.path(), &ids, &nothing).await;
+    assert_eq!(
+        taken.unwrap().taken,
+        [
+            "projectSettingsOverrides.p.defaultAutoPull",
+            "projectSettingsOverrides.p.defaultThreadEnvMode"
+        ]
+    );
     store.close().await;
 }
