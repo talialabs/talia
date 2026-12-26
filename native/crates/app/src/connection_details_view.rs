@@ -100,7 +100,7 @@ pub(crate) fn panel(look: &Look, main: &Main, why: &Failure, at: At, retry: bool
         row()
             .role("listitem")
             .gap(6.0)
-            .child(said(format!("{}.", at + 1)))
+            .child(el().w(12.0).child(said(format!("{}.", at + 1))))
             .child(said(step).shrink().wrap_anywhere().selectable(true))
     };
     let tries = col()

@@ -132,8 +132,10 @@ impl Said {
             .child(title)
             .children(more)
             .children(body)
+            // By its key it stays the same one when words come above it.
             .children((!ends.is_empty()).then(|| {
                 row()
+                    .key("ends")
                     .gap(4.0)
                     .items_center()
                     .justify_end()

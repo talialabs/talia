@@ -43,6 +43,7 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
     let why = main.why_unconnected().filter(|_| !said.first);
     let details = why.map(|why| {
         col()
+            .key("way")
             .child(toggle(look, main, at, said.countdown.clone()))
             .children(open.then(|| panel(look, main, why, at, false)))
     });
@@ -103,7 +104,7 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
         },
         title: said.title,
         more,
-        body: (!lines.is_empty()).then(|| col().gap(4.0).children(lines)),
+        body: (!lines.is_empty()).then(|| col().key("why").gap(4.0).children(lines)),
         // Retry is the last, so that nothing that comes slides it away from under the pointer.
         ends: { disconnect.into_iter() }
             .chain(pair)

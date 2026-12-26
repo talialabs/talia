@@ -3133,7 +3133,7 @@ thread and the width of the list stay.
   in no `Debug`, and in nothing that is copied.
 - "Details" (`offline/details.rs`, `connection_details_view.rs`) stands in the notice and in the
   machine's row, and is open in both or in neither. Other than the web app's:
-  - Where nobody named the part that failed, the likely one says "Probably failed" with a "?". The ✕ is
+  - Where nobody named the part that failed, the likely one says "Probably failed" with a "?". The × is
     for what was seen to fail. A machine that waits for approval has neither.
   - Under the headline stands the first of "What to try", not the raw sentence: that is in the details.
     Only a connection that was given up shows the failure's own words, if they name no part of the way.

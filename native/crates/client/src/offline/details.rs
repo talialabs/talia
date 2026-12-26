@@ -32,7 +32,8 @@ impl Mark {
     pub fn sign(self) -> &'static str {
         match self {
             Self::Works => "✓",
-            Self::Failed => "✕",
+            // Not "✕": Inter has none, and a computer without another font draws a box.
+            Self::Failed => "×",
             Self::Probably => "?",
             Self::Waits => "…",
             Self::Unchecked => "–",
