@@ -572,10 +572,9 @@ impl Inner {
         // Read before the adapter: a change in between only ends the new
         // process once more than needed.
         let launched = self.instance_settings(&instance).await;
-        let Some(adapter) = self.deps.catalog.get().get(&instance).await else {
-            return Err(fail(format!(
-                "No orchestration provider adapter is registered for {instance}."
-            )));
+        let catalog = self.deps.catalog.get();
+        let Some(adapter) = catalog.get(&instance).await else {
+            return Err(fail(catalog.missing(&instance)));
         };
         belongs(adapter.driver())?;
         let refused = |cause| AdapterError::OpenSession {

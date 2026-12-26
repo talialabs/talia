@@ -69,7 +69,7 @@ pub(crate) fn steps(report: &Report, brought: &Brought<'_>) -> Vec<Step> {
             "Settings > Providers, the account, Sign in.",
         );
     }
-    let secrets: Vec<String> = { report.secrets.iter() }
+    let secrets: Vec<String> = { report.keys_to_enter() }
         .filter(|path| !is_kept(path, brought.kept))
         .cloned()
         .collect();

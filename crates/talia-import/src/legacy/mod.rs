@@ -122,24 +122,32 @@ fn thread_row(conn: &Connection, rowid: i64) -> Result<ReadRow, talia_store::Err
 
 /// The old threads that are not deleted and not converted yet, by what the
 /// first start will make of them.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Counted {
     pub listed: i64,
-    pub left_out: i64,
+    /// Their ids.
+    pub left_out: Vec<String>,
 }
 
 /// Reads each as the conversion does, and writes nothing.
 pub(crate) fn unconverted(conn: &Connection, now: Timestamp) -> Result<Counted, Error> {
     let sql = format!(
-        "SELECT thread.rowid FROM projection_threads AS thread
+        "SELECT thread.rowid, CAST(thread.thread_id AS TEXT) FROM projection_threads AS thread
          WHERE thread.deleted_at IS NULL AND {UNSHELLED}"
     );
     let mut counted = Counted::default();
-    for rowid in rows(conn, &sql, [], |row| row.get::<_, i64>(0))? {
+    let read = |row: &Row| {
+        let id = row.get_ref(1)?.as_bytes_or_null()?.unwrap_or_default();
+        Ok((
+            row.get::<_, i64>(0)?,
+            String::from_utf8_lossy(id).into_owned(),
+        ))
+    };
+    for (rowid, id) in rows(conn, &sql, [], read)? {
         match converts(conn, rowid, now) {
             Ok(true) => counted.listed += 1,
-            Ok(false) => counted.left_out += 1,
-            Err(error) if error.of_one_row() => counted.left_out += 1,
+            Ok(false) => counted.left_out.push(id),
+            Err(error) if error.of_one_row() => counted.left_out.push(id),
             Err(error) => return Err(error),
         }
     }

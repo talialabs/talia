@@ -648,7 +648,7 @@ holds the Node installs of the development tools.)
   is new enough. That has not been tried with a real account yet. The import does not copy their
   login and names them: sign in again in Settings → Providers. Accounts that `codex` itself holds
   need nothing.
-- **Cursor, Pi, Grok and other built-in agents** not named at the top do not run. OpenCode 2 is
+- **Grok Build and other built-in agents** not named at the top do not run. OpenCode 2 is
   refused, OpenCode's subagents are not shown, and neither OpenCode nor Kiro can go back to an
   earlier turn.
 - **MCP apps** show as a widget in Claude's threads only; in Codex's as the tool's text.
