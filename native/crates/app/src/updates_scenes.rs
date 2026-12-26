@@ -100,8 +100,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("updates-ssh-failed", |app| {
         over_ssh_run(app);
         back(app, "lighthouse");
-        let why = "talia 0.1.0-rehearsal.40 did not start: process 4711 has ended.\nThe version \
-                   before runs again.";
+        let why = "talia 1a2b3c4, release 0.1.0-rehearsal.40 does not start:\nThe port is taken.\n\
+                   The version before runs again.";
         if let Some(main) = app.server_mut("harbour")
             && let Some(number) = main.updates.run().map(|run| run.number())
         {

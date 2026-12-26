@@ -5,7 +5,8 @@
 //! machine is asked how it is until its new server says so itself.
 //!
 //! While any server behind a connection of this app is away for its update, the machine is asked
-//! for its port again: the new server may have another one, and the door leads to the old.
+//! for its port again: the new server may have another one, and the door leads to the old. The same
+//! after a failure, until the version before is connected.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -103,6 +104,12 @@ impl App {
                 servers.push(server.to_owned());
             }
         }
+        let failed = { self.ssh.replaced.iter() }.filter(|(_, one)| one.away.is_some());
+        for (server, _) in failed {
+            if !servers.contains(server) {
+                servers.push(server.clone());
+            }
+        }
         self.ssh
             .replaced
             .retain(|server, _| servers.contains(server));
@@ -117,19 +124,27 @@ impl App {
 
     fn replace_server(&mut self, server: &str, now: Millis) -> (Option<Millis>, bool) {
         let nothing = (None, false);
+        let known = self.ssh.replaced.remove(server);
+        let linked = self.ssh.linked(server);
         let Some(main) = self.server_mut(server) else {
             return nothing;
         };
-        let Some(number) = main.updates.run().map(|run| run.number()) else {
+        let is_away = !matches!(main.view.connection, Connection::Connected { .. });
+        // A new connection to the machine asks for the port itself.
+        if !main.server_updating() && !(is_away && linked) {
+            return nothing;
+        }
+        let run = main.updates.run().map(|run| run.number());
+        // One that failed may have been put away meanwhile.
+        let Some(number) = run.or(known.as_ref().map(|one| one.number)) else {
             return nothing;
         };
-        let over = main.replaced_over_ssh();
-        let is_away = !matches!(main.view.connection, Connection::Connected { .. });
+        let mut over = main.replaced_over_ssh();
         // Not reached over SSH at all, and nothing to ask there.
         if over.is_none() && !self.ssh.held.contains_key(server) {
             return nothing;
         }
-        let known = { self.ssh.replaced.remove(server) }.filter(|one| one.number == number);
+        let known = known.filter(|one| one.number == number);
         let mut one = known.unwrap_or_else(|| {
             let id = match &over {
                 Some((_, OverSsh::Goes(id))) => id.clone(),
@@ -142,11 +157,14 @@ impl App {
         if let Some(answer) = one.heard() {
             changed = true;
             one.due = now + AGAIN;
-            if self.takes_answer(server, &mut one, answer) {
+            let is_over = self.takes_answer(server, &mut one, answer);
+            if is_over && !is_away {
                 return (None, true);
             }
+            over = { self.server_mut(server) }.and_then(|main| main.replaced_over_ssh());
+            // Where it is was just asked.
+            one.away = one.away.or(is_away.then_some(now));
         }
-        let over = { self.server_mut(server) }.and_then(|main| main.replaced_over_ssh());
         if let Some((_, OverSsh::Begins)) = &over
             && now - one.begun >= TAKES
         {
@@ -157,7 +175,11 @@ impl App {
             if let Some(main) = self.server_mut(server) {
                 main.failed_over_ssh(number, why);
             }
-            return (None, true);
+            if !is_away {
+                return (None, true);
+            }
+            changed = true;
+            over = None;
         }
         let begins = matches!(over, Some((_, OverSsh::Begins)));
         if one.asks.is_none() && now >= one.due {

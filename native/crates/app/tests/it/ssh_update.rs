@@ -1,6 +1,8 @@
 //! One press of "Update" and a machine whose server this app started over SSH: the window, the
 //! scripted `ssh` and two real releases of the server there. Only its `talia update` is a stand-in.
 
+use std::cell::RefCell;
+use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use rune::Runtime;
@@ -59,6 +61,12 @@ impl Setup {
             main.set_config(&config);
         });
         settle(runtime);
+    }
+
+    fn port(&self) -> u16 {
+        let base = self.machines.there().join(".talia");
+        let record = talia_native_client::first_run::record(&base);
+        record.expect("a server").port
     }
 
     fn release(&self) -> Option<&'static str> {
@@ -150,9 +158,17 @@ fn one_that_does_not_start_says_why_and_is_tried_again() {
     let (there, mut runtime) = Setup::new();
     there.there.new_one_starts(false);
     update(&there, &mut runtime);
+    // Somebody else has the port as soon as its server stops, so it comes back on another one.
+    let port = there.port();
+    let taken = RefCell::new(None);
     until(&mut runtime, "the failure", |runtime| {
+        let mut taken = taken.borrow_mut();
+        if taken.is_none() {
+            *taken = TcpListener::bind(("127.0.0.1", port)).ok();
+        }
         matches!(itself(runtime), Some(Part::Failed(_)))
     });
+    assert_ne!(there.port(), port);
     let Some(Part::Failed(why)) = itself(&runtime) else {
         panic!("no failure");
     };
