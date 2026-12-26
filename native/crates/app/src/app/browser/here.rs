@@ -39,6 +39,7 @@ pub const ELSEWHERE: i64 = -1001;
 /// The code of a page on `localhost` of the server's computer that did not come from there, whose
 /// words say why.
 pub const NO_WAY: i64 = -1002;
+const BLANK: &str = "about:blank";
 /// The numbers of the doors among all that is watched.
 pub const DOORS: u64 = 1 << 36;
 /// Where a page is, is told to the server no more often than this.
@@ -389,7 +390,7 @@ impl Main {
             .and_then(|downloads| {
                 self.browser.here.downloads = Some(downloads.clone());
                 // What a page made itself is gone with that page.
-                let address = if is_web(url) { url } else { "about:blank" };
+                let address = if is_web(url) { url } else { BLANK };
                 engine.browse(Opened {
                     address: address.to_owned(),
                     profile,
@@ -1034,7 +1035,14 @@ impl Main {
         match news {
             News::At(at) => {
                 let is_new = page.failed.is_none_or(|failed| at.begun > failed);
-                if is_new && is_elsewhere {
+                // WebKit does not say that it goes to no such port: it shows an empty page.
+                let blocked = here::blocked_port(&page.place.url).filter(|_| at.url == BLANK);
+                if is_new && let Some(port) = blocked.filter(|_| page.place.loading) {
+                    let words = format!(
+                        "Browsers don't open pages on port {port}, which is kept for other programs."
+                    );
+                    page.fails(at.begun, page.place.url.clone(), NO_WAY, words);
+                } else if is_new && is_elsewhere {
                     page.is_elsewhere(at.begun, at.url);
                 } else if is_new {
                     page.failed = None;
@@ -1046,6 +1054,7 @@ impl Main {
                         page.place.url = at.url;
                     }
                 } else if !is_elsewhere
+                    && blocked.is_none()
                     && { page.place.failure.as_ref() }.is_some_and(|why| why.code != STOPPED)
                     && !at.url.is_empty()
                     && at.url != page.place.url

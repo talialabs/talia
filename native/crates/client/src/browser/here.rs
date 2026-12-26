@@ -100,6 +100,21 @@ pub fn port(address: &str) -> Option<u16> {
     Url::parse(address).ok()?.port_or_known_default()
 }
 
+/// Ports of other protocols, to which no browser goes (`fetch.spec.whatwg.org`, "port blocking").
+#[rustfmt::skip]
+const BLOCKED: [u16; 82] = [
+    0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
+    103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512,
+    513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719,
+    1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697,
+];
+
+/// The port of the address where no browser goes there.
+#[must_use]
+pub fn blocked_port(address: &str) -> Option<u16> {
+    port(address).filter(|port| *port == 10080 || BLOCKED.binary_search(port).is_ok())
+}
+
 /// Whether the address is one of the machine that asks for it, which on another computer than the
 /// server's is another machine.
 #[must_use]
@@ -223,6 +238,18 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn some_ports_are_never_gone_to() {
+        assert!(BLOCKED.is_sorted());
+        for port in [0, 1, 22, 6000, 6697, 10080] {
+            let address = format!("http://localhost:{port}/");
+            assert_eq!(blocked_port(&address), Some(port));
+        }
+        for address in ["http://localhost/", "http://localhost:3000/", "about:blank"] {
+            assert_eq!(blocked_port(address), None, "{address}");
+        }
+    }
     use crate::browser::Tabs;
 
     fn at(url: &str) -> Place {
