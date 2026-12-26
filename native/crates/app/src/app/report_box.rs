@@ -16,7 +16,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
 use talia_native_client::fault_reports::{Public, asks_to_pair, refused, sent};
 use talia_native_client::report_box::{
-    self as rules, Answer, Around, Checked, NoModel, Refused, THREAD, TITLE, WRITING,
+    self as rules, Answer, Around, BUTTON, Checked, NoModel, Refused, THREAD, TITLE, WRITING,
 };
 use talia_native_client::requests::Decision;
 use talia_native_client::send::{Outgoing, with_sources};
@@ -391,6 +391,15 @@ impl Main {
         let own = row.map(|row| row.selection.clone());
         let refused = self.report_refused(report);
         rules::model(self.server_config().value(), own, refused.as_ref(), now)
+    }
+
+    #[must_use]
+    pub fn has_report_button(&self) -> bool {
+        self.device().value(BUTTON) != false
+    }
+
+    pub fn show_report_button(&mut self, on: bool) {
+        self.keep_preference(BUTTON, if on { Value::Null } else { json!(false) });
     }
 
     /// Why a report stopped, and whether "Try again" can help.
@@ -1269,6 +1278,19 @@ impl App {
             main.close_report_box();
         } else {
             self.show_report_box(tx);
+        }
+    }
+
+    /// Opens the box from the settings: the one of the server that they are of.
+    pub(crate) fn write_report_here(&mut self, tx: &mut Tx) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if !main.report_box_open() {
+            main.open_report_box();
+        }
+        if main.report_shown().is_none() {
+            tx.focus(FIELD, false);
         }
     }
 

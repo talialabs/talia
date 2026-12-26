@@ -6432,6 +6432,8 @@ points on, else the list. The choice of the list is not kept over a start.
   `talia-launch-slots`); load balancing ("Auto balance") chooses machines, not accounts, and has no part in it. "Try again" sends
   the whole failed message once more (`retry::payload`), with another account if its own is at the limit. Where none has room
   the box says when the first one resets.
+- **Settings, Reports** says what the button is for, and hides it (`reportButton`, kept on this device). The box is then opened
+  there or from the command palette, and what waits is still in it.
 - **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
   `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
   Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.
