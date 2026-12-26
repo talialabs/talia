@@ -13,6 +13,7 @@ use talia_native_client::timeline::Row;
 
 use super::right::Surface;
 use super::{App, Main, Server, folders, tidy};
+use crate::title_light;
 
 const SECOND: Millis = 1_000;
 const TOGETHER: Millis = 10 * SECOND;
@@ -22,8 +23,14 @@ fn whole(at: Millis, step: Millis) -> Millis {
     at + (-at).rem_euclid(step)
 }
 
-/// When what a row says of its time is drawn anew, for a window drawn at `now`.
+/// When a row is drawn anew for the time alone, in a window drawn at `now`.
 fn changes_at(row: &ThreadRow, seen: bool, now: Millis) -> Option<Millis> {
+    let light = title_light::ends_at(row).filter(|end| seen && *end > now);
+    light.into_iter().chain(says_at(row, seen, now)).min()
+}
+
+/// When what it says of its time is.
+fn says_at(row: &ThreadRow, seen: bool, now: Millis) -> Option<Millis> {
     if let Some(snooze) = &row.snooze {
         // It wakes to the moment, also under a closed heading.
         let wakes = snooze.until.max(now + 1);
@@ -228,6 +235,22 @@ mod tests {
         let until = NOW + 25 * SECOND + 7;
         let snoozed = row(ThreadState::Completed, 0).snoozed(until);
         assert_eq!(changes_at(&snoozed, false, NOW), Some(until));
+    }
+
+    #[test]
+    fn the_light_over_a_title_that_never_comes_goes_out_in_time() {
+        // Its age reads differently in an hour.
+        let mut asked = row(ThreadState::Completed, 3_600 * SECOND);
+        asked.retitling = true;
+        asked.retitling_since = Some(NOW - 179 * SECOND);
+        assert!(title_light::runs(&asked, NOW));
+        assert_eq!(changes_at(&asked, true, NOW), Some(NOW + SECOND));
+        assert!(!title_light::runs(&asked, NOW + SECOND));
+        assert!(changes_at(&asked, true, NOW + SECOND) > Some(NOW + 60 * SECOND));
+        assert!(changes_at(&asked, false, NOW).is_none());
+        // Of an answered one nothing is left.
+        asked.retitling = false;
+        assert!(changes_at(&asked, true, NOW) > Some(NOW + SECOND));
     }
 
     #[test]

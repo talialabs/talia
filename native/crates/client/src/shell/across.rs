@@ -98,6 +98,7 @@ impl ThreadRow {
             background: _,
             settled: _,
             retitling: _,
+            retitling_since: _,
             menu: _,
             can_archive: _,
             can_mark_unread: _,

@@ -32,7 +32,7 @@ use crate::keys::meant;
 use crate::look::Look;
 use crate::project_setup_view::icon as project_icon;
 use crate::sidebar::{self, DELETING, counts, jump_hint, presses, title_field};
-use crate::{composer, folders_view, glance_card_view, glance_view, tidy_view};
+use crate::{composer, folders_view, glance_card_view, glance_view, tidy_view, title_light};
 
 /// Tailwind's own curve, which a transition without another has.
 fn even(time: f32) -> Curve {
@@ -429,9 +429,7 @@ impl It<'_> {
                 })),
         );
         let title = |hovered: bool| {
-            let (ink, over) = if self.thread.retitling {
-                (look.section, look.section)
-            } else if bright {
+            let (ink, over) = if bright {
                 (look.title, look.title)
             } else {
                 (look.title.alpha(QUIET_INK), look.title)
@@ -441,7 +439,9 @@ impl It<'_> {
                 .color(ink)
                 .truncate()
                 .shrink();
-            let words = if hovered {
+            let words = if title_light::runs(self.thread, self.app.now) {
+                title_light::over(look, words.color(look.section))
+            } else if hovered {
                 words
                     .group_color(over)
                     .group_motion(even(TITLE_FADE), even(TITLE_FADE))
@@ -593,16 +593,16 @@ impl It<'_> {
         };
         let title = match &self.field {
             Some(field) => field.clone(),
-            None => text(self.thread.title.as_str())
-                .font(if self.chosen { TITLE } else { RESTING })
-                .color(if self.thread.retitling {
-                    look.section
+            None => {
+                let words = text(self.thread.title.as_str())
+                    .font(if self.chosen { TITLE } else { RESTING })
+                    .truncate();
+                if title_light::runs(self.thread, self.app.now) {
+                    title_light::over(look, words.color(look.section)).grow(1.0)
                 } else {
-                    rests
-                })
-                .group_color(look.title)
-                .grow(1.0)
-                .truncate(),
+                    words.color(rests).group_color(look.title).grow(1.0)
+                }
+            }
         };
         // Grey and faint until the pointer is on the row. A snoozed one that is open has its colours.
         let sign = self.project(SLIM_ICON).map(|sign| {
@@ -697,6 +697,7 @@ impl It<'_> {
             hint: self.hint.as_deref(),
             draft: self.draft,
             swept: self.swept,
+            lit: title_light::runs(self.thread, now),
         };
         let second = sidebar::folder_lines(
             look,

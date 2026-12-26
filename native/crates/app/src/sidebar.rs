@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use rune::tok::TextStyle;
 use rune::{
     Drag, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, Phase, PointerEvent, PointerPress,
     ScrollSpec, TextEdit, Tx, col, el, icon, memo, row, text,
@@ -60,6 +61,7 @@ use crate::short_list;
 use crate::sight;
 use crate::thread_groups_view;
 use crate::tidy_view;
+use crate::title_light;
 use crate::updates_view;
 use crate::{low_limits_view, pressure_view, release_view};
 
@@ -742,6 +744,7 @@ fn cards(
         let hint = hints.of(server, &thread.id).filter(|_| !app.is_sweeping());
         let swept = app.swept(server, &thread.id);
         let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
+        let lit = title_light::runs(thread, app.now);
         let two = folded && (app.main()).is_some_and(app_folders::multiline);
         let version = (
             (
@@ -761,13 +764,7 @@ fn cards(
                 (shown.mark.map(|mark| mark as u8), shown.recedes),
                 thread.section as u8,
                 thread.pinned,
-                (
-                    thread.settled,
-                    thread.retitling,
-                    snoozable,
-                    held,
-                    glance::woke(thread),
-                ),
+                (thread.settled, lit, snoozable, held, glance::woke(thread)),
                 it.server.as_ref(),
                 (one_line, draft),
                 (
@@ -813,6 +810,7 @@ fn cards(
                     hint: hint.as_deref(),
                     draft,
                     swept,
+                    lit,
                 };
                 let line = folders_view::Folded {
                     layout: &layout,
@@ -844,6 +842,7 @@ fn cards(
                     hint: hint.as_deref(),
                     draft,
                     swept,
+                    lit,
                 };
                 let short = folders_view::Folded {
                     layout: &layout,
@@ -884,6 +883,7 @@ fn cards(
                     hint: hint.as_deref(),
                     draft,
                     swept,
+                    lit,
                 };
                 let slim = slim(look, sign, row, &when, &marks, title, &layout);
                 let slim = marked(slim);
@@ -904,6 +904,7 @@ fn cards(
                     hint: hint.as_deref(),
                     draft,
                     swept,
+                    lit,
                 };
                 let card = card(
                     look,
@@ -938,7 +939,7 @@ fn cards(
                     version,
                     broadcast_view::on(app),
                     look.stamp,
-                    look.away.get(),
+                    (look.away.get(), look.still.get()),
                 ),
                 || broadcast_view::shown(app, place(None)),
             ),
@@ -1184,6 +1185,8 @@ pub(crate) struct Row<'a> {
     pub(crate) draft: bool,
     /// The button of a row is pulled over it: what letting go does to it.
     pub(crate) swept: Option<Verb>,
+    /// A light runs over its title (`title_light::runs`).
+    pub(crate) lit: bool,
 }
 
 pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
@@ -1377,6 +1380,7 @@ pub(crate) fn carried_row(app: &App, server: &Arc<str>, thread: &str, dark: bool
         hint: None,
         draft: false,
         swept: None,
+        lit: title_light::runs(thread, app.now),
     };
     let sign = icon::of(look, main, &thread.project_id, 16.0);
     let (when, marks) = (when(thread, app.now), main.row_marks(thread));
@@ -1524,6 +1528,7 @@ fn card(
         hint,
         draft,
         swept,
+        lit,
     } = it;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
@@ -1532,10 +1537,9 @@ fn card(
     } else {
         (TITLE, look.title)
     };
-    // While the server writes it another.
-    let ink = if thread.retitling { look.muted } else { ink };
     let title = match field {
         Some(field) => field,
+        None if lit => retitled(look, thread, font),
         None if layout.title_wraps() => text(thread.title.as_str())
             .font(font)
             .color(ink)
@@ -1836,6 +1840,12 @@ pub(crate) fn wakes(look: &Look, when: &str) -> El {
         .child(text(when).font(TINY).color(look.working))
 }
 
+/// The title while the server writes another.
+pub(crate) fn retitled(look: &Look, thread: &ThreadRow, font: TextStyle) -> El {
+    let title = text(thread.title.as_str()).font(font).color(look.muted);
+    title_light::over(look, title.truncate())
+}
+
 fn slim(
     look: &Look,
     sign: El,
@@ -1853,6 +1863,7 @@ fn slim(
         hint,
         draft,
         swept,
+        lit,
     } = it;
     // One that asks for an answer keeps its title bright, also where a subagent asks.
     let asks = matches!(
@@ -1876,9 +1887,10 @@ fn slim(
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
+            None if lit => retitled(look, thread, font).grow(1.0),
             None => text(thread.title.as_str())
                 .font(font)
-                .color(if thread.retitling { look.faint } else { ink })
+                .color(ink)
                 .grow(1.0)
                 .truncate(),
         })

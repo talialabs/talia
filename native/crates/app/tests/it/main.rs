@@ -264,6 +264,7 @@ mod thread_pulls;
 mod threads;
 mod through_press;
 mod tidy;
+mod title_light;
 mod tool_calls;
 mod tools;
 mod trackers;
