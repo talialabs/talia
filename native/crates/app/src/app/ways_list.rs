@@ -6,9 +6,9 @@
 use std::collections::{HashMap, HashSet};
 
 use rune::Tx;
-use talia_native_client::Machine;
 use talia_native_client::routes::Kind;
 use talia_native_client::ssh::over_ssh;
+use talia_native_client::{Action, Machine};
 
 use super::notices::Notice;
 use super::server_ways::Unused;
@@ -218,6 +218,10 @@ impl App {
             return;
         }
         self.machines.ways.insert(id.clone(), ways.clone());
+        // The way over the account may be among them before the client knows it.
+        if let Some(main) = self.screen_of_mut(&id) {
+            main.act(Action::NewOrder);
+        }
         let wished = &mut self.machines.routes.wished;
         let under_way = wished.get(&id).map_or(0, |(_, count)| *count);
         wished.insert(id.clone(), (ways.clone(), under_way + 1));

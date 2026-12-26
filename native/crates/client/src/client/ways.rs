@@ -144,6 +144,11 @@ impl Worker {
             .take_if(|hint| place_of(gate, hint).is_some());
     }
 
+    pub(super) fn forget_way(&mut self) {
+        self.ways.hint = None;
+        self.remember(None);
+    }
+
     fn remember(&mut self, way: Option<String>) {
         if self.ways.remembered == way {
             return;
@@ -198,8 +203,7 @@ impl Worker {
         old.sort_unstable();
         new.sort_unstable();
         if moved && old == new {
-            self.ways.hint = None;
-            self.remember(None);
+            self.forget_way();
         }
         if self.publisher.borrow().way.is_some() {
             self.publish_way();

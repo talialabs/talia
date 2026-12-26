@@ -159,6 +159,10 @@ impl Worker {
                 self.look_anew();
                 Ok(())
             }
+            Action::NewOrder => {
+                self.forget_way();
+                Ok(())
+            }
             Action::Ways(ways) => {
                 if self.change_ways(ways) {
                     if self.gate.at().is_none() {

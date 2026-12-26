@@ -175,6 +175,9 @@ pub enum Action {
     /// unless it was over one that went, and goes over to a better one that works. Without any the
     /// server keeps those it has.
     Ways(Vec<Route>),
+    /// The person has put the ways in another order, also one that the client is not told of yet: the
+    /// next start goes by it, and not by the way that worked last.
+    NewOrder,
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -838,6 +841,7 @@ impl Worker {
                         return Err(Closed);
                     }
                     Action::Keep(done) => self.keep_now(done),
+                    Action::NewOrder => self.forget_way(),
                     Action::Open(thread) => {
                         self.open(thread);
                         self.show_kept_threads().await;
@@ -980,6 +984,7 @@ impl Worker {
                         return Err(Closed);
                     }
                     Action::Keep(done) => self.keep_now(done),
+                    Action::NewOrder => self.forget_way(),
                     Action::CloseRun => self.drop_run(),
                     Action::HoldFamily {
                         thread,
