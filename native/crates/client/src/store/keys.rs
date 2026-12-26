@@ -1004,7 +1004,7 @@ impl Keys {
             match tokio_tungstenite::client_async(request, stream).await {
                 Ok((socket, _)) => Ok(socket),
                 // The server's own words say more than the number.
-                Err(tungstenite::Error::Http(refused)) => {
+                Err(tokio_tungstenite::tungstenite::Error::Http(refused)) => {
                     let words = refused.body().as_deref().map(String::from_utf8_lossy);
                     let words = words.unwrap_or_default();
                     let words: String = words.chars().take(300).collect();

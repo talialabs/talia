@@ -56,13 +56,13 @@ fn stage(environment: &str) -> Stage {
     std::fs::write(folder.path().join(IDENTITY), format!("{environment}\n")).expect("an identity");
     let listener = UnixListener::bind(folder.path().join(SOCKET)).expect("a socket");
     let host = Host::new(folder.path().to_owned(), || {});
-    let (_gate, _runs, seen) = serves(&host);
+    let (gate, runs, seen) = serves(&host);
     Stage {
         folder,
         listener,
         host,
-        _gate,
-        _runs,
+        _gate: gate,
+        _runs: runs,
         seen,
     }
 }
@@ -171,7 +171,13 @@ async fn who_signs_in_anew_goes_on_as_the_one_that_draws() {
     // The server has one place, and this one still holds it.
     let early = tokio::time::timeout(Duration::from_millis(100), stage.listener.accept());
     assert!(early.await.is_err());
-    (stage._gate, stage._runs, stage.seen) = (gate, runs, seen);
+    // The client before is gone.
+    stage = Stage {
+        _gate: gate,
+        _runs: runs,
+        seen,
+        ..stage
+    };
     let mut server = stage.takes_in().await;
     assert_eq!(next(&mut server).await["type"], "attached");
     // The end of the one before took nothing from this one.
@@ -188,7 +194,7 @@ async fn who_is_refused_says_why_and_comes_again_soon() {
     let (mut stream, _) = stage.listener.accept().await.expect("it comes");
     let mut asked = [0; 4096];
     let _ = stream.read(&mut asked).await.expect("a request");
-    let refusal = "HTTP/1.1 409 Conflict\r\ncontent-length: 19\r\n\r\nAnother app has them";
+    let refusal = "HTTP/1.1 409 Conflict\r\ncontent-length: 20\r\n\r\nAnother app has them";
     stream.write_all(refusal.as_bytes()).await.expect("sent");
     drop(stream);
     assert_eq!(stage.seen.recv().await, Some(Seen::Lost));
