@@ -3,7 +3,7 @@
 //! runs that code.
 //!
 //! They are used with the person's account alone, each with a session of its own that the account
-//! opens, so they go with the way over it. Upstream also uses a paired token at other addresses than
+//! opens or that pairing with the address gave, so they go with the way over it. Upstream also uses a paired token at other addresses than
 //! the one it was given for; here no token goes to another address. None of this is in the saved
 //! servers: what is lost is told again.
 
@@ -101,18 +101,35 @@ pub struct FoundWays {
     /// Every way as the person put them in order last, saved or not. Empty: they never did.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
+    /// Those that this device was paired with directly. They stay ways when the machine does not
+    /// tell them any more. The store has them, with what opens them.
+    #[serde(skip)]
+    pub paired: Vec<Found>,
 }
 
 impl FoundWays {
+    /// Whether this device was paired with this address directly.
+    #[must_use]
+    pub fn is_paired(&self, origin: &str) -> bool {
+        self.paired.iter().any(|one| one.origin == origin)
+    }
+
+    /// All of them, each once.
+    pub fn all(&self) -> impl Iterator<Item = &Found> {
+        let told = self.found.iter().filter(|one| !self.is_paired(&one.origin));
+        self.paired.iter().chain(told)
+    }
+
     /// The machine tells these now. What it does not tell any more goes. `opens`: it is connected
     /// over the account, so that new ones are taken. False when nothing is different.
     pub(crate) fn hear(&mut self, endpoints: &Value, account: &str, opens: bool) -> bool {
         let before = self.clone();
         let told = read(endpoints);
-        let known = match self.account == account {
-            true => std::mem::take(&mut self.found),
-            false => Vec::new(),
-        };
+        if self.account != account {
+            self.found.clear();
+            self.paired.clear();
+        }
+        let known = std::mem::take(&mut self.found);
         let now = |origin: &str| told.iter().find(|one| one.origin == origin).cloned();
         let mut found: Vec<Found> = known.iter().filter_map(|one| now(&one.origin)).collect();
         if opens {
@@ -142,7 +159,7 @@ impl FoundWays {
         // The person's own way to an address goes before.
         let own = |one: &Found| saved.iter().any(|way| same_address(way, &one.origin));
         let placed = |one: &Found| self.order.iter().position(|way| *way == one.origin);
-        let mut found: Vec<&Found> = self.found.iter().filter(|one| !own(one)).collect();
+        let mut found: Vec<&Found> = self.all().filter(|one| !own(one)).collect();
         // Those without a place last, in the order in which they were told.
         found.sort_by_key(|one| placed(one).unwrap_or(usize::MAX));
         let mut all: Vec<(&str, Kind, Option<&Found>)> = { saved.iter() }

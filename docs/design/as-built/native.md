@@ -5358,6 +5358,37 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - Where the order was changed by an app from before, and the token of a way behind Talia Connect is not read yet
     (a question of the Keychain is open), the client does not know that way, takes Talia Connect for the last, and has
     the found ones before it for that long. After a move with this version the order of all says where the known ones go.
+  - **"Pair directly"** (`pairDirectlyConnection`; `Machine::pairs`, `client/direct.rs`, `store/direct.rs`): the machine
+    gives a code over the connection that is up, good for this device's key alone, and at the address a session for it.
+    That session is renewed there by the machine itself, with the key, so the address goes on working while the account
+    service does not answer. talia's server needed nothing for it. It is offered as upstream does: while the way in use
+    is opened by the account, on a machine that says `accessTokenRenewal` and `sessionKeyPairing`.
+    - The address must say that it is the machine before a code is asked for (upstream asks first). The code goes to
+      that address alone, and is taken back when it did not come to a session. A plain address at home needs the
+      person's yes for the pairing and for every use after it, as any other.
+    - The token is in `direct.json`, which only its owner can read, also on a Mac: it opens nothing without the key,
+      which is in the Keychain there. `sessions.json` is not touched, and an app from before does not see any of it.
+      What is not ours to read there counts as nothing, also the file of a later version after going back: the next
+      write replaces it, and the person pairs once more. It is not set aside, as that would be a token that outlives
+      the sign-out. When the system does not give the content, nothing is written in its place; with the last way over
+      the account the file goes all the same.
+    - They came over the account and go with it: when the person signs out, signs in anew, or takes the machine's
+      Talia Connect way away by hand (there upstream keeps them; here the question says so). A machine that was taken
+      out of the account keeps the way over it, which does not work, as long as an address is paired directly. Neither
+      signing out nor taking one away tells the machine: it lists the device under "Sharing & access" until its owner
+      removes it there, as in upstream. A pairing that is taken away while it is under way is ended at the machine too:
+      its code, or the session that came of it, over the connection that is up. After a sign-out nothing is sent any
+      more, so a session that was made in that moment stays in the list, and its token is kept nowhere. The same can
+      happen when the Talia Connect way itself is taken away during a pairing, as its end needs that connection.
+    - Only the way in use has its session renewed, so a pairing that is not used for 30 days ends at the machine and is
+      then refused. And a session that was paired directly can be given `relay:configure` with the switch of Talia
+      Connect, which one that the account opened cannot.
+    - A session that the machine does not take any more is tried to be renewed once. If that is refused as well, the
+      way is shown as "Sign-in refused" with "Pair directly" beside it, or, where the way in use cannot pair, with words
+      on what helps, and the others are used. Nothing is forgotten
+      because of an answer: over plain HTTP whoever is in between can give it.
+    - The connection goes over to the new session as to a better way, without a break (`Route::takes_over`). Another
+      running copy of the app hears of a pairing at its next start.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 

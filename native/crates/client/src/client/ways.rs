@@ -18,6 +18,7 @@ use super::*;
 use crate::connect::Yes;
 use crate::keys::Landed;
 use crate::routes::{Plan, Tried};
+use crate::store::Direct;
 
 /// `BETTER_ROUTE_CHECK_INTERVAL_MS`.
 const LOOK_AFTER: Duration = Duration::from_secs(60);
@@ -42,6 +43,9 @@ pub struct InUse {
     pub origin: String,
     /// The addresses of the ways on which it does not take this device's sign-in.
     pub refused: Vec<String>,
+    /// This device can be paired with the machine's other addresses over it
+    /// ([`crate::Action::PairDirectly`]).
+    pub pairs: bool,
 }
 
 /// What came of opening a connection over each of these ways. None: nobody answered there.
@@ -49,6 +53,12 @@ type Looked = Vec<(String, Option<Result<Landed, Unopened>>)>;
 
 /// Whether the server is there at each of the addresses that wait for the person's yes.
 type There = Vec<(String, bool)>;
+
+/// What was waited for beside the connection.
+pub(super) enum Came {
+    Looked(Looked, There),
+    Paired(direct::Paired),
+}
 
 /// What is known of the ways, by the address they are saved under.
 #[derive(Default)]
@@ -75,6 +85,11 @@ pub(super) struct Ways {
     pub(super) unencrypted: Unencrypted,
     /// The same as the addresses have it.
     pub(super) yes: Yes,
+    /// What this device was given at addresses that it was paired with directly.
+    pub(super) direct: Vec<Direct>,
+    pub(super) pairing: Option<direct::Pairing>,
+    /// The machine that is connected can pair its addresses directly.
+    pub(super) pairs: bool,
 }
 
 /// Given up when dropped.
@@ -118,9 +133,8 @@ impl Ways {
 
     /// Nothing is held against a way that is not there any more, should it come back.
     pub(super) fn forget_gone(&mut self, gate: &Gate) {
-        let told = &self.told.found;
         let there = |saved: &str| {
-            place_of(gate, saved).is_some() || told.iter().any(|one| one.origin == saved)
+            place_of(gate, saved).is_some() || self.told.all().any(|one| one.origin == saved)
         };
         self.cooled.retain(|saved, _| there(saved));
         self.silent.retain(|saved, _| there(saved));
@@ -131,15 +145,26 @@ impl Ways {
         self.look_at
     }
 
-    /// Waits until the better ways were tried. Never, while none are.
-    pub(super) async fn looked(&mut self) -> (Looked, There) {
-        let Some(looking) = &mut self.looking else {
-            return std::future::pending().await;
-        };
-        let looked = (&mut looking.0).await;
-        self.looking = None;
-        looked.unwrap_or_default()
+    /// Waits until the better ways were tried, or an address was paired or not. Never, while neither
+    /// is under way. Dropped before that it loses nothing: each is let go of only once it is over.
+    pub(super) async fn came(&mut self) -> Came {
+        let Self {
+            looking, pairing, ..
+        } = self;
+        tokio::select! {
+            (looked, there) = looked(looking) => Came::Looked(looked, there),
+            paired = direct::paired(pairing) => Came::Paired(paired),
+        }
     }
+}
+
+async fn looked(looking: &mut Option<Looking>) -> (Looked, There) {
+    let Some(under_way) = looking else {
+        return std::future::pending().await;
+    };
+    let looked = (&mut under_way.0).await;
+    *looking = None;
+    looked.unwrap_or_default()
 }
 
 fn place_of(gate: &Gate, saved: &str) -> Option<usize> {
@@ -182,8 +207,12 @@ impl Worker {
     /// The ways are these now. Whether that changes what an attempt does.
     pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
         let before = self.gate.routes().to_vec();
+        let had_account = self.account_way().is_some();
         if !self.gate.change(self.with_found(routes)) {
             return false;
+        }
+        if had_account && self.account_way().is_none() {
+            self.forget_paired();
         }
         if let Some(kept) = &mut self.kept {
             // The new token is saved: the next start looks for the copy under its name.
@@ -279,6 +308,7 @@ impl Worker {
             saved: active.saved().to_owned(),
             origin: self.gate.keys().origin(),
             refused: self.ways.refused.clone(),
+            pairs: self.ways.pairs && active.is_opened_by_account(),
         });
         if self.publisher.borrow().way != way {
             self.publish(|view| view.way = way);
