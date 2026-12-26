@@ -1,7 +1,8 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions};
-use talia_auth::{ConnectCodes, SessionCheck};
+use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions, Want};
+use talia_auth::{ConnectCodes, ConnectRights, SessionCheck};
 use talia_kernel::{Env, RelayHooks, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use talia_tunnel::Lent;
@@ -10,6 +11,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::asked::Asked;
+use crate::called;
 use crate::client::{self, Clients};
 use crate::files::Files;
 use crate::hooks::Hooks;
@@ -28,11 +30,18 @@ pub struct ConnectFeature {
     random: Arc<dyn Random>,
     /// In place of the internet.
     outside: Option<Arc<dyn Outside>>,
+    /// The file of this program and the person's home folder, to say how it is called.
+    program: Option<(PathBuf, PathBuf)>,
 }
 
 impl Default for ConnectFeature {
+    /// Call it at the start: an update puts another file in this one's place.
     fn default() -> Self {
-        Self::new(Arc::new(SystemRandom))
+        let program = std::env::current_exe().and_then(|program| program.canonicalize());
+        Self {
+            program: program.ok().zip(std::env::home_dir()),
+            ..Self::new(Arc::new(SystemRandom))
+        }
     }
 }
 
@@ -43,7 +52,15 @@ impl ConnectFeature {
         Self {
             random,
             outside: None,
+            program: None,
         }
+    }
+
+    /// For tests: this program is `program`, and the person's home folder is `home`.
+    #[must_use]
+    pub fn called(mut self, program: PathBuf, home: PathBuf) -> Self {
+        self.program = Some((program, home));
+        self
     }
 
     /// For tests: checks of the tunnel ask `outside` and never the internet, and
@@ -90,7 +107,8 @@ impl Shared {
 
 fn clients(
     asked: &Arc<Asked>,
-    auth: Need<dyn SessionCheck>,
+    (auth, rights): (Need<dyn SessionCheck>, Want<dyn ConnectRights>),
+    command: Option<String>,
     port: u16,
     lent: Arc<Lent>,
     outside: Option<Arc<dyn Outside>>,
@@ -104,6 +122,8 @@ fn clients(
     Ok(Clients {
         asked: Arc::clone(asked),
         auth,
+        rights,
+        command,
         linker: Arc::new(Linker {
             web,
             server: Arc::clone(asked),
@@ -154,6 +174,7 @@ impl Feature for ConnectFeature {
         let settings = app.needs::<dyn SettingsReader>();
         let lent = app.needs::<Lent>();
         let auth = app.needs::<dyn SessionCheck>();
+        let (rights, program) = (app.wants::<dyn ConnectRights>(), self.program.clone());
         let (random, outside) = (Arc::clone(&self.random), self.outside.clone());
         let shared = Shared::default();
         http::register(app, &shared);
@@ -163,7 +184,10 @@ impl Feature for ConnectFeature {
         let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {
             let (state_dir, port) = (started.get().state_dir.clone(), started.get().port);
-            let (auth, lent) = (auth.clone(), Arc::clone(to_lend.get()));
+            let (auth, lent) = ((auth.clone(), rights.clone()), Arc::clone(to_lend.get()));
+            let command = { program.as_ref() }.and_then(|(program, home)| {
+                called::command(program, home, &started.get().base_dir)
+            });
             let outside = outside.clone();
             let env = Env::clone(env.get());
             let (random, shared) = (Arc::clone(&random), shared.clone());
@@ -186,7 +210,7 @@ impl Feature for ConnectFeature {
                     pruned: Default::default(),
                 });
                 // Without it the server is as good as ever, but not linked.
-                let clients = clients(&asked, auth, port, lent, outside);
+                let clients = clients(&asked, auth, command, port, lent, outside);
                 let clients = clients.map(Arc::new);
                 let clients = clients.inspect_err(|error| {
                     tracing::error!(%error, "Talia Connect does not work");

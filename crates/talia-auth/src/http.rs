@@ -23,6 +23,7 @@ use talia_prims::DateTimeUtc;
 
 use crate::answer;
 use crate::check::TicketUse;
+use crate::connect_right::ConnectRight;
 use crate::core::{Descriptor, Issued, Verified, replayed};
 use crate::desktop;
 use crate::error::AuthError;
@@ -124,6 +125,11 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
     posts(
         "/api/auth/connect-devices/revoke",
         post(route(service, revoke_device)),
+    );
+    // Not upstream's.
+    posts(
+        "/api/talia/connect-right",
+        post(route(service, connect_right)),
     );
 }
 
@@ -728,4 +734,35 @@ async fn revoke_device(service: Arc<Service>, parts: Parts, body: axum::body::Bo
         .await
         .map_err(|error| service.refuse(&error, FAILED))?;
     Ok(answer::ok(&Revoked { revoked }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Right {
+    connect_right: ConnectRight,
+}
+
+/// Gives the session that asks what it needs to switch Talia Connect on, or says why not.
+async fn connect_right(service: Arc<Service>, parts: Parts, _: axum::body::Body) -> Answer {
+    const FAILED: &str = "connect_right_failed";
+    let session = service.check(&parts).await?;
+    let caller = session.id.clone();
+    let connect_right = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.give_connect_right(tx, &caller))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    match connect_right {
+        ConnectRight::Has => Ok(answer::ok(&Right { connect_right })),
+        ConnectRight::Never => {
+            let standard = scopes::standard();
+            let lacks = { standard.iter() }.find(|scope| !session.scopes.contains(scope));
+            let lacks = lacks.copied().unwrap_or(Scope::RelayConfigure);
+            Err(answer::scope_required(service.random.as_ref(), lacks))
+        }
+        ConnectRight::Press | ConnectRight::SignIn => Err(answer::forbidden(
+            "This sign-in cannot switch Talia Connect on: only one that the talia app got with a \
+             pairing code can.",
+        )),
+    }
 }

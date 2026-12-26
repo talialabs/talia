@@ -249,6 +249,13 @@ the service takes that for delivered.
 - Upstream says "no network" only when no address of the name had a way there;
   here the last one tried is enough.
 - A preference is not kept when the link was ended meanwhile.
+- The state of a link (`GET /api/connect/link-state`) says two things more, which
+  upstream's schema passes over (`expected/state.json`): `connectRight`, how the one
+  who asks could come to `relay:configure` (`talia-auth.md`), and `connectCommand`,
+  how `talia connect` is called on this machine. A usual installation has no
+  `talia` on the `PATH`. The call names the link `~/.local/share/talia-app` and not
+  the version's own folder, which an update removes later, and writes the home
+  folder as `~`, so that it does not tell the account's name.
 - `connect --for` starts no service of its own and downloads no `cloudflared`; it
   says whether talia runs and names `talia up`. `cloudflared` comes when the
   tunnel opens, as with `talia connect`. While the user has a tunnel of their own

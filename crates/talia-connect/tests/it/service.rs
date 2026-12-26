@@ -13,7 +13,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use serde_json::{Value, json};
-use talia_app::{App, Phase, assemble};
+use talia_app::{App, Feature, Phase, assemble};
 use talia_connect::{ConnectFeature, Files, Place};
 use talia_kernel::RelayHooks;
 use talia_prims::clock::Sleep;
@@ -24,6 +24,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::rights::Rights;
 use crate::support::{Answer, START, Script, Surroundings, Webhooks, options, router, send};
 
 /// How often the server looks at its files.
@@ -208,6 +209,9 @@ pub struct Linked {
     pub lingers: watch::Sender<bool>,
     /// What the webhooks get, once it runs.
     pub hooks: Option<Arc<dyn RelayHooks>>,
+    /// Says what a session could be given, in place of talia-auth. With it the program knows its
+    /// place, too.
+    pub rights: Option<Rights>,
     app: Option<App>,
     router: Router,
     /// Holds a lent tunnel open, in place of talia-tunnel.
@@ -238,6 +242,7 @@ impl Linked {
             program: Arc::default(),
             lingers: watch::channel(false).0,
             hooks: None,
+            rights: None,
             app: None,
             router: Router::new(),
             holds: None,
@@ -292,9 +297,16 @@ impl Linked {
         // It picks the pauses, too: half of the longest one before the first
         // request about a link that is there.
         let random = Arc::new(SeededRandom::from_number(1));
-        let connect = ConnectFeature::new(random).on_this_machine(self.script.clone());
+        let mut connect = ConnectFeature::new(random).on_this_machine(self.script.clone());
+        if self.rights.is_some() {
+            let home = PathBuf::from("/home/someone");
+            let program = home.join(".local/share/talia-apps/0123abc/talia");
+            connect = connect.called(program, home);
+        }
         let webhooks = Webhooks::default();
-        let app = assemble(&[&connect, &surroundings, &webhooks]).unwrap();
+        let mut features: Vec<&dyn Feature> = vec![&connect, &surroundings, &webhooks];
+        features.extend(self.rights.as_ref().map(|rights| rights as &dyn Feature));
+        let app = assemble(&features).unwrap();
         self.hooks = Some(webhooks.taken());
         for phase in [Phase::Configure, Phase::Background] {
             for (_, _, hook) in app.start.iter().filter(|it| it.0 == phase) {

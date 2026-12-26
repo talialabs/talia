@@ -145,6 +145,32 @@ it is less than upstream allows; no client of upstream's comes near these limits
   checks only when the request comes, so a client revoked before its body arrives
   can still approve.
 
+**The right to link a machine, given on a press** (`connect_right.rs`, `POST
+/api/talia/connect-right`; upstream has nothing like it). Pairing gives the
+standard scopes and not `relay:configure`, so that upstream's switch of T3 Connect
+works at the desktop app's own server and nowhere else. talia's app may ask for
+that one scope when the person presses the switch. It is added to the row of the
+session that asks and to no other; the standard scopes stay what they are, and
+nothing gives it by itself.
+
+- The rule goes by the row: a session that is alive, by a pairing code (subject
+  `one-time-token`) and with a token (not a cookie), of a client that calls itself
+  "talia desktop" on a desktop, with every standard scope. So not `cli`,
+  `cli-issued-session`, `cloud-connect`, a browser, a phone or a bot. Agents and
+  linked servers do not get as far as the route. A bound token shows its key.
+- It is in the log and in Authorized clients, and ends with the session. A renewal
+  of a bound token keeps it, being of the same row.
+- What it is worth: whoever has the terminal can run `talia connect` there, so the
+  right lets the client do nothing it could not do before. But the server does not
+  know who holds the app: name and kind are what the client said of itself. And a
+  session of another kind, with `access:write`, can make a code, pair as the app
+  and then ask (the app does just that for its older sign-ins, `native.md`). Take
+  it as a rule about which sign-in gets the right, not as a wall between two
+  clients that both have terminal and access.
+- `ConnectRights` tells `talia-connect` how a session stands: `has`, `press` (it is
+  given when asked for), `signIn` (another sign-in of the same person would be
+  given it), `never`.
+
 The same as upstream's, though one may expect otherwise:
 
 - A socket ticket is good for its five minutes, not for one use: upstream

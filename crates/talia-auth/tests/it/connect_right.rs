@@ -1,0 +1,363 @@
+//! Who is given `relay:configure` by asking for it, and that nobody else is.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::Request;
+use serde_json::{Value, json};
+use talia_app::ServerOptions;
+use talia_auth::{CommandSessions, ConnectDevice, standard_client_scopes};
+use talia_contracts::AuthMcpClientAccess as Access;
+use talia_kernel::Env;
+
+use crate::proofs::Phone;
+use crate::support::{Answer, Server, SignedIn, get_with, post};
+
+const ASK: &str = "/api/talia/connect-right";
+const TOKEN: &str = "/oauth/token";
+const RIGHT: &str = "relay:configure";
+/// What the app says of itself.
+const APP: [(&str, &str); 2] = [
+    ("client_label", "talia desktop"),
+    ("client_device_type", "desktop"),
+];
+
+/// A code of the kind that "Create pairing link" makes: with the standard scopes.
+async fn code(server: &Server, owner: &SignedIn, body: Value) -> String {
+    let shown = [("cookie", owner.cookie.as_str())];
+    let answer = { server.send(post("/api/auth/pairing-token", &body, &shown)) }.await;
+    let answer = read(&answer);
+    answer["credential"].as_str().unwrap().to_owned()
+}
+
+fn read(answer: &Answer) -> Value {
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    serde_json::from_str(&answer.body).unwrap()
+}
+
+async fn traded(server: &Server, form: &[(&str, &str)], proof: Option<String>) -> String {
+    const ACCESS: &str = "urn:ietf:params:oauth:token-type:access_token";
+    let mut body = url::form_urlencoded::Serializer::new(String::new());
+    body.append_pair(
+        "grant_type",
+        "urn:ietf:params:oauth:grant-type:token-exchange",
+    );
+    body.append_pair("requested_token_type", ACCESS);
+    for (name, value) in form {
+        body.append_pair(name, value);
+    }
+    let mut request =
+        Request::post(TOKEN).header("content-type", "application/x-www-form-urlencoded");
+    if let Some(proof) = proof {
+        request = request.header("dpop", proof);
+    }
+    let answer = server.send(request.body(Body::from(body.finish())).unwrap());
+    let answer = read(&answer.await);
+    answer["access_token"].as_str().unwrap().to_owned()
+}
+
+/// A code redeemed by a client that says `about` of itself.
+async fn paired(
+    server: &Server,
+    code: &str,
+    about: &[(&str, &str)],
+    proof: Option<String>,
+) -> String {
+    let kind = "urn:t3:params:oauth:token-type:environment-bootstrap";
+    let mut form = vec![("subject_token", code), ("subject_token_type", kind)];
+    form.extend(about);
+    traded(server, &form, proof).await
+}
+
+fn bearer(token: &str) -> [(&'static str, String); 1] {
+    [("authorization", format!("Bearer {token}"))]
+}
+
+fn proven(
+    server: &Server,
+    phone: &Phone,
+    line: (&str, &str),
+    token: &str,
+) -> [(&'static str, String); 2] {
+    let proof = phone.proof(server, &format!("{line:?} {token}"), line, Some(token));
+    [("authorization", format!("DPoP {token}")), ("dpop", proof)]
+}
+
+fn shown<'a>(headers: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
+    let headers = headers.iter();
+    headers
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect()
+}
+
+async fn ask(server: &Server, headers: &[(&'static str, String)]) -> Answer {
+    server.send(post(ASK, &json!({}), &shown(headers))).await
+}
+
+/// Whether the session has the right, as the server itself says.
+async fn has(server: &Server, headers: &[(&'static str, String)]) -> bool {
+    let me = server.who_is(&shown(headers)).await;
+    assert_eq!(me["authenticated"], true, "{me}");
+    me["permissions"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(RIGHT))
+}
+
+/// How many sessions have the right.
+async fn how_many(server: &Server) -> i64 {
+    let rows = server
+        .store
+        .read(|conn| -> Result<_, talia_store::Error> {
+            let sql =
+                "SELECT COUNT(*) FROM auth_sessions WHERE scopes LIKE '%\"relay:configure\"%'";
+            Ok(conn.query_row(sql, [], |row| row.get(0))?)
+        })
+        .await;
+    rows.unwrap()
+}
+
+async fn changed(server: &Server, session: &str, change: String) {
+    let id = session.to_owned();
+    let changed = server
+        .store
+        .write(move |tx| -> Result<_, talia_store::Error> {
+            let sql = format!("UPDATE auth_sessions SET {change} WHERE session_id = ?1");
+            Ok(tx.execute(&sql, [id])?)
+        })
+        .await;
+    assert_eq!(changed.unwrap(), 1);
+}
+
+async fn id_of(server: &Server, headers: &[(&'static str, String)]) -> String {
+    let me = server.who_is(&shown(headers)).await;
+    me["sessionId"].as_str().unwrap().to_owned()
+}
+
+/// The program's own commands, beside the running server.
+async fn commands(server: &Server) -> CommandSessions {
+    let env = Env {
+        clock: Arc::new(server.clock.clone()),
+        uuids: server.script.clone(),
+    };
+    let state_dir = server.state();
+    let options = ServerOptions {
+        host: None,
+        port: 0,
+        base_dir: state_dir.parent().unwrap().to_owned(),
+        cwd: state_dir.clone(),
+        state_dir,
+        static_dir: None,
+        no_browser: true,
+        auto_bootstrap_project_from_cwd: false,
+    };
+    let sessions = CommandSessions::open(env, server.script.clone(), &options);
+    sessions.await.unwrap()
+}
+
+#[tokio::test]
+async fn the_app_is_given_it_for_the_session_it_asks_with_and_loses_it_with_that() {
+    let server = Server::unscripted().await;
+    let owner = server.sign_in().await;
+    let first = code(&server, &owner, json!({})).await;
+    let mine = bearer(&paired(&server, &first, &APP, None).await);
+    let second = code(&server, &owner, json!({})).await;
+    let other = bearer(&paired(&server, &second, &APP, None).await);
+    // Pairing gives what it always gave.
+    assert!(!has(&server, &mine).await);
+    assert_eq!(how_many(&server).await, 1, "the owner's");
+
+    let answer = ask(&server, &mine).await;
+    assert_eq!(answer.body, r#"{"connectRight":"has"}"#);
+    assert!(has(&server, &mine).await);
+    assert!(!has(&server, &other).await);
+    // Nothing is given twice.
+    assert_eq!(ask(&server, &mine).await.status, 200);
+    let id = id_of(&server, &mine).await;
+    let seen = [("cookie", owner.cookie.as_str())];
+    let listed = server.send(get_with("/api/auth/clients", &seen)).await;
+    let listed = read(&listed);
+    let row = { listed.as_array().unwrap().iter() }.find(|row| row["sessionId"] == json!(id));
+    let scopes = row.unwrap()["permissions"].as_array().unwrap().iter();
+    assert_eq!(scopes.filter(|scope| **scope == json!(RIGHT)).count(), 1);
+
+    // It is in the row, so a restart keeps it, and ending the session ends it.
+    let server = server.restart().await;
+    assert!(has(&server, &mine).await);
+    let body = json!({ "sessionId": id });
+    let revoked = { server.send(post("/api/auth/clients/revoke", &body, &seen)) }.await;
+    assert_eq!(revoked.body, "{\"revoked\":true}");
+    assert_eq!(ask(&server, &mine).await.status, 401);
+}
+
+#[tokio::test]
+async fn a_key_is_proven_as_always_and_a_renewal_keeps_the_right() {
+    let server = Server::unscripted().await;
+    let (owner, phone) = (server.sign_in().await, Phone::new());
+    let code = code(&server, &owner, json!({})).await;
+    let proof = phone.proof(&server, "pair", ("POST", TOKEN), None);
+    let token = paired(&server, &code, &APP, Some(proof)).await;
+
+    // A copied token gets nothing.
+    assert_eq!(ask(&server, &bearer(&token)).await.status, 401);
+    let bare = [("authorization", format!("DPoP {token}"))];
+    assert_eq!(ask(&server, &bare).await.status, 401);
+    assert_eq!(how_many(&server).await, 1);
+
+    let mine = proven(&server, &phone, ("POST", ASK), &token);
+    assert_eq!(ask(&server, &mine).await.status, 200);
+    server.clock.advance(Duration::from_hours(2)).await;
+    let kind = "urn:ietf:params:oauth:token-type:access_token";
+    let form = [
+        ("subject_token", token.as_str()),
+        ("subject_token_type", kind),
+    ];
+    let proof = phone.proof(&server, "renew", ("POST", TOKEN), None);
+    let token = traded(&server, &form, Some(proof)).await;
+    let line = ("GET", "/api/auth/session");
+    assert!(has(&server, &proven(&server, &phone, line, &token)).await);
+}
+
+#[tokio::test]
+async fn no_other_kind_of_session_is_given_it() {
+    let server = Server::unscripted().await;
+    let (owner, phone) = (server.sign_in().await, Phone::new());
+    let mut refused = Vec::new();
+
+    // A browser, also by a link that somebody named after the app.
+    for body in [json!({}), json!({ "label": "talia desktop" })] {
+        let code = code(&server, &owner, body).await;
+        let path = "/api/auth/browser-session";
+        let answer = { server.send(post(path, &json!({ "credential": code }), &[])) }.await;
+        let cookie = answer.headers["set-cookie"].to_str().unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_owned();
+        refused.push(("a browser", vec![("cookie", cookie)]));
+    }
+
+    // Others that were paired with a link.
+    for (name, about) in [
+        ("nobody knows what", &[][..]),
+        ("a phone", &[APP[0], ("client_device_type", "mobile")]),
+        ("a program", &[APP[0], ("client_device_type", "bot")]),
+        ("another app", &[("client_label", "an app"), APP[1]]),
+    ] {
+        let code = code(&server, &owner, json!({})).await;
+        let token = paired(&server, &code, about, None).await;
+        refused.push((name, bearer(&token).to_vec()));
+    }
+    let named = code(&server, &owner, json!({ "label": "somebody's" })).await;
+    let token = paired(&server, &named, &APP, None).await;
+    refused.push(("a link with a name", bearer(&token).to_vec()));
+
+    // Over the account.
+    let key = phone.thumbprint();
+    let device = ConnectDevice {
+        key: &key,
+        label: "Talia Connect",
+        ask: false,
+    };
+    let code = server.connect.connect_code(device).await.unwrap();
+    let proof = phone.proof(&server, "account", ("POST", TOKEN), None);
+    let token = paired(&server, &code.credential, &APP, Some(proof)).await;
+    let account = proven(&server, &phone, ("POST", ASK), &token);
+    refused.push(("over the account", account.to_vec()));
+
+    // The commands of the program, one of them with the app's name.
+    let commands = commands(&server).await;
+    let standard = standard_client_scopes();
+    let command = commands.client("talia desktop", &standard).await.unwrap();
+    refused.push(("a command", bearer(&command.token).to_vec()));
+    let label = Some("talia desktop".to_owned());
+    let issued = commands.issue_session(standard, None, label, None).await;
+    let issued = bearer(&issued.unwrap().token);
+    refused.push(("a sign-in issued by a command", issued.to_vec()));
+
+    let before = how_many(&server).await;
+    for (name, headers) in &refused {
+        let answer = ask(&server, headers).await;
+        assert_eq!(answer.status, 403, "{name}: {}", answer.body);
+    }
+
+    // These are no sign-ins for this route at all.
+    let agent = { server.links }
+        .issue_agent(
+            &Request::new(Body::empty()).into_parts().0,
+            "talia desktop",
+            Access::FullAccess,
+            server.links.revocations(),
+        )
+        .await
+        .unwrap();
+    for headers in [bearer(&agent.token).to_vec(), bearer("x").to_vec(), vec![]] {
+        assert_eq!(ask(&server, &headers).await.status, 401);
+    }
+    assert_eq!(how_many(&server).await, before);
+}
+
+#[tokio::test]
+async fn whoever_may_do_less_than_the_standard_is_never_given_it() {
+    let server = Server::unscripted().await;
+    let owner = server.sign_in().await;
+    let code = code(&server, &owner, json!({})).await;
+    let mine = bearer(&paired(&server, &code, &APP, None).await);
+    let id = id_of(&server, &mine).await;
+    let standard = standard_client_scopes();
+    for lacks in &standard {
+        let left: Vec<_> = standard.iter().filter(|scope| *scope != lacks).collect();
+        let left = serde_json::to_string(&left).unwrap();
+        changed(&server, &id, format!("scopes = '{left}'")).await;
+        let answer = ask(&server, &mine).await;
+        assert_eq!(answer.status, 403, "{lacks:?}: {}", answer.body);
+        let answer: Value = serde_json::from_str(&answer.body).unwrap();
+        assert_eq!(answer["requiredScope"], json!(lacks), "{answer}");
+    }
+    assert_eq!(how_many(&server).await, 1);
+}
+
+/// A session that is over gets nothing, and neither does one of another subject with the app's
+/// name.
+#[tokio::test]
+async fn the_row_decides() {
+    let changes = [
+        ("subject = 'cli-issued-session'", 403),
+        ("subject = 'cloud-connect'", 403),
+        ("client_device_type = 'tablet'", 403),
+        ("client_label = NULL", 403),
+        ("revoked_at = '2026-01-01T00:00:00.000Z'", 401),
+        ("expires_at = '2026-01-01T00:00:00.000Z'", 401),
+    ];
+    for (change, status) in changes {
+        let server = Server::unscripted().await;
+        let owner = server.sign_in().await;
+        let code = code(&server, &owner, json!({})).await;
+        let mine = bearer(&paired(&server, &code, &APP, None).await);
+        let id = id_of(&server, &mine).await;
+        changed(&server, &id, change.to_owned()).await;
+        let answer = ask(&server, &mine).await;
+        assert_eq!(answer.status, status, "{change}: {}", answer.body);
+        assert_eq!(how_many(&server).await, 1, "{change}");
+    }
+}
+
+/// What a machine that was paired before this route has in its database: rows as every version
+/// before wrote them. Those of the app are given it, without pairing again.
+#[tokio::test]
+async fn a_session_from_before_is_given_it_too() {
+    let server = Server::unscripted().await;
+    let owner = server.sign_in().await;
+    let code = code(&server, &owner, json!({})).await;
+    let mine = bearer(&paired(&server, &code, &APP, None).await);
+    let id = id_of(&server, &mine).await;
+    let standard = serde_json::to_string(&standard_client_scopes()).unwrap();
+    // No system: the app did not say one. The method as rows without a key have it.
+    let old = format!(
+        "scopes = '{standard}', method = 'bearer-access-token', client_os = NULL, \
+         client_browser = NULL, last_connected_at = NULL"
+    );
+    changed(&server, &id, old).await;
+    let server = server.restart().await;
+    assert!(!has(&server, &mine).await, "nothing is given by itself");
+    assert_eq!(ask(&server, &mine).await.status, 200);
+    assert!(has(&server, &mine).await);
+}

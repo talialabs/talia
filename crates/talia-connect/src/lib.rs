@@ -14,6 +14,7 @@
 //! Upstream: T3 Connect, `apps/server/src/cloud/`.
 
 mod asked;
+mod called;
 mod client;
 pub mod command;
 mod dead;
