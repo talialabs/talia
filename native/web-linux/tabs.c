@@ -120,7 +120,7 @@ typedef enum { STRAIGHT, OPEN, SHUT } Way;
 static Way way = STRAIGHT;
 static GPtrArray *held;
 /* The last one wished for, a number that grows also from one program to the next. */
-static gint64 wish, went_local, unused;
+static gint64 wish, went_local, went_shut, unused;
 static gboolean wishes, is_looked_up;
 static const char *cannot = "";
 /* None but pages ask for anything while no door is there. */
@@ -338,6 +338,7 @@ static void goes_by(Way new_way, const char *proxy) {
         of, by ? WEBKIT_NETWORK_PROXY_MODE_CUSTOM : WEBKIT_NETWORK_PROXY_MODE_DEFAULT, by);
     if (by) webkit_network_proxy_settings_free(by);
   }
+  if (new_way == SHUT) went_shut = g_get_monotonic_time();
   way = new_way;
   if (way == OPEN) closes_off(FALSE);
 }
@@ -347,6 +348,12 @@ static void drop_held(gpointer data) {
   if (one->decision) g_object_unref(one->decision);
   g_free(one->address);
   g_free(one);
+}
+
+/* The person wants it, which the engine does not know: no page before has used that up. */
+static void goes_to(Tab *tab, const char *address) {
+  tab->leads = 0;
+  webkit_web_view_load_uri(tab->view, address);
 }
 
 /* What waited loads, or fails. A page and its frames look the same: a load that is let go where all is
@@ -366,9 +373,11 @@ static void let_go(gboolean loads) {
     else if (one->decision)
       webkit_policy_decision_ignore(one->decision);
     else if (tab && loads)
-      webkit_web_view_load_uri(tab->view, one->address);
-    else if (tab)
+      goes_to(tab, one->address);
+    else if (tab) {
       failed(tab, one->address, "g-io-error-quark", G_IO_ERROR_CONNECTION_REFUSED, "");
+      moved(tab);
+    }
   }
   g_ptr_array_unref(all_held);
 }
@@ -409,14 +418,17 @@ static void loses_door(void) {
 }
 
 static gboolean is_used(gboolean *loads) {
-  gboolean is = held->len || (way != SHUT && g_get_monotonic_time() - went_local <
-                                                 LINGER * G_USEC_PER_SEC);
+  gint64 now = g_get_monotonic_time();
+  gboolean is = held->len || (way != SHUT && now - went_local < LINGER * G_USEC_PER_SEC);
+  /* A page that lost its door does not keep other sites from the network for ever: by then it has
+   * heard that localhost is closed off. */
+  gboolean counts = way != SHUT || now - went_shut < LINGER * G_USEC_PER_SEC;
   GHashTableIter each;
   gpointer one;
   g_hash_table_iter_init(&each, all);
   while (g_hash_table_iter_next(&each, NULL, &one)) {
     Tab *tab = one;
-    is |= tab->is_at_local || is_local(webkit_web_view_get_uri(tab->view));
+    is |= counts && (tab->is_at_local || is_local(webkit_web_view_get_uri(tab->view)));
     *loads |= webkit_web_view_is_loading(tab->view);
   }
   g_hash_table_iter_init(&each, running);
@@ -494,7 +506,7 @@ static void hold(Tab *tab, WebKitPolicyDecision *decision, const char *address) 
 static void go(Tab *tab, const char *address) {
   forget_held(tab->number);
   if (is_here || way == OPEN || !is_local(address))
-    webkit_web_view_load_uri(tab->view, address);
+    goes_to(tab, address);
   else
     hold(tab, NULL, address);
 }
@@ -1021,8 +1033,10 @@ static void told(char *line) {
   gboolean is = !strcmp(with, "1");
 #define IS(name) (!strcmp(what, name))
   /* A page that asks waits, and goes nowhere before it is answered. */
-  if (tab && (IS("go") || IS("back") || IS("forward") || IS("reload") || IS("hard")))
+  if (tab && (IS("go") || IS("back") || IS("forward") || IS("reload") || IS("hard"))) {
     end_question(tab);
+    tab->leads = 0;
+  }
   if (IS("here")) {
     server_is_here(is);
   } else if (IS("door")) {

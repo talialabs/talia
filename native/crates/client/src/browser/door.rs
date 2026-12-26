@@ -319,13 +319,15 @@ impl Door {
         };
         if is_the_servers {
             match dial(keys, port).await {
-                Ok(socket) => {
+                Ok((socket, over)) => {
                     self.note(port, None);
                     answer(&mut connection, 0).await?;
                     tokio::select! {
                         () = carry(connection, socket) => {}
                         // Its sender is gone.
                         _ = shut.changed() => {}
+                        // The person signed out, though the door may stay for a paired way.
+                        () = over.over() => {}
                     }
                 }
                 Err(why) => {
@@ -371,16 +373,19 @@ fn code(error: &io::Error) -> u8 {
     }
 }
 
-/// A socket to this port of the server's machine.
-async fn dial(keys: &Keys, port: u16) -> Result<Socket, Why> {
+/// A socket to this port of the server's machine, and what it goes over: it ends with that, whatever
+/// other way there is by then.
+async fn dial(keys: &Keys, port: u16) -> Result<(Socket, Keys), Why> {
     let path = format!("/api/preview/tunnel?port={port}");
     // A page loads on when the connection comes back soon, as after sleep.
     let opening = async {
         let _ = keys.connected().await;
-        keys.socket(&path, true).await
+        let keys = keys.pinned();
+        let socket = keys.socket(&path, true).await?;
+        Ok::<_, Unopened>((socket, keys))
     };
     match tokio::time::timeout(REACH, opening).await {
-        Ok(Ok(socket)) => Ok(socket),
+        Ok(Ok(opened)) => Ok(opened),
         Ok(Err(why)) => Err(match why {
             Unopened::NothingThere => Why::Nothing,
             Unopened::OwnPort => Why::Own,

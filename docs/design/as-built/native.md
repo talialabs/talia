@@ -467,12 +467,15 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     for three seconds more, so that nobody is told the key in its place.
   - Two lists of rules in the engine (`make_rules`): a page of another site gets nothing from any `localhost`, by
     whatever it asks and also after a redirect, and without a door no page does. A door that is lost while a page
-    still counts on it leaves the engine at a port where nothing can listen (`SHUT`). Before WebKitGTK 2.52 such rules
+    still counts on it leaves the engine at a port where nothing can listen (`SHUT`), for ten seconds: then other
+    sites load again, and the page needs a reload if a door comes later. Before WebKitGTK 2.52 such rules
     do not hold for service workers, so there a page has none while the server is on another computer.
   - A page of another site can still send the whole tab there, as in every browser; a sign-in needs that. Nothing
     tells its frames from itself when they ask, so it can have the door opened, for nothing, a few times. A frame
     of another site inside a page of `localhost` is not held off. A site's own name that leads to 127.0.0.1 reaches
     this computer while there is no door, as in every browser.
+  - The engine connects to where a pressed link leads before it asks whether it may. So a link of another site to
+    `localhost` can knock at that port of this computer. Nothing is sent.
   - The tabs of a server that is not on the window are not listened to, so its door stays until it is shown.
   - The server refuses its own port. What did not come through is said by its reason (`Why`).
 - On a Mac such an address opens in the server's browser still: WKWebView never asks a proxy for `localhost`. A

@@ -32,6 +32,12 @@ const one = (name, does) => new Promise(done => { const say = how => { all.push(
   document.title = all.join(', ');
 })()</script><body>"""
 
+# Its frames try for ever.
+TRIES = """<!doctype html><title>tries</title><body><script>
+const tries = () => { document.querySelector('iframe')?.remove();
+  document.body.append(Object.assign(document.createElement('iframe'), {src: 'http://localhost:PORT/tried'})) };
+tries(); setInterval(tries, 2500)</script>"""
+
 PAGE = """<!doctype html><title>?</title><script>
 document.cookie = 'page=yes';
 (async () => {
@@ -97,6 +103,8 @@ def site(name, connection):
         elif path == "/never":
             connection.recv(1)
             return
+        elif path == "/tries":
+            body = TRIES.replace("PORT", str(PORT))
         elif path == "/steals":
             body = STEALS.replace("PORT", str(PORT))
         body = body.encode()

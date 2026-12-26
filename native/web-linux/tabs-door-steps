@@ -56,6 +56,22 @@ wait 500
 > close 3
 closed 3
 wait 300
+# A page of another site has tried too often. The person still gets there.
+> go 1 OTHER/tries
+wait 40000
+> go 1 http://localhost:OWN/wanted
+wait 500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+wait 1500
+# The door is lost and none follows: other sites are back after a while, and the tab can leave.
+door
+wait 20000
+> open 5 OTHER/after-loss
+wait 1000
+> close 5
+closed 5
+> go 1 OTHER/left-again
+wait 1000
 # The last tab says goodbye, and nobody here hears it.
 > go 1 http://localhost:OWN/polls?last
 wait 500

@@ -303,7 +303,11 @@ impl Dial for Dialing {
     fn class(&self, at: usize, error: &Unopened) -> Class {
         let own = matches!(self.0[at].0.way, Way::Paired(_));
         match error {
-            Unopened::Failed(_) | Unopened::NothingThere | Unopened::Unapproved(_) => Class::Later,
+            Unopened::Failed(_)
+            | Unopened::NothingThere
+            | Unopened::OwnPort
+            | Unopened::TunnelOff
+            | Unopened::Unapproved(_) => Class::Later,
             Unopened::OtherVersion => Class::Unsupported,
             _ if !own => Class::ByAccount,
             Unopened::SignIn => Class::NotTaken,
