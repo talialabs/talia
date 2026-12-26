@@ -7,10 +7,13 @@ use std::fmt::Write as _;
 use std::ops::Range;
 use std::sync::Arc;
 
+use hyper::StatusCode;
 use serde_json::{Value, json};
 
+use crate::Refusal;
 use crate::client::Call;
 use crate::fault_reports::Public;
+use crate::http::HttpError;
 use crate::threads::{configured_model, first_model};
 use crate::wire::{ModelSelection, Project};
 
@@ -281,6 +284,12 @@ fn id(thread: &str) -> &str {
 #[must_use]
 pub fn look() -> Call {
     Call::read(LOOK, json!({}))
+}
+
+/// Whether the server knows nothing of what was asked: it is older than reports are.
+#[must_use]
+pub fn is_unknown_there(refusal: &Refusal) -> bool {
+    refusal.tag.is_empty() && refusal.text == HttpError::Status(StatusCode::NOT_FOUND).to_string()
 }
 
 #[must_use]
