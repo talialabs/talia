@@ -6412,6 +6412,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-auth",
  "talia-contracts",

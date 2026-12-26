@@ -22,16 +22,21 @@ use crate::service::Projects;
 use crate::workspace::Workspace;
 
 /// Makes the change. A client that leaves must not leave it half made, and a
-/// deleted project takes its clone along (`mutateProjectWithClone`).
+/// deleted project takes its clone along (`mutateProjectWithClone`). `picture` is an upload that
+/// becomes the icon of an updated project.
 pub(crate) async fn apply(
     projects: Arc<Projects>,
     clones: Arc<Clones>,
     mutation: ProjectMutation,
+    picture: Option<String>,
 ) -> Result<ProjectRow, ProjectError> {
     let task = tokio::spawn(async move {
         match &mutation {
             ProjectMutation::ProjectCreate(create) => projects.create(create).await,
-            ProjectMutation::ProjectUpdate(update) => projects.update(update).await,
+            ProjectMutation::ProjectUpdate(update) => match &picture {
+                Some(upload) => projects.update_with_picture(update, upload).await,
+                None => projects.update(update).await,
+            },
             ProjectMutation::ProjectDelete(delete) => {
                 let deleted = projects.delete(delete).await?;
                 clones.discard(delete.project_id.as_str()).await;
@@ -76,11 +81,16 @@ pub(crate) async fn mutate(
     clones: Arc<Clones>,
     request: RpcRequest,
 ) -> Result<Value, RpcError> {
+    let picture = match request.payload.get("faviconUpload") {
+        Some(Value::String(upload)) => Some(upload.clone()),
+        Some(_) => return Err(die("Invalid faviconUpload")),
+        None => None,
+    };
     // Upstream's defect carries its schema error's text; this one is serde's.
     let mutation: ProjectMutation = serde_json::from_value(request.payload).map_err(die)?;
     input::check(&serde_json::to_value(&mutation).map_err(die)?).map_err(die)?;
     let command_id = command_id(&mutation).clone();
-    match apply(Arc::clone(&projects), clones, mutation).await {
+    match apply(Arc::clone(&projects), clones, mutation, picture).await {
         Ok(row) => serde_json::to_value(projects.hydrated(&row).map_err(die)?).map_err(die),
         Err(error) => {
             let failure = ProjectMutationError {
