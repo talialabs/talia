@@ -37,6 +37,7 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | Neighbours | give way in 200 ms `ease` | = ; in the cards ours is the edge nearest to the upper edge of the row, by where the others stand without it. The web app takes the nearest middle by the places at pickup, which comes to the same |
 | Empty sections | boxes of 36 with a dashed border, stronger under the row | ~ "Drop to pin", "Drop here", without the border; "Drop here" makes way for the row once that is there |
 | What letting go does | a badge in the row | = |
+| Rows it comes past | do not light up, the dragged one lies under the pointer | = in the cards; ~ short list, and the shelves |
 | Out of the list | a small copy with title and count, the row goes back in 150 ms | ~ the copy, turned by 2°; the row is seen at home, faint, as soon as it has left, so nothing glides when it is let go there |
 | Edge scrolling | 5 % of the height, 600 a second at most | = |
 | Let go | every row slides from where it was seen, 150 ms `ease-out` | = ; a project folder lands at once |

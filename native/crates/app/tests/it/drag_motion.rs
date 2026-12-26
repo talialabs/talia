@@ -333,6 +333,25 @@ fn the_cards_give_way_to_the_one_on_the_pointer() {
     near(seen, 0.5);
 }
 
+/// The rows that the one on the pointer comes past do not light up, nor show their buttons.
+#[test]
+fn the_cards_under_the_one_on_the_pointer_are_left_alone() {
+    let mut runtime = cards();
+    let quiet = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let list = all.find(|one| one.key.as_deref() == Some("threads"));
+        list.expect("the list").inert
+    };
+    let first = card(&runtime, "t30").0;
+    assert!(!quiet(&runtime));
+    let at = take(&mut runtime, first, 30.0, [0.0, 200.0]);
+    settle(&mut runtime);
+    assert!(quiet(&runtime));
+    runtime.pointer_up(at[0], at[1]);
+    settle(&mut runtime);
+    assert!(!quiet(&runtime));
+}
+
 /// Where the list makes room hangs on the pointer alone: not on the way it came, and nothing goes
 /// to and fro while it rests.
 #[test]
@@ -342,7 +361,7 @@ fn the_room_for_a_card_is_the_same_whichever_way_it_came() {
     let from = take(&mut runtime, first, 30.0, [0.0, -10.0]);
     let from = from[1] + 10.0;
     let x = first[0] + 40.0;
-    let mut at = |runtime: &mut Runtime<App>, by: f32| {
+    let at = |runtime: &mut Runtime<App>, by: f32| {
         runtime.pointer_move(x, from + by);
         settle(runtime);
         let once = card(runtime, "t27").0[1];

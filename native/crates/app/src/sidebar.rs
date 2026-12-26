@@ -217,7 +217,16 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         }
     };
     let list = match top {
-        Top::Rows(part) => rows("threads", &app.rows.from(drafted), vec![part]),
+        Top::Rows(part) => {
+            let list = rows("threads", &app.rows.from(drafted), vec![part]);
+            // The rows that the one on the pointer comes past do not light up under it, nor show
+            // their buttons. The viewport takes what is let go.
+            if app.drags_in_cards() {
+                list.inert()
+            } else {
+                list
+            }
+        }
         Top::Other(what) => what,
     };
     // It stays without drafts, so that the last one is seen leaving.
@@ -716,6 +725,12 @@ fn cards(
         let settled = thread.section == Section::Settled;
         // The place in the list of one that is on the pointer.
         let lifted = app.dragged(it);
+        // With its whole group: the line beside the rows is on the pointer too.
+        let (lifted, taken) = if app.drags_group() {
+            (None, lifted)
+        } else {
+            (lifted, None)
+        };
         let hint = hints.of(server, &thread.id);
         let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
         let two = folded && (app.main()).is_some_and(app_folders::multiline);
@@ -753,7 +768,7 @@ fn cards(
                 chosen,
                 dark,
             ),
-            lifted.map(|seen| seen > 0.0),
+            (lifted.or(taken).map(|seen| seen > 0.0), taken.is_some()),
             (
                 it.group.is_some(),
                 behind.get(&index).map(Value::to_string),
@@ -764,8 +779,12 @@ fn cards(
         );
         let member = it.group.is_some();
         // A card that is dragged away goes without its group's colour.
-        let tint = { behind.get(&index).filter(|_| tinted && lifted.is_none()) }
-            .and_then(|icon| group_icon_view::tint(look, icon));
+        let tint = {
+            behind
+                .get(&index)
+                .filter(|_| tinted && lifted.or(taken).is_none())
+        }
+        .and_then(|icon| group_icon_view::tint(look, icon));
         // A title that is being written is drawn anew with each letter.
         let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
         let title = match renaming {
@@ -838,6 +857,7 @@ fn cards(
                 let height = folders_view::OUTLINE;
                 let place = col().h(height).pb(1.0).child(body);
                 let place = thread_groups_view::member(look, place, member, tint);
+                let place = faint(place, taken);
                 if settled {
                     takes_place(place, Marker::SettledHeader)
                 } else {
@@ -892,7 +912,7 @@ fn cards(
                     .pb(PITCH - CARD - CARD_TOP)
                     .pt(CARD_TOP)
                     .child(faint(card, lifted));
-                thread_groups_view::member(look, place, member, tint)
+                faint(thread_groups_view::member(look, place, member, tint), taken)
             }
         };
         match renaming {
@@ -1293,8 +1313,9 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             .key("drop-verb")
             .pin(None, Some(8.0), Some(8.0), None)
             .h(20.0)
-            .px(6.0)
-            .radius(6.0)
+            // It covers what the card says of its state.
+            .min_w(88.0)
+            .justify_end()
             .items_center()
             .fill(look.raised)
             .label(verb.words())

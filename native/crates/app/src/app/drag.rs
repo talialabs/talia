@@ -319,6 +319,11 @@ impl App {
         self.dragging.moving.is_some()
     }
 
+    /// It is a heading, with its group.
+    pub(crate) fn drags_group(&self) -> bool {
+        { self.dragging.moving.as_ref() }.is_some_and(|it| it.heading.is_some())
+    }
+
     /// Whether letting go now would put what is dragged somewhere else in the cards.
     #[must_use]
     pub fn makes_room(&self) -> bool {
