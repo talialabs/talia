@@ -1587,6 +1587,7 @@ impl Main {
             })
             .collect();
         lines.sort();
+        lines.push(self.hosting_in_words());
         for doorway in self.browser.here.doors.values() {
             lines.push(format!(
                 "door {} listens={} given={} why={:?}\n",

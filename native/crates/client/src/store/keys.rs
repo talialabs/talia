@@ -1001,8 +1001,17 @@ impl Keys {
                 .sign(request.headers_mut(), &Method::GET, path)
                 .map_err(Unopened::Failed)?;
             let stream: Box<dyn transport::Stream> = Box::new(stream);
-            let opened = tokio_tungstenite::client_async(request, stream).await;
-            Ok(opened.map_err(|error| failed(&error))?.0)
+            match tokio_tungstenite::client_async(request, stream).await {
+                Ok((socket, _)) => Ok(socket),
+                // The server's own words say more than the number.
+                Err(tungstenite::Error::Http(refused)) => {
+                    let words = refused.body().as_deref().map(String::from_utf8_lossy);
+                    let words = words.unwrap_or_default();
+                    let words: String = words.chars().take(300).collect();
+                    Err(Unopened::Failed(format!("{} {words}", refused.status())))
+                }
+                Err(error) => Err(failed(&error)),
+            }
         };
         tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
             .await

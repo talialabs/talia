@@ -598,7 +598,8 @@ agent_tab() {
   pid=
   for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
   if [ -z "$pid" ] || ! said "$log" "talia: a thread is open"; then error "agent: the app shows no thread"; return; fi
-  sleep 5
+  # If not, the line says why. The app has just signed in anew here, as at everybody's first start.
+  shows "the app draws the tabs that agents open" '^host open=true'
   in_front
   press_field
   # All that an agent does, with the tab where the round says.

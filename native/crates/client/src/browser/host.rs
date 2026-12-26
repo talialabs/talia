@@ -29,7 +29,10 @@ mod tests;
 const PATH: &str = "/api/preview/app";
 const SOCKET: &str = "preview-app.sock";
 const IDENTITY: &str = "environment-id";
-/// Until it is tried again where another app has the tabs, or the connection broke.
+/// Until it is tried again where another app has the tabs, or the connection broke: soon at first,
+/// since the server may only not have seen yet that this app's connection before is over, and each
+/// time twice as long up to the second one. An agent's page opens in the server's browser meanwhile.
+const SOON: Duration = Duration::from_millis(200);
 const AGAIN: Duration = Duration::from_secs(10);
 /// So long after an agent's last word its page counts as looked at.
 const LINGERS: Duration = Duration::from_secs(60);
@@ -78,6 +81,8 @@ struct State {
     new: Vec<(Driver, mpsc::UnboundedReceiver<String>)>,
     /// To the server, while there is a connection.
     out: Option<mpsc::UnboundedSender<String>>,
+    /// Why there is none.
+    why: Option<String>,
     said: Vec<Said>,
     /// The threads in which an agent works.
     working: HashSet<String>,
@@ -88,6 +93,31 @@ struct Shared {
     wake: Box<dyn Fn() + Send + Sync>,
     state: Mutex<State>,
     came: tokio::sync::Notify,
+    /// Held by the run that serves. When the app signs in anew, the next one begins before the one
+    /// before has ended.
+    turn: tokio::sync::Mutex<()>,
+}
+
+/// While a run serves. The connection is over with it, before the next one may begin.
+struct Turn<'a> {
+    host: &'a Host,
+    _turn: tokio::sync::MutexGuard<'a, ()>,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        self.host.lock().out = None;
+    }
+}
+
+/// In words, for who wonders why the server's own browser has the tabs.
+fn in_words(why: Unopened) -> String {
+    match why {
+        Unopened::Failed(why) | Unopened::Blocked(why, _) | Unopened::Unapproved(why) => why,
+        Unopened::OtherServer => "the server in this computer's data folder is another one".into(),
+        Unopened::SignIn => "this app has no sign-in of its own to the server".into(),
+        _ => "the server cannot be asked".into(),
+    }
 }
 
 /// Its clones are the same one.
@@ -149,6 +179,7 @@ impl Host {
             wake: Box::new(wake),
             state: Mutex::default(),
             came: tokio::sync::Notify::new(),
+            turn: tokio::sync::Mutex::default(),
         }))
     }
 
@@ -167,6 +198,12 @@ impl Host {
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.lock().out.is_some()
+    }
+
+    /// Why the server does not know this app so, once that was tried.
+    #[must_use]
+    pub fn why_not(&self) -> Option<String> {
+        self.lock().why.clone()
     }
 
     /// The app has a page for this tab, which the server may drive from now on.
@@ -328,7 +365,8 @@ impl Host {
     }
 
     /// Serves until the sender of `inbox` is dropped or the session is over. It says [`Seen::Open`]
-    /// when the server has taken this app in, and [`Seen::Lost`] when it does not know it any more.
+    /// when the server has taken this app in, and [`Seen::Lost`] when it does not know it any more or
+    /// does not take it in: [`Host::why_not`].
     pub(crate) async fn run(
         self,
         keys: Keys,
@@ -342,12 +380,20 @@ impl Host {
                 () = session.over() => {}
             }
         };
+        let serves = async {
+            let _turn = Turn {
+                host: &self,
+                _turn: self.0.turn.lock().await,
+            };
+            tokio::select! {
+                () = self.drivers() => {}
+                () = self.connections(&keys, &tell) => {}
+            }
+        };
         tokio::select! {
-            () = self.drivers() => {}
-            () = self.connections(&keys, &tell) => {}
+            () = serves => {}
             () = over => {}
         }
-        self.lock().out = None;
     }
 
     /// The pages have nobody yet who answers for them. What the connection before still waited for is
@@ -382,26 +428,49 @@ impl Host {
     }
 
     async fn connections(&self, keys: &Keys, tell: &Arc<dyn Fn(Seen) + Send + Sync>) {
-        while keys.connected().await.is_ok() {
+        let mut pause = SOON;
+        while let Ok(number) = keys.connected().await {
             let opened = match identity(&self.0.folder) {
                 Some(id) if id == keys.environment_id() => {
                     keys.socket_in(&self.0.folder.join(SOCKET), PATH).await
                 }
                 _ => Err(Unopened::OtherServer),
             };
-            if let Ok(socket) = opened {
-                let carried = self.carry(socket, tell);
-                tokio::select! {
-                    () = carried => {}
-                    () = keys.lost() => {}
+            match opened {
+                Ok(socket) => {
+                    let since = Instant::now();
+                    let carried = self.carry(socket, tell);
+                    tokio::select! {
+                        () = carried => {}
+                        () = keys.lost_after(number) => {}
+                    }
+                    if since.elapsed() >= AGAIN {
+                        pause = SOON;
+                    }
+                    {
+                        let mut state = self.lock();
+                        state.out = None;
+                        state.why = Some("the connection to the server ended".into());
+                    }
+                    tell(Seen::Lost);
                 }
-                self.lock().out = None;
-                tell(Seen::Lost);
+                Err(why) => {
+                    let why = Some(in_words(why));
+                    let is_new = {
+                        let mut state = self.lock();
+                        let is_new = state.why != why;
+                        state.why = why;
+                        is_new
+                    };
+                    if is_new {
+                        tell(Seen::Lost);
+                    }
+                }
             }
             // An older server has no such socket, and another app may have the tabs.
             tokio::select! {
-                () = tokio::time::sleep(AGAIN) => {}
-                () = keys.lost() => {}
+                () = tokio::time::sleep(pause) => pause = (pause * 2).min(AGAIN),
+                () = keys.lost_after(number) => pause = SOON,
             }
         }
     }
@@ -419,6 +488,7 @@ impl Host {
                 }
             }
             state.out = Some(out);
+            state.why = None;
         }
         tell(Seen::Open);
         let up = async {

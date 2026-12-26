@@ -81,6 +81,20 @@ impl Main {
             && self.kept_store().is_some()
     }
 
+    /// For a trial: whether an agent's page comes here, and why not.
+    pub(super) fn hosting_in_words(&self) -> String {
+        let hosting = &self.browser.here.hosting;
+        let why = match &hosting.host {
+            Some(host) => host.why_not(),
+            None if !browser_settings::on_this_computer(self.device()) => {
+                Some("the setting is off".into())
+            }
+            None if hosting.state.is_none() => Some("the server is not on this computer".into()),
+            None => self.why_not_here().map(str::to_owned),
+        };
+        format!("host open={} why={why:?}\n", hosting.is_open)
+    }
+
     /// Stands for the app of the server on this computer as long as that is wanted.
     pub(super) fn tend_hosting(&mut self) {
         if !self.hosts() {
@@ -149,6 +163,11 @@ impl Main {
             hosting.number = None;
         }
         let is_open = hosting.is_open;
+        if is_open {
+            eprintln!("talia: agents work in this app's browser tabs");
+        } else if let Some(why) = { hosting.host.as_ref() }.and_then(Host::why_not) {
+            eprintln!("talia: agents do not work in this app's browser tabs now: {why}");
+        }
         self.draws_tabs(is_open);
         self.sync_browser();
     }

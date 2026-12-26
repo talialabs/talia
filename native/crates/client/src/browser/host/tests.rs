@@ -26,11 +26,14 @@ fn key(tab: &str) -> Key {
     ("thread".into(), tab.into())
 }
 
-fn stage(environment: &str) -> Stage {
-    let folder = tempfile::tempdir().expect("a folder");
-    std::fs::write(folder.path().join(IDENTITY), format!("{environment}\n")).expect("an identity");
-    let listener = UnixListener::bind(folder.path().join(SOCKET)).expect("a socket");
-    let host = Host::new(folder.path().to_owned(), || {});
+/// The host serves for a client of its own.
+fn serves(
+    host: &Host,
+) -> (
+    Gate,
+    mpsc::UnboundedSender<String>,
+    mpsc::UnboundedReceiver<Seen>,
+) {
     let session = Session {
         origin: "http://127.0.0.1:1".into(),
         environment_id: "here".into(),
@@ -45,12 +48,21 @@ fn stage(environment: &str) -> Stage {
     let mut gate = Gate::new(session.clone(), crate::Trust::default());
     gate.open(Route::paired(&session.origin.clone(), session));
     tokio::spawn(host.clone().run(gate.keys(), inbox, tell));
+    (gate, runs, seen)
+}
+
+fn stage(environment: &str) -> Stage {
+    let folder = tempfile::tempdir().expect("a folder");
+    std::fs::write(folder.path().join(IDENTITY), format!("{environment}\n")).expect("an identity");
+    let listener = UnixListener::bind(folder.path().join(SOCKET)).expect("a socket");
+    let host = Host::new(folder.path().to_owned(), || {});
+    let (_gate, _runs, seen) = serves(&host);
     Stage {
         folder,
         listener,
         host,
-        _gate: gate,
-        _runs: runs,
+        _gate,
+        _runs,
         seen,
     }
 }
@@ -146,6 +158,48 @@ async fn the_server_drives_the_tabs_that_the_app_has_and_no_other() {
     drop(server);
     assert_eq!(stage.seen.recv().await, Some(Seen::Lost));
     assert!(!stage.host.is_open());
+}
+
+/// When the app signs in anew, another client has the host while the one before still ends.
+#[tokio::test]
+async fn who_signs_in_anew_goes_on_as_the_one_that_draws() {
+    let mut stage = stage("here");
+    let _driver = stage.host.attach(&key("1"), || {});
+    let mut before = stage.takes_in().await;
+    assert_eq!(next(&mut before).await["type"], "attached");
+    let (gate, runs, seen) = serves(&stage.host);
+    // The server has one place, and this one still holds it.
+    let early = tokio::time::timeout(Duration::from_millis(100), stage.listener.accept());
+    assert!(early.await.is_err());
+    (stage._gate, stage._runs, stage.seen) = (gate, runs, seen);
+    let mut server = stage.takes_in().await;
+    assert_eq!(next(&mut server).await["type"], "attached");
+    // The end of the one before took nothing from this one.
+    stage.host.detach(&key("1"));
+    assert_eq!(next(&mut server).await["type"], "detached");
+    assert!(stage.host.is_open());
+}
+
+/// The server has not seen yet that the app's connection before is over.
+#[tokio::test]
+async fn who_is_refused_says_why_and_comes_again_soon() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let mut stage = stage("here");
+    let (mut stream, _) = stage.listener.accept().await.expect("it comes");
+    let mut asked = [0; 4096];
+    let _ = stream.read(&mut asked).await.expect("a request");
+    let refusal = "HTTP/1.1 409 Conflict\r\ncontent-length: 19\r\n\r\nAnother app has them";
+    stream.write_all(refusal.as_bytes()).await.expect("sent");
+    drop(stream);
+    assert_eq!(stage.seen.recv().await, Some(Seen::Lost));
+    let why = stage.host.why_not().expect("why");
+    assert!(why.contains("409"), "{why}");
+    let again = tokio::time::timeout(AGAIN / 2, stage.takes_in()).await;
+    assert!(
+        again.is_ok(),
+        "an agent's page would open elsewhere so long"
+    );
+    assert_eq!(stage.host.why_not(), None);
 }
 
 /// The server counts from one for each connection to a page. What the one before still waits for
