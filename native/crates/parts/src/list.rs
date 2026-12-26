@@ -12,7 +12,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 use std::time::Duration;
 
-use rune::{Color, Curve, El, Live, ScrollPos, Spring, Transition, col, el};
+use rune::{Anim, Color, Curve, El, Live, ScrollPos, Spring, Transition, col, el};
 
 use crate::values::{
     CONTROL, DROP, FAR, HERE, MOST, SHIFT, UNSEEN, USUAL, WAY, coming, ease, even, leaving, out,
@@ -676,6 +676,12 @@ pub fn over(part: El) -> El {
 pub fn under(part: El) -> El {
     part.group_opacity(1.0, 0.0)
         .group_motion(even(USUAL), even(USUAL))
+}
+
+/// `part`, which changes with the pointer on its row at once instead of fading.
+#[must_use]
+pub fn at_once(part: El) -> El {
+    part.group_motion(Anim::INSTANT, Anim::INSTANT)
 }
 
 /// How a list gets from one order to the next.
