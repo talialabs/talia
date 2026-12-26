@@ -6,7 +6,7 @@
 //! for longer than [`LIMIT`]. The other pages of an open thread are laid out one after another
 //! behind it, the nearest first, before the reader comes to them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
@@ -72,6 +72,8 @@ impl Lane {
 pub(super) struct Rooms {
     store: Option<Store>,
     exact: HashMap<(String, u32, String), (f32, String)>,
+    /// Those of [`Rooms::exact`] that are not written, because the window only passed that width.
+    passed: HashSet<(String, u32, String)>,
     /// In whichever look it was drawn last.
     latest: HashMap<(String, u32), f32>,
     lanes: HashMap<Spot, Lane>,
@@ -171,7 +173,9 @@ impl Rooms {
         // One that a window only passed through as it was resized is not worth keeping.
         if let Some(before) = before.filter(|before| before.rests > now) {
             let (width, stamp) = (whole(before.size.width), &before.stamp);
-            self.fresh.retain(|one| one.1 != width || one.2 != *stamp);
+            let is_passed = |one: &mut Height| one.1 == width && one.2 == *stamp;
+            let passed = self.fresh.extract_if(.., is_passed);
+            self.passed.extend(passed.map(|one| (one.0, one.1, one.2)));
         }
         let rests = before.map_or(now, |_| now + REST);
         let lane = Lane::new(size, screen, look.clone(), rests);
@@ -184,7 +188,8 @@ impl Rooms {
         let lane = self.lanes.get(spot).filter(|lane| lane.size == size);
         let Some(lane) = lane else { return };
         let of = (page.clone(), whole(size.width), lane.stamp.clone());
-        let known = self.exact.get(&of);
+        let was_passed = self.passed.remove(&of);
+        let known = self.exact.get(&of).filter(|_| !was_passed);
         if known.is_none_or(|(tall, why)| tall.to_bits() != height.to_bits() || why != lacks) {
             let new = (of.0, of.1, of.2, height, lacks.to_owned());
             self.fresh.push(new.clone());
@@ -418,17 +423,21 @@ impl Main {
             let spot = main.conversation_spot();
             let own = &main.html.own;
             let seen = main.navigate.seen.start;
+            let lane = own.rooms.lanes.get(&spot).cloned();
             let waits = main.pages_of_thread().filter(|(_, page)| {
                 let name = &page.attachment;
-                // One that is open keeps what the person did in it.
-                let is_open = |one: &Shown| one.is_awaited() || one.is_open();
+                // One that is open keeps what the person did in it, but in another look it is
+                // opened anew anyway.
+                let is_open = |one: &Shown| {
+                    let is_alike = lane.as_ref().is_none_or(|lane| one.looks_as(lane));
+                    one.is_awaited() || one.is_open() && is_alike
+                };
                 own.failed(name).is_none()
                     && own.rooms.exact(spot, name).is_none()
                     && !own.get(spot, name).is_some_and(is_open)
             });
             let next = waits.min_by_key(|(at, _)| at.abs_diff(seen));
             let next = next.map(|(_, page)| page.attachment.clone());
-            let lane = own.rooms.lanes.get(&spot).cloned();
             if lane.as_ref().is_some_and(|lane| lane.rests > now) {
                 return;
             }

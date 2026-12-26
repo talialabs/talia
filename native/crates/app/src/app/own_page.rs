@@ -172,10 +172,11 @@ impl Shown {
 
     /// Whether it was laid out as pages stand there now.
     pub(super) fn stands(&self, lane: &Lane) -> bool {
-        self.laid.is_some()
-            && !self.is_new
-            && self.size == Some(lane.size)
-            && self.look.as_ref() == Some(&lane.look)
+        self.laid.is_some() && !self.is_new && self.size == Some(lane.size) && self.looks_as(lane)
+    }
+
+    pub(super) fn looks_as(&self, lane: &Lane) -> bool {
+        self.look.as_ref() == Some(&lane.look)
     }
 
     /// Whether its place is on the screen, or was laid out for it and waits for its first picture.
@@ -430,7 +431,7 @@ impl State {
                 && key.0 == spot
                 && one.visible.is_empty()
                 && one.size != Some(lane.size)
-                && one.look.as_ref() == Some(&lane.look)
+                && one.looks_as(lane)
             {
                 one.size = Some(lane.size);
                 one.screen = lane.screen;
