@@ -490,10 +490,10 @@ fn told(runtime: &Runtime<App>) -> Vec<(String, String, Value)> {
 
 /// Drags the element of one key onto that of another, and lets it go.
 fn drag(runtime: &mut Runtime<App>, from: &str, onto: &str) {
-    assert!(carry(runtime, from, onto), "no line over {onto}");
+    assert!(carry(runtime, from, onto), "no room at {onto}");
 }
 
-/// The same; whether a line showed a place there.
+/// The same; whether the list made room there.
 fn carry(runtime: &mut Runtime<App>, from: &str, onto: &str) -> bool {
     let rect = |runtime: &Runtime<App>, key: &str| {
         let elements = runtime.elements();
@@ -510,10 +510,10 @@ fn carry(runtime: &mut Runtime<App>, from: &str, onto: &str) -> bool {
     let to = to + height / 2.0;
     runtime.pointer_move(x + 40.0, to);
     settle(runtime);
-    let line = runtime.find("drop-line").is_some();
+    let place = runtime.state.makes_room();
     runtime.pointer_up(x + 40.0, to);
     settle(runtime);
-    line
+    place
 }
 
 /// The empty space between the last row of the list and the shelves.
@@ -610,7 +610,7 @@ fn a_settled_thread_of_a_group_further_up_is_not_taken_below_the_list() {
         runtime.click(closed);
         settle(&mut runtime);
     }
-    assert!(!carry(&mut runtime, "t3/card", SPACE), "a line");
+    assert!(!carry(&mut runtime, "t3/card", SPACE), "room");
     assert!(kinds(&runtime, "t3").is_empty());
     // It can be dragged all the same.
     drag(&mut runtime, "t3/card", "Drop to pin");

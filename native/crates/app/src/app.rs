@@ -32,6 +32,7 @@ pub mod browser_settings_profiles;
 pub mod browser_style;
 mod calls;
 mod came_back;
+pub(crate) mod card_drag;
 pub mod carry;
 pub mod changes;
 mod children;

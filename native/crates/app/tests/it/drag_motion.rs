@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native_client::shell::Section;
+use talia_native_client::shell::short_drag::Verb;
 
 use crate::drag::order;
 use crate::list_motion::{pin, put, told};
@@ -284,8 +285,262 @@ fn a_card_let_go_at_the_right_edge_of_a_shelf_opens_nothing() {
     near(card(&runtime, "t30").0[1], top);
 }
 
+/// From one card to the next.
+fn card_pitch(runtime: &Runtime<App>) -> f32 {
+    card(runtime, "t28").0[1] - card(runtime, "t29").0[1]
+}
+
 #[test]
-fn a_card_let_go_glides_from_the_pointer_and_the_others_make_room() {
+fn the_cards_give_way_to_the_one_on_the_pointer() {
+    let mut runtime = cards();
+    let ((first, _), high) = (card(&runtime, "t30"), card_pitch(&runtime));
+    let top = |runtime: &Runtime<App>, id: &str| card(runtime, id).0[1];
+    // Less than half a card: nothing makes room yet.
+    let at = take(&mut runtime, first, 30.0, [0.0, high * 0.4]);
+    settle(&mut runtime);
+    near(top(&runtime, "t29"), first[1] + high);
+    // More than that: the next one goes up in 200 ms.
+    runtime.pointer_move(at[0], at[1] + high * 0.2);
+    runtime.frame(0.0);
+    near(top(&runtime, "t29"), first[1] + high);
+    frames(&mut runtime, 6);
+    between(top(&runtime, "t29"), first[1] + high, first[1]);
+    near(top(&runtime, "t28"), first[1] + 2.0 * high);
+    frames(&mut runtime, 7);
+    near(top(&runtime, "t29"), first[1]);
+    // What is kept there for the one on the pointer is not seen.
+    let (room, seen) = card(&runtime, "t30");
+    near(room[1], first[1] + high);
+    near(seen, 0.0);
+
+    // Back before that has gone far: it turns where it is.
+    runtime.pointer_move(at[0], at[1]);
+    frames(&mut runtime, 5);
+    let turned = top(&runtime, "t29");
+    between(turned, first[1], first[1] + high);
+    runtime.pointer_move(at[0], at[1] + high * 0.2);
+    runtime.frame(0.0);
+    near(top(&runtime, "t29"), turned);
+    settle(&mut runtime);
+    near(top(&runtime, "t29"), first[1]);
+    // Off the list the row is seen in its old place again.
+    let [x, _, wide, _] = list_rect(&runtime);
+    runtime.pointer_move(x + wide + 60.0, at[1]);
+    settle(&mut runtime);
+    near(top(&runtime, "t29"), first[1] + high);
+    let (home, seen) = card(&runtime, "t30");
+    near(home[1], first[1]);
+    near(seen, 0.5);
+}
+
+/// The rows that the one on the pointer comes past do not light up, nor show their buttons.
+#[test]
+fn the_cards_under_the_one_on_the_pointer_are_left_alone() {
+    let mut runtime = cards();
+    let quiet = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let list = all.find(|one| one.key.as_deref() == Some("threads"));
+        list.expect("the list").inert
+    };
+    let first = card(&runtime, "t30").0;
+    assert!(!quiet(&runtime));
+    let at = take(&mut runtime, first, 30.0, [0.0, 200.0]);
+    settle(&mut runtime);
+    assert!(quiet(&runtime));
+    runtime.pointer_up(at[0], at[1]);
+    settle(&mut runtime);
+    assert!(!quiet(&runtime));
+}
+
+/// Where the list makes room hangs on the pointer alone: not on the way it came, and nothing goes
+/// to and fro while it rests.
+#[test]
+fn the_room_for_a_card_is_the_same_whichever_way_it_came() {
+    let mut runtime = cards();
+    let ((first, _), high) = (card(&runtime, "t27"), card_pitch(&runtime));
+    let from = take(&mut runtime, first, 30.0, [0.0, -10.0]);
+    let from = from[1] + 10.0;
+    let x = first[0] + 40.0;
+    let at = |runtime: &mut Runtime<App>, by: f32| {
+        runtime.pointer_move(x, from + by);
+        settle(runtime);
+        let once = card(runtime, "t27").0[1];
+        // The same place again, and a hair beside it.
+        runtime.pointer_move(x + 1.0, from + by);
+        settle(runtime);
+        near(card(runtime, "t27").0[1], once);
+        assert!(
+            (once - first[1] - by).abs() <= high / 2.0 + 0.75,
+            "{by}: {once}"
+        );
+        once
+    };
+    let ways: Vec<f32> = (-11..=11).map(|step| step as f32 * 19.0).collect();
+    let down: Vec<f32> = ways.iter().map(|by| at(&mut runtime, *by)).collect();
+    let mut up: Vec<f32> = ways.iter().rev().map(|by| at(&mut runtime, *by)).collect();
+    up.reverse();
+    assert_eq!(down, up);
+}
+
+/// One edge is the end of the pinned and the start of the active: the way over it says which.
+#[test]
+fn a_pinned_card_is_unpinned_a_little_below_the_last_pinned_one() {
+    let mut runtime = cards();
+    told(&mut runtime, |shell| {
+        for id in ["t29", "t30"] {
+            pin(shell, id);
+        }
+    });
+    settle(&mut runtime);
+    let ((second, _), high) = (card(&runtime, "t29"), card_pitch(&runtime));
+    let verb = |runtime: &Runtime<App>| runtime.state.drop_verb();
+    let at = take(&mut runtime, second, 30.0, [0.0, high * 0.1]);
+    settle(&mut runtime);
+    assert_eq!(verb(&runtime), None);
+    runtime.pointer_move(at[0], at[1] + high * 0.25);
+    settle(&mut runtime);
+    assert_eq!(verb(&runtime), Some(Verb::Unpin));
+    // It stays so on its way back over the edge, until it is as far above.
+    runtime.pointer_move(at[0], at[1]);
+    settle(&mut runtime);
+    assert_eq!(verb(&runtime), Some(Verb::Unpin));
+    runtime.pointer_move(at[0], at[1] - high * 0.45);
+    settle(&mut runtime);
+    assert_eq!(verb(&runtime), None);
+    runtime.pointer_move(at[0], at[1] + high * 0.25);
+    settle(&mut runtime);
+    let pinned = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.view.shell.thread("t29").expect("the thread").pinned
+    };
+    assert!(pinned(&runtime), "nothing is told before it is let go");
+    runtime.pointer_up(at[0], at[1] + high * 0.25);
+    settle(&mut runtime);
+    near(card(&runtime, "t29").0[1], second[1]);
+    let unpin = |runtime: &Runtime<App>, id: &str| {
+        let row = format!("/{id}/card/");
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.path.contains(&row) && one.path.ends_with("/unpin"))
+    };
+    assert!(unpin(&runtime, "t30") && !unpin(&runtime, "t29"));
+}
+
+/// The cards of these threads alone.
+fn few(ids: &[&str]) -> Runtime<App> {
+    let mut runtime = cards();
+    told(&mut runtime, |shell| {
+        shell.threads.retain(|row| ids.contains(&row.id.as_str()));
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn the_only_pinned_card_goes_to_where_nothing_is_active() {
+    let mut runtime = few(&["t30", "t1"]);
+    told(&mut runtime, |shell| {
+        pin(shell, "t30");
+        put(shell, "t1", Section::Settled);
+    });
+    settle(&mut runtime);
+    let first = card(&runtime, "t30").0;
+    let at = take(&mut runtime, first, 30.0, [0.0, 10.0]);
+    settle(&mut runtime);
+    assert_eq!(runtime.state.drop_verb(), None);
+    assert!(runtime.find("Drop here").is_some(), "no place for it");
+    runtime.pointer_move(at[0], at[1] + first[3]);
+    settle(&mut runtime);
+    assert_eq!(runtime.state.drop_verb(), Some(Verb::Unpin));
+    assert!(runtime.find("Drop here").is_none(), "it is there itself");
+}
+
+#[test]
+fn the_last_thread_of_a_shelf_can_be_taken_back_there() {
+    for (section, shelf, verb) in [
+        (Section::Settled, "Settled", Verb::Unsettle),
+        (Section::Snoozed, "Snoozed", Verb::Wake),
+    ] {
+        let mut runtime = few(&["t30", "t29", "t28", "t1"]);
+        told(&mut runtime, |shell| {
+            put(shell, "t1", section);
+            // Below the snoozed ones stand the settled.
+            if section == Section::Snoozed {
+                let mut row = shell.threads[2].as_ref().clone();
+                "t2".clone_into(&mut row.id);
+                row.section = Section::Settled;
+                shell.threads.push(Arc::new(row));
+            }
+        });
+        settle(&mut runtime);
+        runtime.click(shelf);
+        settle(&mut runtime);
+        let (home, onto) = (card(&runtime, "t1").0, card(&runtime, "t29").0);
+        let at = take(&mut runtime, home, 14.0, [0.0, onto[1] - home[1]]);
+        settle(&mut runtime);
+        assert_eq!(runtime.state.drop_verb(), Some(verb));
+        let headed = |runtime: &Runtime<App>| {
+            let mut all = runtime.elements().into_iter();
+            all.any(|one| one.path.contains(&format!("/{shelf}-line")) && !one.exiting)
+        };
+        assert!(headed(&runtime), "{shelf} is gone");
+        runtime.pointer_move(at[0], home[1] + 14.0);
+        settle(&mut runtime);
+        assert!(!runtime.state.makes_room(), "{shelf}: not at home");
+        near(card(&runtime, "t1").0[1], home[1]);
+    }
+}
+
+/// What is told is what was shown, also when another thread came meanwhile.
+#[test]
+fn a_thread_that_comes_under_a_drag_does_not_change_where_the_card_goes() {
+    let mut runtime = few(&["t30", "t29", "t28", "t27"]);
+    let (first, last) = (card(&runtime, "t30").0, card(&runtime, "t27").0);
+    let at = take(&mut runtime, first, 30.0, [0.0, last[1] - first[1]]);
+    settle(&mut runtime);
+    told(&mut runtime, |shell| {
+        let mut row = shell.threads[0].as_ref().clone();
+        "t31".clone_into(&mut row.id);
+        shell.threads.insert(0, Arc::new(row));
+    });
+    settle(&mut runtime);
+    let tops = |runtime: &Runtime<App>| {
+        ["t31", "t29", "t28", "t27", "t30"].map(|id| card(runtime, id).0[1])
+    };
+    let shown = tops(&runtime);
+    assert!(shown.is_sorted(), "{shown:?}");
+    runtime.pointer_up(at[0], at[1]);
+    settle(&mut runtime);
+    assert_eq!(tops(&runtime), shown);
+}
+
+/// While it is held a thread is drawn in the group it would join, which its heading counts.
+#[test]
+fn a_card_over_a_group_is_shown_in_it_before_it_is_let_go() {
+    let mut runtime = scene("thread-groups");
+    let said = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        let mut names = all.filter_map(|one| one.accessible_name);
+        names.any(|name| name.starts_with("Lamps, 3"))
+    };
+    assert!(!said(&runtime));
+    let ((from, _), (onto, _)) = (card(&runtime, "t4"), card(&runtime, "t3"));
+    let middle = |of: [f32; 4]| of[1] + of[3] / 2.0;
+    take(
+        &mut runtime,
+        from,
+        from[3] / 2.0,
+        [0.0, middle(onto) - middle(from)],
+    );
+    settle(&mut runtime);
+    assert!(said(&runtime));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!said(&runtime));
+    near(card(&runtime, "t4").0[1], from[1]);
+}
+
+#[test]
+fn a_card_let_go_glides_from_the_pointer_to_its_place() {
     let mut runtime = cards();
     let (first, _) = card(&runtime, "t30");
     let high = card(&runtime, "t28").0[1] - card(&runtime, "t29").0[1];
@@ -298,14 +553,15 @@ fn a_card_let_go_glides_from_the_pointer_and_the_others_make_room() {
     near(there[0], first[0] + 25.0);
     near(there[1], first[1] + high + 20.0);
     near(opacity, 1.0);
-    near(card(&runtime, "t29").0[1], first[1] + high);
+    // The others are where they were all along.
+    near(card(&runtime, "t29").0[1], first[1]);
     frames(&mut runtime, 4);
     between(
         card(&runtime, "t30").0[1],
         first[1] + high + 20.0,
         first[1] + high,
     );
-    between(card(&runtime, "t29").0[1], first[1] + high, first[1]);
+    near(card(&runtime, "t29").0[1], first[1]);
     frames(&mut runtime, 6);
     near(card(&runtime, "t30").0[1], first[1] + high);
     near(card(&runtime, "t30").0[0], first[0]);
@@ -332,6 +588,7 @@ fn a_card_held_at_the_edge_scrolls_the_list() {
     let mut runtime = cards();
     let (first, _) = card(&runtime, "t30");
     let [_, top, _, high] = list_rect(&runtime);
+    let (further, pitch) = (card(&runtime, "t22").0[1], card_pitch(&runtime));
     take(
         &mut runtime,
         first,
@@ -339,9 +596,17 @@ fn a_card_held_at_the_edge_scrolls_the_list() {
         [0.0, top + high - 4.0 - first[1] - 30.0],
     );
     frames(&mut runtime, 60);
-    // At most 600 a second.
-    let scrolled = first[1] - card(&runtime, "t30").0[1];
+    // At most 600 a second, and it went up by one place besides.
+    let scrolled = further - pitch - card(&runtime, "t22").0[1];
     assert!((200.0..=620.0).contains(&scrolled), "{scrolled}");
+    // The room for it is under it all the way.
+    let (room, seen) = card(&runtime, "t30");
+    near(seen, 0.0);
+    let held = top + high - 4.0 - 30.0;
+    assert!(
+        (room[1] - held).abs() <= pitch / 2.0 + 10.0,
+        "{room:?}, held at {held}"
+    );
 }
 
 #[test]
