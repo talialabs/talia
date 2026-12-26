@@ -529,11 +529,13 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     these as tried on macOS 15 and 26 and WebKitGTK 2.50 and 2.52. A public page gets to `localhost` as in Chromium when the
     server is on this computer.
   - The two places of the server have one whole list each, and the tab is never without either.
-  - What is left: WebKit follows a redirect of a synchronous `XMLHttpRequest` without asking the rules (`NetworkLoadChecker.cpp`
-    asks them for pings only), so a public page can send one request that way, also to `localhost`, and read the answer if the
-    device allows every site to. Nothing in WebKit switches that off, and its own `LocalNetworkAccess` does nothing yet. A rule sees the name and not the address it leads to, so a public name that leads into the network gets
-    through (Chromium looks at the address). The page in the address field counts, so a public frame inside a page of there
-    may ask, and an empty window (`about:blank`) that a page of there opens may not. A page can send the whole tab there, as in Chromium. WebRTC is not covered.
+  - What is left. WebKit follows a redirect of a synchronous `XMLHttpRequest` without asking the rules
+    (`NetworkLoadChecker.cpp` asks them for pings only). So a public page can send requests that way, also to
+    `localhost`, and read an answer if the device lets every site read it. Nothing in WebKit switches that off, and its own
+    `LocalNetworkAccess` does nothing yet (tried on 2.50).
+  - A rule sees the name and not the address it leads to, so a public name that leads into the network gets through
+    (Chromium looks at the address). The page in the address field counts, so a public frame inside a page of there may ask, and an
+    empty window that such a page opens may not. A page can send the whole tab there, as in Chromium. WebRTC is not covered.
 - The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
   that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
   microphone, place and notifications are refused. A download goes into a folder of this run, under a
