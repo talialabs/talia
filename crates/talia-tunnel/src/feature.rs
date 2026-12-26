@@ -233,7 +233,7 @@ impl Keeper {
             Arc::clone(&self.env.clock),
         );
         if matches!(whose, Whose::Lent(_)) {
-            connector = connector.lent();
+            connector = connector.lent(self.lent.restarts());
         }
         let mut state: watch::Receiver<State> = connector.state();
         let mut program = connector.running();
