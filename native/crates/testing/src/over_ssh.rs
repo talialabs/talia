@@ -34,6 +34,10 @@ serve)
     echo "This version does not start." >&2
     exit 1
   fi
+  if [ -e "$here/cannot-be-asked" ]; then
+    # Such a server never replaces itself, and says so in the words of the older ones.
+    export T3CODE_DEV_ALLOWED_ORIGINS=http://127.0.0.1:9
+  fi
   ;;
 esac
 exec "$here/server" "$@"
@@ -134,6 +138,18 @@ impl TwoReleases {
     pub fn new_one_starts(&self, starts: bool) {
         let broken = self.0.join(".local/share/talia-apps/2222222/broken");
         Self::put(&broken, !starts);
+    }
+
+    /// From its next start on, the server of the older release says that it was started by hand and
+    /// cannot be updated from outside, as the servers did that could not be asked yet.
+    ///
+    /// # Panics
+    /// When that cannot be written.
+    pub fn old_one_cannot_be_asked(&self) {
+        let file = self
+            .0
+            .join(".local/share/talia-apps/1111111/cannot-be-asked");
+        Self::put(&file, true);
     }
 
     fn put(file: &Path, on: bool) {
