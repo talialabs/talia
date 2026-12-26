@@ -411,7 +411,7 @@ and without the folder there is nothing of this.
 
 `talia import` is for a new talia. One that has threads of its own takes in the rest while it runs:
 
-- **T3 Code**: in the app, Settings → Projects → "Import from T3 Code", also in the welcome. On the web page ask an agent
+- **T3 Code**: in the app, Settings → Projects → "Import from T3 Code", also at the end of the first start. On the web page ask an agent
   of Claude Code or Codex in a new thread: "Import everything from T3 Code into talia". The agent first says what would
   come. Nothing happens until you say yes to the card in its thread, and what is here is never changed. It can be done again
   later: then only what is new comes. What was said since in a thread that is here already does not come.

@@ -708,6 +708,47 @@ fn t3_code_is_imported_by_an_agent_in_a_new_thread() {
     assert_eq!(launch["modelSelection"]["model"], "codex-model");
 }
 
+/// The first start, at the end of its agents and projects, on a server that found T3 Code.
+fn past_the_agents(provider: Value, start: &str) -> Runtime<App> {
+    let mut runtime = scene("welcome");
+    agents(&mut runtime, json!([provider]));
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert!(runtime.find("import-app").is_none(), "it is offered later");
+    press(&mut runtime, start);
+    assert!(runtime.find("other-app-page").is_some(), "the last page");
+    runtime
+}
+
+#[test]
+fn the_first_start_ends_with_the_import_from_t3_code() {
+    let models = json!({"models": [{"slug": "claude-model", "name": "It"}]});
+    let claude = || provider("claudeAgent", "Claude", models.clone());
+    let launches = |runtime: &Runtime<App>| asked(runtime, "orchestration.launchThread").len();
+
+    let mut runtime = past_the_agents(claude(), "start");
+    press(&mut runtime, "other-app-skip");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(launches(&runtime), 0);
+
+    let mut runtime = past_the_agents(claude(), "start");
+    press(&mut runtime, "other-app-import");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(launches(&runtime), 1);
+
+    // Without an agent it says what is missing, and leads back to it.
+    let away = json!({"installed": false, "status": "error"});
+    let away = provider("claudeAgent", "Claude", away);
+    let mut runtime = past_the_agents(away, "Start without an agent");
+    assert!(says(&runtime, "Claude Code or Codex does this"));
+    assert!(runtime.find("other-app-import").is_none());
+    press(&mut runtime, "other-app-back");
+    assert!(runtime.find("agents").is_some());
+}
+
 #[test]
 fn t3_code_is_not_imported_by_an_agent_that_cannot_ask() {
     let cursor = provider(

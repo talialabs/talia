@@ -374,8 +374,13 @@ impl App {
         if !main.first_run.welcome.as_ref().is_some_and(result) {
             return;
         }
-        if let Some(welcome) = main.first_run.welcome.take() {
-            main.first_run.land = welcome.listing.land;
+        let land = { main.first_run.welcome.as_mut() }.and_then(|one| one.listing.land.take());
+        // The first start has one more page where T3 Code is on this computer.
+        if !self.other_app_page(land.clone())
+            && let Some(main) = self.main_mut()
+        {
+            main.first_run.welcome = None;
+            main.first_run.land = land;
         }
         self.tell_menu_bar();
     }

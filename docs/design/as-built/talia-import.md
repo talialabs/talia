@@ -147,7 +147,8 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   deleted here stays deleted. Rows are inserted, never replaced; a thread with a row whose id is taken is left out whole and named.
 - **What was removed here stays away.** `imported.json` keeps under `came` the settings, keybindings, files (themes, attachments,
   workflow definitions) and rows (scheduled tasks, widgets, issue trackers, viewed files, workflow runs) that came, as nothing here says
-  later that they were there. The settings and keybindings of a plain `talia import` are not in it: one that somebody took back since comes
+  later that they were there; of settings and keybindings also those that are others here, or the other app's would take the place of one
+  that somebody removes. The settings and keybindings of a plain `talia import` are not in it: one that somebody took back since comes
   again. An import of before December 25, 2026 noted none of it: then whatever is older there than that import is taken to have come
   (`Shared::unnoted`). If the file cannot be read, nothing is imported.
 - **Forks** show what was said before them from the rows of the thread that they go on from. T3 Code keeps those when it is deleted there, so
@@ -155,7 +156,12 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   before, and went on there), the fork does not come either. A side chat shows nothing of before, so there the turn does not matter.
 - **Workflow runs** come whole: not the steps of one that is here, nor of one that began for the same reason (`workflow`, `idempotency_key`).
 - **An old thread** whose transcript cannot all be converted is left out: `orchestration_v2_legacy_imports` says which.
+- **Not brought**: the saved numbers of the Usage page (the report says so). And a session of an agent that T3 Code itself had made a
+  thread of counts as here in the list of sessions, also when more was said in it since (its row of `provider_session_runtime` stays there).
 - **Ids stay.** That is how the next import knows what is here, and how a thread finds its agent's session.
+- **A session of an agent does not come twice.** Where a thread here was made of it (`agentSessions.importChosen`), T3 Code's thread of the
+  same session is left out and named (`rows::made_here`), unless another one there goes on from it or worked for it: then both are here and
+  the report says so (`twice`). The other way round the list of the sessions has it as here already.
 - **Projects** on the same folder are joined (also "No project"): the one here keeps its id, title and settings, and gets what it lacks
   (scripts, model, icon, added folders). `imported.json` keeps which id there is which here (`projects`), for the next import and for one
   whose folder changed. Where "Automatically pull" is on by default here, the new ones have it off before they are here
@@ -177,7 +183,7 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   HERE" if they differ. The whole report is `userdata/imported-<time>.txt`; an agent gets at most twenty names of a kind.
 - **What is left** (`steps.rs`), in the order to do it in: agent accounts, keys, MCP servers, issue trackers, machines, devices,
   T3 Connect, webhooks, drafts. Two only for somebody who moves for good: scheduled tasks and "Automatically pull".
-- **Not here, on purpose**: no key is copied, not even with a yes. Whether that should be is undecided (`Report::secrets` has the names).
+- **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names.
 
 Not copied and so not undone by the copy of the database: worktrees and branches, which both apps share.
 

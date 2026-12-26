@@ -12,6 +12,8 @@ use crate::settings_scenes;
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("welcome", agents),
     ("welcome-projects", projects),
+    ("welcome-other-app", other_app),
+    ("welcome-other-app-no-agent", other_app_without_agent),
     ("import-sessions", sessions),
     ("import-sessions-result", sessions_result),
 ];
@@ -138,6 +140,23 @@ fn sessions(app: &mut App) {
         json!([{"slug": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"}]);
     config["environment"]["capabilities"]["appImport"] = json!(true);
     if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+    }
+}
+
+fn other_app(app: &mut App) {
+    sessions(app);
+    let main = app.main_mut();
+    if let Some(welcome) = main.and_then(|main| main.first_run.welcome.as_mut()) {
+        (welcome.review, welcome.other_app) = (false, true);
+    }
+}
+
+fn other_app_without_agent(app: &mut App) {
+    other_app(app);
+    if let Some(main) = app.main_mut() {
+        let mut config = main.server_config().value().clone();
+        config["providers"][0]["status"] = json!("error");
         main.set_config(&config);
     }
 }

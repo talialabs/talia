@@ -33,7 +33,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
 
 /// What was read for the Usage page so far, and the price list: usage of
 /// transcripts that were deleted since is only here.
-const USAGE: &[&str] = &[
+pub(crate) const USAGE: &[&str] = &[
     "usage-scan-cache-v21.json",
     "usage-scan-cache-v21.json.changes",
     antigravity::USAGE,

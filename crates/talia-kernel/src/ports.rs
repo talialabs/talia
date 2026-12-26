@@ -273,6 +273,17 @@ pub struct SettingsTaken {
     pub on_both: Vec<String>,
 }
 
+impl SettingsTaken {
+    /// All that the other server had, whatever became of it. What of this is not
+    /// here later was removed here, also where it was another one.
+    pub fn seen(&self) -> impl Iterator<Item = &String> {
+        { self.taken.iter().chain(&self.kept) }
+            .chain(&self.keybindings_taken)
+            .chain(&self.keybindings_kept)
+            .chain(&self.on_both)
+    }
+}
+
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always
 /// `wants`. `talia-host`.
 #[async_trait]

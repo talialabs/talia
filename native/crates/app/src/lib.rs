@@ -1054,7 +1054,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     {
         // The button that has the keyboard goes as it is pressed: the one beside it, or on the next
         // page, would have it unasked.
-        if app.welcome_asks_sign_in() || app.welcome_question_went() {
+        if app.welcome_asks_sign_in() || app.welcome_question_went() || welcome.other_app {
             cx.no_focus_rescue();
         }
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);

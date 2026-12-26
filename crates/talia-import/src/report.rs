@@ -202,7 +202,7 @@ impl Access {
             .map(|machine| format!("{} ({})", machine.name, machine.addresses.join(", ")))
             .collect();
         tell(
-            "Link these machines again, in Settings > Connections. Each needs a pairing code that \
+            "Link these machines again, in Settings > Linked machines. Each needs a pairing code that \
              it makes itself:",
             &machines,
         )?;
@@ -213,8 +213,9 @@ impl Access {
         if self.is_connected {
             writeln!(
                 f,
-                "\nThe other app could be reached through T3 Connect. talia cannot: `talia up` \
-                 opens it to your own devices."
+                "\nThe other app could be reached through T3 Connect, which does not reach talia. \
+                 `talia connect` does the same with an account of talia's own, and `talia up` opens \
+                 talia to your network."
             )?;
         }
         Ok(())

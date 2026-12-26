@@ -2,7 +2,7 @@
 //! one, and what was there stays as it was. The other homes are those that
 //! released versions of T3 Code made (`versions`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use talia_app::{Need, ServerOptions, Want};
 use talia_import::{Error, Merged, Merger, Parts, Progress};
-use talia_kernel::EventSink;
+use talia_kernel::{Cause, EventSink, SettingsTaken, SettingsWriter, cause};
 use talia_log::Log;
 use talia_store::rusqlite::{Connection, types::ValueRef};
 use talia_store::{Options, StateDir, Store};
@@ -129,6 +129,10 @@ VALUES ('own-message', 'own-thread', 'user', 0, '2026-12-01T00:00:00.000Z',
 
 impl Talia {
     async fn on(home: PathBuf) -> Self {
+        Self::with(home, Want::absent()).await
+    }
+
+    async fn with(home: PathBuf, settings: Want<dyn SettingsWriter>) -> Self {
         let state = home.join("userdata");
         std::fs::create_dir_all(&state).unwrap();
         let store = Store::open(Options::new(StateDir::new(&state))).await;
@@ -156,7 +160,7 @@ impl Talia {
             store: Need::ready(Arc::new(store.clone())),
             env: Need::ready(env),
             sink: Need::ready(sink),
-            settings: Want::absent(),
+            settings,
             projects: Want::absent(),
             tasks: Want::absent(),
         });
@@ -807,6 +811,94 @@ async fn a_thread_that_both_had_is_nobodys_copy() {
     let note: Value = serde_json::from_slice(&note).unwrap();
     let threads = note["threads"].as_array().unwrap();
     assert_eq!(threads, &[json!("made-new")]);
+}
+
+/// A session of Claude Code that the first start made a thread of, and that the
+/// other app has a thread of, too. The other way round the list of the sessions
+/// has it as here already (`talia-server`, `tests/it/sessions.rs`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_is_here_does_not_come_twice() {
+    const HERE: &str = "
+        INSERT INTO orchestration_v2_projection_threads
+          (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+           created_at, updated_at, payload_json)
+        VALUES ('import:claudeAgent:session', 'own', 'From its session', 'claudeAgent',
+          'full-access', 'default', '2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z',
+          json_object('id', 'import:claudeAgent:session', 'projectId', 'own'));
+        INSERT INTO orchestration_v2_projection_provider_threads
+          (provider_thread_id, thread_id, provider, status, updated_at, payload_json)
+        VALUES ('of-session', 'import:claudeAgent:session', 'claudeAgent', 'idle',
+          '2026-12-02T00:00:00.000Z',
+          json_object('id', 'of-session', 'nativeThreadRef', json_object('nativeId', 'session')));";
+    let home = unpacked(NEWEST);
+    let of_session = "UPDATE orchestration_v2_projection_provider_threads
+        SET payload_json = json_set(payload_json, '$.nativeThreadRef', json_object(
+          'driver', 'claudeAgent', 'nativeId', 'session', 'strength', 'strong'))
+        WHERE thread_id = 'made-archived'";
+    assert!(home.database().execute(of_session, []).unwrap() > 0);
+    let talia = Talia::of(&home).await;
+    talia.sql(HERE).await;
+    let merged = talia.merge(&home).await;
+    let left: Vec<(&str, &str)> = { merged.left_out.iter() }
+        .map(|one| (one.title.as_str(), one.why.as_str()))
+        .collect();
+    let why = "it is here already, as a thread made of the same session of its agent";
+    assert_eq!(left, [("Put away", why)]);
+    assert_eq!((merged.threads, merged.twice.len()), (6, 0));
+
+    // Once that thread is deleted here, the other app's comes with the next import.
+    let deleted = "UPDATE orchestration_v2_projection_threads
+        SET deleted_at = '2026-12-03T00:00:00.000Z' WHERE thread_id = 'import:claudeAgent:session'";
+    talia.sql(deleted).await;
+    let merged = talia.merge(&home).await;
+    assert_eq!((merged.threads, merged.left_out.len()), (1, 0));
+}
+
+/// Settings that were told what came before, each time.
+#[derive(Default)]
+struct Hearing(Mutex<Vec<BTreeSet<String>>>);
+
+#[async_trait::async_trait]
+impl SettingsWriter for Hearing {
+    async fn update(&self, _: Value) -> Result<Arc<talia_contracts::ServerSettings>, Cause> {
+        Err(cause("nobody changes them"))
+    }
+
+    async fn hold_pulls(&self, _: &[String]) -> Result<bool, Cause> {
+        Ok(false)
+    }
+
+    async fn take_in(
+        &self,
+        _: &Path,
+        _: &BTreeMap<String, String>,
+        before: &BTreeSet<String>,
+    ) -> Result<SettingsTaken, Cause> {
+        self.0.lock().unwrap().push(before.clone());
+        let one = |name: &str| vec![name.to_owned()];
+        Ok(SettingsTaken {
+            taken: one("came"),
+            kept: one("another here"),
+            keybindings_kept: one("another key"),
+            on_both: one("the same"),
+            ..SettingsTaken::default()
+        })
+    }
+}
+
+/// Also what is another one here: once somebody removes that, the other app's
+/// does not take its place.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_setting_that_was_there_is_noted() {
+    let home = unpacked(NEWEST);
+    let settings = Arc::new(Hearing::default());
+    let talia = Talia::with(home.to(), Want::ready(settings.clone())).await;
+    talia.sql(OWN).await;
+    talia.merge(&home).await;
+    talia.merge(&home).await;
+    let heard = settings.0.lock().unwrap();
+    let noted = ["another here", "another key", "came", "the same"].map(str::to_owned);
+    assert_eq!(*heard, [BTreeSet::new(), BTreeSet::from(noted)]);
 }
 
 /// Nobody knows then what was removed here.

@@ -554,31 +554,60 @@ fn rows_of(tx: &WriteTx<'_>, id: &str, project: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Threads here that came by themselves from an agent's own sessions and are now
-/// here a second time, as one of `ids`: the titles of those.
-pub(super) fn twins(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Error> {
-    let of = |which: &str, param: &str| -> Result<Vec<(String, String)>, Error> {
-        let mut statement = conn.prepare(&format!(
-            "SELECT thread.title, session.payload_json ->> '$.nativeThreadRef.nativeId'
-             FROM main.orchestration_v2_projection_provider_threads AS session
-             JOIN main.{THREADS} AS thread USING (thread_id)
-             WHERE {which} AND thread.deleted_at IS NULL AND json_valid(session.payload_json)
-               AND json_type(session.payload_json, '$.nativeThreadRef.nativeId') = 'text'"
-        ))?;
-        let rows = statement.query_map([param], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        Ok(rows.collect::<Result<_, _>>()?)
-    };
-    const BY_ITSELF: &str = "import:";
-    let new: Vec<&String> = { ids.iter() }
-        .filter(|id| !id.starts_with(BY_ITSELF))
+/// How the id of a thread begins that was made of an agent's own session.
+const OF_SESSION: &str = "import:";
+
+/// The threads of `database` that are not deleted, and the session of its agent
+/// that each holds: only those made of a session, or only the others.
+fn sessions(conn: &Connection, database: &str, made_of_one: bool) -> Result<Vec<Holder>, Error> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT thread.thread_id, thread.title, session.payload_json ->> '$.nativeThreadRef.nativeId'
+         FROM {database}.orchestration_v2_projection_provider_threads AS session
+         JOIN {database}.{THREADS} AS thread USING (thread_id)
+         WHERE (substr(thread_id, 1, length(?1)) = ?1) = ?2 AND thread.deleted_at IS NULL
+           AND json_valid(session.payload_json)
+           AND json_type(session.payload_json, '$.nativeThreadRef.nativeId') = 'text'"
+    ))?;
+    let rows = statement.query_map(params![OF_SESSION, made_of_one], |row| {
+        Ok(Holder {
+            thread: row.get(0)?,
+            title: row.get(1)?,
+            session: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+struct Holder {
+    thread: String,
+    title: String,
+    session: String,
+}
+
+/// The threads there whose session a thread here was made of already
+/// (`agentSessions.importChosen`): with them it would be here twice.
+pub(super) fn made_here(conn: &Connection) -> Result<HashSet<String>, Error> {
+    let here: HashSet<String> = { sessions(conn, "main", true)?.into_iter() }
+        .map(|one| one.session)
         .collect();
-    let new = serde_json::json!(new).to_string();
-    let new = of("thread_id IN (SELECT value FROM json_each(?1))", &new)?;
-    let sessions: HashSet<String> = new.into_iter().map(|(_, session)| session).collect();
-    let mut titles: Vec<String> = { of("substr(thread_id, 1, length(?1)) = ?1", BY_ITSELF)? }
-        .into_iter()
-        .filter(|(_, session)| sessions.contains(session))
-        .map(|(title, _)| title)
+    let there = sessions(conn, "stage", false)?.into_iter();
+    Ok(there
+        .filter(|one| here.contains(&one.session))
+        .map(|one| one.thread)
+        .collect())
+}
+
+/// Threads here that were made of an agent's own session and are now here a
+/// second time, as one of `ids`: the titles of those.
+pub(super) fn twins(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Error> {
+    let ids: HashSet<&String> = ids.iter().collect();
+    let new: HashSet<String> = { sessions(conn, "main", false)?.into_iter() }
+        .filter(|one| ids.contains(&one.thread))
+        .map(|one| one.session)
+        .collect();
+    let mut titles: Vec<String> = { sessions(conn, "main", true)?.into_iter() }
+        .filter(|one| new.contains(&one.session))
+        .map(|one| one.title)
         .collect();
     titles.sort();
     titles.dedup();

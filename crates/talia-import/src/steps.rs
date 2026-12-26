@@ -115,8 +115,8 @@ pub(crate) fn steps(report: &Report, brought: &Brought<'_>) -> Vec<Step> {
             "Link these machines again. A link holds a key of the app that made it.",
             machines,
             "On that machine, make a pairing code (`talia pair`, or in the other app Settings > \
-             Connections). Then here: Settings > Connections, or `talia environment link \
-             <address> --pairing-code <code>`.",
+             Connections). Then here: Settings > Linked machines (Connections in the browser), or \
+             `talia environment link <address> --pairing-code <code>`.",
         );
     }
     if !access.devices.is_empty() {
@@ -124,16 +124,19 @@ pub(crate) fn steps(report: &Report, brought: &Brought<'_>) -> Vec<Step> {
             "devices",
             "Pair these browsers and devices again where talia should be used from them.",
             access.devices.clone(),
-            "`talia pair` prints a link and a QR code for each. For a device that is not this \
-             computer, talia has to be on the network first: `talia up`.",
+            "`talia pair` prints a link and a QR code for each. A device that is not this computer \
+             reaches talia over your network once `talia up` allows it, or over Talia Connect from \
+             anywhere (Settings > Environments > Talia Connect, or `talia connect`).",
         );
     }
     if access.is_connected {
         add(
             "connect",
-            "T3 Connect is a service of the other app and does not reach talia.",
+            "T3 Connect is a service of the other app and does not reach talia. Talia Connect does \
+             the same for talia, with an account of its own.",
             Vec::new(),
-            "To reach talia from elsewhere use Tailscale: `talia up`.",
+            "Settings > Environments > Talia Connect, or `talia connect` in a terminal. Without an \
+             account Tailscale does it: `talia up`.",
         );
     }
     let of_these = |names: &[String]| -> Vec<String> {

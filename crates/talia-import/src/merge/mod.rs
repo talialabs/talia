@@ -196,6 +196,9 @@ struct Refusals<'a> {
     unreadable: BTreeMap<&'a str, &'a str>,
     /// Old ones whose messages were not all converted.
     half: BTreeSet<String>,
+    /// Those whose session is a thread here already, and that no other one there
+    /// needs: that one would not come either.
+    made_here: HashSet<String>,
     /// Threads there that are not here afterwards, and whether somebody deleted
     /// them here.
     absent: HashMap<String, bool>,
@@ -207,13 +210,23 @@ impl<'a> Refusals<'a> {
         projects: &'a rows::Projects,
         report: &'a Report,
         half: BTreeSet<String>,
+        mut made_here: HashSet<String>,
     ) -> Self {
+        for thread in threads.iter().filter(|thread| thread.here.is_none()) {
+            let needs = { thread.parent.iter() }
+                .chain(&thread.begins_in)
+                .chain(&thread.begins_in_deleted);
+            for id in needs {
+                made_here.remove(id);
+            }
+        }
         let mut refusals = Self {
             projects,
             unreadable: { report.unreadable.iter() }
                 .map(|thread| (thread.id.as_str(), thread.records.as_str()))
                 .collect(),
             half,
+            made_here,
             absent: { report.unreadable.iter().filter(|thread| thread.left_out) }
                 .map(|thread| (thread.id.clone(), false))
                 .collect(),
@@ -248,6 +261,8 @@ impl<'a> Refusals<'a> {
         let absent = |id: &String| self.absent.get(id);
         let why = if self.half.contains(&thread.id) {
             "its old transcript cannot be read. The other app still has it"
+        } else if self.made_here.contains(&thread.id) {
+            "it is here already, as a thread made of the same session of its agent"
         } else if thread.parent.as_ref().and_then(absent).is_some() {
             "the thread it worked for did not come"
         } else if self.projects.deleted_here.contains(&thread.project) {
@@ -523,7 +538,8 @@ impl Merger {
             told.map_err(failed("tell the apps of the projects"))?;
         }
 
-        let refusals = Refusals::new(&threads, &projects, &stage.report, half);
+        let made_here = store.exclusive(rows::made_here).await?;
+        let refusals = Refusals::new(&threads, &projects, &stage.report, half, made_here);
         let threads = self.threads(threads, refusals, &stage.report, progress);
         let mut threads = threads.await?;
         threads.here += kept.len();
@@ -543,10 +559,7 @@ impl Merger {
             None => Err("this talia has no settings".to_owned()),
         };
         if let Ok(settings) = &settings {
-            let came = { settings.taken.iter() }
-                .chain(&settings.keybindings_taken)
-                .chain(&settings.on_both);
-            self.change_note(|shared| shared.came.settings.extend(came.cloned()))?;
+            self.change_note(|shared| shared.came.settings.extend(settings.seen().cloned()))?;
         }
         let came = serde_json::json!(threads.brought).to_string();
         let checked =
@@ -573,6 +586,12 @@ impl Merger {
         let not_copied = workflows.not_copied.iter();
         let not_copied = not_copied.map(|(path, why)| left_out(path.to_string_lossy(), why));
         merged.not_copied.extend(not_copied);
+        if { crate::files::USAGE.iter() }.any(|name| folder.join(name).exists()) {
+            let why = "talia counts anew, from the agents' own files";
+            merged
+                .not_copied
+                .push(left_out("the saved numbers of the Usage page", why));
+        }
         merged.report = self.state().join(format!("{REPORT}{}.txt", stamp(&now)));
         journal::replace(&merged.report, &format!("{merged:#}"))
             .map_err(file("write", &merged.report))?;

@@ -1,6 +1,6 @@
 //! The first start: what is drawn of the server on this computer.
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Align, El, ScrollSpec, Tx, col, el, row, text};
 use serde_json::Value;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
 use talia_native_client::first_run::{Status, app_import};
@@ -12,6 +12,7 @@ use talia_native_parts::checkbox::Checkbox;
 use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
+use crate::keys::{comes, meant, meant_here};
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{
@@ -67,6 +68,10 @@ pub(crate) fn welcome(
         return frame(app, main, dark, window, page, questions);
     }
     let config = main.server_config().value();
+    if welcome.other_app {
+        let page = other_app_page(look, config);
+        return frame(app, main, dark, window, page, questions);
+    }
     let (first, others) = welcome::agents(config);
     let all = first.iter().chain(&others);
     let ready = all.filter(|one| one.state == State::Ready).count();
@@ -115,22 +120,17 @@ pub(crate) fn welcome(
         .children(shown.map(|one| agent(look, main, one, config)))
         .children(more);
     let projects = sources.map(|sources| projects(app, look, main, welcome, &sources));
-    let other = main.other_app_is_there().then(|| {
-        other_app(
-            look,
-            app_import::agent(config, "").is_ok(),
-            welcome.importing,
-        )
-    });
     let end = footer(app, main, look, welcome, ready);
-    // What it was opened for comes first.
+    // What it was opened for comes first. The first start has a page of its own for the other app.
     let parts: Vec<El> = if welcome.review {
+        let other = main
+            .other_app_is_there()
+            .then(|| other_app(look, config, welcome.importing));
         (other.into_iter().chain(projects))
             .chain([end, agents])
             .collect()
     } else {
-        ([agents].into_iter().chain(other))
-            .chain(projects)
+        ([agents].into_iter().chain(projects))
             .chain([end])
             .collect()
     };
@@ -635,8 +635,72 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     settings_page::card(look, settings)
 }
 
-/// The same in the welcome.
-fn other_app(look: &Look, ready: bool, busy: bool) -> El {
+/// The last page of the first start, where T3 Code is on this computer.
+fn other_app_page(look: &Look, config: &Value) -> El {
+    let agent = app_import::agent(config, "");
+    let words = |words: &str| muted(look, words).align(Align::Center);
+    let import = agent.is_ok().then(|| {
+        let import = Button::new("Import")
+            .variant(Variant::Default)
+            .size(Size::Xs)
+            .build(look.paint())
+            .on_press(meant_here(|app: &mut App, _: &mut Tx| {
+                app.import_other_app();
+            }))
+            .key("other-app-import")
+            .press_on_return();
+        comes(import, "other-app-import".to_owned())
+    });
+    let back = agent.is_err().then(|| {
+        Button::new("Back to the agents")
+            .variant(Variant::Default)
+            .size(Size::Xs)
+            .build(look.paint())
+            .on_press(meant(|app: &mut App, _: &mut Tx| {
+                app.leave_other_app_page();
+            }))
+            .key("other-app-back")
+            .press_on_return()
+    });
+    let skip = Button::new("Skip for now")
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(meant(|app: &mut App, _: &mut Tx| app.skip_other_app()))
+        .key("other-app-skip")
+        .press_on_return();
+    col()
+        .key("other-app-page")
+        .w_full()
+        .max_w(460.0)
+        .px(24.0)
+        .py(64.0)
+        .gap(12.0)
+        .items_center()
+        .child(logo::large(look).mb(12.0))
+        .child(
+            text("Import from T3 Code")
+                .role("heading")
+                .font(HEADING)
+                .color(look.text),
+        )
+        .child(words(
+            "T3 Code is on this computer. Your threads, projects, settings and scheduled tasks can \
+             come along, and T3 Code keeps everything.",
+        ))
+        .child(match agent {
+            Ok(_) => words("An agent shows you what would come and asks before it starts."),
+            Err(why) => words(why).role("status"),
+        })
+        .children(import)
+        .children(back)
+        .child(skip)
+        .child(words("Later you find it in Settings, Projects."))
+}
+
+/// The same in the welcome that was opened from there.
+fn other_app(look: &Look, config: &Value, busy: bool) -> El {
+    let ready = app_import::agent(config, "").is_ok();
     let press = Button::new("Import from T3 Code")
         .variant(Variant::Outline)
         .size(Size::Micro)

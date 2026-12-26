@@ -44,6 +44,10 @@ pub struct Welcome {
     /// What the user picked; None: the recent ones.
     picks: Option<Selection>,
     pub importing: bool,
+    /// The last page: "Import from T3 Code", after what was picked here is through.
+    pub other_app: bool,
+    /// The project that the end of it opens.
+    land: Option<String>,
     /// The import is through: for the app to finish.
     ended: Option<Run>,
     /// "Start" was pressed, now or before the app was closed, and not all of it came.
@@ -102,6 +106,8 @@ impl Default for Welcome {
             all: false,
             picks: None,
             importing: false,
+            other_app: false,
+            land: None,
             ended: None,
             started: false,
             listing: Listing::default(),
@@ -679,20 +685,22 @@ impl App {
             return;
         };
         match &main.first_run.welcome {
-            Some(welcome) if !welcome.importing && welcome.listing.result.is_none() => {}
+            Some(welcome)
+                if !welcome.importing && !welcome.other_app && welcome.listing.result.is_none() => {
+            }
             _ => return,
         }
         if main.import_picked(now) {
             self.keep_import();
         } else {
-            self.finish_welcome(Run::default());
+            self.finish_welcome(Run::default(), true);
         }
     }
 
     /// Something else than "Start" was chosen in the welcome: it does not come again by itself.
     pub(super) fn end_welcome(&mut self) {
-        if !self.leave_welcome() {
-            self.finish_welcome(Run::default());
+        if !self.leave_welcome() && !self.close_other_app_page(false) {
+            self.finish_welcome(Run::default(), false);
         }
     }
 
@@ -797,7 +805,7 @@ impl App {
             .as_mut()
             .and_then(|one| one.ended.take())
         {
-            self.finish_welcome(run);
+            self.finish_welcome(run, true);
             changed = true;
         }
         if let Some(main) = self.main_mut()
@@ -867,8 +875,60 @@ impl App {
         }
     }
 
-    /// Leaves the welcome: for good, unless something picked did not come.
-    fn finish_welcome(&mut self, run: Run) {
+    /// Shows the last page of the first start, where the server found T3 Code on its computer.
+    /// Everything before it is through; `land` is opened after it.
+    pub(super) fn other_app_page(&mut self, land: Option<String>) -> bool {
+        let there = self.main().is_some_and(Main::other_app_is_there);
+        let welcome = self
+            .main_mut()
+            .and_then(|main| main.first_run.welcome.as_mut());
+        let Some(welcome) = welcome.filter(|one| there && !one.review) else {
+            return false;
+        };
+        welcome.other_app = true;
+        welcome.importing = false;
+        welcome.started = false;
+        welcome.listing.result = None;
+        welcome.land = land.or(welcome.land.take());
+        true
+    }
+
+    /// Leaves that page; `lands`: in the project that came before it.
+    fn close_other_app_page(&mut self, lands: bool) -> bool {
+        let Some(main) = self.main_mut() else {
+            return false;
+        };
+        let Some(welcome) = main.first_run.welcome.take_if(|one| one.other_app) else {
+            return false;
+        };
+        main.first_run.land = welcome.land.filter(|_| lands);
+        self.tell_menu_bar();
+        true
+    }
+
+    /// "Skip for now" on that page. The settings keep the way to it.
+    pub fn skip_other_app(&mut self) {
+        self.close_other_app_page(true);
+    }
+
+    /// "Back" on that page, to the agents.
+    pub fn leave_other_app_page(&mut self) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(welcome) = main.welcome_mut().filter(|one| one.other_app) else {
+            return;
+        };
+        welcome.other_app = false;
+        // What was picked is here now.
+        if welcome.scan.there() {
+            main.find_projects();
+        }
+    }
+
+    /// Leaves the welcome: for good, unless something picked did not come. `goes_on`: to its last
+    /// page first, where there is one.
+    fn finish_welcome(&mut self, run: Run, goes_on: bool) {
         let Some(main) = self.main() else {
             return;
         };
@@ -898,11 +958,15 @@ impl App {
                 welcome::forget_kept(&self.store);
             }
         }
+        let land = run.with_history.or(run.complete);
+        let stays = goes_on && self.other_app_page(land.clone());
         let Some(main) = self.main_mut() else {
             return;
         };
-        main.first_run.welcome = None;
-        main.first_run.land = run.with_history.or(run.complete);
+        if !stays {
+            let before = main.first_run.welcome.take().and_then(|one| one.land);
+            main.first_run.land = land.or(before.filter(|_| goes_on));
+        }
         if let Some(warning) = run.outcome.warning() {
             // Until it is closed, as there ("Some history was not imported").
             let notice = Notice::error(warning).stays();
