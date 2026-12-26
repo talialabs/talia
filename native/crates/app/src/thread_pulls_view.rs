@@ -8,7 +8,7 @@ use rune::{
     Color, El, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el, icon, row,
     text,
 };
-use rune_kit::{Button as KitButton, ButtonVariant, Menu, MenuItem, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::issues;
 use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
@@ -411,14 +411,15 @@ fn repositories<'a>(links: impl Iterator<Item = &'a Link>) -> usize {
     found.len()
 }
 
-fn link_button(look: &Look, key: &str, variant: ButtonVariant) -> El {
-    KitButton::new("Link pull request")
+fn link_button(look: &Look, key: &str, variant: Variant) -> El {
+    Button::new("Link pull request")
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             act(app, Main::open_link_dialog);
             tx.focus_when_shown(FIELD, false);
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -459,7 +460,7 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
                 "Pull requests the agent opens from this thread land here. Link one yourself from \
                  a URL or a number.",
             )
-            .child(link_button(look, "link-pull-first", ButtonVariant::Neutral)),
+            .child(link_button(look, "link-pull-first", Variant::Secondary)),
         );
     }
     let lines = thread_pulls::sorted(&links, main.thread_pulls.sort);
@@ -514,7 +515,7 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
             .min_w(0.0)
             .truncate(),
         )
-        .child(link_button(look, "link-pull", ButtonVariant::Ghost));
+        .child(link_button(look, "link-pull", Variant::Ghost));
     let above = issues.then(|| {
         col()
             .key("linked-issues")

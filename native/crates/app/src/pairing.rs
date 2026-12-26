@@ -1,7 +1,8 @@
 //! The first screen: the link a server prints when it starts.
 
 use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Pairing, Phase, Screen};
 use crate::environments;
@@ -152,9 +153,10 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             .child(alert(look, &words))
             .child(
                 Button::new("Save again")
-                    .variant(ButtonVariant::Ghost)
+                    .variant(Variant::Ghost)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(|app: &mut App| app.save_again())
-                    .build(&look.kit)
                     .key("save-again"),
             )
     });
@@ -172,10 +174,11 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             (false, false) => "Connect",
         };
         Button::new(words)
-            .variant(ButtonVariant::Contrast)
+            .variant(Variant::Default)
+            .size(Size::Xs)
             .disabled(asking || app.ssh.adding())
+            .build(look.paint())
             .on_press(|app: &mut App| app.pair())
-            .build(&look.kit)
             .key("connect")
     });
     // The question has its own way out.
@@ -235,9 +238,10 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             )
             .children((cancel && connect_shown).then(|| {
                 Button::new("Cancel")
-                    .variant(ButtonVariant::Ghost)
+                    .variant(Variant::Ghost)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
-                    .build(&look.kit)
                     .key("cancel-pairing")
             })),
     ));
@@ -286,8 +290,10 @@ fn account(look: &Look) -> El {
         )
         .child(
             Button::new("Add Talia Connect")
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| app.add_account_way(tx))
-                .build(&look.kit)
                 .key("add-route-of-account"),
         )
 }
@@ -317,16 +323,18 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
         .child(alert(look, words))
         .child(
             Button::new("Try again")
-                .variant(ButtonVariant::Contrast)
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| app.try_again(&again, tx))
-                .build(&look.kit)
                 .key("try-again"),
         )
         .child(
             Button::new("Remove from this device")
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
-                .build(&look.kit)
                 .key("forget"),
         )
         .children(question.flatten())
@@ -334,9 +342,10 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
             { known.filter(|one| one.environment_id != environment_id) }.map(|machine| {
                 let id = machine.environment_id.clone();
                 Button::new(format!("Open {}", machine.label))
-                    .variant(ButtonVariant::Ghost)
+                    .variant(Variant::Ghost)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(move |app: &mut App, tx: &mut Tx| app.switch_machine(&id, tx))
-                    .build(&look.kit)
                     .key(format!("open:{}", machine.environment_id))
             }),
         )
@@ -377,16 +386,18 @@ fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
         )
         .child(
             Button::new(keep)
-                .variant(ButtonVariant::Contrast)
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App| app.answer_replace(false))
-                .build(&look.kit)
                 .key("replace-cancel"),
         )
         .child(
             Button::new(yes)
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App| app.answer_replace(true))
-                .build(&look.kit)
                 .key("replace-confirm"),
         )
 }
