@@ -17,15 +17,15 @@ fn kind(phase: &str) -> &'static str {
     }
 }
 
-#[tokio::test]
-async fn a_phone_is_called_when_upstream_calls_one() {
+/// A quarter of the courses, so that they run side by side.
+async fn a_phone_is_called_when_upstream_calls_one(quarter: usize) {
     let recorded = include_str!("../upstream/expected/courses.json");
     let recorded: Value = serde_json::from_str(recorded).unwrap();
     assert_eq!(recorded["start"], json!(START));
     let rest = recorded["rest"].as_i64().unwrap();
     let courses = recorded["courses"].as_array().unwrap();
     assert!(courses.len() > 25);
-    for course in courses {
+    for course in courses.iter().skip(quarter).step_by(4) {
         let name = course["name"].as_str().unwrap();
         let alerts = course["alerts"].as_array().unwrap();
         let steps = course["steps"].as_array().unwrap();
@@ -66,6 +66,26 @@ async fn a_phone_is_called_when_upstream_calls_one() {
             assert_eq!(got.message, expected, "{name}");
         }
     }
+}
+
+#[tokio::test]
+async fn as_upstream_calls_1() {
+    a_phone_is_called_when_upstream_calls_one(0).await;
+}
+
+#[tokio::test]
+async fn as_upstream_calls_2() {
+    a_phone_is_called_when_upstream_calls_one(1).await;
+}
+
+#[tokio::test]
+async fn as_upstream_calls_3() {
+    a_phone_is_called_when_upstream_calls_one(2).await;
+}
+
+#[tokio::test]
+async fn as_upstream_calls_4() {
+    a_phone_is_called_when_upstream_calls_one(3).await;
 }
 
 /// Puts into the database what the first look finds.
@@ -157,6 +177,75 @@ async fn a_restart_tells_nothing_twice_and_what_came_meanwhile_once() {
     let machine = machine.restarts(Duration::from_secs(5), |_| {}).await;
     machine.passes(10).await;
     machine.push.hears_only(3, "after the second restart").await;
+}
+
+/// An import writes the rows of many threads beside those that are here, some
+/// with a question that can still be answered or a run that ended long ago. No
+/// event says so; the next one of such a thread is about something else.
+#[tokio::test]
+async fn what_an_import_brings_calls_nobody() {
+    let machine = Machine::new().await;
+    machine.on("phone").await;
+    machine.world.clock.advance(Duration::from_hours(1)).await;
+    machine.rests().await;
+    let brings = |world: &crate::support::World, now: i64| {
+        let changed = |mut thread: Value| {
+            thread["updatedAt"] = at(now).into();
+            thread
+        };
+        let mut approval = asks(5, "old-approval");
+        approval["activityRunStatus"] = Value::Null;
+        let mut question = approval.clone();
+        question["pendingRuntimeRequest"] =
+            json!({ "id": "old-question", "kind": "user_input", "createdAt": at(5) });
+        set_in(world, "approval", &changed(approval));
+        set_in(world, "question", &changed(question));
+        set_in(world, "done", &changed(ends(6, "r1", "completed")));
+        set_in(world, "failed", &changed(ends(6, "r2", "failed")));
+    };
+    let all = ["approval", "question", "done", "failed"];
+    let touch = async |machine: &Machine| {
+        for id in all {
+            let thread = machine.world.threads.lock().unwrap()[id].clone();
+            machine.happens(id, "thread.metadata-updated", thread).await;
+        }
+        machine.passes(10).await;
+    };
+    // While the server runs, and somebody opens each of them.
+    brings(&machine.world, 3600);
+    waits_in_the_database(&machine, "approval", "old-approval").await;
+    waits_in_the_database(&machine, "question", "old-question").await;
+    ended_in_the_database(&machine, "done", "r1", 6).await;
+    ended_in_the_database(&machine, "failed", "r2", 6).await;
+    touch(&machine).await;
+    machine.push.hears_only(0, "after the import").await;
+
+    // And as the first look after a start finds them, touched just before.
+    let machine = machine
+        .restarts(Duration::from_secs(30), |world| brings(world, 3640))
+        .await;
+    machine.passes(10).await;
+    touch(&machine).await;
+    machine.push.hears_only(0, "after a start").await;
+
+    // What happens in one of them from now on is told like anywhere.
+    machine.thread("question", &asks(3661, "a-new-one")).await;
+    machine.passes(1).await;
+    machine.thread("done", &runs(3662)).await;
+    machine.passes(1).await;
+    machine.thread("done", &ends(3663, "r3", "completed")).await;
+    machine.passes(10).await;
+    let got = machine.push.hears_only(2, "what is new").await;
+    let of = |at: usize| {
+        (
+            got[at].message["threadId"].as_str().unwrap(),
+            got[at].kind(),
+        )
+    };
+    assert_eq!(
+        [of(0), of(1)],
+        [("question", "approval"), ("done", "finished")]
+    );
 }
 
 #[tokio::test]

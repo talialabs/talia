@@ -5,8 +5,9 @@ use std::time::Duration;
 use serde_json::json;
 use talia_auth::Owner;
 use talia_connect::NoPushSignature;
+use talia_prims::Clock as _;
 
-use crate::support::{Machine, account, asks};
+use crate::support::{Machine, START, account, asks};
 
 /// Two devices have notices.
 async fn both() -> Machine {
@@ -19,7 +20,8 @@ async fn both() -> Machine {
 /// Something happens, and only `phones` hear of it.
 async fn only(machine: &Machine, phones: &[&str], what: &str) {
     let before = machine.push.got().len();
-    machine.thread("one", &asks(3, "a-new-one")).await;
+    let now = (machine.world.clock.now_millis() - START) / 1000;
+    machine.thread("one", &asks(now, "a-new-one")).await;
     machine.passes(1).await;
     let got = machine.push.hears_only(before + phones.len(), what).await;
     let mut called: Vec<_> = got[before..].iter().map(|it| it.phone.as_str()).collect();
@@ -45,6 +47,81 @@ async fn one_that_is_revoked_even_in_the_same_moment() {
     let revoked = Owner::Key("phone-key".to_owned());
     machine.world.gone.lock().unwrap().insert(revoked);
     only(&machine, &["tablet"], "revoked").await;
+}
+
+/// What came up before the phone was taken away does not reach it later.
+#[tokio::test]
+async fn one_that_is_revoked_or_off_before_the_next_try() {
+    for is_revoked in [true, false] {
+        let machine = Machine::new().await;
+        machine.on("phone").await;
+        machine.push.answers([503]);
+        machine.thread("one", &asks(2, "a1")).await;
+        machine.passes(1).await;
+        machine.push.hears_only(1, "the first try").await;
+        leaves(&machine, is_revoked).await;
+        machine.passes(200).await;
+        machine.push.hears_only(1, "no other one").await;
+        assert!(!machine.file().exists());
+    }
+}
+
+#[tokio::test]
+async fn one_that_is_revoked_or_off_while_the_signature_is_awaited() {
+    for is_revoked in [true, false] {
+        let machine = Machine::new().await;
+        machine.on("phone").await;
+        let held = machine.world.signs.lock().await;
+        machine.thread("one", &asks(2, "a1")).await;
+        machine.passes(1).await;
+        leaves(&machine, is_revoked).await;
+        drop(held);
+        machine.passes(200).await;
+        machine.push.hears_only(0, "nothing at all").await;
+        assert!(!machine.file().exists());
+    }
+}
+
+/// A test is asked for by the phone itself, and takes the same way.
+#[tokio::test]
+async fn one_that_is_revoked_during_its_own_test() {
+    let machine = Machine::new().await;
+    machine.on("phone").await;
+    let held = machine.world.signs.lock().await;
+    let nothing = json!({});
+    let mut test = std::pin::pin!(machine.post("phone", "test", &nothing));
+    assert!(futures_util::poll!(test.as_mut()).is_pending());
+    leaves(&machine, true).await;
+    drop(held);
+    let answer = test.await;
+    assert_eq!((answer.status, answer.reason().as_str()), (409, "off"));
+    machine.push.hears_only(0, "nothing at all").await;
+}
+
+async fn leaves(machine: &Machine, is_revoked: bool) {
+    if is_revoked {
+        let revoked = Owner::Key("phone-key".to_owned());
+        machine.world.gone.lock().unwrap().insert(revoked);
+    } else {
+        let answer = machine.post("phone", "off", &json!({})).await;
+        assert_eq!(answer.status, 200);
+    }
+}
+
+/// It subscribed anew while its notice waited: that one goes to the new address.
+#[tokio::test]
+async fn an_address_that_another_one_took_the_place_of() {
+    let machine = Machine::new().await;
+    machine.on("phone").await;
+    let held = machine.world.signs.lock().await;
+    machine.thread("one", &asks(2, "a1")).await;
+    machine.passes(1).await;
+    let anew = machine.subscription("phone-anew");
+    assert_eq!(machine.post("phone", "", &anew).await.status, 200);
+    drop(held);
+    machine.passes(5).await;
+    let got = machine.push.hears_only(1, "the new address").await;
+    assert_eq!(got[0].phone, "phone-anew");
 }
 
 #[tokio::test]

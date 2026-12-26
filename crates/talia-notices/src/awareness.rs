@@ -13,6 +13,7 @@ use talia_contracts::{
     OrchestrationV2ThreadShellSettledOverride as SettledOverride, stored,
 };
 use talia_model::{PendingBackgroundTask, RunStatus, ThreadShell, Timestamp};
+use talia_prims::DateTimeUtc;
 use talia_rules::{
     background_work_holds_completion, background_work_needs_user_action, is_listed_thread_lineage,
     monitor_holds_wake_completion,
@@ -45,6 +46,8 @@ pub(crate) struct Wait {
     pub id: String,
     /// A card that only the person can answer, and not an approval.
     pub for_input: bool,
+    /// When it began, as far as that is known.
+    pub since: Option<i64>,
 }
 
 fn is_user_input(kind: &RequestKind) -> bool {
@@ -59,9 +62,9 @@ fn is_true(flag: Option<Option<bool>>) -> bool {
     flag == Some(Some(true))
 }
 
-/// The id of the background task that was last marked as one that waits for the
-/// person, with the time of the mark, so that another mark is another wait.
-fn marked_task(tasks: &[PendingBackgroundTask]) -> Option<String> {
+/// The background task that was last marked as one that waits for the person. The
+/// time of the mark is in its id, so that another mark is another wait.
+fn marked_task(tasks: &[PendingBackgroundTask]) -> Option<Wait> {
     let mut newest: Option<(String, String)> = None;
     for task in tasks {
         let Ok(task) = stored::to_value(task) else {
@@ -77,10 +80,14 @@ fn marked_task(tasks: &[PendingBackgroundTask]) -> Option<String> {
         }
     }
     let (at, id) = newest?;
-    Some(if at.is_empty() {
-        format!("background:{id}")
-    } else {
-        format!("background:{id}@{at}")
+    Some(Wait {
+        id: if at.is_empty() {
+            format!("background:{id}")
+        } else {
+            format!("background:{id}@{at}")
+        },
+        for_input: true,
+        since: DateTimeUtc::parse(&at).map(DateTimeUtc::millis),
     })
 }
 
@@ -106,14 +113,11 @@ pub(crate) fn child_wait(thread: &ThreadShell) -> Option<Wait> {
             return Some(Wait {
                 id: request.id.to_string(),
                 for_input,
+                since: Some(request.created_at.epoch_millis()),
             });
         }
     }
-    let id = marked_task(&thread.pending_background_tasks)?;
-    Some(Wait {
-        id,
-        for_input: true,
-    })
+    marked_task(&thread.pending_background_tasks)
 }
 
 /// `resolveThreadAwarenessPhaseV2`: what waits goes before what runs, and the
@@ -249,6 +253,8 @@ pub(crate) struct View {
     /// The person put it away, and it would count as finished otherwise.
     pub finished_and_settled: bool,
     pub completed_at: Option<i64>,
+    /// When what it waits for began, as far as that is known.
+    pub waits_since: Option<i64>,
     pub updated_at: i64,
 }
 
@@ -278,9 +284,22 @@ impl View {
             // Also of one that is put away: it may still be told.
             _ => thread.latest_run_id.as_ref().map(ToString::to_string),
         };
+        let waits_since = if now.is_some_and(Phase::is_wait) {
+            match child.filter(|_| is_childs) {
+                Some(child) => child.since,
+                None => own
+                    .map(|request| request.created_at.epoch_millis())
+                    .or_else(|| {
+                        marked_task(&thread.pending_background_tasks).and_then(|wait| wait.since)
+                    }),
+            }
+        } else {
+            None
+        };
         Self {
             phase: now,
             id,
+            waits_since,
             finished_and_settled,
             completed_at: completed_at(thread),
             updated_at: thread.updated_at.epoch_millis(),
@@ -309,6 +328,7 @@ mod tests {
             let child = case["child"].as_str().map(|kind| Wait {
                 id: "below".to_owned(),
                 for_input: kind == "input",
+                since: None,
             });
             let expected = match case["phase"].as_str() {
                 None => None,

@@ -223,6 +223,14 @@ pub(crate) fn replace_subject(
     )?))
 }
 
+pub(crate) fn set_scopes(conn: &Connection, id: &str, scopes: &[Scope]) -> Result<()> {
+    conn.run(
+        "UPDATE auth_sessions SET scopes = ?1 WHERE session_id = ?2 AND revoked_at IS NULL",
+        params![Json(scopes), id],
+    )?;
+    Ok(())
+}
+
 /// Sessions that are good, and expired ones that still hold a socket.
 pub(crate) fn active_sessions(
     conn: &Connection,

@@ -18,8 +18,8 @@ use talia_store::Store;
 use talia_store::rusqlite::{Connection, OptionalExtension as _};
 use tokio::sync::Notify;
 
-use crate::awareness::{View, Wait, child_wait};
-use crate::decide::{Course, News};
+use crate::awareness::{Phase, View, Wait, child_wait};
+use crate::decide::{Course, FRESH, News};
 use crate::desk::{Desk, unkept};
 use crate::notice::{Kind, Notice};
 
@@ -161,6 +161,15 @@ struct Known {
     again: BTreeMap<ThreadId, i64>,
     /// The threads that wait for the person below another one, and which.
     children: HashMap<ThreadId, ThreadId>,
+    /// How a thread stood when its last notice came up.
+    told: HashMap<ThreadId, Standing>,
+}
+
+/// A notice holds for as long as this stays the same.
+type Standing = (Option<Phase>, Option<String>, bool);
+
+fn standing(view: &View) -> Standing {
+    (view.phase, view.id.clone(), view.finished_and_settled)
 }
 
 impl Watch {
@@ -391,14 +400,23 @@ impl Watch {
         let view = shell
             .map(|shell| View::of(shell, child))
             .unwrap_or_default();
-        let mut course = known.courses.get(thread).cloned().unwrap_or_default();
+        let stands = standing(&view);
+        if known.told.get(thread).is_some_and(|told| *told != stands) {
+            // It was answered, went on, or is gone: no later try says it.
+            known.told.remove(thread);
+            self.desk.overtake(thread.as_str());
+        }
+        let before = known.courses.get(thread).cloned().unwrap_or_default();
+        let mut course = before.clone();
         let step = course.look(&view, now, known.since);
-        if let (Some(news), Some(shell)) = (&step.news, shell)
-            && !self.tell(shell, news).await
-        {
-            // As if it had not been looked at.
-            known.again.insert(thread.clone(), now + AGAIN);
-            return;
+        if let (Some(news), Some(shell)) = (&step.news, shell) {
+            if !self.tell(shell, news).await {
+                // As if it had not been looked at.
+                known.courses.insert(thread.clone(), before.owing());
+                known.again.insert(thread.clone(), now + AGAIN);
+                return;
+            }
+            known.told.insert(thread.clone(), stands);
         }
         self.forget_nameless(thread, course.wait().as_ref()).await;
         if let Some(at) = step.again_at {
@@ -452,7 +470,9 @@ impl Watch {
         });
         let _ = told.await.inspect_err(unkept);
         if is_new && let Some(project) = project {
-            let notice = Notice::of(thread, kind, &shell.title, &project);
+            let ended = shell.updated_at.epoch_millis();
+            let until = news.phase.is_end().then_some(ended + FRESH);
+            let notice = Notice::of(thread, kind, until, &shell.title, &project);
             self.desk.announce(&notice);
         }
         true

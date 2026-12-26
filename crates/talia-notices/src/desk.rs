@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use talia_auth::{Owner, SessionOwners};
-use talia_connect::NoPushSignature;
+use talia_connect::{Account, NoPushSignature};
 use talia_prims::{Clock, Random};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -47,7 +47,7 @@ pub(crate) struct Desk {
     pub looking: Mutex<HashMap<Owner, (String, i64)>>,
     pub tested: Mutex<HashMap<Owner, i64>>,
     /// How many notices of a thread there were, so that one that waits to be
-    /// sent again ends when a newer one comes.
+    /// sent again ends when a newer one comes, or when what it says is over.
     pub newest: Mutex<HashMap<String, u64>>,
     pub sending: TaskTracker,
     pub stopping: CancellationToken,
@@ -281,17 +281,17 @@ impl Desk {
         }
     }
 
+    /// Ends what waits to be sent of a thread: what it says is not so any more.
+    pub(crate) fn overtake(&self, thread: &str) {
+        if let Some(count) = lock(&self.newest).get_mut(thread) {
+            *count += 1;
+        }
+    }
+
     async fn send(&self, owner: &Owner, notice: &Notice, count: u64) {
         let mut waits = AGAIN.into_iter();
         loop {
-            let is_newest = notice
-                .thread
-                .as_ref()
-                .is_none_or(|thread| lock(&self.newest).get(thread) == Some(&count));
-            if !is_newest {
-                return;
-            }
-            match self.send_once(owner, notice).await {
+            match self.send_once(owner, notice, count).await {
                 Tried::Taken | Tried::Moot => return,
                 Tried::Failed(why) => {
                     tracing::warn!(?why, "a notice was not sent to a phone");
@@ -309,32 +309,51 @@ impl Desk {
         }
     }
 
-    /// Everything is looked up anew for each try: what was allowed when the
-    /// notice came up may not be any more.
-    async fn send_once(&self, owner: &Owner, notice: &Notice) -> Tried {
+    /// The phone to send it to, unless it is not to have it, or not any more. Only
+    /// looks at what is known here: `sweep` is what finds out who was revoked.
+    fn wanted(&self, owner: &Owner, notice: &Notice, count: u64) -> Option<(Phone, Account)> {
         let found = self.book.read(|kept| {
             let phone = kept.phone(owner).cloned();
             phone.zip(kept.account.clone())
         });
-        let Some((phone, account)) = found else {
+        let (phone, account) = found?;
+        if phone.only_when_needed && notice.kind == Kind::Finished {
+            return None;
+        }
+        if notice
+            .until
+            .is_some_and(|until| self.clock.now_millis() > until)
+        {
+            return None;
+        }
+        if let Some(thread) = notice.thread.as_deref() {
+            let is_newest = lock(&self.newest).get(thread) == Some(&count);
+            if !is_newest || self.is_looking(owner, thread) {
+                return None;
+            }
+        }
+        Some((phone, account))
+    }
+
+    /// Everything is looked up anew for each try, and once more when all that takes
+    /// time is done and only the request is left: what was allowed and true when
+    /// the notice came up may not be any more. `count`: which one of its thread it
+    /// is.
+    async fn send_once(&self, owner: &Owner, notice: &Notice, count: u64) -> Tried {
+        const UNKNOWN: Tried =
+            Tried::Later(Not::Service(NoPushSignature::Away { after: None }), None);
+        let Some((phone, account)) = self.wanted(owner, notice, count) else {
             return Tried::Moot;
         };
-        if phone.only_when_needed && notice.kind == Kind::Finished {
-            return Tried::Moot;
-        }
-        let thread = notice.thread.as_deref();
-        if thread.is_some_and(|thread| self.is_looking(owner, thread)) {
-            return Tried::Moot;
-        }
         let to = self.services.address(&phone.address);
         let keys = PhoneKeys::read(&phone.p256dh, &phone.auth);
         let (Some(to), Some(keys)) = (to, keys) else {
             // Nobody can have stored it here.
-            self.forget(|it| *it == phone).await;
+            self.forget(|it| it.is_same(&phone)).await;
             return Tried::Failed(Not::AddressRefused);
         };
         let Some(environment_id) = self.signer.environment_id() else {
-            return Tried::Later(Not::Service(NoPushSignature::Away { after: None }), None);
+            return UNKNOWN;
         };
         let Some(pushes) = &self.pushes else {
             return Tried::Failed(Not::PushServiceAway);
@@ -365,6 +384,16 @@ impl Desk {
             let Ok(body) = keys.seal(&message, self.random.as_ref()) else {
                 return Tried::Failed(Not::PushServiceRefused);
             };
+            // SECURITY: nothing that waits may come between this and the request.
+            if !self.sweep().await {
+                return UNKNOWN;
+            }
+            match self.wanted(owner, notice, count) {
+                None => return Tried::Moot,
+                Some((now, _)) if now.is_same(&phone) => {}
+                // The device brought another address meanwhile.
+                Some(_) => return Tried::Later(Not::Gone, None),
+            }
             let push = Push {
                 to: &to,
                 key: &signature.key,
@@ -376,14 +405,15 @@ impl Desk {
                 Answered::Taken => return Tried::Taken,
                 Answered::Gone => {
                     // Unless the device brought another one meanwhile.
-                    let is_it = |it: &Phone| it.owner == *owner && it.address == phone.address;
-                    self.forget(is_it).await;
+                    self.forget(|it| it.is_same(&phone)).await;
                     return Tried::Failed(Not::Gone);
                 }
                 Answered::Refused => return Tried::Failed(Not::PushServiceRefused),
                 Answered::Away(after) => return Tried::Later(Not::PushServiceAway, after),
                 Answered::Unsigned => {
-                    self.signer.is_bad(to.origin(), &signature.token).await;
+                    if !self.signer.is_bad(to.origin(), &signature.token).await {
+                        break;
+                    }
                 }
             }
         }
@@ -407,7 +437,7 @@ impl Desk {
             }
             tested.insert(owner.clone(), now);
         }
-        match self.send_once(owner, &Notice::test()).await {
+        match self.send_once(owner, &Notice::test(), 0).await {
             Tried::Taken => Ok(()),
             Tried::Moot => Err(Not::Off),
             Tried::Failed(why) | Tried::Later(why, _) => Err(why),

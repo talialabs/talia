@@ -159,11 +159,17 @@ impl Signer {
         }
     }
 
-    /// The push service did not take it.
-    pub(crate) async fn is_bad(&self, origin: &str, token: &str) {
+    /// The push service did not take it. Whether another one is worth a try: one
+    /// that is not a minute old is good, and it is the address that is not. All
+    /// phones of that push service share it, so one of them must not end it.
+    pub(crate) async fn is_bad(&self, origin: &str, token: &str) -> bool {
+        let now = self.clock.now_millis();
         let mut signed = self.signed.lock().await;
-        if signed.good.get(origin).is_some_and(|it| it.token == token) {
+        let same = signed.good.get(origin).filter(|it| it.token == token);
+        let is_new = same.is_some_and(|it| (it.got..it.got + MINUTE).contains(&now));
+        if same.is_some() && !is_new {
             signed.good.remove(origin);
         }
+        !is_new
     }
 }

@@ -23,7 +23,7 @@ thread_local! {
 }
 
 /// A lock is written down, so each scene here has a folder of its own.
-fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
+pub(crate) fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
     let folder = tempfile::tempdir().expect("a folder");
     let runtime = scene_with(folder.path().to_owned(), name, SIZE, clock);
     FOLDERS.with_borrow_mut(|all| all.push(folder));
@@ -40,7 +40,7 @@ fn main_of_mut(runtime: &mut Runtime<App>) -> &mut Main {
     runtime.state.main_mut().expect("the main screen")
 }
 
-fn sent(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+pub(crate) fn sent(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     let found = actions(runtime).iter().filter_map(|action| match action {
         Action::Call { number, call } if call.method == method => {
             Some((*number, call.payload.clone()))
@@ -50,7 +50,7 @@ fn sent(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     found.collect()
 }
 
-fn answer(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
     let number = sent(runtime, method).last().expect("a call").0;
     let main = runtime.state.main_mut().expect("the main screen");
     main.heard(Event::Answered {
@@ -152,7 +152,7 @@ fn lose_the_first(runtime: &mut Runtime<App>, meanwhile: impl Fn(&mut Runtime<Ap
     answer_reads(runtime);
 }
 
-fn answer_reads(runtime: &mut Runtime<App>) {
+pub(crate) fn answer_reads(runtime: &mut Runtime<App>) {
     if !sent(runtime, REFRESH).is_empty() {
         answer(runtime, REFRESH, Ok(json!({"providers": []})));
     }
@@ -308,7 +308,7 @@ fn a_lock_holds_its_own_login_alone() {
 }
 
 /// The server's word on the providers, each changed by `change`.
-fn reported(runtime: &mut Runtime<App>, change: impl Fn(&mut Value)) {
+pub(crate) fn reported(runtime: &mut Runtime<App>, change: impl Fn(&mut Value)) {
     let main = main_of_mut(runtime);
     let mut providers = main.server_config().value()["providers"].clone();
     for provider in providers.as_array_mut().expect("providers") {
@@ -398,7 +398,7 @@ fn two_machines(told: [(&str, &str); 2]) -> Runtime<App> {
     set_up(scene("usage-many"), told)
 }
 
-fn set_up(mut runtime: Runtime<App>, told: [(&str, &str); 2]) -> Runtime<App> {
+pub(crate) fn set_up(mut runtime: Runtime<App>, told: [(&str, &str); 2]) -> Runtime<App> {
     for (machine, (at, email)) in told.into_iter().enumerate() {
         let mut providers = usage_scenes::providers();
         for provider in providers.as_array_mut().expect("providers") {
@@ -421,7 +421,7 @@ fn set_up(mut runtime: Runtime<App>, told: [(&str, &str); 2]) -> Runtime<App> {
     runtime
 }
 
-fn tower(runtime: &mut Runtime<App>) -> &mut Main {
+pub(crate) fn tower(runtime: &mut Runtime<App>) -> &mut Main {
     runtime.state.scripted_aside("env-tower").expect("Tower")
 }
 

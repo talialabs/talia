@@ -11,7 +11,7 @@ use crate::awareness::{Phase, View};
 pub(crate) const LASTS: Duration = Duration::from_secs(5);
 /// Nobody is called for something that ended longer ago
 /// (`TERMINAL_NOTIFICATION_FRESHNESS_MS`).
-const FRESH: i64 = 2 * 60 * 1000;
+pub(crate) const FRESH: i64 = 2 * 60 * 1000;
 
 /// One thing to tell, by a name that is the same whenever it is looked at.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +51,8 @@ pub(crate) struct Course {
     /// What may still turn out to have finished, also when the person puts the
     /// thread away in that time.
     held: bool,
+    /// There was something to tell, and it could not be done yet.
+    owed: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -69,7 +71,31 @@ impl Course {
 
     /// Nothing is known of it any more that a later look needs.
     pub(crate) fn is_over(&self) -> bool {
-        self.last.is_none() && self.counts_at.is_none() && !self.held
+        self.last.is_none() && self.counts_at.is_none() && !self.held && !self.owed
+    }
+
+    /// As it was before a look whose news could not be told: the next look has
+    /// them again, however long that takes.
+    pub(crate) fn owing(self) -> Self {
+        Self { owed: true, ..self }
+    }
+
+    /// Whether `view`, the first that is known of its thread, shows something from
+    /// long ago. It was here before anybody looked, or an import brought it with a
+    /// thread that has an open question or ended elsewhere. An unrelated change of
+    /// the thread makes it no news.
+    fn is_old(&self, view: &View, now: i64) -> bool {
+        let is_first = self.last.is_none() && !self.owed;
+        let Some(phase) = view.phase.filter(|_| is_first) else {
+            return false;
+        };
+        let began = if phase.is_wait() {
+            Some(view.waits_since.unwrap_or(view.updated_at))
+        } else {
+            view.completed_at.filter(|_| phase.is_end())
+        };
+        // A run that ends is looked at again after a moment.
+        began.is_some_and(|began| now - began > FRESH + millis(LASTS))
     }
 
     /// `since`: what ended before then is not news, unless it was seen to run.
@@ -79,10 +105,19 @@ impl Course {
         if ends && self.last.is_none() && view.completed_at.is_none_or(|at| at <= since) {
             return Step::default();
         }
+        if self.is_old(view, now) {
+            // It is known now, and only what comes after it is news.
+            *self = Self {
+                last: stands,
+                ..Self::default()
+            };
+            return Step::default();
+        }
         let finished_while_held = stands.is_none() && self.held;
         if self.last == stands && !finished_while_held {
             self.counts_at = None;
             self.held = false;
+            self.owed = false;
             return Step::default();
         }
         if matches!(view.phase, None | Some(Phase::Finished)) {
@@ -99,6 +134,7 @@ impl Course {
         // Put away while it was held: that is told, and then it is as good as gone.
         let put_away = finished_while_held && view.finished_and_settled;
         self.held = false;
+        self.owed = false;
         self.last = stands;
         let phase = if put_away {
             Some(Phase::Finished)
@@ -130,6 +166,7 @@ mod tests {
             id: Some(id.to_owned()),
             finished_and_settled: false,
             completed_at: phase.filter(|phase| phase.is_end()).map(|_| at),
+            waits_since: phase.filter(|phase| phase.is_wait()).map(|_| at),
             updated_at: at,
         }
     }
@@ -170,6 +207,64 @@ mod tests {
         let mut course = Course::default();
         let step = course.look(&failed(SINCE + 1), SINCE + FRESH + 2, SINCE);
         assert_eq!(told(&step), None);
+    }
+
+    /// As a thread that an import brought: something changes in it, and what is
+    /// open or ended there is seen for the first time.
+    #[test]
+    fn what_was_there_long_before_it_was_seen_is_not_news() {
+        let now = SINCE + 3 * FRESH;
+        for phase in [
+            Phase::Approval,
+            Phase::Input,
+            Phase::Finished,
+            Phase::Failed,
+        ] {
+            let mut course = Course::default();
+            let old = View {
+                updated_at: now,
+                ..view(Some(phase), "old", SINCE + 1)
+            };
+            assert_eq!(course.look(&old, now, SINCE), Step::default(), "{phase:?}");
+            let step = course.look(&old, now + 6000, SINCE);
+            assert_eq!(step, Step::default(), "{phase:?}");
+            // What comes after it is.
+            let next = view(Some(Phase::Approval), "new", now + 7000);
+            let step = course.look(&next, now + 7000, SINCE);
+            assert_eq!(told(&step), Some("approval:new"));
+        }
+        // One without a time is as old as its thread.
+        let mut course = Course::default();
+        let nameless = View {
+            waits_since: None,
+            ..view(Some(Phase::Input), "", SINCE + 1)
+        };
+        assert_eq!(course.look(&nameless, now, SINCE), Step::default());
+    }
+
+    /// The one before it was answered late, and only now it can be seen.
+    #[test]
+    fn a_wait_that_stood_behind_another_one_is_told() {
+        let mut course = Course::default();
+        let begun = SINCE + 1;
+        let first = view(Some(Phase::Approval), "one", begun);
+        assert!(course.look(&first, begun, SINCE).news.is_some());
+        let second = view(Some(Phase::Approval), "two", begun);
+        let step = course.look(&second, begun + 3 * FRESH, SINCE);
+        assert_eq!(told(&step), Some("approval:two"));
+    }
+
+    #[test]
+    fn what_could_not_be_told_is_told_later_however_long_it_takes() {
+        let waits = view(Some(Phase::Approval), "one", SINCE + 1);
+        let mut course = Course::default().owing();
+        assert!(!course.is_over());
+        let step = course.look(&waits, SINCE + 5 * FRESH, SINCE);
+        assert_eq!(told(&step), Some("approval:one"));
+        // Or it is over by then.
+        let mut course = Course::default().owing();
+        course.look(&view(None, "", SINCE), SINCE + FRESH, SINCE);
+        assert!(course.is_over());
     }
 
     #[test]

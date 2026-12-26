@@ -13,7 +13,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use serde_json::{Value, json};
-use talia_app::{App, Phase, assemble};
+use talia_app::{App, Feature, Phase, assemble};
 use talia_connect::{ConnectFeature, Files, Place, PushSignatures};
 use talia_kernel::RelayHooks;
 use talia_prims::clock::Sleep;
@@ -24,6 +24,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::rights::Rights;
 use crate::support::{
     Answer, Notices, START, Script, Surroundings, Webhooks, options, router, send,
 };
@@ -212,6 +213,9 @@ pub struct Linked {
     pub hooks: Option<Arc<dyn RelayHooks>>,
     /// What the notices on phones get.
     pub signatures: Option<Arc<dyn PushSignatures>>,
+    /// Says what a session could be given, in place of talia-auth. With it the program is in the
+    /// data folder.
+    pub rights: Option<Rights>,
     app: Option<App>,
     router: Router,
     /// Holds a lent tunnel open, in place of talia-tunnel.
@@ -243,6 +247,7 @@ impl Linked {
             lingers: watch::channel(false).0,
             hooks: None,
             signatures: None,
+            rights: None,
             app: None,
             router: Router::new(),
             holds: None,
@@ -297,10 +302,20 @@ impl Linked {
         // It picks the pauses, too: half of the longest one before the first
         // request about a link that is there.
         let random = Arc::new(SeededRandom::from_number(1));
-        let connect = ConnectFeature::new(random).on_this_machine(self.script.clone());
+        let mut connect = ConnectFeature::new(random).on_this_machine(self.script.clone());
+        if self.rights.is_some() {
+            connect = connect.naming(Arc::new(|text, base_dir| {
+                text.replace(
+                    "`talia ",
+                    &format!("`{} ", base_dir.join("talia").display()),
+                )
+            }));
+        }
         let webhooks = Webhooks::default();
         let notices = Notices::default();
-        let app = assemble(&[&connect, &surroundings, &webhooks, &notices]).unwrap();
+        let mut features: Vec<&dyn Feature> = vec![&connect, &surroundings, &webhooks, &notices];
+        features.extend(self.rights.as_ref().map(|rights| rights as &dyn Feature));
+        let app = assemble(&features).unwrap();
         self.hooks = Some(webhooks.taken());
         self.signatures = Some(notices.taken());
         for phase in [Phase::Configure, Phase::Background] {

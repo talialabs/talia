@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -34,12 +35,15 @@ use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom, Uuids};
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 /// `NOW` of `tests/upstream/record.mjs`.
 pub const START: i64 = 1_788_523_200_000;
 pub const ENVIRONMENT: &str = "7a11a000-0000-4000-8000-000000000001";
 pub const NOTICES: &str = "/api/connect/notices";
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How long a push service has.
+pub const ANSWERS: Duration = Duration::from_secs(20);
 
 // The phone of RFC 8291.
 pub const P256DH: &str =
@@ -104,6 +108,10 @@ type NextAnswer = (u16, Option<(&'static str, String)>);
 
 #[derive(Default)]
 struct Heard {
+    /// It takes each notice and never answers.
+    is_silent: AtomicBool,
+    /// It refuses the signature of whatever goes to this phone.
+    refused: Mutex<Option<&'static str>>,
     got: Mutex<Vec<Pushed>>,
     /// Without one, 201.
     answers: Mutex<VecDeque<NextAnswer>>,
@@ -112,17 +120,46 @@ struct Heard {
 pub struct PushService {
     pub origin: String,
     heard: Arc<Heard>,
+    /// Of the machine that it is the push service of.
+    rest: Rest,
+}
+
+/// When nothing goes on: each task of the crate sleeps until the test moves its
+/// clock, or waits where the test holds it.
+#[derive(Clone)]
+struct Rest {
+    clock: ManualClock,
+    held: Arc<AtomicUsize>,
+    tasks: TaskTracker,
+}
+
+impl Rest {
+    async fn comes(&self) {
+        // What was woken a moment ago is still counted as asleep.
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        let rests = || self.clock.sleepers() + self.held.load(Ordering::SeqCst) == self.tasks.len();
+        soon("nothing goes on", rests).await;
+    }
 }
 
 async fn takes(State(heard): State<Arc<Heard>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let body = axum::body::to_bytes(body, 4096).await.unwrap();
     assert_eq!(parts.method, "POST");
+    let phone = parts.uri.path()[1..].to_owned();
     heard.got.lock().unwrap().push(Pushed {
-        phone: parts.uri.path()[1..].to_owned(),
+        phone: phone.clone(),
         headers: parts.headers,
         message: opened(&body),
     });
+    if heard.is_silent.load(Ordering::SeqCst) {
+        std::future::pending::<()>().await;
+    }
+    if *heard.refused.lock().unwrap() == Some(&*phone) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let answer = heard.answers.lock().unwrap().pop_front();
     let (status, header) = answer.unwrap_or((201, None));
     let mut response = StatusCode::from_u16(status).unwrap().into_response();
@@ -133,14 +170,26 @@ async fn takes(State(heard): State<Arc<Heard>>, request: Request) -> Response {
 }
 
 impl PushService {
-    pub async fn open() -> Self {
+    async fn open(rest: Rest) -> Self {
         let heard = Arc::new(Heard::default());
         let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
         let listener = listener.await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let router = Router::new().fallback(takes).with_state(heard.clone());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-        Self { origin, heard }
+        Self {
+            origin,
+            heard,
+            rest,
+        }
+    }
+
+    pub fn never_takes(&self, phone: &'static str) {
+        *self.heard.refused.lock().unwrap() = Some(phone);
+    }
+
+    pub fn is_silent(&self, silent: bool) {
+        self.heard.is_silent.store(silent, Ordering::SeqCst);
     }
 
     pub fn answers(&self, statuses: impl IntoIterator<Item = u16>) {
@@ -165,47 +214,41 @@ impl PushService {
 
     /// That there are so many, and that no other one comes.
     pub async fn hears_only(&self, count: usize, what: &str) -> Vec<Pushed> {
-        self.hears(count, what).await;
-        a_moment().await;
+        self.rest.comes().await;
         let got = self.got();
         assert_eq!(got.len(), count, "{what}: {got:?}");
         got
     }
 }
 
-/// Waits for what goes on outside the test's own time.
+/// Waits for what goes on outside the test's own time, on the disk and the wire.
 pub async fn soon(what: &str, holds: impl Fn() -> bool) {
     let waiting = async {
         while !holds() {
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            tokio::task::yield_now().await;
         }
     };
     let waited = tokio::time::timeout(PATIENCE, waiting).await;
     assert!(waited.is_ok(), "{what}");
 }
 
-/// Long enough for a request that must not come.
-pub async fn a_moment() {
-    tokio::time::sleep(Duration::from_millis(50)).await;
-}
-
 /// The time of the test, but for requests, which are always waited for:
-/// otherwise a busy machine would look like a service that does not answer.
-#[derive(Clone)]
-struct Patient(ManualClock);
+/// otherwise a busy machine would look like a service that does not answer. Not
+/// so where a test has one that does not.
+struct Patient(Arc<World>);
 
 impl Clock for Patient {
     fn now_millis(&self) -> i64 {
-        self.0.now_millis()
+        self.0.clock.now_millis()
     }
     fn monotonic(&self) -> Duration {
-        self.0.monotonic()
+        self.0.clock.monotonic()
     }
     fn sleep(&self, duration: Duration) -> talia_prims::clock::Sleep {
-        if duration == Duration::from_secs(20) {
+        if duration == ANSWERS && !self.0.gives_up.load(Ordering::SeqCst) {
             return Box::pin(std::future::pending());
         }
-        self.0.sleep(duration)
+        self.0.clock.sleep(duration)
     }
 }
 
@@ -228,6 +271,12 @@ pub struct World {
     /// A thread without the usual.
     pub threads: Mutex<BTreeMap<String, Value>>,
     pub are_threads_read: Mutex<bool>,
+    /// Whether a push service that does not answer is given up.
+    pub gives_up: AtomicBool,
+    /// Held by a test, no signature comes.
+    pub signs: tokio::sync::Mutex<()>,
+    /// How many wait for one.
+    held: Arc<AtomicUsize>,
 }
 
 /// What each thread has that a test does not say.
@@ -304,6 +353,11 @@ impl PushSignatures for World {
     async fn sign(&self, audience: Option<&str>) -> Result<PushSignature, NoPushSignature> {
         let account = self.account.lock().unwrap().clone()?;
         let account = account.ok_or(NoPushSignature::NotLinked)?;
+        if audience.is_some() {
+            self.held.fetch_add(1, Ordering::SeqCst);
+            drop(self.signs.lock().await);
+            self.held.fetch_sub(1, Ordering::SeqCst);
+        }
         let count = {
             let mut asked = self.asked.lock().unwrap();
             asked.push(audience.map(str::to_owned));
@@ -352,7 +406,7 @@ impl Feature for Surroundings {
         "surroundings"
     }
     fn register(&self, app: &mut Registry) {
-        let clock: Arc<dyn Clock> = Arc::new(Patient(self.world.clock.clone()));
+        let clock: Arc<dyn Clock> = Arc::new(Patient(self.world.clone()));
         let random = Arc::new(SeededRandom::from_number(7));
         app.provides(Arc::new(self.options.clone()));
         app.provides(Arc::new(self.store.clone()));
@@ -415,6 +469,9 @@ impl Machine {
             asked: Mutex::default(),
             threads: Mutex::default(),
             are_threads_read: Mutex::new(true),
+            gives_up: AtomicBool::default(),
+            signs: tokio::sync::Mutex::default(),
+            held: Arc::default(),
         });
         let dir = TempDir::new().unwrap();
         let store = Store::open(Options::new(StateDir::new(dir.path())));
@@ -427,11 +484,16 @@ impl Machine {
             Ok::<_, talia_store::Error>(())
         });
         written.await.unwrap();
-        let push = PushService::open().await;
+        let push = PushService::open(Rest {
+            clock: world.clock.clone(),
+            held: world.held.clone(),
+            tasks: TaskTracker::new(),
+        });
+        let push = push.await;
         Self::in_dir(world, push, store, dir).await
     }
 
-    async fn in_dir(world: Arc<World>, push: PushService, store: Store, dir: TempDir) -> Self {
+    async fn in_dir(world: Arc<World>, mut push: PushService, store: Store, dir: TempDir) -> Self {
         let options = ServerOptions {
             host: None,
             port: 3773,
@@ -451,6 +513,7 @@ impl Machine {
         let random = Arc::new(SeededRandom::from_number(1));
         let list = PushServices::on_this_machine(&push.origin);
         let notices = NoticesFeature::new(random, list);
+        push.rest.tasks = notices.tasks();
         let app = assemble(&[&surroundings, &notices]).unwrap();
         for (_, _, hook) in &app.start {
             hook(CancellationToken::new()).await.unwrap();
@@ -468,7 +531,7 @@ impl Machine {
         machine
     }
 
-    async fn stop(&self) {
+    pub async fn stop(&self) {
         for (_, hook) in &self.app.stop {
             hook().await.unwrap();
         }
@@ -486,13 +549,10 @@ impl Machine {
         self.dir.path().join("secrets/phone-notices.bin")
     }
 
-    /// Until the worker has looked at everything and sleeps.
+    /// Until nothing goes on any more: all was looked at, and each notice was
+    /// taken, was given up or waits for its next try.
     pub async fn rests(&self) {
-        for _ in 0..20 {
-            tokio::task::yield_now().await;
-        }
-        let sleeps = || self.world.clock.sleepers() > 0;
-        soon("the worker sleeps", sleeps).await;
+        self.push.rest.comes().await;
     }
 
     pub async fn passes(&self, seconds: u64) {

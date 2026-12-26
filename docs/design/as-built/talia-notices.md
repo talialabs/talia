@@ -14,7 +14,8 @@ machine's part works.
 
 `secrets/phone-notices.bin`, 0600, written whole: the addresses, and the last 16 things told of each thread. It goes with
 the last address. What was told is written **before** it is sent: after a crash in between, a notice is missing rather
-than there twice. A change counts at once, also when the disk does not take it; the next minute tries again. A damaged
+than there twice. A change counts at once, also when the disk does not take it; the next minute tries again. Changes take
+turns, and a turn ends when the disk has it, also when the client that asked has gone: an older one is never written last. A damaged
 file is as good as none, and the log says so without quoting it: the next visit of the page brings the address again.
 
 Of a thread that waits for nobody, what was told is forgotten after a day.
@@ -23,7 +24,13 @@ Of a thread that waits for nobody, what was told is forgotten after a day.
 
 Each minute, and before each notice: is this the account the addresses were left under, are the devices still known
 (`SessionOwners` of `talia-auth`), were they here in the last 14 days. When that cannot be found out, nobody is called
-and nobody forgotten, and it is tried again after 30 seconds. Each try to send looks everything up anew.
+and nobody forgotten, and it is tried again after 30 seconds.
+
+Each try to send asks all this once more, after the signature is there and directly before the request: a device that was
+revoked, or turned notices off, while a notice waited for its next try or for a signature gets nothing. The same place
+asks whether the notice still holds: the thread waits for the same answer or ended the same way, it is not deleted or in
+the archive, no newer notice of it came, and an end is not older than two minutes (T3's `notificationStateIsCurrent` and
+`isFreshTerminalNotification`). What is left is the request itself: one that is on its way cannot be called back.
 
 `SessionOwners` and `PushSignatures` (`talia-connect`) are the two doors into other crates. The first says whose a session is: the thumbprint
 of its key, or the session itself. The second gives the service's key and a signature, and an opaque name of the link
@@ -32,8 +39,17 @@ with the account: a link that was ended and made again is another one.
 ## Sending
 
 Four tries (after 2, 10 and 60 seconds, or as long as the push service says, up to two minutes) for what may pass: no
-connection, 408, 429, 5xx. 404 and 410 forget the address. 401 and 403 ask for a new signature, once. Everything else,
-a redirect too, ends it. A try ends without a word when a newer notice of the thread is there.
+connection, 408, 429, 5xx. 404 and 410 forget the address. 401 and 403 ask for a new signature, once, unless the one that
+was refused is less than a minute old: all phones of a push service share it, and one whose address is never taken must
+not use up the ten questions a minute that the account service allows. Everything else, a redirect too, ends it.
+
+## What is not news
+
+What waited when notices were turned on, what was told before a restart, and what is seen for the first time although it
+began or ended more than two minutes ago. The last is for an import from T3 Code (`talia-import`): it writes rows without
+events, a question in them can stay open because a message still answers it, and any later event of the thread, or the
+first look after a start, would find it. A wait that stood behind another one of a thread is told when it is its turn,
+however old it is.
 
 ## Other than T3
 

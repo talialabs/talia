@@ -37,6 +37,17 @@ pub(crate) struct Phone {
     pub seen: i64,
 }
 
+impl Phone {
+    /// Whether it is the same address of the same device, whatever else changed.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        self.owner == other.owner
+            && self.address == other.address
+            && self.p256dh == other.p256dh
+            && self.auth == other.auth
+            && self.public_key == other.public_key
+    }
+}
+
 /// What was told of a thread.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Told {
@@ -113,8 +124,10 @@ pub(crate) struct Book {
     path: PathBuf,
     kept: Mutex<Kept>,
     any: AtomicBool,
-    /// Changes take turns, each until it is on the disk.
-    writing: tokio::sync::Mutex<bool>,
+    /// Changes take turns, each until it is on the disk: also when nobody waits for
+    /// it any more, or an older one could be written after a newer one. True while
+    /// the disk does not have the last one.
+    writing: Arc<tokio::sync::Mutex<bool>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -146,7 +159,7 @@ impl Book {
             path,
             any: AtomicBool::new(!kept.phones.is_empty()),
             kept: Mutex::new(kept),
-            writing: tokio::sync::Mutex::new(false),
+            writing: Arc::default(),
         }
     }
 
@@ -165,7 +178,7 @@ impl Book {
         self: &Arc<Self>,
         change: impl FnOnce(&mut Kept) -> T,
     ) -> Result<T, NotKept> {
-        let mut behind = self.writing.lock().await;
+        let mut behind = Arc::clone(&self.writing).lock_owned().await;
         let (done, next) = {
             let mut kept = lock(&self.kept);
             let before = kept.clone();
@@ -182,18 +195,17 @@ impl Book {
         };
         *behind = true;
         let path = self.path.clone();
-        let written = tokio::task::spawn_blocking(move || write(&path, &next)).await;
-        let written = written.unwrap_or_else(|error| Err(error.into()));
-        match written {
-            Ok(()) => {
-                *behind = false;
-                Ok(done)
-            }
-            Err(error) => Err(NotKept {
-                path: self.path.clone(),
-                why: error.to_string(),
-            }),
-        }
+        // The turn goes with it: a caller who leaves ends the waiting, not this.
+        let written = tokio::task::spawn_blocking(move || {
+            let written = write(&path, &next);
+            *behind = written.is_err();
+            written
+        });
+        let written = written.await.unwrap_or_else(|error| Err(error.into()));
+        written.map(|()| done).map_err(|error| NotKept {
+            path: self.path.clone(),
+            why: error.to_string(),
+        })
     }
 }
 
@@ -205,8 +217,7 @@ fn write(path: &Path, kept: &Kept) -> io::Result<()> {
             Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
             _ => {}
         }
-        // As far as the file system can promise that it stays away.
-        let _ = std::fs::File::open(folder).and_then(|folder| folder.sync_all());
+        sync(folder);
         return Ok(());
     }
     std::fs::DirBuilder::new()
@@ -217,7 +228,14 @@ fn write(path: &Path, kept: &Kept) -> io::Result<()> {
     file.write_all(&talia_json::to_vec(kept)?)?;
     file.as_file().sync_all()?;
     file.persist(path)?;
+    sync(folder);
     Ok(())
+}
+
+/// So that a loss of power does not bring back what was there before, as far as
+/// the file system can promise that.
+fn sync(folder: &Path) {
+    let _ = std::fs::File::open(folder).and_then(|folder| folder.sync_all());
 }
 
 #[cfg(test)]
@@ -262,6 +280,35 @@ mod tests {
 
         std::fs::write(&path, "{ not that").unwrap();
         assert!(!Book::open(dir.path()).await.has_phones());
+    }
+
+    /// A client that leaves cancels its request, and the write goes on without it.
+    #[test]
+    fn a_change_that_nobody_waits_for_keeps_its_turn() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let dir = tempfile::tempdir().unwrap();
+            let book = Arc::new(Book::open(dir.path()).await);
+            // The disk is slow.
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            let slow = tokio::task::spawn_blocking(move || wait.recv());
+            {
+                let mut on = std::pin::pin!(book.change(|kept| kept.phones.push(phone("one"))));
+                assert!(futures_util::poll!(on.as_mut()).is_pending());
+            }
+            assert!(book.has_phones());
+            let mut off = std::pin::pin!(book.change(|kept| kept.phones.clear()));
+            assert!(futures_util::poll!(off.as_mut()).is_pending());
+            assert!(book.has_phones(), "it is not its turn yet");
+            go.send(()).unwrap();
+            slow.await.unwrap().unwrap();
+            off.await.unwrap();
+            assert!(!dir.path().join(FILE).exists());
+            assert!(!Book::open(dir.path()).await.has_phones());
+        });
     }
 
     #[tokio::test]

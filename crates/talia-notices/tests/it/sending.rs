@@ -1,14 +1,16 @@
 //! The way of a notice: what goes over, to whom, and what an answer does.
 
+use std::cell::RefCell;
 use std::io::Write;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use serde_json::json;
 use talia_connect::NoPushSignature;
 use talia_prims::DateTimeUtc;
 
-use crate::support::{AUTH, KEY, Machine, OTHER_KEY, P256DH, asks, ends, runs};
+use crate::support::{ANSWERS, AUTH, KEY, Machine, OTHER_KEY, P256DH, asks, ends, runs};
 
 #[tokio::test]
 async fn a_push_service_hears_what_it_has_to_and_no_more() {
@@ -134,6 +136,77 @@ async fn it_is_tried_again_until_something_newer_comes() {
     machine.push.hears_only(5, "so it is not sent").await;
 }
 
+/// Upstream asks the same before each delivery (`notificationStateIsCurrent`).
+#[tokio::test]
+async fn what_is_over_is_not_tried_again() {
+    let nothing = json!(null);
+    let mut archived = asks(4, "a1");
+    archived["archivedAt"] = crate::support::at(4).into();
+    let answered = runs(4);
+    for (what, next) in [
+        ("answered", &answered),
+        ("archived", &archived),
+        ("deleted", &nothing),
+    ] {
+        let machine = Machine::new().await;
+        machine.on("phone").await;
+        machine.push.answers([500]);
+        machine.thread("one", &asks(2, "a1")).await;
+        machine.passes(1).await;
+        machine.push.hears_only(1, what).await;
+        machine.thread("one", next).await;
+        machine.passes(200).await;
+        machine.push.hears_only(1, what).await;
+    }
+    // An end is over when the thread goes on.
+    let machine = Machine::new().await;
+    machine.on("phone").await;
+    machine.push.answers([500]);
+    machine.thread("one", &ends(2, "r1", "failed")).await;
+    machine.passes(1).await;
+    machine.push.hears_only(1, "failed").await;
+    machine.thread("one", &runs(3)).await;
+    machine.passes(200).await;
+    machine.push.hears_only(1, "it goes on").await;
+}
+
+/// `TERMINAL_NOTIFICATION_FRESHNESS_MS`: a wait is told as long as it stands, an
+/// end for two minutes.
+#[tokio::test]
+async fn an_end_is_not_tried_again_after_two_minutes() {
+    for (thread, count) in [(asks(2, "a1"), 3), (ends(2, "r1", "failed"), 2)] {
+        let machine = Machine::new().await;
+        machine.on("phone").await;
+        machine.push.answers_with(503, "retry-after", "100");
+        machine.push.answers_with(503, "retry-after", "100");
+        machine.thread("one", &thread).await;
+        machine.passes(210).await;
+        machine.push.hears_only(count, "two minutes").await;
+    }
+}
+
+#[tokio::test]
+async fn a_push_service_that_never_answers_holds_nothing_up() {
+    let machine = Machine::new().await;
+    machine.world.gives_up.store(true, Ordering::SeqCst);
+    machine.on("phone").await;
+    machine.push.is_silent(true);
+    machine.thread("one", &asks(2, "a1")).await;
+    machine.passes(1).await;
+    machine.push.hears(1, "the first try").await;
+    // Other threads go on meanwhile.
+    machine.thread("two", &asks(3, "b1")).await;
+    machine.passes(1).await;
+    machine.push.hears(2, "another thread").await;
+    machine.passes(ANSWERS.as_secs() + 3).await;
+    machine.push.hears(4, "both once more").await;
+    // Both wait for an answer, and the server stops all the same.
+    machine.stop().await;
+    machine.rests().await;
+    assert_eq!(machine.world.clock.sleepers(), 0);
+    machine.push.hears_only(4, "none after the stop").await;
+}
+
 #[tokio::test]
 async fn a_push_service_says_when_and_after_four_tries_it_is_over() {
     let machine = Machine::new().await;
@@ -172,18 +245,40 @@ async fn no_other_way_is_taken() {
 async fn a_signature_that_is_not_taken_is_asked_for_anew_once() {
     let machine = Machine::new().await;
     machine.on("phone").await;
-    machine.push.answers([403, 201, 401, 401]);
     machine.thread("one", &asks(2, "a1")).await;
+    machine.passes(61).await;
+    machine.push.answers([403, 201, 401]);
+    machine.thread("one", &asks(63, "a2")).await;
     machine.passes(1).await;
-    let got = machine.push.hears_only(2, "two signatures").await;
-    assert_ne!(
-        got[0].header("authorization"),
-        got[1].header("authorization")
-    );
-    machine.thread("one", &asks(3, "a2")).await;
+    let got = machine.push.hears_only(3, "two signatures").await;
+    let signature = |at: usize| got[at].header("authorization");
+    assert_eq!(signature(0), signature(1));
+    assert_ne!(signature(1), signature(2));
+    machine.thread("one", &asks(65, "a3")).await;
     machine.passes(100).await;
     machine.push.hears_only(4, "no third one").await;
     assert_eq!(machine.state("phone").await["on"], true);
+}
+
+/// The phones of a push service share its signature, and the account service
+/// takes ten questions a minute.
+#[tokio::test]
+async fn a_phone_whose_address_is_never_taken_costs_the_others_nothing() {
+    let machine = Machine::new().await;
+    machine.on("phone").await;
+    machine.on("tablet").await;
+    machine.push.never_takes("phone");
+    let signatures = || {
+        let asked = machine.world.asked.lock().unwrap();
+        asked.iter().filter(|audience| audience.is_some()).count()
+    };
+    for count in 0..20 {
+        let id = format!("a{count}");
+        machine.thread("one", &asks(3 + count, &id)).await;
+        machine.passes(1).await;
+    }
+    machine.push.hears_only(40, "each once").await;
+    assert_eq!(signatures(), 1);
 }
 
 #[tokio::test]
@@ -271,23 +366,36 @@ impl Write for Log {
     }
 }
 
+thread_local! {
+    static LOG: RefCell<Log> = RefCell::default();
+}
+
+/// The log of this thread. One subscriber serves all threads: with one for a single
+/// thread, whichever test comes to a line first switches it off for all.
+fn log_of_this_test() -> Log {
+    static ONE: Once = Once::new();
+    ONE.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(|| LOG.with_borrow(Log::clone))
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+    });
+    LOG.with_borrow(Log::clone)
+}
+
 /// Everything that can go wrong goes wrong, and the whole log is looked at.
 #[tokio::test]
 async fn no_log_holds_an_address_a_key_a_signature_or_a_title() {
-    let log = Log::default();
-    let to = log.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || to.clone())
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let log = log_of_this_test();
     let machine = Machine::new().await;
     machine.on("phone").await;
     machine.on("tablet").await;
     let mut wrong = machine.subscription("the-wrong-one");
     wrong["address"] = "https://example.com/the-wrong-one".into();
     machine.post("browser", "", &wrong).await;
-    machine.push.answers([500, 403, 403, 400, 410]);
+    // The phone and the tablet in turn, and the phone's second try between them.
+    machine.push.answers([500, 403, 403, 410, 400]);
     for count in 0..4 {
         let id = format!("a{count}");
         machine.thread("one", &asks(2 + count, &id)).await;

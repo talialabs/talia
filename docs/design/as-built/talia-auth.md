@@ -145,6 +145,51 @@ it is less than upstream allows; no client of upstream's comes near these limits
   checks only when the request comes, so a client revoked before its body arrives
   can still approve.
 
+**The right to link a machine, given on a press** (`connect_right.rs`, `POST
+/api/talia/connect-right`; upstream has nothing like it). Pairing gives the
+standard scopes and not `relay:configure`, so that upstream's switch of T3 Connect
+works at the desktop app's own server and nowhere else. talia's app may ask for
+that one scope when the person presses the switch. It is added to the row of the
+session that asks and to no other; the standard scopes stay what they are, and
+nothing gives it by itself.
+
+- The rule goes by the row: a session that is alive, by a pairing code (subject
+  `one-time-token`) and with a token (not a cookie), of a client on a desktop whose
+  user agent starts with `talia-desktop (`, with every standard scope. So not `cli`,
+  `cli-issued-session`, `cloud-connect`, a browser, a phone or a bot. Agents and
+  linked servers do not get as far as the route. A bound token shows its key.
+- Not by the label "talia desktop": the name of a pairing link takes its place, and
+  `talia pair`, the app's own way in over SSH and a link with a name all have one.
+  The app has sent that user agent in the exchange since it can pair, and no link
+  changes it, so machines that are paired already are known by it too.
+- A client that a linked server had a code made for ("… · via …") is refused. Its
+  label is the only thing that says so, in rows of upstream too. It cannot get lost:
+  `client_code` writes it itself if the caller did not, the code's name goes before
+  what the client says, and no session can be renamed. A person who names a link so
+  is refused as well, and has the command.
+- It is in the log and in Authorized clients, and ends with the session. A renewal
+  of a bound token keeps it, being of the same row.
+- **It cannot be handed on.** A code with `relay:configure` is refused to a session
+  that has it from a press (`Verified::may_give`), as if it did not have it; one that
+  has it from its link or from a command hands it on as with upstream. Which it is
+  nobody writes down: the token says for good, signed, what its session was made
+  with, a renewed one too, and only the press adds to a row. So the right in the row
+  and not in the token is one of a press. That survives a restart and ends with the
+  session. `POST /api/auth/pairing-token` is the only route that hands on what the
+  caller has: codes for links, agents, a linked server's clients and devices of the
+  account carry at most the standard scopes, and the exchange, the renewal and the
+  tickets are of one code or one session. Upstream's server on the same database
+  would not know the difference.
+- What it is worth: whoever has the terminal can run `talia connect` there, so the
+  right lets the client do nothing it could not do before. But the server does not
+  know who holds the app: agent and kind are what the client said of itself. And a
+  session of another kind, with `access:write`, can make a code, pair as the app
+  and then ask, or run `talia pair --administrative` in a terminal. Take it as a
+  rule about which sign-in gets the right, not as a wall between two clients that
+  both have terminal and access.
+- `ConnectRights` tells `talia-connect` how a session stands: `has`, `press` (it is
+  given when asked for), `never`.
+
 The same as upstream's, though one may expect otherwise:
 
 - A socket ticket is good for its five minutes, not for one use: upstream

@@ -50,6 +50,8 @@ impl Kind {
 pub(crate) struct Notice {
     pub thread: Option<String>,
     pub kind: Kind,
+    /// An end is not told any more after this time.
+    pub until: Option<i64>,
     title: String,
     line: String,
 }
@@ -89,10 +91,17 @@ fn plain(text: &str) -> String {
 }
 
 impl Notice {
-    pub(crate) fn of(thread: &str, kind: Kind, title: &str, project: &str) -> Self {
+    pub(crate) fn of(
+        thread: &str,
+        kind: Kind,
+        until: Option<i64>,
+        title: &str,
+        project: &str,
+    ) -> Self {
         Self {
             thread: Some(thread.to_owned()),
             kind,
+            until,
             title: plain(title),
             line: plain(&format!("{}: {project}", kind.status())),
         }
@@ -102,6 +111,7 @@ impl Notice {
         Self {
             thread: None,
             kind: Kind::Test,
+            until: None,
             title: "Talia".to_owned(),
             line: "Notices work on this device.".to_owned(),
         }
@@ -136,7 +146,7 @@ mod tests {
 
     #[test]
     fn a_notice_says_which_thread_and_what_and_no_more() {
-        let notice = Notice::of("t1", Kind::Approval, "A \"title\"", "Project");
+        let notice = Notice::of("t1", Kind::Approval, None, "A \"title\"", "Project");
         let said: Value = serde_json::from_slice(&notice.message("e1").unwrap()).unwrap();
         let expected = json!({
             "v": 1, "environmentId": "e1", "threadId": "t1", "kind": "approval",
@@ -154,7 +164,7 @@ mod tests {
     #[test]
     fn a_topic_is_the_threads_and_the_machines() {
         let topic = |environment: &str, thread: &str, kind| {
-            let topic = Notice::of(thread, kind, "x", "y").topic(environment);
+            let topic = Notice::of(thread, kind, None, "x", "y").topic(environment);
             topic.unwrap()
         };
         let one = topic("e1", "t1", Kind::Input);
@@ -172,7 +182,7 @@ mod tests {
         assert!(long.ends_with('…'));
         // The longest that there can be, with what JSON makes longer.
         let wide = "\"".repeat(500);
-        let notice = Notice::of(&"t".repeat(300), Kind::Input, &wide, &wide);
+        let notice = Notice::of(&"t".repeat(300), Kind::Input, None, &wide, &wide);
         let message = notice.message(&"e".repeat(300)).unwrap();
         assert!(message.len() < crate::seal::LARGEST);
     }

@@ -70,7 +70,10 @@ impl Random for Script {
             return;
         }
         if let Some(number) = self.make_up() {
-            return bytes.fill(number);
+            bytes.fill(number);
+            // A code has 32 signs to choose from: from the 32nd on two would be the same.
+            bytes[0] ^= number / 32;
+            return;
         }
         let next = self.codes.lock().unwrap().pop_front();
         bytes.copy_from_slice(&next.expect("upstream drew no bytes here"));

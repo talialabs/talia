@@ -22,6 +22,8 @@ use crate::watch::Watch;
 pub struct NoticesFeature {
     random: Arc<dyn Random>,
     services: PushServices,
+    /// The worker, and each notice until it was taken or given up.
+    tasks: TaskTracker,
 }
 
 impl Default for NoticesFeature {
@@ -29,6 +31,7 @@ impl Default for NoticesFeature {
         Self {
             random: Arc::new(SystemRandom),
             services: PushServices::default(),
+            tasks: TaskTracker::new(),
         }
     }
 }
@@ -37,7 +40,17 @@ impl NoticesFeature {
     /// For tests: a stand-in for the push services, and chance that repeats.
     #[must_use]
     pub fn new(random: Arc<dyn Random>, services: PushServices) -> Self {
-        Self { random, services }
+        Self {
+            random,
+            services,
+            tasks: TaskTracker::new(),
+        }
+    }
+
+    /// For tests, which see by it when nothing goes on any more.
+    #[must_use]
+    pub fn tasks(&self) -> TaskTracker {
+        self.tasks.clone()
     }
 }
 
@@ -98,7 +111,7 @@ impl Feature for NoticesFeature {
         let shells = app.wants::<dyn ThreadShells>();
         let store = app.needs::<Store>();
         let (random, services) = (Arc::clone(&self.random), self.services.clone());
-        let (sending, stopping) = (TaskTracker::new(), CancellationToken::new());
+        let (sending, stopping) = (self.tasks.clone(), CancellationToken::new());
         let (tasks, stop) = (sending.clone(), stopping.clone());
         app.on_start(Phase::Background, move |_| {
             let clock = Arc::clone(&env.get().clock);
