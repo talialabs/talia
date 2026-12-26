@@ -285,6 +285,12 @@ impl App {
         tx.wake_at_unix_key(WAKE, due);
     }
 
+    /// Those that ask, as of the last look.
+    #[must_use]
+    pub fn host_requests(&self) -> &HostRequests {
+        &self.connect_requests.list
+    }
+
     pub fn ask_host_requests(&self) {
         if let Some(account) = self.connect_account() {
             account.ask_host_requests();

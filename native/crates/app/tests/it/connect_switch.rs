@@ -10,9 +10,10 @@ use serde_json::Value;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::connect_switch_scenes::{
-    asked, linked, may_everything, no_place, says, told, unlinked,
+    asked, holds, linked, may_everything, no_place, says, told, unlinked,
 };
-use talia_native_client::connect::{Control, Failure, LinkStep, Told};
+use talia_native_client::Event;
+use talia_native_client::connect::{Control, Failure, Heard, LinkStep, Told};
 use talia_native_client::connection::State;
 
 use crate::connect::Stage;
@@ -320,4 +321,80 @@ fn without_a_sign_in_the_switch_leads_there_and_goes_on() {
     assert!(shows(&runtime, "You are not signed in"));
     press(&mut runtime, SWITCH);
     assert_eq!(presses(&mut runtime), [true, false]);
+}
+
+const HOLD: &str = "hold-webhooks";
+
+/// Whether webhooks are held, and whether that can be changed. None when there is no switch.
+fn holding(runtime: &Runtime<App>) -> Option<(bool, bool)> {
+    let mut all = runtime.elements().into_iter();
+    let drawn = all.find(|one| one.key.as_deref() == Some(HOLD));
+    let row = main_of(runtime).hold_row().map(|row| (row.on, row.ready));
+    assert_eq!(drawn.map(|one| !one.disabled), row.map(|(_, ready)| ready));
+    row
+}
+
+/// What came of the last press on it.
+fn held(runtime: &mut Runtime<App>, done: Result<Value, Failure>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let (number, _) = *holds(main).last().expect("a press");
+    let done = done.map(|state| serde_json::from_value(state).expect("a state"));
+    let heard = Heard::Held(done);
+    main.heard(Event::Connect { number, heard });
+    settle(runtime);
+}
+
+fn held_presses(runtime: &Runtime<App>) -> Vec<bool> {
+    let all = holds(main_of(runtime)).into_iter();
+    all.map(|(_, on)| on).collect()
+}
+
+#[test]
+fn webhooks_are_held_for_a_machine_with_a_tunnel() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    assert_eq!(holding(&runtime), None);
+    // A server of before does not know of it.
+    let mut older = ours(&stage);
+    let fields = older.as_object_mut().expect("a state");
+    fields.remove("holdWebhooksWhileOffline");
+    state_is(&mut runtime, &older);
+    assert_eq!(holding(&runtime), None);
+    state_is(&mut runtime, &ours(&stage));
+    assert_eq!(holding(&runtime), OFF);
+    let before = presses(&mut runtime);
+
+    press(&mut runtime, HOLD);
+    assert_eq!(held_presses(&runtime), [true]);
+    // One change at a time, of either switch.
+    assert_eq!(holding(&runtime), HELD);
+    assert_eq!(switch(&runtime), HELD);
+    runtime.state.main_mut().expect("it").hold_webhooks(false);
+    runtime.state.press_connect_switch(false);
+    settle(&mut runtime);
+    assert_eq!(held_presses(&runtime), [true]);
+    assert_eq!(presses(&mut runtime), before);
+
+    let mut on = ours(&stage);
+    on["holdWebhooksWhileOffline"] = Value::from(true);
+    held(&mut runtime, Ok(on.clone()));
+    assert_eq!(holding(&runtime), ON);
+    assert_eq!(titles(&mut runtime)[0], "Webhooks held while offline");
+    press(&mut runtime, HOLD);
+    held(&mut runtime, Ok(ours(&stage)));
+    assert_eq!(holding(&runtime), OFF);
+    assert_eq!(titles(&mut runtime)[0], "Webhooks no longer held");
+
+    // It stays as pressed until the machine has said how it stands.
+    press(&mut runtime, HOLD);
+    held(&mut runtime, Err(no_place()));
+    assert_eq!(titles(&mut runtime)[0], "Could not update Talia Connect");
+    assert_eq!(holding(&runtime), HELD);
+    says(
+        runtime.state.main_mut().expect("the main screen"),
+        &ours(&stage),
+    );
+    settle(&mut runtime);
+    assert_eq!(holding(&runtime), OFF);
+    assert_eq!(held_presses(&runtime), [true, false, true]);
 }

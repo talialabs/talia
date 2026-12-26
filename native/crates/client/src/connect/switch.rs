@@ -404,6 +404,8 @@ pub(super) mod tests {
     use super::super::sign_in;
     use super::*;
 
+    static OUT: SignIn = SignIn::Out { why: None };
+
     /// Against `expected/connect_switch.json`.
     pub(in crate::connect) fn compare(upstream: &Value) {
         let list = |name: &str| upstream[name].as_array().expect("a list").clone();
@@ -636,7 +638,6 @@ pub(super) mod tests {
         assert!(!shown.expect("a row").ready);
         let shown = hold(&state, None, |facts| facts.may.write = Some(false)).expect("a row");
         assert_eq!((shown.ready, shown.why), (false, Some(NO_WRITE)));
-        static OUT: SignIn = SignIn::Out { why: None };
         assert_eq!(hold(&state, None, |facts| facts.sign_in = &OUT), None);
         state["relayUrl"] = json!("https://relay.example.com");
         assert_eq!(hold(&state, None, |_| {}), None, "of another service");

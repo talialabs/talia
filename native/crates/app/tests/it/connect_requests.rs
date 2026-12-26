@@ -1,0 +1,318 @@
+//! Machines that ask to join the person's Talia Connect account: the message, the question and the
+//! rows on the account's page. The account's service is a stand-in on this computer.
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native_client::connect::Decision;
+use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, TITLE};
+
+use crate::connect::{Stage, at_the_machine, signed_in, some_frames};
+use crate::double_press::wait;
+use crate::server::until;
+use crate::{scene, settle};
+
+const LIST: &str = "/v1/client/host-requests";
+
+fn has(runtime: &Runtime<App>, key: &str) -> bool {
+    let mut all = runtime.elements().into_iter();
+    all.any(|one| !one.exiting && one.key.as_deref() == Some(key))
+}
+
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    let all = runtime.elements().into_iter().filter(|one| !one.exiting);
+    { all.filter_map(|one| one.text) }.any(|text| text.contains(words))
+}
+
+/// The key of the one element whose key begins so.
+fn key_of(runtime: &Runtime<App>, begins: &str) -> String {
+    let all = runtime.elements().into_iter().filter(|one| !one.exiting);
+    let mut keys = all.filter_map(|one| one.key.filter(|key| key.starts_with(begins)));
+    keys.next().unwrap_or_else(|| panic!("no {begins}"))
+}
+
+/// Presses a button of the message.
+fn on_message(runtime: &mut Runtime<App>, key: &str) {
+    let mut all = runtime.elements().into_iter().filter(|one| !one.exiting);
+    let button = all.find(|one| one.key.as_deref() == Some(key) && one.path.contains("/notices"));
+    runtime.click(&button.unwrap_or_else(|| panic!("no {key}")).path);
+}
+
+/// What was answered to machines, in turn.
+fn answers(stage: &Stage) -> Vec<(String, Value)> {
+    let said = stage.there.said.lock().expect("what was said");
+    let all = said.iter().filter(|(path, _)| path.starts_with(LIST));
+    all.cloned().collect()
+}
+
+/// The list of the service is asked for once more, and what came of it is drawn.
+fn asked_again(stage: &Stage, runtime: &mut Runtime<App>) {
+    let before = stage.there.count(LIST);
+    runtime.state.ask_host_requests();
+    until(runtime, "the list", |_| stage.there.count(LIST) > before);
+    some_frames(runtime);
+}
+
+/// The message about a machine that asks stands over the server's screen.
+fn told(stage: &Stage) -> Runtime<App> {
+    stage.there.asks("shed");
+    let mut runtime = at_the_machine(stage);
+    until(&mut runtime, "the message", |runtime| shows(runtime, TITLE));
+    runtime
+}
+
+/// The question about it is open.
+fn reviewed(stage: &Stage) -> Runtime<App> {
+    let mut runtime = told(stage);
+    on_message(&mut runtime, "action");
+    until(&mut runtime, "the question", |runtime| {
+        has(runtime, "join-question")
+    });
+    runtime
+}
+
+#[test]
+fn a_machine_is_added_after_its_code_was_shown() {
+    let stage = Stage::new();
+    let mut runtime = told(&stage);
+    assert!(shows(&runtime, "Reported name · shed"));
+    assert!(!has(&runtime, "join-question"), "it opens by a press alone");
+    on_message(&mut runtime, "action");
+    until(&mut runtime, "the question", |runtime| {
+        has(runtime, "join-add")
+    });
+    assert!(shows(&runtime, COMPARE));
+    let code = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("join-code"))
+        .and_then(|one| one.text);
+    assert_eq!(code.expect("the code").len(), 9);
+
+    // The second press of a double click on "Review" lets nothing in.
+    runtime.click("join-add");
+    some_frames(&mut runtime);
+    assert_eq!(answers(&stage), []);
+    assert!(has(&runtime, "join-question"));
+
+    wait(&mut runtime, 1.1);
+    runtime.click("join-add");
+    until(&mut runtime, "the end of the question", |runtime| {
+        !has(runtime, "join-question")
+    });
+    let request = stage.there.waiting.lock().expect("who waits")[0].clone();
+    let id = request["requestId"].as_str().expect("an id");
+    let key = json!({"hostKeyThumbprint": request["hostKeyThumbprint"]});
+    assert_eq!(answers(&stage), [(format!("{LIST}/{id}/approve"), key)]);
+    some_frames(&mut runtime);
+    assert!(!shows(&runtime, TITLE));
+}
+
+#[test]
+fn return_lets_nothing_in_when_the_question_has_just_opened() {
+    let stage = Stage::new();
+    let mut runtime = reviewed(&stage);
+    wait(&mut runtime, 1.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the end of the question", |runtime| {
+        !has(runtime, "join-question")
+    });
+    assert_eq!(answers(&stage), []);
+}
+
+/// Closing the message, "Not now", Escape and "Reject" all silence it for a day, over a new start.
+#[test]
+fn a_message_that_was_closed_is_not_said_again_for_a_day() {
+    let ways: [fn(&mut Runtime<App>); 3] = [
+        |runtime| on_message(runtime, "close"),
+        |runtime| {
+            on_message(runtime, "action");
+            settle(runtime);
+            wait(runtime, 1.1);
+            runtime.key(KeyEvent::from(Key::Escape));
+        },
+        |runtime| {
+            on_message(runtime, "action");
+            settle(runtime);
+            wait(runtime, 1.1);
+            runtime.click("join-later");
+        },
+    ];
+    for (at, close) in ways.into_iter().enumerate() {
+        let stage = Stage::new();
+        let mut runtime = told(&stage);
+        close(&mut runtime);
+        some_frames(&mut runtime);
+        asked_again(&stage, &mut runtime);
+        assert!(!shows(&runtime, TITLE), "{at}");
+        assert!(!has(&runtime, "join-question"), "{at}");
+        drop(runtime);
+
+        let mut again = stage.app();
+        until(&mut again, "the sign-in", |runtime| {
+            runtime.state.connect_who().is_some()
+        });
+        asked_again(&stage, &mut again);
+        assert!(!shows(&again, TITLE), "{at}, after a new start");
+        // It still stands on the account's page.
+        let main = again.state.main_mut().expect("its screen");
+        main.open_settings(Page::Connect);
+        until(&mut again, "the row", |runtime| {
+            has(runtime, "join-requests")
+        });
+        assert_eq!(answers(&stage), [], "{at}");
+    }
+}
+
+#[test]
+fn a_machine_is_turned_away_from_the_question() {
+    let stage = Stage::new();
+    let mut runtime = reviewed(&stage);
+    wait(&mut runtime, 1.1);
+    runtime.click("join-reject");
+    until(&mut runtime, "the end of the question", |runtime| {
+        !has(runtime, "join-question")
+    });
+    let all = answers(&stage);
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert!(all[0].0.ends_with("/reject"), "{all:?}");
+    // Another one that asks now is not told of for a day.
+    stage.there.asks("cellar");
+    asked_again(&stage, &mut runtime);
+    assert!(!shows(&runtime, TITLE));
+}
+
+#[test]
+fn the_question_goes_with_its_request() {
+    let stage = Stage::new();
+    let mut runtime = reviewed(&stage);
+    let request = runtime.state.host_requests().all[0].clone();
+    stage.there.waiting.lock().expect("who waits").clear();
+    asked_again(&stage, &mut runtime);
+    until(&mut runtime, "the end of the question", |runtime| {
+        !has(runtime, "join-question")
+    });
+    // An answer to it is not sent any more.
+    runtime
+        .state
+        .answer_host_request(&request, Decision::Approve);
+    some_frames(&mut runtime);
+    assert_eq!(answers(&stage), []);
+}
+
+#[test]
+fn a_code_that_changed_is_not_approved_with_the_old_one() {
+    let stage = Stage::new();
+    let mut runtime = reviewed(&stage);
+    let shown = runtime.state.host_requests().all[0].clone();
+    // The same request, now with the key of another machine.
+    let other = stage.there.asks("cellar");
+    {
+        let mut waiting = stage.there.waiting.lock().expect("who waits");
+        waiting.truncate(1);
+        for name in ["environmentPublicKey", "hostKeyThumbprint"] {
+            waiting[0][name] = other[name].clone();
+        }
+    }
+    asked_again(&stage, &mut runtime);
+    runtime.state.answer_host_request(&shown, Decision::Approve);
+    some_frames(&mut runtime);
+    assert_eq!(answers(&stage), []);
+}
+
+#[test]
+fn all_that_ask_stand_on_the_accounts_page() {
+    let stage = Stage::new();
+    stage.there.asks("shed");
+    stage.there.asks("cellar");
+    let mut runtime = at_the_machine(&stage);
+    let main = runtime.state.main_mut().expect("its screen");
+    main.open_settings(Page::Connect);
+    until(&mut runtime, "the rows", |runtime| {
+        has(runtime, "join-requests")
+    });
+    assert!(shows(&runtime, HEADING));
+    let add = key_of(&runtime, "join-add:hr_cellar");
+    runtime.click(&add);
+    some_frames(&mut runtime);
+    assert_eq!(answers(&stage), [], "they have only just come");
+
+    wait(&mut runtime, 1.1);
+    runtime.click(&add);
+    until(&mut runtime, "the machine to be let in", |runtime| {
+        shows(runtime, CONNECTING)
+    });
+    assert_eq!(answers(&stage).len(), 1);
+    assert!(!has(&runtime, &add), "it can be added once");
+    wait(&mut runtime, 1.1);
+    let reject = key_of(&runtime, "join-reject:hr_shed");
+    runtime.click(&reject);
+    until(&mut runtime, "the row to go", |runtime| {
+        !shows(runtime, "shed")
+    });
+    let all = answers(&stage);
+    assert!(all[1].0.ends_with("/reject"), "{all:?}");
+}
+
+#[test]
+fn nothing_is_said_when_the_person_does_not_want_it() {
+    let stage = Stage::new();
+    let mut runtime = told(&stage);
+    let mut chosen = runtime.state.alerts();
+    chosen.join_requests = false;
+    runtime.state.choose_alerts(chosen);
+    until(&mut runtime, "the message to go", |runtime| {
+        !shows(runtime, TITLE)
+    });
+    chosen.join_requests = true;
+    runtime.state.choose_alerts(chosen);
+    until(&mut runtime, "the message", |runtime| shows(runtime, TITLE));
+}
+
+#[test]
+fn the_message_goes_at_the_sign_out() {
+    let stage = Stage::new();
+    let mut runtime = reviewed(&stage);
+    runtime.state.sign_out_of_connect();
+    until(&mut runtime, "the sign-out", |runtime| {
+        runtime.state.connect_who().is_none()
+    });
+    some_frames(&mut runtime);
+    assert!(!has(&runtime, "join-question"));
+    assert!(!shows(&runtime, TITLE));
+    assert_eq!(runtime.state.host_requests().all, []);
+}
+
+/// There is no server yet, and so no screen for a message.
+#[test]
+fn the_first_machine_is_added_beside_the_pairing_link() {
+    let stage = Stage::new();
+    stage
+        .there
+        .unlinked
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    stage.there.asks("shed");
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the row", |runtime| {
+        has(runtime, "join-requests")
+    });
+    wait(&mut runtime, 1.1);
+    let add = key_of(&runtime, "join-add:hr_shed");
+    runtime.click(&add);
+    until(&mut runtime, "the machine to be let in", |runtime| {
+        shows(runtime, CONNECTING)
+    });
+    assert_eq!(answers(&stage).len(), 1);
+}
+
+#[test]
+fn a_machine_whose_key_does_not_match_cannot_be_added() {
+    let runtime = scene("join-question-no-match");
+    assert!(has(&runtime, "join-reject"));
+    assert!(!has(&runtime, "join-add"));
+    assert!(!has(&runtime, "join-code"));
+    let runtime = scene("join-account");
+    key_of(&runtime, "join-reject:hr_garage");
+    let all = runtime.elements().into_iter().filter_map(|one| one.key);
+    let adds = all.filter(|key| key.starts_with("join-add:"));
+    assert_eq!(adds.count(), 1, "the one that waits, with its code");
+}
