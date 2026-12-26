@@ -433,6 +433,7 @@ impl Main {
     pub(crate) fn close_notice(&mut self, id: u64) {
         self.drop_held(id);
         self.connect_notice_left(id, false);
+        self.join_notice_left(id, false);
         self.dismiss_notice(id);
     }
 
@@ -451,6 +452,7 @@ impl Main {
             return;
         }
         self.connect_notice_left(id, true);
+        self.join_notice_left(id, true);
         let run = self.notices.stack.remove(id).and_then(|notice| {
             let Notice {
                 button,

@@ -1,6 +1,6 @@
 //! The first screen: the link a server prints when it starts.
 
-use rune::{El, Key, KeyEvent, Mods, Tx, col, text};
+use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Pairing, Phase, Screen};
@@ -28,7 +28,8 @@ pub(crate) fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     leaves
 }
 
-pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
+/// `high` is the window's height.
+pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
     let look = app.look(dark);
     let asking = pairing.phase == Phase::Asking;
     // With a server already paired this is where another one is added.
@@ -71,8 +72,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         .build(&look.kit)
         .data(crate::broadcast_view::Mask::Field)
         .key("code");
-    let or_code = col()
-        .key("by-code")
+    let or_code = shown_by_tab("by-code")
         .gap(4.0)
         .child(
             text("Or give only the server’s address above, and its pairing code here.")
@@ -176,54 +176,72 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
             card
         }
     };
+    let page = col().w_full().min_h(high).center().child(escapes(
+        col()
+            .key("pairing")
+            .w(420.0)
+            .max_w_full()
+            .padding(24.0)
+            .gap(12.0)
+            .radius(16.0)
+            .fill(look.raised)
+            .box_shadow(look.raised_shadow)
+            .children((!more).then(|| logo::large(look)))
+            .child(text(title).role("heading").font(HEADING).color(look.text))
+            .children(
+                (!more)
+                    .then(|| crate::first_run_view::pairing(app, look))
+                    .flatten(),
+            )
+            .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
+            .children(saved)
+            .children(said)
+            .children(unsaved)
+            .children(wanted)
+            .child(shown_by_tab("by-link").child(field))
+            .child(or_code)
+            .children(linked)
+            .children(problem)
+            .children(question)
+            .children(connect)
+            .children(ssh)
+            .children(
+                (!more)
+                    .then(|| crate::connect_view::beside_pairing(look, app))
+                    .flatten(),
+            )
+            .children((cancel && connect_shown).then(|| {
+                Button::new("Cancel")
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
+                    .build(&look.kit)
+                    .key("cancel-pairing")
+            })),
+    ));
     col()
+        .key("pairing-page")
         .w_full()
         .h_full()
-        .center()
+        .min_h(0.0)
         .fill(look.window)
         .window_drag()
-        .child(escapes(
-            col()
-                .key("pairing")
-                .w(420.0)
-                .max_w_full()
-                .padding(24.0)
-                .gap(12.0)
-                .radius(16.0)
-                .fill(look.raised)
-                .box_shadow(look.raised_shadow)
-                .children((!more).then(|| logo::large(look)))
-                .child(text(title).role("heading").font(HEADING).color(look.text))
-                .children(
-                    (!more)
-                        .then(|| crate::first_run_view::pairing(app, look))
-                        .flatten(),
-                )
-                .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
-                .children(saved)
-                .children(said)
-                .children(unsaved)
-                .children(wanted)
-                .child(field)
-                .child(or_code)
-                .children(linked)
-                .children(problem)
-                .children(question)
-                .children(connect)
-                .children(ssh)
-                .children(
-                    (!more)
-                        .then(|| crate::connect_view::beside_pairing(look, app))
-                        .flatten(),
-                )
-                .children((cancel && connect_shown).then(|| {
-                    Button::new("Cancel")
-                        .variant(ButtonVariant::Ghost)
-                        .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
-                        .build(&look.kit)
-                        .key("cancel-pairing")
-                })),
-        ))
+        // What does not fit is reached all the same: a small window, or many machines that ask to join
+        // the account. Those are the last of the page, so they push nothing away.
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(page)
+}
+
+/// What a field stands in. Rune scrolls to a button that Tab comes to, but not to a field.
+fn shown_by_tab(key: &'static str) -> El {
+    col()
+        .key(key)
+        .on_focus_within_change(move |_: &mut App, within, tx: &mut Tx| {
+            if within && tx.focus_visible() {
+                tx.scroll_into_view(key);
+            }
+        })
 }
 
 fn alert(look: &Look, words: &str) -> El {

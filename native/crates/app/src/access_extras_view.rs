@@ -1,7 +1,7 @@
 //! The machine's rows of Sharing & access, of the web app's "This machine" section: its icon, the
-//! preview tunnel, whether it is in the person's Talia Connect account, and whether new devices of
-//! that wait for approval. The other rows of the hosted account service (webhooks while offline,
-//! agent activity) have nothing behind them here and are not drawn.
+//! preview tunnel, whether it is in the person's Talia Connect account, whether webhooks are held for
+//! it while it is away, and whether new devices of the account wait for approval. Upstream's "Publish
+//! agent activity" is for its phone app and is not drawn.
 
 use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
@@ -168,6 +168,31 @@ fn connect_row(look: &Look, main: &Main) -> Option<El> {
     Some(row.key("talia-connect-row"))
 }
 
+/// "Hold webhooks while offline". None without a tunnel that they come by.
+fn hold_row(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.hold_row()?;
+    let on = shown.on;
+    let control = switch(look, on)
+        .key("hold-webhooks")
+        .label("Hold webhook requests while this environment is offline");
+    let control = if shown.ready {
+        control
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.hold_webhooks(!on);
+                }
+            })
+            .press_on_return()
+    } else {
+        control.disabled(true).opacity(0.5)
+    };
+    let note = shown.why.or_else(|| main.session_unverified());
+    let note = note.map(|why| text(why).font(TINY).color(look.muted).wrap());
+    let title = "Hold webhooks while offline";
+    let row = setting_noted(look, title, shown.words, note, None, vec![control]);
+    Some(row.key("hold-webhooks-row"))
+}
+
 /// "Require approval for new devices". None for a server that does not know the setting.
 fn approval_row(look: &Look, main: &Main) -> Option<El> {
     const TITLE: &str = "Require approval for new devices";
@@ -240,6 +265,9 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
         }
         // What is of Talia Connect stands together, at the end.
         rows.extend(connect_row(look, main).map(|row| around(look, main, TALIA_CONNECT, row)));
+        rows.extend(
+            hold_row(look, main).map(|row| around(look, main, "hold-webhooks-while-offline", row)),
+        );
         rows.extend(
             approval_row(look, main).map(|row| around(look, main, "connect-device-approval", row)),
         );

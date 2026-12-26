@@ -8,7 +8,8 @@
 use rune::{Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::connect::{
-    Account, Ask, Facts, Failure, Heard, Known, LinkStep, May, Roster, Row, SignIn, Told,
+    Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
+    Row, SignIn, Told,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
@@ -38,6 +39,8 @@ pub struct State {
     shown: bool,
     /// The press under way.
     switching: Option<Switching>,
+    /// The press on "Hold webhooks while offline" that is under way.
+    holding: Option<Holding>,
     /// How the last one ended, when not well.
     failure: Option<Failure>,
     /// It is to be turned on once somebody is signed in.
@@ -60,6 +63,13 @@ struct Switching {
     behind: bool,
 }
 
+struct Holding {
+    number: u64,
+    on: bool,
+    /// It has failed, and how the machine stands since is being asked.
+    ended: bool,
+}
+
 impl State {
     /// The server was paired anew. What is under way is the account's and goes on, and so does what
     /// waits for the sign-in.
@@ -75,6 +85,8 @@ impl State {
             asking: None,
             due: None,
             shown: false,
+            // Its answer goes with the old connection. The machine is asked how it stands.
+            holding: None,
             ..old
         };
     }
@@ -92,9 +104,28 @@ impl Main {
     /// What the page shows. None where the app has no Talia Connect.
     #[must_use]
     pub fn connect_row(&self) -> Option<Row> {
+        let mut row = Row::of(&self.connect_facts()?);
+        // One change at a time.
+        if self.connect_switch.holding.is_some()
+            && let Control::Switch { ready, .. } = &mut row.control
+        {
+            *ready = false;
+        }
+        Some(row)
+    }
+
+    /// Whether webhooks are held for the machine while it is away. None where there is nothing to
+    /// hold for.
+    #[must_use]
+    pub fn hold_row(&self) -> Option<Hold> {
+        let holding = self.connect_switch.holding.as_ref();
+        Hold::of(&self.connect_facts()?, holding.map(|one| one.on))
+    }
+
+    fn connect_facts(&self) -> Option<Facts<'_>> {
         let state = &self.connect_switch;
         let sign_in = state.sign_in.as_ref()?;
-        Some(Row::of(&Facts {
+        Some(Facts {
             known: &state.known,
             service: state.service.as_deref(),
             may: May {
@@ -107,7 +138,60 @@ impl Main {
             doing: state.switching.as_ref().map(|one| one.step),
             failure: state.failure.as_ref(),
             away: state.stale,
-        }))
+        })
+    }
+
+    /// The switch "Hold webhooks while offline".
+    pub fn hold_webhooks(&mut self, on: bool) {
+        if !self.hold_row().is_some_and(|row| row.ready && row.on != on) {
+            return;
+        }
+        let number = self.next_access();
+        let state = &mut self.connect_switch;
+        // What was asked before the press says nothing about after it.
+        state.asking = None;
+        state.holding = Some(Holding {
+            number,
+            on,
+            ended: false,
+        });
+        let ask = Ask::Hold { on };
+        self.act(Action::Connect { number, ask });
+    }
+
+    fn webhooks_held(&mut self, number: u64, held: Result<LinkState, Failure>) {
+        let state = &mut self.connect_switch;
+        let Some(holding) = state.holding.as_mut().filter(|one| one.number == number) else {
+            return;
+        };
+        let on = holding.on;
+        let notice = match held {
+            Ok(link) => {
+                state.holding = None;
+                state.known = Known::Read(link);
+                let (title, words) = if on {
+                    (
+                        "Webhooks held while offline",
+                        "Talia Connect keeps webhook requests for up to 24 hours while this \
+                         environment is offline.",
+                    )
+                } else {
+                    (
+                        "Webhooks no longer held",
+                        "Requests to an offline environment now fail. Anything already held is \
+                         still delivered.",
+                    )
+                };
+                Notice::success(title).text(words)
+            }
+            Err(failure) => {
+                // It may have been changed all the same.
+                holding.ended = true;
+                state.due = None;
+                Notice::error("Could not update Talia Connect").text(failure.short)
+            }
+        };
+        self.notify(notice);
     }
 
     /// The connection is away: what was last heard may no longer hold.
@@ -133,7 +217,7 @@ impl Main {
 
     /// Links the machine, or ends its link, unless something is under way.
     fn switch_connect(&mut self, account: Account, on: bool) {
-        if self.connect_switch.switching.is_some() {
+        if self.connect_switch.switching.is_some() || self.connect_switch.holding.is_some() {
             return;
         }
         let number = self.next_access();
@@ -166,6 +250,7 @@ impl Main {
                 }
                 state.asking = None;
                 state.stale = false;
+                state.holding = None;
                 let ended = { state.switching.as_ref() }.is_some_and(|one| one.ended);
                 if ended {
                     state.switching = None;
@@ -177,6 +262,7 @@ impl Main {
                 }
                 state.known = known;
             }
+            Heard::Held(held) => self.webhooks_held(number, held),
             Heard::Told(told) => {
                 let switching = self.connect_switch.switching.as_mut();
                 let Some(switching) = switching.filter(|one| one.number == number) else {
@@ -276,6 +362,10 @@ impl Main {
                 // It cannot be asked. The row says that it is not known.
                 state.switching = None;
             }
+            state.holding.take_if(|one| one.ended);
+            return None;
+        }
+        if { state.holding.as_ref() }.is_some_and(|one| !one.ended) {
             return None;
         }
         // Under way: it is asked at the end, also when the page is closed by then.
@@ -412,9 +502,16 @@ mod tests {
         // Why it failed goes over too.
         let failure = crate::connect_switch_scenes::no_place();
         new.connect_switch.switching = None;
+        new.connect_switch.holding = Some(Holding {
+            number: 1,
+            on: true,
+            ended: false,
+        });
         new.show_connect_failure(failure.clone());
         let mut newer = fresh();
         newer.take_over(new);
+        // Its answer comes to nobody.
+        assert!(newer.connect_switch.holding.is_none());
         let note = newer.connect_row().expect("a row").note;
         assert_eq!(note, Some(failure.words));
     }

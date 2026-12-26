@@ -26,6 +26,8 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
+mod ways;
+
 pub(crate) struct Stage {
     pub(crate) there: Arc<StandIn>,
     folder: TempDir,
@@ -42,6 +44,14 @@ impl Stage {
             .expect("a thread");
         let there = threads.block_on(StandIn::start());
         there.now.store(now(), Ordering::SeqCst);
+        // The app looks at the real time, and a proof is good for half a minute.
+        let clock = Arc::clone(&there);
+        threads.spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                clock.now.store(now(), Ordering::SeqCst);
+            }
+        });
         Self {
             there,
             folder: tempfile::tempdir().expect("a folder"),
@@ -54,7 +64,7 @@ impl Stage {
     }
 
     /// The app as it starts.
-    fn app(&self) -> Runtime<App> {
+    pub(crate) fn app(&self) -> Runtime<App> {
         let host = host_with(self.store(), now);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         self.give_account(&mut runtime);
@@ -169,7 +179,7 @@ fn without_an_account_a_sign_in_ends_at_once() {
     assert_eq!(ended.get(), Some(false));
 }
 
-fn signed_in(stage: &Stage) -> Runtime<App> {
+pub(crate) fn signed_in(stage: &Stage) -> Runtime<App> {
     let mut runtime = stage.app();
     let ended = ask(&mut runtime);
     stage.say_yes(&mut runtime);
@@ -215,13 +225,15 @@ fn is_connected(runtime: &Runtime<App>, id: &str) -> bool {
     main.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }))
 }
 
-/// Asks the account once more and waits until it has said how the machine is.
+/// Asks the account once more and waits until it has said how the machine is. While it is being
+/// asked already, asking does nothing: the first answer may be to what was asked before, the second
+/// is not.
 fn heard_again(stage: &Stage, runtime: &mut Runtime<App>) {
     let path = format!("/v1/environments/{MACHINE}/status");
     let before = stage.there.count(&path);
-    runtime.state.refresh_connect();
-    until(runtime, "another answer", |_| {
-        stage.there.count(&path) > before
+    until(runtime, "another answer", |runtime| {
+        runtime.state.refresh_connect();
+        stage.there.count(&path) > before + 1
     });
     for _ in 0..20 {
         runtime.frame(FRAME);
@@ -379,7 +391,7 @@ fn signed_out_elsewhere(stage: &Stage, runtime: &mut Runtime<App>) {
     some_frames(runtime);
 }
 
-fn some_frames(runtime: &mut Runtime<App>) {
+pub(crate) fn some_frames(runtime: &mut Runtime<App>) {
     for _ in 0..20 {
         runtime.frame(FRAME);
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -399,7 +411,7 @@ fn written_on_an_issue(runtime: &Runtime<App>) -> Option<String> {
 }
 
 /// The machine of the account, connected and shown.
-fn at_the_machine(stage: &Stage) -> Runtime<App> {
+pub(crate) fn at_the_machine(stage: &Stage) -> Runtime<App> {
     let mut runtime = signed_in(stage);
     until(&mut runtime, "the connection", |runtime| {
         is_connected(runtime, MACHINE)

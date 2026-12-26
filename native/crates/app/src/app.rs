@@ -45,6 +45,7 @@ pub mod commits;
 pub mod companions;
 pub mod connect;
 mod connect_devices;
+pub(crate) mod connect_requests;
 mod connect_switch;
 pub mod continuation;
 pub mod conversation;
@@ -193,6 +194,7 @@ pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub(crate) mod selected_place;
+mod server_ways;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
@@ -278,7 +280,8 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, millis};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
-    Action, Beside, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
+    Action, Beside, Client, Event, Locked, NOT_REACHED, News, Opened, Route, Session, Store, View,
+    Wake,
 };
 
 use crate::events_view;
@@ -474,6 +477,8 @@ pub struct App {
     pub everything: everything::State,
     /// The devices that came in through Talia Connect, on every server.
     connect_devices: connect_devices::Devices,
+    /// The machines that ask to join the person's account.
+    pub(crate) connect_requests: connect_requests::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -550,6 +555,8 @@ pub struct Main {
     pub field: Field,
     pub(crate) spread: spread::Machine,
     pub(crate) sharing: pull_sharing::Held,
+    /// The way over the account that the client was told of beside the server's own.
+    second_way: Option<String>,
     pub server: Server,
     /// What a scripted server was asked.
     #[cfg(debug_assertions)]
@@ -758,6 +765,7 @@ pub struct Main {
     pub resume: resume::State,
     access_extras: access_extras::State,
     connect_devices: connect_devices::State,
+    joins: connect_requests::Message,
     connect_switch: connect_switch::State,
     restoring: restoring::State,
 }
@@ -1008,6 +1016,7 @@ impl App {
             sweep: None,
             second: second_machine::State::default(),
             connect_devices: connect_devices::Devices::default(),
+            connect_requests: connect_requests::State::default(),
         };
         let device = app.store.device();
         app.smoothing = smoothing(&device);
@@ -1218,17 +1227,18 @@ impl App {
                 waker();
             }
         };
-        let (origin, client) = if talia_native_client::connect::over_connect(&saved.origin) {
+        let (origin, way) = if talia_native_client::connect::over_connect(&saved.origin) {
             let machine = self.machine_of_account(&environment_id)?;
-            let kept = Some((&saved, self.store.clone()));
             // Empty until the account has said where it is: then nothing makes a link to it.
             let origin = machine.origin();
-            (origin, Client::start_over_connect(machine, kept, wake)?)
+            (origin, Route::over_connect(&saved.origin, machine))
         } else {
             let origin = session.origin.clone();
-            let client = Client::start_keeping(session, self.store.clone(), wake)?;
-            (origin, client)
+            (origin, Route::paired(&saved.origin, session))
         };
+        // One over the account beside its own is told of soon (`App::send_second_ways`).
+        let kept = Some((&saved, self.store.clone()));
+        let client = Client::start_over(way, Vec::new(), kept, wake)?;
         let mut main = Main::new(Server::Live(client));
         main.sharing.on = self.sharing_on();
         main.sharing.saved = Some(saved.origin.clone());
@@ -1675,6 +1685,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
+    changed |= app.tend_host_requests(tx);
     changed |= app.tend_connect_switch(tx);
     changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
@@ -1986,6 +1997,7 @@ impl Main {
             field: Field::default(),
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
+            second_way: None,
             server,
             #[cfg(debug_assertions)]
             asked: crate::wire_guard::Asked::default(),
@@ -1994,6 +2006,7 @@ impl Main {
             returned: Vec::new(),
             view: View {
                 retry_in: std::time::Duration::ZERO,
+                way: None,
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
@@ -2160,6 +2173,7 @@ impl Main {
             resume: resume::State::default(),
             access_extras: access_extras::State::default(),
             connect_devices: connect_devices::State::default(),
+            joins: connect_requests::Message::default(),
             connect_switch: connect_switch::State::default(),
         }
     }
@@ -2282,6 +2296,7 @@ impl Main {
         let View {
             connection,
             retry_in,
+            way,
             shell,
             thread,
             beside,
@@ -2300,6 +2315,7 @@ impl Main {
         };
         *connection == before.connection
             && *retry_in == before.retry_in
+            && *way == before.way
             && still(thread, &before.thread)
             && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))
             && *changes == before.changes
@@ -2426,6 +2442,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.follow_way();
         let gone = self.follow_unlisted(&before);
         let shell = &self.view.shell;
         if !Arc::ptr_eq(&before, shell) {

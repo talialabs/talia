@@ -3,6 +3,7 @@
 use rune::{El, col, text};
 use rune_kit::SelectOption;
 use talia_native_client::alerts::{Mode, Preferences};
+use talia_native_client::preferences::JOIN_REQUESTS;
 
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
@@ -83,6 +84,27 @@ pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El 
         vec![in_app],
     );
     rows.push(marked(look, main, "in-app-notifications", in_app));
+    let joins = switch(look, chosen.join_requests)
+        .key("join-requests")
+        .label("Talia Connect join requests")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                let join_requests = !chosen.join_requests;
+                main.choose_alerts(Preferences {
+                    join_requests,
+                    ..chosen
+                });
+            }
+        });
+    let joins = setting(
+        look,
+        "Talia Connect join requests",
+        "Show a notification when a machine asks to join. Dismissing or rejecting a request silences \
+         new notifications for 24 hours.",
+        None,
+        vec![joins],
+    );
+    rows.push(marked(look, main, JOIN_REQUESTS, joins));
     let problem = app.notices.problem.clone().map(|words| {
         text(words)
             .role("alert")

@@ -7,16 +7,18 @@
 //! is connected to, without one ([`Locked`] says why). A token is kept under the server's id and
 //! address, so that an address changed in the file finds none. Which entries were made from this
 //! folder is written down before each is made, so that one left over is found, and nothing else is
-//! ever removed. Every change holds a lock on the folder, so that two running apps take turns.
+//! ever removed. Every change holds a lock on the folder, so that two running apps take turns. A
+//! server can have several ways to it (`ways`), each with a token of its own.
 //!
 //! A call of a store with a Keychain ([`Store::asks`]) may wait for the user to answer the system,
 //! and a call that changes something for another app that holds the lock ([`Store::try_hold`]).
 
+use std::collections::HashMap;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 use crate::connect::{no_token, over_connect};
 
@@ -28,8 +30,11 @@ pub(crate) mod keys;
 mod of_account;
 /// What a person removed. A child for the same reason.
 mod removed;
+/// Several ways to one server. A child for the same reason.
+mod ways;
 
-pub use of_account::Adopted;
+pub use of_account::{Adopted, Left};
+use ways::Entry;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
 /// can read it: whoever else holds a session hands it to one of them.
@@ -88,26 +93,6 @@ impl std::fmt::Debug for Session {
     }
 }
 
-/// A session as the file has it. Only the store can write one, so that a token is not had by
-/// writing a session out.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Written<'a> {
-    origin: &'a str,
-    environment_id: &'a str,
-    label: &'a str,
-    token: &'a str,
-}
-
-fn written<S: Serializer>(sessions: &[Session], to: S) -> Result<S::Ok, S::Error> {
-    to.collect_seq(sessions.iter().map(|session| Written {
-        origin: &session.origin,
-        environment_id: &session.environment_id,
-        label: &session.label,
-        token: &session.token.0,
-    }))
-}
-
 /// A paired server without what opens it, for a list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Machine {
@@ -119,20 +104,38 @@ pub struct Machine {
 }
 
 /// The file with every paired server.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize)]
 struct Sessions {
     /// The environment id of the one shown last.
     current: String,
     /// In the order they were paired.
-    #[serde(serialize_with = "written")]
-    sessions: Vec<Session>,
+    sessions: Vec<Entry>,
 }
 
 impl Sessions {
-    fn current(&self) -> Option<&Session> {
+    fn of(&self, environment_id: &str) -> Option<&Entry> {
         let mut all = self.sessions.iter();
-        let chosen = all.find(|session| session.environment_id == self.current);
-        chosen.or_else(|| self.sessions.first())
+        all.find(|entry| entry.session.environment_id == environment_id)
+    }
+
+    fn of_mut(&mut self, environment_id: &str) -> Option<&mut Entry> {
+        let mut all = self.sessions.iter_mut();
+        all.find(|entry| entry.session.environment_id == environment_id)
+    }
+
+    fn current(&self) -> Option<&Session> {
+        let chosen = self.of(&self.current).or_else(|| self.sessions.first());
+        chosen.map(|entry| &entry.session)
+    }
+
+    fn remove(&mut self, environment_id: &str) {
+        self.sessions
+            .retain(|entry| entry.session.environment_id != environment_id);
+        if self.current == environment_id {
+            let first = self.sessions.first();
+            self.current =
+                first.map_or_else(String::new, |entry| entry.session.environment_id.clone());
+        }
     }
 }
 
@@ -359,12 +362,13 @@ impl Store {
                 return Ok(None);
             }
             for entry in entries(&bytes) {
-                let (Some(id), Some(origin)) =
-                    (entry["environmentId"].as_str(), entry["origin"].as_str())
+                let (Some(id), Some(addresses)) =
+                    (entry["environmentId"].as_str(), ways::addresses(&entry))
                 else {
                     return Ok(None);
                 };
-                named.push(account(id, origin));
+                let origins = addresses.iter().map(|(origin, _)| account(id, origin));
+                named.extend(origins);
             }
         }
         Ok(Some(named))
@@ -425,14 +429,13 @@ impl Store {
     /// which not all could be understood.
     fn write(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
         if let Some(vault) = &self.vault {
-            for session in &mut all.sessions {
-                if session.token.is_empty() || over_connect(&session.origin) {
-                    continue;
-                }
-                // One that cannot be moved stays in the file rather than be lost.
-                let account = account(&session.environment_id, &session.origin);
-                if self.put(&**vault, &account, &session.token.0).is_ok() {
-                    session.token = Token::default();
+            for entry in &mut all.sessions {
+                let id = entry.session.environment_id.clone();
+                for (origin, token) in entry.tokens().filter(|(_, token)| !token.is_empty()) {
+                    // One that cannot be moved stays in the file rather than be lost.
+                    if self.put(&**vault, &account(&id, origin), &token.0).is_ok() {
+                        *token = Token::default();
+                    }
                 }
             }
         }
@@ -510,9 +513,8 @@ impl Store {
     /// A paired server, with its token.
     #[must_use]
     pub fn open(&self, environment_id: &str) -> Option<Opened> {
-        let mut known = self.read().ok()?.sessions.into_iter();
-        let session = known.find(|session| session.environment_id == environment_id)?;
-        Some(self.opened(session))
+        let all = self.read().ok()?;
+        Some(self.opened(all.of(environment_id)?.session.clone()))
     }
 
     fn opened(&self, mut session: Session) -> Opened {
@@ -552,30 +554,47 @@ impl Store {
     /// Every paired server, in the order they were paired.
     #[must_use]
     pub fn machines(&self) -> Vec<Machine> {
+        self.machines_by_way().0
+    }
+
+    /// [`Store::machines`], and the addresses of every way to each of them by its environment id,
+    /// in the order they are tried. [`Machine::origin`] is one of them.
+    #[must_use]
+    pub fn machines_by_way(&self) -> (Vec<Machine>, HashMap<String, Vec<String>>) {
         let all = self.read().unwrap_or_default();
         let current = { all.current() }.map(|session| session.environment_id.clone());
         { all.sessions.into_iter() }
-            .map(|session| Machine {
-                current: current.as_ref() == Some(&session.environment_id),
-                environment_id: session.environment_id,
-                label: session.label,
-                origin: session.origin,
+            .map(|entry| {
+                let origins = entry.origins();
+                let session = entry.session;
+                let id = session.environment_id.clone();
+                let machine = Machine {
+                    current: current.as_ref() == Some(&id),
+                    environment_id: session.environment_id,
+                    label: session.label,
+                    origin: session.origin,
+                };
+                (machine, (id, origins))
             })
-            .collect()
+            .unzip()
     }
 
-    /// Adds a server, or replaces what there was of it, and makes it the current one. When that
-    /// fails, what the file names still has its token.
+    /// Adds a server, or replaces the way by which it was paired, and makes it the current one. A
+    /// way over the account beside that stays. When it fails, what the file names still has its
+    /// token.
     ///
     /// # Errors
     /// When the file cannot be read or written, or the vault does not take the token.
     pub fn save(&self, session: &Session) -> io::Result<()> {
         let _lock = self.lock()?;
         let mut all = self.read()?;
-        let mut known = all.sessions.iter();
-        let before = known
-            .find(|known| known.environment_id == session.environment_id)
-            .map(|known| account(&known.environment_id, &known.origin));
+        let id = &session.environment_id;
+        let names = |all: &Sessions| {
+            let origins = all.of(id).map(Entry::origins).unwrap_or_default();
+            let names = origins.iter().map(|origin| account(id, origin));
+            names.collect::<Vec<_>>()
+        };
+        let before = names(&all);
         let new = account(&session.environment_id, &session.origin);
         let mut kept = session.clone();
         if let Some(vault) = &self.vault
@@ -584,12 +603,12 @@ impl Store {
             self.put(&**vault, &new, &session.token.0)?;
             kept.token = Token::default();
         }
-        let mut known = all.sessions.iter_mut();
-        match known.find(|known| known.environment_id == session.environment_id) {
-            Some(known) => *known = kept,
-            None => all.sessions.push(kept),
+        match all.of_mut(id) {
+            Some(known) => known.take(kept),
+            None => all.sessions.push(kept.into()),
         }
-        all.current.clone_from(&session.environment_id);
+        all.current.clone_from(id);
+        let after = names(&all);
         let written = self.write(&mut all, true);
         if written.is_ok() {
             self.is_back(&session.environment_id);
@@ -598,8 +617,8 @@ impl Store {
             if written.is_ok() {
                 // The old address goes once the file names the new one. One that is not given up
                 // now is left over, and goes at a later start.
-                if let Some(before) = before.filter(|before| *before != new) {
-                    let _ = self.drop_entry(&**vault, &before);
+                for before in before.iter().filter(|before| !after.contains(before)) {
+                    let _ = self.drop_entry(&**vault, before);
                 }
             } else if let Ok(Some(named)) = self.named()
                 && !named.contains(&new)
@@ -619,8 +638,7 @@ impl Store {
     pub fn rename(&self, environment_id: &str, label: &str) -> io::Result<()> {
         let _lock = self.lock()?;
         let mut all = self.read()?;
-        let mut known = all.sessions.iter_mut();
-        let Some(session) = known.find(|session| session.environment_id == environment_id) else {
+        let Some(Entry { session, .. }) = all.of_mut(environment_id) else {
             return Ok(());
         };
         if session.label == label {
@@ -637,8 +655,7 @@ impl Store {
     pub fn choose(&self, environment_id: &str) -> io::Result<bool> {
         let _lock = self.lock()?;
         let mut all = self.read()?;
-        let mut known = all.sessions.iter();
-        if !known.any(|session| session.environment_id == environment_id) {
+        if all.of(environment_id).is_none() {
             return Ok(false);
         }
         environment_id.clone_into(&mut all.current);
@@ -675,10 +692,10 @@ impl Store {
             return Ok(false);
         };
         let mut all = self.read()?;
-        let in_file = |all: &Sessions| {
-            { all.sessions.iter() }.any(|one| !one.token.is_empty() && !over_connect(&one.origin))
+        let in_file = |all: &mut Sessions| {
+            { all.sessions.iter_mut() }.any(|one| one.tokens().any(|(_, token)| !token.is_empty()))
         };
-        if in_file(&all) {
+        if in_file(&mut all) {
             self.write(&mut all, true)?;
         }
         if let Some(named) = self.named()? {
@@ -688,7 +705,7 @@ impl Store {
                 }
             }
         }
-        Ok(in_file(&all))
+        Ok(in_file(&mut all))
     }
 
     /// What an interrupted write left, which may hold tokens.
@@ -711,9 +728,10 @@ impl Store {
     /// there can claim any id.
     #[must_use]
     pub fn elsewhere(&self, session: &Session) -> Option<String> {
-        let mut known = self.read().ok()?.sessions.into_iter();
-        let known = known.find(|known| known.environment_id == session.environment_id)?;
-        (known.origin != session.origin).then_some(known.origin)
+        let all = self.read().ok()?;
+        let known = all.of(&session.environment_id)?;
+        let here = known.origins().contains(&session.origin);
+        (!here).then(|| known.session.origin.clone())
     }
 
     /// Forgets a paired server and its token.
@@ -736,11 +754,9 @@ impl Store {
             );
         }
         match &self.vault {
-            None if theirs.iter().any(|entry| {
-                // One over Talia Connect has none, whatever an older version made of it.
-                entry["token"].as_str() == Some("")
-                    && !entry["origin"].as_str().is_some_and(over_connect)
-            }) =>
+            None if { theirs.iter() }
+                .filter_map(ways::addresses)
+                .any(|all| all.iter().any(|(_, elsewhere)| *elsewhere)) =>
             {
                 return Err(io::Error::other(
                     "Its token is in the Keychain of the signed talia: remove it there.",
@@ -748,18 +764,15 @@ impl Store {
             }
             None => {}
             Some(vault) => {
-                let origins = theirs.iter().filter_map(|entry| entry["origin"].as_str());
+                let origins = theirs.iter().filter_map(ways::addresses).flatten();
+                let origins = origins.map(|(origin, _)| origin);
                 // One over Talia Connect has no token of its own.
                 for origin in origins.filter(|origin| !over_connect(origin)) {
                     self.drop_entry(&**vault, &account(environment_id, origin))?;
                 }
             }
         }
-        { &mut all.sessions }.retain(|session| session.environment_id != environment_id);
-        if all.current == environment_id {
-            let first = all.sessions.first();
-            all.current = first.map_or_else(String::new, |session| session.environment_id.clone());
-        }
+        all.remove(environment_id);
         // First, so that no copy with the token outlives the server in the list.
         let written = self
             .set_aside_without(environment_id)
@@ -800,9 +813,7 @@ impl Kept {
             };
         };
         let count = entries.len();
-        let sessions: Vec<Session> = { entries.into_iter() }
-            .filter_map(|entry| serde_json::from_value(entry).ok())
-            .collect();
+        let sessions: Vec<_> = entries.into_iter().filter_map(Entry::read).collect();
         Self {
             lossy: (sessions.len() < count).then_some(file),
             all: Sessions { current, sessions },
@@ -815,7 +826,7 @@ impl Kept {
             Ok(session) => Self {
                 all: Sessions {
                     current: session.environment_id.clone(),
-                    sessions: vec![session],
+                    sessions: vec![session.into()],
                 },
                 lossy: None,
             },
@@ -1123,13 +1134,7 @@ mod tests {
     }
 
     fn as_the_older_version_wrote(session: &Session) -> String {
-        serde_json::to_string(&Written {
-            origin: &session.origin,
-            environment_id: &session.environment_id,
-            label: &session.label,
-            token: &session.token.0,
-        })
-        .unwrap()
+        serde_json::to_string(&Entry::from(session.clone())).unwrap()
     }
 
     #[test]

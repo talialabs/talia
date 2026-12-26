@@ -114,6 +114,10 @@ const bodies = [
     cloudMintPublicKey: link.cloudMintPublicKey,
     endpointRuntime: link.endpointRuntime,
   }),
+  through(http.EnvironmentCloudPreferencesRequest, {
+    publishAgentActivity: false,
+    holdWebhooksWhileOffline: true,
+  }),
 ];
 Schema.decodeUnknownSync(relay.RelayEnvironmentLinkResponse)(link);
 

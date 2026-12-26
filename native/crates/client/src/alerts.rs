@@ -847,14 +847,28 @@ impl Mode {
     }
 }
 
-/// The settings of the web app's "Notifications" that this app has. Off until chosen, as there.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The settings of the web app's "Notifications" that this app has. Off until chosen, as there, but
+/// for the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Preferences {
     pub mode: Mode,
     /// Finished turns stay quiet; approvals, questions and failures still tell.
     pub only_when_needed: bool,
     /// A message in the window when another thread finishes, fails or needs the user.
     pub in_app: bool,
+    /// A message when a machine asks to join the person's account.
+    pub join_requests: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            mode: Mode::default(),
+            only_when_needed: false,
+            in_app: false,
+            join_requests: true,
+        }
+    }
 }
 
 impl Preferences {
@@ -892,6 +906,7 @@ impl Store {
             mode: mode.unwrap_or_default(),
             only_when_needed: kept["notificationsOnlyWhenNeeded"] == true,
             in_app: kept["inAppNotificationsEnabled"] == true,
+            join_requests: kept["hostRequestNotificationsEnabled"] != false,
         }
     }
 
@@ -916,10 +931,14 @@ impl Store {
         if chosen.in_app != before.in_app {
             kept.in_app = chosen.in_app;
         }
+        if chosen.join_requests != before.join_requests {
+            kept.join_requests = chosen.join_requests;
+        }
         let value = json!({
             "notificationMode": kept.mode.word(),
             "notificationsOnlyWhenNeeded": kept.only_when_needed,
             "inAppNotificationsEnabled": kept.in_app,
+            "hostRequestNotificationsEnabled": kept.join_requests,
         });
         self.put_file(FILE, talia_json::stringify(&value).as_bytes())?;
         Ok(kept)

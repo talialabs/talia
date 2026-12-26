@@ -15,6 +15,10 @@
 //! token is had from the account when it is needed and is bound to this device's key, so each
 //! request also carries a proof made for it alone. Who asks for something is not concerned: files,
 //! uploads, pictures and streams go over either kind.
+//!
+//! A server can be reached in several ways ([`Route`]). Each is opened with what it was given and
+//! nothing else: one request or socket takes its address, its token and what is had after a refusal
+//! from the same way, also when the client goes over to another one meanwhile.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,6 +41,7 @@ use crate::client::NOT_CONNECTED;
 use crate::connect::{Kind, Machine, Pass, Refusal};
 use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
+use crate::routes::{self, CHECK, Check, Class, Dial, Plan, Tried};
 use crate::rpc::socket_url;
 use crate::store::Session;
 use crate::transport::{self, Trust};
@@ -48,91 +53,262 @@ pub(crate) const OTHER_SERVER: &str = "Another server answers at this address no
 /// Said when a machine does not take the session the account gave.
 const NOT_TAKEN: &str = "The machine does not accept this device's Talia Connect session.";
 
-/// The client's side: it holds the session and says when the connection is up.
-pub(crate) struct Gate {
-    keys: Keys,
-    up: watch::Sender<bool>,
+/// One way to a server: the address it is saved under, and what opens it.
+#[derive(Clone)]
+pub struct Route {
+    saved: String,
+    way: Way,
 }
 
-impl Gate {
-    pub(crate) fn new(session: Session, trust: Trust) -> Self {
-        Self::by(Way::Paired(Arc::new(session)), trust)
+impl Route {
+    /// By a session that pairing gave. Its address is where the server answers now, which is not
+    /// the saved one of a machine over SSH.
+    #[must_use]
+    pub fn paired(saved: &str, session: Session) -> Self {
+        Self {
+            saved: saved.to_owned(),
+            way: Way::Paired(Arc::new(session)),
+        }
     }
 
     /// Over the person's account.
-    pub(crate) fn over_connect(machine: Machine, trust: Trust) -> Self {
-        Self::by(Way::Connect(machine), trust)
+    #[must_use]
+    pub fn over_connect(saved: &str, machine: Machine) -> Self {
+        Self {
+            saved: saved.to_owned(),
+            way: Way::Connect(machine),
+        }
     }
 
-    fn by(way: Way, trust: Trust) -> Self {
-        let (up, seen) = watch::channel(false);
-        let keys = Keys {
-            way,
+    #[must_use]
+    pub fn saved(&self) -> &str {
+        &self.saved
+    }
+
+    fn environment_id(&self) -> &str {
+        match &self.way {
+            Way::Paired(session) => &session.environment_id,
+            Way::Connect(machine) => machine.environment_id(),
+        }
+    }
+
+    fn is_same(&self, other: &Self) -> bool {
+        self.saved == other.saved
+            && match (&self.way, &other.way) {
+                (Way::Paired(one), Way::Paired(other)) => one == other,
+                (Way::Connect(one), Way::Connect(other)) => one.is_same(other),
+                _ => false,
+            }
+    }
+}
+
+/// Names the way and not what opens it.
+impl std::fmt::Debug for Route {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Route").field(&self.saved).finish()
+    }
+}
+
+/// The way the client is connected over, or was last.
+struct Active {
+    route: Route,
+    /// There is no other one.
+    only: bool,
+}
+
+/// What an attempt over all ways came to.
+pub(crate) struct Landed {
+    pub(crate) route: Route,
+    pub(crate) socket: Socket,
+    pub(crate) capabilities: Capabilities,
+}
+
+/// The client's side: it holds the ways to the server and says when the connection is up.
+pub(crate) struct Gate {
+    /// In the order they are tried. There is always one.
+    routes: Vec<Route>,
+    active: watch::Sender<Active>,
+    trust: Trust,
+    /// The number of the connection, zero while there is none.
+    up: watch::Sender<u64>,
+    /// How many there were.
+    count: u64,
+}
+
+impl Gate {
+    #[cfg(test)]
+    pub(crate) fn new(session: Session, trust: Trust) -> Self {
+        let saved = session.origin.clone();
+        Self::by(Route::paired(&saved, session), Vec::new(), trust)
+    }
+
+    /// `others` that are of another server are left out.
+    pub(crate) fn by(first: Route, others: Vec<Route>, trust: Trust) -> Self {
+        let mut gate = Self {
+            active: watch::Sender::new(Active {
+                route: first.clone(),
+                only: true,
+            }),
+            routes: Vec::new(),
             trust,
-            up: seen,
+            up: watch::Sender::new(0),
+            count: 0,
         };
-        Self { keys, up }
+        gate.change([first].into_iter().chain(others).collect());
+        gate
     }
 
-    /// The connection to the checked server is open, or is not.
-    pub(crate) fn set(&self, up: bool) {
-        self.up.send_replace(up);
+    pub(crate) fn routes(&self) -> &[Route] {
+        &self.routes
+    }
+
+    /// The place of the way in use, or that was in use last. None when it was taken away.
+    pub(crate) fn at(&self) -> Option<usize> {
+        let active = self.active.borrow();
+        self.place_of(&active.route)
+    }
+
+    fn place_of(&self, route: &Route) -> Option<usize> {
+        self.routes.iter().position(|one| one.is_same(route))
+    }
+
+    /// The ways are others now. False when nothing is.
+    pub(crate) fn change(&mut self, mut routes: Vec<Route>) -> bool {
+        let id = self.active.borrow().route.environment_id().to_owned();
+        routes.retain(|route| route.environment_id() == id);
+        let same = routes.len() == self.routes.len() && { routes.iter().zip(&self.routes) }
+            .all(|(new, old)| new.is_same(old));
+        if routes.is_empty() || same {
+            return false;
+        }
+        for route in &mut routes {
+            // That one has the session of the account in it, which is asked for again otherwise.
+            if let Some(known) = self.routes.iter().find(|known| known.is_same(route)) {
+                route.clone_from(known);
+            }
+        }
+        self.routes = routes;
+        let only = self.at().is_some() && self.routes.len() == 1;
+        self.active.send_modify(|active| active.only = only);
+        true
+    }
+
+    /// The connection to the checked server is open, over this way.
+    pub(crate) fn open(&mut self, route: Route) {
+        let only = self.place_of(&route).is_some() && self.routes.len() == 1;
+        // First, so that nobody who waits for the connection takes the way before.
+        self.active.send_replace(Active { route, only });
+        self.count += 1;
+        self.up.send_replace(self.count);
+    }
+
+    /// There is no connection any more.
+    pub(crate) fn close(&self) {
+        self.up.send_replace(0);
     }
 
     /// For what runs beside the client's connection.
     pub(crate) fn keys(&self) -> Keys {
-        self.keys.clone()
+        Keys {
+            by: By::Now(self.active.subscribe()),
+            trust: self.trust.clone(),
+            up: self.up.subscribe(),
+        }
     }
 
-    /// The worker's own connection, which is what says that the client is connected. The future
-    /// borrows nothing.
+    fn dialing(&self) -> Dialing {
+        let one = |route: &Route| (route.clone(), self.keys().fixed(route.way.clone()));
+        Dialing(self.routes.iter().map(one).collect())
+    }
+
+    /// The worker's own connection, which is what says that the client is connected: over the ways
+    /// in their order, until one opens. The future borrows nothing.
     pub(crate) fn connect(
         &self,
-    ) -> impl Future<Output = Result<(Socket, Capabilities), Unopened>> + use<> {
-        let keys = self.keys();
+        plan: Plan,
+    ) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
+        let dialing = self.dialing();
         async move {
-            // Before the time for the socket begins: it may take a word of the account service.
-            let pass = keys.pass().await?;
-            let address = socket_url(pass.origin());
-            let opening = keys.upgrade(&address, true, Some(PROTOCOL));
-            let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
-                .await
-                .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())));
-            let Way::Connect(machine) = &keys.way else {
-                return opened;
-            };
-            opened.map_err(|why| {
-                // The machine may have another address by now, which the next try asks for.
-                let Opens::Connect(pass) = &pass else {
-                    return why;
-                };
-                machine.drop_pass(pass);
-                // Pairing it anew is not the way out.
-                match why {
-                    Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None),
-                    Unopened::OtherServer if machine.is_new(pass) => {
-                        Unopened::Blocked(OTHER_SERVER.to_owned(), WayOut::None)
-                    }
-                    Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.to_owned()),
-                    why => why,
-                }
-            })
+            let kinds: Vec<_> = { dialing.0.iter() }
+                .map(|(route, _)| routes::Kind::of(&route.saved))
+                .collect();
+            let (landed, tried) = routes::connect(&dialing, &kinds, &plan).await;
+            let silent = || Unopened::Failed("The server did not answer.".to_owned());
+            let landed = landed.map(|(_, landed)| landed);
+            (landed.map_err(|why| why.unwrap_or_else(silent)), tried)
+        }
+    }
+
+    /// Opens a connection over another way, beside the one that is up. None when whoever answers
+    /// there is not asked for one: it does not answer, or it cannot be known before.
+    pub(crate) fn preflight(
+        &self,
+        at: usize,
+    ) -> impl Future<Output = Option<Result<Landed, Unopened>>> + Send + use<> {
+        let dialing = self.dialing();
+        async move {
+            if dialing.check(at).await != Check::Answered {
+                return None;
+            }
+            let (route, keys) = dialing.0.get(at)?;
+            Some(keys.open(route.clone()).await)
         }
     }
 
     /// Keeps the session good while the connection is up. Dropped, it stops.
     pub(crate) fn keep_fresh(&self) -> Fresh {
-        let Way::Connect(machine) = &self.keys.way else {
+        let Way::Connect(machine) = self.active.borrow().route.way.clone() else {
             return Fresh(None);
         };
-        let machine = machine.clone();
         let task = tokio::spawn(async move { machine.keep_fresh().await });
         Fresh(Some(task))
     }
 
-    /// See [`Keys::over`].
+    /// Waits until what the way in use came from is over.
     pub(crate) async fn over(&self) {
-        self.keys.over().await;
+        let way = self.active.borrow().route.way.clone();
+        way.over().await;
+    }
+}
+
+/// The ways of one attempt.
+struct Dialing(Vec<(Route, Keys)>);
+
+impl Dial for Dialing {
+    type Up = Landed;
+    type Error = Unopened;
+
+    /// Who answers there is public: nothing of the session or the person is sent.
+    fn check(&self, at: usize) -> impl Future<Output = Check> + Send + 'static {
+        let own = { self.0.get(at) }
+            .filter(|(route, _)| matches!(route.way, Way::Paired(_)))
+            .map(|(_, keys)| keys.clone());
+        async move {
+            let Some(keys) = own else {
+                return Check::Unchecked;
+            };
+            let origin = keys.origin();
+            match tokio::time::timeout(CHECK, keys.checked(&origin)).await {
+                Ok(Ok(_)) => Check::Answered,
+                _ => Check::Silent,
+            }
+        }
+    }
+
+    async fn connect(&self, at: usize) -> Result<Landed, Unopened> {
+        let (route, keys) = &self.0[at];
+        keys.open(route.clone()).await
+    }
+
+    fn class(&self, at: usize, error: &Unopened) -> Class {
+        let own = matches!(self.0[at].0.way, Way::Paired(_));
+        match error {
+            Unopened::Failed(_) | Unopened::NothingThere | Unopened::Unapproved(_) => Class::Later,
+            Unopened::OtherVersion => Class::Unsupported,
+            _ if !own => Class::ByAccount,
+            Unopened::SignIn => Class::NotTaken,
+            Unopened::OtherServer | Unopened::Blocked(..) => Class::Refused,
+        }
     }
 }
 
@@ -236,6 +412,16 @@ enum Way {
     Connect(Machine),
 }
 
+impl Way {
+    /// Waits until the person has signed out of the account. Never, for a server that was paired.
+    async fn over(&self) {
+        match self {
+            Self::Paired(_) => std::future::pending().await,
+            Self::Connect(machine) => machine.over().await,
+        }
+    }
+}
+
 /// A header that nothing logs.
 fn secret(text: &str) -> Result<HeaderValue, String> {
     let value = HeaderValue::from_str(text);
@@ -291,12 +477,78 @@ impl Opens {
 /// What a task beside the client's connection has of the session.
 #[derive(Clone)]
 pub(crate) struct Keys {
-    way: Way,
+    by: By,
     trust: Trust,
-    up: watch::Receiver<bool>,
+    up: watch::Receiver<u64>,
+}
+
+#[derive(Clone)]
+enum By {
+    /// Whichever way the client is connected over.
+    Now(watch::Receiver<Active>),
+    /// This one.
+    Always(Way),
 }
 
 impl Keys {
+    fn way(&self) -> Way {
+        match &self.by {
+            By::Now(active) => active.borrow().route.way.clone(),
+            By::Always(way) => way.clone(),
+        }
+    }
+
+    fn fixed(&self, way: Way) -> Self {
+        Self {
+            by: By::Always(way),
+            ..self.clone()
+        }
+    }
+
+    /// The same for the way in use now, whatever is used later: for what belongs together, as a
+    /// ticket and the socket it opens.
+    pub(crate) fn pinned(&self) -> Self {
+        self.fixed(self.way())
+    }
+
+    /// The worker's own connection over this way.
+    async fn open(&self, route: Route) -> Result<Landed, Unopened> {
+        // Before the time for the socket begins: it may take a word of the account service.
+        let pass = self.pass().await?;
+        let address = socket_url(pass.origin());
+        let opening = self.upgrade(&address, true, Some(PROTOCOL));
+        let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
+            .await
+            .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())));
+        let (Way::Connect(machine), Opens::Connect(pass)) = (&route.way, &pass) else {
+            let (socket, capabilities) = opened?;
+            return Ok(Landed {
+                route,
+                socket,
+                capabilities,
+            });
+        };
+        let opened = opened.map_err(|why| {
+            // The machine may have another address by now, which the next try asks for.
+            machine.drop_pass(pass);
+            // Pairing it anew is not the way out.
+            match why {
+                Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None),
+                Unopened::OtherServer if machine.is_new(pass) => {
+                    Unopened::Blocked(OTHER_SERVER.to_owned(), WayOut::None)
+                }
+                Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.to_owned()),
+                why => why,
+            }
+        });
+        let (socket, capabilities) = opened?;
+        Ok(Landed {
+            route,
+            socket,
+            capabilities,
+        })
+    }
+
     /// Which certificates are believed. It holds nothing secret.
     pub(crate) fn trust(&self) -> &Trust {
         &self.trust
@@ -304,24 +556,24 @@ impl Keys {
 
     /// The address, which is no secret.
     pub(crate) fn origin(&self) -> String {
-        match &self.way {
+        match self.way() {
             Way::Paired(session) => session.origin.clone(),
             Way::Connect(machine) => machine.origin(),
         }
     }
 
-    /// Which server it is. No secret either.
-    pub(crate) fn environment_id(&self) -> &str {
-        match &self.way {
-            Way::Paired(session) => &session.environment_id,
-            Way::Connect(machine) => machine.environment_id(),
+    /// Which server it is, the same for every way. No secret either.
+    pub(crate) fn environment_id(&self) -> String {
+        match self.way() {
+            Way::Paired(session) => session.environment_id.clone(),
+            Way::Connect(machine) => machine.environment_id().to_owned(),
         }
     }
 
     /// The session as it is good now.
     async fn pass(&self) -> Result<Opens, Unopened> {
-        match &self.way {
-            Way::Paired(session) => Ok(Opens::Paired(Arc::clone(session))),
+        match self.way() {
+            Way::Paired(session) => Ok(Opens::Paired(session)),
             Way::Connect(machine) => Ok(Opens::Connect(machine.pass().await?)),
         }
     }
@@ -329,7 +581,7 @@ impl Keys {
     /// Another session after the server turned this one down. None where there is no other: then
     /// the refusal stands.
     async fn another(&self, refused: &Opens) -> Option<Result<Opens, Unopened>> {
-        let (Way::Connect(machine), Opens::Connect(pass)) = (&self.way, refused) else {
+        let (Way::Connect(machine), Opens::Connect(pass)) = (self.way(), refused) else {
             return None;
         };
         let another = machine.another(pass).await?;
@@ -337,10 +589,9 @@ impl Keys {
     }
 
     fn up(&self) -> Result<(), String> {
-        if *self.up.borrow() {
-            Ok(())
-        } else {
-            Err(NOT_CONNECTED.to_owned())
+        match *self.up.borrow() {
+            0 => Err(NOT_CONNECTED.to_owned()),
+            _ => Ok(()),
         }
     }
 
@@ -443,13 +694,22 @@ impl Keys {
         body: Bytes,
         signed: bool,
     ) -> Result<Response<Incoming>, Unanswered> {
+        self.pinned().request_over(request, body, signed).await
+    }
+
+    async fn request_over(
+        &self,
+        request: Builder,
+        body: Bytes,
+        signed: bool,
+    ) -> Result<Response<Incoming>, Unanswered> {
         // Before a session is asked for.
         self.up().map_err(Unanswered::NotSent)?;
         let mut request = request
             .body(Full::new(body))
             .map_err(|error| Unanswered::NotSent(error.to_string()))?;
         let mut pass = self.pass().await;
-        let mut again = matches!(self.way, Way::Connect(_)) && signed;
+        let mut again = matches!(self.way(), Way::Connect(_)) && signed;
         loop {
             let opens = pass.map_err(|why| Unanswered::NotSent(why.words()))?;
             self.address(&opens, &mut request, signed)?;
@@ -532,9 +792,10 @@ impl Keys {
     /// signs for itself).
     pub(crate) async fn socket(&self, path: &str, signed: bool) -> Result<Socket, Unopened> {
         self.up().map_err(Unopened::Failed)?;
+        let keys = self.pinned();
         // `http` to `ws`, `https` to `wss`.
-        let address = format!("{}{path}", self.origin().replacen("http", "ws", 1));
-        let (socket, _) = self.upgrade_while(&address, signed, None, true).await?;
+        let address = format!("{}{path}", keys.origin().replacen("http", "ws", 1));
+        let (socket, _) = keys.upgrade_while(&address, signed, None, true).await?;
         Ok(socket)
     }
 
@@ -619,45 +880,68 @@ impl Keys {
 
     /// Whether the server can be had now, and is the one of this session. Sends nothing of it.
     pub(crate) async fn reachable(&self) -> bool {
-        self.up().is_ok() && self.checked(&self.origin()).await.is_ok()
+        let keys = self.pinned();
+        keys.up().is_ok() && keys.checked(&keys.origin()).await.is_ok()
     }
 
     /// For a test that has no client. The client's own connection counts as up.
     #[cfg(test)]
     pub(crate) fn of(session: Session) -> Self {
-        let gate = Gate::new(session, Trust::default());
-        gate.set(true);
+        let mut gate = Gate::new(session, Trust::default());
+        gate.open(gate.routes[0].clone());
         gate.keys()
     }
 
-    /// Waits for the connection.
-    pub(crate) async fn connected(&self) -> Result<(), Gone> {
+    /// Waits for the connection, and gives its number.
+    pub(crate) async fn connected(&self) -> Result<u64, Gone> {
         let mut up = self.up.clone();
-        up.wait_for(|up| *up).await.map(drop).map_err(|_| Gone)
+        up.wait_for(|up| *up != 0)
+            .await
+            .map(|up| *up)
+            .map_err(|_| Gone)
     }
 
-    /// Waits until there is no connection, or no client.
+    /// Waits until the connection there is now is not any more, or there is no client. That one
+    /// over another way took its place at once counts too.
     pub(crate) async fn lost(&self) {
+        let now = *self.up.borrow();
+        self.lost_after(now).await;
+    }
+
+    /// The same for the connection with this number.
+    pub(crate) async fn lost_after(&self, number: u64) {
         let mut up = self.up.clone();
         // An error says that the client is gone, which is lost too.
-        let _ = up.wait_for(|up| !*up).await;
+        let _ = up.wait_for(|up| *up == 0 || *up != number).await;
     }
 
-    /// Waits until what the session came from is over: the person has signed out of the account.
-    /// Never, for a server that was paired.
+    /// Waits until what the session came from is over, and there is no other way to the server: the
+    /// person has signed out of the account. Never, for a server that was paired.
     pub(crate) async fn over(&self) {
-        match &self.way {
-            Way::Paired(_) => std::future::pending().await,
-            Way::Connect(machine) => machine.over().await,
+        let mut active = match &self.by {
+            By::Always(way) => return way.over().await,
+            By::Now(active) => active.clone(),
+        };
+        loop {
+            let (way, only) = {
+                let now = active.borrow_and_update();
+                (now.route.way.clone(), now.only)
+            };
+            tokio::select! {
+                () = way.over(), if only => return,
+                changed = active.changed() => if changed.is_err() {
+                    return way.over().await;
+                },
+            }
         }
     }
 
     /// Runs `work` while there is a connection, again after each new one, until the client is gone.
     pub(crate) async fn each_connection<W: Future<Output = ()>>(&self, work: impl Fn() -> W) {
-        while self.connected().await.is_ok() {
+        while let Ok(number) = self.connected().await {
             tokio::select! {
-                () = work() => self.lost().await,
-                () = self.lost() => {}
+                () = work() => self.lost_after(number).await,
+                () = self.lost_after(number) => {}
             }
         }
     }

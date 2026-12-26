@@ -168,7 +168,7 @@ pub fn way(origin: &str) -> &'static str {
             } else if local(".ts.net") {
                 "Tailscale"
             } else if !name.contains('.')
-                || [".localhost", ".local", ".home.arpa"]
+                || [".localhost", ".local", ".home.arpa", ".lan"]
                     .into_iter()
                     .any(local)
                 || name == "home.arpa"

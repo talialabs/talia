@@ -898,6 +898,10 @@
     "tunnelId": "tunnel-1",
     "tunnelName": "a-tunnel"
    }
+  },
+  {
+   "publishAgentActivity": false,
+   "holdWebhooksWhileOffline": true
   }
  ]
 }

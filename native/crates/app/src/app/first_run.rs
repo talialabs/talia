@@ -1067,10 +1067,11 @@ impl App {
     }
 
     /// This server can be reached from now on: its screen, shown or not, does not wait until it
-    /// tries again by itself.
+    /// tries again by itself. One that is reached over another way than its own looks at that one.
     pub(super) fn connect_now(&mut self, server: &str) {
         if let Some(main) = self.server_mut(server)
-            && !matches!(main.view.connection, Connection::Connected { .. })
+            && (!matches!(main.view.connection, Connection::Connected { .. })
+                || main.is_on_another_way())
         {
             main.act(Action::RetryNow);
         }

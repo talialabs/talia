@@ -146,6 +146,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
     crate::connect_devices_scenes::ALL,
+    crate::connect_requests_scenes::ALL,
     crate::connect_scenes::ALL,
     crate::connect_switch_scenes::ALL,
     crate::tools_scenes::ALL,
@@ -1296,6 +1297,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     main.open_thread(&thread.id);
     main.show_at_once(View {
         retry_in: std::time::Duration::ZERO,
+        way: None,
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),

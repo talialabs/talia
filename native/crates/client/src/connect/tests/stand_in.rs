@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use futures_util::{SinkExt as _, StreamExt as _};
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONNECTION, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE};
@@ -21,7 +22,10 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::Role;
 use url::form_urlencoded;
 
 pub const MACHINE: &str = "environment-1";
@@ -73,8 +77,15 @@ pub struct StandIn {
     pub link: Mutex<Value>,
     /// Bodies of the requests about a link, in turn.
     pub said: Mutex<Vec<(String, Value)>>,
+    /// The machines that ask to join the account, as the account service has them.
+    pub waiting: Mutex<Vec<Value>>,
     /// A real server instead of the machine here, and the code that opens it.
     pub real: Mutex<Option<Real>>,
+    /// The token of a device that was paired with the machine. It is good at any address but the
+    /// one the account gives.
+    pub paired: Mutex<Option<String>>,
+    /// What the machine was sent to be let in with, and at which address (`host`).
+    pub signed: Mutex<Vec<(String, String)>>,
     /// What is good now.
     good: Mutex<Good>,
 }
@@ -356,10 +367,16 @@ impl StandIn {
                 Ok(()) => {
                     let upgrading =
                         hyper::upgrade::on(Request::from_parts(parts, Full::<Bytes>::default()));
-                    // Open until the app lets go, and silent.
+                    // Open until the app lets go.
+                    let is_main = asked.path == "/ws";
                     tokio::spawn(async move {
-                        if let Ok(open) = upgrading.await {
-                            let mut open = TokioIo::new(open);
+                        let Ok(open) = upgrading.await else {
+                            return;
+                        };
+                        let mut open = TokioIo::new(open);
+                        if is_main {
+                            stays_up(open).await;
+                        } else {
                             let _ = tokio::io::copy(&mut open, &mut tokio::io::sink()).await;
                         }
                     });
@@ -393,6 +410,57 @@ impl StandIn {
         let mut said = self.said.lock().expect("what was said");
         said.push((asked.path.clone(), Value::clone(&body)));
         body
+    }
+
+    /// A machine called `name` asks to join.
+    pub fn asks(&self, name: &str) -> Value {
+        let der = Sha256::digest(name);
+        let at = "2026-12-26T09:00:00.000Z";
+        let request = json!({
+            "requestId": format!("hr_{name}_1234567890abcdef"), "status": "pending",
+            "environmentId": format!("environment-{name}"),
+            "environmentPublicKey": base64::engine::general_purpose::STANDARD.encode(der),
+            "hostKeyThumbprint": URL_SAFE_NO_PAD.encode(Sha256::digest(der)),
+            "managedTunnelsEnabled": true, "observed": null, "decidedAt": null,
+            "reported": {"hostName": name, "platform": "linux", "arch": "x64", "version": "1.2.3"},
+            "createdAt": at, "lastSeenAt": at, "expiresAt": "2099-01-01T00:00:00.000Z",
+        });
+        let mut waiting = self.waiting.lock().expect("who waits");
+        waiting.push(request.clone());
+        request
+    }
+
+    /// `POST /v1/client/host-requests/:requestId/approve` and `/reject`: for the key alone that the
+    /// request came with, and once.
+    fn decide(&self, asked: &Asked) -> Said {
+        let body = self.note(asked);
+        let mut parts = asked.path.rsplit('/');
+        let (verb, id) = (parts.next(), parts.next().unwrap_or_default());
+        let no = |status: u16, tag: &str, reason: Value| {
+            (
+                status,
+                json!({"_tag": tag, "reason": reason, "traceId": "t"}),
+            )
+        };
+        let mut waiting = self.waiting.lock().expect("who waits");
+        let at = waiting.iter().position(|one| one["requestId"] == id);
+        let Some(at) = at else {
+            return no(404, "RelayHostRequestNotFoundError", Value::Null);
+        };
+        if verb == Some("reject") {
+            let mut one = waiting.remove(at);
+            one["status"] = json!("rejected");
+            return (200, one);
+        }
+        let one = &mut waiting[at];
+        if one["hostKeyThumbprint"] != body["hostKeyThumbprint"] {
+            return no(400, "RelayHostRequestInvalidError", json!("key_mismatch"));
+        }
+        if one["status"] != "pending" {
+            return no(409, "RelayHostRequestConflictError", Value::Null);
+        }
+        one["status"] = json!("approved");
+        (200, one.clone())
     }
 
     /// `POST /v1/client/environment-links` and what comes before it.
@@ -466,6 +534,12 @@ impl StandIn {
                 link["cloudUserId"] = body["cloudUserId"].clone();
                 link["relayUrl"] = body["relayUrl"].clone();
                 (200, json!({"ok": true}))
+            }
+            ("POST", "/api/connect/preferences") => {
+                for name in ["publishAgentActivity", "holdWebhooksWhileOffline"] {
+                    link[name] = body[name].clone();
+                }
+                (200, link.clone())
             }
             ("POST", "/api/connect/unlink") => {
                 *link = unlinked();
@@ -571,6 +645,17 @@ impl StandIn {
                 }
                 (200, json!({ "environments": all }))
             }
+            ("GET", "/v1/client/host-requests") if account() => {
+                let waiting = self.waiting.lock().expect("who waits").clone();
+                (200, json!({ "requests": waiting }))
+            }
+            ("POST", path) if path.starts_with("/v1/client/host-requests/") => {
+                if account() {
+                    self.decide(asked)
+                } else {
+                    auth("invalid_bearer")
+                }
+            }
             ("DELETE", path) if account() && path.ends_with(&id) => {
                 self.unlinked.store(true, Ordering::SeqCst);
                 (200, json!({"ok": true}))
@@ -638,6 +723,15 @@ impl StandIn {
 
     /// Whether the session is good, and the proof of the key it is bound to.
     fn session(&self, origin: &str, asked: &Asked) -> Result<String, String> {
+        let host = asked.header("host").to_owned();
+        let own = format!("http://{host}") != self.machine;
+        let sent = asked.header("authorization").to_owned();
+        self.signed.lock().expect("signed").push((host, sent));
+        if own {
+            let paired = self.paired.lock().expect("the token").clone();
+            let is_paired = paired.as_deref() == Some(asked.token("Bearer "));
+            return is_paired.then(String::new).ok_or("not paired".to_owned());
+        }
         let token = asked.token("DPoP ").to_owned();
         let key = { self.good.lock().expect("good") }
             .sessions
@@ -736,7 +830,7 @@ pub fn unlinked() -> Value {
     json!({
         "linked": false, "cloudUserId": null, "relayUrl": null, "relayIssuer": null,
         "managedTunnelActive": false, "publishAgentActivity": false, "linkRevoked": false,
-        "linkableHere": true,
+        "linkableHere": true, "holdWebhooksWhileOffline": false,
     })
 }
 
@@ -752,4 +846,26 @@ fn reply((status, body): Said) -> Response<Full<Bytes>> {
     let mut answer = Response::new(Full::from(talia_json::stringify(&body)));
     *answer.status_mut() = StatusCode::from_u16(status).expect("a status");
     answer
+}
+
+/// The socket of a client: it answers what keeps a connection up and what every window says of
+/// itself, and leaves everything else open.
+async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>) {
+    let mut socket = WebSocketStream::from_raw_socket(open, Role::Server, None).await;
+    while let Some(Ok(frame)) = socket.next().await {
+        let Frame::Text(text) = frame else {
+            continue;
+        };
+        let asked: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let answer = if asked["_tag"] == "Ping" {
+            json!({"_tag": "Pong"})
+        } else if asked["tag"] == "server.reportClientActivity" {
+            json!({"_tag": "Exit", "requestId": asked["id"], "exit": {"_tag": "Success"}})
+        } else {
+            continue;
+        };
+        if socket.send(Frame::text(answer.to_string())).await.is_err() {
+            return;
+        }
+    }
 }

@@ -4165,8 +4165,7 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: navigation entries (52). Join requests (T3 Connect).
-  The language (the app is English). Time format, "show usage consumed", confirmations of
+- General: navigation entries (52). The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
@@ -4229,8 +4228,12 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - "Talia Connect" stands above it: `app/connect_switch.rs` (what is known of each server, which press
   is under way), `client/src/connect/switch.rs` (the row's words and what can be pressed),
   `connect/link.rs` (the work). See "Linking a machine" under the client library.
-- Not drawn, they are the hosted account service's: webhooks while the server is offline, agent
-  activity.
+- "Hold webhooks while offline" stands under it (`Hold` in `switch.rs`), only with the tunnel on,
+  somebody signed in, a link with this app's service, and a server that says the setting: an older
+  one would answer yes and hold nothing. The server takes both of its Connect preferences at once, so
+  the state is read anew right before, and "publish agent activity" goes back as it was. One change
+  at a time, of either switch.
+- Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing
 
@@ -4956,8 +4959,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Machines come by themselves, and connect. Not this computer's own server, not one of a version this
   app cannot speak with, and not one that was removed on this device: `removed-servers.json` keeps
   those until they are added again or somebody signs in anew.
-- The app has no routes: one server, one way. A machine that was paired, or is reached over SSH, stays
-  as it is, and Connect does nothing for it, as upstream until "Add route" is pressed there.
+- A machine that was paired, or is reached over SSH, stays as it is until "Add route" is pressed: see
+  "Several ways to one machine" below.
 - When the sign-in is over (here, by another copy of the app, or ended by the service) its machines
   leave this device. What is kept on the disk stays there for when they come back: message drafts, drafts
   on pull requests, messages that wait to be sent. A sign-in that could not be read (a damaged file) is
@@ -4980,6 +4983,45 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Deregister takes a machine out of the account; the saved server stays, as upstream's does.
 - Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
   dialog after the first sign-in. The first screen offers the sign-in beside pairing.
+
+### Several ways to one machine (`routes.rs`, `client/ways.rs`, `store/ways.rs`, the app's `server_ways.rs`)
+
+- The order, how long each way gets and what a failure of one says about the others are upstream's
+  (`connection/routes.ts`, `connectOverRoutes`), and `tests/upstream/routes.mjs` runs that code.
+- The client's one worker for a machine chooses the way; the app only says whether there is one over the
+  account (`Action::Account`) and reads which one is used (`View::way`). So there is one screen and
+  one set of drafts, whichever way it goes.
+- Going back to a better way is looked at every 60 s, and at once when the network came back, the machine
+  woke, SSH is up again or somebody presses "Retry now". Unlike upstream the better connection is
+  opened **beside** the old one, and takes its place only when nothing is under way that could not be
+  asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
+  dictation that is written down while it is said, a link that is being made or ended. Upstream ends the
+  old one first. A command that waits is sent again under its own id, as after any break. Plain reads hold
+  nothing up: the next connection asks them again. If something else takes longer than 10 s, the better
+  connection is let go and looked for again after 60 s, not at once.
+- What has a socket of its own on the old way begins anew as after a break: the pages of a remote browser,
+  the screens of devices, forwarded ports.
+- Every request, socket and forwarded port is held to the way it began on (`Keys::pinned`), with what opens
+  that way: the token of a pairing never goes to the account's address, nor the other way round. Each
+  way has to say the machine's environment id before it is sent anything. That is asked of SSH's door too,
+  which upstream does not do.
+- A refusal by the account says nothing about the machine: its own way goes on being tried, and "Sign in" is
+  offered only where there is no other way.
+- `sessions.json`: an entry keeps its four fields for the machine's own way (over the account only when
+  there is no other) and has `routes`, all ways in their order, once there are several. An older app
+  does not know `routes`: it goes by the own way, and drops the others when it writes the file. In a Keychain
+  each own way has its own entry; the way over the account has no secret.
+- It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of
+  the sign-in (`Store::remove_left`), and when the account does not list the machine any more
+  (`Store::leave_account`), which a second list has to say, asked for after the first: another running
+  app may have linked it in between. "Remove…" takes the machine with all its ways.
+- Not built, and to come with the list of routes: a machine whose own way cannot even be begun (the Keychain
+  does not give its token, or SSH's door cannot be opened here) gets no client at the start
+  (`App::connect_next`, `App::connected`), so its way over the account is not tried either. A client that
+  begins with that way alone needs a rule for the end of the sign-in, when it would have none left. And
+  `InUse::refused`, the ways on which the machine does not take this device's sign-in, is not shown yet.
+- Not built: upstream's memory of the way that worked last, for the start; its check of the address of a pairing
+  link (`checkHttpOrigin`); learned routes; the list of routes in the settings.
 
 ### Linking a machine (`connect/link.rs`)
 
@@ -5007,7 +5049,8 @@ check on every connection that it is that one.
   that was the way there, the answer is lost, or Cloudflare gives a 502 or 530 instead. And its own 500
   says that the tunnel does not close, where the service can cut it off. So after everything but a 4xx
   the service is told. Then the machine is asked once more, and only if it says so is the tunnel said
-  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. That nobody is
+  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. A machine that was
+  reached over that tunnel and has a way of its own is asked over that one, if it is there within 10 s. That nobody is
   led to it any more is only said of one that was read to be this account's; of one that was not read,
   the service's `ok` says whether this account had it, and if not, it may be in another.
 - A machine that did not answer may still hold the link for 20 seconds (`WAITS` in the server's
@@ -5034,6 +5077,41 @@ check on every connection that it is that one.
   (`cloud.installRelayClient`) are not built.
 - Compared with upstream by `tests/upstream/connect_switch.mjs`: how a link state is read, the row's
   sentences, the bodies of the requests.
+
+### Machines that ask to join (`connect/requests.rs`)
+
+`talia connect --for <address>` on a machine asks at the service; the account's app says yes or no.
+Anybody who knows the address can ask under any name, so what counts is the code.
+
+- The code is worked out here from the request's id and the machine's key, as the machine does; the
+  service's word for it is not taken. A key that
+  does not have the thumbprint the request names gives no code, and such a request can only be
+  rejected. The yes names the thumbprint, and the service compares it again.
+- The service gives the id once the key is fixed, so whoever asks cannot look for a key with a certain
+  code. A dishonest service could look for an id (about 2^40 tries).
+- What a machine says of itself loses control characters and those that turn or hide text. Of its
+  system and version, which the service passes on as they came, only letters, digits and `._+-` are
+  kept, and each of its lines is cut at the end and never wraps: no second line can pass for "Seen
+  from", which is the service's word.
+- The app's part is `app/connect_requests.rs`, the drawing `connect_requests_view.rs`. The question
+  opens by "Review" alone. A press carries the request it was drawn for and counts only while the
+  list has that one with that code, and not within a double click of when the question or the rows
+  came or moved. "Not now" has the keyboard.
+- Closing the message, "Not now", Escape and "Reject" silence it for a day, kept per account in
+  `preferences.json`. "Talia Connect join requests" in the settings ends it for good. The rows on the
+  account's page stand all the same.
+- With no server yet there is no screen for a message: the rows stand on the first screen, beside
+  the pairing link and below its fields, and the page scrolls, so that ten requests do not push those
+  away. While they stand there, and in the frame after, Rune does not hand on the keyboard (`requests_stood`): from the
+  button of a request that is gone it would go to another one's "Add machine".
+- The rows scroll under a resting pointer, so the first screen too tells `Presses` where that is. A press
+  on "Add machine" counts only while the code is wholly on the window, and a key only while the whole
+  row is; else the row is scrolled there. The keyboard coming into a row shows all of it, and coming into
+  a pairing field that field: by itself Rune scrolls to a button alone, and to a field not at all.
+- A yes whose answer was lost, or that was perhaps never sent, is not called a failure as upstream does: the notice says that the machine
+  may have been added, and the list is asked for anew.
+- Asked every 10 seconds while the rows or the question show or a machine that was let in is
+  awaited, else every minute, and only while the window is visible.
 
 ## An app of an MCP server in the answer
 
