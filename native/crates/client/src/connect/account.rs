@@ -83,6 +83,8 @@ pub(super) struct Inner {
     /// Held while the service is asked for one of these: once at a time.
     pub(super) binding: tokio::sync::Mutex<()>,
     attempt: Mutex<Option<Attempt>>,
+    /// The browser has come back, and nobody has asked for that yet.
+    came_back: AtomicBool,
     attempts: AtomicU64,
     /// The machines that are being linked or unlinked.
     pub(super) switching: Mutex<HashSet<String>>,
@@ -227,6 +229,7 @@ impl Account {
             bound: Mutex::default(),
             binding: tokio::sync::Mutex::default(),
             attempt: Mutex::new(None),
+            came_back: AtomicBool::new(false),
             attempts: AtomicU64::new(0),
             switching: Mutex::default(),
             jobs: watch::Sender::new(0),
@@ -343,6 +346,7 @@ impl Account {
         }
         let number = self.0.attempts.fetch_add(1, Ordering::Relaxed);
         *attempt = Some(Attempt { number, task: None });
+        self.0.came_back.store(false, Ordering::SeqCst);
         self.0.show(SignIn::Under(Step::Starting));
         let browse: Browse = Arc::new(browse);
         let task = self.job(|inner| async move {
@@ -350,6 +354,9 @@ impl Account {
                 // Not over what a cancel has shown since.
                 let attempt = lock(&inner.attempt);
                 if attempt.is_some() {
+                    if step == Step::Finishing {
+                        inner.came_back.store(true, Ordering::SeqCst);
+                    }
                     inner.show(SignIn::Under(step));
                 }
             };
@@ -364,6 +371,19 @@ impl Account {
         if let Some(attempt) = &mut *attempt {
             attempt.task = task;
         }
+    }
+
+    /// Whether the browser has come back with an answer, a yes or a no, since this was last asked:
+    /// the person has nothing more to do there. Not when nobody answered in time.
+    #[must_use]
+    pub fn takes_return(&self) -> bool {
+        self.0.came_back.swap(false, Ordering::SeqCst)
+    }
+
+    /// Where the person manages the account itself, in the browser.
+    #[must_use]
+    pub fn manage_address(&self) -> String {
+        self.0.asker.place.manage()
     }
 
     /// Gives up signing in. The port for the way back is free again.

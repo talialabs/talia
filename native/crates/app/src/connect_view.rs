@@ -3,19 +3,21 @@
 //! and the account's own page (`T3ConnectSidebarSignIn.tsx`, `CloudEnvironmentConnectList.tsx`,
 //! `T3ConnectUserProfilePage.tsx` and `TunnelUsage.tsx` of the web app).
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connect::{Listed, Reach, SignIn, Step};
+use talia_native_client::preferences::CONNECT_ACCOUNT;
 use talia_native_client::time;
 use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::App;
 use crate::app::connect::{InAccount, is_of_account};
 use crate::app::settings::Page;
+use crate::app::{App, Main};
 use crate::connect_requests_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
+use crate::preferences_view;
 use crate::settings_page::{card, heading};
 
 pub(crate) const SIGN_IN: &str = "Sign in to Talia Connect";
@@ -108,8 +110,21 @@ pub(crate) fn under(look: &Look, app: &App, at: &str) -> Vec<El> {
     }
 }
 
-/// The last row of the settings' list: signing in, or who is signed in, which leads to the account.
-pub(crate) fn foot(look: &Look, app: &App, current: Option<Page>) -> Option<El> {
+/// Below the settings' list, which scrolls without it: signing in, or who is signed in, which leads
+/// to the account. In a low window what stands under the sign-in scrolls by itself; `height` is the
+/// window's.
+pub(crate) fn foot(look: &Look, app: &App, current: Option<Page>, height: f32) -> Option<El> {
+    let more = || {
+        col()
+            .key("nav-connect-more")
+            .max_h(height / 3.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(10.0)
+            .gap(6.0)
+            .children(under(look, app, "nav-connect"))
+    };
     let line = |sign, words: &str| {
         row()
             .role("button")
@@ -161,27 +176,21 @@ pub(crate) fn foot(look: &Look, app: &App, current: Option<Page>) -> Option<El> 
                 .items_center()
                 .child(icon(&icons::USER, 16.0).color(look.muted))
                 .child(text(SIGN_IN).font(SMALL).color(look.muted).truncate()),
-            col()
-                .key("nav-connect-more")
-                .px(10.0)
-                .gap(6.0)
-                .children(under(look, app, "nav-connect")),
+            more(),
         ],
         SignIn::Out { .. } => vec![
             line(&icons::USER, SIGN_IN)
                 .key("nav-connect-sign-in")
                 .label(SIGN_IN)
                 .on_press(|app: &mut App| app.sign_in_to_connect(|_, _, _| ())),
-            col()
-                .key("nav-connect-more")
-                .px(10.0)
-                .children(under(look, app, "nav-connect")),
+            more(),
         ],
     };
     Some(
         col()
             .key("nav-connect")
-            .pt(10.0)
+            .w_full()
+            .py(8.0)
             .gap(4.0)
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .children(shown),
@@ -383,11 +392,46 @@ pub(crate) fn stays_in_account(look: &Look, app: &App, machine: &Machine) -> Opt
     )
 }
 
+/// The way to what the sign-in service has pages for. In the web app these open over the settings
+/// (Clerk's `UserProfile`); this app has no session of its own there, but the browser has.
+fn manage(look: &Look) -> El {
+    let words = "Your name, email addresses and where you are signed in. Opens Talia Connect in your browser: press your picture at the bottom left there. To use another account, sign out there as well as here.";
+    row()
+        .key("connect-manage-row")
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    text("Manage account")
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .wrap(),
+                )
+                .child(small(look, words)),
+        )
+        .child(button(
+            look,
+            "connect-manage".to_owned(),
+            "Open in browser",
+            "Manage account in your browser".to_owned(),
+            Variant::Secondary,
+            App::manage_connect_account,
+        ))
+}
+
 /// The account: who, its machines and how many of its tunnels are in use.
-pub(crate) fn page(look: &Look, app: &App) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let page = col().key("connect-page").gap(24.0);
+    // What the settings' search leads to.
+    let found = |card: El| preferences_view::around(look, main, CONNECT_ACCOUNT, card);
     let Some(SignIn::In { identity, .. }) = app.connect_sign_in() else {
-        return page.children(offer(look, app).map(|offer| card(look, vec![offer])));
+        return page.children(offer(look, app).map(|offer| found(card(look, vec![offer]))));
     };
     let who = identity.as_deref().unwrap_or("Talia Connect");
     let account = row()
@@ -478,7 +522,8 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
     }
     let account = col().child(account).children(asked);
     let requests = connect_requests_view::section(look, app);
-    let page = page.child(card(look, vec![account])).children(requests);
+    let account = found(card(look, vec![account, manage(look)]));
+    let page = page.child(account).children(requests);
     page.child(
         col()
             .key("connect-registered")

@@ -225,6 +225,7 @@ pub const BUILT: &[&str] = &[
     "mcp-url",
     "preview-tunnel",
     TALIA_CONNECT,
+    CONNECT_ACCOUNT,
     "hold-webhooks-while-offline",
     "connect-device-approval",
     // Environments
@@ -296,13 +297,17 @@ const DETAILS_OPEN_ID: &str = "thread-details-start-open";
 pub const LIVE_WORDS: &str = "voice-live-preview";
 /// Whether a machine is in the person's account.
 pub const TALIA_CONNECT: &str = "talia-connect";
+/// The person's account itself: signing in to it, and its page.
+pub const CONNECT_ACCOUNT: &str = "talia-connect-account";
+/// Its page, which the web app does not have: there the account opens over the settings.
+pub const ACCOUNT_PAGE: &str = "talia-connect";
 /// Whether it is told that a machine asks to join the person's account. Upstream's
 /// `host-request-notifications`, which has its name in the title.
 pub const JOIN_REQUESTS: &str = "talia-connect-join-requests";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 7]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 8]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -353,6 +358,20 @@ fn own() -> &'static [Item] {
                 mac: false,
                 windows: false,
             },
+            // Upstream's search does not find the account.
+            Item {
+                id: CONNECT_ACCOUNT.to_owned(),
+                title: "Talia Connect account".to_owned(),
+                page: ACCOUNT_PAGE.to_owned(),
+                terms: vec![
+                    "sign in sign out log in log out login logout signin signout".to_owned(),
+                    "manage profile name email password delete another switch user".to_owned(),
+                    "machines environments tunnels deregister".to_owned(),
+                ],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
             Item {
                 id: JOIN_REQUESTS.to_owned(),
                 title: "Talia Connect join requests".to_owned(),
@@ -393,6 +412,9 @@ pub fn item(id: &str) -> Option<&'static Item> {
 /// The words of a page, as its heading says them.
 #[must_use]
 pub fn page_name(page: &str) -> &'static str {
+    if page == ACCOUNT_PAGE {
+        return "Talia Connect";
+    }
     items()
         .pages
         .get(page)
