@@ -337,7 +337,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
         open_thread(runtime) == Some(child.as_str()) && runtime.find("message").is_some()
     });
 
-    press(&mut runtime, "Back");
+    runtime.click("one/card");
+    runtime.frame(FRAME);
     // The parent answers the stopped task: with that the conversation is longer than its pane,
     // and what is pressed next stands above the window.
     until(
@@ -433,7 +434,8 @@ fn a_subagent_that_waits_marks_its_parent_and_its_row_leads_to_the_answer() {
     crate::stands(&mut runtime);
     runtime.click("approve");
     runtime.frame(FRAME);
-    press(&mut runtime, "Back");
+    runtime.click("one/card");
+    runtime.frame(FRAME);
     until(&mut runtime, "the parent, no longer marked", |runtime| {
         let marked = labelled(runtime, "First thread, pending approval").is_some();
         open_thread(runtime) == Some("one") && !marked
