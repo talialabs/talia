@@ -5,11 +5,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_tunnel::State;
+use talia_tunnel::{Program, State};
 
 use crate::apps::{runs, server};
 use crate::linking::text;
-use crate::service::{Got, Linked, a_moment, soon};
+use crate::service::{Got, Linked, a_moment};
 
 fn recorded() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream/expected/wake.json");
@@ -107,27 +107,89 @@ async fn held_webhooks_are_asked_for_when_upstream_does() {
     }
 }
 
-/// `cloudflared` answers by itself then, and the service would take that for a
-/// delivery.
-#[tokio::test]
-async fn nothing_is_asked_for_before_the_tunnel_leads_here() {
-    let mut server = server().await;
+/// A linked machine whose webhooks are held, with no tunnel yet, and the service
+/// answers with `answer`.
+async fn away(answer: &Value) -> Linked {
+    let server = server().await;
     server.app_links().await;
     server.clock.advance(Duration::from_secs(4)).await;
-    *server.program.lock().unwrap() = runs(1);
-    server.tunnel_is(State::Unrouted).await;
+    server.tunnel_is(State::NoConnection).await;
     a_moment().await;
     holds(&server, &true.into());
-    server
-        .service
-        .always([("wake", json!({ "body": { "pending": true } }))]);
-    server.clock.advance(Duration::from_secs(10)).await;
-    a_moment().await;
+    server.service.always([("wake", answer.clone())]);
     assert_eq!(wakes(&server), []);
-    server.tunnel_is(State::Connected).await;
+    server
+}
+
+async fn becomes(server: &Linked, state: State, program: (u32, u32)) {
+    let (pid, connections) = program;
+    let program = runs(connections).map(|program| Program { pid, ..program });
+    *server.program.lock().unwrap() = program;
+    server.tunnel_is(state).await;
     a_moment().await;
-    server.clock.advance(Duration::from_secs(3)).await;
-    soon("the question", || server.service.count() > 0).await;
-    assert_eq!(wakes(&server).len(), 1);
+}
+
+/// How many questions come in the next `seconds`.
+async fn asked_in(server: &Linked, seconds: u64) -> usize {
+    let mut asked = 0;
+    for _ in 0..seconds {
+        server.clock.advance(Duration::from_secs(1)).await;
+        a_moment().await;
+        asked += wakes(server).len();
+    }
+    asked
+}
+
+/// `cloudflared` can answer with 404 by itself then, and the service would take
+/// that for a delivery.
+#[tokio::test]
+async fn it_is_asked_only_while_the_tunnel_leads_here() {
+    let mut server = away(&json!({ "status": 500, "body": {} })).await;
+    becomes(&server, State::Unrouted, (42, 1)).await;
+    assert_eq!(asked_in(&server, 10).await, 0);
+    for lost in [State::Unrouted, State::NoConnection] {
+        becomes(&server, State::Connected, (42, 1)).await;
+        assert_eq!(asked_in(&server, 3).await, 1);
+        // Before the second try.
+        becomes(&server, lost.clone(), (42, 1)).await;
+        assert_eq!(asked_in(&server, 15).await, 0, "{lost:?}");
+    }
+    becomes(&server, State::Connected, (42, 1)).await;
+    assert_eq!(asked_in(&server, 3 + 2).await, 2);
+    becomes(&server, State::Unrouted, (42, 1)).await;
+    assert_eq!(asked_in(&server, 3).await, 0);
+    let had = json!({ "body": { "pending": true } });
+    server.service.always([("wake", had)]);
+    becomes(&server, State::Connected, (42, 1)).await;
+    // Back before the third try: that one is made, and does not take the place of
+    // the new question.
+    assert_eq!(asked_in(&server, 3).await, 2);
+    assert_eq!(asked_in(&server, 15).await, 0);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_link_that_the_account_took_back_is_not_used_for_another_try() {
+    let mut server = away(&json!({ "status": 500, "body": {} })).await;
+    becomes(&server, State::Connected, (42, 1)).await;
+    assert_eq!(asked_in(&server, 3).await, 1);
+    // Between two looks of the keeper, which knows better and would write it down
+    // again; the second try is a second away.
+    assert_eq!(asked_in(&server, 1).await, 0);
+    let mut link = server.files.link().unwrap().unwrap();
+    link.revoked = true;
+    server.files.set_link(&link).unwrap();
+    assert_eq!(asked_in(&server, 15).await, 0);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn another_process_or_connection_asks_and_a_lost_one_does_not() {
+    let mut server = away(&json!({ "body": { "pending": false } })).await;
+    let steps = [((42, 4), 1), ((43, 4), 1), ((43, 3), 0), ((43, 4), 1)];
+    for (program, asked) in steps {
+        becomes(&server, State::Connected, program).await;
+        assert_eq!(asked_in(&server, 4).await, asked, "{program:?}");
+    }
     server.stop().await;
 }

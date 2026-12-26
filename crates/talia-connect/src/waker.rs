@@ -30,8 +30,10 @@ enum NotAsked {
 }
 
 /// The process and how many connections it has, once the tunnel leads here.
-/// Upstream asks also before that; what the service sends then is answered with
-/// 404 by `cloudflared`, and counts there as delivered.
+/// Upstream asks also before that. Without rules `cloudflared` answers with 503,
+/// and the service keeps the webhook. But when the rules in force are only the
+/// one for every name, `http_status:404`, and none for this machine, it answers
+/// with 404, which counts as delivered.
 fn open(held: Option<&Held>) -> Option<(u32, u32)> {
     let held = held.filter(|held| held.state == State::Connected)?;
     let program = held.program.as_ref();
@@ -104,13 +106,18 @@ impl Waker {
         }
     }
 
-    /// Whether the service has any. The link and the switch are read each time:
-    /// either can go between two tries.
+    /// Whether the service has any. The tunnel, the link and the switch are looked
+    /// at each time: each can go between two tries. When the tunnel is back,
+    /// [`Self::follow`] has another question asked.
     async fn ask(&self) -> Result<bool, NotAsked> {
+        if open(self.lent.held().borrow().as_ref()).is_none() {
+            return Ok(false);
+        }
         let files = &self.linker.server.files;
         let read = files.aside(|files| Ok::<_, FileError>((files.preferences()?, files.link()?)));
         let (preferences, link) = read.await?;
-        let Some(link) = link.filter(|_| preferences.hold_webhooks_while_offline) else {
+        let holds = preferences.hold_webhooks_while_offline;
+        let Some(link) = link.filter(|link| holds && !link.revoked) else {
             return Ok(false);
         };
         let service = Service {

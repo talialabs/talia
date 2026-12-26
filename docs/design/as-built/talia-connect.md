@@ -196,9 +196,11 @@ line in the log at `debug`, with the reason and never the note.
 
 If the owner wants that, the service keeps for a day what comes while this machine
 is away. `waker.rs` (upstream's `HeldHooksWaker.ts`) asks for it three seconds
-after the tunnel connected, with three more tries. It waits until the tunnel is
-known to lead here. Upstream does not; what the service sends too early,
-`cloudflared` answers with 404 by itself, and the service takes that for delivered.
+after the tunnel connected, with three more tries. It asks only while the tunnel is
+known to lead here. Upstream does not look. Without rules `cloudflared` answers with
+503, and the service keeps the webhook. But when the rules in force are only the one
+for every name, `http_status:404`, and none for this machine, it answers with 404, and
+the service takes that for delivered.
 
 ## Other than upstream
 
