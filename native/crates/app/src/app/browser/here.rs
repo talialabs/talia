@@ -1594,8 +1594,11 @@ impl Main {
         lines.concat()
     }
 
-    /// Whether the server is on this computer, which is known only some time after the start.
-    pub(in crate::app) fn note_server_here(&mut self, is: bool) {
+    /// The state directory of the server when that is on this computer, which is known only some time
+    /// after the start.
+    pub fn note_server_here(&mut self, state: Option<PathBuf>) {
+        let is = state.is_some();
+        self.browser.here.hosting.state = state;
         if std::mem::replace(&mut self.browser.here.with_server, is) == is {
             return;
         }

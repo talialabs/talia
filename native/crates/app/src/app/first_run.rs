@@ -993,8 +993,7 @@ impl App {
         let state = { self.here.config.as_ref() }.map(|local| local.base_dir.join("userdata"));
         for main in self.each_on_window_mut() {
             let is = is && main.quotes.environment == id;
-            main.browser.here.hosting.state = state.clone().filter(|_| is);
-            main.note_server_here(is);
+            main.note_server_here(state.clone().filter(|_| is));
         }
     }
 

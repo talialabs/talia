@@ -422,6 +422,12 @@ impl Drive {
       // SAFETY: WebKit has it, and it takes a BOOL.
       let (): () = unsafe { msg_send![&view, _setWindowOcclusionDetectionEnabled: !is] };
     }
+    // A field that an agent presses has WebKit take the keyboard for the page, and what the person types
+    // at that moment, a message, would go there. A press of the person's own is AppKit's to follow.
+    if view.respondsToSelector(sel!(_setShouldSuppressFirstResponderChanges:)) {
+      // SAFETY: as above.
+      let (): () = unsafe { msg_send![&view, _setShouldSuppressFirstResponderChanges: is] };
+    }
   }
 
   /// Into the window that nobody sees.

@@ -36,7 +36,7 @@ pub(crate) struct Hosting {
     /// The server takes this app for the one that draws its tabs.
     is_open: bool,
     /// The state directory of the server on this computer.
-    pub(in crate::app) state: Option<PathBuf>,
+    pub(super) state: Option<PathBuf>,
     /// The sizes that somebody elsewhere looks at tabs in.
     sizes: HashMap<Key, (u32, u32)>,
 }
