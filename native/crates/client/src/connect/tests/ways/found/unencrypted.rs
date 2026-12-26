@@ -1,8 +1,6 @@
 //! Addresses that nothing encrypts wait for the person's yes. Until then whoever is there is asked
 //! who it is, and is sent nothing that opens anything.
 
-use tokio::io::AsyncReadExt as _;
-
 use super::*;
 use crate::client::Unencrypted;
 use crate::connect::Yes;

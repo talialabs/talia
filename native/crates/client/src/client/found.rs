@@ -4,7 +4,6 @@
 
 use super::*;
 use crate::connect::Yes;
-use crate::routes::Found;
 use crate::ssh::over_ssh;
 
 /// What an item of the configuration's stream says of the machine's addresses.
