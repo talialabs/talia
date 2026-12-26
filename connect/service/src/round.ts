@@ -677,9 +677,11 @@ const main = async () => {
     machines.push(sixth);
     Assert.equal(expect(await sixth.link(bearer), 403).maxTunnels, 5);
     // What a page and an app show as "5 of 5", whatever they were built with.
-    const headers = { authorization: `Bearer ${session}` };
-    const told = expect(await relay("GET", "/v1/client/t3chat-link", { headers }), 200);
-    Assert.deepEqual(told, { available: false, link: null, maxTunnelsOverride: 5 });
+    for (const signIn of [session, appToken]) {
+      const headers = { authorization: `Bearer ${signIn}` };
+      const told = expect(await relay("GET", "/v1/client/t3chat-link", { headers }), 200);
+      Assert.deepEqual(told, { available: false, link: null, maxTunnelsOverride: 5 });
+    }
   });
 
   await step("a full service takes no new machine, and keeps the ones it has", async () => {
@@ -746,7 +748,7 @@ const main = async () => {
       state.tunnels.filter(
         (tunnel: { readonly deletedAt: string | null }) => tunnel.deletedAt === null,
       ).length,
-      3,
+      5, // four of this account, and somebody else's
     );
     Assert.ok(
       !state.dnsRecords.some((record: { readonly name: string }) => record.name === hostname),
