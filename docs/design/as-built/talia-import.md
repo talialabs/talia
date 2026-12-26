@@ -163,6 +163,10 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   (`agentSessions.importChosen`; those of its subagents do not count), that thread is left out and named (`rows::made_here`), unless it may say
   more (a session that never began, or messages of the old format, which are in no session) or one that comes goes on from it or worked for
   it: then both are here and the report says so (`twice`). Rather twice than missing. The other way round the list of the sessions has it as here already.
+  A thread of the old format that never went on in the new one has its session only in `provider_session_runtime`, which a newer database
+  keeps: `twice` and that list read it there too.
+- **Each thread that came is told of** (`announce`), which writes its row once more from what talia knows of a thread: a field that only a newer
+  T3 Code has is gone then (`lastResultAt` of the nightly of December 26), and the column `updated_at` has the thread's own time.
 - **Projects** on the same folder are joined (also "No project"): the one here keeps its id, title and settings, and gets what it lacks
   (scripts, model, icon, added folders). `imported.json` keeps which id there is which here (`projects`), for the next import and for one
   whose folder changed. Where "Automatically pull" is on by default here, the new ones have it off before they are here
@@ -245,11 +249,11 @@ note comes first, so a stop in between leaves a thread without a shell, which th
 
 ## Proof
 
-- **Released versions**: `tests/versions/homes` has a home for each of eleven released T3 Codes (0.0.45, 0.1.0,
-  0.1.10 to 0.1.17 and the nightly of December 24, 2026), made by that version's own server with a scripted agent and
+- **Released versions**: `tests/versions/homes` has a home for each of thirteen released T3 Codes (0.0.45, 0.1.0,
+  0.1.10 to 0.1.18 and the nightlies of December 24 and 26, 2026), made by that version's own server with a scripted agent and
   made-up words, and what that server said of its projects and threads. `tests/it/versions.rs` imports each and
   finds the same again: titles, order, messages, pictures, groups, pins, snoozed, settled, archived; and that no key came
-  along and no schedule is on. A new release: `scripts/heavy crates/talia-import/tests/versions/make 0.1.18`, or
+  along and no schedule is on. A new release: `scripts/heavy crates/talia-import/tests/versions/make 0.1.19`, or
   `--recent` for all that are not there yet; then `git add` the two files. It downloads the release, compares its checksum,
   and takes about a minute. What a release refuses (no groups before 0.1.16, no schedules in 0.0.45) is
   noted in its `.json`. `.github/workflows/import-versions.yml` does this for all new releases, of Claude Code and Codex too;

@@ -16,6 +16,7 @@ const SHORT: &str = "11111111-2222-4333-8444-555555555555";
 const LONG: &str = "22222222-3333-4444-8555-666666666666";
 const OLD: &str = "33333333-3333-4444-8555-666666666666";
 const THEIRS: &str = "44444444-3333-4444-8555-666666666666";
+const EARLIER: &str = "88888888-3333-4444-8555-666666666666";
 const CODEX: &str = "66666666-7777-4888-9999-000000000000";
 /// More than upstream's import takes of one session.
 const MESSAGES: usize = 450;
@@ -104,7 +105,8 @@ impl Machine {
         write(&self.user().join(".codex/session_index.jsonl"), &names, 3);
     }
 
-    /// A T3 Code that runs the session [`THEIRS`] in a thread of its own.
+    /// A T3 Code that runs the session [`THEIRS`] in a thread of its own, and
+    /// had [`EARLIER`] in one of its old format.
     async fn t3_code(&self) {
         let state = StateDir::new(self.user().join(".t3/userdata"));
         let store = Store::open(Options::new(state)).await.expect("a database");
@@ -116,6 +118,13 @@ impl Machine {
                    thread_id, provider, status, updated_at, payload_json)
                  VALUES ('provider-thread:1', 'thread-1', 'claudeAgent', 'idle', ?1, ?2)",
                 params![at(0), held.to_string()],
+            )?;
+            let cursor = json!({"threadId": "thread-2", "resume": EARLIER});
+            tx.execute(
+                "INSERT INTO provider_session_runtime (thread_id, provider_name, adapter_key,
+                   status, last_seen_at, resume_cursor_json)
+                 VALUES ('thread-2', 'claudeAgent', 'claudeAgent', 'stopped', ?1, ?2)",
+                params![at(0), cursor.to_string()],
             )?;
             Ok::<_, talia_store::Error>(())
         });
@@ -204,6 +213,7 @@ async fn every_session_is_listed_and_the_chosen_ones_come_whole() {
     machine.claude(LONG, &shop, &long, 2);
     machine.claude(OLD, &shop, &["From long ago", "Yes."], 400);
     machine.claude(THEIRS, &shop, &["Said in T3 Code", "Yes."], 4);
+    machine.claude(EARLIER, &shop, &["Said there before", "Yes."], 5);
     machine.codex(&notes);
     let nothing = "55555555-3333-4444-8555-666666666666";
     machine.claude(nothing, &notes, &["<command-name>/clear</command-name>"], 1);
@@ -227,6 +237,7 @@ async fn every_session_is_listed_and_the_chosen_ones_come_whole() {
             ("Fix the tax", "Fix the tax", "new"),
             ("message 0", "message 0", "new"),
             ("Said in T3 Code", "Said in T3 Code", "elsewhere"),
+            ("Said there before", "Said there before", "elsewhere"),
             ("From long ago", "From long ago", "new"),
         ]
     );
@@ -267,7 +278,10 @@ async fn every_session_is_listed_and_the_chosen_ones_come_whole() {
     machine.claude(SHORT, &shop, &["Fix the tax\nsoon", "Fixed.", "Thanks"], 0);
     let second = list(&mut client).await;
     let states: Vec<&str> = shown(&second, &shop).iter().map(|one| one.2).collect();
-    assert_eq!(states, ["changed", "here", "elsewhere", "here"]);
+    assert_eq!(
+        states,
+        ["changed", "here", "elsewhere", "elsewhere", "here"]
+    );
     let result = bring(&mut client, project, &[file(SHORT), file(LONG)]).await;
     assert_eq!(counts(&result), [0, 1, 1, 0], "{result}");
     assert_eq!(

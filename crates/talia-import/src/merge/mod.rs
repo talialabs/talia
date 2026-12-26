@@ -572,7 +572,7 @@ impl Merger {
             store.exclusive(move |conn| Ok::<_, talia_store::Error>(counted(conn, &came)?));
         let (there, here) = checked.await?;
         let ids = threads.came.clone();
-        let twice = store.read(move |conn| rows::twins(conn, &ids)).await?;
+        let twice = store.exclusive(move |conn| rows::twins(conn, &ids)).await?;
 
         let mut merged = told(
             stage.report,

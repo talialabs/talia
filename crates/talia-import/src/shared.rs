@@ -31,14 +31,17 @@ FROM orchestration_v2_projection_run_attempts
 WHERE json_valid(payload_json)
   AND json_type(payload_json, '$.nativeThreadId') = 'text'";
 
-/// The same of a database of the first generation: what each thread resumes by.
-const FIRST_NATIVE_SESSIONS: &str = "
-SELECT coalesce(json_extract(resume_cursor_json, '$.resume'),
-                json_extract(resume_cursor_json, '$.threadId'))
-FROM provider_session_runtime
-WHERE json_valid(resume_cursor_json)
-  AND typeof(coalesce(json_extract(resume_cursor_json, '$.resume'),
-                      json_extract(resume_cursor_json, '$.threadId'))) = 'text'";
+/// The same of the threads of the first generation that `which` picks: what each
+/// resumes by. A newer `database` still has these, and nothing else of the
+/// session of one that never went on there.
+pub(crate) fn first_native_sessions(database: &str, which: &str) -> String {
+    let resumes_by = "coalesce(json_extract(resume_cursor_json, '$.resume'),
+                               json_extract(resume_cursor_json, '$.threadId'))";
+    format!(
+        "SELECT {resumes_by} FROM {database}.provider_session_runtime
+         WHERE json_valid(resume_cursor_json) AND typeof({resumes_by}) = 'text' AND {which}"
+    )
+}
 
 /// Where an installed upstream app keeps its data, below the user's home.
 const OTHER_HOME: &str = ".t3";
@@ -347,9 +350,9 @@ impl ImportedWork for Imported {
         let Some(home) = self.home().or_else(|| self.usual.clone()) else {
             return HashSet::new();
         };
-        match Source::find(&home)
-            .and_then(|source| source.texts(NATIVE_SESSIONS, FIRST_NATIVE_SESSIONS))
-        {
+        let first = first_native_sessions("main", "TRUE");
+        let all = format!("{NATIVE_SESSIONS} UNION {first}");
+        match Source::find(&home).and_then(|source| source.texts(&all, &first)) {
             Ok(sessions) => sessions.into_iter().collect(),
             Err(Error::NoSource(_)) => HashSet::new(),
             Err(error) => {

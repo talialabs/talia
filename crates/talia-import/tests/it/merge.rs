@@ -235,7 +235,24 @@ async fn plain(version: &str, is_old: bool) -> BTreeMap<String, Vec<String>> {
     if is_old {
         convert(&home).await;
     }
-    all(&home.imported())
+    let mut made = all(&home.imported());
+    for row in made.get_mut(OF_THREADS[0]).unwrap() {
+        *row = announced(row);
+    }
+    made
+}
+
+/// The row of a thread once an event told of it, as each does that it gets
+/// here: the column has the time that the thread has, and a field that talia
+/// does not know is gone. That one says nothing: it is empty.
+fn announced(row: &str) -> String {
+    let mut row: Value = serde_json::from_str(row).unwrap();
+    let thread = row["payload_json"].as_object_mut().unwrap();
+    if let Some(result) = thread.remove("lastResultAt") {
+        assert_eq!(result, Value::Null);
+    }
+    row["updated_at"] = row["payload_json"]["updatedAt"].clone();
+    sorted(row).to_string()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -934,6 +951,68 @@ async fn a_thread_stays_there_only_when_all_of_it_is_here() {
             .collect();
         left.sort_unstable();
         assert_eq!((merged.threads, left), (came, stays), "case {at}");
+    }
+}
+
+/// A thread of the old format always comes. What session it was of is only in
+/// the old table, also in the newer database.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_thread_that_is_here_as_its_session_is_named() {
+    let old = unpacked("0.0.45");
+    old.first_database()
+        .execute_batch(
+            "UPDATE provider_session_runtime
+             SET resume_cursor_json = json_set(resume_cursor_json, '$.resume', 'session')
+             WHERE thread_id = 'made-archived'",
+        )
+        .unwrap();
+
+    // Converted there, where it never went on. And one that T3 Code made of a
+    // session itself, which is here once.
+    let converted = unpacked(NEWEST);
+    converted
+        .database()
+        .execute_batch(
+            "UPDATE orchestration_v2_projection_provider_threads
+             SET payload_json = json_set(payload_json, '$.nativeThreadRef', NULL)
+             WHERE thread_id = 'made-archived';
+             INSERT INTO orchestration_v2_legacy_imports
+               (thread_id, source_updated_at, shell_imported_at, transcript_imported_at)
+             VALUES ('made-archived', '2026-06-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z',
+               '2026-07-01T00:00:00.000Z');
+             INSERT INTO orchestration_v2_projection_threads
+               (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+                created_at, updated_at, payload_json)
+             SELECT 'import:claudeAgent:other', project_id, 'Of another', default_provider,
+               runtime_mode, interaction_mode, created_at, updated_at,
+               json_set(replace(payload_json, 'made-settled', 'import:claudeAgent:other'),
+                 '$.title', 'Of another', '$.activeProviderThreadId', 'of-other')
+             FROM orchestration_v2_projection_threads WHERE thread_id = 'made-settled';
+             INSERT INTO orchestration_v2_projection_provider_threads
+               (provider_thread_id, thread_id, provider, status, updated_at, payload_json)
+             SELECT 'of-other', 'import:claudeAgent:other', provider, status, updated_at,
+               json_set(replace(payload_json, 'made-settled', 'import:claudeAgent:other'),
+                 '$.id', 'of-other', '$.nativeThreadRef.nativeId', 'other')
+             FROM orchestration_v2_projection_provider_threads WHERE thread_id = 'made-settled';
+             INSERT INTO provider_session_runtime
+               (thread_id, provider_name, adapter_key, status, last_seen_at, resume_cursor_json)
+             VALUES
+               ('made-archived', 'claudeAgent', 'claudeAgent', 'stopped',
+                '2026-06-01T00:00:00.000Z', '{\"threadId\":\"made-archived\",\"resume\":\"session\"}'),
+               ('import:claudeAgent:other', 'claudeAgent', 'claudeAgent', 'stopped',
+                '2026-06-01T00:00:00.000Z', '{\"resume\":\"other\"}'),
+               ('unreadable', 'claudeAgent', 'claudeAgent', 'stopped',
+                '2026-06-01T00:00:00.000Z', '{');",
+        )
+        .unwrap();
+
+    for (home, came) in [(old, 7), (converted, 8)] {
+        let talia = Talia::of(&home).await;
+        talia.sql(MADE_OF_ONE).await;
+        let merged = talia.merge(&home).await;
+        assert_eq!(merged.threads, came);
+        assert_eq!(merged.left_out, [], "{came}");
+        assert_eq!(merged.twice, ["From its session"], "{came}");
     }
 }
 

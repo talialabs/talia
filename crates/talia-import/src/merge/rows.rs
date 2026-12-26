@@ -10,6 +10,8 @@ use serde_json::Value;
 use talia_store::rusqlite::{self, Connection, OptionalExtension as _, Params, params};
 use talia_store::{Error, WriteTx};
 
+use crate::shared::first_native_sessions;
+
 /// What becomes of a table's rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Goes {
@@ -647,11 +649,20 @@ pub(super) fn without_needed(
 /// Threads here that were made of an agent's own session and are now here a
 /// second time, as one of `ids`: the titles of those.
 pub(super) fn twins(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Error> {
-    let ids: HashSet<&String> = ids.iter().collect();
-    let new: HashSet<String> = { sessions(conn, "main", false)?.into_iter() }
+    // One that was itself made of a session is not its own twin.
+    let ids: HashSet<&String> = { ids.iter() }
+        .filter(|id| !id.starts_with(OF_SESSION))
+        .collect();
+    let mut new: HashSet<String> = { sessions(conn, "main", false)?.into_iter() }
         .filter(|one| ids.contains(&one.thread))
         .filter_map(|one| one.session)
         .collect();
+    // The session of an old one that did not go on is only there.
+    let came = "thread_id IN (SELECT value FROM json_each(?1))";
+    let mut old = conn.prepare(&first_native_sessions("stage", came))?;
+    for session in old.query_map([serde_json::json!(ids).to_string()], |row| row.get(0))? {
+        new.insert(session?);
+    }
     let mut titles: Vec<String> = { sessions(conn, "main", true)?.into_iter() }
         .filter(|one| { one.session.as_ref() }.is_some_and(|session| new.contains(session)))
         .map(|one| one.title)
