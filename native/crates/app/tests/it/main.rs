@@ -248,6 +248,7 @@ mod snapshot_desktops;
 mod split;
 mod spread;
 mod ssh;
+mod ssh_update;
 mod starts;
 mod still;
 mod subagent;

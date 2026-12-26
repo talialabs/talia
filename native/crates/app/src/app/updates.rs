@@ -91,7 +91,7 @@ pub(super) enum OverSsh {
 }
 
 impl Run {
-    pub(super) fn number(&self) -> u64 {
+    pub(crate) fn number(&self) -> u64 {
         self.number
     }
 
@@ -868,7 +868,7 @@ impl Main {
 
     /// Its machine has taken the update on, so it goes on without this app. The new server says
     /// how it ended, or its machine does.
-    pub(super) fn taken_over_ssh(&mut self, number: u64, id: String) {
+    pub(crate) fn taken_over_ssh(&mut self, number: u64, id: String) {
         let accepted = Accepted {
             target: String::new(),
             desktop: false,
@@ -891,7 +891,7 @@ impl Main {
         self.accept(number, accepted);
     }
 
-    pub(super) fn failed_over_ssh(&mut self, number: u64, why: String) {
+    pub(crate) fn failed_over_ssh(&mut self, number: u64, why: String) {
         self.server_failed(number, why);
     }
 
@@ -1166,6 +1166,36 @@ mod tests {
             commits: 0,
             notice: None,
         }
+    }
+
+    #[test]
+    fn this_app_waits_until_the_machine_has_taken_an_update_over_ssh_on() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.updates.now = 1;
+        main.updates.run = Some(Run {
+            talia: true,
+            progress: None,
+            ..run(Method::Ssh)
+        });
+        assert!(main.handed_over().is_none() && main.begun_there().is_none());
+        main.taken_over_ssh(1, "this".to_owned());
+        let handed = main.handed_over().expect("handed over");
+        assert!(handed.ssh);
+        assert_eq!(handed.update_id.as_deref(), Some("this"));
+        assert_eq!(
+            main.updates.run().map(|run| run.stage),
+            Some(Stage::Downloading)
+        );
+
+        // The next start asks the machine again.
+        let mut next = Main::new(Server::Scripted(Vec::new()));
+        next.follow_handed_over(handed);
+        let (to, stands) = next.replaced_over_ssh().expect("over SSH");
+        assert_eq!(to, "0.1.17");
+        assert!(matches!(stands, OverSsh::Goes(id) if id == "this"));
+        let number = next.updates.run().expect("the update").number();
+        next.done_over_ssh(number);
+        assert!(matches!(next.replaced_over_ssh(), Some((_, OverSsh::Done))));
     }
 
     #[test]

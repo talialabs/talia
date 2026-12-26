@@ -6,6 +6,7 @@
 )]
 
 mod devices;
+pub mod over_ssh;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

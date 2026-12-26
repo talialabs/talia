@@ -84,7 +84,8 @@ impl App {
             .held
             .get(server)
             .and_then(|held| held.link.as_ref());
-        link.is_some_and(|link| link.alive() && link.owns())
+        let ours = link.is_some_and(|link| link.alive() && link.owns());
+        ours || self.ssh.assumed_ours.contains(server)
     }
 
     /// Asks the machines whose servers are replaced now, and hears them. Answers when to look

@@ -1,0 +1,197 @@
+//! One press of "Update" and a machine whose server this app started over SSH: the window, the
+//! scripted `ssh` and two real releases of the server there. Only its `talia update` is a stand-in.
+
+use rune::Runtime;
+use serde_json::json;
+use talia_native::app::App;
+use talia_native::app::everything::{Part, What};
+use talia_native_client::Store;
+use talia_native_client::updates::Stage;
+use talia_native_testing::over_ssh::{NEW, OLD, TwoReleases};
+
+use crate::server::until;
+use crate::settle;
+use crate::ssh::{Machines, added, connected};
+use crate::updates::{press, says};
+
+/// What the server of 0.1.0-rehearsal.36 says of itself. The one of this checkout can already be
+/// asked, so the test puts this in its place.
+const BY_HAND: &str = "talia was started by hand there, not as its background service. Stop it, \
+                       run `talia update` on that machine, and start it again.";
+
+struct Setup {
+    // The first to end: its servers are stopped by what is on record there.
+    machines: Machines,
+    there: TwoReleases,
+}
+
+impl Setup {
+    fn new() -> (Self, Runtime<App>) {
+        let machines = Machines::new();
+        let there = TwoReleases::new(&machines.there());
+        let store = Store::new(machines.there().join("../store"));
+        let mut runtime = machines.open(&store);
+        runtime.update(|app, _| {
+            app.releases.this = Some(NEW.to_owned());
+            app.releases.download = None;
+        });
+        added(&mut runtime);
+        // Signed in without a question from here on.
+        machines.asks(&[]);
+        let it = Self { machines, there };
+        it.is_old(&mut runtime);
+        (it, runtime)
+    }
+
+    fn is_old(&self, runtime: &mut Runtime<App>) {
+        until(runtime, "what the server says of itself", |runtime| {
+            let main = runtime.state.main().expect("the machine");
+            main.server_config().value()["environment"]["capabilities"].is_object()
+        });
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the machine");
+            let mut config = main.server_config().value().clone();
+            config["environment"]["capabilities"]["serverInstallation"] =
+                json!({"kind": "talia", "release": OLD, "cannotUpdate": BY_HAND});
+            main.set_config(&config);
+        });
+        settle(runtime);
+    }
+
+    fn release(&self) -> Option<&'static str> {
+        self.there.serving().map(|(_, release)| release)
+    }
+}
+
+/// Where the machine stands in the run.
+fn itself(runtime: &Runtime<App>) -> Option<Part> {
+    let run = runtime.state.everything.run()?;
+    Some(run.steps.first()?.itself.clone())
+}
+
+/// Presses the arrow and "Update".
+fn update(runtime: &mut Runtime<App>) {
+    until(runtime, "the offer", |runtime| {
+        let plan = runtime.state.everything();
+        plan.rows
+            .iter()
+            .any(|row| row.what == Some(What::Server) && row.to.as_deref() == Some(NEW))
+    });
+    press(runtime, "release");
+    press(runtime, "updates-go");
+}
+
+fn is_done(runtime: &mut Runtime<App>, there: &Setup) {
+    until(runtime, "the end of the update", |runtime| {
+        assert!(
+            !matches!(itself(runtime), Some(Part::Failed(_))),
+            "{:?}",
+            itself(runtime)
+        );
+        itself(runtime) == Some(Part::Done)
+    });
+    assert_eq!(there.release(), Some(NEW));
+    until(runtime, "the connection", connected);
+    assert!(says(runtime, "Everything is updated"));
+}
+
+#[test]
+fn one_press_brings_the_server_that_this_app_started_there_to_its_release() {
+    let (there, mut runtime) = Setup::new();
+    there.there.set("slow", true);
+    update(&mut runtime);
+    until(&mut runtime, "the machine to take it on", |runtime| {
+        let run = runtime.state.everything.run().expect("a run");
+        run.steps[0].handed.is_some()
+    });
+    // It goes on there without this app, which can restart now and asks the machine again.
+    let kept = runtime.state.kept_run().expect("a run");
+    let handed = kept.steps[0].handed.clone().expect("handed over");
+    assert!(handed.ssh && handed.update_id.is_some(), "{handed:?}");
+    let run = runtime.state.everything.run().expect("a run");
+    assert_eq!(run.steps[0].stage, Some(Stage::Downloading));
+    // The server serves on while its machine fetches the new version.
+    assert!(connected(&runtime));
+    assert!(says(&runtime, "Downloading…"));
+    there.there.set("slow", false);
+    is_done(&mut runtime, &there);
+    assert_eq!(there.there.updates().len(), 1);
+
+    // It is still the one that goes with the machine.
+    let id = runtime.state.machines.current.clone().expect("shown");
+    runtime.update(|app, tx| app.remove_machine(&id, tx));
+    until(&mut runtime, "the server there stopped", |_| {
+        there.release().is_none()
+    });
+}
+
+#[test]
+fn one_that_does_not_start_says_why_and_is_tried_again() {
+    let (there, mut runtime) = Setup::new();
+    there.there.new_one_starts(false);
+    update(&mut runtime);
+    until(&mut runtime, "the failure", |runtime| {
+        matches!(itself(runtime), Some(Part::Failed(_)))
+    });
+    let Some(Part::Failed(why)) = itself(&runtime) else {
+        panic!("no failure");
+    };
+    assert!(why.contains("The version before runs again."), "{why}");
+    assert_eq!(there.release(), Some(OLD));
+    until(&mut runtime, "the connection", connected);
+
+    there.there.new_one_starts(true);
+    // The one that came back is a new process, which says again what it is.
+    let mut old = false;
+    while !old {
+        there.is_old(&mut runtime);
+        runtime.frame(crate::FRAME);
+        old = runtime.state.everything().has_talia();
+    }
+    press(&mut runtime, "updates-go");
+    is_done(&mut runtime, &there);
+}
+
+#[test]
+fn a_connection_that_breaks_meanwhile_loses_nothing() {
+    let (there, mut runtime) = Setup::new();
+    there.there.set("slow", true);
+    update(&mut runtime);
+    until(&mut runtime, "the download there", |_| {
+        !there.there.updates().is_empty()
+    });
+    there.machines.break_off();
+    until(&mut runtime, "the screen to notice", |runtime| {
+        !connected(runtime)
+    });
+    there.there.set("slow", false);
+    is_done(&mut runtime, &there);
+    assert_eq!(there.there.updates().len(), 1);
+}
+
+#[test]
+fn a_server_that_this_app_did_not_start_stays_and_says_why() {
+    let (there, mut runtime) = Setup::new();
+    let launches = there.machines.there().join(".talia/ssh-launch");
+    for app in std::fs::read_dir(launches).expect("the notes").flatten() {
+        std::fs::remove_file(app.path().join("server.pid")).expect("removed");
+    }
+    there.machines.break_off();
+    until(&mut runtime, "the screen to notice", |runtime| {
+        !connected(runtime)
+    });
+    until(&mut runtime, "the connection", connected);
+    there.is_old(&mut runtime);
+    let plan = runtime.state.everything();
+    assert_eq!(plan.updating().count(), 0);
+    let skipped: Vec<&str> = plan.skipped().map(|(_, why)| why).collect();
+    assert_eq!(skipped, [BY_HAND]);
+    assert_eq!(there.release(), Some(OLD));
+    // Nothing would stop it with the machine.
+    let (pid, _) = there.there.serving().expect("it runs");
+    let ended = std::process::Command::new("kill")
+        .arg(pid.to_string())
+        .status()
+        .expect("kill");
+    assert!(ended.success());
+}

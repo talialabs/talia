@@ -1750,6 +1750,49 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_this_app_started_over_ssh_goes_there_too() {
+        const GOAL: Option<&str> = Some("0.1.0-rehearsal.40");
+        const OLD: &str = "0.1.0-rehearsal.36";
+        let by_hand =
+            format!("{BY_HAND} Stop it, run `talia update` on that machine, and start it again.");
+        let way = |installation: Value, ours: bool| {
+            let talia = talia(APP_VERSION, &installation);
+            offer_to(&talia, APP_VERSION, GOAL, ours).map(|offer| offer.way)
+        };
+        let over_ssh = Way::Run {
+            method: Method::Ssh,
+            progress: false,
+        };
+        let old = json!({"release": OLD, "cannotUpdate": by_hand});
+        assert_eq!(way(old.clone(), true), Some(over_ssh.clone()));
+        assert_eq!(way(old, false), Some(Way::Note(by_hand.clone())));
+        // From before it said anything of this.
+        assert_eq!(way(json!({}), true), Some(over_ssh));
+        let new = json!({"release": "0.1.0-rehearsal.40", "cannotUpdate": by_hand});
+        assert_eq!(way(new, true), None);
+
+        // One that can be asked is, and every other reason stands.
+        let asked = way(json!({"release": OLD, "updatesTo": "newest"}), true);
+        assert!(matches!(
+            asked,
+            Some(Way::Run {
+                method: Method::BootService,
+                ..
+            })
+        ));
+        for why in [
+            "This talia was built from source.",
+            "Acme manages T3 Code updates.",
+            "talia was started by hand in a terminal there.",
+        ] {
+            let said = way(json!({"release": OLD, "cannotUpdate": why}), true);
+            assert_eq!(said, Some(Way::Note(why.to_owned())));
+        }
+        let nightly = json!({"release": "0.1.0-nightly.20261201.1", "cannotUpdate": by_hand});
+        assert!(matches!(way(nightly, true), Some(Way::Note(why)) if why.contains("--channel")));
+    }
+
+    #[test]
     fn a_talia_that_is_ready_says_its_release() {
         let environment = &talia("0.1.17", &json!({"release": "0.2.0"}))["environment"];
         let ready = json!({"type": "ready", "payload": {"at": "b", "environment": environment}});

@@ -193,6 +193,8 @@ pub struct State {
     targets: HashMap<String, Target>,
     /// Added, while the screen asks whether it takes a saved server's place.
     pending: Option<(String, Target, Box<Up>)>,
+    /// The machines whose server this app has started, with no connection behind it. A scene's.
+    assumed_ours: HashSet<String>,
     /// The machines whose server is being replaced.
     replaced: HashMap<String, replace::Replaced>,
 }
@@ -341,6 +343,11 @@ impl State {
             left: false,
             number: 0,
         }];
+    }
+
+    /// In a scene this app has started the server of that machine.
+    pub(crate) fn assume_ours(&mut self, environment_id: &str) {
+        self.assumed_ours.insert(environment_id.to_owned());
     }
 
     /// The question a scene shows stands aside, as one that came by itself while somebody typed.

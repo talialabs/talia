@@ -2,7 +2,7 @@
 # Stands in for `ssh`: no network. The other machine is a folder of the test's own, what is run
 # there is run here with that folder as home, and the questions are those of `scenario.json`
 # beside this file.
-import fcntl, json, os, select, shutil, socket, subprocess, sys
+import fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))
 scenario = json.load(open(os.path.join(here, "scenario.json")))
@@ -89,6 +89,14 @@ def there(command):
         "TALIA_AGENT_SCOPES": "",
     }
     os.chdir(home)
+    # The other machine's own `/etc`, for the script that this app has it run.
+    if scenario.get("root") and "sh -s" in " ".join(command):
+        script = sys.stdin.read().replace("/etc/t3code", scenario["root"] + "/etc/t3code")
+        with tempfile.TemporaryFile("w+") as file:
+            file.write(script)
+            file.flush()
+            file.seek(0)
+            os.dup2(file.fileno(), 0)
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
 
 
