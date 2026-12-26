@@ -123,6 +123,8 @@ pub fn unfit_on(mac: bool, chord: &Shortcut, rules: &[Rule]) -> Option<String> {
     {
         let action = match key {
             "a" => "Select All",
+            "bracketleft" => "Back",
+            "bracketright" => "Forward",
             "c" => "Copy",
             "f" => "Find",
             "n" => "New",

@@ -1187,7 +1187,7 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         ("ctrl+super+f", "Toggle Full Screen"),
         ("super+h", "Hide"),
         ("super+m", "Minimize"),
-        ("super+bracketleft", "Navigation: Back"),
+        ("super+k", "Command Palette: Toggle"),
     ] {
         assert_eq!(said(true, keys), taken(name), "{keys}");
     }
@@ -1196,7 +1196,17 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         assert_eq!(said(false, keys), None, "{keys}");
     }
     // What talia's own rules hold stays held there.
-    assert_eq!(said(false, "super+bracketleft"), taken("Navigation: Back"));
+    assert_eq!(said(false, "super+k"), taken("Command Palette: Toggle"));
+    // talia has no Back, but a system-wide shortcut would take it from every browser.
+    for (keys, name) in [
+        ("super+bracketleft", "Back"),
+        ("super+bracketright", "Forward"),
+    ] {
+        let common = format!("This shortcut is {name} in most apps.");
+        for mac in [true, false] {
+            assert_eq!(said(mac, keys), Some(common.clone()), "{keys}");
+        }
+    }
 }
 
 #[test]

@@ -332,23 +332,6 @@ const DONE: &[(&str, Reach, Run)] = &[
         }
         true
     }),
-    ("navigation.back", Reach::Everywhere, |main, _| {
-        if main.leave_usage() {
-            return true;
-        }
-        let there = main.can_go(true);
-        if there {
-            main.go(true);
-        }
-        there
-    }),
-    ("navigation.forward", Reach::Everywhere, |main, _| {
-        let there = !main.panes_covered() && main.can_go(false);
-        if there {
-            main.go(false);
-        }
-        there
-    }),
     ("filePicker.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_picker(main, tx);
         true
@@ -799,15 +782,6 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
-    if command == "navigation.back"
-        && main.settings_page().is_some()
-        && main.reaches(&command, Reach::Everywhere)
-    {
-        if !tx.key_repeat() {
-            app.back_in_settings(tx);
-        }
-        return true;
-    }
     if command == "chat.new" && main.reaches(&command, Reach::List) {
         if !tx.key_repeat() {
             app.new_thread_asked(false, tx);
@@ -882,7 +856,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         if name.starts_with("composer.") {
             app.spread_tick(tx);
         }
-        app.window_asks(tx);
+        app.window_asks();
         // What the other servers show follows before it is drawn.
         app.settle_tabs();
         return ran;
@@ -1101,8 +1075,6 @@ impl Main {
             }
             // Into the dialog's own field, and a recording can always be ended.
             "composer.dictation" => self.speaking_field().is_some() || self.is_recording(),
-            // The dialog would stand over another thread.
-            "navigation.back" | "navigation.forward" => false,
             _ => matches!(reach, Reach::Everywhere),
         }
     }
@@ -1342,6 +1314,7 @@ mod tests {
             .iter()
             .map(|rule| rule.command.as_str())
             .chain(shortcuts::page::all_commands())
+            .filter(|command| !shortcuts::left_out(command))
             .map(|command| numbered(command).0)
             .collect();
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();

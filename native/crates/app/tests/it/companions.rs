@@ -461,20 +461,6 @@ fn the_ways_back_from_a_page_bring_what_stood_beside_the_thread() {
     main_do(&mut runtime, |main| main.open_row("t1"));
     press(&mut runtime, "page-back");
     stands(&runtime, "t1", &drawer);
-    // Back and forward through what was open.
-    for thread in ["t1", "t2"] {
-        press(&mut runtime, "open-issues");
-        open(&mut runtime, thread);
-    }
-    let mut seen = Vec::new();
-    for _ in 0..4 {
-        command(&mut runtime, '[');
-        if let Some(thread) = main_of(&runtime).thread_id().map(str::to_owned) {
-            stands(&runtime, &thread, &drawer);
-            seen.push(thread);
-        }
-    }
-    assert!(seen.contains(&"t1".to_owned()), "{seen:?}");
     // The next thread by its key, from the page.
     press(&mut runtime, "open-issues");
     main_do(&mut runtime, |main| assert!(main.step_thread(false)));

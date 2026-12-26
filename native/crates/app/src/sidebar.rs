@@ -70,8 +70,6 @@ use crate::{low_limits_view, pressure_view, release_view};
 /// The head of the list, to go back to.
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
-/// So wide the list has room for the logo between the window's buttons and the arrows.
-pub(crate) const NAMED: f32 = 255.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 pub(crate) const CARD: f32 = 78.0;
@@ -111,17 +109,15 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     };
     let searching = !main.thread_query().is_empty();
     let wide = width(main, window);
-    // The short list has the search in its first row, where that is wide enough.
-    let in_line = short_rules::on(main) && wide >= short_list::top::LEAST;
-    let recent = app.recent_searches().filter(|_| !in_line);
+    // The short list draws its own rows, and has the search in its first one.
+    let short_on = short_rules::on(main);
+    let recent = app.recent_searches().filter(|_| !short_on);
     // The threads make room for what was found, and for the searches of before.
     let listing = !searching && recent.is_none();
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
     let hints = app.row_hints();
-    // The short list draws its own rows.
-    let short_on = short_rules::on(main);
     // What is written and not sent stands above the threads.
     let drafts: drafts_view::Drafts = app.every_draft(main).into();
     // What gives way to the row on the pointer moves.
@@ -246,8 +242,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         let room = app.rows.room().key("above-shelves");
         [room, rows("shelves", &app.rows.from(first), foot)]
     });
-    let working = agents_work(&all);
-    let (first, second) = if in_line {
+    let (first, second) = if short_on {
+        let working = agents_work(&all);
         (short_list::top::line(app, look, main, wide, working), None)
     } else {
         // The place to pin lies over the search field: nothing under the pointer moves.
@@ -258,7 +254,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     let over = col().absolute(8.0, 0.0).w(wide - 16.0);
                     over.fill(look.raised).radius(8.0).child(place)
                 }));
-        (header(look, main, wide, working), Some(search))
+        (header(look, main), Some(search))
     };
     col()
         .key("sidebar")
@@ -325,22 +321,16 @@ fn agents_work(all: &[Listed]) -> bool {
     all.iter().any(|one| works(&one.row))
 }
 
-/// The logo. Where the list is too narrow for it the mark stands there.
-pub(crate) fn brand(look: &Look, wide: f32, open: bool) -> El {
-    let drawing = if wide >= NAMED {
-        logo::name(look, 32.0)
-    } else {
-        logo::mark(look, 17.0, open)
-    };
+/// The logo, or the mark where there is no room for it.
+pub(crate) fn brand(drawing: El) -> El {
     logo::named(row().key("brand").items_center().child(drawing))
 }
 
 /// The room the window's buttons have at the left of the first row (macOS).
 pub(crate) const WINDOW_BUTTONS: f32 = 80.0;
 
-/// The row with the window's buttons on the left (macOS), and the way back and forth.
-fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
-    let [hide, back, forward] = ways(look, main);
+/// The row with the window's buttons on the left (macOS). The narrowest list has room for the logo.
+fn header(look: &Look, main: &Main) -> El {
     row()
         .h(52.0)
         .pl(WINDOW_BUTTONS)
@@ -348,75 +338,26 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
         .gap(4.0)
         .items_center()
         .window_drag()
-        .child(hide)
-        .child(row().grow(1.0).child(brand(look, wide, working)))
-        .child(back)
-        .child(forward)
+        .child(hide(look, main))
+        .child(brand(logo::name(look, 32.0)))
 }
 
-/// Hide the list, Back and Forward.
-pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
-    // In the settings Back goes through their pages, and out of the usage.
-    let covered = main.panes_covered();
-    let back = covered || main.can_go(true);
-    let forward = !covered && main.can_go(false);
-    [
-        tool(
-            look,
-            "hide-sidebar",
-            &icons::SIDEBAR,
-            "Hide sidebar",
-            true,
-            |app, tx| {
-                if let Some(main) = app.main_mut() {
-                    main.sidebar_hidden = true;
-                    main.move_panels(tx);
-                }
-                stays_on(tx, "show-sidebar");
-            },
-            hint(main, "Toggle main sidebar", "sidebar.toggle"),
-        ),
-        tool(
-            look,
-            "back",
-            &icons::BACK,
-            "Back",
-            back,
-            |app, tx| {
-                if app
-                    .main()
-                    .is_some_and(|main| main.settings_page().is_some())
-                {
-                    app.back_in_settings(tx);
-                    return;
-                }
-                if app.main_mut().is_some_and(Main::leave_usage) {
-                    return;
-                }
-                if let Some(main) = app.main_mut() {
-                    main.go(true);
-                    composer::focus(main, tx);
-                }
-                app.window_asks(tx);
-            },
-            hint(main, "Back", "navigation.back"),
-        ),
-        tool(
-            look,
-            "forward",
-            &icons::FORWARD,
-            "Forward",
-            forward,
-            |app, tx| {
-                if let Some(main) = app.main_mut() {
-                    main.go(false);
-                    composer::focus(main, tx);
-                }
-                app.window_asks(tx);
-            },
-            hint(main, "Forward", "navigation.forward"),
-        ),
-    ]
+pub(crate) fn hide(look: &Look, main: &Main) -> El {
+    tool(
+        look,
+        "hide-sidebar",
+        &icons::SIDEBAR,
+        "Hide sidebar",
+        true,
+        |app, tx| {
+            if let Some(main) = app.main_mut() {
+                main.sidebar_hidden = true;
+                main.move_panels(tx);
+            }
+            stays_on(tx, "show-sidebar");
+        },
+        hint(main, "Toggle main sidebar", "sidebar.toggle"),
+    )
 }
 
 fn rail(main: &Main, look: &Look) -> El {

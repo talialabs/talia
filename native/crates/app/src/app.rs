@@ -592,7 +592,7 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads and pages left behind, and those gone back from: of every server, the window's.
+    /// The threads that were left, of every server: the window's.
     trail: going::Trail,
     /// Where the reader left each thread.
     pub(crate) readings: reading_place::Readings,
@@ -1812,7 +1812,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // What was heard by the microphones just now.
     changed |= app.relay_voice();
     changed |= app.tell_keys();
-    changed |= app.window_asks(tx);
+    changed |= app.window_asks();
     changed |= one_row::pass_keyboard(app, tx);
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
