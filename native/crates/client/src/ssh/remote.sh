@@ -184,7 +184,7 @@ if { [ "$mode" = fresh ] || ! alive; } && ! replacing && grep -Eq \
     sleep 1
     waited=$((waited + 1))
   done
-  own_one && mode=keep
+  own_one && serving "$(field pid)" && mode=keep
 fi
 
 # The new server is waited for. One that runs already is good, also when another did not answer.
@@ -198,7 +198,7 @@ while replacing; do
   sleep 1
   waited=$((waited + 1))
 done
-[ "$waited" -gt 0 ] && mode=keep
+[ "$waited" -gt 0 ] && serving "$(field pid)" && mode=keep
 
 # "fresh" starts one although the record names a process that runs: it is no server.
 if [ "$mode" = fresh ] || ! alive; then

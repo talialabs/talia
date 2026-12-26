@@ -173,6 +173,19 @@ pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
     errors.split_off(errors.len().saturating_sub(3))
 }
 
+/// What a process is called with, a blank between the words. Empty: it cannot be
+/// told.
+pub(crate) fn words_of(pid: u32) -> String {
+    let said = if cfg!(target_os = "macos") {
+        let ask = ["-ww", "-o", "command=", "-p", &pid.to_string()];
+        let ran = std::process::Command::new("/bin/ps").args(ask).output();
+        ran.map(|ran| ran.stdout)
+    } else {
+        std::fs::read(format!("/proc/{pid}/cmdline"))
+    };
+    String::from_utf8_lossy(&said.unwrap_or_default()).replace('\0', " ")
+}
+
 /// The program a process runs, links resolved.
 #[cfg(target_os = "macos")]
 pub fn program_of(pid: u32) -> Option<PathBuf> {

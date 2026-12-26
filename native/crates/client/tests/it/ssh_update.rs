@@ -238,6 +238,35 @@ fn an_update_whose_program_is_killed_is_finished_at_the_next_connection() {
     is_this_apps(&link, &scripted.there(), &there);
 }
 
+/// What is on record is no server any more: its number is another program's.
+#[test]
+fn a_dead_port_is_not_kept_after_an_update_that_was_cut_off() {
+    let scripted = Scripted::new(json!({}));
+    let there = TwoReleases::new(&scripted.there());
+    let base = scripted.there().join(".talia");
+    let own = base.join("ssh-launch").join(APP);
+    std::fs::create_dir_all(&own).expect("a folder");
+    std::fs::create_dir_all(base.join("userdata")).expect("a folder");
+    let mut other = std::process::Command::new("sleep")
+        .arg("600")
+        .spawn()
+        .expect("a program");
+    let pid = other.id();
+    std::fs::write(own.join("server.pid"), format!("{pid}\n")).expect("the note");
+    let record = format!("{{\"version\":1,\"pid\":{pid},\"port\":1}}");
+    std::fs::write(base.join("userdata/server-runtime.json"), record).expect("the record");
+    let journal = base.join("userdata/self-update.json");
+    std::fs::write(journal, "{\"status\":\"begun\"}").expect("the journal");
+    let link = connect(&scripted.options(), &devbox(), |_, _| String::new()).expect("connected");
+    // As after the port on record did not answer.
+    let port = link.server(APP, true);
+    other.kill().expect("ended");
+    other.wait().expect("ended");
+    assert_ne!(port.expect("a server"), 1);
+    assert_eq!(there.serving().expect("it runs").1, OLD);
+    is_this_apps(&link, &scripted.there(), &there);
+}
+
 /// The number of a program that ended is another one's by now, and nothing says so but `/proc`.
 #[test]
 fn an_old_mark_holds_nobody_up_where_there_is_no_ps() {

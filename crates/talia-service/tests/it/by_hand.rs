@@ -484,14 +484,25 @@ async fn an_update_whose_program_was_killed_still_goes_back() {
     assert_eq!(said, "There is nothing to finish.\n");
 }
 
+/// A server that is not ready, and that is called with what it was started with: a shell of its
+/// own that only waits.
+const STARTS: &str = "cp /bin/sh \"$here/LICENSE\"\n\
+                      exec \"$here/LICENSE\" -c 'while :; do /bin/sleep 0.1; done' \"$@\"\n";
+
 /// It changes the database, for example. A second server would want the same data.
 #[tokio::test]
 async fn a_new_server_that_is_still_starting_is_looked_after_and_not_started_again() {
-    let there = There::new("exec \"$here/LICENSE\" 1000\n").await;
+    let there = There::new(STARTS).await;
     let left = there.killed_on_the_way().await;
     while !version_is_seen(left) {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    // It listens already, on a port that somebody chose.
+    let _its = std::net::TcpListener::bind(("127.0.0.1", there.machine.port)).unwrap();
+    let mut journal = there.journal();
+    journal["byHand"]["start"]["hasPort"] = true.into();
+    let file = there.machine.base_dir().join("userdata/self-update.json");
+    std::fs::write(file, journal.to_string()).unwrap();
     let ready = async {
         tokio::time::sleep(Duration::from_millis(200)).await;
         there.machine.leave_record(left);
@@ -501,6 +512,40 @@ async fn a_new_server_that_is_still_starting_is_looked_after_and_not_started_aga
     assert_eq!(there.journal()["status"], "committed");
     assert_eq!(there.noted(), left);
     assert_eq!(there.started().len(), 2);
+}
+
+/// The machine was started again meanwhile, and the number is that of a talia with other data.
+#[tokio::test]
+async fn another_talia_is_not_taken_for_the_one_that_was_started() {
+    let there = There::new(&format!(
+        "[ -e \"$bin/go\" ] || exec /bin/sleep 1000\n{READY}"
+    ))
+    .await;
+    let machine = &there.machine;
+    let left = there.killed_on_the_way().await;
+    let ended = Program::new("kill").arg(left.to_string()).status();
+    assert!(ended.unwrap().success());
+    let shell = apps(machine).join("1111111/other");
+    std::fs::copy("/bin/sh", &shell).unwrap();
+    // The beginning of its folder's name is the same.
+    let mut other = Program::new(&shell)
+        .args(["-c", "while :; do /bin/sleep 0.1; done", "serve"])
+        .arg("--base-dir")
+        .arg(machine.home().join(".talia-2"))
+        .spawn()
+        .unwrap();
+    there.note(other.id());
+    machine.set("go", "");
+    let done = there.finish_left().await;
+    let still = other.try_wait().unwrap().is_none();
+    other.kill().unwrap();
+    other.wait().unwrap();
+    done.unwrap();
+    assert!(still, "it was ended");
+    let now = serving(machine).unwrap();
+    assert_eq!(version(now), "2222222");
+    assert_eq!(there.noted(), now);
+    assert_eq!(there.journal()["status"], "committed");
 }
 
 /// Going back would take away what was written since.
