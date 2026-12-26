@@ -169,7 +169,7 @@ fn a_failure_stays_in_the_dialog_and_leads_to_the_account() {
     press(&mut runtime, "setup-continue");
     ends(&stage, &mut runtime, Told::Done(Err(no_place())));
     assert!(has(&runtime, "setup-publish-step"));
-    assert!(shows(&runtime, "its 3 machines, which"));
+    assert!(shows(&runtime, "its 5 machines, which"));
     wait(&mut runtime, 1.1);
     press(&mut runtime, "setup-account");
     assert!(!has(&runtime, CARD));

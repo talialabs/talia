@@ -132,6 +132,7 @@ pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
                 Reach::Offline { why: None },
             ),
         ],
+        tunnels: Some(5),
         asking: false,
         problem: None,
     });

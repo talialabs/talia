@@ -1146,6 +1146,7 @@ async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
         (one.label(), &one.reach, one.other_version),
         ("Renamed", &Reach::Online, false)
     );
+    assert_eq!(roster.tunnels, Some(5));
 
     // A look a moment later asks nothing. One after half a minute does.
     let list = "/v1/environments";
@@ -1187,6 +1188,26 @@ async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
     let failed = asked(&account).await;
     assert!(failed.problem.is_some());
     assert_eq!(failed.machines, roster.machines);
+    stage.there.instead.lock().expect("instead").clear();
+
+    // The number of tunnels is the service's. One that does not say it has upstream's, and one
+    // that does not answer changes nothing and hides no machine.
+    let limit = "/v1/client/t3chat-link";
+    for (status, body, tunnels) in [
+        (200, json!({"available": false, "link": null}), 3),
+        (503, json!({}), 3),
+        (
+            200,
+            json!({"available": false, "link": null, "maxTunnelsOverride": 8}),
+            8,
+        ),
+    ] {
+        { stage.there.instead.lock().expect("instead") }.insert(limit.to_owned(), (status, body));
+        account.refresh();
+        let roster = asked(&account).await;
+        assert_eq!((roster.tunnels, roster.machines.len()), (Some(tunnels), 1));
+        assert_eq!(roster.problem, None);
+    }
     stage.there.instead.lock().expect("instead").clear();
 
     // Taken out of the account.

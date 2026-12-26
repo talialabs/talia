@@ -645,6 +645,10 @@ impl StandIn {
                 }
                 (200, json!({ "environments": all }))
             }
+            ("GET", "/v1/client/t3chat-link") if account() => {
+                let limit = json!({"available": false, "link": null, "maxTunnelsOverride": 5});
+                (200, limit)
+            }
             ("GET", "/v1/client/host-requests") if account() => {
                 let waiting = self.waiting.lock().expect("who waits").clone();
                 (200, json!({ "requests": waiting }))

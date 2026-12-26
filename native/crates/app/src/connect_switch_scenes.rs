@@ -128,12 +128,12 @@ pub fn told(main: &mut Main, told: Told) {
 /// The account has all the machines that it may have.
 #[must_use]
 pub fn no_place() -> Failure {
-    let words = "Your account already has its 3 machines, which is all it may have. Take one out \
+    let words = "Your account already has its 5 machines, which is all it may have. Take one out \
         of the account that you do not use, then turn this on again.";
     Failure {
         words: words.to_owned(),
         short: words.to_owned(),
-        full: Some(3),
+        full: Some(5),
         trace: None,
         listed: false,
         otherwise: None,
