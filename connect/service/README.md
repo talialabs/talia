@@ -449,13 +449,16 @@ changes:
    name**, counts each address over 10 seconds and blocks for 10: URI path starts with `/v1/`, and not with `/v1/hooks/` or
    `/v1/webhooks/`; 100 requests; Block. It is for the whole zone, where nothing else uses `/v1/`. Webhooks are left out, as
    GitHub and others send those for many people from few addresses, and the service has limits of its own for them.
-   To be confirmed: whether the free plan offers "starts with" and "not"; the form shows it. Without the rule
+   The rule is set, and was tried on 26 December 2026: of 160 quick requests to `/v1/` from one address, 46 were answered
+   429, and after about ten seconds the address was free again. Without the rule
    anybody can make the Worker and the database work, and Workers Paid charges for it.
 3. **The spending limits** (step 1), the one for Workers and the one for Durable Objects, if they are not set yet.
 4. **How many machines fit**: `RELAY_MAX_TUNNELS` against the DNS records of the new zone (step 1). An
    account has 5 places and holds them also while its machines are off, so 150 are 30 accounts that use
    all of theirs.
-5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them, so a person should allow each run of `connect` again. An
+5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them. It stays as it is all the same,
+   which the owner decided for good on 26 December 2026: an update in which only the program or its settings change goes online
+   without a press, and a larger one waits for a press through `connect-approve`. An
    account at Cloudflare for this service alone keeps the owner's other Workers out of it.
 6. **A privacy policy and terms**, linked from Clerk's sign-in, and an address where somebody answers, also to reports
    of abuse (step 1).
