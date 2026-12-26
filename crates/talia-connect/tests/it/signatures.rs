@@ -63,7 +63,10 @@ async fn the_service_hears_of_a_push_service_and_of_nothing_else() {
     assert_eq!(bodies, [&json!({}), &json!({ "audience": PUSH })]);
     for got in &got {
         assert_eq!(got.method, "POST");
-        assert_eq!(got.path, format!("/v1/environments/{ID}/web-push-signature"));
+        assert_eq!(
+            got.path,
+            format!("/v1/environments/{ID}/web-push-signature")
+        );
         let bearer = "Bearer the-credential-of-user_1";
         assert_eq!(got.authorization.as_deref(), Some(bearer));
     }
@@ -87,13 +90,19 @@ async fn each_refusal_means_what_the_page_says() {
         "status": 401, "headers": { "date": "Fri, 02 Jan 2026 09:00:00 GMT" }, "body": {},
     });
     for (answer, why) in [
-        (tagged(503, "RelayWebPushNotConfiguredError"), NoPushSignature::NoKey),
+        (
+            tagged(503, "RelayWebPushNotConfiguredError"),
+            NoPushSignature::NoKey,
+        ),
         (json!({ "status": 404, "body": {} }), NoPushSignature::NoKey),
         (
             tagged(503, "RelayEnvironmentLinkUnavailableError"),
             NoPushSignature::Closed,
         ),
-        (tagged(401, "RelayAuthInvalidError"), NoPushSignature::NotLinked),
+        (
+            tagged(401, "RelayAuthInvalidError"),
+            NoPushSignature::NotLinked,
+        ),
         // Whatever the clock here says: the question holds no time.
         (far, NoPushSignature::NotLinked),
         (json!({ "status": 502, "body": "a page" }), away(None)),

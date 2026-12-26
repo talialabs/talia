@@ -278,11 +278,7 @@ pub(crate) fn proof_key_of_session(conn: &Connection, id: &str) -> Result<Option
 }
 
 /// Whether the key has a session that is neither revoked nor over.
-pub(crate) fn has_session_of_key(
-    conn: &Connection,
-    key: &str,
-    now: DateTimeUtc,
-) -> Result<bool> {
+pub(crate) fn has_session_of_key(conn: &Connection, key: &str, now: DateTimeUtc) -> Result<bool> {
     let row: Option<Id> = conn.first(
         "SELECT session_id FROM auth_sessions WHERE proof_key_thumbprint = ?1 \
          AND revoked_at IS NULL AND expires_at > ?2 LIMIT 1",

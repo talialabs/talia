@@ -547,9 +547,7 @@ impl Said {
                 "Remove one there, or run `talia connect unlink` on it, then link this one again.",
             ),
             "RelayEnvironmentLinkFailedError" => (format!("linking failed ({reason})"), LATER),
-            CLOSED => {
-                (format!("no machine can be linked now ({reason})"), LATER)
-            }
+            CLOSED => (format!("no machine can be linked now ({reason})"), LATER),
             "RelayEnvironmentConnectNotAuthorizedError" => {
                 let account = "Is it the right account? `talia connect status` names it.";
                 (format!("that is not allowed ({reason})"), account)

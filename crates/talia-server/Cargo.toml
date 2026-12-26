@@ -53,6 +53,7 @@ talia-codex = { path = "../talia-codex" }
 talia-connect = { path = "../talia-connect" }
 talia-muse = { path = "../talia-muse" }
 talia-net = { path = "../talia-net" }
+talia-notices = { path = "../talia-notices" }
 talia-opencode = { path = "../talia-opencode" }
 talia-pi = { path = "../talia-pi" }
 talia-cmd-control = { path = "../talia-cmd-control" }

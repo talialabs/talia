@@ -42,7 +42,5 @@ pub use reach::{Endpoint, Outside};
 pub use request::{Address, NoAddress};
 pub use service::{Kind, ServiceError};
 pub use sign_in::{CALLBACK_PORT, Screen, SignInError};
-pub use signatures::{
-    Account, NoPushSignature, PushSignature, PushSignatures, PushToken,
-};
+pub use signatures::{Account, NoPushSignature, PushSignature, PushSignatures, PushToken};
 pub use web::NoAnswer;
