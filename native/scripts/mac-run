@@ -595,23 +595,34 @@ agent_tab() {
   sleep 5
   in_front
   press_field
-  for round in unseen shown; do
-    ( [ "$round" = shown ] && SHOW=1; export SHOW=${SHOW:-0}
-      within 150 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" "http://127.0.0.1:$port" "$out" ) > "$out/agent-$round.txt" 2>&1 &
+  # All that an agent does, with the tab where the round says.
+  works() {
+    ( [ "$1" = unseen ] || SHOW=1; export SHOW=${SHOW:-0}
+      within 150 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" "http://127.0.0.1:$port" "$out" ) > "$out/agent-$1.txt" 2>&1 &
     written=$!
     sleep 6
     # What a person types meanwhile is theirs, and the agent's keys are not in it.
-    keys 'keystroke "The lamp is lit"'
-    picture "agent-$round"
+    keys "keystroke \"$2\""
+    picture "agent-$1"
     wait "$written"
     while read -r line; do
-      case $line in FAILED*) error "agent, $round: ${line#FAILED *}" ;; ok*) note "$line, $round" ;; esac
-    done < "$out/agent-$round.txt"
-    grep -qx done "$out/agent-$round.txt" || error "agent, $round: it did not come to its end: $(tail -3 "$out/agent-$round.txt")"
-    for picture in "$out"/agent-{first,phone,dark}.png; do [ -e "$picture" ] && mv "$picture" "${picture%.png}-$round-page.png"; done
-  done
+      case $line in FAILED*) error "agent, $1: ${line#FAILED *}" ;; ok*) note "$line, $1" ;; esac
+    done < "$out/agent-$1.txt"
+    grep -qx done "$out/agent-$1.txt" || error "agent, $1: it did not come to its end: $(tail -3 "$out/agent-$1.txt")"
+    for picture in "$out"/agent-{first,phone,dark}.png; do [ -e "$picture" ] && mv "$picture" "${picture%.png}-$1-page.png"; done
+  }
+  local x y width height room place left top
+  works floating "The lamp is lit"
+  # The left one of its two buttons, which come with the pointer, brings it into the panel. The conversation begins 256
+  # points from the window's side and 44 below its upper edge.
+  shows "the page floats over the conversation" '^float '
+  read -r _ left top width < <(last | grep '^float ')
+  read -r _ x y _ < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  touch_ "$((256 + ${left:-0} + ${width:-0} - 76))" "$((44 + ${top:-0} + 21))"
+  shows "the person docks it" '^room Some\(\([0-9.]*, [4-9][0-9][0-9]'
+  press_field
+  works docked ", the fog is gone"
   # The person in the tab that the agent works in: both are in it at once, and each does what they do.
-  local x y width height room place
   agent() { within 60 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" call "$@" 2>&1; }
   # Presses the middle of what this selector names, where the page says that it is.
   person() {
@@ -634,8 +645,16 @@ agent_tab() {
     if grep -qF 'Gull Log it trueLog it trueLog it true' "$out/agent-person.txt"; then note "ok      agent: a person works in the same tab"; else error "agent: a person in the same tab: $(cat "$out/agent-person.txt")"; fi
     picture agent-person
   else error "agent: the tab has no place"; fi
-  if grep -rqsF '"The lamp is litThe lamp is lit"' "$home/Library/Application Support" --include='*.json'; then note "ok      agent: what was typed meanwhile is in the message, whole and alone"
-  else error "agent: what was typed meanwhile is not in the message, or not alone: $(grep -rhoE '"[^"]*lamp is l[^"]*"' "$home/Library/Application Support" --include='*.json' | head -3 | tr '\n' ' ')"; fi
+  # Another conversation: the first of the list.
+  read -r _ x y _ < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  touch_ 130 136
+  press_field
+  works unseen "The tide is low"
+  local typed
+  for typed in "The lamp is lit, the fog is gone" "The tide is low"; do
+    if grep -rqsF "\"$typed\"" "$home/Library/Application Support" --include='*.json'; then note "ok      agent: what was typed meanwhile is in the message, whole and alone: $typed"
+    else error "agent: what was typed meanwhile is not in the message, or not alone: $(grep -rhoE '"[^"]*(lamp is l|tide is l)[^"]*"' "$home/Library/Application Support" --include='*.json' | head -3 | tr '\n' ' ')"; fi
+  done
   picture agent-end
   kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }

@@ -1602,6 +1602,10 @@ impl Main {
                 live.has_keys
             ));
         }
+        if let Some(float) = self.floating_tab().and_then(|_| self.float_frame()) {
+            let (x, y, width) = (float.x, float.y, float.width);
+            lines.push(format!("float {x:.0} {y:.0} {width:.0}\n"));
+        }
         lines.concat()
     }
 
