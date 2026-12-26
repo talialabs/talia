@@ -691,8 +691,13 @@ async fn a_sign_out_that_stays_on_the_disk_is_told_over_the_next_sign_in() {
     let account = stage.app_with(store, &[0]).await;
     stage.sign_in(&account).await;
     ring.1.store(true, Ordering::SeqCst);
+    // The sign-out waits for this at the disk until the next sign-in is on its way.
+    let held = stage.store().hold_connect(PATIENCE).expect("nobody has it");
     account.sign_out();
-    account.sign_in_as_another(|_| true);
+    let (browse, address) = browser();
+    account.sign_in_as_another(browse);
+    until(&address).await;
+    drop(held);
     let told = account.reaches(|now| matches!(now, SignIn::Out { why: Some(_) }));
     let told = tokio::time::timeout(PATIENCE, told).await.expect("in time");
     assert!(why(&told).contains("could not be removed"), "{told:?}");
