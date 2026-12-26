@@ -4683,7 +4683,9 @@ Where the server on this computer has no projects and no threads, the window say
 `client/src/first_run/welcome.rs` has the web app's rules (what an agent is, which folders are
 picked, groups, the words), `app/src/first_run_view.rs` draws.
 
-- Before the agents: signing in to Talia Connect, with "Skip for now" (see "The setup after a sign-in").
+- Three pages (`app/src/app/welcome_pages.rs`): agents and projects; "Import from T3 Code", where the server found one; Talia Connect
+  (see "The setup after a sign-in"). A page that has nothing to ask is left out. Which of the later two is shown is kept in the device's
+  settings (`talia:first-start-page:v1`), so an app that is closed on it goes on there.
 - Agents: the three first ones always, the others once they are on this computer (else behind "Add
   more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
   program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
@@ -4715,9 +4717,10 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   up to 30 sessions is shown open, longer ones by folder; an open folder shows 30 rows and "Show more".
 - Settings, Projects, "Import projects and their threads" opens the welcome at the projects, which are
   then above the agents, also without a ready agent; "Back" and Escape leave it.
-- Import from T3 Code (`appImport`, talia's own: the server found one on its computer): the last page of the first start, after what was
-  picked before is through (`Welcome::other_app`, `App::other_app_page`), with "Import" and "Skip for now"; a row in Settings, Projects;
-  and a card in the welcome that is opened from there. That page is not kept: who quits on it has the row in the settings. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
+- Import from T3 Code (`appImport`, talia's own: the server found one on its computer): a page of the first start, after what was
+  picked before is through, with "Import" and "Skip for now"; a row in Settings, Projects;
+  and a card in the welcome that is opened from there. On that page "Import" is written down and begins after the last page, whose place its
+  thread would take otherwise; the page is forgotten before it begins, so it begins once. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
   `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. The thread takes the default model if that is one of
   Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
@@ -5424,10 +5427,10 @@ link state says beforehand whether it would.
   say how it stands (upstream waits for ever, and nobody would see the other machines). A press counts only
   once what it is on has stood for a double click; "Not now" has the keyboard; a press beside it does nothing.
 - Left out: "Publish agent activity", which this app cannot do.
-- `DesktopSignInStep.tsx` is the first page of the welcome, with one button for the browser's page in place of
-  upstream's methods. It is not shown when the welcome is opened from the settings, when the policy forbids
-  Talia Connect, or once somebody was signed in during this run. "Skip for now" gives up a sign-in that is
-  under way and is kept under the web app's key. The page after it takes no press for a moment.
+- `DesktopSignInStep.tsx`, upstream's first page, is the last of the welcome here (decided for talia: agents and projects need no account),
+  with one button for the browser's page in place of upstream's methods. It is not shown when the welcome is opened from the settings,
+  when the policy forbids Talia Connect, or once somebody was signed in during this run. "Skip for now" gives up a sign-in that is
+  under way and is kept under the web app's key. A sign-in ends the page once the dialog above is closed; until then it has "Go on".
 
 ### Machines that ask to join (`connect/requests.rs`)
 

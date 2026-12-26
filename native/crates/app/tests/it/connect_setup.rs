@@ -435,39 +435,28 @@ fn where_a_terminal_does_it_the_command_stands_there_about_this_computer() {
     assert!(has(&runtime, "setup-command-copy"));
 }
 
-/// "Skip for now" is kept, and the second press of a double click does nothing on what comes.
+/// "Skip for now" is kept, and ends the first start.
 #[test]
 fn the_first_start_asks_once_and_can_be_skipped() {
     let folder = scene_folder();
     let start = || scene_with(folder.clone(), "welcome-sign-in", SIZE, goes_on);
     let mut runtime = start();
-    assert!(shows(&runtime, "Sign in below for the best experience"));
+    assert!(shows(
+        &runtime,
+        "Use your computers from your phone or another computer."
+    ));
     assert!(!has(&runtime, "agents"));
-    let skip = middle(element(&runtime, "welcome-skip").expect("the button").rect);
-    let before = actions(&runtime).len();
-    hand(&mut runtime, skip);
-    assert!(has(&runtime, "agents"));
-    for _ in 0..2 {
-        hand(&mut runtime, skip);
-        runtime.key(KeyEvent::from(Key::Enter));
-    }
-    assert_eq!(actions(&runtime).len(), before);
-    assert!(has(&runtime, "agents"));
-    wait(&mut runtime, 1.5);
-    // Now it is pressed.
-    press(&mut runtime, "more");
-    assert!(shows(&runtime, "Fewer agents"));
+    press(&mut runtime, "welcome-skip");
+    assert!(!has(&runtime, "welcome"));
 
     // It was written down: the app that is started again does not ask.
     drop(runtime);
     let runtime = start();
-    assert!(has(&runtime, "agents"));
-    assert!(!has(&runtime, "welcome-skip"));
+    assert!(!has(&runtime, "welcome-question"));
 }
 
-#[test]
-fn a_sign_in_at_the_first_start_leads_to_the_agents() {
-    let stage = Stage::new();
+/// The last page of the first start, and somebody signs in on it.
+fn signs_in_at_the_first_start(stage: &Stage) -> Runtime<App> {
     stage.there.unlinked.store(true, Ordering::SeqCst);
     let mut runtime = scene_timed("welcome-sign-in", goes_on);
     stage.give_account(&mut runtime);
@@ -476,9 +465,33 @@ fn a_sign_in_at_the_first_start_leads_to_the_agents() {
     });
     press(&mut runtime, "welcome-sign-in");
     stage.say_yes(&mut runtime);
-    until(&mut runtime, "the agents", |runtime| has(runtime, "agents"));
+    runtime
+}
+
+#[test]
+fn a_sign_in_ends_the_first_start() {
+    let stage = Stage::new();
+    let mut runtime = signs_in_at_the_first_start(&stage);
+    until(&mut runtime, "the end of the first start", |runtime| {
+        !has(runtime, "welcome-question")
+    });
     // The end of the sign-in does not bring the question back.
     runtime.state.sign_out_of_connect();
     some_frames(&mut runtime);
-    assert!(has(&runtime, "agents"));
+    assert!(!has(&runtime, "welcome"));
+}
+
+/// The dialog that comes with a sign-in stands over the page, which goes with it.
+#[test]
+fn the_first_start_ends_with_the_dialog_of_its_sign_in() {
+    let stage = Stage::new();
+    stage.sets_up.set(true);
+    let mut runtime = signs_in_at_the_first_start(&stage);
+    opens(&mut runtime);
+    assert!(has(&runtime, "welcome-question"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    until(&mut runtime, "the end of the first start", |runtime| {
+        !has(runtime, "welcome-question")
+    });
+    assert!(!has(&runtime, CARD));
 }

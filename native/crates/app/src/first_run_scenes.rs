@@ -1,11 +1,13 @@
 //! The first start: a server on this computer, agents, projects: made-up data for its pictures.
 
 use serde_json::{Value, json};
+use talia_native_client::connect::SignIn;
 use talia_native_client::first_run::sessions::{Came, Skipped};
 use talia_native_client::first_run::welcome as rules;
 
 use crate::app::App;
 use crate::app::first_run::{Scanned, Welcome};
+use crate::app::welcome_pages::Place;
 use crate::scenes::Scene;
 use crate::settings_scenes;
 
@@ -146,9 +148,10 @@ fn sessions(app: &mut App) {
 
 fn other_app(app: &mut App) {
     sessions(app);
+    app.connect.shows(SignIn::Out { why: None });
     let main = app.main_mut();
     if let Some(welcome) = main.and_then(|main| main.first_run.welcome.as_mut()) {
-        (welcome.review, welcome.other_app) = (false, true);
+        (welcome.review, welcome.place) = (false, Place::OtherApp);
     }
 }
 

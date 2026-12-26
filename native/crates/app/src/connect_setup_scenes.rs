@@ -9,6 +9,7 @@ use talia_native_client::connect::{Refusal, SignIn};
 use crate::app::connect_setup::Step;
 use crate::app::first_run::Welcome;
 use crate::app::settings::Page;
+use crate::app::welcome_pages::Place;
 use crate::app::{App, Main};
 use crate::connect_devices_scenes::requires;
 use crate::connect_switch_scenes::{
@@ -105,7 +106,9 @@ fn denies(main: &mut Main) {
 }
 
 fn welcome(app: &mut App, dark: bool) {
-    first_run_scenes::shown(app, Welcome::default());
+    let mut last = Welcome::default();
+    last.place = Place::Connect;
+    first_run_scenes::shown(app, last);
     app.dark = Some(dark);
     app.connect.shows(SignIn::Out { why: None });
 }
