@@ -436,9 +436,12 @@ impl Drawn {
         self.desktop.await_shown(&self.key, limit).await
     }
 
-    /// The size a viewer elsewhere asks for.
+    /// The size a viewer elsewhere asks for. Not said once the page is gone:
+    /// the app may have another one for the tab.
     pub fn viewer_size(&self, size: Option<(u32, u32)>) {
-        self.desktop.viewer_size(&self.key, size);
+        if self.is_held() {
+            self.desktop.viewer_size(&self.key, size);
+        }
     }
 
     #[must_use]

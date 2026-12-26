@@ -97,7 +97,8 @@ Differs from upstream, because the app is not there from start to end:
   the server started: the agent then lacks the sign-ins of the app's tabs all the same.
 - An app that leaves loses all its tabs at once. One app at a time; a second one gets 409.
 - A tab closed while the app is waited for starts no browser.
-- A viewer's size is taken back when the last viewer leaves, not already when it lets go.
+- A viewer's size is taken back when the last viewer leaves, not already when it lets go. While
+  others stay, the size of the one that left stays too; upstream goes back to the newest of theirs.
 
 Not there yet, and coming with the app's side: `turn` and `pointer` are not sent, a file picker is
 held as in the server's browser, a page is not given time to unload when its tab closes, a resize

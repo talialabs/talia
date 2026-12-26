@@ -14,9 +14,7 @@ use talia_prims::timeout;
 use super::act;
 use super::sign_in::DialogAnswer;
 use super::tab::{Navigated, Tab, dialog_status, net_error};
-use super::{
-    AGENT_TAB_IDLE_MS, AGENT_TAB_LIMIT, SERVER_TAB_LIMIT, ServerBrowser, control::Interrupted, text,
-};
+use super::{AGENT_TAB_IDLE_MS, ServerBrowser, control::Interrupted, text};
 use crate::address;
 use crate::desktop::Drawn;
 use crate::model::{Adjustment, ColorScheme, NavStatus, Runtime, Viewport};
@@ -667,9 +665,8 @@ impl ServerBrowser {
     /// it takes for one more (`freeIdleAgentSlot`): nothing else closes them.
     async fn free_idle_slot(&self, agent: &str) {
         loop {
-            let owners = self.sessions.server_tab_owners();
-            let own = owners.iter().filter(|o| o.as_deref() == Some(agent));
-            if owners.len() < SERVER_TAB_LIMIT || own.count() >= AGENT_TAB_LIMIT {
+            let (server_full, agent_full) = self.full(Some(agent));
+            if !server_full || agent_full {
                 return;
             }
             let before = self.clock.now_millis() - AGENT_TAB_IDLE_MS;

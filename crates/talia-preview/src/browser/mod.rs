@@ -428,16 +428,36 @@ impl ServerBrowser {
         made: impl FnOnce(&Snapshot),
     ) -> Option<Result<Snapshot, PreviewError>> {
         let _turn = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
-        let owners = self.sessions.server_tab_owners();
-        let agent = open.automation_owner.as_deref();
-        let full = agent.is_some_and(|agent| {
-            let own = owners.iter().filter(|o| o.as_deref() == Some(agent));
-            own.count() >= AGENT_TAB_LIMIT
-        });
-        if full || owners.len() >= SERVER_TAB_LIMIT {
+        let (server_full, agent_full) = self.full(open.automation_owner.as_deref());
+        if server_full || agent_full {
             return None;
         }
-        Some(self.sessions.open_with(open, made))
+        Some(self.sessions.open_with(open, |snapshot| {
+            // Its place is taken from now on.
+            let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
+            self.tabs().entry(key).or_default();
+            made(snapshot);
+        }))
+    }
+
+    /// Whether the server has as many tabs as it may, and whether the agent
+    /// has. A tab counts that has a page or is getting one, and one of the
+    /// server's own browser whose page crashed; not one the app has lost.
+    fn full(&self, agent: Option<&str>) -> (bool, bool) {
+        let mut open = self.sessions.server_tabs();
+        {
+            let tabs = self.tabs();
+            open.retain(|tab| {
+                let key = (tab.thread_id.clone(), tab.tab_id.clone());
+                tab.headless == Some(true) || tabs.contains_key(&key)
+            });
+        }
+        let own = open.iter().filter(|tab| tab.automation_owner.is_some());
+        let own = own.filter(|tab| tab.automation_owner.as_deref() == agent);
+        (
+            open.len() >= SERVER_TAB_LIMIT,
+            own.count() >= AGENT_TAB_LIMIT,
+        )
     }
 
     async fn hear(self: &Arc<Self>, browser: Arc<Running>, event: Option<cdp::Event>) {

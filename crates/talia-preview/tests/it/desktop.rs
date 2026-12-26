@@ -238,3 +238,33 @@ async fn an_app_that_goes_takes_its_tabs_along_and_another_may_come() {
     drop(drawn);
     assert!(messages.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn a_page_that_is_gone_changes_no_size_of_the_next() {
+    let mut run = Run::new();
+    let say = |run: &Run, what: &str| {
+        let (thread, tab) = key("a");
+        let said = json!({ "type": what, "threadId": thread, "tabId": tab });
+        assert!(run.line.hear(&said.to_string()));
+    };
+    say(&run, "attached");
+    let (old_connection, old) = run.desktop.page(&key("a")).expect("a page");
+    assert!(old.is_held());
+    say(&run, "detached");
+    // Known at once, while the connection still reads what came before.
+    assert!(!old.is_held() && !old_connection.is_closed());
+    say(&run, "attached");
+    let (_connection, new) = run.desktop.page(&key("a")).expect("the next page");
+    assert!(new.is_held() && !old.is_held());
+    new.viewer_size(Some((800, 600)));
+    old.viewer_size(None);
+    drop(old);
+    run.settle().await;
+    let mut sizes = Vec::new();
+    while let Ok(message) = run.messages.try_recv() {
+        let message: Value = serde_json::from_str(&message).expect("JSON");
+        sizes.push((message["type"].clone(), message["size"].clone()));
+    }
+    let size = json!({ "width": 800, "height": 600 });
+    assert_eq!(sizes, [(json!("viewerSize"), size)]);
+}

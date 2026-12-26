@@ -370,16 +370,11 @@ impl Sessions {
             .cloned()
     }
 
-    /// Who owns each tab the server's browser draws, those still opening
-    /// among them.
-    pub(crate) fn server_tab_owners(&self) -> Vec<Option<String>> {
+    /// The tabs the server drives, those still opening among them.
+    pub(crate) fn server_tabs(&self) -> Vec<Snapshot> {
         let state = self.lock();
-        state
-            .sessions
-            .iter()
-            .filter(|s| s.runtime == Some(Runtime::Server))
-            .map(|s| s.automation_owner.clone())
-            .collect()
+        let server = |s: &&Snapshot| s.runtime == Some(Runtime::Server);
+        state.sessions.iter().filter(server).cloned().collect()
     }
 
     #[must_use]

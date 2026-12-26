@@ -368,63 +368,60 @@ async fn a_tab_lost_as_it_is_made_is_taken_up_again() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The server is full with 32. Of the agents' tabs left for half an hour, the
-/// one left longest goes, but none that is on screen.
-#[tokio::test]
-async fn a_tab_left_in_the_app_makes_room_for_an_agent() -> anyhow::Result<()> {
-    let world = World::start("full", None)?;
-    let (line, _told) = be_the_app(&world.desktop);
+/// Four agents' eight tabs each, all in the app, the first one on screen.
+async fn fill(world: &World, line: &Line) -> anyhow::Result<Vec<String>> {
     let mut tabs = Vec::new();
     for number in 0..32 {
-        let tab = world.sessions.open(Open {
+        let opened = world.sessions.open(Open {
             thread_id: "thread-1".to_owned(),
             runtime: Some(Runtime::Server),
             automation_owner: Some(format!("agent-{}", number / 8)),
             ..Open::default()
         })?;
-        let tab = tab.tab_id;
+        let tab = opened.tab_id;
         world.settle().await;
         assert!(line.hear(&attached(&tab).to_string()));
         let made = || world.server.existing("thread-1", &tab).is_some();
         until("a tab", made).await?;
-        // The first one stays on screen.
-        let shown = json!({
-            "type": "shown", "threadId": "thread-1", "tabId": tab, "shown": number == 0,
-        });
+        let mut shown = attached(&tab);
+        shown["type"] = "shown".into();
+        shown["shown"] = (number == 0).into();
         assert!(line.hear(&shown.to_string()));
         tabs.push(tab);
         world.clock.advance(Duration::from_secs(1)).await;
     }
-    let another = |world: &World| {
-        let input = json!({ "show": false, "reuseExistingTab": false });
-        let ask = Ask {
-            timeout_ms: Some(60_000),
-            ..Ask::new(Operation::Open, input, None)
-        };
-        let scope = Scope {
-            environment_id: "environment-1".to_owned(),
-            thread_id: "thread-1".to_owned(),
-            provider_session_id: "agent".to_owned(),
-            provider_instance_id: "codex".to_owned(),
-        };
-        let broker = Arc::clone(&world.broker);
-        tokio::spawn(async move { broker.invoke(&scope, ask).await.result })
+    Ok(tabs)
+}
+
+/// An agent opens a tab of its own.
+fn one_more(world: &World, agent: &str) -> JoinHandle<Result<Value, Failure>> {
+    let input = json!({ "show": false, "reuseExistingTab": false });
+    let ask = Ask {
+        timeout_ms: Some(60_000),
+        ..Ask::new(Operation::Open, input, None)
     };
-    let there = |tab: &String| world.sessions.get("thread-1", tab).is_some();
+    let scope = Scope {
+        environment_id: "environment-1".to_owned(),
+        thread_id: "thread-1".to_owned(),
+        provider_session_id: agent.to_owned(),
+        provider_instance_id: "codex".to_owned(),
+    };
+    let broker = Arc::clone(&world.broker);
+    tokio::spawn(async move { broker.invoke(&scope, ask).await.result })
+}
 
-    // None is left for long enough.
-    let refused = tokio::time::timeout(PATIENCE, another(&world)).await??;
-    assert!(refused.is_err());
-    assert!(tabs.iter().all(there));
-
-    world.clock.advance(Duration::from_secs(30 * 60)).await;
-    let opening = another(&world);
-    until("room", || !there(&tabs[1])).await?;
+/// The app takes the tab that is being opened; its id.
+async fn taken(
+    world: &World,
+    line: &Line,
+    tabs: &[String],
+    opening: JoinHandle<Result<Value, Failure>>,
+) -> anyhow::Result<String> {
     let mut newest = None;
     until("the new session", || {
         let list = world.sessions.list("thread-1").sessions;
-        newest =
-            (list.iter().map(|session| session.tab_id.clone())).find(|tab| !tabs.contains(tab));
+        let mut ids = list.iter().map(|session| session.tab_id.clone());
+        newest = ids.find(|tab| !tabs.contains(tab));
         newest.is_some()
     })
     .await?;
@@ -433,7 +430,51 @@ async fn a_tab_left_in_the_app_makes_room_for_an_agent() -> anyhow::Result<()> {
     let opened = tokio::time::timeout(PATIENCE, opening).await??;
     let opened = opened.map_err(|error| anyhow::anyhow!("{error:?}"))?;
     assert_eq!(opened["tabId"], newest.as_str());
+    Ok(newest)
+}
+
+/// The server is full with 32. Of the agents' tabs left for half an hour, the
+/// one left longest goes, but none that is on screen.
+#[tokio::test]
+async fn a_tab_left_in_the_app_makes_room_for_an_agent() -> anyhow::Result<()> {
+    let world = World::start("full", None)?;
+    let (line, _told) = be_the_app(&world.desktop);
+    let tabs = fill(&world, &line).await?;
+    let there = |tab: &String| world.sessions.get("thread-1", tab).is_some();
+
+    // None is left for long enough.
+    let refused = tokio::time::timeout(PATIENCE, one_more(&world, "agent")).await??;
+    assert!(refused.is_err());
+    assert!(tabs.iter().all(there));
+
+    world.clock.advance(Duration::from_secs(30 * 60)).await;
+    let opening = one_more(&world, "agent");
+    until("room", || !there(&tabs[1])).await?;
+    taken(&world, &line, &tabs, opening).await?;
     let gone: Vec<_> = tabs.iter().filter(|tab| !there(tab)).collect();
     assert_eq!(gone, [&tabs[1]]);
+    Ok(())
+}
+
+/// What the app has lost has no page, and takes no place.
+#[tokio::test]
+async fn a_tab_the_app_lost_takes_no_place() -> anyhow::Result<()> {
+    let world = World::start("lost places", None)?;
+    let (line, _told) = be_the_app(&world.desktop);
+    let mut tabs = fill(&world, &line).await?;
+    for tab in &tabs {
+        let mut lost = attached(tab);
+        lost["type"] = "detached".into();
+        assert!(line.hear(&lost.to_string()));
+    }
+    let gone = || (tabs.iter()).all(|tab| world.server.existing("thread-1", tab).is_none());
+    until("the lost pages are let go of", gone).await?;
+
+    // Neither the server's places are taken nor those of the agent.
+    let opening = one_more(&world, "agent-0");
+    let newest = taken(&world, &line, &tabs, opening).await?;
+    tabs.push(newest);
+    let there = |tab: &String| world.sessions.get("thread-1", tab).is_some();
+    assert!(tabs.iter().all(there));
     Ok(())
 }
