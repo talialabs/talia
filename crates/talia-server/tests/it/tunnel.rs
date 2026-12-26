@@ -448,6 +448,9 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
     assert_eq!((page.status, page.body.contains("the app")), (200, true));
     let about = tunnel.ask("GET /.well-known/t3/environment", &[], "").await;
     assert_eq!(about.status, 200);
+    // The page asks for notices on a phone only where the machine says that it has them.
+    let about = talia_json::parse(&about.body).unwrap();
+    assert_eq!(about["capabilities"]["phoneNotices"], Value::Bool(true));
     let session = tunnel.ask("GET /api/auth/session", PRETENDING, "").await;
     assert_eq!(session.status, 200);
     let session = talia_json::parse(&session.body).unwrap();
