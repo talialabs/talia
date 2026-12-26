@@ -68,10 +68,20 @@ fn said(status: &Status) -> String {
 fn path_help(look: &Look, app: &App) -> Option<El> {
     let status = app.about.command.as_ref()?;
     let there = matches!(status.state, Command::Installed | Command::Itself);
-    if !there || status.on_path || status.shadowed_by.is_some() {
+    if !there || status.on_path || status.shadowed_by.is_some() || status.temporary {
         return None;
     }
+    let said = |words: &str| {
+        text(words.to_owned())
+            .font(SMALL.lh(18.0))
+            .color(look.muted)
+            .wrap()
+    };
     let (words, line) = match app.path_line()? {
+        PathLine::Unknown => {
+            let words = "If a new terminal does not find `talia`, add ~/.local/bin to your PATH.";
+            return Some(said(words).key("command-path-unknown"));
+        }
         PathLine::Run(line) => (
             "If a new terminal does not find `talia`, run this in it once:",
             line,
@@ -115,13 +125,7 @@ fn path_help(look: &Look, app: &App) -> Option<El> {
             ),
         )
         .child(copy);
-    Some(
-        col()
-            .mt(4.0)
-            .gap(6.0)
-            .child(text(words).font(SMALL.lh(18.0)).color(look.muted).wrap())
-            .child(line),
-    )
+    Some(col().mt(4.0).gap(6.0).child(said(words)).child(line))
 }
 
 /// The row of the command, for an app that knows a program of talia.

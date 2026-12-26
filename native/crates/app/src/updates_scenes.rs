@@ -12,6 +12,7 @@ use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
+use crate::palette_scenes;
 use crate::release_scenes;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
@@ -128,6 +129,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("about-command-installed-dark", |app| {
         command(app, true, command_link::State::Installed);
+    }),
+    ("about-command-other-shell", |app| {
+        command(app, false, command_link::State::Installed);
+        app.about.computer = Some(mac("/opt/homebrew/bin/nu"));
+    }),
+    ("palette-command", |app| {
+        palette_scenes::open(app, false, "talia command");
+        app.about.computer = Some(mac("/bin/zsh"));
     }),
     ("update-providers", |app| providers(app, false, None)),
     ("update-providers-dark", |app| providers(app, true, None)),
@@ -362,23 +371,28 @@ fn stream(main: &mut Main, method: &str, news: News) {
     }
 }
 
-/// The About page of a Mac that nobody has: how the command stands is said, never read.
+/// A Mac that nobody has, with this shell.
+fn mac(shell: &str) -> Computer {
+    Computer {
+        home: "/Users/you".into(),
+        program: "/Applications/talia.app/Contents/MacOS/talia".into(),
+        path: None,
+        shell: Some(shell.to_owned()),
+    }
+}
+
+/// Its About page: how the command stands is said, never read.
 fn command(app: &mut App, dark: bool, state: command_link::State) {
     offered(app, dark, "respawn");
-    let home = std::path::PathBuf::from("/Users/you");
+    let computer = mac("/bin/zsh");
     app.about.command = Some(command_link::Status {
-        link: command_link::link_of(&home),
+        link: command_link::link_of(&computer.home),
         state,
         shadowed_by: None,
         on_path: false,
         temporary: false,
     });
-    app.about.computer = Some(Computer {
-        home,
-        program: "/Applications/talia.app/Contents/MacOS/talia".into(),
-        path: None,
-        shell: Some("/bin/zsh".to_owned()),
-    });
+    app.about.computer = Some(computer);
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::About);
     }
