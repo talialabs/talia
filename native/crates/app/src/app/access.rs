@@ -236,6 +236,7 @@ impl Main {
     /// The time, before anything of this look is heard.
     pub fn note_access_time(&mut self, now: Millis) {
         self.access.now = now;
+        self.connect_devices_time(now);
     }
 
     /// One event of the stream. Scenes and tests give their own.

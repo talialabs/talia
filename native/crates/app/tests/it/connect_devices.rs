@@ -95,6 +95,13 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// Presses a button of the message in front.
+fn on_message(runtime: &mut Runtime<App>, key: &str) {
+    let mut all = runtime.elements().into_iter().filter(|one| !one.exiting);
+    let button = all.find(|one| one.key.as_deref() == Some(key) && one.path.contains("/notices"));
+    runtime.click(&button.unwrap_or_else(|| panic!("no {key}")).path);
+}
+
 fn phone() -> Value {
     json!({"label": "Phone", "deviceType": "mobile", "os": "iOS", "ipAddress": "192.0.2.14"})
 }
@@ -451,7 +458,7 @@ fn a_device_that_waits_on_a_server_out_of_sight_is_asked_about() {
     let line = "Phone \u{b7} iOS \u{b7} 192.0.2.14. Approve only if it shows code K7QF-3M2X.";
     assert_eq!(said_there, [line]);
     wait(&mut runtime, 1.1);
-    runtime.click("action");
+    on_message(&mut runtime, "action");
     settle(&mut runtime);
     let ask = Ask::ApproveDevice {
         link: "first".into(),
@@ -462,9 +469,10 @@ fn a_device_that_waits_on_a_server_out_of_sight_is_asked_about() {
 
     // What did not get there is offered again.
     answer(&mut runtime, TOWER, Err(lost()));
-    let offered = titles(&mut runtime, TOWER);
-    assert!(offered.contains(&asks[0].to_owned()), "{offered:?}");
-    assert!(offered.contains(&"Could not approve the device".to_owned()));
+    assert_eq!(titles(&mut runtime, TOWER), asks);
+    assert_eq!(titles(&mut runtime, DESK), ["Could not approve the device"]);
+    let why = words(&mut runtime, DESK);
+    assert!(why[0].starts_with("Tower: "), "{why:?}");
 }
 
 /// Another device asks just before the press: its message is where the first one's was.
@@ -472,14 +480,16 @@ fn a_device_that_waits_on_a_server_out_of_sight_is_asked_about() {
 fn a_press_on_a_message_that_has_only_just_come_lets_nobody_in() {
     let mut runtime = machines(true, snapshot(&[first()], &[]), snapshot(&[], &[]));
     wait(&mut runtime, 1.1);
-    said(&mut runtime, DESK, upserted(&second()));
+    on(&mut runtime, DESK, |main| heard(main, upserted(&second())));
+    runtime.update(|_, _| ());
+    runtime.frame(FRAME);
     assert_eq!(titles(&mut runtime, DESK).len(), 2);
-    runtime.click("action");
+    on_message(&mut runtime, "action");
     settle(&mut runtime);
     assert_eq!(asked(&mut runtime, DESK), []);
     assert_eq!(titles(&mut runtime, DESK).len(), 2);
     wait(&mut runtime, 1.1);
-    runtime.click("action");
+    on_message(&mut runtime, "action");
     settle(&mut runtime);
     let ask = Ask::ApproveDevice {
         link: "second".into(),
@@ -498,14 +508,14 @@ fn a_message_goes_with_its_request_and_a_closed_one_stays_away() {
     let gone = json!({"type": "pairingLinkRemoved", "payload": {"id": "second"}});
     said(&mut runtime, DESK, gone);
     assert_eq!(titles(&mut runtime, DESK).len(), 1);
-    runtime.click("close");
+    on_message(&mut runtime, "close");
     settle(&mut runtime);
     assert!(titles(&mut runtime, DESK).is_empty());
 
     connection(&mut runtime, DESK, false);
     connection(&mut runtime, DESK, true);
     said(&mut runtime, DESK, snapshot(&[first()], &[]));
-    assert!(titles(&mut runtime, DESK).is_empty());
+    assert_eq!(titles(&mut runtime, DESK), Vec::<String>::new());
     // One that nobody has seen is asked about.
     said(&mut runtime, DESK, upserted(&second()));
     assert_eq!(titles(&mut runtime, DESK).len(), 1);
@@ -557,7 +567,7 @@ fn one_message_tells_of_a_device_on_two_servers_and_only_once() {
     connection(&mut runtime, TOWER, true);
     said(&mut runtime, TOWER, new.clone());
     assert_eq!(titles(&mut runtime, DESK).len(), 1);
-    runtime.click("close");
+    on_message(&mut runtime, "close");
     settle(&mut runtime);
     assert!(titles(&mut runtime, DESK).is_empty());
     connection(&mut runtime, TOWER, false);
@@ -583,7 +593,7 @@ fn review_leads_to_the_settings_of_that_server() {
     let mut runtime = machines(false, old.clone(), old);
     said(&mut runtime, TOWER, snapshot(&[], &[came("new", AFTER)]));
     wait(&mut runtime, 1.1);
-    runtime.click("action");
+    on_message(&mut runtime, "action");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Access));
     assert_eq!(main_of(&runtime).settings_about(), Some(TOWER));

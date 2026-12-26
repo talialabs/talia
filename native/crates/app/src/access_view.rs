@@ -916,14 +916,19 @@ fn require_approval(look: &Look, on: bool, off: bool) -> El {
         })
         .build(look.paint())
         .key("revoke-require-approval");
-    row().key("require-approval").gap(10.0).child(tick).child(
-        col()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(2.0)
-            .child(text(TITLE).font(SMALL).color(look.text))
-            .child(words(look, APPROVED_AGAIN)),
-    )
+    row()
+        .key("require-approval")
+        .items_start()
+        .gap(10.0)
+        .child(tick)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(TITLE).font(SMALL).color(look.text))
+                .child(words(look, APPROVED_AGAIN)),
+        )
 }
 
 fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {

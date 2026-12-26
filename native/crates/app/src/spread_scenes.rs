@@ -3,10 +3,11 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_native_client::Machine;
+use talia_native_client::attached::Source;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::spread::Balancing;
 use talia_native_client::thread_pulls::identity::Identity;
+use talia_native_client::{Action, Machine, usage};
 
 use crate::app::adding::Then;
 use crate::app::settings::Page;
@@ -83,7 +84,12 @@ pub(crate) fn tower(app: &mut App, dark: bool) -> Box<Main> {
     same_repositories(&mut main, "tower-");
     main.open_thread("");
     main.set_config(&config("Tower"));
-    main.server = Server::Scripted(Vec::new());
+    // The question about its session is open: whoever answers it finds it here.
+    if let Server::Scripted(actions) = &mut main.server {
+        actions.retain(|action| {
+            matches!(action, Action::Fetch { source: Source::Own(path), .. } if path == usage::SESSION)
+        });
+    }
     main
 }
 

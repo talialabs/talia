@@ -128,6 +128,11 @@ impl Main {
         });
     }
 
+    /// The time, before anything of this look is heard: a request holds from then.
+    pub(super) fn connect_devices_time(&mut self, now: Millis) {
+        self.connect_devices.now = now;
+    }
+
     fn watch_connect_devices(&mut self, may: bool) {
         if may == self.connect_devices.following.is_some() {
             return;
