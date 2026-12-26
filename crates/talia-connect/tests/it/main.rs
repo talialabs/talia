@@ -14,5 +14,6 @@ mod requests;
 mod rights;
 mod routes;
 mod service;
+mod signatures;
 mod support;
 mod wake;

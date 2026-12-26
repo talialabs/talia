@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Phase, assemble};
-use talia_connect::{ConnectFeature, Files, Place};
+use talia_connect::{ConnectFeature, Files, Place, PushSignatures};
 use talia_kernel::RelayHooks;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom};
@@ -25,7 +25,9 @@ use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::rights::Rights;
-use crate::support::{Answer, START, Script, Surroundings, Webhooks, options, router, send};
+use crate::support::{
+    Answer, Notices, START, Script, Surroundings, Webhooks, options, router, send,
+};
 
 /// How often the server looks at its files.
 pub const LOOK: Duration = Duration::from_secs(2);
@@ -209,6 +211,8 @@ pub struct Linked {
     pub lingers: watch::Sender<bool>,
     /// What the webhooks get, once it runs.
     pub hooks: Option<Arc<dyn RelayHooks>>,
+    /// What the notices on phones get.
+    pub signatures: Option<Arc<dyn PushSignatures>>,
     /// Says what a session could be given, in place of talia-auth. With it the program is in the
     /// data folder.
     pub rights: Option<Rights>,
@@ -242,6 +246,7 @@ impl Linked {
             program: Arc::default(),
             lingers: watch::channel(false).0,
             hooks: None,
+            signatures: None,
             rights: None,
             app: None,
             router: Router::new(),
@@ -307,10 +312,12 @@ impl Linked {
             }));
         }
         let webhooks = Webhooks::default();
-        let mut features: Vec<&dyn Feature> = vec![&connect, &surroundings, &webhooks];
+        let notices = Notices::default();
+        let mut features: Vec<&dyn Feature> = vec![&connect, &surroundings, &webhooks, &notices];
         features.extend(self.rights.as_ref().map(|rights| rights as &dyn Feature));
         let app = assemble(&features).unwrap();
         self.hooks = Some(webhooks.taken());
+        self.signatures = Some(notices.taken());
         for phase in [Phase::Configure, Phase::Background] {
             for (_, _, hook) in app.start.iter().filter(|it| it.0 == phase) {
                 hook(CancellationToken::new()).await.unwrap();

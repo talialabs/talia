@@ -17,7 +17,8 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use talia_app::{App, ClientSession, Feature, Registry, ServerOptions, assemble};
 use talia_auth::{
-    AuthFeature, ConnectCodes, LinkRefused, LinkSessions, SessionCheck, StartupPairing, TicketUse,
+    AuthFeature, ConnectCodes, LinkRefused, LinkSessions, SessionCheck, SessionOwners,
+    StartupPairing, TicketUse,
 };
 use talia_kernel::Env;
 use talia_prims::{ManualClock, Random, UuidSource};
@@ -92,6 +93,7 @@ struct Provided {
     links: talia_app::Need<dyn LinkSessions>,
     pairing: talia_app::Need<dyn StartupPairing>,
     connect: talia_app::Need<dyn ConnectCodes>,
+    owners: talia_app::Need<dyn SessionOwners>,
 }
 
 impl Feature for Surroundings {
@@ -107,6 +109,7 @@ impl Feature for Surroundings {
             links: app.needs(),
             pairing: app.needs(),
             connect: app.needs(),
+            owners: app.needs(),
         });
     }
 }
@@ -119,6 +122,7 @@ pub struct Server {
     pub links: Arc<dyn LinkSessions>,
     pub pairing: Arc<dyn StartupPairing>,
     pub connect: Arc<dyn ConnectCodes>,
+    pub owners: Arc<dyn SessionOwners>,
     pub app: App,
     router: Router,
     host: Option<String>,
@@ -266,6 +270,7 @@ impl Server {
             links,
             pairing: Arc::clone(provided.pairing.get()),
             connect: Arc::clone(provided.connect.get()),
+            owners: Arc::clone(provided.owners.get()),
             app,
             router,
             host: host.map(str::to_owned),

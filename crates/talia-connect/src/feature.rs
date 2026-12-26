@@ -20,6 +20,7 @@ use crate::keeper::Keeper;
 use crate::link::Linker;
 use crate::reach::{Outside, Reach};
 use crate::sign_in::SignIn;
+use crate::signatures::{PushSignatures, Signatures};
 use crate::waker::Waker;
 use crate::web::{NoAnswer, Web};
 
@@ -91,6 +92,11 @@ impl Shared {
     /// None before the start hook ran.
     pub(crate) fn if_started(&self) -> Option<Arc<Asked>> {
         self.0.get().map(|parts| Arc::clone(&parts.asked))
+    }
+
+    /// None before the start hook ran, or when this machine cannot ask anybody.
+    pub(crate) fn if_clients(&self) -> Option<Arc<Clients>> {
+        self.0.get()?.clients.clone()
     }
 
     pub(crate) fn asked(&self) -> Arc<Asked> {
@@ -174,6 +180,7 @@ impl Feature for ConnectFeature {
         http::register(app, &shared);
         client::register(app, &shared);
         app.provides::<dyn RelayHooks>(Arc::new(Hooks(shared.clone())));
+        app.provides::<dyn PushSignatures>(Arc::new(Signatures(shared.clone())));
         let made = shared.clone();
         let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {

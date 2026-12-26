@@ -26,9 +26,11 @@ pub struct TestSession(pub String);
 const SIGN_IN: &str = "auth";
 
 impl TestSession {
-    /// Such a server never opens a tunnel either.
+    /// Such a server never opens a tunnel either, and calls no phone: whose a
+    /// session is and the signatures come from the two that are taken out.
     pub fn replace_sign_in(self, features: &mut Vec<Box<dyn Feature>>) {
-        features.retain(|feature| ![SIGN_IN, "tunnel", "connect"].contains(&feature.name()));
+        let without = [SIGN_IN, "tunnel", "connect", "notices"];
+        features.retain(|feature| !without.contains(&feature.name()));
         features.push(Box::new(TunnelFeature::closed()));
         features.push(Box::new(self));
     }
