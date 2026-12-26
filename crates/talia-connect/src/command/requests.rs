@@ -8,8 +8,8 @@ use serde::Serialize;
 use talia_kernel::Env;
 use talia_prims::{DateTimeUtc, timeout};
 
-use super::{Around, Refused, Running, TEST_SESSION};
-use crate::files::FileError;
+use super::{Around, Background, Refused, Running, TEST_SESSION};
+use crate::files::{FileError, Files};
 use crate::jwt::SigningKey;
 use crate::link::LinkError;
 use crate::place::Place;
@@ -30,8 +30,6 @@ const ENDED: &str = "Talia Connect was ended on this machine meanwhile, so it do
 const RUNS: &str = "talia runs here and links it.";
 const NOT_TAKEN_UP: &str = "talia runs here, but has not taken this up yet. It may be a version \
     that cannot: should this machine not be linked after the approval, restart talia.";
-const RUNS_NOT: &str = "talia does not run here. Start it with `talia up`, so that it can link \
-    this machine after the approval.";
 
 /// For scripts and agents. Never holds a secret or the whole address.
 #[derive(Serialize)]
@@ -44,7 +42,7 @@ pub(super) struct Shown<'a> {
     expires_at: &'a str,
     last_error: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    service: Option<&'a str>,
+    service: Option<String>,
 }
 
 impl<'a> Shown<'a> {
@@ -184,25 +182,26 @@ pub(super) async fn ask(
         let _ = asker.cancel(&before).await;
     }
 
-    let runs = match around.running()? {
-        Some(Running {
-            test_session: true, ..
-        }) => TEST_SESSION,
-        Some(running) => {
-            let ours = |request: &HostRequest| {
-                let server = request.server;
-                server.is_some_and(|server| running.pid.is_none_or(|pid| pid == server))
-            };
-            let taken_up = around.wait(TAKES_UP, || {
-                let now = files.request().ok().flatten()?;
-                (now.id == request.id && ours(&now)).then_some(RUNS)
-            });
-            taken_up.await.unwrap_or(NOT_TAKEN_UP)
-        }
-        None => RUNS_NOT,
-    };
+    // Said at once: what follows can take minutes, and whoever runs this may not
+    // wait for the answer.
+    (around.screen.say)(&format!(
+        "Asked the account for {}. Verification code: {}\nMaking sure that talia runs here ...",
+        request.masked_address,
+        request.code()
+    ));
+    let (program, runs) = tokio::join!(
+        around.host.tunnel_program(),
+        served(around, &files, &request.id)
+    );
+    if let Err(why) = program {
+        (around.screen.say)(&format!(
+            "The program for the tunnel could not be fetched yet: {why} talia tries again after \
+             the approval."
+        ));
+    }
+    let runs = runs?;
     let shown = Shown {
-        service: Some(runs),
+        service: Some(runs.clone()),
         ..Shown::of(&request)
     };
     if json {
@@ -212,9 +211,43 @@ pub(super) async fn ask(
         "Asked to add this machine to the Talia Connect account for {}.\n\n  Verification code  \
          {}\n  Expires            {}\n\nOn a device signed in to that account, open {}, check that \
          the code matches, and add the machine.\nIt connects by itself after approval, even after \
-         a restart.\n{runs}\nCheck: `talia connect request status`\n",
+         a restart. This command can exit now.\n{runs}\nCheck: `talia connect request status`\n",
         request.masked_address, shown.code, request.expires_at, place.page
     ))
+}
+
+/// Makes sure that a server is there after this command, which asks how the
+/// request with this id stands, and says what is so.
+async fn served(around: &Around<'_>, files: &Files, id: &str) -> Result<String, Refused> {
+    Ok(match around.running()? {
+        Some(Running {
+            test_session: true, ..
+        }) => TEST_SESSION.to_owned(),
+        Some(running) => {
+            let ours = |request: &HostRequest| {
+                let server = request.server;
+                server.is_some_and(|server| running.pid.is_none_or(|pid| pid == server))
+            };
+            let taken_up = around.wait(TAKES_UP, || {
+                let now = files.request().ok().flatten()?;
+                (now.id == id && ours(&now)).then_some(RUNS)
+            });
+            taken_up.await.unwrap_or(NOT_TAKEN_UP).to_owned()
+        }
+        None => match around.host.background().await {
+            Background::Runs(how) => how,
+            Background::Unavailable => "No background service on this machine. Keep `talia serve` \
+                                        running so it can link after approval."
+                .to_owned(),
+            Background::Failed(why) => format!(
+                "Background service not ready: {why} Start `talia serve` to finish linking."
+            ),
+            Background::Stuck(why) => format!(
+                "Background service not ready: {why} This machine is linked once the service \
+                 runs: `talia service status` says how it is."
+            ),
+        },
+    })
 }
 
 fn found(around: &Around<'_>) -> Result<HostRequest, Refused> {

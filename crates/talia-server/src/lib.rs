@@ -5,10 +5,12 @@
 mod access;
 pub mod bootstrap;
 pub mod commands;
+pub mod connect;
 mod core;
 mod deadline;
 mod features;
 mod front;
+pub mod help;
 pub mod hints;
 pub mod launcher;
 pub mod listing;
