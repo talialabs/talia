@@ -277,6 +277,71 @@ fn the_viewer_goes_when_something_else_comes_in_its_place() {
     }
 }
 
+const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#0a0"/></svg>"##;
+
+/// Goes to this thread, whose conversation arrives.
+fn go_to_thread(runtime: &mut Runtime<App>, id: &str) {
+    main_mut(runtime, |main| {
+        main.open_thread(id);
+        let mut view = main.view.clone();
+        let thread = view.thread.as_mut().expect("a conversation");
+        Arc::make_mut(thread).id = id.into();
+        main.show_at_once(view);
+    });
+}
+
+#[test]
+fn a_drawing_that_is_not_saved_waits_for_its_thread() {
+    let mut runtime = scene("drawing");
+    let own = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let threads = main_of(&runtime).view.shell.threads.iter();
+    let other = { threads.map(|one| one.id.clone()) }.find(|id| *id != own);
+    go_to_thread(&mut runtime, &other.expect("another thread"));
+    assert!(runtime.find("preview").is_none());
+    assert!(main_of(&runtime).drawing().is_none());
+    // Another picture that is opened there does not take its place.
+    main_mut(&mut runtime, |main| {
+        main.open_diagram("graph TD", DIAGRAM, (10, 10));
+    });
+    assert!(runtime.find("preview").is_some());
+    go_to_thread(&mut runtime, &own);
+    assert!(runtime.find("preview").is_some());
+    let drawing = main_of(&runtime).drawing().expect("the drawing");
+    assert_eq!(drawing.marks.len(), 3);
+}
+
+#[test]
+fn what_was_drawn_on_a_picture_that_is_gone_is_added_to_the_message() {
+    let mut runtime = scene("drawing");
+    let before = main_of(&runtime).pictures()[0].clone();
+    main_mut(&mut runtime, |main| {
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.detach(&thread, 0);
+        main.finish_drawing();
+    });
+    let pictures = main_of(&runtime).pictures();
+    assert_eq!(pictures.len(), 1);
+    assert_ne!(pictures[0].bytes, before.bytes);
+}
+
+#[test]
+fn the_viewer_goes_when_another_pane_gets_the_keyboard() {
+    let mut runtime = scene("beside-streaming");
+    let front = main_of(&runtime).keyboard_pane();
+    main_mut(&mut runtime, |main| {
+        main.open_diagram("graph TD", DIAGRAM, (10, 10));
+    });
+    assert!(runtime.find("preview").is_some());
+    let other = { main_of(&runtime).panes().into_iter() }.find(|id| *id != front);
+    let other = other.expect("another pane");
+    let thread = main_of(&runtime).with_pane(other, |main| main.thread_id().map(str::to_owned));
+    let thread = thread.flatten().expect("its thread");
+    main_mut(&mut runtime, |main| main.open_thread(&thread));
+    assert_eq!(main_of(&runtime).keyboard_pane(), other);
+    assert!(runtime.find("preview").is_none());
+    assert!(main_of(&runtime).viewer().is_none());
+}
+
 #[test]
 fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
     let dialogs = [

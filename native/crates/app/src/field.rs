@@ -216,6 +216,8 @@ impl Main {
             .find(|(_, kept)| kept.iter().any(is_old))
             .map(|(thread, _)| thread.clone())
         else {
+            // Sent or taken out while a drawing on it waited: what was drawn is not lost.
+            self.attach(picture);
             return;
         };
         self.make_thumbnail(&picture);

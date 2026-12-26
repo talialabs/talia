@@ -96,6 +96,8 @@ pub struct Open {
     pub pane: PaneId,
     /// What that pane showed then.
     place: Place,
+    /// The pane that had the keyboard then: another one that gets it is what the person looks at.
+    keyboard: PaneId,
     /// The side chat or subagent beside it whose pictures these are, for those.
     of: Option<String>,
     /// So that what comes late goes to the viewer that asked.
@@ -147,6 +149,8 @@ pub enum Answer {
 pub struct State {
     open: Option<Open>,
     opened: u64,
+    /// Drawings that were not saved when their place was left. Each comes back with it.
+    waiting: Vec<Open>,
 }
 
 /// What a pane has of the pictures, videos and sounds its thread names.
@@ -471,11 +475,13 @@ impl Main {
     }
 
     fn open_viewer(&mut self, of: Option<String>, entries: Vec<Entry>, at: usize) {
+        self.put_viewer_away();
         self.viewer.opened += 1;
         let tiles = entries.iter().map(|_| Tile::default()).collect();
         self.viewer.open = Some(Open {
             pane: self.pane(),
             place: self.place_of_pictures(),
+            keyboard: self.keyboard_pane(),
             of,
             number: self.viewer.opened,
             entries,
@@ -536,23 +542,60 @@ impl Main {
     #[must_use]
     pub fn viewer_in_place(&self) -> Option<&Open> {
         let open = self.viewer()?;
-        let covered = self.panes_covered() || self.aside;
         let place = self.with_pane(open.pane, Self::place_of_pictures)?;
-        (!covered && place == open.place).then_some(open)
+        let same = place == open.place && self.keyboard_pane() == open.keyboard;
+        (same && self.shows_pictures()).then_some(open)
     }
 
-    /// The viewer goes with its place, however that was left. A drawing that is not saved is kept
-    /// and comes back with it; upstream loses it.
+    /// The panes are on the screen, and one of them has the keyboard.
+    fn shows_pictures(&self) -> bool {
+        !(self.panes_covered() || self.aside || self.beside.behind)
+    }
+
+    /// The viewer goes with its place, however that was left. A drawing that is not saved waits
+    /// and comes back with it, in whichever pane that is then; upstream loses it.
     pub(super) fn tick_viewer(&mut self) -> bool {
-        let Some(open) = &self.viewer.open else {
+        let left = self.viewer.open.is_some() && self.viewer_in_place().is_none();
+        if left {
+            self.put_viewer_away();
+        }
+        self.take_waiting_drawing() || left
+    }
+
+    /// Closes the viewer, and keeps what is drawn there and not saved.
+    fn put_viewer_away(&mut self) {
+        let Some(mut open) = self.viewer.open.take() else {
+            return;
+        };
+        let Some(drawing) = &mut open.drawing else {
+            return;
+        };
+        // The pointer that draws this stroke is let go elsewhere.
+        drawing.active.clear();
+        if drawing.dirty() {
+            self.viewer.waiting.push(open);
+        }
+    }
+
+    fn take_waiting_drawing(&mut self) -> bool {
+        if self.viewer.waiting.is_empty() || self.viewer.open.is_some() || !self.shows_pictures() {
+            return false;
+        }
+        let pane = self.keyboard_pane();
+        let Some(place) = self.with_pane(pane, Self::place_of_pictures) else {
             return false;
         };
-        let drawn_on = open.drawing.as_ref().is_some_and(Drawing::dirty);
-        let goes = !drawn_on && self.viewer_in_place().is_none();
-        if goes {
-            self.close_viewer();
-        }
-        goes
+        let mut waiting = self.viewer.waiting.iter();
+        let Some(at) = waiting.position(|open| open.place == place) else {
+            return false;
+        };
+        let open = self.viewer.waiting.remove(at);
+        self.viewer.open = Some(Open {
+            pane,
+            keyboard: pane,
+            ..open
+        });
+        true
     }
 
     pub(super) fn viewer_mut(&mut self) -> Option<&mut Open> {
@@ -1195,10 +1238,6 @@ impl Main {
 
     /// Another thread is open in the pane: its pictures are forgotten, they are large.
     pub(super) fn forget_viewed(&mut self) {
-        let pane = self.pane();
-        if (self.viewer.open.as_ref()).is_some_and(|open| open.pane == pane) {
-            self.viewer.open = None;
-        }
         self.seen.answers.clear();
         self.seen.lost.clear();
         self.seen.played.clear();

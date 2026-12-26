@@ -36,7 +36,7 @@ pub struct Drawing {
     pub marks: Vec<Mark>,
     history: Vec<Vec<Mark>>,
     /// The points under the pointer, from the press on.
-    active: Vec<[f32; 2]>,
+    pub(super) active: Vec<[f32; 2]>,
     pub label: Option<Label>,
     /// The room for the picture, once it was laid out.
     pub area: Option<[f32; 2]>,
