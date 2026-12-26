@@ -180,8 +180,6 @@ impl App {
         let Some(main) = self.main().filter(|_| !beside) else {
             return;
         };
-        // What moves now is moved by the person, however long the pull took.
-        main.own_input();
         // What a server said since may have taken one of them elsewhere.
         let rows = self.standing(main);
         let still = |pick: &Pick| {
