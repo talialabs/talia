@@ -4,7 +4,6 @@ use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
-use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
