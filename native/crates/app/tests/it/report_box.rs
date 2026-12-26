@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::report_box_scenes::{READY, checked};
-use talia_native_client::report_box::{LOOK, SEND, THREAD, WRITING, words};
+use talia_native_client::report_box::{CHECK, LOOK, SEND, THREAD, WRITING, words};
 use talia_native_client::requests::Decision;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 
@@ -231,6 +231,54 @@ fn without_a_sign_in_the_text_stays_and_github_has_a_page() {
     answer(&mut runtime, SEND, Ok(why));
     assert!(said(&runtime).contains("Sign in to GitHub first."));
     assert!(there(&runtime, "report-page"));
+    let report = main_of(&runtime).report_shown().expect("a report");
+    assert_eq!(report.public(), before);
+}
+
+/// As `talia-report-sender` answers a sign-in that is not the desktop app's.
+pub(crate) fn not_the_app() -> Refusal {
+    Refusal {
+        tag: "ReportsForbiddenError".to_owned(),
+        text: "Reports are sent by a press in talia's desktop app, and by nothing else.".to_owned(),
+    }
+}
+
+#[test]
+fn a_sign_in_that_may_not_report_is_told_what_to_do_and_loses_no_words() {
+    let mut runtime = writing();
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .environment = "Desk".to_owned();
+    press(&mut runtime, "report-send");
+    answer(&mut runtime, LOOK, Err(not_the_app()));
+    press(&mut runtime, "report-button");
+    let words = said(&runtime);
+    assert!(words.contains("Not sent. The sign-in that this app has on Desk"));
+    assert!(words.contains("Run “talia pair” there."), "{words}");
+    assert_eq!(main_of(&runtime).report_words().text, WORDS);
+    assert_eq!(main_of(&runtime).pictures_for(WRITING).len(), 1);
+}
+
+#[test]
+fn a_text_that_may_not_be_filed_from_here_stays_and_says_once_what_to_do() {
+    let mut runtime = scene("report-ready");
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .environment = "Desk".to_owned();
+    let before = main_of(&runtime).report_shown().expect("a report").public();
+    press(&mut runtime, "report-file");
+    answer(&mut runtime, SEND, Err(not_the_app()));
+    answer(&mut runtime, CHECK, Err(not_the_app()));
+    let words = said(&runtime);
+    assert_eq!(
+        words.matches("Run “talia pair” there.").count(),
+        1,
+        "{words}"
+    );
     let report = main_of(&runtime).report_shown().expect("a report");
     assert_eq!(report.public(), before);
 }

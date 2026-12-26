@@ -5,7 +5,9 @@
 
 use serde_json::{Value, json};
 
+use crate::Refusal;
 use crate::client::Call;
+use crate::commits::refusal_words;
 
 pub const LIST: &str = "/api/talia/reports";
 pub const SEND: &str = "/api/talia/reports/send";
@@ -112,4 +114,25 @@ pub fn sent(answer: &Value) -> Result<Option<String>, (String, Option<String>)> 
     let why = text(answer, "why").unwrap_or_else(|| "It was not sent.".to_owned());
     let page = text(answer, "page").filter(|it| it.starts_with("https://github.com/"));
     Err((why, page))
+}
+
+/// Why a request about reports was refused, and what helps. The server's own words for a sign-in
+/// that is not the desktop app's, such as one made with `talia auth session issue`, say only whom
+/// it takes reports from. Such a machine is connected, so its row has no "Pair again"; and the link
+/// that `talia pair` prints may be good on that machine only, or name another way to it.
+#[must_use]
+pub fn refused(refusal: &Refusal, machine: &str) -> String {
+    if refusal.tag != "ReportsForbiddenError" {
+        return refusal_words(refusal);
+    }
+    let machine = match machine {
+        "" => "this machine",
+        name => name,
+    };
+    format!(
+        "The sign-in that this app has on {machine} is not one of the desktop app, and reports are \
+         taken only from that. Run “talia pair” there. Then press “Add environment” in the \
+         settings, under Environments, and enter the address that this app uses for {machine} and \
+         the token that was printed."
+    )
 }

@@ -6324,3 +6324,6 @@ points on, else the list. The choice of the list is not kept over a start.
   wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
 - The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
   server that is too old for reports do not count.
+- **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
+  `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
+  Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.
