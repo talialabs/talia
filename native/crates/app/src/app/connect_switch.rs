@@ -206,6 +206,13 @@ impl Main {
         state.asking = None;
     }
 
+    /// Another sign-in may do more with the link, so the machine is asked again.
+    pub(super) fn connect_switch_signed_in_anew(&mut self) {
+        let state = &mut self.connect_switch;
+        state.due = None;
+        state.asking = None;
+    }
+
     fn connect_there(&self) -> bool {
         matches!(self.view.connection, Connection::Connected { .. })
     }

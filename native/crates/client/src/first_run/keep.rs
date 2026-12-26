@@ -43,6 +43,12 @@ pub struct Marker {
     /// The server the app has had a sign-in for. When that is gone, the person removed it: it
     /// is not signed in to again unless asked.
     pub signed_in: Option<String>,
+    /// The version of the server that was last asked for every scope beside a sign-in without them,
+    /// or that did not give them. It is not asked again: only another version may answer otherwise.
+    pub asked_every_scope: Option<String>,
+    /// The session, by its id, that the app's sign-in took the place of. It is ended once the app
+    /// goes by the new one.
+    pub replaces: Option<String>,
 }
 
 impl Marker {

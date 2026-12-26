@@ -44,6 +44,8 @@ pub struct Environment {
     pub environment_id: String,
     pub label: String,
     #[serde(default)]
+    pub server_version: Option<String>,
+    #[serde(default)]
     pub orchestration_protocol_version: Option<i64>,
     #[serde(default)]
     pub capabilities: Capabilities,

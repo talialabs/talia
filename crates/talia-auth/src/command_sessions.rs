@@ -51,6 +51,11 @@ pub fn standard_client_scopes() -> Vec<Scope> {
     scopes::standard()
 }
 
+/// `AuthAdministrativeClientScopes`, what upstream's desktop app has at its own server.
+pub fn administrative_client_scopes() -> Vec<Scope> {
+    scopes::administrative()
+}
+
 /// A session just made. No `Debug`: it holds the token.
 pub struct CommandSession {
     pub id: String,

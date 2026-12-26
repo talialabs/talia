@@ -8,7 +8,7 @@ use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::first_run::{Local, record, welcome};
+use talia_native_client::first_run::{Local, Marker, record, welcome};
 use talia_native_client::{Store, http};
 use talia_native_testing::{Home, server_environment, server_program};
 
@@ -137,6 +137,60 @@ fn a_server_that_does_not_start_is_spoken_of_and_can_be_tried_again() {
     assert_eq!(count(), 5);
     runtime.click("here-retry");
     until(&mut runtime, "the second round", |_| count() == 10);
+}
+
+/// An app from before it asked for every scope left a sign-in without that for Talia Connect.
+#[test]
+fn an_older_sign_in_at_this_computer_is_replaced_without_a_break() {
+    let home = Home::new();
+    let script = home.path().join("talia");
+    let text = format!(
+        "#!/bin/sh\ncase \" $* \" in *' --administrative '*) exit 1;; esac\nexec '{}' \"$@\"\n",
+        server_program().display()
+    );
+    std::fs::write(&script, text).expect("the script");
+    let run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&script, run).expect("a program");
+    let mut runtime = start(&home, script);
+    past_the_welcome(&mut runtime);
+    drop(runtime);
+    // Which did not know of this either.
+    let mut marker = Marker::read(&store(&home));
+    assert!(marker.asked_every_scope.take().is_some());
+    marker.write(&store(&home)).expect("written");
+
+    let mut runtime = start(&home, server_program());
+    until(&mut runtime, "its screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Access);
+    let configures = |runtime: &Runtime<App>| {
+        let scopes = runtime.state.main().and_then(|main| main.session_scopes());
+        scopes.is_some_and(|scopes| scopes.iter().any(|scope| scope == "relay:configure"))
+    };
+    until(&mut runtime, "the scope", configures);
+    // The one before is ended, and that is written down.
+    until(&mut runtime, "the end of the one before", |runtime| {
+        let devices = runtime.state.main().and_then(|main| main.devices());
+        devices.is_some_and(|devices| devices.len() == 1 && devices[0].current)
+            && Marker::read(&store(&home)).replaces.is_none()
+    });
+    // The same screen: one that is paired anew by hand closes its settings.
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.settings_page(), Some(Page::Access));
+    assert!(connected(&runtime));
+    drop(runtime);
+
+    // The new sign-in is the one that was kept, and it is not replaced again.
+    let kept = store(&home).load().expect("a session");
+    let mut runtime = start(&home, server_program());
+    until(&mut runtime, "the server at the next start", connected);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Access);
+    until(&mut runtime, "the scope at the next start", configures);
+    drop(runtime);
+    assert!(store(&home).load() == Some(kept));
 }
 
 /// A history of Claude Code with one thread, about a folder of the user's.

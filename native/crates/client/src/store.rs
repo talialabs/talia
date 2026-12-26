@@ -731,6 +731,27 @@ impl Store {
         written
     }
 
+    /// Keeps the token of another sign-in for the way that is saved at its address, and changes
+    /// nothing else. False when there is no such way any more.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written.
+    pub fn renew(&self, session: &Session) -> io::Result<bool> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let Some(entry) = all.of_mut(&session.environment_id) else {
+            return Ok(false);
+        };
+        let mut tokens = entry.tokens();
+        let Some((_, token)) = tokens.find(|(origin, _)| *origin == session.origin) else {
+            return Ok(false);
+        };
+        token.clone_from(&session.token);
+        drop(tokens);
+        self.write(&mut all, true)?;
+        Ok(true)
+    }
+
     /// Keeps the name a paired server now says it has.
     ///
     /// # Errors
@@ -1205,6 +1226,38 @@ mod tests {
         assert!(machines[1].current);
         let opened = store.open("environment-a").unwrap().ok().unwrap();
         assert_eq!(opened.token, session("a").token);
+    }
+
+    #[test]
+    fn a_renewed_token_changes_nothing_else() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::new(folder.path());
+        store.save(&session("a")).unwrap();
+        store.save(&session("b")).unwrap();
+        let renewed = Session {
+            label: "Another name".to_owned(),
+            token: "a newer one".into(),
+            ..session("a")
+        };
+        assert!(store.renew(&renewed).unwrap());
+        let opened = store.open("environment-a").unwrap().unwrap();
+        assert_eq!(opened.token, renewed.token);
+        assert_eq!(opened.label, "Machine a");
+        assert_eq!(
+            store.load(),
+            Some(session("b")),
+            "it is still the shown one"
+        );
+
+        // Moved or removed meanwhile: it does not come back.
+        let moved = Session {
+            origin: "https://elsewhere.example".to_owned(),
+            ..renewed
+        };
+        assert!(!store.renew(&moved).unwrap());
+        store.remove("environment-a").unwrap();
+        assert!(!store.renew(&session("a")).unwrap());
+        assert_eq!(store.machines().len(), 1);
     }
 
     fn files(store: &Store) -> Vec<String> {

@@ -4,12 +4,17 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::Duration;
 
-use talia_native_client::first_run::{Local, Marker, Record, Status, Supervisor, record};
-use talia_native_client::{Session, Store, http};
+use talia_native_client::access::{self, Reply};
+use talia_native_client::connect::{Ask, Heard, Known};
+use talia_native_client::connection::State;
+use talia_native_client::first_run::{
+    Local, Marker, Record, Status, Supervisor, pairing_url, record,
+};
+use talia_native_client::{Action, Client, Event, Pairing, Session, Store, http};
 use talia_native_testing::{Home, PATIENCE, Server, server_environment, server_program};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use crate::ONE_AT_A_TIME;
+use crate::{ONE_AT_A_TIME, event, until};
 
 fn local(home: &Home) -> Local {
     let user = home.path().join("home");
@@ -236,6 +241,140 @@ async fn a_server_that_fails_at_once_is_not_started_for_ever() {
         assert_eq!(count(), 5 * round);
         supervisor.try_again();
     }
+}
+
+/// Whether this session may link the server to Talia Connect, and which session it is.
+async fn may_link(session: &Session) -> (bool, String) {
+    let mut client = Client::start(session.clone(), || {}).expect("a thread");
+    until(&mut client, "the connection", |view| {
+        matches!(view.connection, State::Connected { .. })
+    })
+    .await;
+    let (number, ask) = (1, Ask::State);
+    client.act(Action::Connect { number, ask });
+    let (number, ask) = (2, access::Ask::Own);
+    client.act(Action::Access { number, ask });
+    let (mut may, mut id) = (None, None);
+    loop {
+        match event(&mut client).await {
+            Event::Connect {
+                heard: Heard::State(Known::Read(state)),
+                ..
+            } => may = Some(state.linkable_here()),
+            Event::Access {
+                answer: Ok(Reply::Own { session_id, .. }),
+                ..
+            } => id = Some(session_id),
+            other => panic!("{other:?}"),
+        }
+        if let Some(both) = may.zip(id.clone()) {
+            return both;
+        }
+    }
+}
+
+/// By a link of `talia pair`, as a person makes one.
+async fn by_a_link(home: &Home) -> Session {
+    let printed = std::process::Command::new(server_program())
+        .env_clear()
+        .envs(server_environment(home))
+        .args(["pair", "--base-dir"])
+        .arg(home.path().join("base"))
+        .output()
+        .expect("it runs");
+    let printed = String::from_utf8(printed.stdout).expect("text");
+    let link = pairing_url(&printed).expect("a link");
+    let link = Pairing::parse(link).expect("a link");
+    http::pair(&link).await.expect("a session")
+}
+
+/// `cloud/http.test.ts`, "offers Turn on to any session allowed to configure the relay": the app has
+/// what upstream's desktop app has at its own server, and a device with a link has not.
+#[tokio::test]
+async fn the_apps_own_sign_in_may_link_the_server_and_that_of_a_link_may_not() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let store = Store::in_home(&home.path().join("home"));
+    let (supervisor, mut told) = look_after(local(&home), &store);
+    let session = signed_in(settled(&mut told).await);
+    store.save(&session).expect("it is kept");
+    assert!(may_link(&session).await.0);
+    assert_eq!(Marker::read(&store).asked_every_scope, None);
+    assert!(!may_link(&by_a_link(&home).await).await.0);
+    drop(supervisor);
+}
+
+#[tokio::test]
+async fn a_sign_in_of_an_older_app_gets_another_beside_it_once() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let store = Store::in_home(&home.path().join("home"));
+    let older = by_a_link(&home).await;
+    store.save(&older).expect("it is kept");
+    let (may, id) = may_link(&older).await;
+    assert!(!may);
+    let (supervisor, mut told) = look_after(local(&home), &store);
+    let Status::Ready { session: None, .. } = settled(&mut told).await else {
+        panic!("it was signed in already");
+    };
+
+    supervisor.every_scope(&id);
+    let session = signed_in(settled(&mut told).await);
+    let (may, new) = may_link(&session).await;
+    assert!(may && new != id);
+    // Which one is to be ended is known also after a quit.
+    assert_eq!(Marker::read(&store).replaces.as_ref(), Some(&id));
+    supervisor.ended(&id);
+    let Status::Ready { session: None, .. } = settled(&mut told).await else {
+        panic!("one sign-in is enough");
+    };
+    supervisor.every_scope(&id);
+    let said = tokio::time::timeout(Duration::from_secs(5), told.recv()).await;
+    assert!(said.is_err(), "it was asked again: {said:?}");
+    assert_eq!(Marker::read(&store).replaces, None);
+    drop(supervisor);
+    server.kill().await;
+}
+
+/// A program of a time before `talia pair --administrative`. How often it was asked is in `asked`.
+fn older(home: &Home) -> std::path::PathBuf {
+    let script = home.path().join("talia");
+    let text = format!(
+        "#!/bin/sh\ncase \" $* \" in *' --administrative '*) echo asked >> '{}'\n\
+         echo 'Unrecognized flag: --administrative' >&2; exit 1;; esac\nexec '{}' \"$@\"\n",
+        home.path().join("asked").display(),
+        server_program().display()
+    );
+    std::fs::write(&script, text).expect("the script");
+    let run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&script, run).expect("a program");
+    script
+}
+
+#[tokio::test]
+async fn a_server_that_does_not_give_every_scope_is_signed_in_to_and_not_asked_again() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let store = Store::in_home(&home.path().join("home"));
+    let local = Local {
+        program: Some(older(&home)),
+        ..local(&home)
+    };
+    let (supervisor, mut told) = look_after(local, &store);
+    let session = signed_in(settled(&mut told).await);
+    store.save(&session).expect("it is kept");
+    let (may, id) = may_link(&session).await;
+    assert!(!may);
+    let Status::Ready { session: None, .. } = settled(&mut told).await else {
+        panic!("one sign-in is enough");
+    };
+    supervisor.every_scope(&id);
+    let said = tokio::time::timeout(Duration::from_secs(5), told.recv()).await;
+    assert!(said.is_err(), "{said:?}");
+    let asked = std::fs::read_to_string(home.path().join("asked")).expect("it was asked");
+    assert_eq!(asked.lines().count(), 1);
+    drop(supervisor);
 }
 
 // ---- Review of 2c3041902 ----

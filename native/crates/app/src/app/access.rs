@@ -234,6 +234,14 @@ impl Main {
         }
     }
 
+    /// The client goes by another session now, which may do this. Where nobody asked it is still not
+    /// known.
+    pub(super) fn session_may_now(&mut self, scopes: &[String]) {
+        if self.access.allowed.is_some() {
+            self.access.allowed = Some(scopes.to_vec());
+        }
+    }
+
     /// The time, before anything of this look is heard.
     pub fn note_access_time(&mut self, now: Millis) {
         self.access.now = now;
@@ -289,7 +297,9 @@ impl Main {
     }
 
     pub(super) fn access_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
-        if self.connect_devices_answered(number, &answer) {
+        if self.connect_devices_answered(number, &answer)
+            || self.own_sign_in_answered(number, &answer)
+        {
             return;
         }
         let Some(pending) = self.access.pending.remove(&number) else {

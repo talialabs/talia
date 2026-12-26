@@ -64,6 +64,14 @@ async fn a_link_gives_the_scopes_it_was_made_for() {
     let given = scopes_of(&server, after(&paired.stdout, "Token: ")).await;
     assert_eq!(given, json!(["orchestration:read", "terminal:read"]));
 
+    // What the app asks for at the server of its own computer.
+    let paired = talia(&home, &["pair", "--administrative"]).await;
+    assert_eq!(paired.code, 0, "{}", paired.stderr);
+    let given = scopes_of(&server, after(&paired.stdout, "Token: ")).await;
+    let mut all = talia_auth::standard_client_scopes();
+    all.push(talia_contracts::AuthEnvironmentScope::RelayConfigure);
+    assert_eq!(given, serde_json::to_value(all).expect("scopes"));
+
     let made = count(&home, links);
     let refused = talia(&home, &["pair", "--scope", "review:write"]).await;
     assert_eq!((refused.code, refused.stdout.as_str()), (1, ""));

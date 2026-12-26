@@ -4505,13 +4505,33 @@ See "Against the web app" in [`../native.md`](../native.md).
 ## The server on this computer
 
 `client/src/first_run/`: the app uses the talia server of `~/.talia` that runs, or starts one
-(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair`
-(read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
+(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair
+--administrative` (read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
 then "Try again"). It is looked after while no server is saved or one of the saved ones is this
 computer's (`local-server.json`). The program is `talia` beside the app's, else
 `~/.local/share/talia-app/talia`; without one nothing changes. Only a server the app started is
 stopped, also one left by an app that was killed. An installed service of that folder is waited
 for, never doubled. What the started server prints is in `local-server.log` (0600).
+
+Its sign-in there has every scope, as upstream's desktop app has at its own server
+(`AuthAdministrativeClientScopes`): the standard ones and `relay:configure`, without which Talia Connect
+cannot be turned on for this computer. That goes for this one sign-in alone. What is paired by a link, over
+SSH or over Talia Connect has what it was given.
+
+- Which scopes those are is the server's program's to say (`talia pair --administrative`, not upstream's), so
+  a newer one loses none. An older program does not know the word: then the app signs in with the standard
+  scopes.
+- A saved sign-in from before is replaced by itself (`app/own_sign_in.rs`). On each connection to this
+  server the app asks which session it has and what that may do. Has it all standard scopes and not that one,
+  another sign-in is made. It is saved first; the client then opens a connection with it beside the one there
+  is and goes over when nothing would be cut off (`Gate::change`, as between two ways), and the session before
+  is ended, as `replaceActiveForSubjectAndMethod` does it. So no screen changes, and "Authorized clients" has
+  one entry. The copy for a start without the server moves to the new token's name (`Keeper::goes_by`).
+- `local-server.json` has the version of the server that was asked (`askedEveryScope`), written before
+  anything is made: each version is asked once, whatever came of it. It also has the session that is to be
+  ended (`replaces`): after a quit in between the next start ends it.
+- A sign-in that lacks a standard scope was made for less by somebody, and is left alone.
+- A second running copy of the app with the same folder is signed out by that, and has "Pair again".
 
 What the review of this settled:
 
