@@ -44,6 +44,14 @@ impl Stage {
             .expect("a thread");
         let there = threads.block_on(StandIn::start());
         there.now.store(now(), Ordering::SeqCst);
+        // The app looks at the real time, and a proof is good for half a minute.
+        let clock = Arc::clone(&there);
+        threads.spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                clock.now.store(now(), Ordering::SeqCst);
+            }
+        });
         Self {
             there,
             folder: tempfile::tempdir().expect("a folder"),

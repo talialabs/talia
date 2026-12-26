@@ -285,7 +285,7 @@ mod tests {
             done.expect("files")
         };
         assert_eq!(adopt("one", false), Adopted::OwnWay);
-        assert_eq!(ways(&store), [own.origin.clone()]);
+        assert_eq!(ways(&store), [&*own.origin]);
         assert_eq!(adopt("one", true), Adopted::Saved);
         let both = [own.origin.clone(), of("one").origin];
         assert_eq!(ways(&store), both);
@@ -311,7 +311,7 @@ mod tests {
 
         // Signed out there. What the device was given by the machine itself stays.
         assert_eq!(remove(&store, &of("two"), &["two"]), Left::Way);
-        assert_eq!(ways(&store), [moved.origin.clone()]);
+        assert_eq!(ways(&store), [&*moved.origin]);
         assert_eq!(store.load(), Some(moved));
         // The next sign-in brings nothing by itself.
         sign_in(&store, "three");

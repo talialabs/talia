@@ -121,6 +121,11 @@ impl State {
         self.parked.push((environment_id.to_owned(), main));
     }
 
+    /// The addresses of the ways to a scene's server.
+    pub(crate) fn has_ways(&mut self, environment_id: &str, ways: Vec<String>) {
+        self.ways.insert(environment_id.to_owned(), ways);
+    }
+
     /// A server waits to be saved again.
     #[must_use]
     pub fn unsaved(&self) -> bool {

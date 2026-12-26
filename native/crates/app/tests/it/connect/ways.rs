@@ -112,6 +112,9 @@ fn with_both(stage: &Stage) -> Runtime<App> {
 }
 
 fn add_route(stage: &Stage, runtime: &mut Runtime<App>) {
+    until(runtime, "its screen", |runtime| {
+        runtime.state.main().is_some()
+    });
     page(runtime, Page::Environments);
     let add = format!("connect-add:{MACHINE}");
     until(runtime, "the button", |runtime| {
@@ -317,6 +320,9 @@ fn the_server_of_this_computer_gets_no_way_over_the_account() {
     };
     here.write(&stage.store()).expect("written");
     let mut runtime = signed_in(&stage);
+    until(&mut runtime, "its screen", |runtime| {
+        runtime.state.main().is_some()
+    });
     page(&mut runtime, Page::Environments);
     heard_again(&stage, &mut runtime);
     let add = format!("connect-add:{MACHINE}");
@@ -326,7 +332,9 @@ fn the_server_of_this_computer_gets_no_way_over_the_account() {
 
     // One that got it before it was known to be this computer's does not use it.
     Marker::default().write(&stage.store()).expect("written");
-    drop(with_both(&stage));
+    let mut runtime = stage.app();
+    add_route(&stage, &mut runtime);
+    drop(runtime);
     here.write(&stage.store()).expect("written");
     let mut runtime = stage.app();
     until(&mut runtime, "who it is", |runtime| {
