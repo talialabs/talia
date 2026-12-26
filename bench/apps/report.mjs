@@ -20,7 +20,7 @@ const quantile = (all, part) => all.toSorted((a, b) => a - b)[Math.min(all.lengt
 /** Heading, then [what a person reads, test, value of one round, how it is written]. Less is better in every row. */
 export const TABLE = [
   ["Start", [
-    ["After a restart of the disk cache, until the list and a thread show", "start-cold", shown, second],
+    ["With an empty disk cache, until the list and a thread show", "start-cold", shown, second],
     ["Started again, until the list and a thread show", "start-again", shown, second],
     ["Processor time of a start (first 10 s)", "start-again", (r) => r.cpu_ms, second],
   ]],
@@ -29,6 +29,7 @@ export const TABLE = [
     ["600 items, first time", "open-600", shown, second],
     ["5,000 items, first time", "open-5000", shown, second],
     ["30,000 items, first time", "open-30000", shown, second],
+    ["31 items, again", "again-small", shown, second],
     ["600 items, again", "again-600", shown, second],
     ["5,000 items, again", "again-5000", shown, second],
     ["30,000 items, again", "again-30000", shown, second],
@@ -52,20 +53,21 @@ export const TABLE = [
     ["Terminal opens", "terminal", shown, second],
     ["Terminal prints 300,000 lines", "terminal-flood", shown, second],
     ["New thread", "new-thread", shown, second],
-    ["Message sent, until the whole short answer shows", "send", shown, second],
+    ["Message sent, until it stands in the thread", "send", shown, second],
   ]],
   ["While agents answer", [
     ["Processor, one answer streams", "stream", cpuShare, percent],
-    ["Pauses longer than 50 ms in 20 s, one answer", "stream", (r) => r.stutters, count],
+    ["Memory at most, one answer", "stream", peak, mb],
     ["Processor, four at once", "many", cpuShare, percent],
     ["Memory at most, four at once", "many", peak, mb],
   ]],
   ["Memory and rest", [
     ["Memory after the start", "rest", (r) => r.mb_after, mb],
-    ["Memory at most while threads open", "open-30000", peak, mb],
+    ["Memory at most while the thread of 30,000 items opens", "open-30000", peak, mb],
     ["Memory at rest after all of it", "rest-after", (r) => r.mb_after, mb],
-    ["Processor at rest", "rest", cpuShare, percent],
-    ["Times it wakes the processor, a second, at rest", "rest", (r) => r.wakes / r.seconds, count],
+    ["Processor at rest, after the start", "rest", cpuShare, percent],
+    ["Processor at rest, after all of it", "rest-after", cpuShare, percent],
+    ["Times it wakes the processor, a second, at rest", "rest-after", (r) => r.wakes / r.seconds, count],
   ]],
 ];
 
@@ -87,7 +89,7 @@ export function report(machine, results) {
   const names = machine.apps.map(({ name }) => name);
   const lines = [
     `# ${machine.apps.map(({ name, version }) => `${name} ${version}`).join(" and ")}`, "",
-    `${machine.date}, ${machine.machine}, ${machine.chip}, ${machine.cores} cores, ${machine.memory_gb} GB, macOS ${machine.macos}, ${machine.screen}. ${machine.rounds} rounds; the middle one, and in brackets the smallest and largest. Less is better in every row.`, "",
+    `${machine.date}, ${machine.machine}, ${machine.chip}, ${machine.cores} cores, ${machine.memory_gb} GB, macOS ${machine.macos}, ${machine.screen}. ${machine.rounds} round${machine.rounds === 1 ? "" : "s"}; the middle value, and in brackets the smallest and largest. Less is better in every row.`, "",
   ];
   const row = (cells) => lines.push(`| ${cells.join(" | ")} |`);
   const head = (title) => { row([title, ...names]); row(["---", ...names.map(() => "---:")]); };

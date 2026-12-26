@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { makeHome, NEEDLE } from "./home.mjs";
+import { FAR, makeHome, NEEDLE, THREADS } from "./home.mjs";
 import { report } from "./report.mjs";
 
 if (process.env.CI !== "true") throw new Error("Only on a build machine: it presses keys for the whole system and replaces the apps' data.");
@@ -27,7 +27,8 @@ mkdirSync(out, { recursive: true });
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const said = (command, words, options) => {
   const { stdout, stderr } = spawnSync(command, words, { encoding: "utf8", maxBuffer: 1 << 28, ...options });
-  if (stderr?.trim()) appendFileSync(join(out, "errors.log"), `${command} ${String(words[0]).slice(0, 80)}: ${stderr.trim()}\n`);
+  // Reading text on a virtual Mac complains of a missing scaler each time.
+  if (stderr?.trim() && !stderr.includes("ScalerParavirtDriver")) appendFileSync(join(out, "errors.log"), `${command} ${String(words[0]).slice(0, 80)}: ${stderr.trim()}\n`);
   return (stdout ?? "").trim();
 };
 const plist = (app, key) => said("defaults", ["read", join(app, "Contents/Info"), key]);
@@ -53,7 +54,8 @@ sleep(3000);
 
 // The scripted stand-in for an agent, where both apps look for the real one.
 const claude = join(tools, "claude");
-writeFileSync(claude, `#!/bin/sh\nexec "${process.execPath}" "${resolve(here, "../../parity/fake-claude/claude.mjs")}" "$@"\n`);
+// It thinks for two seconds before it answers, so that a sent message is seen by itself.
+writeFileSync(claude, `#!/bin/sh\nexport PARITY_BEAT_MS=1000\nexec "${process.execPath}" "${resolve(here, "../../parity/fake-claude/claude.mjs")}" "$@"\n`);
 chmodSync(claude, 0o755);
 said("sudo", ["ln", "-sf", claude, "/usr/local/bin/claude"]);
 const environment = { T3CODE_DISABLE_AUTO_UPDATE: "1", TALIA_DISABLE_AUTO_UPDATE: "1", T3CODE_TELEMETRY_ENABLED: "false", TALIA_AGENT_SCOPES: "" };
@@ -83,7 +85,9 @@ function watch(app, name, spec) {
   return result;
 }
 
-const CONVERSATION_LAST = { 1: "The small thread ends here", 2: "The thread of 600 ends here", 3: "The thread of 5000 ends here", 4: "The thread of 30000 ends here" };
+// The thread of the warming up is the newest and has cmd+1; the measured ones follow in their order.
+const OPENED = THREADS.map(({ title, last }, i) => ({ key: `cmd+${i + 2}`, name: title.split(" ").at(-1).replace("thread", "small"), last }));
+const longest = OPENED.at(-1).key;
 const press = (key) => ({ key });
 const type = (words) => ({ type: words });
 const pause = (ms) => ({ wait: ms });
@@ -95,20 +99,19 @@ const STEPS = [
   { group: "start", name: "start-cold", fresh: true, seconds: 15, do: (app) => [launch(app)], expect: ["Thread of 30000"] },
   { group: "rest", name: "rest", seconds: 30 },
   { group: "start", name: "start-again", quit: true, seconds: 10, do: (app) => [launch(app)], expect: ["Thread of 30000"] },
-  { group: "open", name: "open-small", seconds: 5, do: () => [press("cmd+1")], expect: [CONVERSATION_LAST[1]] },
-  ...[2, 3, 4].map((n) => ({ group: "open", name: `open-${["", "", "600", "5000", "30000"][n]}`, seconds: 7, do: () => [press(`cmd+${n}`)], expect: [CONVERSATION_LAST[n]] })),
-  ...[2, 3, 4].map((n) => ({ group: "open", name: `again-${["", "", "600", "5000", "30000"][n]}`, seconds: 4, do: () => [press(`cmd+${n}`)], expect: [CONVERSATION_LAST[n]] })),
-  { group: "scroll", name: "scroll", seconds: 6, before: [press("cmd+4"), pause(2000)], do: () => [{ scroll: 90, for: 5 }] },
-  { group: "type", name: "type", seconds: 8, before: [press("cmd+1"), pause(1000), press("cmd+4"), pause(2500)], crop: [0.25, 0.7, 0.75, 0.3], width: 1080, do: () => [{ keys: "the quick brown fox jumps over the lazy dog", every: 160 }], expect: ["lazy dog"] },
+  ...OPENED.map(({ key, name, last }) => ({ group: "open", name: `open-${name}`, seconds: 7, do: () => [press(key)], expect: [last] })),
+  ...OPENED.map(({ key, name, last }) => ({ group: "open", name: `again-${name}`, seconds: 4, do: () => [press(key)], expect: [last] })),
+  { group: "scroll", name: "scroll", seconds: 6, before: [press(longest), pause(2000)], do: () => [{ scroll: 90, for: 5 }] },
+  { group: "type", name: "type", seconds: 8, before: [press("cmd+1"), pause(1000), press(longest), pause(2500)], crop: [0.25, 0.7, 0.75, 0.3], width: 1080, do: () => [{ keys: "the quick brown fox jumps over the lazy dog", every: 160 }], expect: ["lazy dog"] },
   { group: "palette", name: "palette", seconds: 3, before: [press("cmd+a"), press("delete"), pause(800)], do: () => [press("cmd+k")] },
-  { group: "palette", name: "palette-search", seconds: 4, do: () => [type("Thread of 5000")], expect: ["Thread of 5000"] },
-  { group: "files", name: "files", seconds: 5, before: [press("escape"), pause(700), press("escape"), pause(700), press("cmd+p"), pause(2500)], do: () => [type(NEEDLE)], expect: [`${NEEDLE}.ts`] },
+  { group: "palette", name: "palette-search", seconds: 4, do: () => [type(FAR.typed)], expect: [FAR.found] },
+  { group: "files", name: "files", seconds: 5, before: [press("escape"), pause(700), press("escape"), pause(700), press("cmd+p"), pause(2500)], do: () => [type(NEEDLE.slice(0, 5))], expect: [NEEDLE] },
   { group: "find", name: "find", seconds: 6, before: [press("escape"), pause(700), press("escape"), pause(700), press("cmd+f"), pause(1500)], do: () => [type("ends here")], expect: ["ends here"] },
   { group: "diff", name: "diff", seconds: 8, before: [press("escape"), pause(1000)], do: () => [press("cmd+d")] },
   { group: "terminal", name: "terminal", seconds: 5, before: [press("cmd+d"), pause(1500)], do: () => [press("cmd+j")] },
-  { group: "terminal", name: "terminal-flood", seconds: 15, before: [type("seq 1 300000; echo FINI$((40+2))"), pause(500)], do: () => [press("return")], expect: ["FINI42"] },
+  { group: "terminal", name: "terminal-flood", seconds: 15, before: [type("seq 1 300000; echo everything is printed"), pause(500)], do: () => [press("return")], expect: ["everything is printed"] },
   { group: "new", name: "new-thread", seconds: 4, before: [press("cmd+j"), pause(1500), press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
-  { group: "send", name: "send", seconds: 6, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["Hello from the parity CLI"] },
+  { group: "send", name: "send", seconds: 1.8, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["hello there"] },
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500))), do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },

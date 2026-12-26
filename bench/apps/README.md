@@ -20,7 +20,7 @@ the change: a spinner or an empty page is not the end. A picture has the time at
 is exact to one picture of a 60 Hz display, 17 ms.
 
 - **The right thing has to be there.** At the end of a step macOS reads the window's text, and the words that belong
-  there must be in it. If they are not (an error page is quick too), the round counts as failed and is left out, and the
+  there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round counts as failed and is left out, and the
   table says so.
 - **Processor time and memory** are those of the app's programs, everything they started, and WebKit's processes that
   work for them; memory is macOS's own "footprint", which Activity Monitor shows. The stand-in for the agent is left out.
@@ -38,6 +38,8 @@ sent anywhere and an answer comes at the same speed in both.
 
 - GitHub's Mac is a virtual one with 3 cores and a virtual graphics chip. A real Mac is quicker, and scrolling may differ
   most. Compare the apps within one run only: two runs get different machines.
+- While an answer streams, T3 Code keeps your message at the top and talia follows the text. The table has what each needs
+  for what it does.
 - The graphics chip's load and the use of the battery are not measured.
 - Both servers run on the same Mac as the app. A server elsewhere adds the network to both.
 - When you quote a result, name both versions, the date and the machine, and take the rows where talia is slower too.

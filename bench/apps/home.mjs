@@ -22,7 +22,9 @@ export const THREADS = [
 ];
 /** Others that only stand in the list. */
 export const MORE = 150;
-/** A word that stands once in the longest thread, near its end, and in the name of one file. */
+/** The oldest thread, far below what the list shows: what is typed to find it, and a word that only its title has. */
+export const FAR = { typed: "quartz", found: "lighthouse" };
+/** In the name of one file. */
 export const NEEDLE = "zanzibar";
 export const PROJECT = { files: 10_000, changed: 60 };
 
@@ -229,7 +231,7 @@ export function makeHome(folder) {
   THREADS.forEach(({ title, items, last }, i) => {
     made[title] = thread(`bench-${i + 1}`, title, Math.max(3, Math.round(items / each)), (i + 1) * 3_600_000, last);
   });
-  for (let i = 0; i < MORE; i++) thread(`bench-more-${i + 1}`, words(18 + (next() % 30)), 3, (i + 6) * 3_600_000);
+  for (let i = 0; i < MORE; i++) thread(`bench-more-${i + 1}`, i === MORE - 1 ? `${FAR.typed} ${FAR.found}` : words(18 + (next() % 30)), 3, (i + 6) * 3_600_000);
   // The first checkpoint of a thread follows none.
   db.exec(`update orchestration_v2_projection_checkpoints set parent_checkpoint_id=null, payload_json=json_set(payload_json,'$.parentCheckpointId',null)
     where thread_id like 'bench-%' and parent_checkpoint_id not in (select checkpoint_id from orchestration_v2_projection_checkpoints)`);
