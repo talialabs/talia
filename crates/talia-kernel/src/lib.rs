@@ -51,7 +51,7 @@ pub use ports::*;
 pub use reactor::{EventFilter, Reactor};
 pub use reads::{
     EffectStatus, FolderUser, ItemTail, ReadError, Reads, RecentRuns, RecordFilter, RemoteResult,
-    RoutableSubagent, SettledSubagents, StoredEffect, TurnStartContext,
+    RoutableSubagent, SettledSubagents, StoredEffect, TurnStartContext, Unreadable,
 };
 pub use secrets::{
     SecretReader, SecretUnresolved, carry_secret, drop_instance_secrets, encode_update_secrets,

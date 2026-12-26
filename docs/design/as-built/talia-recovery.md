@@ -71,6 +71,9 @@ The rules about such runs are in `talia-rules::restart`. `work.rs` still has its
   others go back to pending.
 - Orderly stop: the same with "Server shut down". If that fails, the next start does it.
 - A prompt the agent never got is sent again where upstream does so.
+- A thread with a record that cannot be read is logged and stays as it is; the others are ended and the server
+  starts (upstream 3be75cfbc, after the pin). A failing database still stops the start. An import has to
+  settle every thread, so it calls `recover_all`, which fails at such a thread and names it.
 - A second pass writes nothing. The exception is upstream's: a prompt that waits to be sent again gets a
   new effect in place of the old one.
 

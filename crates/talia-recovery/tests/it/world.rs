@@ -39,6 +39,8 @@ pub struct State {
     pub detached: BTreeMap<ThreadId, Vec<ProviderSession>>,
     pub effects: Vec<Row>,
     pub writes: Vec<Written>,
+    /// Why the records of a thread cannot be read.
+    pub fails: BTreeMap<ThreadId, Cause>,
 }
 
 pub struct World {
@@ -101,6 +103,7 @@ impl World {
                 .map(row)
                 .collect(),
             writes: Vec::new(),
+            fails: BTreeMap::new(),
         };
         Self {
             env: Env {
@@ -332,6 +335,10 @@ impl Reads for World {
 
     async fn recovery_records(&self, thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
         let state = self.state();
+        if let Some(cause) = state.fails.get(thread_id) {
+            let cause = cause.clone();
+            return Err(ReadError::Failed { cause });
+        }
         let mut all = state.threads[thread_id].clone();
         let detached = state.detached.get(thread_id);
         all.provider_sessions
