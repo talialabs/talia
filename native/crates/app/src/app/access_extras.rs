@@ -2,9 +2,11 @@
 
 use serde_json::{Value, json};
 use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::settings::{self, Machine};
 
 use super::Main;
+use super::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
@@ -83,15 +85,35 @@ impl Main {
 
     /// Chooses the icon of the machine: nothing is kept for the one the server found.
     pub(crate) fn choose_machine_icon(&mut self, wire: &str) {
-        let Some(kind) = Machine::ALL.into_iter().find(|one| one.wire() == wire) else {
+        if let Some(patch) = self.icon_patch(wire) {
+            self.change_settings(patch);
+        }
+    }
+
+    /// The same from its row, where no page says that it was refused.
+    pub(super) fn choose_machine_icon_or_tell(&mut self, wire: &str) {
+        let Some(patch) = self.icon_patch(wire) else {
             return;
         };
-        let detected = self.detected_machine();
-        let value = match detected == Some(kind) {
+        self.call(
+            Call::change(settings::UPDATE, patch),
+            |main, answer| match answer {
+                Ok(settings) => main.settings_saved(settings),
+                Err(refusal) => {
+                    let why = refusal_words(&refusal);
+                    main.notify(Notice::error("Could not change the icon").text(why));
+                }
+            },
+        );
+    }
+
+    fn icon_patch(&self, wire: &str) -> Option<Value> {
+        let kind = { Machine::ALL.into_iter() }.find(|one| one.wire() == wire)?;
+        let value = match self.detected_machine() == Some(kind) {
             true => Value::Null,
             false => Value::from(kind.wire()),
         };
-        self.change_settings(settings::patch("environmentIcon", value));
+        Some(settings::patch("environmentIcon", value))
     }
 
     /// What the server found its machine to be.

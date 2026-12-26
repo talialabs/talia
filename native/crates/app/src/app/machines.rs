@@ -38,6 +38,8 @@ pub struct State {
     pub(super) ways: Ways,
     /// Of the settings page "Environments".
     pub map: super::machines_map::State,
+    /// The menu of its rows, and what is unfolded in them.
+    pub(crate) row: super::machine_menu::State,
     /// The environment whose removal waits to be confirmed.
     pub removing: Option<String>,
     /// What that removal would lose of what was written and not sent, as the question says it.
@@ -1190,6 +1192,7 @@ impl App {
         } else {
             self.machines.on_again.remove(environment_id);
             self.machines.routes.forget(environment_id);
+            self.machines.row.forget(environment_id);
         }
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();

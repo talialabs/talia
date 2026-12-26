@@ -4,10 +4,10 @@
 use std::cell::Cell;
 
 use rune::{ElementInfo, Runtime};
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
-use talia_native::updates_scenes::{NEW, OLD, talia, updates_to_newest};
+use talia_native::updates_scenes::{NEW, OLD, may, talia, updates_to_newest};
 use talia_native_client::Action;
 use talia_native_client::updates::{APP_VERSION, UPDATE_SERVER_PROGRESS};
 
@@ -184,4 +184,91 @@ fn sharing_and_access_names_the_version_and_updates_the_server() {
     assert_eq!(named, Some(format!("Update to {APP_VERSION}")));
     press(&mut runtime, "access-update-server");
     assert_eq!(asked(&runtime, "lighthouse"), 1);
+}
+
+/// The changes of the settings that this machine was asked for.
+fn changes(runtime: &Runtime<App>, id: &str) -> Vec<Value> {
+    let Server::Scripted(actions) = &screen(runtime, id).server else {
+        return Vec::new();
+    };
+    let changes = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.method == "server.updateSettings" => {
+            Some(call.payload["patch"].clone())
+        }
+        _ => None,
+    });
+    changes.collect()
+}
+
+#[test]
+fn a_sign_chosen_in_a_row_is_that_machines_and_the_found_one_is_not_kept() {
+    let mut runtime = scene("machine-menu");
+    press(&mut runtime, "machine-sign:cloud");
+    assert_eq!(
+        changes(&runtime, "harbour"),
+        [json!({"environmentIcon": "cloud"})]
+    );
+    assert!(changes(&runtime, "lighthouse").is_empty());
+    assert!(runtime.find("machine-sign:cloud").is_none());
+
+    // It was found to be a Mac mini.
+    let mut runtime = scene("machine-menu");
+    press(&mut runtime, "machine-sign:mac-mini");
+    assert_eq!(
+        changes(&runtime, "harbour"),
+        [json!({"environmentIcon": null})]
+    );
+}
+
+#[test]
+fn a_sign_cannot_be_chosen_without_the_right_or_the_connection() {
+    let mut runtime = scene("machines-behind");
+    press(&mut runtime, "machine-more:harbour");
+    may(&mut runtime.state, "harbour", &["orchestration:read"]);
+    runtime.update(|app, _| app.show_machine_signs(true));
+    settle(&mut runtime);
+    assert!(runtime.find("machine-sign-locked").is_some());
+    press(&mut runtime, "machine-sign:cloud");
+    assert!(changes(&runtime, "harbour").is_empty());
+
+    let mut runtime = scene("machines-behind");
+    press(&mut runtime, "machine-more:cellar");
+    runtime.update(|app, _| app.show_machine_signs(true));
+    settle(&mut runtime);
+    assert!(runtime.find("machine-sign-locked").is_some());
+}
+
+#[test]
+fn the_mcp_url_of_a_machine_is_copied_from_its_row() {
+    let mut runtime = scene("machines-behind");
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    press(&mut runtime, "machine-more:cellar");
+    press(&mut runtime, "machine-copy-mcp");
+    let copied = board.text().expect("the address was copied");
+    assert_eq!(&*copied, "https://cellar.example.test/mcp");
+    assert!(says(&runtime, "MCP URL copied"));
+    assert!(runtime.find("machine-copy-mcp").is_none());
+}
+
+#[test]
+fn a_row_lists_what_this_app_may_do_at_its_machine() {
+    let mut runtime = scene("machine-permissions");
+    let allowed = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let inside = all.iter().filter(|one| {
+            one.path.contains("machine-permissions-list:harbour")
+                && one.text.as_deref() == Some("Allowed")
+        });
+        inside.count()
+    };
+    assert_eq!(allowed(&runtime), 3);
+    press(&mut runtime, "machine-permissions:harbour");
+    assert!(runtime.find("machine-permissions-list:harbour").is_none());
+
+    // Nothing is claimed of a machine without a connection.
+    press(&mut runtime, "machine-permissions:cellar");
+    let all = runtime.elements();
+    let mut words = all.iter().filter_map(|one| one.text.as_deref());
+    assert!(words.any(|words| words.starts_with("Connect to this environment to view")));
 }
