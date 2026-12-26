@@ -8,8 +8,9 @@
 //! unclaimed ones, as upstream leaves it when a message takes a file.
 
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 use talia_contracts_rpc::ProjectMutationProjectUpdate;
@@ -93,9 +94,9 @@ fn is_ours(name: &str) -> bool {
     digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-struct Path(String);
+struct Icon(String);
 
-impl talia_store::FromRow for Path {
+impl talia_store::FromRow for Icon {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         row.get(0).map(Self)
     }
@@ -163,7 +164,8 @@ impl Projects {
         self.remove_unused_pictures().await;
     }
 
-    /// Removes the kept pictures that no project names. The lock is held.
+    /// Removes the kept pictures that no project names. The lock is held. Only the names are
+    /// compared: the data folder may be reached by another path than when one was kept.
     async fn remove_unused_pictures(&self) {
         let Ok(folder) = self.pictures_folder() else {
             return;
@@ -173,25 +175,27 @@ impl Projects {
             return;
         };
         let used = self.store().read(|conn| {
-            conn.all::<Path>(
+            conn.all::<Icon>(
                 "SELECT favicon_path FROM projection_projects
                  WHERE deleted_at IS NULL AND favicon_path IS NOT NULL",
                 [],
             )
         });
-        let used: HashSet<PathBuf> = match used.await {
-            Ok(used) => used.into_iter().map(|path| path.0.into()).collect(),
+        let used: HashSet<OsString> = match used.await {
+            Ok(used) => { used.iter() }
+                .filter_map(|path| Some(Path::new(&path.0).file_name()?.to_owned()))
+                .collect(),
             Err(error) => {
                 tracing::warn!(%error, "could not look for unused pictures of projects");
                 return;
             }
         };
         while let Ok(Some(entry)) = entries.next_entry().await {
-            let path = entry.path();
-            if !entry.file_name().to_str().is_some_and(is_ours) || used.contains(&path) {
+            let name = entry.file_name();
+            if !name.to_str().is_some_and(is_ours) || used.contains(&name) {
                 continue;
             }
-            if let Err(error) = tokio::fs::remove_file(&path).await {
+            if let Err(error) = tokio::fs::remove_file(entry.path()).await {
                 tracing::warn!(%error, "could not remove an unused picture of a project");
             }
         }

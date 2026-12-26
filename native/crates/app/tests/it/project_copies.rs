@@ -368,11 +368,11 @@ fn last_call(main: &Main, method: &str) -> (u64, Value) {
 }
 
 /// The machine is asked for its own picture through the project's icon, and gives it.
-fn read_picture(main: &mut Main) {
+fn read_picture(main: &mut Main, path: &str) {
     let (number, asked) = last_call(main, "assets.createUrl");
     assert_eq!(asked["resource"]["_tag"], "project-favicon");
-    assert_eq!(asked["resource"]["path"], OUTSIDE);
-    let answer = Ok(json!({"relativeUrl": "/api/assets/a/v1-mark.png", "sourcePath": OUTSIDE}));
+    assert_eq!(asked["resource"]["path"], path);
+    let answer = Ok(json!({"relativeUrl": "/api/assets/a/v1-mark.png", "sourcePath": path}));
     main.heard(Event::Answered { number, answer });
     let mut last = actions(main).iter().rev();
     let number = last.find_map(|action| match action {
@@ -390,8 +390,7 @@ fn read_picture(main: &mut Main) {
 /// The machine takes the picture as an upload; what its project is then told.
 fn take_picture(main: &mut Main) -> Value {
     let (number, asked) = last_call(main, "attachments.createUploadUrl");
-    assert_eq!(asked["name"], "mark.png");
-    assert_eq!(asked["mimeType"], "image/png");
+    assert!(asked["name"].as_str().expect("a name").ends_with(".png"));
     assert_eq!(asked["sizeBytes"], BYTES.len());
     let answer = Ok(json!({
         "attachmentId": "pending-1", "relativeUrl": "/api/attachments/upload/t.s",
@@ -432,7 +431,7 @@ fn a_picture_from_outside_the_project_goes_to_every_machine() {
     assert_eq!(here[1].1["faviconPath"], OUTSIDE);
     let main = runtime.state.main_mut().expect("the main screen");
     answer(main, Ok(json!({})));
-    read_picture(main);
+    read_picture(main, OUTSIDE);
     assert!(main.giving_icon());
     settle(&mut runtime);
     // The path is told to no other machine.
@@ -452,8 +451,11 @@ fn a_picture_from_outside_the_project_goes_to_every_machine() {
         assert_eq!(told.get("faviconPath"), None);
     }
     settle(&mut runtime);
-    let title = "Failed to update project icon on Tower";
-    assert_eq!(notices(&runtime)[0].0, title);
+    let refusals = |runtime: &Runtime<App>| {
+        let title = "Failed to update project icon on Tower";
+        notices(runtime).iter().filter(|one| one.0 == title).count()
+    };
+    assert_eq!(refusals(&runtime), 1);
     assert!(!main_of(&runtime).giving_icon());
 
     // Each has it in a folder of its own.
@@ -462,6 +464,19 @@ fn a_picture_from_outside_the_project_goes_to_every_machine() {
     change_project(main, &id, |one| one.favicon_path = kept("/srv/desk"));
     settle(&mut runtime);
     assert!(shows(&runtime, "Chosen on Desk only."));
+    // Again: only Tower still needs it, and it is named as before.
+    let told_here = sent(main_of(&runtime)).len();
+    press(&mut runtime, "icon-everywhere");
+    let path = kept("/srv/desk").expect("a path");
+    read_picture(runtime.state.main_mut().expect("the main screen"), &path);
+    settle(&mut runtime);
+    tower(&mut runtime, |main| {
+        take_picture(main);
+        answer(main, Err(refusal("The disk is still full.")));
+    });
+    settle(&mut runtime);
+    assert_eq!(sent(main_of(&runtime)).len(), told_here);
+    assert_eq!(refusals(&runtime), 2);
     let other = format!("tower-{id}");
     tower(&mut runtime, |main| {
         change_project(main, &other, |one| {
@@ -493,7 +508,7 @@ fn the_picture_of_one_machine_is_given_to_all() {
     assert!(sent(main_of(&runtime)).is_empty());
     tower(&mut runtime, |main| {
         assert!(sent(main).is_empty());
-        read_picture(main);
+        read_picture(main, OUTSIDE);
     });
     settle(&mut runtime);
     let main = runtime.state.main_mut().expect("the main screen");

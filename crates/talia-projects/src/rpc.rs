@@ -89,6 +89,9 @@ pub(crate) async fn mutate(
     // Upstream's defect carries its schema error's text; this one is serde's.
     let mutation: ProjectMutation = serde_json::from_value(request.payload).map_err(die)?;
     input::check(&serde_json::to_value(&mutation).map_err(die)?).map_err(die)?;
+    if picture.is_some() && !matches!(mutation, ProjectMutation::ProjectUpdate(_)) {
+        return Err(die("faviconUpload is only for project.update"));
+    }
     let command_id = command_id(&mutation).clone();
     match apply(Arc::clone(&projects), clones, mutation, picture).await {
         Ok(row) => serde_json::to_value(projects.hydrated(&row).map_err(die)?).map_err(die),

@@ -152,6 +152,11 @@ pub(crate) struct Copied {
     pub(crate) away: bool,
 }
 
+/// Whether these are on more than one machine.
+fn are_several(copies: &[Copied]) -> bool {
+    copies.iter().any(|one| one.server != copies[0].server)
+}
+
 impl App {
     /// The copies of a project that are called as it is and have its icon: on each machine that has one the same
     /// folder of the repository, itself first. Of several there
@@ -250,7 +255,7 @@ impl App {
                 })
             })
             .collect();
-        self.change_copies(&copies, &Change::Pinned(pinned));
+        self.change_copies(&copies, &Change::Pinned(pinned), are_several(&copies));
     }
 
     /// Sends the names, icons, pins and archives that were changed to every machine that has the project, and says
@@ -285,12 +290,13 @@ impl App {
                     self.get_picture(&copies, &change, path);
                     continue;
                 }
+                let several = are_several(&copies);
                 if let Change::Picture { name, .. } = &change {
                     let has =
                         |one: &Copied| one.picture.as_deref().and_then(kept_name) == Some(name);
                     copies.retain(|one| one.icon.is_some() || !has(one));
                 }
-                let went = self.change_copies(&copies, &change);
+                let went = self.change_copies(&copies, &change, several);
                 if let (false, Change::Title(title)) = (went, &change)
                     && let Some(main) = self.server_mut(&server)
                 {
@@ -346,9 +352,8 @@ impl App {
     }
 
     /// Whether the change was sent. It is not while one of the machines cannot take it, which is
-    /// said.
-    fn change_copies(&mut self, copies: &[Copied], change: &Change) -> bool {
-        let several = copies.iter().any(|one| one.server != copies[0].server);
+    /// said. With `several` machines each is named, also when only one is left to be told.
+    fn change_copies(&mut self, copies: &[Copied], change: &Change, several: bool) -> bool {
         if several && let Some(why) = self.cannot_change(copies, change) {
             if let Some(main) = self.main_mut() {
                 main.notify(Notice::error(change.failed()).text(why));

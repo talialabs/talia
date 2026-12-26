@@ -78,6 +78,23 @@ async fn an_uploaded_picture_is_kept_until_no_project_has_it() -> Result<()> {
     Ok(())
 }
 
+/// The server was started with another path to the same data folder since.
+#[tokio::test]
+async fn a_picture_stays_when_the_data_folder_has_another_path() -> Result<()> {
+    let server = with_projects().await?;
+    let red = upload(&server, "pending-red", RED)?;
+    let path = change(&server, "c1", "a", red).await?;
+    let file = PathBuf::from(path.as_str().unwrap_or_default());
+    let link = server.state.with_file_name("link");
+    std::os::unix::fs::symlink(&server.state, &link)?;
+    let name = file.file_name().unwrap_or_default();
+    let linked = link.join("project-icons").join(name);
+    change(&server, "c2", "a", json!({ "faviconPath": linked })).await?;
+    change(&server, "c3", "b", json!({ "faviconPath": "icon.svg" })).await?;
+    assert!(file.exists());
+    Ok(())
+}
+
 #[tokio::test]
 async fn what_is_no_small_picture_is_refused_and_the_icon_stays() -> Result<()> {
     let server = with_projects().await?;
@@ -99,6 +116,12 @@ async fn what_is_no_small_picture_is_refused_and_the_icon_stays() -> Result<()> 
         let done = change(&server, &format!("r{at}"), "a", fields.clone()).await;
         assert!(done.is_err(), "{fields}");
     }
+    // Only an update takes one.
+    let mut delete = red.clone();
+    delete["type"] = json!("project.delete");
+    delete["commandId"] = json!("r");
+    delete["projectId"] = json!("a");
+    assert!(server.mutate(delete).await.is_err());
     // Of a project that is not there nothing is left.
     let blue = upload(&server, "pending-blue", BLUE)?;
     assert!(change(&server, "c2", "gone", blue).await.is_err());
