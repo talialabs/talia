@@ -29,12 +29,11 @@ pub(crate) fn settings(app: &App, look: &Look, main: &Main, layer: &mut Vec<El>)
     let machines: Vec<(String, String, Option<String>, Permission)> = machines
         .into_iter()
         .map(|(id, label)| {
+            let ways = app.machine_ways(&id);
             let origin = app
                 .machine_origin(&id)
-                .filter(|origin| connection_key(&id, origin).is_some());
-            let permission = origin.as_ref().map_or(Permission::Off, |origin| {
-                permission_of(&trusted, &id, origin)
-            });
+                .filter(|_| connection_key(&id, &ways).is_some());
+            let permission = permission_of(&trusted, &id, &ways);
             (id, label, origin, permission)
         })
         .collect();

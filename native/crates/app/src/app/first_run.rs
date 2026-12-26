@@ -1139,6 +1139,7 @@ impl App {
         let origin = { way.or(first) }
             .filter(|way| !over_ssh(way))
             .map(|way| way.trim_end_matches('/').to_owned());
+        let meant = { way.or(first) }.map(|way| (environment_id.to_owned(), way.to_owned()));
         let again = ByHand::Machine(environment_id.to_owned(), way.map(str::to_owned));
         if self
             .main_mut()
@@ -1147,6 +1148,9 @@ impl App {
             return;
         }
         self.add_environment(origin.as_deref());
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            pairing.again = meant;
+        }
         if origin.is_none() {
             self.ssh_pair_anew(environment_id, tx);
         }

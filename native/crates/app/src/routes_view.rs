@@ -1,7 +1,7 @@
 //! The list of the ways to a saved server, in its row and in its details on the map
 //! (`EnvironmentRoutesList.tsx`).
 
-use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, row, text};
+use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
@@ -150,7 +150,7 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         .min_h(ROW)
         .gap(8.0)
         .items_center()
-        .children(several.then(|| grip(look, id, &saved, &label, at)))
+        .children(several.then(|| grip(look, id, &saved, at)))
         .child(name)
         .children(several.then(|| moves(false)))
         .children(several.then(|| moves(true)))
@@ -193,12 +193,14 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
         .child(button)
 }
 
-/// Takes a way to another of the `count` places. Escape puts it back.
-fn grip(look: &Look, id: &str, saved: &str, label: &str, at: usize) -> El {
+/// Takes a way to another of the places. Escape puts it back. It is for the pointer alone: with the
+/// keys and for what reads the screen aloud there are "Move up" and "Move down".
+fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
-    let name = format!("Reorder {label}, position {}", at + 1);
-    sign(look, &icons::GRIP, name, true)
-        .key(format!("route-grip:{saved}"))
+    el().key(format!("route-grip:{saved}"))
+        .size(24.0, 24.0)
+        .center()
+        .child(icon(&icons::GRIP, 13.0).color(look.muted))
         .help("Drag to reorder")
         .cursor(Cursor::Grab)
         .on_drag(

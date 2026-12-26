@@ -22,6 +22,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Pairing as Code, Session};
 
 use super::notices::Notice;
+use super::server_ways::gives_way;
 use super::{App, Pairing, Phase, Screen};
 
 /// The key of the answer's field: one for each question, so that what is typed for one machine
@@ -672,6 +673,14 @@ impl App {
         self.connect_now(environment_id);
     }
 
+    /// As [`gives_way`], for one that the pairing screen has added.
+    fn gives_way(&self, session: &Session) -> Option<String> {
+        match &self.screen {
+            Screen::Pairing(pairing) => gives_way(&self.store, pairing, session),
+            Screen::Main(_) => self.store.elsewhere(session),
+        }
+    }
+
     /// Keeps an added machine and shows it.
     fn ssh_added(&mut self, target: Target, up: Up, session: Session) {
         let id = session.environment_id.clone();
@@ -844,7 +853,7 @@ impl App {
                                 self.ssh_mends_own_way(&id, attempt.wanted);
                             }
                         }
-                        (Purpose::Add, Some(session)) => match self.store.elsewhere(&session) {
+                        (Purpose::Add, Some(session)) => match self.gives_way(&session) {
                             // As with a pasted link: it gets no saved server's place unasked.
                             Some(was) => {
                                 let id = session.environment_id.clone();

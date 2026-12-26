@@ -14,12 +14,12 @@ use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::routes::Kind;
 use talia_native_client::ssh::over_ssh;
 use talia_native_client::{
-    Action, Left, Locked, Machine, Route, Session, Shut, Unopened, machines_map, routes,
+    Action, Left, Locked, Machine, Route, Session, Shut, Store, Unopened, machines_map, routes,
 };
 
 use super::connect::{InAccount, is_of_account};
 use super::notices::Notice;
-use super::{App, Main};
+use super::{App, Main, Pairing};
 
 /// The addresses of the ways to each server, in the order they are tried.
 pub(super) type Ways = HashMap<String, Vec<String>>;
@@ -96,6 +96,19 @@ impl Again {
             Self::All => true,
         }
     }
+}
+
+/// The address of the way that a server's new pairing takes the place of, when none of its ways is at
+/// that address: the one at which "Pair again" was pressed, else as the store has it.
+pub(super) fn gives_way(store: &Store, pairing: &Pairing, session: &Session) -> Option<String> {
+    let was = store.elsewhere(session)?;
+    let meant = { pairing.again.as_ref() }.filter(|(of, _)| *of == session.environment_id);
+    let (_, ways) = store.machines_by_way();
+    let ways = ways.get(&session.environment_id);
+    let meant = meant.zip(ways).and_then(|((_, meant), ways)| {
+        routes::gives_way(ways, &session.origin, Some(meant)).map(str::to_owned)
+    });
+    Some(meant.unwrap_or(was))
 }
 
 impl App {
@@ -201,11 +214,17 @@ impl App {
     fn drop_way(
         &mut self,
         id: String,
-        drop: impl FnOnce(&talia_native_client::Store) -> std::io::Result<Left> + Send + 'static,
+        drop: impl FnOnce(&Store) -> std::io::Result<Left> + Send + 'static,
     ) {
         self.connect.moves(&id);
-        self.keep(None, drop, move |app, done, _| {
+        let made = self.machines.times_paired(&id);
+        self.keep(None, drop, move |app, done, tx| {
             match done {
+                // Its own ways were taken away meanwhile, by another running app or before this.
+                Ok(Left::Machine) if app.machines.times_paired(&id) == made => {
+                    app.connect.moved(&id);
+                    return app.forget_signed_out(&id, tx);
+                }
                 Ok(Left::Way | Left::Machine) => app.connect.moved(&id),
                 // It is of a sign-in that this app has not heard of, or nothing could be read or
                 // written: it is looked at again after the next sign-in or start.
@@ -219,9 +238,32 @@ impl App {
     pub(super) fn send_ways(&mut self) {
         for id in self.all_servers() {
             if self.screen_of(&id).is_some_and(|main| !main.over_connect()) {
+                self.follow_saved(&id);
                 self.tell_ways(&id);
             }
         }
+    }
+
+    /// The way that the screen of a server was entered by was taken away by another running app: it
+    /// goes by what is left.
+    fn follow_saved(&mut self, environment_id: &str) {
+        if self.lost_its_way(environment_id).is_some() {
+            // The list may be older than the screen.
+            self.read_machines();
+        }
+        if let Some(way) = self.lost_its_way(environment_id) {
+            self.goes_without(environment_id, &way);
+        }
+    }
+
+    fn lost_its_way(&self, environment_id: &str) -> Option<String> {
+        if self.machines.is_being_saved(environment_id) {
+            return None;
+        }
+        let mut known = self.machines.known.iter();
+        let machine = known.find(|one| one.environment_id == environment_id)?;
+        let saved = self.screen_of(environment_id)?.sharing.saved.as_ref()?;
+        (!self.ways_of(machine).contains(saved)).then(|| saved.clone())
     }
 
     /// The ways that the client of a server is to know, in their order.
@@ -258,6 +300,11 @@ impl App {
             // What is known already is told all the same.
             self.read_ways(environment_id, Again::None);
         }
+        self.tell_known_ways(environment_id, &wanted);
+    }
+
+    /// Tells the client of a server of those of the ways that can be told of now.
+    fn tell_known_ways(&mut self, environment_id: &str, wanted: &[String]) {
         let account = { wanted.iter().any(|way| over_connect(way)) }
             .then(|| self.account_route(environment_id))
             .flatten();
@@ -345,15 +392,16 @@ impl App {
     }
 
     /// Whether a server is still reached over SSH in one of its ways once it is paired at this
-    /// address, which takes the place of the first where it is new ([`talia_native_client::Store::save`]).
+    /// address, which may take the place of one of them.
     fn keeps_ssh(&self, environment_id: &str, saved: &str) -> bool {
         let mut known = self.machines.known.iter();
         let Some(machine) = known.find(|one| one.environment_id == environment_id) else {
             return false;
         };
         let ways = self.ways_of(machine);
-        let new = !ways.iter().any(|way| way == saved);
-        { ways.iter() }.any(|way| over_ssh(way) && !(new && *way == machine.origin))
+        let gone = routes::gives_way(ways, saved, self.machines.replaced(environment_id));
+        let gone = gone.filter(|gone| *gone != saved);
+        { ways.iter() }.any(|way| over_ssh(way) && Some(way.as_str()) != gone)
     }
 
     /// Whether one of the ways to a server that is entered at this address is over SSH.
@@ -489,7 +537,11 @@ impl App {
                         main.told.ways.clear();
                     }
                 }
-                app.tell_ways(&id);
+                // The list may still name one that is not in the file any more. It is not asked for
+                // again from here, which would not end.
+                app.read_machines();
+                let wanted = app.wanted_ways(&id);
+                app.tell_known_ways(&id, &wanted);
             },
         );
     }

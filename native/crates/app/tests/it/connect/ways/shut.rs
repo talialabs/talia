@@ -333,7 +333,7 @@ fn one_of_several_ways_without_its_token_leaves_the_others_and_offers_a_pairing_
     { keychain.entries.lock().expect("entries") }.remove(&first);
     second.opens();
     let mut runtime = stage.app();
-    until(&mut runtime, "the second own way", |runtime| {
+    super::list::until_looked(&mut runtime, "the second own way", |runtime| {
         over(runtime).as_ref() == Some(&second.origin)
     });
     page(&mut runtime, Page::Environments);
@@ -346,6 +346,43 @@ fn one_of_several_ways_without_its_token_leaves_the_others_and_offers_a_pairing_
     runtime.frame(FRAME);
     assert!(matches!(&runtime.state.screen, Screen::Pairing(pairing)
         if pairing.link.text.contains(&door.origin)));
+}
+
+/// With a Keychain the file is written beside the window. The answer to the first press does not
+/// bring back the order before the second one, and a third goes on from there.
+#[test]
+fn quick_moves_go_on_from_the_newest_order() {
+    let (stage, _door, _keychain) = locked_stage();
+    let mut runtime = with_both(&stage);
+    let connect = ways(&stage).pop().expect("the account");
+    for _ in 0..2 {
+        let second = Door::to(&stage.there.machine);
+        super::list::also_at(&stage, &second, TOKEN);
+    }
+    // It reads the file anew.
+    runtime.state.add_machine();
+    runtime.update(|app, tx| app.leave_pairing(tx));
+    super::list::lists(&mut runtime);
+    let shown = |runtime: &Runtime<App>| {
+        let keys = runtime.elements().into_iter().filter_map(|one| one.key);
+        let ways = keys.filter_map(|key| key.strip_prefix("route:").map(str::to_owned));
+        ways.collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&runtime).last(), Some(&connect));
+    // Nothing is written while another copy of the app holds the file.
+    let held = stage.store().try_hold().expect("the lock");
+    runtime.update(|app, _| app.move_way(MACHINE, &connect, false));
+    runtime.update(|app, _| app.move_way(MACHINE, &connect, false));
+    runtime.frame(FRAME);
+    let wished = shown(&runtime);
+    assert_eq!(wished.iter().position(|way| *way == connect), Some(1));
+    drop(held);
+    until(&mut runtime, "both kept", |runtime| {
+        assert_eq!(shown(runtime), wished, "an older answer was shown");
+        ways(&stage) == wished
+    });
+    runtime.update(|app, _| app.move_way(MACHINE, &connect, false));
+    until(&mut runtime, "the third", |_| ways(&stage)[0] == connect);
 }
 
 /// The other end of SSH: a scripted `ssh`, and a folder whose record names the machine's port.
@@ -493,7 +530,7 @@ fn a_way_over_ssh_beside_another_address_ends_with_its_own_removal() {
     super::list::also_at(&stage, &door, TOKEN);
     stage.ssh = Some((ssh.options(true), false));
     let mut runtime = stage.app();
-    until(&mut runtime, "SSH", |runtime| {
+    super::list::until_looked(&mut runtime, "SSH", |runtime| {
         over(runtime).as_ref() == Some(&origin)
     });
     some_frames(&mut runtime);

@@ -61,7 +61,7 @@ impl Store {
                 return Ok(Adopted::OwnWay);
             }
             // That of a sign-in that is over, or saved by another running app just now, is replaced.
-            Some(known) => known.take(session.clone()),
+            Some(known) => known.take(session.clone(), None),
             None => all.sessions.push(session.clone().into()),
         }
         if all.of(&all.current).is_none() {

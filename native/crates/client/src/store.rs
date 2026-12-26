@@ -21,6 +21,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::connect::{no_token, over_connect};
+use crate::routes::gives_way;
 
 /// What Talia Connect keeps. A child, so that its files are written as the sessions are.
 pub(crate) mod connect;
@@ -452,6 +453,25 @@ impl Store {
         Ok(())
     }
 
+    /// Another set of addresses may lead to another server: what it was trusted with is forgotten
+    /// before it is written, and does not come back with an address (`replaceRoutesLocked` in
+    /// upstream's `connection/registry.ts`). Another order changes nothing.
+    fn drop_trust(&self, all: &Sessions) -> io::Result<()> {
+        let sorted = |entry: &Entry| {
+            let mut ways = entry.origins();
+            ways.sort();
+            ways
+        };
+        for before in &self.read()?.sessions {
+            let id = &before.session.environment_id;
+            let now = all.of(id);
+            if now.is_some_and(|now| sorted(now) != sorted(before)) {
+                self.forget_pull_sharing(id)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Writes the new file whole before the old one goes. `set_aside` keeps a copy of a file of
     /// which not all could be understood.
     fn write(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
@@ -466,6 +486,7 @@ impl Store {
                 }
             }
         }
+        self.drop_trust(all)?;
         // What an interrupted write of this or an older version left holds tokens.
         let new = beside(&self.file(), "new");
         remove(&new)?;
@@ -656,6 +677,15 @@ impl Store {
     /// # Errors
     /// When the file cannot be read or written, or the vault does not take the token.
     pub fn save(&self, session: &Session) -> io::Result<()> {
+        self.save_for(session, None)
+    }
+
+    /// [`Store::save`], in the place of the way at the address that was `meant`, whatever others
+    /// there are.
+    ///
+    /// # Errors
+    /// As [`Store::save`].
+    pub fn save_for(&self, session: &Session, meant: Option<&str>) -> io::Result<()> {
         let _lock = self.lock()?;
         let mut all = self.read()?;
         let id = &session.environment_id;
@@ -674,7 +704,7 @@ impl Store {
             kept.token = Token::default();
         }
         match all.of_mut(id) {
-            Some(known) => known.take(kept),
+            Some(known) => known.take(kept, meant),
             None => all.sessions.push(kept.into()),
         }
         all.current.clone_from(id);
@@ -800,16 +830,18 @@ impl Store {
     pub fn elsewhere(&self, session: &Session) -> Option<String> {
         let all = self.read().ok()?;
         let known = all.of(&session.environment_id)?;
-        let here = known.origins().contains(&session.origin);
+        let ways = known.origins();
         let first = || known.session.origin.clone();
-        (!here).then(|| known.gives_way(&session.origin).unwrap_or_else(first))
+        let gone = gives_way(&ways, &session.origin, None).map(str::to_owned);
+        (!ways.contains(&session.origin)).then(|| gone.unwrap_or_else(first))
     }
 
     /// Takes one way to a server away, with its token and no other's. False when there is none at
     /// this address, and when it is the only one, which goes with the server ([`Store::remove`]).
     ///
     /// # Errors
-    /// As [`Store::remove`].
+    /// When the file cannot be read or written, or when the token is in a Keychain that this app
+    /// does not use. Then the way is there as before.
     pub fn remove_way(&self, environment_id: &str, origin: &str) -> io::Result<bool> {
         let _lock = self.lock()?;
         let mut all = self.read()?;
@@ -820,14 +852,14 @@ impl Store {
         if !entry.remove(origin) {
             return Ok(false);
         }
-        match &self.vault {
-            None if kept => return Err(io::Error::other(TOKEN_ELSEWHERE)),
-            Some(vault) if !over_connect(origin) => {
-                self.drop_entry(&**vault, &account(environment_id, origin))?;
-            }
-            None | Some(_) => {}
+        if self.vault.is_none() && kept {
+            return Err(io::Error::other(TOKEN_ELSEWHERE));
         }
         self.write(&mut all, true)?;
+        if let Some(vault) = self.vault.as_ref().filter(|_| !over_connect(origin)) {
+            // One that is not given up now is left over, and goes at a later start.
+            let _ = self.drop_entry(&**vault, &account(environment_id, origin));
+        }
         Ok(true)
     }
 

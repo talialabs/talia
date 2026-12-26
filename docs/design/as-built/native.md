@@ -5014,8 +5014,10 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - `sessions.json`: an entry keeps its four fields for the first of the machine's own ways (over the account
   only when there is no other) and has `routes`, all ways in their order, once there are several. An older app
   does not know `routes`: it goes by that own way, and drops the others when it writes the file. In a Keychain
-  each own way has its own entry, which goes with that way alone (`Store::remove_way`); what an older app
-  dropped is cleared from the Keychain at the next start of this one. The way over the account has no secret.
+  each own way has its own entry, which goes with that way alone, once the file is written
+  (`Store::remove_way`). An app from before there were `routes` clears the entries of the others at its start,
+  as it takes them for left over: this app then has "Pair again" for those. One from after that clears
+  at its start what an older one dropped. The way over the account has no secret.
 - The list in the settings ("Routes", `ways_list.rs`, `routes_view.rs`) is upstream's
   `EnvironmentRoutesList`: the order by drag or by a button, what is in use, what the machine does not take,
   and removal, which is not offered for the last way. Without ways of its own the machine is one of the
@@ -5024,7 +5026,15 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   account too, which is otherwise not looked at while another one works, as nothing can be asked before it
   is tried.
 - A pairing at the address of a known way renews the token of that way alone. At a new address it takes the
-  place of one after a question (`Entry::gives_way`): that over SSH for one over SSH, else the first own one.
+  place of one after a question, which names it (`routes::gives_way`): the one at which "Pair again" was
+  pressed, else that over SSH for one over SSH, else the first own one. What the question named is what the
+  store replaces (`Store::save_for`), and nothing where that is gone by then.
+- Trust for shared pull requests is held against all saved addresses of a machine, sorted, as upstream's
+  `pullRequestRoutingConnectionKey`: another order keeps it. `Store::write` forgets it before it writes another
+  set of addresses, so an address that comes back does not bring it back.
+- An order that waits for the file is shown over what is read meanwhile (`State::keep_wished_order`), so that
+  the next press goes on from it. A screen whose way another copy of the app took away goes over to what is
+  left once the file is read again (`App::follow_saved`).
 - One way over SSH for each machine: `ssh.json` and all that the app holds for SSH go by the machine. Upstream
   can have several. It ends when no way over SSH is left (`App::keeps_ssh`).
 - It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of

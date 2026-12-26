@@ -1,6 +1,10 @@
 //! The list of the ways to a machine: their order, the one in use, and taking one away.
 
+use std::time::{Duration, Instant};
+
 use serde_json::{Value, json};
+use talia_native::app::{Phase, Screen};
+use talia_native_testing::PATIENCE;
 
 use super::*;
 
@@ -27,6 +31,26 @@ fn account(stage: &Stage) -> String {
     let mut ways = ways(stage).into_iter();
     let connect = ways.find(|way| talia_native_client::connect::over_connect(way));
     connect.expect("the way over the account")
+}
+
+/// Waits as [`until`] does, and has the ways looked at again: on a slow machine the first look may
+/// take longer than a way gets, and the next one by itself is a minute later.
+pub(super) fn until_looked(
+    runtime: &mut Runtime<App>,
+    what: &str,
+    done: impl Fn(&Runtime<App>) -> bool,
+) {
+    let start = Instant::now();
+    let mut looked = start;
+    while !done(runtime) {
+        assert!(start.elapsed() < PATIENCE, "not in time: {what}");
+        if looked.elapsed() > Duration::from_secs(3) {
+            looked = Instant::now();
+            runtime.state.retry_connection();
+        }
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn is_over(door: &Door) -> impl Fn(&Runtime<App>) -> bool {
@@ -63,7 +87,7 @@ fn the_ways_are_put_in_another_order_and_taken_away_one_by_one() {
     also_at(&stage, &second, TOKEN);
     let connect = account(&stage);
     let mut runtime = stage.app();
-    until(&mut runtime, "the second address", is_over(&second));
+    until_looked(&mut runtime, "the second address", is_over(&second));
     lists(&mut runtime);
     assert!(says(&runtime, "3 routes") && says(&runtime, "In use"));
     let main = runtime.state.main_mut().expect("its screen");
@@ -125,7 +149,7 @@ fn a_machine_that_loses_its_own_ways_is_one_of_the_account() {
     let (stage, door) = stage();
     door.opens();
     let mut runtime = signed_in(&stage);
-    until(&mut runtime, "its own way", is_over(&door));
+    until_looked(&mut runtime, "its own way", is_over(&door));
     heard_again(&stage, &mut runtime);
     page(&mut runtime, Page::Environments);
     let add = format!("connect-add:{MACHINE}");
@@ -155,7 +179,9 @@ fn a_way_on_which_the_sign_in_is_refused_says_so_and_what_helps() {
     let mut runtime = stage.app();
     until(&mut runtime, "the way over the account", is_over_account);
     lists(&mut runtime);
-    assert!(says(&runtime, "Sign-in refused"));
+    until_looked(&mut runtime, "the refusal", |runtime| {
+        says(runtime, "Sign-in refused")
+    });
     let words = "The host refused this device's sign-in. Pair this address again.";
     assert!(says(&runtime, words));
     let pair = |one: &Door| format!("route-pair:{}", one.origin);
@@ -172,7 +198,131 @@ fn a_way_on_which_the_sign_in_is_refused_says_so_and_what_helps() {
     stage.store().save(&session).expect("saved");
     drop(runtime);
     let mut runtime = stage.app();
-    until(&mut runtime, "the second address", is_over(&second));
+    until_looked(&mut runtime, "the second address", is_over(&second));
     assert_eq!(ways(&stage).len(), 3);
     assert!(token(&stage));
+}
+
+/// Takes a way out of the file, as another copy of the app does.
+pub(super) fn is_gone(stage: &Stage, way: &str) {
+    assert!(stage.store().remove_way(MACHINE, way).expect("the file"));
+}
+
+/// One copy of the app takes the machine's own way away. The other signs out before it hears of
+/// that: the machine has no way left, and neither its screen nor its connection stays.
+#[test]
+fn signed_out_after_its_own_way_went_the_machine_goes_with_its_screen() {
+    let (stage, door) = stage();
+    let mut runtime = with_both(&stage);
+    door.opens();
+    runtime.state.retry_connection();
+    until_looked(&mut runtime, "its own way", is_over(&door));
+    is_gone(&stage, &door.origin);
+    signs_out(&mut runtime);
+    until(&mut runtime, "the end of its screen", |runtime| {
+        runtime.state.main().is_none()
+    });
+    assert_eq!(saved(&stage), []);
+    assert!(runtime.state.machines.known.is_empty());
+    some_frames(&mut runtime);
+    assert!(runtime.state.main().is_none());
+}
+
+/// What another copy took away is not used any more once this one has read the file.
+#[test]
+fn a_screen_whose_way_another_copy_took_away_goes_by_what_is_left() {
+    let (stage, door) = stage();
+    let mut runtime = with_both(&stage);
+    door.opens();
+    until_looked(&mut runtime, "its own way", is_over(&door));
+    is_gone(&stage, &door.origin);
+    runtime.state.add_machine();
+    some_frames(&mut runtime);
+    runtime.update(|app, tx| app.leave_pairing(tx));
+    until(&mut runtime, "the way over the account", is_over_account);
+    signs_out(&mut runtime);
+    until(&mut runtime, "the end of it", |_| saved(&stage).is_empty());
+    until(&mut runtime, "the end of its screen", |runtime| {
+        runtime.state.main().is_none()
+    });
+}
+
+/// The list was read, and the way is gone before its token is asked for.
+#[test]
+fn a_way_that_is_listed_and_not_in_the_file_is_not_asked_for_without_end() {
+    let (stage, door) = stage();
+    let mut runtime = with_both(&stage);
+    let second = Door::to(&stage.there.machine);
+    also_at(&stage, &second, TOKEN);
+    // It reads the list, and tells nobody of it before the next frame.
+    runtime.state.add_machine();
+    is_gone(&stage, &second.origin);
+    some_frames(&mut runtime);
+    assert_eq!(ways(&stage), [door.origin.clone(), account(&stage)]);
+    runtime.update(|app, tx| app.leave_pairing(tx));
+    until(&mut runtime, "the way over the account", is_over_account);
+}
+
+/// The machine answers at a new address when the second one is to be paired again: the first, which
+/// works, is not what gives its place.
+#[test]
+fn pair_again_at_one_way_replaces_that_way_and_no_other() {
+    let (stage, door) = stage();
+    drop(with_both(&stage));
+    door.opens();
+    let second = Door::to(&stage.there.machine);
+    second.opens();
+    also_at(&stage, &second, "a token of before");
+    let moved = Door::to(&stage.there.machine);
+    moved.opens();
+    let given = (200, json!({ "access_token": TOKEN }));
+    let path = "machine/oauth/token".to_owned();
+    { stage.there.instead.lock().expect("instead") }.insert(path, given);
+
+    let mut runtime = stage.app();
+    until_looked(&mut runtime, "its own way", is_over(&door));
+    runtime.update(|app, tx| app.pair_way_again(MACHINE, Some(&second.origin), tx));
+    let Screen::Pairing(pairing) = &mut runtime.state.screen else {
+        panic!("no pairing screen");
+    };
+    assert!(pairing.link.text.contains(&second.origin));
+    pairing.link = rune::TextEdit::new(format!("{}/pair#token=a-code", moved.origin));
+    runtime.state.pair();
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("replace-confirm").is_some()
+    });
+    assert!(matches!(&runtime.state.screen, Screen::Pairing(pairing)
+        if matches!(&pairing.phase, Phase::Replace { was, .. } if *was == second.origin)));
+    let start = Instant::now();
+    // A press in the first moment is not taken for an answer.
+    while runtime.find("replace-confirm").is_some() {
+        assert!(start.elapsed() < PATIENCE, "the question is not answered");
+        runtime.click("replace-confirm");
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    until(&mut runtime, "it saved", |_| {
+        ways(&stage).contains(&moved.origin)
+    });
+    let now = ways(&stage);
+    assert_eq!(now.len(), 3);
+    assert!(now.contains(&door.origin) && !now.contains(&second.origin));
+}
+
+/// Another copy changed the ways since the list was read.
+#[test]
+fn an_order_of_other_ways_is_not_kept_and_that_is_said() {
+    let (stage, door) = stage();
+    let mut runtime = with_both(&stage);
+    let connect = account(&stage);
+    let second = Door::to(&stage.there.machine);
+    also_at(&stage, &second, TOKEN);
+    runtime.state.move_way(MACHINE, &connect, false);
+    runtime.frame(FRAME);
+    assert!(says(&runtime, "The order of the routes was not kept"));
+    let now = [&*door.origin, &*second.origin, &*connect];
+    assert_eq!(ways(&stage), now);
+    page(&mut runtime, Page::Environments);
+    runtime.frame(FRAME);
+    assert!(says(&runtime, "3 routes"));
 }

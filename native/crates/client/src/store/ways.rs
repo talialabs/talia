@@ -9,8 +9,7 @@ use serde_json::Value;
 
 use super::{Session, Token};
 use crate::connect::{no_token, over_connect};
-use crate::routes::place;
-use crate::ssh::over_ssh;
+use crate::routes::{gives_way, place};
 
 /// A way to a server. The token is empty where the entry has it, and for one over Talia Connect.
 pub(super) struct Way {
@@ -149,22 +148,9 @@ impl Entry {
             .filter(|(origin, _)| !over_connect(origin))
     }
 
-    /// The way that gives its place to one at this address: that at the same address, else the one
-    /// of its sort: the account's, the one over SSH, or the first of the server's own.
-    pub(super) fn gives_way(&self, new: &str) -> Option<String> {
-        let ways = self.origins();
-        let find = |good: &dyn Fn(&str) -> bool| ways.iter().find(|way| good(way)).cloned();
-        if over_connect(new) {
-            return find(&|way| way == new).or_else(|| find(&over_connect));
-        }
-        find(&|way| way == new)
-            .or_else(|| find(&|way| over_ssh(new) && over_ssh(way)))
-            .or_else(|| find(&|way| !over_connect(way)))
-    }
-
     /// Takes a way by which the server was paired or given by the account, in the place of
-    /// [`Entry::gives_way`].
-    pub(super) fn take(&mut self, session: Session) {
+    /// one of those before ([`gives_way`]).
+    pub(super) fn take(&mut self, session: Session, meant: Option<&str>) {
         let Session {
             origin,
             label,
@@ -175,7 +161,8 @@ impl Entry {
         if !over_connect(&origin) || over_connect(&self.session.origin) {
             self.session.label = label;
         }
-        let gone = self.gives_way(&origin);
+        let ways = self.origins();
+        let gone = gives_way(&ways, &origin, meant).map(str::to_owned);
         if self.ways.is_empty() {
             self.insert(self.session.origin.clone(), Token::default());
         }

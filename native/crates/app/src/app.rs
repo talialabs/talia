@@ -515,6 +515,8 @@ pub struct Pairing {
     pub filled: Option<(String, Millis)>,
     /// The only machine this page pairs with, and its name: a code asked for one thread's machine.
     pub expected: Option<(String, String)>,
+    /// "Pair again" was pressed at this way to this machine: another address takes its place.
+    pub(crate) again: Option<(String, String)>,
     /// The request this page waits for, by its number in `machines.asking`.
     asked: Option<u64>,
 }
@@ -1450,7 +1452,7 @@ impl App {
             match answer {
                 Err(reason) => pairing.phase = Phase::Refused(reason),
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
-                Ok(session) => match self.store.elsewhere(&session) {
+                Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
                     Some(was) => {
                         let session = Box::new(session);
                         let asked = (self.clock)();

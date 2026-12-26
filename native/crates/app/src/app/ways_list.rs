@@ -3,15 +3,16 @@
 //! in upstream's `connection/registry.ts`). Upstream offers no removal of the last one, as the
 //! server would go with it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rune::Tx;
 use talia_native_client::Machine;
 use talia_native_client::routes::Kind;
 use talia_native_client::ssh::over_ssh;
 
-use super::App;
+use super::notices::Notice;
 use super::server_ways::Unused;
+use super::{App, machines};
 
 /// What is done with the ways, by the environment id of their server.
 #[derive(Default)]
@@ -22,6 +23,8 @@ pub struct State {
     removing: Option<(String, String)>,
     /// The order that a drag gives them until it is let go.
     dragged: Option<(String, Vec<String>)>,
+    /// The newest order that is on its way to the file, and how many are.
+    wished: HashMap<String, (Vec<String>, u32)>,
 }
 
 impl State {
@@ -29,6 +32,20 @@ impl State {
         self.open.remove(environment_id);
         self.removing.take_if(|(of, _)| of == environment_id);
         self.dragged.take_if(|(of, _)| of == environment_id);
+    }
+}
+
+impl machines::State {
+    /// What was read may be older than the last press, which the file gets soon.
+    pub(super) fn keep_wished_order(&mut self) {
+        for (id, (wished, _)) in &self.routes.wished {
+            if let Some(ways) = self.ways.get_mut(id)
+                && ways.len() == wished.len()
+                && ways.iter().all(|way| wished.contains(way))
+            {
+                ways.clone_from(wished);
+            }
+        }
     }
 }
 
@@ -110,7 +127,7 @@ impl App {
     }
 
     /// A way is not saved any more.
-    fn goes_without(&mut self, environment_id: &str, way: &str) {
+    pub(super) fn goes_without(&mut self, environment_id: &str, way: &str) {
         let known = |app: &Self| {
             let mut known = app.machines.known.iter();
             { known.find(|one| one.environment_id == environment_id) }.cloned()
@@ -183,13 +200,33 @@ impl App {
             return;
         }
         self.machines.ways.insert(id.clone(), ways.clone());
+        let wished = &mut self.machines.routes.wished;
+        let under_way = wished.get(&id).map_or(0, |(_, count)| *count);
+        wished.insert(id.clone(), (ways.clone(), under_way + 1));
+        let of = id.clone();
         self.keep(
             None,
-            move |store| store.order_ways(&id, &ways),
-            |app, kept, _| {
+            move |store| store.order_ways(&of, &ways),
+            move |app, kept, _| {
+                let wished = &mut app.machines.routes.wished;
+                if let Some((_, count)) = wished.get_mut(&id) {
+                    *count -= 1;
+                    if *count == 0 {
+                        wished.remove(&id);
+                    }
+                }
                 app.read_machines();
-                if let Err(error) = kept {
-                    app.say(format!("Could not keep the order of the routes: {error}"));
+                match kept {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        let words = "They were changed at the same time. The list shows them as \
+                                     they are now.";
+                        let notice = Notice::warning("The order of the routes was not kept");
+                        app.notify_shown(notice.text(words));
+                    }
+                    Err(error) => {
+                        app.say(format!("Could not keep the order of the routes: {error}"));
+                    }
                 }
             },
         );

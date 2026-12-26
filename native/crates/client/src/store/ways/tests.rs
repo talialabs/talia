@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::super::{Store, Vault};
 use super::*;
+use crate::pull_sharing::{Permission, permission_of};
 
 const CONNECT: &str = "https://0123456789abcdef.connect.invalid";
 
@@ -98,7 +99,7 @@ fn what_cannot_be_understood_of_the_ways_loses_no_machine() {
 #[test]
 fn a_way_that_is_paired_takes_the_place_of_the_one_before() {
     let mut entry = entry(two_ways());
-    entry.take(session("http://192.168.1.10:3773", "another"));
+    entry.take(session("http://192.168.1.10:3773", "another"), None);
     assert_eq!(
         entry.session,
         session("http://192.168.1.10:3773", "another")
@@ -111,7 +112,7 @@ fn a_way_that_is_paired_takes_the_place_of_the_one_before() {
 
     let mut only = Entry::from(session(CONNECT, "talia-connect"));
     assert!(!only.leave_account());
-    only.take(session("http://desk:3773", "made-up"));
+    only.take(session("http://desk:3773", "made-up"), None);
     assert_eq!(only.session, session("http://desk:3773", "made-up"));
     assert_eq!(only.origins(), ["http://desk:3773", CONNECT]);
 }
@@ -185,19 +186,38 @@ fn one_over_ssh_takes_the_place_of_one_over_ssh() {
     const ONE: &str = "http://one.ssh.invalid";
     const OTHER: &str = "http://other.ssh.invalid";
     let mut entry = entry(three_ways());
-    assert_eq!(entry.gives_way(ONE).as_deref(), Some(LAN));
-    assert_eq!(entry.gives_way(TAILNET).as_deref(), Some(TAILNET));
-    entry.take(session(ONE, "over ssh"));
+    assert_eq!(gives_way(&entry.origins(), ONE, None), Some(LAN));
+    assert_eq!(gives_way(&entry.origins(), TAILNET, None), Some(TAILNET));
+    entry.take(session(ONE, "over ssh"), None);
     assert_eq!(entry.origins(), [TAILNET, ONE, CONNECT]);
-    assert_eq!(entry.gives_way(OTHER).as_deref(), Some(ONE));
-    entry.take(session(OTHER, "over another"));
+    assert_eq!(gives_way(&entry.origins(), OTHER, None), Some(ONE));
+    entry.take(session(OTHER, "over another"), None);
     assert_eq!(entry.origins(), [TAILNET, OTHER, CONNECT]);
     // Paired once more at its own address, a way alone gets the new token.
-    entry.take(session(OTHER, "once more"));
+    entry.take(session(OTHER, "once more"), None);
     assert_eq!(entry.origins(), [TAILNET, OTHER, CONNECT]);
     let own = entry.own();
     assert_eq!(own[0], session(TAILNET, "of the tailnet"));
     assert_eq!(own[1], session(OTHER, "once more"));
+}
+
+/// "Pair again" at one of several ways, with a link that has another address.
+#[test]
+fn the_way_that_was_meant_gives_its_place_and_no_other() {
+    let new = "https://studio.example.com";
+    let mut one = entry(three_ways());
+    one.take(session(new, "a new one"), Some(TAILNET));
+    assert_eq!(one.origins(), [LAN, new, CONNECT]);
+    assert_eq!(one.session, session(LAN, "of the lan"));
+    // It went meanwhile: then nothing else goes for it.
+    let mut one = entry(three_ways());
+    one.take(session(new, "a new one"), Some("http://desk:3773"));
+    assert_eq!(one.origins(), [LAN, TAILNET, new, CONNECT]);
+    // At the address of another one, that one is paired anew.
+    let mut one = entry(three_ways());
+    one.take(session(LAN, "once more"), Some(TAILNET));
+    assert_eq!(one.origins(), [LAN, TAILNET, CONNECT]);
+    assert_eq!(one.session, session(LAN, "once more"));
 }
 
 #[derive(Debug, Default)]
@@ -333,4 +353,72 @@ fn a_way_goes_with_its_own_token_and_a_refusal_is_not_followed_by_another_questi
     assert!(store.remove_way("studio", CONNECT).expect("the file"));
     assert!(!store.remove_way("studio", LAN).expect("the file"));
     assert_eq!(store.load().expect("open"), session(LAN, "of the lan"));
+}
+
+/// Trust for pull requests belongs to all addresses of a machine (`pullRequestRoutingConnectionKey`).
+#[test]
+fn trust_stays_in_another_order_and_goes_with_an_address_for_good() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("app"));
+    store.make_folder().expect("a folder");
+    let file = json!({ "current": "studio", "sessions": [three_ways()] });
+    std::fs::write(store.file(), file.to_string()).expect("written");
+    let trusted = || {
+        let ways = store.machines_by_way().1["studio"].clone();
+        permission_of(&store.pull_sharing(), "studio", &ways)
+    };
+    let trust = || {
+        let ways = store.machines_by_way().1["studio"].clone();
+        let kept = store.keep_pull_sharing("studio", &ways, Permission::Read);
+        kept.expect("kept");
+        assert_eq!(trusted(), Permission::Read);
+    };
+    trust();
+    let other = order([CONNECT, TAILNET, LAN]);
+    assert!(store.order_ways("studio", &other).expect("the file"));
+    assert_eq!(trusted(), Permission::Read);
+    // Paired once more at the same address, it is reached as before.
+    store.save(&session(LAN, "once more")).expect("saved");
+    assert_eq!(trusted(), Permission::Read);
+
+    assert!(store.remove_way("studio", TAILNET).expect("the file"));
+    assert_eq!(trusted(), Permission::Off);
+    // Neither does the same address bring it back.
+    let mut back = store.read().expect("the file");
+    let entry = back.of_mut("studio").expect("it is saved");
+    entry.take(session(TAILNET, "again"), Some("none"));
+    store.write(&mut back, true).expect("written");
+    assert_eq!(store.machines_by_way().1["studio"].len(), 3);
+    assert_eq!(trusted(), Permission::Off);
+    assert_eq!(store.pull_sharing(), []);
+
+    trust();
+    let left = store.leave_account("studio", CONNECT).expect("the file");
+    assert_eq!(left, crate::store::Left::Way);
+    assert_eq!(store.pull_sharing(), []);
+    trust();
+    store
+        .save(&session("http://desk:3773", "moved"))
+        .expect("saved");
+    assert_eq!(store.pull_sharing(), []);
+}
+
+#[test]
+fn a_way_that_could_not_be_taken_out_of_the_file_keeps_its_token() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let ring = Arc::new(Ring::default());
+    let store = Store::new(folder.path().join("app")).kept_in(ring.clone());
+    store.make_folder().expect("a folder");
+    let file = json!({ "current": "studio", "sessions": [three_ways()] });
+    std::fs::write(store.file(), file.to_string()).expect("written");
+    store.settle().expect("settled");
+    // Nothing can be written there.
+    let next = super::super::beside(&store.file(), "new");
+    std::fs::create_dir_all(next.join("in the way")).expect("a folder");
+    store.remove_way("studio", LAN).expect_err("not written");
+    assert_eq!(store.load().expect("open"), session(LAN, "of the lan"));
+    std::fs::remove_dir_all(next).expect("gone");
+    assert!(store.remove_way("studio", LAN).expect("the file"));
+    let left = ring.0.lock().expect("the entries").clone();
+    assert_eq!(left.into_values().collect::<Vec<_>>(), ["of the tailnet"]);
 }
