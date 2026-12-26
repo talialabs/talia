@@ -1,0 +1,393 @@
+//! The ways to one machine: what each is called, where a new one goes among them, and which one is
+//! tried when. Upstream: `connection/routes.ts` and `connectOverRoutes` in `connection/driver.ts`;
+//! `tests/upstream/routes.mjs` runs both and `expected/routes.json` is what they say.
+//!
+//! A way is known by the address it is saved under. That of a way over Talia Connect names the
+//! sign-in ([`crate::connect::over_connect`]), so there is one for each machine at most, and one of
+//! a sign-in that is over is another way than that of the next.
+
+use std::collections::HashSet;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use url::Url;
+
+use crate::connect::over_connect;
+use crate::machines_map::way;
+use crate::ssh::over_ssh;
+
+/// How a machine is reached, the nearest first (`ROUTE_KIND_RANK`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Loopback,
+    Lan,
+    Tailnet,
+    Vpn,
+    Public,
+    Ssh,
+    Connect,
+}
+
+impl Kind {
+    /// Of a saved address.
+    #[must_use]
+    pub fn of(saved: &str) -> Self {
+        if over_connect(saved) {
+            return Self::Connect;
+        }
+        if over_ssh(saved) {
+            return Self::Ssh;
+        }
+        match way(saved) {
+            "This device" => Self::Loopback,
+            "LAN" => Self::Lan,
+            "Tailscale" => Self::Tailnet,
+            "VPN" => Self::Vpn,
+            _ => Self::Public,
+        }
+    }
+
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Loopback => 0,
+            Self::Lan => 1,
+            Self::Tailnet | Self::Vpn => 2,
+            Self::Public => 3,
+            Self::Ssh => 4,
+            Self::Connect => 5,
+        }
+    }
+}
+
+/// What a way is called (`connectionRouteLabelText`). One over SSH is named by whoever knows its
+/// host.
+#[must_use]
+pub fn label(saved: &str) -> String {
+    match Kind::of(saved) {
+        Kind::Connect => "Talia Connect".to_owned(),
+        Kind::Loopback => "This device".to_owned(),
+        Kind::Lan => "LAN".to_owned(),
+        // Tailscale Serve answers on the machine's name; its plain address is another way.
+        Kind::Tailnet if saved.starts_with("https:") => "Tailscale HTTPS".to_owned(),
+        Kind::Tailnet => "Tailscale".to_owned(),
+        Kind::Vpn => "VPN".to_owned(),
+        Kind::Ssh => "SSH".to_owned(),
+        Kind::Public => {
+            let host = Url::parse(saved).ok();
+            let host = host.as_ref().and_then(Url::host_str).map(str::to_owned);
+            host.unwrap_or_else(|| "Remote link".to_owned())
+        }
+    }
+}
+
+/// Where a way that was just added goes among the others: before those that are farther, and first
+/// among its own kind, so that what was just paired is what connects (`upsertRoute`).
+#[must_use]
+pub fn place<'a>(saved: impl IntoIterator<Item = &'a str>, new: &str) -> usize {
+    let kind = Kind::of(new);
+    let mut count = 0;
+    for one in saved {
+        let one = Kind::of(one);
+        if one.rank() > kind.rank() || one == kind {
+            return count;
+        }
+        count += 1;
+    }
+    count
+}
+
+/// How long a way has to say that the machine is there.
+pub(crate) const CHECK: Duration = Duration::from_millis(2_500);
+/// The ways before the last have this long between them, so that a connection over the account does
+/// not wait for a network the device has left.
+const HEAD_START: Duration = Duration::from_millis(500);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Check {
+    Answered,
+    Silent,
+    /// There is nothing to ask before the way is tried.
+    Unchecked,
+}
+
+/// What a failure of one way says about the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Class {
+    /// It may work later.
+    Later,
+    /// The machine, or whoever answers there, refuses.
+    Refused,
+    /// The same, and it refuses this device's sign-in.
+    NotTaken,
+    /// The account refuses. It cannot explain why the machine itself was not reached.
+    ByAccount,
+    /// The machine is of another version, on every way.
+    Unsupported,
+}
+
+pub(crate) trait Dial {
+    type Up;
+    type Error;
+    /// Runs beside what is tried meanwhile. It sends nothing of the session.
+    fn check(&self, at: usize) -> impl Future<Output = Check> + Send + 'static;
+    fn connect(&self, at: usize) -> impl Future<Output = Result<Self::Up, Self::Error>>;
+    fn class(&self, at: usize, error: &Self::Error) -> Class;
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Plan {
+    /// Tried only when no other one works.
+    pub(crate) cooled: HashSet<usize>,
+    /// It is tried by itself, before those of its kind.
+    pub(crate) prior: Option<usize>,
+    /// How many attempts there were before: each begins with another one of the silent ways.
+    pub(crate) offset: usize,
+}
+
+/// What came of an attempt over all ways, beside the connection or why there is none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Tried {
+    /// In the order they were tried.
+    pub(crate) ways: Vec<usize>,
+    /// Those that do not take this device's sign-in.
+    pub(crate) not_taken: Vec<usize>,
+}
+
+/// Tries the ways in `order` until one connects. The error is the one that says most.
+pub(crate) async fn connect<D: Dial>(
+    dial: &D,
+    kinds: &[Kind],
+    order: &[usize],
+    plan: &Plan,
+) -> (Result<(usize, D::Up), Option<D::Error>>, Tried) {
+    let mut attempt = Attempt {
+        dial,
+        kinds,
+        plan,
+        tried: Tried::default(),
+        errors: Vec::new(),
+        later: None,
+        first_later: None,
+        refused: None,
+        by_account: None,
+    };
+    let (ready, cooled): (Vec<usize>, Vec<usize>) =
+        { order.iter() }.partition(|at| !plan.cooled.contains(at));
+    let tiers = if ready.is_empty() || cooled.is_empty() {
+        vec![order.to_vec()]
+    } else {
+        vec![ready, cooled]
+    };
+    let mut landed = None;
+    for tier in &tiers {
+        match attempt.tier(tier).await {
+            Next::Up(at, up) => landed = Some(Ok((at, up))),
+            Next::End(error) => landed = Some(Err(error)),
+            Next::On => {}
+        }
+        if landed.is_some() {
+            break;
+        }
+    }
+    let landed = landed.unwrap_or_else(|| {
+        Err(attempt
+            .later
+            .or(attempt.refused)
+            .or(attempt.first_later)
+            .or(attempt.by_account)
+            .unwrap_or_default())
+    });
+    let landed = landed.map_err(|at| {
+        let mut errors = attempt.errors.into_iter();
+        errors.nth(at)
+    });
+    (landed, attempt.tried)
+}
+
+enum Next<U> {
+    Up(usize, U),
+    /// No other way is tried: the error with this number is why.
+    End(usize),
+    On,
+}
+
+/// Errors are numbers of [`Attempt::errors`].
+struct Attempt<'a, D: Dial> {
+    dial: &'a D,
+    kinds: &'a [Kind],
+    plan: &'a Plan,
+    tried: Tried,
+    errors: Vec<D::Error>,
+    later: Option<usize>,
+    /// Stays when `later` is set aside, so that a refusal of the account never ends the tries.
+    first_later: Option<usize>,
+    refused: Option<usize>,
+    by_account: Option<usize>,
+}
+
+impl<D: Dial> Attempt<'_, D> {
+    /// One way. `later` is set when it may work later.
+    async fn one(&mut self, at: usize, later: &mut bool) -> Next<D::Up> {
+        self.tried.ways.push(at);
+        let error = match self.dial.connect(at).await {
+            Ok(up) => return Next::Up(at, up),
+            Err(error) => error,
+        };
+        let class = self.dial.class(at, &error);
+        let number = self.errors.len();
+        self.errors.push(error);
+        match class {
+            Class::Later => {
+                self.later.get_or_insert(number);
+                self.first_later.get_or_insert(number);
+                *later = true;
+            }
+            Class::ByAccount => {
+                self.by_account.get_or_insert(number);
+            }
+            Class::Refused | Class::NotTaken => {
+                self.refused.get_or_insert(number);
+            }
+            Class::Unsupported => return Next::End(number),
+        }
+        if class == Class::NotTaken {
+            self.tried.not_taken.push(at);
+        }
+        Next::On
+    }
+
+    fn was_refused(&self) -> bool {
+        self.refused.is_some() || self.by_account.is_some()
+    }
+
+    async fn tier(&mut self, ways: &[usize]) -> Next<D::Up> {
+        let mut later = false;
+        if let [only] = ways
+            && (!self.was_refused() || self.later.is_some())
+        {
+            return self.one(*only, &mut later).await;
+        }
+        let mut checks: Vec<Checking> = { ways.iter() }
+            .map(|at| Checking::Runs(tokio::spawn(self.dial.check(*at))))
+            .collect();
+        let mut head_start = Box::pin(tokio::time::sleep(HEAD_START));
+        let mut silent = Vec::new();
+        let mut still = Vec::new();
+        let mut start = 0;
+        while start < ways.len() {
+            let mut end = start + 1;
+            if self.plan.prior != Some(ways[start]) {
+                let kind = self.kinds[ways[start]];
+                while end < ways.len() && self.kinds[ways[end]] == kind {
+                    end += 1;
+                }
+            }
+            // Those of one kind race, so that the one that is there does not wait for the other.
+            let mut pending: Vec<usize> = (start..end).collect();
+            while !pending.is_empty() {
+                let answered = tokio::select! {
+                    biased;
+                    answered = first(&mut checks, &pending) => Some(answered),
+                    () = &mut head_start => None,
+                };
+                let Some((position, check)) = answered else {
+                    silent.append(&mut pending);
+                    break;
+                };
+                let index = pending.remove(position);
+                if check == Check::Silent {
+                    silent.push(index);
+                    continue;
+                }
+                match self.one(ways[index], &mut later).await {
+                    Next::On => {}
+                    ended => return ended,
+                }
+            }
+            start = end;
+        }
+        while !silent.is_empty() {
+            let (position, check) = first(&mut checks, &silent).await;
+            let index = silent.remove(position);
+            if check == Check::Silent {
+                still.push(index);
+                continue;
+            }
+            match self.one(ways[index], &mut later).await {
+                Next::On => {}
+                ended => return ended,
+            }
+        }
+        still.sort_unstable();
+        if !still.is_empty() {
+            let offset = self.plan.offset % still.len();
+            still.rotate_left(offset);
+        }
+        for index in still {
+            // The next attempt comes to it sooner than this one would.
+            if later {
+                break;
+            }
+            let had_later = self.later.is_some();
+            match self.one(ways[index], &mut later).await {
+                Next::On => {}
+                ended => return ended,
+            }
+            // One that never answered cannot explain why one that answered refused.
+            if !had_later && self.was_refused() {
+                self.later = None;
+            }
+            if !had_later && self.refused.is_some() {
+                later = false;
+            }
+        }
+        Next::On
+    }
+}
+
+/// A check that runs by itself, and is given up when nobody waits for it any more.
+enum Checking {
+    Runs(tokio::task::JoinHandle<Check>),
+    Done(Check),
+}
+
+impl Checking {
+    fn poll(&mut self, context: &mut Context<'_>) -> Poll<Check> {
+        if let Self::Runs(task) = self {
+            let Poll::Ready(check) = Pin::new(task).poll(context) else {
+                return Poll::Pending;
+            };
+            *self = Self::Done(check.unwrap_or(Check::Silent));
+        }
+        match self {
+            Self::Done(check) => Poll::Ready(*check),
+            Self::Runs(_) => Poll::Pending,
+        }
+    }
+}
+
+impl Drop for Checking {
+    fn drop(&mut self) {
+        if let Self::Runs(task) = self {
+            task.abort();
+        }
+    }
+}
+
+/// The first of these checks that is over, by its place in `of`.
+async fn first(checks: &mut [Checking], of: &[usize]) -> (usize, Check) {
+    std::future::poll_fn(|context| {
+        for (position, index) in of.iter().enumerate() {
+            if let Poll::Ready(check) = checks[*index].poll(context) {
+                return Poll::Ready((position, check));
+            }
+        }
+        Poll::Pending
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests;

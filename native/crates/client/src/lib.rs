@@ -189,6 +189,7 @@ pub mod restoring;
 pub mod retry;
 pub mod review;
 pub mod rewind;
+pub mod routes;
 pub mod row_layout;
 pub mod rpc;
 pub mod saved_views;

@@ -1,0 +1,1167 @@
+{
+ "names": [
+  {
+   "address": "http://192.168.1.10:3773",
+   "kind": "lan",
+   "label": "LAN"
+  },
+  {
+   "address": "https://desk.tail1234.ts.net",
+   "kind": "tailnet",
+   "label": "Tailscale HTTPS"
+  },
+  {
+   "address": "http://desk.tail1234.ts.net:3773",
+   "kind": "tailnet",
+   "label": "Tailscale"
+  },
+  {
+   "address": "http://100.80.1.2:3773",
+   "kind": "vpn",
+   "label": "VPN"
+  },
+  {
+   "address": "https://desk.example.com",
+   "kind": "public",
+   "label": "desk.example.com"
+  },
+  {
+   "address": "http://127.0.0.1:3773",
+   "kind": "loopback",
+   "label": "This device"
+  },
+  {
+   "address": "http://localhost:3773",
+   "kind": "loopback",
+   "label": "This device"
+  },
+  {
+   "address": "http://desk.lan:3773",
+   "kind": "lan",
+   "label": "LAN"
+  },
+  {
+   "address": "http://desk:3773",
+   "kind": "lan",
+   "label": "LAN"
+  },
+  {
+   "address": "http://desk.local:3773",
+   "kind": "lan",
+   "label": "LAN"
+  },
+  {
+   "address": "connect",
+   "kind": "relay",
+   "label": "T3 Connect"
+  },
+  {
+   "address": "ssh",
+   "kind": "ssh",
+   "label": "SSH"
+  }
+ ],
+ "added": [
+  {
+   "saved": [],
+   "add": "http://192.168.1.10:3773",
+   "routes": [
+    "http://192.168.1.10:3773"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773"
+   ],
+   "add": "connect",
+   "routes": [
+    "http://192.168.1.10:3773",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "connect"
+   ],
+   "add": "http://192.168.1.10:3773",
+   "routes": [
+    "http://192.168.1.10:3773",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "ssh"
+   ],
+   "add": "connect",
+   "routes": [
+    "ssh",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "connect"
+   ],
+   "add": "ssh",
+   "routes": [
+    "ssh",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "connect"
+   ],
+   "add": "http://10.0.0.7:3773",
+   "routes": [
+    "http://10.0.0.7:3773",
+    "http://192.168.1.10:3773",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "connect"
+   ],
+   "add": "https://desk.tail1234.ts.net",
+   "routes": [
+    "http://192.168.1.10:3773",
+    "https://desk.tail1234.ts.net",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "https://desk.tail1234.ts.net",
+    "connect"
+   ],
+   "add": "http://100.80.1.2:3773",
+   "routes": [
+    "https://desk.tail1234.ts.net",
+    "http://100.80.1.2:3773",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "http://100.80.1.2:3773",
+    "connect"
+   ],
+   "add": "https://desk.tail1234.ts.net",
+   "routes": [
+    "http://100.80.1.2:3773",
+    "https://desk.tail1234.ts.net",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "https://desk.example.com",
+    "ssh",
+    "connect"
+   ],
+   "add": "https://desk.tail1234.ts.net",
+   "routes": [
+    "http://192.168.1.10:3773",
+    "https://desk.tail1234.ts.net",
+    "https://desk.example.com",
+    "ssh",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "https://desk.example.com",
+    "ssh",
+    "connect"
+   ],
+   "add": "http://127.0.0.1:3773",
+   "routes": [
+    "http://127.0.0.1:3773",
+    "http://192.168.1.10:3773",
+    "https://desk.example.com",
+    "ssh",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "https://desk.example.com",
+    "ssh",
+    "connect"
+   ],
+   "add": "https://desk.example.com",
+   "routes": [
+    "http://192.168.1.10:3773",
+    "https://desk.example.com",
+    "ssh",
+    "connect"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "connect"
+   ],
+   "add": "http://192.168.1.10:3773",
+   "routes": [
+    "http://192.168.1.10:3773",
+    "connect"
+   ]
+  }
+ ],
+ "signedOut": [
+  {
+   "saved": [
+    "connect"
+   ],
+   "routes": []
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "connect"
+   ],
+   "routes": [
+    "http://192.168.1.10:3773"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773",
+    "ssh",
+    "connect"
+   ],
+   "routes": [
+    "http://192.168.1.10:3773",
+    "ssh"
+   ]
+  },
+  {
+   "saved": [
+    "http://192.168.1.10:3773"
+   ],
+   "routes": [
+    "http://192.168.1.10:3773"
+   ]
+  }
+ ],
+ "attempts": [
+  {
+   "name": "one way is not asked before",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "one way that fails",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "failed": "later"
+  },
+  {
+   "name": "the first that answers",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "a silent one waits for the head start",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    }
+   ],
+   "after": 500,
+   "up": "connect",
+   "notTaken": []
+  },
+  {
+   "name": "it answers just in time",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 300,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 300
+    }
+   ],
+   "after": 300,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "it answers too late",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 900,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    }
+   ],
+   "after": 500,
+   "up": "connect",
+   "notTaken": []
+  },
+  {
+   "name": "too late, and the account does not work",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 900,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "later"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    },
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 900
+    }
+   ],
+   "after": 900,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "never, and the account does not work",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "later"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    }
+   ],
+   "after": 2500,
+   "failed": "later"
+  },
+  {
+   "name": "never, and the account refuses",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "by-account"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    },
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "failed": "later"
+  },
+  {
+   "name": "never asked, though it is there",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "by-account"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    },
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "another machine is there",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "up",
+     "other": true
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "connect",
+   "notTaken": []
+  },
+  {
+   "name": "two share the head start",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    }
+   ],
+   "after": 500,
+   "up": "connect",
+   "notTaken": []
+  },
+  {
+   "name": "two of one kind race",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "http://10.0.0.7:3773",
+     "check": 200,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://10.0.0.7:3773",
+     "after": 200
+    }
+   ],
+   "after": 200,
+   "up": "http://10.0.0.7:3773",
+   "notTaken": []
+  },
+  {
+   "name": "the faster of one kind",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 300,
+     "connect": "up"
+    },
+    {
+     "way": "http://10.0.0.7:3773",
+     "check": 100,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://10.0.0.7:3773",
+     "after": 100
+    }
+   ],
+   "after": 100,
+   "up": "http://10.0.0.7:3773",
+   "notTaken": []
+  },
+  {
+   "name": "this one before its kind",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 300,
+     "connect": "up"
+    },
+    {
+     "way": "http://10.0.0.7:3773",
+     "check": 100,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {
+    "prior": "http://192.168.1.10:3773"
+   },
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 300
+    }
+   ],
+   "after": 300,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "ssh is before the account",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "ssh",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "ssh",
+     "after": 500
+    }
+   ],
+   "after": 500,
+   "up": "ssh",
+   "notTaken": []
+  },
+  {
+   "name": "ssh does not work",
+   "ways": [
+    {
+     "way": "ssh",
+     "check": 0,
+     "connect": "later"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "ssh",
+     "after": 0
+    },
+    {
+     "way": "connect",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "connect",
+   "notTaken": []
+  },
+  {
+   "name": "the machine refuses the device",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "not-taken"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    },
+    {
+     "way": "connect",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "connect",
+   "notTaken": [
+    "http://192.168.1.10:3773"
+   ]
+  },
+  {
+   "name": "it refuses, and so does the account",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "not-taken"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "by-account"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    },
+    {
+     "way": "connect",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "failed": "not-taken"
+  },
+  {
+   "name": "it refuses, and the account fails",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "not-taken"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "later"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    },
+    {
+     "way": "connect",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "failed": "later"
+  },
+  {
+   "name": "another version ends it",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "unsupported"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "failed": "unsupported"
+  },
+  {
+   "name": "a cooled one is last",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {
+    "cooled": [
+     "http://192.168.1.10:3773"
+    ]
+   },
+   "tried": [
+    {
+     "way": "connect",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "connect",
+   "notTaken": []
+  },
+  {
+   "name": "a cooled one after all",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "later"
+    }
+   ],
+   "plan": {
+    "cooled": [
+     "http://192.168.1.10:3773"
+    ]
+   },
+   "tried": [
+    {
+     "way": "connect",
+     "after": 0
+    },
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "a cooled one after a refusal",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "by-account"
+    }
+   ],
+   "plan": {
+    "cooled": [
+     "http://192.168.1.10:3773"
+    ]
+   },
+   "tried": [
+    {
+     "way": "connect",
+     "after": 0
+    },
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "all are cooled",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "up"
+    }
+   ],
+   "plan": {
+    "cooled": [
+     "http://192.168.1.10:3773",
+     "connect"
+    ]
+   },
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    }
+   ],
+   "after": 0,
+   "up": "http://192.168.1.10:3773",
+   "notTaken": []
+  },
+  {
+   "name": "the silent ones by turns: first",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": null,
+     "connect": "later"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "failed": "later"
+  },
+  {
+   "name": "the silent ones by turns: second",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": null,
+     "connect": "later"
+    }
+   ],
+   "plan": {
+    "offset": 1
+   },
+   "tried": [
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "failed": "later"
+  },
+  {
+   "name": "the silent ones by turns: third",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": null,
+     "connect": "later"
+    }
+   ],
+   "plan": {
+    "offset": 2
+   },
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "failed": "later"
+  },
+  {
+   "name": "silent, silent, refused",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "by-account"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    },
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "failed": "later"
+  },
+  {
+   "name": "refused, silent, silent",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "refused"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.example.com",
+     "check": null,
+     "connect": "later"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 2500
+    },
+    {
+     "way": "https://desk.example.com",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "failed": "refused"
+  },
+  {
+   "name": "refused, and the silent one is there",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 0,
+     "connect": "refused"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": null,
+     "connect": "later"
+    },
+    {
+     "way": "https://desk.example.com",
+     "check": null,
+     "connect": "up"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "after": 0
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 2500
+    },
+    {
+     "way": "https://desk.example.com",
+     "after": 2500
+    }
+   ],
+   "after": 2500,
+   "up": "https://desk.example.com",
+   "notTaken": []
+  },
+  {
+   "name": "the late ones as they come",
+   "ways": [
+    {
+     "way": "http://192.168.1.10:3773",
+     "check": 1500,
+     "connect": "up"
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "check": 900,
+     "connect": "up"
+    },
+    {
+     "way": "connect",
+     "check": 0,
+     "connect": "later"
+    }
+   ],
+   "plan": {},
+   "tried": [
+    {
+     "way": "connect",
+     "after": 500
+    },
+    {
+     "way": "https://desk.tail1234.ts.net",
+     "after": 900
+    }
+   ],
+   "after": 900,
+   "up": "https://desk.tail1234.ts.net",
+   "notTaken": []
+  }
+ ]
+}
