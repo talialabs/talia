@@ -5,6 +5,7 @@ use std::sync::Arc;
 use talia_native_client::Machine;
 use talia_native_client::client::InUse;
 use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
+use talia_native_client::machines_map::{Focus, node_id};
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -44,6 +45,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-own-shut-dark", |app| own_shut(app, true)),
     ("connect-routes-list", |app| routes_list(app, false)),
     ("connect-routes-list-dark", |app| routes_list(app, true)),
+    ("connect-routes-details", |app| routes_details(app, false)),
+    ("connect-routes-details-dark", |app| {
+        routes_details(app, true)
+    }),
     ("connect-routes-remove", |app| routes_remove(app, false)),
     ("connect-routes-remove-dark", |app| routes_remove(app, true)),
     ("connect-first", |app| first(app, false)),
@@ -213,6 +218,13 @@ fn routes_list(app: &mut App, dark: bool) {
     app.machines
         .has_ways("workshop", ways.chain(over_account).collect());
     app.toggle_ways("workshop");
+}
+
+/// The same in the details of the map.
+fn routes_details(app: &mut App, dark: bool) {
+    routes_list(app, dark);
+    app.machines.map.as_list = false;
+    app.choose_on_map(Focus::Node(node_id("workshop")));
 }
 
 fn routes_remove(app: &mut App, dark: bool) {

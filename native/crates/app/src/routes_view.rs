@@ -1,19 +1,22 @@
 //! The list of the ways to a saved server, in its row and in its details on the map
 //! (`EnvironmentRoutesList.tsx`).
 
-use rune::{Cursor, Drag, El, Phase, Tx, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, row, text};
 use talia_native_client::Machine;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::App;
 use crate::app::ways_list::Listed;
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::opened;
-use crate::queue_view::sign;
-use crate::{icons, keys, sidebar};
+use crate::{icons, keys};
 
 /// How high a way is that has nothing more to say: a drag counts in these.
 const ROW: f32 = 44.0;
+
+/// Where the words of a way begin, behind its grip.
+const INSIDE: f32 = 32.0;
 
 /// "2 routes", which shows and hides them.
 pub(crate) fn toggle(look: &Look, app: &App, machine: &Machine) -> El {
@@ -30,18 +33,26 @@ pub(crate) fn toggle(look: &Look, app: &App, machine: &Machine) -> El {
     } else {
         &icons::CHEVRON_DOWN
     };
-    row()
+    let label = format!("{words} to {}", machine.label);
+    Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Micro)
+        .trailing(drawn)
+        .build(look.paint())
         .key(format!("machine-routes:{id}"))
-        .role("button")
-        .label(format!("{words} to {}", machine.label))
+        .label(label)
         .expanded(open)
-        .focusable(true)
-        .press_on_return()
-        .gap(2.0)
-        .items_center()
-        .child(text(words).font(TINY_MEDIUM).color(look.muted))
-        .child(icon(drawn, 12.0).color(look.muted))
         .on_press(move |app: &mut App| app.toggle_ways(&id))
+        .press_on_return()
+}
+
+fn sign(look: &Look, drawn: &'static Icon, name: String, on: bool) -> El {
+    IconButton::new(drawn, name)
+        .variant(Variant::GhostMuted)
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .disabled(!on)
+        .build(look.paint())
 }
 
 /// All ways to a server, the preferred one first.
@@ -74,6 +85,14 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         unused,
     } = way;
     let several = count > 1;
+    let said = match unused {
+        Some(unused) => Some((unused.words, unused.pair)),
+        None if refused && address.is_some() => {
+            let words = "The host refused this device's sign-in. Pair this address again.";
+            Some((words.to_owned(), true))
+        }
+        None => None,
+    };
     let name = col()
         .grow(1.0)
         .min_w(0.0)
@@ -98,9 +117,8 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
                 .truncate()
         }));
     let button = |key: &str, words: String, drawn, on: bool| {
-        sign(look, drawn, on)
+        sign(look, drawn, words.clone(), on)
             .key(format!("route-{key}:{saved}"))
-            .label(words.clone())
             .help(words)
             .help_above()
             .press_on_return()
@@ -115,7 +133,7 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         let (id, saved) = (id.to_owned(), saved.clone());
         match on {
             true => button.on_press(move |app: &mut App| app.move_way(&id, &saved, down)),
-            false => button.disabled(true),
+            false => button,
         }
     };
     let removes = || {
@@ -141,36 +159,14 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         .key(format!("route:{saved}"))
         .role("listitem")
         .child(line)
-        .children(help(
-            look,
-            id,
-            &saved,
-            &label,
-            address.is_some(),
-            refused,
-            unused,
-        ))
+        .children(said.map(|(words, pair)| {
+            help(look, id, &saved, &label, words, pair).pl(if several { INSIDE } else { 0.0 })
+        }))
         .children(asks.then(|| question(look, id, &saved, &label, address.as_deref())))
 }
 
 /// Why a way is not used, and what helps.
-fn help(
-    look: &Look,
-    id: &str,
-    saved: &str,
-    label: &str,
-    has_address: bool,
-    refused: bool,
-    unused: Option<crate::app::server_ways::Unused>,
-) -> Option<El> {
-    let (words, pair) = match unused {
-        Some(unused) => (unused.words, unused.pair),
-        None if refused && has_address => {
-            let words = "The host refused this device's sign-in. Pair this address again.";
-            (words.to_owned(), true)
-        }
-        None => return None,
-    };
+fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bool) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
     let button = if pair {
         of_row(
@@ -189,26 +185,22 @@ fn help(
         )
         .on_press(move |app: &mut App| app.begin_own_ways(&id))
     };
-    let help = col()
+    col()
         .pb(8.0)
         .gap(4.0)
         .items_start()
         .child(text(words).font(TINY).color(look.muted).wrap())
-        .child(button);
-    Some(help)
+        .child(button)
 }
 
 /// Takes a way to another of the `count` places. Escape puts it back.
 fn grip(look: &Look, id: &str, saved: &str, label: &str, at: usize) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
-    el().key(format!("route-grip:{saved}"))
-        .size(13.0, 26.0)
-        .center()
-        .role("button")
-        .label(format!("Reorder {label}, position {}", at + 1))
+    let name = format!("Reorder {label}, position {}", at + 1);
+    sign(look, &icons::GRIP, name, true)
+        .key(format!("route-grip:{saved}"))
         .help("Drag to reorder")
         .cursor(Cursor::Grab)
-        .child(icon(&icons::GRIP, 13.0).color(look.muted))
         .on_drag(
             move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
                 Phase::Down => drag.data = at as f32,
@@ -228,6 +220,7 @@ fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&st
         .role("alertdialog")
         .label("Remove route")
         .on_escape(|app: &mut App, _: &mut Tx| app.ask_to_remove_way(None))
+        .ml(INSIDE)
         .mb(8.0)
         .padding(10.0)
         .gap(6.0)
@@ -249,13 +242,13 @@ fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&st
             row()
                 .gap(6.0)
                 .child(opened(
-                    sidebar::button(look, "remove-route-cancel", "Cancel", |app, _| {
-                        app.ask_to_remove_way(None);
-                    })
-                    .role("button")
-                    .label("Cancel")
-                    .focusable(true)
-                    .press_on_return(),
+                    of_row(
+                        look,
+                        "remove-route-cancel".to_owned(),
+                        "Cancel",
+                        "Cancel".to_owned(),
+                    )
+                    .on_press(|app: &mut App| app.ask_to_remove_way(None)),
                     "remove-route-cancel",
                 ))
                 .child(
