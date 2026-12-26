@@ -1242,8 +1242,13 @@ pub(crate) struct ThreadDrag {
 /// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
 /// row that the list has just moved (the web app's shift guard).
 pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+    tx.press_point().is_none() || pointer_counts(app, server, thread)
+}
+
+/// The same for what is known to come from the pointer: Rune does not say where a drag began.
+fn pointer_counts(app: &App, server: &Arc<str>, thread: &str) -> bool {
     let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
-    !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
+    !app.shift_guard || app.main().is_none_or(takes)
 }
 
 /// A press on a row is a press beside the card that floats over the window.
@@ -1769,7 +1774,7 @@ pub(crate) fn sweeps(button: El, server: &Arc<str>, thread: &str, action: RowAct
         .on_drag(
             move |app: &mut App, drag: &mut Drag, tx: &mut Tx| match drag.phase {
                 Phase::Down => {
-                    let takes = counts(app, &server, &id, tx);
+                    let takes = pointer_counts(app, &server, &id);
                     drag.data = if takes { PRESSED } else { NOTHING };
                 }
                 Phase::Move => {
