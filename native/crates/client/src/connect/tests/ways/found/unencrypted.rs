@@ -23,14 +23,14 @@ fn answers(view: &View) -> bool {
 }
 
 /// Where these lead, and whether Tailscale is on.
-fn leading(names: &[&str], door: &Door, here_is_tailscale: bool) -> Trust {
+pub(super) fn leading(names: &[&str], door: &Door, here_is_tailscale: bool) -> Trust {
     let there = door.origin.strip_prefix("http://").expect("plain");
     let there: std::net::SocketAddr = there.parse().expect("an address");
     let tailscale = here_is_tailscale.then(|| there.ip());
     Trust::leading(names, there, tailscale.as_slice())
 }
 
-fn port(door: &Door) -> &str {
+pub(super) fn port(door: &Door) -> &str {
     door.origin.rsplit_once(':').expect("a port").1
 }
 

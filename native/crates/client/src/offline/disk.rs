@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use crate::store::{DirectWays, Session, Store};
+use crate::store::{DirectWays, Learned, Session, Store};
 
 pub(super) const VERSION: u32 = 1;
 /// The web app keeps every thread it ever showed, within what the browser gives it. Here the
@@ -152,6 +152,18 @@ impl Place {
 
     pub(super) fn forget_direct(&self, origin: &str) -> io::Result<()> {
         self.store.forget_direct(&self.server_id, origin, None)
+    }
+
+    pub(super) fn learned_ways(&self) -> Vec<Learned> {
+        self.store.learned_ways(&self.server_id)
+    }
+
+    pub(super) fn keep_learned(&self, way: &Learned) -> io::Result<bool> {
+        self.store.keep_learned(&self.server_id, way)
+    }
+
+    pub(super) fn forget_learned(&self, way: &Learned) -> io::Result<()> {
+        self.store.forget_learned(&self.server_id, way)
     }
 
     /// Whether the session this copy is of is still there.

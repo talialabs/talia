@@ -20,7 +20,7 @@
 //! such a machine directly, its token is the machine's own and is bound to the key as well.
 //!
 //! So is that of a server that was paired by its address, where the server can renew such a session
-//! ([`ByKey`]). One that was paired before, over SSH or as this computer's own has a plain token.
+//! ([`ByKey`]). Over it the server gives a session of its own for each address that it tells itself. One that was paired before, over SSH or as this computer's own has a plain token.
 //!
 //! A server can be reached in several ways ([`Route`]). Each is opened with what it was given and
 //! nothing else: one request or socket takes its address, its token and what is had after a refusal
@@ -125,6 +125,32 @@ impl Route {
         }
     }
 
+    /// At an address that a server told itself which was paired by its address. `session` is of that
+    /// address alone.
+    pub(crate) fn learned(found: &Found, session: ByKey) -> Self {
+        Self {
+            saved: found.origin.clone(),
+            way: Way::ByKey(session),
+            kind: found.kind(),
+        }
+    }
+
+    /// The session that is bound to this device's key, of an address that the person gave.
+    pub(crate) fn own_by_key(&self) -> Option<&ByKey> {
+        self.by_key().filter(|by_key| !by_key.is_learned())
+    }
+
+    pub(crate) fn by_key(&self) -> Option<&ByKey> {
+        match &self.way {
+            Way::ByKey(by_key) => Some(by_key),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_learned(&self) -> bool {
+        self.by_key().is_some_and(ByKey::is_learned)
+    }
+
     /// The machine, for a way over the account itself.
     pub(crate) fn account(&self) -> Option<&Machine> {
         match &self.way {
@@ -138,7 +164,7 @@ impl Route {
     }
 
     pub(crate) fn is_found(&self) -> bool {
-        matches!(&self.way, Way::Connect(machine) if machine.is_found())
+        self.is_learned() || matches!(&self.way, Way::Connect(machine) if machine.is_found())
     }
 
     pub(crate) fn is_direct(&self) -> bool {
@@ -149,6 +175,11 @@ impl Route {
     /// (`signsInThroughConnect`).
     pub(crate) fn is_opened_by_account(&self) -> bool {
         matches!(&self.way, Way::Connect(machine) if !machine.is_direct())
+    }
+
+    /// Whether it cannot be begun on this computer now ([`Route::shut`]).
+    pub(crate) fn is_shut(&self) -> bool {
+        matches!(self.way, Way::Shut(..))
     }
 
     /// The server's own way, where it cannot be begun on this computer now. It has its place among
@@ -189,7 +220,7 @@ impl Route {
         self.saved == other.saved
             && match (&self.way, &other.way) {
                 (Way::Paired(one), Way::Paired(other)) => one == other,
-                (Way::ByKey(one), Way::ByKey(other)) => one.session() == other.session(),
+                (Way::ByKey(one), Way::ByKey(other)) => one.is_same(other),
                 (Way::Connect(one), Way::Connect(other)) => one.is_same(other),
                 (Way::Shut(_, one), Way::Shut(_, other)) => one == other,
                 _ => false,
@@ -202,6 +233,9 @@ impl Route {
         &'a self,
         before: &'a Self,
     ) -> Option<(&'a Session, &'a Session)> {
+        if self.is_learned() || before.is_learned() {
+            return None;
+        }
         let (old, new) = (before.session()?, self.session()?);
         (self.saved == before.saved && new.token != old.token).then_some((old, new))
     }
@@ -212,6 +246,10 @@ impl Route {
             || match (&before.way, &self.way) {
                 (Way::Connect(old), Way::Connect(new)) => {
                     self.saved == before.saved && new.is_paired_since(old)
+                }
+                // Learned once more, or the person paired it themselves.
+                (Way::ByKey(old), Way::ByKey(new)) => {
+                    self.saved == before.saved && old.is_learned() && !new.is_same(old)
                 }
                 _ => false,
             }
@@ -445,6 +483,20 @@ impl Gate {
         }
     }
 
+    /// Has the session of a way that is not in use renewed, so that it does not end unused.
+    pub(crate) fn renew(
+        &self,
+        route: &Route,
+    ) -> impl Future<Output = Result<(), Unopened>> + Send + use<> {
+        let keys = self.keys().fixed(route.way.clone());
+        async move {
+            match keys.way() {
+                Way::ByKey(by_key) => by_key.pass(&keys).await.map(drop),
+                _ => Ok(()),
+            }
+        }
+    }
+
     /// Keeps the session good while the connection is up. Dropped, it stops.
     pub(crate) fn keep_fresh(&self) -> Fresh {
         let way = self.active.borrow().route.way.clone();
@@ -496,7 +548,8 @@ impl Dial for Dialing {
     }
 
     fn class(&self, at: usize, error: &Unopened) -> Class {
-        let own = !matches!(self.0[at].0.way, Way::Connect(_));
+        let route = &self.0[at].0;
+        let own = !matches!(route.way, Way::Connect(_));
         match error {
             Unopened::Failed(_)
             | Unopened::NothingThere
@@ -504,10 +557,13 @@ impl Dial for Dialing {
             | Unopened::TunnelOff
             | Unopened::Unapproved(_) => Class::Later,
             // Whoever answers there may say anything: the other ways are tried all the same.
-            Unopened::OtherVersion(_) if self.0[at].0.is_found() => Class::ByAccount,
+            Unopened::OtherVersion(_) if route.is_found() => Class::ByAccount,
             Unopened::OtherVersion(_) => Class::Unsupported,
+            // It is had anew by itself.
+            Unopened::SignIn(_) if route.is_learned() => Class::Ended,
+            _ if route.is_learned() => Class::ByAccount,
             // The person can pair it once more.
-            Unopened::SignIn(_) if self.0[at].0.is_direct() => Class::NotTaken,
+            Unopened::SignIn(_) if route.is_direct() => Class::NotTaken,
             _ if !own => Class::ByAccount,
             Unopened::SignIn(_) => Class::NotTaken,
             Unopened::OtherServer | Unopened::Blocked(..) => Class::Refused,
@@ -656,15 +712,17 @@ impl Way {
     fn trust(&self, trust: &Trust) -> Trust {
         match self {
             Self::Connect(machine) => machine.trust(trust),
+            Self::ByKey(by_key) => by_key.trust(trust),
             _ => trust.clone(),
         }
     }
 
     /// Waits until the person has signed out of the account, or takes back that this address is used.
-    /// Never, for a server that was paired.
+    /// Never, at an address that the person paired themselves.
     async fn over(&self) {
         match self {
-            Self::Paired(_) | Self::ByKey(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::ByKey(by_key) => by_key.taken_back().await,
             Self::Connect(machine) => machine.over().await,
         }
     }
@@ -680,7 +738,8 @@ impl Way {
     /// And for the second.
     async fn taken_back(&self) {
         match self {
-            Self::Paired(_) | Self::ByKey(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::ByKey(by_key) => by_key.taken_back().await,
             Self::Connect(machine) => machine.taken_back().await,
         }
     }
@@ -688,7 +747,8 @@ impl Way {
     /// Whether what opens the server may be sent over it now.
     fn may_be_sent(&self) -> Result<(), String> {
         match self {
-            Self::Paired(_) | Self::ByKey(_) | Self::Shut(..) => Ok(()),
+            Self::Paired(_) | Self::Shut(..) => Ok(()),
+            Self::ByKey(by_key) => by_key.may_be_sent().map_err(|why| why.to_string()),
             Self::Connect(machine) => machine.may_be_sent().map_err(|why| why.to_string()),
         }
     }
@@ -951,6 +1011,14 @@ impl Keys {
         tokio::time::timeout(CHECK_PATIENCE, checking)
             .await
             .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::Silent.into())))
+    }
+
+    /// Asks the server who it is, and nothing else. It is the one of this session.
+    pub(crate) async fn who_is_there(&self) -> Result<Environment, Unopened> {
+        let origin = self.origin();
+        let checked = tokio::time::timeout(CHECK, self.checked(&origin)).await;
+        let checked = checked.unwrap_or_else(|_| Err(Unopened::Failed(silent())));
+        checked.map(|(_, environment)| environment)
     }
 
     /// Sends on the connection that was checked. `while_up` says whether the client's own connection

@@ -91,14 +91,21 @@ impl Yes {
         self.0.taken_back.send_replace(true);
     }
 
-    fn holds(&self) -> bool {
+    pub(super) fn holds(&self) -> bool {
         self.0.given && !*self.0.taken_back.borrow()
     }
 
-    async fn taken_back(&self) {
+    pub(super) async fn taken_back(&self) {
         let mut taken_back = self.0.taken_back.subscribe();
         // The sender is held here.
         let _ = taken_back.wait_for(|is| *is).await;
+    }
+}
+
+/// Whether it is the same yes.
+impl PartialEq for Yes {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -225,7 +232,7 @@ impl std::fmt::Debug for Machine {
     }
 }
 
-fn not_let() -> Refusal {
+pub(super) fn not_let() -> Refusal {
     let words = "This address is not encrypted, and you have not said that it may be used.";
     Refusal::new(Kind::Blocked, words)
 }
@@ -336,10 +343,7 @@ impl Machine {
             && at(self) == at(other)
             && self.link() == other.link()
             && self.over_what() == other.over_what()
-            && match (&self.0.yes, &other.0.yes) {
-                (Some(one), Some(other)) => Arc::ptr_eq(&one.0, &other.0),
-                (one, other) => one.is_none() && other.is_none(),
-            }
+            && self.0.yes == other.0.yes
     }
 
     /// Its address, which is no secret.

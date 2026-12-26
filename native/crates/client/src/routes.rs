@@ -20,7 +20,8 @@ use crate::ssh::over_ssh;
 
 mod found;
 pub(crate) use found::MOST as MOST_FOUND;
-pub use found::{Found, FoundWays};
+pub(crate) use found::read as read_told;
+pub use found::{Beside, Found, FoundWays};
 
 /// How a machine is reached, the nearest first (`ROUTE_KIND_RANK`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,8 +160,11 @@ pub(crate) enum Class {
     Refused,
     /// The same, and it refuses this device's sign-in.
     NotTaken,
-    /// The account refuses. It cannot explain why the machine itself was not reached.
+    /// The account refuses, or whoever answers at an address that the machine told itself. Neither
+    /// can explain why the machine itself was not reached.
     ByAccount,
+    /// The same, and the machine does not take the session any more that it gave for this address.
+    Ended,
     /// The machine is of another version, on every way.
     Unsupported,
 }
@@ -281,7 +285,7 @@ impl<D: Dial> Attempt<'_, D> {
                 self.first_later.get_or_insert(number);
                 *later = true;
             }
-            Class::ByAccount => {
+            Class::ByAccount | Class::Ended => {
                 self.by_account.get_or_insert(number);
             }
             Class::Refused | Class::NotTaken => {
@@ -289,7 +293,7 @@ impl<D: Dial> Attempt<'_, D> {
             }
             Class::Unsupported => return Next::End(number),
         }
-        if class == Class::NotTaken {
+        if matches!(class, Class::NotTaken | Class::Ended) {
             self.tried.not_taken.push(at);
         }
         Next::On

@@ -283,3 +283,37 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
         assert_eq!(by_tailscale.over(), Some(Over::Tailscale));
     }
 }
+
+/// Those that need no account go with the way that they came over, and with that alone.
+#[test]
+fn without_an_account_they_go_with_the_pairing_that_they_came_over() {
+    let (own, home) = ("https://studio.example", "http://192.168.7.2:3773");
+    let one = |origin: &str, own: &str| Beside {
+        found: Found {
+            origin: origin.to_owned(),
+            tailscale: true,
+        },
+        own: own.to_owned(),
+    };
+    let told = FoundWays {
+        account: CONNECT.to_owned(),
+        found: vec![one("http://192.168.7.3:3773", own).found],
+        beside: vec![one("http://100.80.1.2:3773", own), one(home, own)],
+        ..FoundWays::default()
+    };
+    let among = |saved: &[&str]| -> Vec<(usize, String)> {
+        let saved: Vec<String> = saved.iter().map(|way| (*way).to_owned()).collect();
+        { told.among(&saved).into_iter() }
+            .map(|(at, found)| (at, found.origin.clone()))
+            .collect()
+    };
+    let ways = |all: &[(usize, String)]| all.iter().map(|(_, way)| way.clone()).collect::<Vec<_>>();
+    let mut alone = ways(&among(&[own]));
+    alone.sort();
+    assert_eq!(alone, ["http://100.80.1.2:3773", home]);
+    // The person paired one of them as well.
+    assert_eq!(ways(&among(&[home, own])), ["http://100.80.1.2:3773"]);
+    assert_eq!(among(&["https://another.example"]), []);
+    assert_eq!(ways(&among(&[own, CONNECT])).len(), 3);
+    assert!(told.is_beside(home) && !told.is_beside("http://192.168.7.3:3773"));
+}

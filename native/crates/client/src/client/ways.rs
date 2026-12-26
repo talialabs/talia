@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use futures_util::future::join_all;
 use tokio::task::JoinHandle;
 
+use super::learned::{Learning, Tended};
 use super::*;
 use crate::connect::Yes;
 use crate::keys::Landed;
@@ -21,9 +22,9 @@ use crate::routes::{Plan, Tried};
 use crate::store::Direct;
 
 /// `BETTER_ROUTE_CHECK_INTERVAL_MS`.
-const LOOK_AFTER: Duration = Duration::from_secs(60);
+pub(super) const LOOK_AFTER: Duration = Duration::from_secs(60);
 /// `SILENT_ROUTE_BACKOFF_MAX_MS`.
-const LONGEST_SILENCE: Duration = Duration::from_secs(30 * 60);
+pub(super) const LONGEST_SILENCE: Duration = Duration::from_secs(30 * 60);
 /// `BETTER_ROUTE_COOLDOWN_MS`.
 const COOL_DOWN: Duration = Duration::from_secs(5 * 60);
 /// `BACKOFF_RESET_AFTER_MS`: a connection that ends sooner says something about its way.
@@ -58,6 +59,7 @@ type There = Vec<(String, bool)>;
 pub(super) enum Came {
     Looked(Looked, There),
     Paired(direct::Paired),
+    Tended(String, Tended),
 }
 
 /// What is known of the ways, by the address they are saved under.
@@ -90,6 +92,8 @@ pub(super) struct Ways {
     pub(super) pairing: Option<direct::Pairing>,
     /// The machine that is connected can pair its addresses directly.
     pub(super) pairs: bool,
+    /// The addresses that a machine told which was paired by its address.
+    pub(super) learning: Learning,
 }
 
 /// Given up when dropped.
@@ -127,6 +131,7 @@ impl Ways {
     /// The device may be on another network by now.
     fn forget_silence(&mut self) {
         self.silent.clear();
+        self.learning.hurry();
         self.looking = None;
         self.ready = None;
     }
@@ -149,11 +154,15 @@ impl Ways {
     /// is under way. Dropped before that it loses nothing: each is let go of only once it is over.
     pub(super) async fn came(&mut self) -> Came {
         let Self {
-            looking, pairing, ..
+            looking,
+            pairing,
+            learning,
+            ..
         } = self;
         tokio::select! {
             (looked, there) = looked(looking) => Came::Looked(looked, there),
             paired = direct::paired(pairing) => Came::Paired(paired),
+            (at, tended) = learning.tended() => Came::Tended(at, tended),
         }
     }
 }
@@ -208,7 +217,7 @@ impl Worker {
     pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
         let before = self.gate.routes().to_vec();
         let had_account = self.account_way().is_some();
-        if !self.gate.change(self.with_found(routes)) {
+        if !self.lay_out(routes) {
             return false;
         }
         if had_account && self.account_way().is_none() {
@@ -268,7 +277,7 @@ impl Worker {
         let saved = |at: &usize| routes.get(*at).map(|route| route.saved().to_owned());
         let not_taken = { tried.into_iter() }.flat_map(|tried| tried.not_taken.iter());
         let not_taken: Vec<_> = not_taken.filter_map(saved).collect();
-        for refused in not_taken {
+        for refused in self.lose_refused(not_taken) {
             if !self.ways.refused.contains(&refused) {
                 self.ways.refused.push(refused);
             }
@@ -287,6 +296,7 @@ impl Worker {
         if self.ways.hint.take().is_some() {
             self.look(false);
         }
+        self.tend();
     }
 
     /// How many ways are better than the one in use. All, where that is one that the machine does
@@ -391,6 +401,14 @@ impl Worker {
         self.ways.silent.insert(saved, (until, failures));
     }
 
+    /// The server does not take this device's sign-in there.
+    pub(super) fn note_refused(&mut self, saved: String) {
+        if !self.ways.refused.contains(&saved) {
+            self.ways.refused.push(saved);
+            self.publish_way();
+        }
+    }
+
     /// What came of [`Worker::look`].
     pub(super) fn take_looked(&mut self, looked: Looked) {
         let now = Instant::now();
@@ -404,11 +422,10 @@ impl Worker {
                 continue;
             }
             self.note_silent(saved.clone());
-            if let Some(Err(Unopened::SignIn(_))) = came
-                && !self.ways.refused.contains(&saved)
-            {
-                self.ways.refused.push(saved);
-                self.publish_way();
+            if let Some(Err(Unopened::SignIn(_))) = came {
+                for saved in self.lose_refused(vec![saved]) {
+                    self.note_refused(saved);
+                }
             }
         }
     }

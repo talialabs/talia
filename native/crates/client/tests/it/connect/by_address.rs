@@ -2,7 +2,7 @@
 //! server's own rules for codes, for what they give and for its end.
 
 use serde_json::{Value, json};
-use talia_native_client::connect::{DeviceKey, pair_by_address_blocking};
+use talia_native_client::connect::{DeviceKey, learned_by, pair_by_address_blocking};
 use talia_native_client::connection::WayOut;
 use talia_native_client::failure::Cause;
 use talia_native_client::time::millis;
@@ -225,4 +225,61 @@ async fn a_session_of_the_account_and_one_of_an_address_end_together() {
         !matches!(view.connection, State::Connected { .. })
     })
     .await;
+}
+
+/// Another address of the server, for which it gives a session over the one that pairing gave: it
+/// may do the same but for one right, and each ends as the owner of the machine expects.
+#[tokio::test]
+async fn a_session_for_another_address_may_do_no_more_and_ends_with_the_device() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let owner = server.pair().await;
+    let (_there, account) = signed_out(&home).await;
+    let key = account.device_key();
+    let session = pairs(server.pair_command(&home, None).await, &key).await;
+    let other = server.origin.replace("127.0.0.1", "0.0.0.0");
+    assert_ne!(other, server.origin);
+
+    let learn = || learned_by(&session, &key, &other);
+    let (first, second) = (learn().await, learn().await);
+    let (first, second) = (first.expect("a session"), second.expect("a session"));
+    assert_eq!(first.origin, other);
+    assert_ne!(token_of(&first), token_of(&session));
+    let mut paired = opens(&session, &key);
+    let mut at_other = opens(&first, &key);
+    let mut again = opens(&second, &key);
+    let mut rights = Vec::new();
+    for client in [&mut paired, &mut at_other, &mut again] {
+        is_connected(client).await;
+        rights.push(own(client).await);
+    }
+    let of = |its: &Value| -> Vec<String> {
+        let all = its["permissions"].as_array().or(its["scopes"].as_array());
+        let all = all.expect("its rights").iter();
+        let all = all.map(|one| one.as_str().expect("a name").to_owned());
+        all.filter(|one| one != "relay:configure").collect()
+    };
+    assert!(!of(&rights[0]).is_empty());
+    assert_eq!(of(&rights[0]), of(&rights[1]));
+    assert_ne!(rights[0]["sessionId"], rights[1]["sessionId"]);
+
+    // This device ends one of its own, as it does with an address that is told no longer.
+    let session_id = rights[2]["sessionId"].as_str().expect("an id").to_owned();
+    paired.act(Action::Access {
+        number: 2,
+        ask: access::Ask::RevokeClient { session_id },
+    });
+    is_refused(&mut again).await;
+    is_connected(&mut at_other).await;
+    is_connected(&mut paired).await;
+
+    let by_owner = format!("Bearer {}", token_of(&owner));
+    let one = json!({ "sessionId": rights[0]["sessionId"] });
+    let revoke = "/api/auth/clients/revoke";
+    let said = says(&server.origin, revoke, &by_owner, Some(one)).await;
+    assert_eq!(said, ("200".to_owned(), json!({"revoked": true})));
+    for client in [&mut paired, &mut at_other] {
+        is_refused(client).await;
+    }
 }

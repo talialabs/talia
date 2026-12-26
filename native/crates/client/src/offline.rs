@@ -29,7 +29,7 @@ pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;
 use crate::shell::ShellFold;
-use crate::store::{DirectWays, Session, Store};
+use crate::store::{DirectWays, Learned, Session, Store};
 use crate::thread::ThreadFold;
 use config::ConfigCopy;
 use disk::{Job, Place, Writer};
@@ -93,6 +93,18 @@ pub(crate) struct Keeper {
     threads: Vec<Record>,
 }
 
+/// What was kept of the addresses that the machine told itself.
+#[derive(Default)]
+pub(crate) struct KeptFound {
+    pub(crate) told: Option<FoundWays>,
+    /// The person lets those be used that are not encrypted. Not, where that cannot be read.
+    pub(crate) allowed: bool,
+    /// Those that this device was paired with directly.
+    pub(crate) direct: DirectWays,
+    /// Those that a server gave a session for which was paired by its address.
+    pub(crate) learned: Vec<Learned>,
+}
+
 impl Keeper {
     pub(crate) fn new(store: Store, session: &Session) -> Self {
         let place = Place::new(store, session);
@@ -143,17 +155,32 @@ impl Keeper {
             .ok()?
     }
 
-    /// The addresses the machine told itself, as they were kept, and whether the person lets those
-    /// be used that are not encrypted. Not, where that cannot be read. And those that this device was
-    /// paired with directly.
-    pub(crate) async fn read_found(&self) -> (Option<FoundWays>, bool, DirectWays) {
+    /// What is known of the addresses the machine told itself.
+    pub(crate) async fn read_found(&self) -> KeptFound {
         let place = self.place.clone();
-        let read = move || {
-            let allowed = place.allows_unencrypted();
-            (found::read(&place), allowed, place.direct_ways())
+        let read = move || KeptFound {
+            told: found::read(&place),
+            allowed: place.allows_unencrypted(),
+            direct: place.direct_ways(),
+            learned: place.learned_ways(),
         };
         let read = tokio::task::spawn_blocking(read).await;
         read.unwrap_or_default()
+    }
+
+    /// Writes down what this device was given at an address. False when the way that it came over
+    /// is not saved any more. Not on the worker's thread, as [`Keeper::forget_direct`].
+    pub(crate) fn keep_learned(
+        &self,
+    ) -> impl FnOnce(&Learned) -> std::io::Result<bool> + Send + 'static + use<> {
+        let place = self.place.clone();
+        move |way| place.keep_learned(way)
+    }
+
+    pub(crate) fn forget_learned(&self, way: Learned) {
+        let place = self.place.clone();
+        // One that stays is turned down or not looked at, and goes then.
+        tokio::task::spawn_blocking(move || place.forget_learned(&way));
     }
 
     /// The person takes the pairing with this address away. Not on the worker's thread: another

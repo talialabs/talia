@@ -103,6 +103,10 @@ pub struct StandIn {
     pub bare: Mutex<Vec<String>>,
     /// What was asked for with each code that is good for whoever has it.
     pub wanted: Mutex<Vec<Value>>,
+    /// The same with each that is good for this device's key alone.
+    pub wanted_bound: Mutex<Vec<Value>>,
+    /// What a session may do that the machine renewed, when not [`SCOPE`].
+    pub scope: Mutex<Option<&'static str>>,
     /// The machine gives nothing for a code that comes without a proof.
     pub gives_nothing_plain: AtomicBool,
     /// What the machine says to a renewal instead of granting it.
@@ -250,6 +254,24 @@ impl StandIn {
         for token in std::mem::take(&mut good.direct).into_keys() {
             good.sessions.remove(&token);
         }
+    }
+
+    /// Takes back what it gave at this address (`host`), and nothing else.
+    pub fn end_direct_at(&self, host: &str) {
+        let signed = self.signed.lock().expect("signed").clone();
+        let mut good = self.good.lock().expect("good");
+        for (_, sent) in signed.iter().filter(|(at, _)| at == host) {
+            let token = sent.strip_prefix("DPoP ").expect("a bound one");
+            good.direct.remove(token);
+            good.sessions.remove(token);
+        }
+    }
+
+    /// Takes this one back.
+    pub fn end_token(&self, token: &str) {
+        let mut good = self.good.lock().expect("good");
+        good.direct.remove(token);
+        good.sessions.remove(token);
     }
 
     /// How many tokens of devices are good that were paired directly.
@@ -885,7 +907,8 @@ impl StandIn {
         good.sessions.insert(token.clone(), key.clone());
         good.direct.insert(token.clone(), key);
         let body = json!({
-            "access_token": token, "token_type": "DPoP", "expires_in": HOUR, "scope": "x",
+            "access_token": token, "token_type": "DPoP", "expires_in": HOUR,
+            "scope": self.scope.lock().expect("the scope").unwrap_or(SCOPE),
         });
         Some((200, body))
     }
@@ -1018,11 +1041,13 @@ impl StandIn {
             }
             Ok(key) if asked.path == "/api/auth/pairing-token" => {
                 let body: Value = serde_json::from_slice(&asked.body).expect("a body");
-                let is_bound = body == json!({"bindToSessionKey": true});
+                let is_bound = body["bindToSessionKey"] == true;
                 let key = if is_bound { key } else { String::new() };
-                if !is_bound {
-                    self.wanted.lock().expect("wanted").push(body);
-                }
+                let wanted = match is_bound {
+                    true => &self.wanted_bound,
+                    false => &self.wanted,
+                };
+                wanted.lock().expect("wanted").push(body);
                 let (id, code) = (self.make("link"), self.make("code"));
                 { self.good.lock().expect("good") }
                     .codes

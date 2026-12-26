@@ -28,7 +28,7 @@ pub(crate) struct Direct {
 }
 
 /// Only here, so that a token is not had by writing anything else out.
-fn written<S: Serializer>(token: &Token, to: S) -> Result<S::Ok, S::Error> {
+pub(super) fn written<S: Serializer>(token: &Token, to: S) -> Result<S::Ok, S::Error> {
     to.serialize_str(&token.0)
 }
 

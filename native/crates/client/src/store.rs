@@ -30,6 +30,8 @@ pub(crate) mod connect;
 mod direct;
 /// The one place that sends the token. A child of this module, so that it can read it.
 pub(crate) mod keys;
+/// And at those of a server that was paired by its address.
+mod learned;
 /// The machines of an account. A child for the same reason.
 mod of_account;
 /// What a person removed. A child for the same reason.
@@ -41,6 +43,7 @@ mod unencrypted;
 mod ways;
 
 pub(crate) use direct::{Direct, DirectWays};
+pub(crate) use learned::Learned;
 pub use of_account::{Adopted, Left};
 pub use ways::Added;
 use ways::Entry;
@@ -539,6 +542,7 @@ impl Store {
         // One left behind is not used ([`Store::direct_ways`]), and goes at the next change. With the
         // last way over the account all of them go, read or not.
         let _ = self.tidy_direct(all);
+        let _ = self.tidy_learned(all);
         Ok(())
     }
 
