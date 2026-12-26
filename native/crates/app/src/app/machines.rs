@@ -69,8 +69,15 @@ pub struct State {
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
-    /// Why the token of a server was not given when it was last asked for.
-    pub(super) locked: HashMap<String, Locked>,
+    /// Why the token of a way to a server was not given when it was last asked for, by the server
+    /// and the address of the way.
+    pub(super) locked: HashMap<(String, String), Locked>,
+    /// What is done with the ways to them.
+    pub(super) routes: super::ways_list::State,
+    /// The way to a server that is given up for the one that is being taken now.
+    pub(super) replaces: Option<(String, String)>,
+    /// The servers whose new pairing is on its way to the file, and how many of each.
+    saving: HashMap<String, u32>,
     /// What a server said as it was put aside, until another is shown.
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
@@ -82,6 +89,8 @@ pub struct State {
 
 struct Unkept {
     session: Session,
+    /// The way that it takes the place of, where that was asked.
+    replaces: Option<String>,
     /// Why it was not saved.
     why: String,
     /// The server on whose screen that was said, and the message's number there.
@@ -147,6 +156,21 @@ impl State {
     /// A way to this server was paired and is not in the store.
     pub(super) fn waits_to_be_saved(&self, environment_id: &str) -> bool {
         { self.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == environment_id)
+    }
+
+    /// Its new pairing is not in the store, or may not be yet.
+    pub(super) fn is_being_saved(&self, environment_id: &str) -> bool {
+        self.waits_to_be_saved(environment_id)
+            || self
+                .saving
+                .get(environment_id)
+                .is_some_and(|saving| *saving > 0)
+    }
+
+    /// The way to this server that the one being taken now takes the place of, where that was asked.
+    pub(super) fn replaced(&self, environment_id: &str) -> Option<&str> {
+        let (of, way) = self.replaces.as_ref()?;
+        (of == environment_id).then_some(way)
     }
 
     pub(super) fn times_paired(&self, environment_id: &str) -> u64 {
@@ -255,6 +279,9 @@ impl App {
         }
         self.machines.known = known;
         self.machines.ways = ways;
+        self.machines.keep_wished_order();
+        // A machine that is reached at other addresses is not trusted any more.
+        self.tell_sharing();
     }
 
     /// Connects every saved server that has no screen yet: its list is followed while another one
@@ -292,7 +319,7 @@ impl App {
                 }
                 let session = match opened {
                     Some(Ok(session)) => Some(session),
-                    Some(Err(unopened)) if app.has_second_way(&id) => {
+                    Some(Err(unopened)) if app.has_other_way(&unopened) => {
                         Some(app.without_token(unopened))
                     }
                     _ => None,
@@ -727,16 +754,22 @@ impl App {
             })
             .filter(|id| *id != session.environment_id);
         let held = session.clone();
+        let replaces = self.machines.replaced(&id).map(str::to_owned);
+        let instead = replaces.clone();
+        *self.machines.saving.entry(id.clone()).or_default() += 1;
         self.keep(
             None,
             move |store| {
-                store.save(&session)?;
+                store.save_for(&session, instead.as_deref())?;
                 if let Some(shown) = shown {
                     store.choose(&shown)?;
                 }
                 Ok::<_, std::io::Error>(())
             },
             move |app, kept, _| {
+                if let Some(saving) = app.machines.saving.get_mut(&id) {
+                    *saving = saving.saturating_sub(1);
+                }
                 if let Err(error) = kept
                     && app.machines.times_paired(&id) == made
                 {
@@ -753,6 +786,7 @@ impl App {
                     });
                     app.machines.unkept = Some(Unkept {
                         session: held,
+                        replaces,
                         why: error.to_string(),
                         told,
                     });
@@ -763,8 +797,16 @@ impl App {
     }
 
     pub fn save_again(&mut self) {
+        let id = { self.machines.unkept.as_ref() }.map(|held| held.session.environment_id.clone());
+        let replaces = self
+            .machines
+            .unkept
+            .as_mut()
+            .and_then(|held| held.replaces.take());
         if let Some(session) = self.let_go_unkept() {
+            self.machines.replaces = id.zip(replaces);
             self.save(session);
+            self.machines.replaces = None;
         }
     }
 
@@ -797,11 +839,15 @@ impl App {
             return;
         }
         match std::mem::take(&mut pairing.phase) {
-            Phase::Replace { session, .. } => {
+            Phase::Replace { was, session, .. } => {
                 **pairing = Pairing::default();
+                // What the question named is what goes, whatever the file has by now.
+                self.machines.replaces =
+                    replace.then(|| (session.environment_id.clone(), was.clone()));
                 if !self.ssh_replace(&session, replace) && replace {
                     self.take_session(*session);
                 }
+                self.machines.replaces = None;
             }
             other => pairing.phase = other,
         }
@@ -990,7 +1036,10 @@ impl App {
             self.let_go_unkept();
         }
         self.connect.forgets(environment_id);
-        self.machines.locked.remove(environment_id);
+        self.machines
+            .locked
+            .retain(|(of, _), _| of != environment_id);
+        self.machines.routes.forget(environment_id);
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();
         if let Some(mut main) = parked {

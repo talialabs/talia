@@ -1,15 +1,15 @@
-//! The ways to a paired server in the file. An entry has the address and token of one, a way of the
-//! server's own (one over Talia Connect only where there is no other), as every version of this app
-//! wrote them. With more than one there is also the list of all of them, in
-//! the order they are tried: an app from before reads the entry as it always did and does not know
-//! the others, which are gone once it writes the file.
+//! The ways to a paired server in the file. An entry has the address and token of one, the first of
+//! the server's own (one over Talia Connect only where there is no other), as every version of this
+//! app wrote them. With more than one there is also the list of all of them, in the order they are
+//! tried: an app from before reads the entry as it always did and does not know the others, which
+//! are gone once it writes the file.
 
 use serde::Serialize;
 use serde_json::Value;
 
 use super::{Session, Token};
-use crate::connect::over_connect;
-use crate::routes::place;
+use crate::connect::{no_token, over_connect};
+use crate::routes::{gives_way, place};
 
 /// A way to a server. The token is empty where the entry has it, and for one over Talia Connect.
 pub(super) struct Way {
@@ -98,8 +98,8 @@ impl Entry {
         Some(entry)
     }
 
-    /// After a change: every way once, that of the session among them, and it is over the account
-    /// only when there is no other.
+    /// After a change: every way once, that of the session among them, and it is the first of the
+    /// server's own, or over the account when there is no other.
     fn settle(&mut self) {
         let mut seen = Vec::new();
         self.ways.retain(|way| {
@@ -111,11 +111,13 @@ impl Entry {
             self.insert(self.session.origin.clone(), Token::default());
         }
         let own = self.ways.iter_mut().find(|way| !over_connect(&way.origin));
-        if over_connect(&self.session.origin)
-            && let Some(own) = own
-        {
-            self.session.origin.clone_from(&own.origin);
-            self.session.token = std::mem::take(&mut own.token);
+        if let Some(own) = own.filter(|way| way.origin != self.session.origin) {
+            let origin = std::mem::replace(&mut self.session.origin, own.origin.clone());
+            let token = std::mem::replace(&mut self.session.token, std::mem::take(&mut own.token));
+            let before = self.ways.iter_mut().find(|way| way.origin == origin);
+            if let Some(before) = before.filter(|way| !over_connect(&way.origin)) {
+                before.token = token;
+            }
         }
         if self.ways.len() < 2 {
             self.ways.clear();
@@ -146,35 +148,31 @@ impl Entry {
             .filter(|(origin, _)| !over_connect(origin))
     }
 
-    /// Takes a way by which the server was paired or given by the account. The one at the same
-    /// address is replaced, else the one of its sort: the account's, or the first of the server's
-    /// own.
-    pub(super) fn take(&mut self, session: Session) {
+    /// Takes a way by which the server was paired or given by the account, in the place of
+    /// one of those before ([`gives_way`]).
+    pub(super) fn take(&mut self, session: Session, meant: Option<&str>) {
         let Session {
             origin,
             label,
             token,
             ..
         } = session;
-        let connect = over_connect(&origin);
-        let first = self.session.origin.clone();
         // The name that the machine itself said goes before that in the account.
-        if !connect || over_connect(&first) {
+        if !over_connect(&origin) || over_connect(&self.session.origin) {
             self.session.label = label;
         }
+        let ways = self.origins();
+        let gone = gives_way(&ways, &origin, meant).map(str::to_owned);
         if self.ways.is_empty() {
             self.insert(self.session.origin.clone(), Token::default());
         }
-        if origin == first {
+        if self.session.origin == origin {
             self.session.token = token;
         } else if let Some(known) = self.ways.iter_mut().find(|way| way.origin == origin) {
             known.token = token;
         } else {
-            self.ways.retain(|way| match connect {
-                true => !over_connect(&way.origin),
-                false => way.origin != first || over_connect(&first),
-            });
-            if connect == over_connect(&first) {
+            self.ways.retain(|way| Some(&way.origin) != gone.as_ref());
+            if gone.as_ref() == Some(&self.session.origin) {
                 self.session.origin.clone_from(&origin);
                 self.session.token = token;
                 self.insert(origin, Token::default());
@@ -183,6 +181,59 @@ impl Entry {
             }
         }
         self.settle();
+    }
+
+    /// Takes one way away. False when there is no such one, and when it is the only one.
+    pub(super) fn remove(&mut self, origin: &str) -> bool {
+        if !self.ways.iter().any(|way| way.origin == origin) {
+            return false;
+        }
+        self.ways.retain(|way| way.origin != origin);
+        if self.session.origin == origin {
+            let next = { self.ways.iter() }.position(|way| !over_connect(&way.origin));
+            let next = &mut self.ways[next.unwrap_or(0)];
+            self.session.origin.clone_from(&next.origin);
+            self.session.token = match over_connect(&next.origin) {
+                true => no_token(),
+                false => std::mem::take(&mut next.token),
+            };
+        }
+        self.settle();
+        true
+    }
+
+    /// The ways in this order. False when that does not name each of them once.
+    pub(super) fn order(&mut self, origins: &[String]) -> bool {
+        let mut known = self.origins();
+        let mut wanted = origins.to_vec();
+        known.sort();
+        wanted.sort();
+        if known != wanted {
+            return false;
+        }
+        let place = |way: &Way| origins.iter().position(|origin| *origin == way.origin);
+        self.ways.sort_by_key(place);
+        self.settle();
+        true
+    }
+
+    /// The session of every way of the server's own, in the order they are tried.
+    pub(super) fn own(&self) -> Vec<Session> {
+        if self.ways.is_empty() {
+            let one = Some(self.session.clone()).filter(|one| !over_connect(&one.origin));
+            return one.into_iter().collect();
+        }
+        { self.ways.iter() }
+            .filter(|way| !over_connect(&way.origin))
+            .map(|way| {
+                let mut session = self.session.clone();
+                if way.origin != session.origin {
+                    session.origin.clone_from(&way.origin);
+                    session.token = way.token.clone();
+                }
+                session
+            })
+            .collect()
     }
 
     /// Whether the server is reached over the account at this address.

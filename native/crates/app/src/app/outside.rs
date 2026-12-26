@@ -204,8 +204,8 @@ enum Again {
 pub(super) enum ByHand {
     /// "Add environment", with the address to fill in.
     Add(Option<String>),
-    /// "Pair again" of a saved server.
-    Machine(String),
+    /// "Pair again" of a saved server, for the way at this address if one was meant.
+    Machine(String, Option<String>),
 }
 
 enum Then {
@@ -608,7 +608,9 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         Some(Again::Pair(link)) => drop(app.fill_pairing(&link)),
         Some(Again::Told(of)) => super::alerts::clicked(app, &of, tx),
         Some(Again::ByHand(ByHand::Add(host))) => app.add_environment(host.as_deref()),
-        Some(Again::ByHand(ByHand::Machine(id))) => app.pair_machine_again(&id, tx),
+        Some(Again::ByHand(ByHand::Machine(id, way))) => {
+            app.pair_way_again(&id, way.as_deref(), tx);
+        }
         None => {}
     }
     // What the command no longer waits for is not opened later.
@@ -958,7 +960,7 @@ impl Main {
         if writing {
             let to = match &by {
                 ByHand::Add(_) => "to add an environment",
-                ByHand::Machine(_) => "to pair a server",
+                ByHand::Machine(..) => "to pair a server",
             };
             self.ask_to_go(to, Again::ByHand(by));
         }

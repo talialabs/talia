@@ -15,6 +15,7 @@ use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::machines_map_view;
 use crate::pin_view::pin;
 use crate::preferences_view::around;
+use crate::routes_view;
 use crate::settings_page::{card, heading};
 
 /// `column`: how wide the page is.
@@ -105,7 +106,7 @@ pub(crate) fn entry_of(look: &Look, app: &App, main: &Main, id: &str) -> Option<
     let mut known = app.machines.known.iter();
     let machine = known.find(|one| node_id(&one.environment_id) == id)?;
     let pinned = main.machine_pinned(&machine.environment_id);
-    Some(entry(look, app, main, machine, pinned))
+    Some(entry(look, app, main, machine, (pinned, true)))
 }
 
 /// The pinned servers first, and each part under its heading.
@@ -140,7 +141,7 @@ fn list(look: &Look, app: &App, main: &Main) -> El {
         } else if any && at == 0 {
             list = list.child(part("saved-pinned", "Pinned"));
         }
-        rows.push(entry(look, app, main, machine, pinned[at]));
+        rows.push(entry(look, app, main, machine, (pinned[at], false)));
     }
     if !rows.is_empty() {
         list = list.child(rows_of(rows, pinned.last() == Some(&true)));
@@ -159,7 +160,7 @@ fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> 
 }
 
 /// A button of one server's row: its name says which.
-fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
+pub(crate) fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
     el().key(key)
         .role("button")
         .label(named)
@@ -184,7 +185,14 @@ pub(crate) fn state_words(connection: Option<&Connection>, connecting: bool) -> 
     }
 }
 
-fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -> El {
+/// `details`: it is alone on the map, with all that there is to it.
+fn entry(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    machine: &Machine,
+    (pinned, details): (bool, bool),
+) -> El {
     let id = machine.environment_id.as_str();
     // A screen hears of a new name before the list is read again.
     let screen = app.screen_of(id);
@@ -237,6 +245,10 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
     let ssh = app.ssh.trouble(id).map(str::to_owned);
     let shut = app.own_way_words(machine, why.as_deref());
     let begins = id.to_owned();
+    // The app looks after the server of this computer itself, as upstream after its own.
+    let has_routes = !app.is_this_computer(id);
+    let routes = (has_routes && (details || app.lists_ways(id)))
+        .then(|| routes_view::list(look, app, machine, label));
     let asks = (app.machines.removing.as_deref() == Some(id))
         .then(|| environments::confirm(app, look, machine));
     let name = col()
@@ -250,7 +262,12 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .font(TINY)
                 .color(look.muted)
                 .wrap_anywhere(),
-        );
+        )
+        .children((has_routes && !details).then(|| {
+            row()
+                .child(routes_view::toggle(look, app, machine))
+                .child(el().grow(1.0))
+        }));
     let pair_again = || {
         let id = id.to_owned();
         of_row(
@@ -330,6 +347,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .child(name)
                 .child(actions),
         )
+        .children(routes)
         .children(why.map(|words| text(words).font(TINY).color(look.failed).wrap()))
         .children(shut.map(|own| {
             let try_again = || {
@@ -339,7 +357,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                     "Try again",
                     format!("Try the own route of {label} again"),
                 )
-                .on_press(move |app: &mut App| app.begin_own_way(&begins))
+                .on_press(move |app: &mut App| app.begin_own_ways(&begins))
             };
             // Once in a row is enough.
             let helps = if own.pair {

@@ -170,12 +170,10 @@ pub enum Action {
     Close,
     /// Connects now instead of later.
     RetryNow,
-    /// The way over the person's account is this one now, or there is none any more. The connection
-    /// stays, unless it was over the one that went. A server that has no other way keeps it.
-    Account(Option<Route>),
-    /// The server's own way is this one now: it can be begun, or cannot for another reason
-    /// ([`Route::shut`]). The connection stays.
-    Own(Route),
+    /// The ways to the server are these now, in the order they are tried. The connection stays,
+    /// unless it was over one that went, and goes over to a better one that works. Without any the
+    /// server keeps those it has.
+    Ways(Vec<Route>),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -820,10 +818,7 @@ impl Worker {
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
-                    Action::Account(way) => if self.change_account(way) {
-                        return Ok(connection::Event::RetryNow);
-                    },
-                    Action::Own(way) => if self.change_own(way) {
+                    Action::Ways(ways) => if self.change_ways(ways) {
                         return Ok(connection::Event::RetryNow);
                     },
                     Action::Wake(wake) => {
@@ -965,10 +960,7 @@ impl Worker {
                     | Action::LoadOlderOf(_) => {}
                     // The attempt may have begun before there was anything to reach.
                     Action::RetryNow => woken = true,
-                    Action::Account(way) => if self.change_account(way) {
-                        opened.set(self.dial());
-                    },
-                    Action::Own(way) => if self.change_own(way) {
+                    Action::Ways(ways) => if self.change_ways(ways) {
                         opened.set(self.dial());
                     },
                     Action::Wake(wake) => match self.wakes.take(wake) {

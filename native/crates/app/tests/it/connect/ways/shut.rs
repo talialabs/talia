@@ -300,6 +300,91 @@ fn one_refusal_is_not_followed_by_a_question_for_each_machine() {
             if environment_id == "environment-2")));
 }
 
+/// A machine with two addresses of its own and the way over the account.
+#[test]
+fn one_of_several_ways_without_its_token_leaves_the_others_and_offers_a_pairing_for_it_alone() {
+    let (stage, door, keychain) = locked_stage();
+    drop(with_both(&stage));
+    let second = Door::to(&stage.there.machine);
+    super::list::also_at(&stage, &second, TOKEN);
+    stage.store().settle().expect("settled");
+    keychain.refuses.store(true, Ordering::SeqCst);
+    // A refusal is not followed by a question for the next way.
+    let mut runtime = stage.app();
+    until(&mut runtime, "the way over the account", is_over_account);
+    some_frames(&mut runtime);
+    assert_eq!(keychain.refused.load(Ordering::SeqCst), 1);
+    page(&mut runtime, Page::Environments);
+    runtime.frame(FRAME);
+    runtime.click(&format!("machine-routes:{MACHINE}"));
+    runtime.frame(FRAME);
+    for one in [&door, &second] {
+        assert!(
+            runtime
+                .find(&format!("route-again:{}", one.origin))
+                .is_some()
+        );
+    }
+    drop(runtime);
+
+    // The token of the first is gone for good. The second is not touched by that.
+    keychain.refuses.store(false, Ordering::SeqCst);
+    let first = format!("{MACHINE} {}", door.origin);
+    { keychain.entries.lock().expect("entries") }.remove(&first);
+    second.opens();
+    let mut runtime = stage.app();
+    super::list::until_looked(&mut runtime, "the second own way", |runtime| {
+        over(runtime).as_ref() == Some(&second.origin)
+    });
+    page(&mut runtime, Page::Environments);
+    runtime.frame(FRAME);
+    runtime.click(&format!("machine-routes:{MACHINE}"));
+    runtime.frame(FRAME);
+    let pair = |one: &Door| format!("route-pair:{}", one.origin);
+    assert!(runtime.find(&pair(&second)).is_none());
+    runtime.click(&pair(&door));
+    runtime.frame(FRAME);
+    assert!(matches!(&runtime.state.screen, Screen::Pairing(pairing)
+        if pairing.link.text.contains(&door.origin)));
+}
+
+/// With a Keychain the file is written beside the window. The answer to the first press does not
+/// bring back the order before the second one, and a third goes on from there.
+#[test]
+fn quick_moves_go_on_from_the_newest_order() {
+    let (stage, _door, _keychain) = locked_stage();
+    let mut runtime = with_both(&stage);
+    let connect = ways(&stage).pop().expect("the account");
+    for _ in 0..2 {
+        let second = Door::to(&stage.there.machine);
+        super::list::also_at(&stage, &second, TOKEN);
+    }
+    // It reads the file anew.
+    runtime.state.add_machine();
+    runtime.update(|app, tx| app.leave_pairing(tx));
+    super::list::lists(&mut runtime);
+    let shown = |runtime: &Runtime<App>| {
+        let keys = runtime.elements().into_iter().filter_map(|one| one.key);
+        let ways = keys.filter_map(|key| key.strip_prefix("route:").map(str::to_owned));
+        ways.collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&runtime).last(), Some(&connect));
+    // Nothing is written while another copy of the app holds the file.
+    let held = stage.store().try_hold().expect("the lock");
+    runtime.update(|app, _| app.move_way(MACHINE, &connect, false));
+    runtime.update(|app, _| app.move_way(MACHINE, &connect, false));
+    runtime.frame(FRAME);
+    let wished = shown(&runtime);
+    assert_eq!(wished.iter().position(|way| *way == connect), Some(1));
+    drop(held);
+    until(&mut runtime, "both kept", |runtime| {
+        assert_eq!(shown(runtime), wished, "an older answer was shown");
+        ways(&stage) == wished
+    });
+    runtime.update(|app, _| app.move_way(MACHINE, &connect, false));
+    until(&mut runtime, "the third", |_| ways(&stage)[0] == connect);
+}
+
 /// The other end of SSH: a scripted `ssh`, and a folder whose record names the machine's port.
 struct Ssh {
     folder: TempDir,
@@ -433,6 +518,32 @@ fn without_a_door_for_ssh_it_is_reached_over_the_account_until_ssh_is_up() {
     until(&mut runtime, "SSH", |runtime| {
         over(runtime).as_ref() == Some(&origin)
     });
+}
+
+/// The way over SSH is one of several: another one leaves it alone, and it goes alone.
+#[test]
+fn a_way_over_ssh_beside_another_address_ends_with_its_own_removal() {
+    let (mut stage, ssh, origin) = ssh_stage(|_| ());
+    drop(with_both(&stage));
+    let door = Door::to(&stage.there.machine);
+    door.opens();
+    super::list::also_at(&stage, &door, TOKEN);
+    stage.ssh = Some((ssh.options(true), false));
+    let mut runtime = stage.app();
+    super::list::until_looked(&mut runtime, "SSH", |runtime| {
+        over(runtime).as_ref() == Some(&origin)
+    });
+    some_frames(&mut runtime);
+    assert!(Saved::read(&stage.store()).machines.contains_key(MACHINE));
+    super::list::lists(&mut runtime);
+    super::list::removes(&mut runtime, &origin);
+    until(&mut runtime, "the address", |runtime| {
+        over(runtime).as_ref() == Some(&door.origin)
+    });
+    assert!(!runtime.state.ssh.linked(MACHINE));
+    assert!(Saved::read(&stage.store()).machines.is_empty());
+    assert_eq!(ways(&stage).len(), 2);
+    assert!(token(&stage));
 }
 
 /// What the machine gives when it is paired once more.

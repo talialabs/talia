@@ -39,8 +39,8 @@ pub(crate) struct Held {
     screen: Rc<()>,
 }
 
-/// The address of the server a screen talks to: the only one trust is held against. The saved list
-/// may say another, where saving the new pairing failed.
+/// The address of the server a screen talks to. The saved list may say another, where saving the
+/// new pairing failed.
 pub(super) fn address(main: &Main) -> &str {
     // Over SSH `main.origin` is the door here, which is not where the server is.
     main.sharing.saved.as_deref().unwrap_or(&main.origin)
@@ -55,6 +55,8 @@ struct Seen {
     id: String,
     /// The address of its screen.
     origin: String,
+    /// All that it is reached at: what trust is held against.
+    ways: Vec<String>,
     connected: bool,
     checks: bool,
 }
@@ -86,7 +88,7 @@ impl Machines for Desk {
     fn permission(&self, machine: &str) -> Permission {
         // Read from the file every time: turned off counts for the very next call.
         let trusted = self.store.pull_sharing();
-        self.seen(machine, |one| permission_of(&trusted, machine, &one.origin))
+        self.seen(machine, |one| permission_of(&trusted, machine, &one.ways))
             .unwrap_or_default()
     }
 
@@ -199,6 +201,19 @@ impl App {
         found.map(|one| one.origin.clone())
     }
 
+    /// The addresses of a machine that trust is held against: the saved ones, or that of its screen
+    /// alone where the list does not have it, as a new pairing may not be saved.
+    pub(crate) fn machine_ways(&self, environment_id: &str) -> Vec<String> {
+        let mut known = self.machines.known.iter();
+        let saved = known.find(|one| one.environment_id == environment_id);
+        let saved = saved.map_or(&[][..], |one| self.ways_of(one));
+        let origin = self.screen_of(environment_id).map(address);
+        match origin {
+            Some(origin) if !saved.iter().any(|way| way == origin) => vec![origin.to_owned()],
+            _ => saved.to_vec(),
+        }
+    }
+
     /// A choice made on the page: saved, or said to be not saved.
     pub(crate) fn choose_pull_sharing(&mut self, environment_id: &str, permission: Permission) {
         if self.set_pull_sharing(environment_id, permission).is_err() {
@@ -215,9 +230,9 @@ impl App {
         environment_id: &str,
         permission: Permission,
     ) -> std::io::Result<()> {
-        let origin = self.machine_origin(environment_id).unwrap_or_default();
+        let ways = self.machine_ways(environment_id);
         self.store
-            .keep_pull_sharing(environment_id, &origin, permission)?;
+            .keep_pull_sharing(environment_id, &ways, permission)?;
         self.tell_sharing();
         Ok(())
     }
@@ -257,6 +272,7 @@ impl App {
                 Seen {
                     id: one.environment_id.clone(),
                     origin: self.machine_origin(&one.environment_id).unwrap_or_default(),
+                    ways: self.machine_ways(&one.environment_id),
                     connected,
                     checks,
                 }

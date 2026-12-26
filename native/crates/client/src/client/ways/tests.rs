@@ -124,7 +124,7 @@ async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
         waits.push(until.duration_since(Instant::now()).as_secs() / 60);
     }
     assert_eq!(waits, [2, 4, 8, 16, 30, 30]);
-    worker.look();
+    worker.look(false);
     assert!(worker.ways.looking.is_none());
     // On another network it may be there at once.
     worker.look_anew();

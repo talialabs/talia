@@ -23,7 +23,7 @@ pub enum Permission {
     ReadWrite,
 }
 
-/// One machine the person trusted, as long as it is reached at the same address.
+/// One machine the person trusted, as long as it is reached at the same addresses.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trusted {
@@ -32,22 +32,31 @@ pub struct Trusted {
     pub permission: Permission,
 }
 
-/// Trust belongs to the saved address, never to the id a server says it has: another address ends
-/// it. `None` for an address that cannot be trusted.
+/// Trust belongs to the saved addresses, never to the id a server says it has: another one ends it,
+/// and their order does not matter (`pullRequestRoutingConnectionKey`). `None` where one of them
+/// cannot be trusted.
 #[must_use]
-pub fn connection_key(environment_id: &str, origin: &str) -> Option<String> {
-    let url = Url::parse(origin).ok()?;
-    let web = matches!(url.scheme(), "http" | "https");
-    if !web || !url.username().is_empty() || url.password().is_some() {
-        return None;
+pub fn connection_key(environment_id: &str, ways: &[String]) -> Option<String> {
+    let mut keys = Vec::new();
+    for way in ways {
+        let url = Url::parse(way).ok()?;
+        let web = matches!(url.scheme(), "http" | "https");
+        if !web || !url.username().is_empty() || url.password().is_some() {
+            return None;
+        }
+        let address = url.as_str().trim_end_matches('/');
+        keys.push(serde_json::json!([environment_id, address]).to_string());
     }
-    let address = url.as_str().trim_end_matches('/');
-    Some(serde_json::json!([environment_id, address]).to_string())
+    keys.sort();
+    match keys.len() {
+        0 | 1 => keys.pop(),
+        _ => Some(serde_json::json!(keys).to_string()),
+    }
 }
 
 #[must_use]
-pub fn permission_of(trusted: &[Trusted], environment_id: &str, origin: &str) -> Permission {
-    let Some(key) = connection_key(environment_id, origin) else {
+pub fn permission_of(trusted: &[Trusted], environment_id: &str, ways: &[String]) -> Permission {
+    let Some(key) = connection_key(environment_id, ways) else {
         return Permission::Off;
     };
     let found = trusted.iter().find(|one| one.connection_key == key);
@@ -82,7 +91,7 @@ impl Store {
     pub fn keep_pull_sharing(
         &self,
         environment_id: &str,
-        origin: &str,
+        ways: &[String],
         permission: Permission,
     ) -> io::Result<()> {
         // Another running app may be taking a trust away: not to be given back from what was
@@ -91,7 +100,7 @@ impl Store {
         let mut trusted = self.pull_sharing();
         trusted.retain(|one| one.environment_id != environment_id);
         if permission != Permission::Off {
-            let connection_key = connection_key(environment_id, origin)
+            let connection_key = connection_key(environment_id, ways)
                 .ok_or_else(|| io::Error::other("This machine has no saved address."))?;
             trusted.push(Trusted {
                 environment_id: environment_id.to_owned(),
@@ -102,7 +111,7 @@ impl Store {
         self.write_pull_sharing(&trusted)
     }
 
-    /// For a machine that is removed: paired again, it starts untrusted. A file that is not the
+    /// For a machine that is removed or has other addresses: paired again, it starts untrusted. A file that is not the
     /// list is set aside, with an empty one in its place.
     ///
     /// # Errors
@@ -155,10 +164,14 @@ mod tests {
         let (_folder, store) = store();
         assert_eq!(store.pull_sharing(), Vec::new());
         store
-            .keep_pull_sharing("reef", "https://reef.example.net/", Permission::ReadWrite)
+            .keep_pull_sharing(
+                "reef",
+                &["https://reef.example.net/".to_owned()],
+                Permission::ReadWrite,
+            )
             .expect("kept");
         let trusted = store.pull_sharing();
-        let of = |id: &str, origin: &str| permission_of(&trusted, id, origin);
+        let of = |id: &str, origin: &str| permission_of(&trusted, id, &[origin.to_owned()]);
         assert_eq!(
             of("reef", "https://reef.example.net"),
             Permission::ReadWrite
@@ -167,7 +180,11 @@ mod tests {
         assert_eq!(of("desk", "https://reef.example.net"), Permission::Off);
         assert_eq!(of("reef", "not an address"), Permission::Off);
         store
-            .keep_pull_sharing("reef", "https://reef.example.net", Permission::Off)
+            .keep_pull_sharing(
+                "reef",
+                &["https://reef.example.net".to_owned()],
+                Permission::Off,
+            )
             .expect("kept");
         assert_eq!(store.pull_sharing(), Vec::new());
     }
@@ -188,7 +205,11 @@ mod tests {
             std::fs::write(folder.path().join(FILE), text).expect("written");
             assert_eq!(store.pull_sharing(), Vec::new());
             store
-                .keep_pull_sharing("desk", "https://desk.example.net", Permission::Read)
+                .keep_pull_sharing(
+                    "desk",
+                    &["https://desk.example.net".to_owned()],
+                    Permission::Read,
+                )
                 .expect("kept");
             let trusted = store.pull_sharing();
             assert_eq!(trusted.len(), 1);
@@ -207,7 +228,11 @@ mod tests {
         std::fs::write(folder.path().join(FILE), kept).expect("written");
         std::fs::create_dir(folder.path().join("choices.lock")).expect("made");
         store
-            .keep_pull_sharing("desk", "https://desk.example.net", Permission::Read)
+            .keep_pull_sharing(
+                "desk",
+                &["https://desk.example.net".to_owned()],
+                Permission::Read,
+            )
             .expect_err("no lock");
         store.forget_pull_sharing("reef").expect_err("no lock");
         let now = std::fs::read_to_string(folder.path().join(FILE));

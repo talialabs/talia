@@ -5,6 +5,7 @@ use std::sync::Arc;
 use talia_native_client::Machine;
 use talia_native_client::client::InUse;
 use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
+use talia_native_client::machines_map::{Focus, node_id};
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -42,6 +43,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-routes-map-dark", |app| routes_on_map(app, true)),
     ("connect-own-shut", |app| own_shut(app, false)),
     ("connect-own-shut-dark", |app| own_shut(app, true)),
+    ("connect-routes-list", |app| routes_list(app, false)),
+    ("connect-routes-list-dark", |app| routes_list(app, true)),
+    ("connect-routes-details", |app| routes_details(app, false)),
+    ("connect-routes-details-dark", |app| {
+        routes_details(app, true)
+    }),
+    ("connect-routes-remove", |app| routes_remove(app, false)),
+    ("connect-routes-remove-dark", |app| routes_remove(app, true)),
     ("connect-first", |app| first(app, false)),
     ("connect-first-dark", |app| first(app, true)),
 ];
@@ -190,8 +199,37 @@ fn routes_on_map(app: &mut App, dark: bool) {
 fn own_shut(app: &mut App, dark: bool) {
     routes(app, dark);
     if let Some(main) = app.main_mut() {
-        main.shuts_own_way("The Keychain did not give the token: The user name or passphrase you entered is not correct.");
+        main.shuts_own_way("https://workshop.example.ts.net:8443", "The Keychain did not give the token: The user name or passphrase you entered is not correct.");
     }
+}
+
+const TAILNET: &str = "https://workshop.example.ts.net:8443";
+const LAN: &str = "http://192.168.1.20:3773";
+
+/// The workshop has two addresses of its own beside the account, and one takes no sign-in.
+fn routes_list(app: &mut App, dark: bool) {
+    routes(app, dark);
+    let mut over_account = None;
+    if let Some(way) = app.main_mut().and_then(|main| main.view.way.as_mut()) {
+        way.refused = vec![LAN.to_owned()];
+        over_account = Some(way.saved.clone());
+    }
+    let ways = [LAN, TAILNET].map(str::to_owned).into_iter();
+    app.machines
+        .has_ways("workshop", ways.chain(over_account).collect());
+    app.toggle_ways("workshop");
+}
+
+/// The same in the details of the map.
+fn routes_details(app: &mut App, dark: bool) {
+    routes_list(app, dark);
+    app.machines.map.as_list = false;
+    app.choose_on_map(Focus::Node(node_id("workshop")));
+}
+
+fn routes_remove(app: &mut App, dark: bool) {
+    routes_list(app, dark);
+    app.ask_to_remove_way(Some(("workshop", TAILNET)));
 }
 
 /// The first screen of an app that has no server yet.

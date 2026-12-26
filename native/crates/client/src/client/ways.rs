@@ -119,37 +119,24 @@ impl Worker {
         self.gate.connect(self.ways.plan(&self.gate, failures))
     }
 
-    /// The way over the account is this one now. Whether that changes what an attempt does.
-    pub(super) fn change_account(&mut self, way: Option<Route>) -> bool {
-        let own = |route: &&Route| !crate::connect::over_connect(route.saved());
-        let mut routes: Vec<Route> = { self.gate.routes().iter() }.filter(own).cloned().collect();
-        if let Some(way) = way {
-            let at = crate::routes::place(routes.iter().map(Route::saved), way.saved());
-            routes.insert(at, way);
-        }
-        self.change_ways(routes)
-    }
-
-    /// The server's own way is this one now. Whether that changes what an attempt does.
-    pub(super) fn change_own(&mut self, way: Route) -> bool {
-        let over_account = |route: &&Route| crate::connect::over_connect(route.saved());
-        let mut routes: Vec<Route> = { self.gate.routes().iter() }
-            .filter(over_account)
-            .cloned()
-            .collect();
-        let at = crate::routes::place(routes.iter().map(Route::saved), way.saved());
-        routes.insert(at, way);
-        self.change_ways(routes)
-    }
-
-    fn change_ways(&mut self, routes: Vec<Route>) -> bool {
+    /// The ways are these now. Whether that changes what an attempt does.
+    pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
+        let before = self.gate.routes().to_vec();
         if !self.gate.change(routes) {
             return false;
         }
-        let known = |saved: &String| self.gate.routes().iter().any(|one| one.saved() == saved);
-        self.ways.cooled.retain(|saved, _| known(saved));
-        self.ways.refused.retain(known);
+        // What did not hold or was not taken is tried anew where it is another one now.
+        self.ways.cooled.clear();
+        let now = self.gate.routes();
+        let same = |saved: &String| {
+            let mut now = now.iter().filter(|one| one.saved() == saved);
+            now.any(|one| before.iter().any(|old| old.is_same(one)))
+        };
+        self.ways.refused.retain(same);
         self.ways.forget_silence();
+        if self.publisher.borrow().way.is_some() {
+            self.publish_way();
+        }
         true
     }
 
@@ -196,11 +183,19 @@ impl Worker {
     /// Looks whether a better way works, now that something says that it may.
     pub(super) fn look_anew(&mut self) {
         self.ways.forget_silence();
-        self.look();
+        self.look(false);
     }
 
-    /// Tries the ways before the one in use, beside the connection.
-    fn look(&mut self) {
+    /// The ways are others now. Upstream begins anew over the first that opens; here that is tried
+    /// beside the connection, the way over the account too, which is looked at only then.
+    pub(super) fn look_at_new_ways(&mut self) {
+        self.ways.forget_silence();
+        self.look(true);
+    }
+
+    /// Tries the ways before the one in use, beside the connection. Those that cannot be checked
+    /// before they are tried are left out but for `all`.
+    fn look(&mut self, all: bool) {
         self.look_later();
         let Some(at) = self.gate.at().filter(|_| self.ways.looking.is_none()) else {
             return;
@@ -214,7 +209,7 @@ impl Worker {
                 { cooled.into_iter().chain(silent) }.all(|until| *until <= now)
             })
             .map(|(at, route)| {
-                let (saved, trying) = (route.saved().to_owned(), self.gate.preflight(at));
+                let (saved, trying) = (route.saved().to_owned(), self.gate.preflight(at, all));
                 async move { (saved, trying.await) }
             })
             .collect();
@@ -258,14 +253,14 @@ impl Worker {
     pub(super) fn switch_or_look(&mut self, link: &Link) -> Result<(), Ended> {
         let now = Instant::now();
         let Some((landed, since)) = self.ways.ready.take() else {
-            self.look();
+            self.look(false);
             return Ok(());
         };
         // One that waited for longer may be dead.
         let fresh = now.duration_since(since) < KEPT_READY;
         match (self.is_asking(link), fresh) {
             (false, true) => return Err(Ended::Switch(Box::new(landed))),
-            (false, false) => self.look(),
+            (false, false) => self.look(false),
             (true, true) => {
                 self.ways.ready = Some((landed, since));
                 self.ways.look_at = Some(now + STILL_BUSY);

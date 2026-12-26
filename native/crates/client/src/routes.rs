@@ -98,6 +98,28 @@ pub fn place<'a>(saved: impl IntoIterator<Item = &'a str>, new: &str) -> usize {
     count
 }
 
+/// Which of a machine's ways gives its place to one that was just paired or given by the account:
+/// that at the same address, else the one that was `meant`. Where nobody meant one, it is that of
+/// its sort: the account's, the one over SSH, or the first of the machine's own. None: it is one
+/// more.
+#[must_use]
+pub fn gives_way<'a>(ways: &'a [String], new: &str, meant: Option<&str>) -> Option<&'a str> {
+    let find = |good: &dyn Fn(&str) -> bool| {
+        let mut ways = ways.iter().map(String::as_str);
+        ways.find(|way| good(way))
+    };
+    if let Some(same) = find(&|way| way == new) {
+        return Some(same);
+    }
+    if let Some(meant) = meant {
+        return find(&|way| way == meant && over_connect(way) == over_connect(new));
+    }
+    if over_connect(new) {
+        return find(&over_connect);
+    }
+    find(&|way| over_ssh(new) && over_ssh(way)).or_else(|| find(&|way| !over_connect(way)))
+}
+
 /// How long a way has to say that the machine is there.
 pub(crate) const CHECK: Duration = Duration::from_millis(2_500);
 /// The ways before the last have this long between them, so that a connection over the account does
