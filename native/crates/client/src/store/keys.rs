@@ -50,8 +50,6 @@ use crate::wire::{Capabilities, Environment};
 
 mod bound;
 
-pub(crate) use bound::Traded;
-
 /// Said when something else answers at the saved address.
 pub(crate) const OTHER_SERVER: &str = "Another server answers at this address now.";
 

@@ -57,6 +57,8 @@ pub struct State {
     unlisted: bool,
     /// It is the server of the computer that the app runs on.
     this_computer: bool,
+    /// The app looks after its sign-in there by itself (`own_sign_in.rs`).
+    looked_after: bool,
     /// The ways that a press has given another sign-in, which is saved.
     renewed: Vec<Session>,
 }
@@ -152,6 +154,7 @@ impl Main {
                 None => !self.over_connect(),
             },
             this_computer: state.this_computer,
+            looked_after: state.looked_after,
         })
     }
 
@@ -308,8 +311,7 @@ impl Main {
         let ask = Ask::Switch {
             account,
             on,
-            // That one the app looks after by itself (`own_sign_in.rs`).
-            replaces: !state.this_computer,
+            replaces: !state.looked_after,
         };
         self.act(Action::Connect { number, ask });
     }
@@ -482,13 +484,17 @@ impl App {
         let (mut changed, mut due, mut asks) = (false, None, false);
         let mut renewed = Vec::new();
         for server in self.all_servers() {
-            let here = self.is_this_computer(&server) || self.this_computer() == Some(&*server);
+            let is = self.is_this_computer(&server);
+            // As the setup after a sign-in names it.
+            let here = is || self.this_computer() == Some(&*server);
+            let looked_after = is && self.here.looked_after();
             let Some(main) = self.server_mut(&server) else {
                 continue;
             };
             changed |= main.hear_link_behind();
             let state = &mut main.connect_switch;
-            changed |= std::mem::replace(&mut state.this_computer, here) != here;
+            changed |= (state.this_computer, state.looked_after) != (here, looked_after);
+            (state.this_computer, state.looked_after) = (here, looked_after);
             renewed.append(&mut state.renewed);
             if state.sign_in != sign_in || state.service.as_deref() != service {
                 state.sign_in.clone_from(&sign_in);

@@ -12,15 +12,6 @@ use super::{Session, Store, Token, account, beside, bytes_of, remove, write_priv
 /// By the server's id.
 type Sessions = BTreeMap<String, Vec<String>>;
 
-/// What came of it.
-#[derive(Debug)]
-pub(crate) struct Replaced {
-    /// The ways that go by the new sign-in now. None: nothing was changed.
-    pub(crate) renewed: Vec<Session>,
-    /// No way goes by the one before, so that it can be ended.
-    pub(crate) whole: bool,
-}
-
 impl Store {
     /// Whether the server's own ways, or one of them, go by this token.
     pub(crate) fn goes_by(&self, environment_id: &str, token: &Token) -> bool {
@@ -45,7 +36,8 @@ impl Store {
     }
 
     /// Keeps `new` for every way that goes by `old`. The session `ended` of the one before is
-    /// written down as one to end when all of them do.
+    /// written down as one to end when no way goes by it any more. Gives the ways that go by `new`
+    /// now: none, and nothing was changed.
     ///
     /// # Errors
     /// When nothing could be changed: the one before counts, for every way.
@@ -55,7 +47,7 @@ impl Store {
         old: &Token,
         new: &Token,
         ended: &str,
-    ) -> io::Result<Replaced> {
+    ) -> io::Result<Vec<Session>> {
         let _lock = self.lock()?;
         let before = self.own_ways(environment_id)?;
         let goes: Vec<&Session> = { before.iter().flatten() }
@@ -83,7 +75,7 @@ impl Store {
                 .push(ended.to_owned());
             let _ = self.write_replaced(&all);
         }
-        Ok(Replaced { renewed, whole })
+        Ok(renewed)
     }
 
     fn put_all(&self, environment_id: &str, ways: &[&Session], new: &Token) -> io::Result<()> {
@@ -210,8 +202,7 @@ mod tests {
             let done = store
                 .replace_sign_in("a", &"old".into(), &"new".into(), "session-1")
                 .expect("replaced");
-            assert!(done.whole);
-            assert_eq!(done.renewed.len(), 2);
+            assert_eq!(done.len(), 2);
             assert_eq!(tokens(&store), expected("new", "new"));
             assert!(!store.goes_by("a", &"old".into()));
 
@@ -224,7 +215,7 @@ mod tests {
 
             // Somebody paired it anew meanwhile: that one stays.
             let late = store.replace_sign_in("a", &"old".into(), &"late".into(), "session-2");
-            assert!(late.expect("nothing to do").renewed.is_empty());
+            assert!(late.expect("nothing to do").is_empty());
             assert_eq!(tokens(&store), expected("new", "new"));
             assert!(store.replaced_sign_ins("a").is_empty());
         }
@@ -251,7 +242,7 @@ mod tests {
         let done = store
             .replace_sign_in("a", &"old".into(), &"new".into(), "session-1")
             .expect("replaced");
-        assert_eq!((done.renewed.len(), done.whole), (2, false));
+        assert_eq!(done.len(), 2);
         assert!(store.replaced_sign_ins("a").is_empty());
     }
 }

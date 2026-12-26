@@ -132,3 +132,72 @@ impl App {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::Server;
+    use super::*;
+
+    fn asked(main: &Main) -> Vec<(u64, Ask)> {
+        let Server::Scripted(actions) = &main.server else {
+            return Vec::new();
+        };
+        let asked = actions.iter().filter_map(|action| match action {
+            Action::Access { number, ask } => Some((*number, ask.clone())),
+            _ => None,
+        });
+        asked.collect()
+    }
+
+    fn own(session: &str) -> Result<Reply, Refusal> {
+        Ok(Reply::Own {
+            session_id: session.to_owned(),
+            scopes: Vec::new(),
+        })
+    }
+
+    fn lost() -> Result<Reply, Refusal> {
+        Err(Refusal {
+            tag: String::new(),
+            text: "It did not answer.".to_owned(),
+        })
+    }
+
+    #[test]
+    fn the_one_that_the_client_goes_by_is_not_ended() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.end_replaced(Vec::new());
+        assert_eq!(asked(&main).len(), 0);
+
+        main.end_replaced(vec!["old".to_owned(), "older".to_owned()]);
+        let (number, ask) = asked(&main).pop().expect("a question");
+        assert_eq!(ask, Ask::Own);
+        assert!(main.replaced_sign_in_answered(number, &own("old")));
+        let all = asked(&main);
+        let (number, ask) = all[1].clone();
+        let session_id = "older".to_owned();
+        assert_eq!((all.len(), ask), (2, Ask::RevokeClient { session_id }));
+
+        // One that is over already counts as ended.
+        assert!(main.replaced_sign_in_answered(number, &Ok(Reply::Revoked(false))));
+        assert_eq!(main.replaced_sign_in.ended, ["older"]);
+        assert!(!main.replaced_sign_in_answered(number, &Ok(Reply::Revoked(false))));
+    }
+
+    #[test]
+    fn what_the_server_did_not_do_is_not_taken_as_done() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        // Which one it goes by was not said: none is ended.
+        main.end_replaced(vec!["old".to_owned()]);
+        let (number, _) = asked(&main).pop().expect("a question");
+        assert!(main.replaced_sign_in_answered(number, &lost()));
+        assert_eq!(asked(&main).len(), 1);
+
+        main.end_replaced(vec!["old".to_owned()]);
+        let (number, _) = asked(&main).pop().expect("a question");
+        main.replaced_sign_in_answered(number, &own("new"));
+        let (number, _) = asked(&main).pop().expect("a question");
+        main.replaced_sign_in_answered(number, &lost());
+        assert!(main.replaced_sign_in.ended.is_empty());
+    }
+}

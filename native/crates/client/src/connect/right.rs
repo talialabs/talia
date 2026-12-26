@@ -126,9 +126,9 @@ impl Inner {
         });
         let saved = saving.await.map_err(std::io::Error::other);
         let words = match saved.and_then(|saved| saved) {
-            Ok(replaced) if !replaced.renewed.is_empty() => {
+            Ok(renewed) if !renewed.is_empty() => {
                 // The client goes over to it once this press is through.
-                tell(Told::Renewed(replaced.renewed));
+                tell(Told::Renewed(renewed));
                 tell(Told::Step(Step::Allowing));
                 // A connection that was lost meanwhile comes back by itself.
                 let _ = tokio::time::timeout(RETURNS, made.keys.connected()).await;

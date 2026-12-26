@@ -216,6 +216,8 @@ pub struct Facts<'a> {
     pub own: bool,
     /// The machine is the one that the app runs on.
     pub this_computer: bool,
+    /// The app looks after its sign-in there by itself: no press gives that another.
+    pub looked_after: bool,
 }
 
 /// What to run on the machine, where it cannot be switched from here.
@@ -417,7 +419,7 @@ impl Row {
         let is_given = facts.own
             && match state.right {
                 Some(Right::Press) => true,
-                Some(Right::SignIn) => !facts.this_computer,
+                Some(Right::SignIn) => !facts.looked_after,
                 Some(Right::Has | Right::Never) | None => false,
             };
         // Nobody signs in for something that they may not do then.
@@ -430,7 +432,7 @@ impl Row {
             };
             let row = Self::on_host(facts, why, state.command());
             return match state.right {
-                _ if facts.this_computer || !facts.own => row,
+                _ if facts.looked_after || !facts.own => row,
                 Some(Right::Never) => row.noted(TOO_LITTLE, false),
                 None => row.noted(TOO_OLD, false),
                 Some(_) => row,
@@ -546,6 +548,7 @@ pub(super) mod tests {
         away: bool,
         own: bool,
         this_computer: bool,
+        looked_after: bool,
     }
 
     fn row(state: &Value, change: impl FnOnce(&mut Case)) -> Row {
@@ -558,6 +561,7 @@ pub(super) mod tests {
             away: false,
             own: true,
             this_computer: false,
+            looked_after: false,
         };
         change(&mut case);
         Row::of(&Facts {
@@ -571,6 +575,7 @@ pub(super) mod tests {
             away: case.away,
             own: case.own,
             this_computer: case.this_computer,
+            looked_after: case.looked_after,
         })
     }
 
@@ -707,10 +712,14 @@ pub(super) mod tests {
             assert_eq!(shown.control, Control::Nothing);
         }
         // The one at this computer is made anew by itself, and not by a press.
-        assert_eq!(row(&press, |case| case.this_computer = true).control, OFF);
-        let here = row(&sign_in, |case| case.this_computer = true);
+        let here = |case: &mut Case| (case.this_computer, case.looked_after) = (true, true);
+        assert_eq!(row(&press, here).control, OFF);
+        let here = row(&sign_in, here);
         assert_eq!(here.control, Control::Nothing);
         assert!(here.words.ends_with("on this computer:"), "{here:?}");
+        // Nobody else looks after one that was started by hand.
+        let by_hand = row(&sign_in, |case| case.this_computer = true);
+        assert_eq!(by_hand.control, OFF);
 
         // Any other has the command, as that machine says it.
         let never = state(json!("never"));
@@ -771,6 +780,7 @@ pub(super) mod tests {
                 away: false,
                 own: true,
                 this_computer: false,
+                looked_after: false,
             };
             change(&mut facts);
             Hold::of(&facts, wanted)

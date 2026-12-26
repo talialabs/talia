@@ -421,6 +421,31 @@ impl Server {
         http::pair(&pairing).await.expect("a session")
     }
 
+    /// A sign-in as `talia auth session issue` gives one, with the name that the app gives itself:
+    /// so the app made its own before it paired. Without `scopes` it has all standard ones.
+    pub async fn issued(&self, home: &Home, scopes: &[&str]) -> Session {
+        let mut command = Command::new(program("talia"));
+        command
+            .env_clear()
+            .envs(server_environment(home))
+            .args(["auth", "session", "issue", "--token-only"])
+            .args(["--label", "talia desktop", "--base-dir"])
+            .arg(home.path().join("base"));
+        for scope in scopes {
+            command.args(["--scope", scope]);
+        }
+        let said = command.output().await.expect("it runs");
+        assert!(said.status.success(), "{said:?}");
+        let token = String::from_utf8(said.stdout).expect("text");
+        let there = http::environment(&self.origin).await.expect("a server");
+        Session {
+            origin: self.origin.clone(),
+            environment_id: there.environment_id,
+            label: there.label,
+            token: token.trim().into(),
+        }
+    }
+
     /// Another way in, after the printed one is used.
     pub async fn new_pairing_url(&self, session: &Session) -> String {
         let host = self.origin.strip_prefix("http://").expect("an origin");

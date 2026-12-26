@@ -303,12 +303,7 @@ async fn one_that_was_paired_anew_meanwhile_stays_and_the_new_one_is_ended() {
 async fn whatever_fails_after_it_is_saved_leaves_the_new_sign_in() {
     for (step, links) in [(RIGHT, 0), (PROOF, 0), (LINKS, 1), (CONFIG, 1)] {
         let (stage, account) = stage("signIn").await;
-        let at = if step == LINKS {
-            "/v1/client/environment-links"
-        } else {
-            step
-        };
-        stage.instead(at, 403, json!({"_tag": "x", "message": "It broke."}));
+        stage.instead(step, 403, json!({"_tag": "x", "message": "It broke."}));
         let failure = stage.press(&account, true).end().await.1.expect_err(step);
         assert_eq!(
             failure.words.contains("new sign-in"),
