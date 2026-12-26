@@ -203,14 +203,9 @@ async fn pressed(client: &mut Client, account: &Account) -> Failure {
         on: true,
     };
     client.act(Action::Connect { number: 2, ask });
-    let mut renewed = Vec::new();
     loop {
-        match heard(client).await {
-            Heard::Told(Told::Renewed(ways)) => renewed.extend(ways),
-            Heard::Told(Told::Done(done)) => {
-                return (renewed, done.expect_err("no secure service"));
-            }
-            _ => {}
+        if let Heard::Told(Told::Done(done)) = heard(client).await {
+            return done.expect_err("no secure service");
         }
     }
 }
