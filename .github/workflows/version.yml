@@ -100,6 +100,10 @@ jobs:
       - name: The server inside the app
         env:
           BEFORE: ${{ needs.ask.outputs.server }}
+          # The whole-program step took 18 of 52 minutes and gives nothing that was measured: a large home as fast, a page drawn 1 to 2 %
+          # slower. The lines for a backtrace need half of the folder, and are not in the program that is given out.
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_DEBUG: "false"
         # Its build folder goes at once: the app's build needs the room.
         run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE" && rm -rf target
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
