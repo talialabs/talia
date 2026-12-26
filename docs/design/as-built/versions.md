@@ -29,10 +29,29 @@ the highest there was, given out or built. (`plan-test`.)
 
 - **The server inside** is the last one's while `server-key` gives the same hash for both commits: all of `crates/`, the installer that
   it carries (`scripts/install`), the lock file, the toolchain and cargo's settings, without the Rust files in `crates/<name>/tests` (they count when a source names one; `server-key-test`).
-  Else it is built in the same job, which then takes 25 to 40 minutes longer.
-- **`warm`** carries cargo's build folder from version to version, as an artifact: the repository's 10 GB of caches are full. Cargo goes by the
-  time of a file, so files that are the same as then get an old time. The app alone: 948 s from nothing, with the folder 95 s for a small fix
-  and 390 s for one of 213 files. Fetching and unpacking its 1.8 GB took between 46 and 179 s.
+  Else the job `server` builds it on a Mac of its own, beside `app`, which builds the app and then waits for it (`cut/await`). The trial of
+  the update takes the same server, so nobody builds a second one.
+- **Build folders** (`cut/warm`) go from version to version as artifacts, one for the app (`warm`) and one for each server (`warm-server`,
+  `warm-linux-x64`, `warm-linux-arm64`): the repository's 10 GB of caches are full. A server says in its file `warm` which run left the folder it
+  was built in; the versions between two builds leave none. Cargo goes by the time of a file, so files that are the same as then get an old
+  time. Only what the last build used is packed: cargo deletes nothing, and the app's folder grew from 5.1 to 7.6 GB within a day. (`warm-test`.)
+- **`cut/fetch`** takes an artifact in eight pieces at once and compares it with GitHub's sum: 7.6 GB in 65 s. In one piece it took between
+  55 s and five minutes.
+- **The server's release build has no `lto`** (December 26). With `lto = "thin"` every version went through all 630 crates again at the end, and
+  `CARGO_INCREMENTAL` is not possible. Three commits one after the other in one folder on GitHub's arm64 Linux, seconds: from nothing, after a
+  change in crates that many others use, after a change in one.
+
+  | lto, codegen-units, incremental | nothing | wide | one | program, MB | memory at rest, MB |
+  |---|---|---|---|---|---|
+  | thin, 1, no (until then) | 1532 | 1226 | 583 | 281 | 148 |
+  | none, 1, no | 1343 | 960 | 133 | 274 | 144 |
+  | none, 16, yes | 1544 | 316 | 195 | 397 | 170 |
+  | **none, 1, yes, no line tables** | 875 | 193 | 79 | 274 | not measured |
+
+  Speed with a home of 930 MB (`tests/web/large`, eight rounds each): start, thread list, long thread and search are the same within the
+  noise for all of them. A large page is drawn in 188 to 190 ms of processor time instead of 185 to 188. Line tables were never in what is given out.
+- **A folder that cannot be kept or unpacked costs time and nothing else.** On December 26 the app's had filled the Mac's disk, and a finished
+  version was red for it.
 - VERSION beside the app and Info.plist, which is under the signature, say the whole commit of the app and of its server (`talia`, `server`;
   `TaliaCommit`, `TaliaServerCommit`). NEW is one line for the person.
 - The commit a run started by hand says it is of (`head_sha`) is the head of the branch, not one that it was told to check out. So a version is
@@ -46,7 +65,7 @@ the history, up to the commit before they were taken away.
 A machine with Linux is updated to the version that the app has, so each version has `talia-linux-x64.tar.gz` and `talia-linux-arm64.tar.gz`
 too: `servers.yml` (also a part of `release.yml`) builds them beside the Mac app, from the same commit and with the same number, which `ask`
 gives out once for all. They cost no waiting: the program is that of the version before while its sources are the same (`kept-program`: the
-key of the server inside the Mac app, and what links it), and else it takes about as long as that one.
+key of the server inside the Mac app, and what links it), and else it is built in the folder of the last one that was.
 
 - **`sign` does not wait for them.** A version for the Mac comes out also when one fails, hangs or waits for a machine to build on; one that
   fails makes the run red. T3 Code publishes nothing when one file is missing; here the app may not wait for a server. Machines stay at the
@@ -59,11 +78,12 @@ key of the server inside the Mac app, and what links it), and else it takes abou
 
 ## The Linux app of a version
 
-`linux.yml` adds `talia-desktop-linux-x64.tar.gz` to the newest version, an hour after the Mac's files: `version.yml` starts it when a version
-is out and has its servers, and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`), opens it under
+`linux.yml` adds `talia-desktop-linux-x64.tar.gz` to the newest version, some time after the Mac's files: `version.yml` starts it when a version
+is out and has its servers, and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`) in the
+build folder of the one before, puts the server beside it that the version has already as a download (without one it builds it), opens it under
 Xvfb, and `native/scripts/cut/linux` puts it into the release: the files that are there and their lines in SHA256SUMS stay as they are. It is not
 signed, and has no part in `signing`. When the next version is out before a build began, that one gets it and the older one stays without.
-So the newest release has no Linux file for an hour: a page looks for the newest one that has it. Red: nothing for Linux this time, the
+So the newest release has no Linux app for that time: a page looks for the newest one that has it. Red: nothing for Linux this time, the
 next version tries again; by hand `gh workflow run linux.yml --ref main`. `linux-test` tries it with a stand-in for GitHub.
 Only one job at a time writes the list of sums (`files-of-a-version`).
 

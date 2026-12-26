@@ -94,7 +94,11 @@ if [ -z "$program" ] && [ "$(uname)" = Linux ]; then
 fi
 built=$program
 if [ -z "$built" ]; then
-  (cd "$root" && "$here/heavy" cargo rustc --release -p talia-server --bin talia ${link[@]+"${link[@]}"})
+  # TALIA_CARGO_SAYS: a file for the names of all that was built, for native/scripts/cut/warm.
+  if [ -n "${TALIA_CARGO_SAYS:-}" ]; then exec 3>"$TALIA_CARGO_SAYS"; else exec 3>&2; fi
+  (cd "$root" && "$here/heavy" cargo rustc --release -p talia-server --bin talia \
+    ${TALIA_CARGO_SAYS:+--message-format=json-render-diagnostics} ${link[@]+"${link[@]}"}) >&3 3>&-
+  exec 3>&-
   built=$target/release/talia
 fi
 # The build takes minutes: what was built must still be that commit.

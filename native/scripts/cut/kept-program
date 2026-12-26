@@ -3,7 +3,8 @@
 # In a checkout of the commit that is built. For servers.yml.
 #
 #   native/scripts/cut/kept-program take <platform> <folder> [run]   from the run of the version before, when its sources are the same:
-#                                                                    program=<path> into $GITHUB_OUTPUT. Else nothing, and it is built
+#                                                                    program=<path> into $GITHUB_OUTPUT. Else it is built, and
+#                                                                    warm=<run> says which run left the build folder of that one, if any
 #   native/scripts/cut/kept-program put <program> <folder>           what was built, for the version after
 #
 # Which run may be asked is decided by `plan`, as for the server inside the Mac app (`server`).
@@ -21,6 +22,8 @@ take)
     echo "run $run left no server for $platform: it is built"
   elif [ "$(cat "$to/key")" != "$key" ]; then
     echo "the server's sources changed since $(cat "$to/commit"): it is built"
+    warm=$(cat "$to/warm" 2>/dev/null || true)
+    [[ ! $warm =~ ^[1-9][0-9]*$ ]] || echo "warm=$warm" >>"${GITHUB_OUTPUT:-/dev/null}"
     rm -rf "${to:?}"
   else
     [ "$(cat "$to/sum")" = "$(sum "$to/talia")" ] || { echo "::error::the server of run $run is not the one it was"; exit 1; }
@@ -34,6 +37,7 @@ put)
   cp "$program" "$to/talia"
   git rev-parse HEAD >"$to/commit"
   key >"$to/key"
+  echo "${GITHUB_RUN_ID:-}" >"$to/warm"
   sum "$to/talia" >"$to/sum" ;;
-*) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,9p; exit 2 ;;
+*) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,10p; exit 2 ;;
 esac

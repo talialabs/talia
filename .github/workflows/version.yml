@@ -5,12 +5,13 @@
 # By hand: gh workflow run version.yml -R talialabs/talia. It asks the same questions.
 #
 #   ask    whether there is a version now (native/scripts/cut/decide). If not it ends here, green, with one line why
-#   app    builds the app and tries the package for a moment. The server inside is the last one's while its sources are the same
+#   server builds the server inside the app; it is the last one's while its sources are the same
+#   app    builds the app beside it, packs both and tries the package for a moment
 #   trial  "the app takes the next update", when that is due
 #   servers  the servers for Linux, x64 and arm64, of the same version (servers.yml). Red is told and does not hold back the app
 #   sign   asks once more and starts sign.yml on the locked branch `signing`, which alone has the key, and waits for it.
 #          Then it starts site-pictures.yml
-#   add    puts the servers into the release, and starts linux.yml, which adds the Linux app an hour later
+#   add    puts the servers into the release, and starts linux.yml, which adds the Linux app later
 #   long   every scene, both looks and the measuring. Red is told and takes nothing back
 #
 # clock.yml starts it. Something that went wrong is a red run, and the next look of the clock is red as well. A push to version-try/<name> tries the
@@ -70,15 +71,56 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: native/scripts/cut/plan "$GITHUB_OUTPUT"
 
+  # The server inside the app, on a machine of its own beside it: `app` waits for it, and so does the trial. First of the three, because
+  # they wait for it.
+  server:
+    runs-on: macos-15
+    needs: ask
+    if: needs.ask.outputs.build == 'true'
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CARGO_BUILD_JOBS: "3"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The compiler
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+      - name: The server
+        id: server
+        env:
+          BEFORE: ${{ needs.ask.outputs.server }}
+        run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: server
+          path: ${{ runner.temp }}/server
+          if-no-files-found: error
+          retention-days: 14
+      # For the next one that is built. `app` does not wait for it.
+      - name: Its build folder
+        id: keep
+        if: steps.server.outputs.built == 'yes'
+        run: |
+          mkdir -p "$RUNNER_TEMP/keep"
+          cp target/cargo-timings/cargo-timing.html "$RUNNER_TEMP/keep/"
+          if native/scripts/cut/warm pack server "$RUNNER_TEMP/keep/warm.tar.zst"; then echo "kept=yes" >>"$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.keep.outputs.kept == 'yes'
+        continue-on-error: true
+        with:
+          name: warm-server
+          path: ${{ runner.temp }}/keep
+          compression-level: 0
+          retention-days: 3
+
   app:
     runs-on: macos-15
     needs: ask
     if: needs.ask.outputs.build == 'true'
-    # The server alone takes 25 minutes when it changed.
     timeout-minutes: 100
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
-      CARGO_INCREMENTAL: "1"
       # As many as the machine has cores.
       CARGO_BUILD_JOBS: "3"
       GH_TOKEN: ${{ github.token }}
@@ -92,38 +134,24 @@ jobs:
           WARM: ${{ needs.ask.outputs.warm }}
         run: |
           set -euo pipefail
-          gh run download "$WARM" -R "$GITHUB_REPOSITORY" -n warm -D "$RUNNER_TEMP/warm"
-          echo "fetched in $SECONDS s"
-          native/scripts/cut/warm unpack "$RUNNER_TEMP/warm/warm.tar.zst"
-          rm "$RUNNER_TEMP/warm/warm.tar.zst"
+          native/scripts/cut/fetch "$WARM" warm "$RUNNER_TEMP/warm" || { echo "::warning::without it: this takes longer"; exit 0; }
+          native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"
+          rm -f "$RUNNER_TEMP/warm/warm.tar.zst"
           echo "and unpacked at $SECONDS s"
-      - name: The server inside the app
-        env:
-          BEFORE: ${{ needs.ask.outputs.server }}
-          # The whole-program step took 18 of 52 minutes and gives nothing that was measured: a large home as fast, a page drawn 1 to 2 %
-          # slower. The lines for a backtrace need half of the folder, and are not in the program that is given out.
-          CARGO_PROFILE_RELEASE_LTO: "false"
-          CARGO_PROFILE_RELEASE_DEBUG: "false"
-        # Its build folder goes at once: the app's build needs the room.
-        run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE" && rm -rf target
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: server
-          path: ${{ runner.temp }}/server
-          if-no-files-found: error
-          retention-days: 14
       - name: The app
-        working-directory: native
         env:
           TALIA_RELEASE_VERSION: ${{ needs.ask.outputs.version }}
-        run: cargo build --release --locked -p talia-native --timings
+        run: native/scripts/cut/warm build app -p talia-native --timings
+      - name: The server inside the app
+        run: native/scripts/cut/await server server "$RUNNER_TEMP/server"
       - name: talia.app
         env:
           VERSION: ${{ needs.ask.outputs.version }}
           NEW: ${{ needs.ask.outputs.new }}
         run: |
           set -euo pipefail
-          native/scripts/mac-app native/target/release/talia-native made "$RUNNER_TEMP/server/talia"
+          chmod +x "$RUNNER_TEMP/server/talia"
+          native/scripts/mac-app --no-zip native/target/release/talia-native made "$RUNNER_TEMP/server/talia"
           native/scripts/cut/assemble "$VERSION" "$NEW" made/talia.app "$RUNNER_TEMP/server" out
       - name: It opens, connects and shows a thread
         timeout-minutes: 5
@@ -149,12 +177,9 @@ jobs:
       # Only makes the next one quicker. The app is made, tried and kept by now: a full disk here must not cost it. Half a file is none.
       - name: The build folder for the next one
         run: |
-          df -h / | tail -1
           rm -rf "$RUNNER_TEMP/server" "$RUNNER_TEMP/trial" made out/talia-mac-app-arm64 out/talia-mac-app-arm64.zip
-          if ! native/scripts/cut/warm pack "$RUNNER_TEMP/warm.tar.zst"; then
-            rm -f "$RUNNER_TEMP/warm.tar.zst"
-            echo "::warning::the build folder could not be kept: the next version is built without it, and takes longer"
-          fi
+          df -h / | tail -1
+          native/scripts/cut/warm pack app "$RUNNER_TEMP/warm.tar.zst" || true
           df -h / | tail -1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: true
@@ -194,6 +219,9 @@ jobs:
     uses: ./.github/workflows/update-trial.yml
     permissions:
       contents: read
+      actions: read # the server of this run
+    with:
+      server: ${{ needs.ask.outputs.build == 'true' }}
 
   # Not `servers` in its needs. One that hangs, or that waits for a machine to build on, would hold back the Mac app. And when a failed
   # one is run again, this job would run again with it, find its version published, and `add` would be passed over.
@@ -242,7 +270,7 @@ jobs:
           gh workflow run site-pictures.yml --ref main || echo "::warning::site-pictures.yml did not start: the page keeps its pictures"
 
   # The version is out, by sign.yml, with the Mac's files alone: the servers are put beside them as soon as both are there. "Re-run failed
-  # jobs" after one that was not built comes here again, with what `sign` said the first time. Then an hour's build is started, for which
+  # jobs" after one that was not built comes here again, with what `sign` said the first time. Then the Linux app's build is started, for which
   # nobody waits: the two would write the same list of sums.
   add:
     needs: [ask, servers, sign]
@@ -266,7 +294,7 @@ jobs:
           sparse-checkout: native/scripts/cut
       - name: The servers of this version
         run: native/scripts/cut/linux servers "$RUN" "$RUNNER_TEMP/servers"
-      # An hour's build, for which nobody waits. When it does not start, the next version has it again.
+      # A build for which nobody waits. When it does not start, the next version has it again.
       - name: The Linux app is built for it
         if: ${{ !cancelled() }}
         run: |

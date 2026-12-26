@@ -6,7 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(mktemp -d); trap 'rm -rf "${top:?}"' EXIT
 mkdir "$top/bin" "$top/repo"
-export PATH=$top/bin:$PATH LEFT=$top/left GITHUB_REPOSITORY=talialabs/talia GITHUB_OUTPUT=$top/out
+export PATH=$top/bin:$PATH LEFT=$top/left GITHUB_REPOSITORY=talialabs/talia GITHUB_OUTPUT=$top/out GITHUB_RUN_ID=7
 # `gh run download <run> -R <repository> -n <name> -D <folder>`: what lies in $LEFT/<run>/<name>.
 cat >"$top/bin/gh" <<'P'
 #!/usr/bin/env bash
@@ -25,6 +25,7 @@ ok() { n=$((n + 1)); echo "ok $1"; }
 no() { echo "NOT OK $1" >&2; cat "$top/said" >&2; exit 1; }
 take() { rm -rf "$top/to"; : >"$top/out"; "$here/kept-program" take linux-x64 "$top/to" "$@" >"$top/said" 2>&1; }
 none() { [ ! -s "$top/out" ] && [ ! -e "$top/to" ]; }
+built() { [ "$(cat "$top/out")" = warm=7 ] && [ ! -e "$top/to" ]; }
 commit
 printf '#!/bin/sh\n' >"$top/built"
 "$here/kept-program" put "$top/built" "$LEFT/7/program-linux-x64"
@@ -35,7 +36,7 @@ take 7 && [ "$(cat "$top/out")" = "program=$top/to/talia" ] && [ -x "$top/to/tal
 for f in crates/a/src/lib.rs scripts/install scripts/package.sh scripts/release/old-glibc.c; do
   "$here/kept-program" put "$top/built" "$LEFT/7/program-linux-x64"
   echo x >>$f; commit
-  take 7 && none && ok "$f changed: it is built" || no "$f"
+  take 7 && built && ok "$f changed: it is built, in the folder of the last build" || no "$f"
 done
 "$here/kept-program" put "$top/built" "$LEFT/7/program-linux-x64"
 echo x >>"$LEFT/7/program-linux-x64/talia"

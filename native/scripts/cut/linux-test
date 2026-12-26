@@ -34,7 +34,7 @@ if path.startswith("releases/assets/"):
     if how == "DELETE": refuse("delete " + os.path.basename(at)); os.remove(at)
     elif how == "PATCH":
         name = g[g.index("-f") + 1].removeprefix("name="); refuse("name " + name); os.rename(at, os.path.dirname(at) + "/" + name)
-    else: sys.stdout.write(open(at).read())
+    else: sys.stdout.buffer.write(open(at, "rb").read())
     sys.exit()
 if path.startswith("releases?"): a = [{"tag_name": t, "id": i, "draft": os.path.exists(f"{S}/draft-{t}"), "assets": assets(t)} for i, t in enumerate(tags)]
 elif path.startswith("releases/tags/"): t = path.split("/")[2]; a = {"id": tags.index(t), "draft": False}
@@ -64,7 +64,8 @@ servers_of() {
   mkdir -p "$STATE/run"
   for platform in "$@"; do
     [ "$platform" = linux-x64 ] && n=1 || n=2
-    mkdir -p "$top/talia-$platform"; echo "release $version" >"$top/talia-$platform/VERSION"
+    mkdir -p "$top/talia-$platform"; printf 'talia ccccccc\nrelease %s\n' "$version" >"$top/talia-$platform/VERSION"
+    echo program >"$top/talia-$platform/talia"
     tar -czf "$top/talia-$platform.tar.gz" -C "$top" "talia-$platform"
     rm -f "$STATE/run/$n.zip"; (cd "$top" && python3 -m zipfile -c "$STATE/run/$n.zip" "talia-$platform.tar.gz")
   done
@@ -123,4 +124,10 @@ fresh; servers_of $ten linux-x64; servers_of 0.1.0-rehearsal.9 linux-arm64; ! se
 fresh; servers_of $ten linux-x64 linux-arm64; echo "upload talia-linux-arm64.tar.gz" >"$STATE/fail"; ! servers || no "a server was refused and nobody said so"
 rm "$STATE/fail"; servers && whole 4 && ok "one server refused: the next time it is whole" || { cat "$top/said"; no "after a refused server"; }
 fresh; echo "$(printf '0%.0s' {1..64})  something-else" >>"$at/SHA256SUMS"; ! add && [ ! -e "$STATE/log" ] && ok "a list with something else is left alone" || no "something else"
+server() { rm -rf "$top/got"; code=0; "$here/linux" server $ten "$1" "$top/got" >"$top/said" 2>&1 || code=$?; }
+commit=$(printf 'c%.0s' {1..40})
+fresh; server "$commit"; [ $code = 3 ] && ok "a version without a server: its Linux app builds one" || { cat "$top/said"; no "no server for the app"; }
+servers_of $ten linux-x64 linux-arm64; servers; server "$commit"; [ $code = 0 ] && grep -qx program "$top/got/talia" && ok "the Linux app takes the server of its version" || { cat "$top/said"; no "server for the app"; }
+server "$(printf 'd%.0s' {1..40})"; [ $code = 1 ] && ok "and none of another commit" || no "server of another commit"
+echo more >>"$at/talia-linux-x64.tar.gz"; server "$commit"; [ $code = 1 ] && ok "and none that differs from the list" || no "changed server"
 echo "PASS: $n"

@@ -144,10 +144,13 @@ debug = false
 [profile.dev.package."*"]
 debug = false
 
+# Without lto: it took 18 of 52 minutes on GitHub's Mac, and it forbids going on from the build before (CARGO_INCREMENTAL, as the
+# versions have it). A large home was as fast without it, a page drew 4 % slower (docs/design/as-built/versions.md).
+# Nor lines for a backtrace: what is given out never had them. Set CARGO_PROFILE_RELEASE_DEBUG=line-tables-only to look for something.
 [profile.release]
-lto = "thin"
+lto = false
 codegen-units = 1
-debug = "line-tables-only"
+debug = false
 
 # talia-pages draws with native/crates/page, and that with Blitz as native/ has it: the same lines as at the end of
 # native/Cargo.toml.
