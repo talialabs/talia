@@ -15,7 +15,7 @@ use talia_native_client::connection::State;
 use crate::connect::Stage;
 use crate::server::until;
 use crate::window::main_of;
-use crate::{FRAME, goes_on, later, scene_timed, settle};
+use crate::{FRAME, dimmed_once, goes_on, later, scene_timed, settle};
 
 const SWITCH: &str = "talia-connect";
 const APPROVAL: &str = "connect-device-approval";
@@ -116,6 +116,7 @@ fn the_switch_links_the_machine_and_says_what_happens() {
 
     press(&mut runtime, SWITCH);
     assert_eq!(switch(&runtime), HELD);
+    dimmed_once(&runtime, SWITCH);
     assert_eq!(presses(&mut runtime)[before..], [true]);
     runtime.state.press_connect_switch(true);
     runtime.state.press_connect_switch(false);

@@ -141,7 +141,7 @@ fn connect_row(look: &Look, main: &Main) -> Option<El> {
                     .on_press(move |app: &mut App| app.press_connect_switch(!on))
                     .press_on_return()
             } else {
-                control.disabled(true)
+                control.disabled(true).opacity(0.5)
             }]
         }
     };
@@ -196,7 +196,7 @@ fn approval_row(look: &Look, main: &Main) -> Option<El> {
             })
             .press_on_return();
     } else {
-        control = control.disabled(true);
+        control = control.disabled(true).opacity(0.5);
     }
     let why = match may {
         Some(false) => Some("Your session does not have permission to manage access."),
