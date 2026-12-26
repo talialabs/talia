@@ -76,7 +76,8 @@ struct New {
 impl Main {
     /// The words of the thread's own message, wherever they are: its field may hold the words
     /// of a queued message.
-    pub(crate) fn own_words(&self, thread: &str) -> String {
+    #[must_use]
+    pub fn own_words(&self, thread: &str) -> String {
         let shown = self.pane_of(thread).and_then(|pane| {
             self.with_pane(pane, |main| {
                 let own = main.own_words_while_editing().map(str::to_owned);

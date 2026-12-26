@@ -10,9 +10,9 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use rune::{ElementInfo, Env, Runtime};
-use talia_native::app::{App, Main, Server};
+use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, scenes};
-use talia_native_client::Store;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 
 use crate::settle;
 
@@ -106,7 +106,9 @@ fn place(element: &ElementInfo) -> (String, String) {
 }
 
 /// All that a press can change: what is on the screen and what was asked of the servers. The list
-/// has the threads of all of them, so a press there can be for one that is not in front.
+/// has the threads of all of them, so a press there can be for one that is not in front. A message
+/// that a window covers is marked in the list as not sent, and what is added to it after that
+/// changes only its words.
 fn seen(runtime: &Runtime<App>) -> String {
     let mut seen = String::new();
     for element in runtime.elements() {
@@ -138,6 +140,9 @@ fn seen(runtime: &Runtime<App>) -> String {
     for main in runtime.state.main().into_iter().chain(others) {
         if let Server::Scripted(actions) = &main.server {
             writeln!(seen, "asked {}", actions.len()).expect("a string takes it");
+        }
+        if let Some(thread) = main.thread_id().filter(|thread| main.unsent_mark(thread)) {
+            writeln!(seen, "not sent {:?}", main.own_words(thread)).expect("a string takes it");
         }
     }
     seen
@@ -207,29 +212,40 @@ fn pins_a_card(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         })
 }
 
-/// Whether it is a step of an open file's path for which the tree has nothing left to show. A step
-/// brings the tree up and opens its folder there: beside a file the tree stands from the start,
-/// with the folders above the file open. Where the tree is hidden, or lists one of these folders
-/// as closed, a press has to do something. A folder that the tree does not list is accepted too:
-/// many of the made-up screens have no listing of the project, so that a press there opens a
-/// folder that has no row, and nothing on the screen can change.
+/// Whether it is a step of an open file's path for which the tree has nothing left to do. A step
+/// brings the tree up beside its file and opens its folder there, with those above it. The tree
+/// stands there from the start with the folders above the file open, and then a press changes
+/// nothing. Where the file's own tree is hidden, or one of these folders is closed, it has to do
+/// something: a folder that is not listed yet is asked for.
 fn shown_in_the_tree(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
-    let step = element.path.split_once("/file-steps/step:");
-    let Some(folder) = step.and_then(|(_, step)| step.strip_suffix("/step")) else {
+    let Some((head, step)) = element.path.split_once("/file-steps/") else {
         return false;
     };
-    let above = |path: &str| {
-        let rest = folder.strip_prefix(path);
-        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    // What the head of the file and its tree are both in.
+    let tab = head.strip_suffix("file-head");
+    // A key with a slash stands escaped in a path, with `#!` before it.
+    let step = match step.strip_prefix("#!") {
+        Some(escaped) => escaped.replace("%2F", "/").replace("%25", "%"),
+        None => step.to_owned(),
     };
-    let mut all = runtime.elements().into_iter();
-    let up = all.any(|one| !one.exiting && one.key.as_deref() == Some("files-head"));
-    let Some(tree) = runtime.state.main().and_then(Main::tree) else {
+    let folder = { step.strip_prefix("step:") }.and_then(|step| step.strip_suffix("/step"));
+    let Some((tab, folder)) = tab.zip(folder) else {
         return false;
     };
-    let lines = tree.lines();
-    let mut closed = lines.iter().filter(|line| line.folder && !line.open);
-    up && !closed.any(|line| above(&line.path))
+    let up = { runtime.elements().into_iter() }.any(|one| {
+        !one.exiting && one.key.as_deref() == Some("files-head") && one.path.starts_with(tab)
+    });
+    let Some(main) = runtime.state.main() else {
+        return false;
+    };
+    let open = main.panes().into_iter().any(|pane| {
+        let open = main.with_pane(pane, |main| {
+            tab.contains(&format!("/{}/", main.pane_key()))
+                && main.tree().is_some_and(|tree| tree.has_open(folder))
+        });
+        open == Some(true)
+    });
+    up && open
 }
 
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
@@ -578,6 +594,17 @@ fn files_are_attached_when_the_list_over_the_button_is_closed() {
     assert_eq!(press(&mut runtime, &here), Some(true));
 }
 
+/// The step of this folder in the path of the open file.
+fn step_of(runtime: &mut Runtime<App>, folder: &str) -> ElementInfo {
+    runtime.update(|_, tx| tx.scroll_into_view(format!("step:{folder}")));
+    // Not the second press of a double click.
+    stand(runtime);
+    let end = format!("/file-steps/step:{folder}/step");
+    { controls(runtime).into_iter() }
+        .find(|one| one.path.ends_with(&end))
+        .expect("the step")
+}
+
 /// The walk takes a step whose folder the tree shows for right as it is: this is what the step does
 /// where the tree is hidden, and where the folder is closed in it.
 #[test]
@@ -586,32 +613,148 @@ fn a_step_of_a_files_path_shows_its_folder_in_the_tree_again() {
         screen: "file-find",
     }
     .open();
-    let step = |runtime: &mut Runtime<App>| {
-        runtime.update(|_, tx| tx.scroll_into_view("step:src".to_owned()));
-        // Not the second press of a double click.
-        stand(runtime);
-        let mut all = controls(runtime).into_iter();
-        all.find(|one| one.path.ends_with("/file-steps/step:src/step"))
-            .expect("the step")
-    };
-    let here = step(&mut runtime);
+    let here = step_of(&mut runtime, "src");
     assert!(shown_in_the_tree(&runtime, &here));
 
     runtime.click("file-explorer");
     settle(&mut runtime);
-    let here = step(&mut runtime);
+    let here = step_of(&mut runtime, "src");
     assert!(!shown_in_the_tree(&runtime, &here), "the tree is hidden");
     assert_eq!(press(&mut runtime, &here), Some(true));
     assert!(shown_in_the_tree(&runtime, &here));
 
     runtime.update(|app, _| app.main_mut().expect("main").toggle_folder_of_tree("src"));
-    let here = step(&mut runtime);
+    let here = step_of(&mut runtime, "src");
     assert!(
         !shown_in_the_tree(&runtime, &here),
         "the folder is closed in it"
     );
     assert_eq!(press(&mut runtime, &here), Some(true));
     assert!(shown_in_the_tree(&runtime, &here));
+}
+
+/// The same for a folder in a folder, whose path has a slash.
+#[test]
+fn a_step_two_folders_down_shows_its_folder_in_the_tree_again() {
+    let mut runtime = Screens {
+        screen: "many-tabs",
+    }
+    .open();
+    let step = |runtime: &Runtime<App>| {
+        let mut all = controls(runtime).into_iter();
+        all.find(|one| one.path.contains("/file-steps/") && name(one) == "button \"harbour\"")
+            .expect("the step")
+    };
+    let here = step(&runtime);
+    assert!(shown_in_the_tree(&runtime, &here), "{}", here.path);
+    runtime.click("file-explorer");
+    settle(&mut runtime);
+    stand(&mut runtime);
+    let here = step(&runtime);
+    assert!(!shown_in_the_tree(&runtime, &here), "the tree is hidden");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+    assert!(shown_in_the_tree(&runtime, &here));
+}
+
+/// A folder that the tree does not list is no exception: where it is closed, the step asks the
+/// server for it.
+#[test]
+fn a_step_of_a_files_path_asks_for_a_closed_folder_that_the_tree_does_not_list() {
+    let mut runtime = Screens {
+        screen: "file-markdown",
+    }
+    .open();
+    let here = step_of(&mut runtime, "docs");
+    assert!(shown_in_the_tree(&runtime, &here));
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        assert!(main.tree().expect("a tree").lines().is_empty());
+        main.toggle_folder_of_tree("docs");
+        // What the scene left without an answer would not be asked twice.
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a made-up server");
+        };
+        let method = "projects.listEntries";
+        let asked = actions.iter().filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => Some(*number),
+            _ => None,
+        });
+        for number in asked.collect::<Vec<_>>() {
+            let refusal = Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: String::new(),
+            };
+            main.heard(Event::Answered {
+                number,
+                answer: Err(refusal),
+            });
+        }
+    });
+    let here = step_of(&mut runtime, "docs");
+    assert!(!shown_in_the_tree(&runtime, &here), "the folder is closed");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+    assert!(shown_in_the_tree(&runtime, &here));
+}
+
+/// The tree of another pane is not the file's.
+#[test]
+fn a_step_of_a_files_path_brings_up_its_own_tree_beside_a_pane_that_shows_one() {
+    let mut runtime = Screens {
+        screen: "many-tabs",
+    }
+    .open();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let file = main.pane();
+        let mut panes = main.panes().into_iter();
+        let other = panes.find(|pane| *pane != file).expect("another pane");
+        main.focus_pane(other);
+        main.open_files();
+    });
+    settle(&mut runtime);
+    stand(&mut runtime);
+    let trees = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        all.filter(|one| !one.exiting && one.key.as_deref() == Some("files-head"))
+            .count()
+    };
+    assert_eq!(trees(&runtime), 2);
+    let here = step_of(&mut runtime, "src");
+    assert!(shown_in_the_tree(&runtime, &here), "{}", here.path);
+
+    runtime.click("file-explorer");
+    settle(&mut runtime);
+    assert_eq!(trees(&runtime), 1);
+    let here = step_of(&mut runtime, "src");
+    assert!(!shown_in_the_tree(&runtime, &here), "its tree is hidden");
+    assert_eq!(press(&mut runtime, &here), Some(true));
+    assert!(shown_in_the_tree(&runtime, &here));
+}
+
+/// A file in a tab covers the message, which has a comment in it already.
+#[test]
+fn a_file_added_to_a_covered_message_joins_what_is_written_there() {
+    let mut runtime = Screens {
+        screen: "file-comments",
+    }
+    .open();
+    runtime.click("to-tab");
+    settle(&mut runtime);
+    stand(&mut runtime);
+    let written = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let thread = main.thread_id().expect("a thread");
+        assert!(main.unsent_mark(thread), "the list says that it waits");
+        main.own_words(thread)
+    };
+    let before = written(&runtime);
+    let add = { controls(&runtime).into_iter() }.find(|one| one.path.ends_with("file-add"));
+    let add = add.expect("the button");
+    assert_eq!(press(&mut runtime, &add), Some(true));
+    let after = written(&runtime);
+    assert!(after.starts_with(before.trim_end()), "{after}");
+    assert!(after.len() > before.len(), "{after}");
 }
 
 /// As much as the main thread of the app has on macOS and Linux. The 2 MB of a thread are too few
