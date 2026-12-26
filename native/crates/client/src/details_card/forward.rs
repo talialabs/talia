@@ -363,9 +363,14 @@ pub(crate) async fn carry(connection: TcpStream, socket: Socket, talk: Option<&T
                 if sent.is_empty() {
                     continue;
                 }
-                let message = Message::binary(sent);
-                if to_server.send(message).await.is_err() {
-                    break;
+                for part in sent.chunks(CHUNK) {
+                    let message = Message::binary(part.to_vec());
+                    if to_server.send(message).await.is_err() {
+                        return;
+                    }
+                }
+                if let Some(talk) = talk {
+                    talk.sent();
                 }
             }
         };

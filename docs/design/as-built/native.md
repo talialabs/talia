@@ -492,9 +492,10 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     Upstream's iOS app changes `localhost` alone; here `127.0.0.1`, `[::1]` and names below `localhost` are changed too,
     since WebKit asks no proxy for them either.
   - What a page sends has `localhost` again whatever kind it is, so that a file which it was given and saves is the
-    file that was there. Up to 32 MB are held for that, 64 MB for one door. More goes on in pieces
-    (`Transfer-Encoding: chunked`), which not every server takes; it then answers with an error. Compressed bodies and those
-    with lengths in them (protobuf, MessagePack) go as they are.
+    file that was there. Its length is said before it, so it is held for that until it is sent: up to 32 MB,
+    and 64 MB for all that is over 1 MB of one door. More than that goes as it is and can have the other name in it, since
+    some servers take a body that says no length (`Transfer-Encoding: chunked`) for an empty one. So do compressed bodies,
+    those with lengths in them (protobuf, MessagePack), parts of a file and what comes with a checksum.
   - What stays as it is: names in WebSocket messages, both ways, so a page that saves over a socket can save the
     other name; in answers compressed all the same; and those a script puts together. A script with a checksum that names
     `localhost` does not run. A page reads the other name in `location.hostname`, shows it where it shows an address, and

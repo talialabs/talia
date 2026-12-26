@@ -29,9 +29,11 @@ const LONGEST_NAME: usize = 256;
 const LONGEST_REQUEST: usize = 64 * 1024;
 const LONGEST_ANSWER: usize = 256 * 1024;
 /// What a page sends is held until it is whole, since its length is said before it. More than this,
-/// or than there is [room](sent_room) for, goes on at once in pieces that say their own length. Not
-/// every server takes those.
+/// or than there is [room](sent_room) for, goes as it is: not every server takes a body whose length
+/// is not said, and some take it for an empty one.
 const LONGEST_SENT: u64 = 32 * 1024 * 1024;
+/// So much is held without asking for room: what a page saves while something large is sent beside it.
+const SMALL: u64 = 1024 * 1024;
 const PERMIT: u64 = 1024;
 /// As long as the other name with a number before it can be, and more.
 const HELD_BACK: usize = 64;
@@ -331,6 +333,8 @@ struct Both {
     room: Arc<Semaphore>,
     up: Up,
     down: Down,
+    /// For what was held and is on its way now.
+    leaving: Vec<OwnedSemaphorePermit>,
     /// Of those that have no answer yet, whether it has no body.
     asked: VecDeque<bool>,
     is_begun: bool,
@@ -345,9 +349,9 @@ enum Up {
         head: Vec<u8>,
         text: Vec<u8>,
         left: u64,
-        _room: OwnedSemaphorePermit,
+        room: Option<OwnedSemaphorePermit>,
     },
-    /// One whose names are changed on the way, in pieces. This much of it was not sent yet.
+    /// One in pieces, whose names are changed on the way. This much of it was not sent yet.
     Changed(Body, Vec<u8>),
     /// Whatever it is, it goes as it is.
     Raw,
@@ -564,11 +568,22 @@ impl<'a> Head<'a> {
     }
 
     /// Whether names in the body of a request can be changed. Not in what says how long each of its
-    /// strings is.
+    /// strings is, nor where the head says more of it than its length: a part of a file, or a sum.
     fn may_change(&self) -> bool {
         let kind = self.kind();
         let has_lengths = ["proto", "grpc", "msgpack", "cbor", "thrift", "avro"];
-        self.is_plain() && !has_lengths.iter().any(|one| kind.contains(one))
+        let says_more = [
+            "content-range",
+            "upload-offset",
+            "content-md5",
+            "digest",
+            "content-digest",
+            "repr-digest",
+            "x-amz-content-sha256",
+        ];
+        self.is_plain()
+            && !has_lengths.iter().any(|one| kind.contains(one))
+            && says_more.iter().all(|one| self.field(one).is_none())
     }
 
     /// Whether the body is a text that can be read as it is.
@@ -626,6 +641,7 @@ impl Talk {
         Self(Mutex::new(Both {
             names,
             room,
+            leaving: Vec::new(),
             up: Up::Head(Vec::new()),
             down: Down::Head(Vec::new()),
             asked: VecDeque::new(),
@@ -639,6 +655,12 @@ impl Talk {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .up(data)
+    }
+
+    /// What [`Self::up`] gave has been sent, and is held by nobody any more.
+    pub(crate) fn sent(&self) {
+        let mut both = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        both.leaving.clear();
     }
 
     /// What the page gets of what the server sends.
@@ -733,10 +755,14 @@ impl Both {
                     }
                 }
                 Up::Held {
-                    head, text, left, ..
+                    head,
+                    text,
+                    left,
+                    room,
                 } => {
                     text.extend_from_slice(cut(&mut data, left));
                     if *left == 0 {
+                        self.leaving.extend(room.take());
                         let (head, text) = (std::mem::take(head), std::mem::take(text));
                         self.sends(&head, &text, &mut sent);
                     }
@@ -778,26 +804,21 @@ impl Both {
             Arc::clone(&self.room).try_acquire_many_owned(permits).ok()
         };
         match body {
-            Some(body @ (Body::After(1..) | Body::InPieces(_))) if head.may_change() => {
-                let held = match body {
-                    Body::After(length @ ..=LONGEST_SENT) => {
-                        room(length).map(|room| (length, room))
-                    }
-                    _ => None,
+            Some(Body::After(length @ 1..=LONGEST_SENT))
+                if head.may_change()
+                    && let room = room(length)
+                    && (length <= SMALL || room.is_some()) =>
+            {
+                self.up = Up::Held {
+                    head: head_only,
+                    text: Vec::new(),
+                    left: length,
+                    room,
                 };
-                if let Some((length, room)) = held {
-                    self.up = Up::Held {
-                        head: head_only,
-                        text: Vec::new(),
-                        left: length,
-                        _room: room,
-                    };
-                } else {
-                    let but = ["accept-encoding", "content-length", "transfer-encoding"];
-                    let more = ["Transfer-Encoding: chunked"];
-                    sent.extend_from_slice(&head.written(head.first, &but, &more));
-                    self.up = Up::Changed(body, Vec::new());
-                }
+            }
+            Some(body @ Body::InPieces(_)) if head.may_change() => {
+                sent.extend_from_slice(&head_only);
+                self.up = Up::Changed(body, Vec::new());
             }
             None | Some(Body::After(0)) => {
                 sent.extend_from_slice(&head_only);
@@ -886,9 +907,9 @@ impl Both {
                 .get(2..5)?
                 .parse()
                 .ok()?;
-            Some((code, head.body().ok()?, head))
+            Some((code, head.body().ok()?, head.first.get(8..)?, head))
         });
-        let Some((code, body, head)) = head else {
+        let Some((code, body, says, head)) = head else {
             sent.extend_from_slice(&done);
             self.down = Down::Raw;
             return;
@@ -917,7 +938,7 @@ impl Both {
         // Its length is another one, which nobody knows yet.
         let is_in_pieces = !matches!(body, Body::WithConnection);
         if is_in_pieces {
-            let first = format!("HTTP/1.1{}", &head.first[8..]);
+            let first = format!("HTTP/1.1{says}");
             let is_old = !head.first.starts_with("HTTP/1.1") && head.field("connection").is_none();
             let more = ["Transfer-Encoding: chunked", "Connection: close"];
             let more = &more[..if is_old { 2 } else { 1 }];
@@ -1111,21 +1132,63 @@ mod tests {
             let talk = Talk::new(names.clone(), sent_room());
             let head = format!("Content-Type: {kind}\r\nContent-Length: {}", given.len());
             assert_eq!(sent(&talk, &head, &given, 7), file, "{kind}");
-            // Where there is no room to hold it, and where it comes in pieces, however it is cut.
-            for size in 1..given.len() {
-                let full = Talk::new(names.clone(), Arc::new(Semaphore::new(0)));
-                assert_eq!(sent(&full, &head, &given, size), file, "{kind} {size}");
+            // Where it comes in pieces, however it is cut.
+            let mut pieces = Vec::new();
+            for part in given.chunks(11) {
+                piece(&mut pieces, part);
+            }
+            pieces.extend_from_slice(b"0\r\n\r\n");
+            let head = format!("Content-Type: {kind}\r\nTransfer-Encoding: chunked");
+            for size in 1..pieces.len() {
+                let talk = Talk::new(names.clone(), sent_room());
+                assert_eq!(sent(&talk, &head, &pieces, size), file, "{kind} {size}");
             }
         }
-        // More than is held.
-        let times = usize::try_from(LONGEST_SENT).expect("a length") / given.len() + 1;
-        let talk = Talk::new(names, sent_room());
-        let head = format!("Content-Length: {}", given.len() * times);
-        let heard = sent(&talk, &head, &given.repeat(times), 65_536);
-        assert!(heard == file.repeat(times));
-        // The next one on the same connection.
-        let next = talk.up(long("GET / HTTP/1.1\r\nHost: LO\r\n\r\n").as_bytes());
-        assert_eq!(next, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        for says_more in ["Content-Range: bytes 0-9/100", "Upload-Offset: 7"] {
+            let talk = Talk::new(names.clone(), sent_room());
+            let head = format!("{says_more}\r\nContent-Length: {}", given.len());
+            assert_eq!(sent(&talk, &head, &given, 7), given);
+        }
+    }
+
+    /// Nobody can have the app hold more, and what is not held keeps the length that was said.
+    #[test]
+    fn there_is_room_for_so_much() {
+        let names = names();
+        let (given, file) = (
+            b"\"http://talia-aaaaaaaa.localhost\"",
+            b"\"http://localhost\"",
+        );
+        let times = |length: u64| usize::try_from(length).expect("a length") / given.len();
+        let room = sent_room();
+        let all = room.available_permits();
+        let sends = |talk: &Talk, times: usize| {
+            let head = format!("Content-Length: {}", given.len() * times);
+            sent(talk, &head, &given.repeat(times), 65_536)
+        };
+        let talk = Talk::new(names.clone(), Arc::clone(&room));
+        let too_large = times(LONGEST_SENT) + 1;
+        assert!(sends(&talk, too_large) == given.repeat(too_large));
+        assert_eq!(room.available_permits(), all);
+
+        // It is held until it is sent, not only until it is whole.
+        let large = times(LONGEST_SENT) - 1;
+        assert!(sends(&talk, large) == file.repeat(large));
+        assert!(room.available_permits() <= all / 2);
+        let second = Talk::new(names.clone(), Arc::clone(&room));
+        assert!(sends(&second, large) == file.repeat(large));
+        let third = Talk::new(names, Arc::clone(&room));
+        assert!(sends(&third, large) == given.repeat(large));
+        // Something small is always as it was.
+        assert_eq!(sends(&third, 1), file);
+        talk.sent();
+        assert!(sends(&third, large) == file.repeat(large));
+        // Also one that breaks off.
+        drop((second, third));
+        talk.up(b"POST / HTTP/1.1\r\nContent-Length: 9999999\r\n\r\n...");
+        assert!(room.available_permits() < all);
+        drop(talk);
+        assert_eq!(room.available_permits(), all);
     }
 
     #[test]
@@ -1138,6 +1201,9 @@ mod tests {
             talk.up(next.as_bytes()),
             b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
         );
+        // Nor what HTTP has it be.
+        let odd = b"HTTP/1.\xe9200 OK\r\nContent-Type: text/html\r\nContent-Length: 1\r\n\r\na";
+        assert_eq!(Talk::new(names(), sent_room()).down(odd), odd);
         let answer = b"HTTP/1.1 200 \xe9\r\nX-Name: \xe9\r\nContent-Length: 0\r\n\r\n";
         assert_eq!(talk.down(answer), answer);
         let answer = talk.down(b"HTTP/1.1 302 x\r\nLocation: http://localhost/\r\n\r\n");
