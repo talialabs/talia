@@ -1358,7 +1358,7 @@ define_class!(
       }
       state.sign_in.replace(Some(done.copy()));
       let host = cut(&space.host().to_string(), LONGEST_TITLE);
-      let shown = state.shown(format!("http://{host}/"));
+      let shown = state.shown(&format!("http://{host}/"));
       let host = shown.strip_prefix("http://").map_or(&*host, |shown| shown.trim_end_matches('/'));
       state.say(Said::SignIn {
         host: format!("{host}:{}", space.port()),
