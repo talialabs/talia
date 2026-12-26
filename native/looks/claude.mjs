@@ -65,6 +65,14 @@ const BOARD_SERVER = {
 };
 let board = false;
 
+/** How the agent of this thread reaches the server's tools, for agent.mjs. */
+let thread;
+let mcpServers;
+function tellTools() {
+  if (process.env.LOOKS_AGENT && thread && mcpServers)
+    writeFileSync(join(process.env.LOOKS_AGENT, `${thread}.json`), JSON.stringify({ mcpServers }), { mode: 0o600 });
+}
+
 /** Moves the server's clock (clock.c reads the same file). */
 function advance(seconds) {
   const path = process.env.LOOKS_CLOCK;
@@ -126,9 +134,8 @@ function finish(result, error) {
 
 async function turn(prompt) {
   const script = [BOARD, MEDIA, ...THREADS].find((thread) => thread.prompt === prompt);
-  // How the agent of this thread reaches the server's tools, for agent.mjs.
-  if (process.env.LOOKS_AGENT && flag("--mcp-config"))
-    writeFileSync(join(process.env.LOOKS_AGENT, `${script?.id ?? "none"}.json`), flag("--mcp-config"), { mode: 0o600 });
+  thread = script?.id;
+  tellTools();
   board ||= script === BOARD;
   await beat();
   system("session_state_changed", { state: "running" });
@@ -186,6 +193,8 @@ function control(frame) {
   } else if (subtype === "set_model") {
     model = frame.request.model ?? model;
   } else if (subtype === "mcp_set_servers") {
+    mcpServers = frame.request.servers;
+    tellTools();
     response = { added: Object.keys(frame.request.servers ?? {}), removed: [], errors: {} };
   } else if (subtype === "mcp_status") {
     response = { mcpServers: board ? [BOARD_SERVER] : [] };

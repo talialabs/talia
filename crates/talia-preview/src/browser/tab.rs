@@ -805,6 +805,32 @@ impl Tab {
         }
     }
 
+    /// Waits until the load that the app has begun itself is over, for a new
+    /// tab. No longer than `limit`.
+    pub(crate) async fn wait_for_the_apps(&self, limit: Duration) {
+        let mut changes = self.changed.subscribe();
+        let over = async {
+            loop {
+                {
+                    let state = self.lock();
+                    // A failure is told before its page is there.
+                    let is_whole =
+                        state.load_error.is_none() || state.url.starts_with("chrome-error://");
+                    if state.generation > 0 && !state.loading && is_whole {
+                        return;
+                    }
+                }
+                if changes.changed().await.is_err() {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            _ = timeout(&*self.clock, limit, over) => {}
+            () = self.gone.cancelled() => {}
+        }
+    }
+
     /// Waits until the browser's error page is up, after a failed navigation.
     pub(crate) async fn wait_for_error_page(&self, limit: Duration) {
         let mut changes = self.changed.subscribe();
@@ -1363,6 +1389,7 @@ impl Tab {
             "Page.loadEventFired" => {
                 self.resized();
                 self.lock().loading = false;
+                self.changed.send_replace(());
                 self.report_loaded().await;
             }
             "Network.requestWillBeSent" => self.request_sent(params).await,

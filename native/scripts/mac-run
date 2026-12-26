@@ -584,6 +584,7 @@ agent_tab() {
   # So the server is the one of this computer for the app, which finds it by what it wrote down there.
   base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' "$dir/world")
   ln -s "$base" "$home/.talia"
+  sed 's/.*"environmentId":"\([^"]*\)".*/{"environmentId":"\1"}/' "$dir/session.json" > "$home/Library/Application Support/talia desktop/local-server.json"
   port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site")
   [ -s "$dir/agents/buoys.json" ] || { error "agent: no agent says how it reaches its tools"; return; }
   : > "$log"

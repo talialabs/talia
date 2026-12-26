@@ -525,6 +525,16 @@ impl ServerBrowser {
     /// The first load of a tab an agent has just made.
     async fn arrive(&self, tab: &Arc<Tab>, url: Option<&str>, limit: u64) -> Result<(), HostError> {
         let limit_time = Duration::from_millis(limit);
+        if tab.drawn().is_some() {
+            if url.is_none() {
+                return Ok(());
+            }
+            let loaded = tab.wait_for_the_apps(limit_time);
+            return match tab.unless_signing_in(loaded).await {
+                Some(()) => assert_loaded(tab),
+                None => Ok(()),
+            };
+        }
         // In a task of its own: given up, the load would be begun again.
         let page = Arc::clone(tab);
         let loading = tokio::spawn(async move { page.initial_load().await });
