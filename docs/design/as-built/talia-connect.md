@@ -188,6 +188,12 @@ hours old. Otherwise the request is one that came here itself.
 The digits are read from the machine's name. Upstream reads them from the tunnel's,
 which talia does not keep; the service ends both with the same ones.
 
+There is no lasting address while its tunnel is closed: with a tunnel of the user's
+own, which goes first, or when the account took the machine back. Upstream has no
+tunnel of the user's own, and shows the address of a link that was taken back. The
+keeper marks the change for who shows the address. A note that does not count is one
+line in the log at `debug`, with the reason and never the note.
+
 ## Other than upstream
 
 - Upstream gives a tunnel that the command line made back at each shutdown,

@@ -199,12 +199,17 @@ impl Keeper {
         let spread = SPREAD.mul_f64(self.random.next_f64());
         course.asking.wait(self.now(), spread);
         let mut held = self.lent.held();
+        let mut has_own = self.files.has_own_tunnel();
         while !stop.is_cancelled() {
             // What it is doing may be dropped at any point: the next start
             // finds it undone and does it again.
             tokio::select! {
                 () = self.turn(&mut course, &mut asking) => {}
                 () = stop.cancelled() => {}
+            }
+            let had_own = std::mem::replace(&mut has_own, self.files.has_own_tunnel());
+            if has_own != had_own {
+                self.files.link_changed();
             }
             tokio::select! {
                 () = self.env.clock.sleep(LOOK) => {}

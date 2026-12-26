@@ -52,28 +52,33 @@ impl Service {
         let last = path.rsplit('/').next().unwrap();
         self.asked.lock().unwrap().push(last.to_owned());
         let mut status = self.status.lock().unwrap();
+        let tunnel = json!({
+            "endpoint": {
+                "httpBaseUrl": format!("https://{HOST}"),
+                "wsBaseUrl": format!("wss://{HOST}"),
+                "providerKind": "cloudflare_tunnel",
+            },
+            "endpointRuntime": {
+                "providerKind": "cloudflare_tunnel", "connectorToken": token(),
+                "tunnelId": "tunnel-1", "tunnelName": "the-tunnel",
+            },
+        });
         match last {
             "link" => {
                 assert_eq!(*status, "approved");
                 *status = "linked";
-                return json!({
-                    "ok": true,
-                    "cloudUserId": "user_who_said_yes",
-                    "environmentId": std::fs::read_to_string(environment_id).unwrap().trim(),
-                    "endpoint": {
-                        "httpBaseUrl": format!("https://{HOST}"),
-                        "wsBaseUrl": format!("wss://{HOST}"),
-                        "providerKind": "cloudflare_tunnel",
-                    },
-                    "endpointRuntime": {
-                        "providerKind": "cloudflare_tunnel", "connectorToken": token(),
-                        "tunnelId": "tunnel-1", "tunnelName": "the-tunnel",
-                    },
-                    "relayIssuer": self.address,
-                    "environmentCredential": "the-credential",
-                    "cloudMintPublicKey": KEY,
-                });
+                let mut link = tunnel;
+                link["ok"] = true.into();
+                link["cloudUserId"] = "user_who_said_yes".into();
+                let id = std::fs::read_to_string(environment_id).unwrap();
+                link["environmentId"] = id.trim().into();
+                link["relayIssuer"] = self.address.as_str().into();
+                link["environmentCredential"] = "the-credential".into();
+                link["cloudMintPublicKey"] = KEY.into();
+                return link;
             }
+            // After a restart talia has another port, and the tunnel follows.
+            "tunnel" => return tunnel,
             "cancel" => *status = "cancelled",
             "host-requests" => *status = "pending",
             "poll" => {}

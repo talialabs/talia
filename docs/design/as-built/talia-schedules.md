@@ -29,7 +29,7 @@ For a review before a merge, everything that gives access:
 
 While the machine is linked, a task's `url` is its lasting one at the account service (`RelayHooks::address`). It is put
 in when a task is shown (`put_urls`) and never kept, so it goes with the link. Whoever follows the list is told when the
-link changes; upstream tells it at the next change of a task.
+address may have changed; upstream tells it at the next change of a task.
 
 A delivery that the service passed on is remembered for 48 hours in `scheduled_task_webhook_relay_deliveries`, since the
 service sends it again when it hears no answer. Upstream claims it at the start and gives the claim back when nothing

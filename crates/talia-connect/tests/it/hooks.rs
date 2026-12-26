@@ -10,6 +10,7 @@ use talia_kernel::RelayedDelivery;
 
 use crate::apps::{ready, server as linked};
 use crate::linking::{given, text};
+use crate::service::{LOOK, soon};
 use crate::support::{PORT, Server};
 
 fn recorded() -> Value {
@@ -75,6 +76,11 @@ async fn the_service_takes_the_hooks_where_upstream_says() {
         server.files.set_link(&link).unwrap();
         let address = server.hooks.address().await;
         assert_eq!(address.as_deref(), it["address"].as_str(), "{it}");
+        // The account took it back, which may be a mistake.
+        link.revoked = true;
+        server.files.set_link(&link).unwrap();
+        assert_eq!(server.hooks.address().await, None, "{it}");
+        link.revoked = false;
         // The account has the machine, and no way to it.
         link.tunnel = None;
         server.files.set_link(&link).unwrap();
@@ -97,8 +103,23 @@ async fn the_address_comes_and_goes_with_the_link() {
     assert!(changes.has_changed().unwrap());
     changes.mark_unchanged();
     let address = format!("{}/v1/hooks/0123456789abcdef", server.service.address);
-    assert_eq!(hooks.address().await, Some(address));
+    assert_eq!(hooks.address().await.as_ref(), Some(&address));
 
+    // The user's own tunnel goes first, and that of the link is closed.
+    let own = json!({ "host": "talia.example", "setUpAt": "then" });
+    std::fs::create_dir(server.path("tunnel")).unwrap();
+    for (own, shown) in [(Some(own), None), (None, Some(&address))] {
+        changes.mark_unchanged();
+        match own {
+            Some(own) => server.write("tunnel/setting.json", &own),
+            None => std::fs::remove_file(server.path("tunnel/setting.json")).unwrap(),
+        }
+        assert_eq!(hooks.address().await.as_ref(), shown);
+        server.clock.advance(LOOK).await;
+        soon("who shows it hears", || changes.has_changed().unwrap()).await;
+    }
+
+    changes.mark_unchanged();
     server.service.answers([json!({ "body": { "ok": true } })]);
     assert_eq!(server.asks("unlink", &Value::Null).await.status, 200);
     assert!(changes.has_changed().unwrap());
