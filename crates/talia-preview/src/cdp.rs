@@ -57,6 +57,27 @@ enum Outgoing {
     },
 }
 
+impl Outgoing {
+    /// The message without the NUL that ends it.
+    fn into_text(self) -> String {
+        let mut bytes = match self {
+            Self::Whole(bytes) => bytes,
+            Self::Around {
+                mut head,
+                body,
+                tail,
+            } => {
+                head.extend_from_slice(body.0.as_bytes());
+                head.extend_from_slice(tail);
+                head
+            }
+        };
+        bytes.pop();
+        // It was written as text.
+        String::from_utf8(bytes).unwrap_or_default()
+    }
+}
+
 /// How many frames are remembered; a page may make them without end.
 const MOST_FRAMES: usize = 4096;
 
@@ -281,6 +302,38 @@ impl Connection {
             }
             writing.close();
             // Dropping the writer is the end of file that ends the browser.
+        });
+        Self(shared)
+    }
+
+    /// The same over messages that somebody else carries, without the NUL.
+    /// Ends when `incoming` does or [`Connection::close`] is called.
+    pub fn over(
+        mut incoming: mpsc::UnboundedReceiver<String>,
+        send: impl Fn(String) + Send + 'static,
+    ) -> Self {
+        let (outbox, mut messages) = mpsc::unbounded_channel::<Outgoing>();
+        let shared = Arc::new(Shared {
+            state: Mutex::default(),
+            outbox,
+            closed: CancellationToken::new(),
+        });
+        let carrying = Arc::clone(&shared);
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    () = carrying.closed.cancelled() => break,
+                    message = incoming.recv() => match message {
+                        Some(message) => carrying.receive(message.as_bytes()),
+                        None => break,
+                    },
+                    message = messages.recv() => match message {
+                        Some(message) => send(message.into_text()),
+                        None => break,
+                    },
+                }
+            }
+            carrying.close();
         });
         Self(shared)
     }

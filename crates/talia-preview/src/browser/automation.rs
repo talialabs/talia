@@ -16,6 +16,7 @@ use super::sign_in::DialogAnswer;
 use super::tab::{Navigated, Tab, dialog_status, net_error};
 use super::{ServerBrowser, control::Interrupted, text};
 use crate::address;
+use crate::desktop::Drawn;
 use crate::model::{Adjustment, ColorScheme, NavStatus, Runtime, Viewport};
 use crate::sessions::Open;
 use crate::tools::broker::{Host, HostError, Operation, Request};
@@ -28,6 +29,10 @@ const NAVIGATION_TIMEOUT: u64 = 15_000;
 const STATUS_READ: Duration = Duration::from_millis(250);
 /// How long a tab that was asked to show waits for somebody to watch it.
 const REVEAL_WAIT: Duration = Duration::from_secs(1);
+/// The same for the app, whose panel shows it a few steps later.
+const REVEAL_DRAWN_WAIT: Duration = Duration::from_secs(3);
+/// Upstream's words, which the agent reads.
+const DESKTOP_MISSED_WARNING: &str = "The desktop app did not take this tab, usually because no T3 Code window is open. It runs in T3's separate headless browser, which does not share the desktop app's sign-ins or cookies, and some sites refuse to sign in there. If the page needs the user's accounts, ask them to open the T3 Code window, then open the page again in a new tab (reuseExistingTab false).";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -141,7 +146,8 @@ fn assert_loaded(tab: &Tab) -> Result<(), HostError> {
 }
 
 fn visible(tab: &Tab) -> bool {
-    !tab.viewers().is_empty()
+    // The app shows its tabs itself, so nobody watches those here.
+    !tab.viewers().is_empty() || tab.drawn().is_some_and(Drawn::is_shown)
 }
 
 fn owner(tab: &Tab) -> &'static str {
@@ -283,9 +289,16 @@ impl ServerBrowser {
             _ => None,
         }
         .filter(|title| !title.is_empty());
+        if tab.drawn().is_some() {
+            // Too late for this status, it is there for the next.
+            let _ = timeout(&*tab.clock, STATUS_READ, tab.read_size()).await;
+        }
         put("visible", visible(tab).into());
         if !visible(tab) {
             put("notVisibleReason", NOT_VISIBLE_REASON.into());
+        }
+        if tab.missed {
+            put("profileWarning", DESKTOP_MISSED_WARNING.into());
         }
         put("tabId", tab.tab_id.clone().into());
         put("url", url.into());
@@ -315,8 +328,10 @@ impl ServerBrowser {
         let dialog = tab.dialog().map(|dialog| dialog_status(&dialog));
         put("dialog", dialog.into());
         put("viewportSetting", json!(tab.setting()));
-        let (width, height) = tab.layout_size();
-        put("viewport", json!({ "width": width, "height": height }));
+        let size = tab
+            .known_size()
+            .map(|(width, height)| json!({ "width": width, "height": height }));
+        put("viewport", size.into());
         let chooser = tab
             .chooser()
             .map(|open| json!({ "multiple": open.multiple, "accept": open.accept }));
@@ -626,7 +641,13 @@ impl ServerBrowser {
                 // Only an explicit show is sure to reach a client.
                 if force {
                     let left = deadline.saturating_sub(self.clock.monotonic());
-                    tab.await_viewer(left.min(REVEAL_WAIT)).await;
+                    match tab.drawn() {
+                        Some(_) if visible(&tab) => {}
+                        Some(drawn) => {
+                            drawn.await_shown(left.min(REVEAL_DRAWN_WAIT)).await;
+                        }
+                        None => tab.await_viewer(left.min(REVEAL_WAIT)).await,
+                    }
                 }
             }
             Ok(self.status(Some(&tab), agent).await)

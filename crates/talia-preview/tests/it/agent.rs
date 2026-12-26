@@ -7,6 +7,7 @@ use axum::response::Html;
 use axum::routing::get;
 use serde_json::{Value, json};
 use talia_preview::browser::{Config, ServerBrowser};
+use talia_preview::desktop::Desktop;
 use talia_preview::model::{Runtime, Viewport};
 use talia_preview::sessions::{Open, Sessions};
 use talia_preview::tools::broker::{Ask, Broker, Failure, Host, Operation, Scope};
@@ -78,6 +79,7 @@ impl World {
         let server = ServerBrowser::new(
             config,
             sessions.clone(),
+            Desktop::new(clock.clone()),
             clock.clone(),
             uuids,
             Arc::new(crate::support::Offline),

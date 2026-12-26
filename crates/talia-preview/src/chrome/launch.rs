@@ -25,6 +25,7 @@ use tokio::net::unix::pipe;
 use tokio::process::{Child, Command};
 
 use crate::cdp::{BROWSER, Connection};
+use crate::desktop::Drawn;
 
 /// What upstream's Playwright and `ServerBrowserContexts.launchOptions` pass.
 const ARGUMENTS: &[&str] = &[
@@ -155,10 +156,32 @@ pub struct Running {
     group: Option<Pid>,
     /// The group is killed once: its id may be another's afterwards.
     killed: AtomicBool,
-    child: tokio::sync::Mutex<Child>,
+    child: Option<tokio::sync::Mutex<Child>>,
+    /// Set for a page of the app's engine, which is no browser of ours.
+    drawn: Option<Drawn>,
 }
 
 impl Running {
+    /// The page of one tab that the app on this computer draws.
+    #[must_use]
+    pub fn of_the_app(connection: Connection, drawn: Drawn) -> Self {
+        Self {
+            connection,
+            product: String::new(),
+            user_agent: String::new(),
+            group: None,
+            killed: AtomicBool::new(false),
+            child: None,
+            drawn: Some(drawn),
+        }
+    }
+
+    /// The tab's place in the app, if the app draws it.
+    #[must_use]
+    pub fn drawn(&self) -> Option<&Drawn> {
+        self.drawn.as_ref()
+    }
+
     /// Asks the browser to close, so it can save the profile, then kills it.
     pub async fn close(&self) {
         self.close_within(CLOSE_TIMEOUT).await;
@@ -166,10 +189,18 @@ impl Running {
 
     /// [`Running::close`] for a browser with less to save.
     pub(crate) async fn close_within(&self, limit: Duration) {
+        let Some(child) = &self.child else {
+            // The page stays the app's.
+            self.connection.close();
+            if let Some(drawn) = &self.drawn {
+                drawn.release();
+            }
+            return;
+        };
         let ask = self
             .connection
             .send(BROWSER, "Browser.close", serde_json::json!({}));
-        let mut child = self.child.lock().await;
+        let mut child = child.lock().await;
         let gone = tokio::time::timeout(limit, async {
             let _ = ask.await;
             let _ = child.wait().await;
@@ -291,7 +322,8 @@ pub(crate) async fn launch_with(
         user_agent: String::new(),
         group,
         killed: AtomicBool::new(false),
-        child: tokio::sync::Mutex::new(child),
+        child: Some(tokio::sync::Mutex::new(child)),
+        drawn: None,
     };
     let answered = tokio::time::timeout(START_TIMEOUT, version).await;
     match answered {

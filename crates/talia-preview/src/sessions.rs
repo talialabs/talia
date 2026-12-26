@@ -275,6 +275,17 @@ impl Sessions {
         .map(drop)
     }
 
+    /// Tells of a tab once more, as it is, for an app that missed it.
+    pub fn announce(&self, thread_id: &str, tab_id: &str) -> Result<(), PreviewError> {
+        self.change(thread_id, tab_id, |session, _| {
+            Ok(Some(EventBody::Resized {
+                snapshot: Box::new(session.clone()),
+                request: None,
+            }))
+        })
+        .map(drop)
+    }
+
     pub fn request_reveal(
         &self,
         thread_id: &str,

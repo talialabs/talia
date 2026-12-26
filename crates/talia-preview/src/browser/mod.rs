@@ -47,6 +47,7 @@ use crate::cdp::{self, BROWSER, CdpError};
 use crate::chrome::install::{Archives, Installer, Release, WAIT};
 use crate::chrome::launch::{Launch, LaunchError, Running, launch, sandbox_wanted};
 use crate::chrome::{self, BrowserError};
+use crate::desktop::{Change, Desktop};
 use crate::model::{
     Adjustment, Clear, Event, EventBody, NavStatus, PreviewError, Runtime, Snapshot,
 };
@@ -75,6 +76,15 @@ fn failed(error: impl std::fmt::Display) -> TabError {
 }
 
 type Key = (String, String);
+
+/// Upstream's words.
+const DETACHED: &str = "The desktop tab detached before the server connected.";
+
+/// The session of a tab that this server draws or has drawn.
+fn server_session(sessions: &Sessions, key: &Key) -> Option<Snapshot> {
+    let session = sessions.get(&key.0, &key.1);
+    session.filter(|session| session.runtime == Some(Runtime::Server))
+}
 
 struct Held {
     browser: Arc<Running>,
@@ -122,6 +132,8 @@ enum Home {
     Profile(String),
     /// Contexts of their own, which leave nothing behind.
     Scratch,
+    /// The app on this computer, which draws the tab.
+    App,
 }
 
 #[derive(Default)]
@@ -137,7 +149,15 @@ struct Adopted {
     context: Option<Arc<Context>>,
     home: Home,
     target: String,
+    missed: bool,
 }
+
+/// How long the app has to take a tab (`DESKTOP_ATTACH_TIMEOUT`), and how
+/// often it is told of it meanwhile.
+const ATTACH_LIMIT: Duration = Duration::from_secs(10);
+const ANNOUNCE_EVERY: Duration = Duration::from_secs(1);
+/// How long the app has to show the page of a tab it took.
+const PAGE_LIMIT: Duration = Duration::from_secs(15);
 
 /// How long a browser just started has to answer.
 const ANSWER_LIMIT: Duration = Duration::from_secs(10);
@@ -165,6 +185,7 @@ pub struct ServerBrowser {
     profiles: reported::Reported,
     installer: Installer,
     sessions: Arc<Sessions>,
+    desktop: Arc<Desktop>,
     clock: Arc<dyn Clock>,
     uuids: Arc<dyn UuidSource>,
     browsers: tokio::sync::Mutex<HashMap<Home, Held>>,
@@ -191,6 +212,7 @@ impl ServerBrowser {
     pub fn new(
         config: Config,
         sessions: Arc<Sessions>,
+        desktop: Arc<Desktop>,
         clock: Arc<dyn Clock>,
         uuids: Arc<dyn UuidSource>,
         archives: Arc<dyn Archives>,
@@ -224,6 +246,7 @@ impl ServerBrowser {
             installer,
             config,
             sessions,
+            desktop,
             clock,
             uuids,
             browsers: tokio::sync::Mutex::default(),
@@ -286,6 +309,7 @@ impl ServerBrowser {
                 browser.follow(event).await;
             }
         });
+        self.follow_the_app();
         let heard = self
             .heard
             .lock()
@@ -301,6 +325,45 @@ impl ServerBrowser {
                 }
             }
         });
+    }
+
+    /// Takes over the tabs the app comes with, and lets go of those it loses,
+    /// whose sessions stay.
+    fn follow_the_app(&self) {
+        let (server, mut changes) = (self.me.clone(), self.desktop.changes());
+        tokio::spawn(async move {
+            while let Some(Change { key, attached }) = changes.recv().await {
+                let Some(server) = server.upgrade() else {
+                    return;
+                };
+                if attached {
+                    let session = self::server_session(&server.sessions, &key);
+                    if let Some(snapshot) = session.filter(|_| !server.tabs().contains_key(&key)) {
+                        // Not waited for: the app may lose it meanwhile.
+                        tokio::spawn(async move {
+                            if let Err(error) = server.ensure(&snapshot).await {
+                                tracing::debug!(%error, "a tab of the app could not be reached");
+                            }
+                        });
+                    }
+                } else {
+                    server.lost_by_the_app(&key).await;
+                }
+            }
+        });
+    }
+
+    async fn lost_by_the_app(&self, key: &Key) {
+        let slot = self.tabs().get(key).cloned();
+        let Some(slot) = slot else { return };
+        let Some(tab) = slot.tab.get().map(|(tab, _)| Arc::clone(tab)) else {
+            // It is being made, and whoever makes it finds out.
+            return;
+        };
+        if tab.drawn().is_some() {
+            tab.hand_over();
+            self.end(key, &slot).await;
+        }
     }
 
     /// Closes idle tabs, every minute, until the server stops.
@@ -328,6 +391,10 @@ impl ServerBrowser {
             .iter()
             .filter(|(_, slot)| {
                 slot.tab.get().is_some_and(|(tab, _)| {
+                    // What a person does in the app is not seen here.
+                    if tab.drawn().is_some() {
+                        return false;
+                    }
                     let limit = if tab.private() {
                         PRIVATE_TAB_IDLE_MS
                     } else if tab.control.agent_id().is_some() {
@@ -586,6 +653,11 @@ impl ServerBrowser {
                 return Err(error);
             }
         };
+        // The app lost it while it was being made; its session stays.
+        if tab.drawn().is_some() && tab.browser.connection.is_closed() {
+            self.end(&key, &slot).await;
+            return Err(failed(DETACHED));
+        }
         // Closed while the page was being made, or its browser died meanwhile.
         if tab.browser.connection.is_closed() {
             self.sessions.close(&key.0, Some(&key.1));
@@ -601,12 +673,20 @@ impl ServerBrowser {
     }
 
     async fn create(&self, snapshot: &Snapshot) -> Result<(Arc<Tab>, Home), TabError> {
-        // No desktop app draws it.
-        let _ = self
-            .sessions
-            .mark_headless(&snapshot.thread_id, &snapshot.tab_id);
         let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
         let adopted = self.adopted().remove(&key);
+        if adopted.is_none() && self.app_draws(snapshot, &key).await {
+            return self.of_the_app(snapshot, &key).await;
+        }
+        // Closed while the app was waited for: no browser starts for it.
+        if self.sessions.get(&key.0, &key.1).is_none() {
+            return Err(TabError::NotFound {
+                thread_id: key.0,
+                tab_id: key.1,
+            });
+        }
+        // Else an app that comes late would draw a page of its own.
+        let _ = self.sessions.mark_headless(&key.0, &key.1);
         if let Some(adopted) = adopted {
             return self.adopt(adopted, snapshot).await;
         }
@@ -630,6 +710,75 @@ impl ServerBrowser {
             Err(error) => {
                 self.let_go(&home, &browser).await;
                 Err(failed(error))
+            }
+        }
+    }
+
+    /// Whether the app on this computer takes the tab (`desktopRenders`).
+    async fn app_draws(&self, snapshot: &Snapshot, key: &Key) -> bool {
+        if snapshot.headless == Some(true) || !self.desktop.available() {
+            return false;
+        }
+        // An app that has just started may have missed the tab: it is told of
+        // it until it takes it.
+        let announcing = async {
+            if !self.desktop.is_attached(key) {
+                while self.sessions.announce(&key.0, &key.1).is_ok() {
+                    self.clock.sleep(ANNOUNCE_EVERY).await;
+                }
+                // The tab was closed.
+                return;
+            }
+            std::future::pending::<()>().await;
+        };
+        tokio::select! {
+            biased;
+            attached = self.desktop.await_attached(key, ATTACH_LIMIT) => attached,
+            () = announcing => false,
+        }
+    }
+
+    /// The tab of a page the app draws. The app has begun its first load.
+    async fn of_the_app(
+        &self,
+        snapshot: &Snapshot,
+        key: &Key,
+    ) -> Result<(Arc<Tab>, Home), TabError> {
+        let (connection, drawn) = self.desktop.page(key).ok_or_else(|| failed(DETACHED))?;
+        let browser = Arc::new(Running::of_the_app(connection, drawn));
+        let making = async {
+            let asked = browser
+                .connection
+                .send(BROWSER, "Target.getTargets", json!({}));
+            let targets = asked.await.map_err(failed)?;
+            let mut targets = targets["targetInfos"].as_array().into_iter().flatten();
+            let target = targets
+                .find(|target| target["type"] == "page")
+                .and_then(|target| target["targetId"].as_str())
+                .ok_or_else(|| failed("The desktop tab has no page."))?;
+            let place = Place {
+                browser: Arc::clone(&browser),
+                context: None,
+                target: Some(target.to_owned()),
+                created: self.tabs_made.fetch_add(1, Ordering::Relaxed),
+                missed: false,
+            };
+            Tab::create(
+                place,
+                snapshot,
+                Arc::clone(&self.sessions),
+                Arc::clone(&self.clock),
+                Arc::clone(&self.uuids),
+            )
+            .await
+            .map_err(failed)
+        };
+        let made = timeout(&*self.clock, PAGE_LIMIT, making).await;
+        match made.unwrap_or_else(|| Err(failed("The desktop tab does not answer."))) {
+            Ok(tab) => Ok((tab, Home::App)),
+            Err(error) => {
+                browser.close().await;
+                Err(error)
             }
         }
     }
@@ -658,6 +807,7 @@ impl ServerBrowser {
                 context,
                 target: None,
                 created: self.tabs_made.fetch_add(1, Ordering::Relaxed),
+                missed: self.desktop.expected(),
             },
             snapshot,
             Arc::clone(&self.sessions),
@@ -704,6 +854,7 @@ impl ServerBrowser {
         }
         let user_data_dir = match home {
             Home::Profile(profile) => profiles::directory(&self.config.state_dir, profile),
+            Home::App => return Err(failed("the app starts no browser")),
             Home::Scratch => {
                 let directory = profiles::scratch_directory(&self.config.state_dir);
                 // Nothing in it outlives the browser that wrote it.
@@ -877,6 +1028,7 @@ impl ServerBrowser {
             context: adopted.context,
             target: Some(adopted.target.clone()),
             created: self.tabs_made.fetch_add(1, Ordering::Relaxed),
+            missed: adopted.missed,
         };
         let made = Tab::create(
             place,
@@ -933,6 +1085,7 @@ impl ServerBrowser {
             context: opener.context(),
             home,
             target: target.to_owned(),
+            missed: opener.missed,
         };
         let opened = self.open_one_more(asked, |snapshot| {
             let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
