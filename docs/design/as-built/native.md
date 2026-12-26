@@ -4097,6 +4097,9 @@ Missing or not tried:
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+  A pairing, a removal or a saved address that still waits for the Keychain, or for another running app that holds the lock, is
+  waited for (two seconds at most, `App::finish_keeping`), and so is the order of the addresses, with each server's copy (half a
+  second). Not waited for: taking away an address that was paired directly, which is back at the next start then.
 - A version that ends at once: the one before is back within a second on Linux, tried by hand; on GitHub's Mac 16 seconds after
   the broken version was put there, which counts the look, the fetch and the checks too. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
