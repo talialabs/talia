@@ -70,8 +70,32 @@ What gives access, and how it is kept in:
   fails, the person is told that it may still run. Pairing the same server by its own address
   ends the connection only.
 
+### An update of the server there
+
+Two ways, and the first one is only for servers up to 0.1.0-rehearsal.36, which say "started by hand" and refuse:
+
+- `remote.sh update <id> <release>`: the machine runs its installed `talia update`, detached from the connection, and then
+  the version that this has installed: `talia service take-over`, which looks at everything again (talia-service.md).
+  Asked again with the same id it begins nothing new, so an answer that was lost costs nothing. The app gives up after three minutes
+  without one. `remote.sh look` says how it is; the new server says so itself, too.
+- A newer server is asked as any other (`server.updateServer`), and replaces itself.
+
+Kept to: only the server of this app's own record (`server.pid`, the command line) and of `talia-apps`; not where the background
+service is installed as well; not on a machine with a managed policy, which the old version cannot read (its `talia update`
+does not look at it). The release and the id are checked for their letters before they are words of a command.
+
+While a program there replaces the server (`self-update.pid`), no mode of the script starts one: it waits up to 100 seconds
+and then says `talia-updating`, and the app keeps the sign-in and asks again. A new server may have another port, so while
+one is away for its update the app asks for the port every few seconds and leads the door there.
+
+A machine whose way over SSH stands behind another one is not signed in to over SSH; such an old server there keeps
+its "started by hand".
+
 Differs from the web app, or is missing:
 
+- Upstream's desktop puts its own version on the machine at each connection (`REMOTE_LAUNCH_SCRIPT` in `packages/ssh`), without a
+  press, and restarts a server that is older. Here only a press does it, the machine fetches the release itself, and it
+  goes back when that does not start.
 - talia has to be installed on the other machine (on `PATH` or in `~/.local/share/talia-app`):
   upstream downloads its CLI there, and talia has no published release to download.
 - No `ssh -G` lookup: the machine is known by what was typed.

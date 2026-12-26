@@ -150,7 +150,7 @@ program that they run once.
    token. It takes the steps of `talia update` (the same functions of `fetch.rs`, and `check_database`) and keeps
    the package in `talia-apps/.waiting` (`waiting.rs`), synced, with the digest of every file in `release.json`.
    One that failed its checks is not fetched again until the next start; a full disk or a database that could not
-   be read does not count. Never for a preview, a build from source, a server by hand, below the Mac app, with
+   be read does not count. Never for a preview, a build from source, a server that something else may start again, below the Mac app, with
    `--dev-url`, where `talia-app` is still a folder, or where upstream's managed policy (`/etc/t3code/policy.json`,
    a Mac's profile) forbids it or names a `feedUrl`; one that cannot be read forbids it.
    Each look takes the offer back and removes the package when GitHub's newest of the channel is older than it, or
@@ -235,6 +235,28 @@ The old version is on the disk, and `talia service update <its folder>` goes bac
   the package that failed stays, and is offered again until a newer one is there.
 - A newer web app of upstream's asks for its own version and is refused, with words that say what to do.
 - The desktop app of upstream's names `t3 update --channel nightly` when somebody switches its track.
+
+## An update of a server without a service
+
+`by_hand.rs`. The same steps, with `Detached` in the place of systemd: it ends the process (TERM, KILL after two minutes) and
+starts the installed talia with the same arguments, folder and environment, in a session of its own. The program that does
+it is `talia service finish-by-hand <id> <data>`, of the version that ran; it has `self-update.lock` as its standard
+input and its number in `self-update.pid`. Nobody starts it again, so it goes through its tries itself.
+
+A server says `updatesTo` only where it can be told that nothing else would start it again (`by_hand::why_not`):
+- talia's app started it over SSH, by the note `ssh-launch/<app>/server.pid`; or, on Linux only:
+- it has no terminal (tmux gives one), its parent is init or the user's systemd, its group is that of a sign-in or
+  none, and it is in no container.
+
+A Mac says none of that in a way that could be relied on, so there only the first counts. Whatever cannot be read counts as
+somebody else's. A service that is installed as well rules both out: two would want the data.
+
+`talia service take-over <app> <release> <id>` is for servers from before this, which the app's script calls after `talia
+update`. It checks the note, the policy, the channel and that the installed release is at least the one that is named, and else puts the
+link back to the version before. How it ended is in `ssh-launch/<app>/update` and in the journal.
+
+**The gap**: the machine goes down in between. Nothing starts the server with the machine then, as before; the app's next connection
+starts what is installed.
 
 ## The service
 
