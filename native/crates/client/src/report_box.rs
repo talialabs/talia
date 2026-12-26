@@ -34,9 +34,6 @@ pub const BUTTON: &str = "reportButton";
 /// device.
 pub const WRITER: &str = "reportWriter";
 
-/// Whether the button in the window's corner is there. Kept on this device; on unless it says no.
-pub const BUTTON: &str = "reportButton";
-
 /// Under this name the words, pictures and files in the box are kept, as those of a thread are.
 pub const WRITING: &str = "report-box";
 /// What the id of a thread begins with that writes an issue. The server offers the tools that act
