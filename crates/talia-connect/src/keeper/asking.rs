@@ -85,11 +85,13 @@ impl Keeper {
             };
         }
         if let Some(answer) = asking.answer.take() {
-            self.heard(course, asking, &request, answer).await?;
+            let heard = self.heard(course, asking, &request, answer).await;
             let is_new = self.now().saturating_sub(asking.since) < FAST_FOR;
             let pause = if is_new { FAST } else { SLOW };
             // `due` may be later, when the service said so.
             asking.due = asking.due.max(self.now() + pause);
+            // Only now: a full disk is no reason to ask more often.
+            heard?;
         } else if asking.under_way.is_none() && now >= asking.due {
             let linker = Arc::clone(&self.linker);
             asking.under_way = Some(Box::pin(async move { linker.poll(&request).await }));
