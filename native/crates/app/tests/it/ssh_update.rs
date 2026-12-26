@@ -3,24 +3,20 @@
 
 use std::cell::RefCell;
 use std::net::TcpListener;
-use std::time::{Duration, Instant};
 
 use rune::Runtime;
-use serde_json::json;
 use talia_native::app::everything::{Part, What};
 use talia_native::app::{App, Main};
 use talia_native_client::Store;
 use talia_native_client::updates::{Method, Stage, Way};
-use talia_native_testing::PATIENCE;
 use talia_native_testing::over_ssh::{NEW, OLD, TwoReleases, lives};
 
 use crate::server::until;
-use crate::settle;
 use crate::ssh::{Machines, added, connected};
 use crate::updates::{press, says};
 
-/// What a server says of itself that cannot be replaced from outside. The one of this checkout can already be
-/// asked, so the test puts this in its place.
+/// What a server says of itself that cannot be replaced from outside
+/// ([`TwoReleases::old_one_cannot_be_asked`]).
 const BY_HAND: &str = "talia was started by hand there, not as its background service. Stop it, \
                        run `talia update` on that machine, and start it again.";
 
@@ -31,16 +27,23 @@ struct Setup {
 }
 
 impl Setup {
-    /// With a server that is too old to be asked.
+    /// With a server that is too old to be asked. It says so itself: it says it with every
+    /// connection and once more when it has looked for other machines, so nothing that a test puts
+    /// in the place of that would stay.
     fn new() -> (Self, Runtime<App>) {
-        let (it, mut runtime) = Self::as_it_is();
-        it.is_old(&mut runtime);
-        (it, runtime)
+        let machines = Machines::new();
+        let there = TwoReleases::new(&machines.there());
+        there.old_one_cannot_be_asked();
+        Self::with(machines, there)
     }
 
     fn as_it_is() -> (Self, Runtime<App>) {
         let machines = Machines::new();
         let there = TwoReleases::new(&machines.there());
+        Self::with(machines, there)
+    }
+
+    fn with(machines: Machines, there: TwoReleases) -> (Self, Runtime<App>) {
         let store = Store::new(machines.there().join("../store"));
         let mut runtime = machines.open(&store);
         runtime.update(|app, _| {
@@ -51,21 +54,6 @@ impl Setup {
         // Signed in without a question from here on.
         machines.asks(&[]);
         (Self { machines, there }, runtime)
-    }
-
-    fn is_old(&self, runtime: &mut Runtime<App>) {
-        until(runtime, "what the server says of itself", |runtime| {
-            let main = runtime.state.main().expect("the machine");
-            main.server_config().value()["environment"]["capabilities"].is_object()
-        });
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("the machine");
-            let mut config = main.server_config().value().clone();
-            config["environment"]["capabilities"]["serverInstallation"] =
-                json!({"kind": "talia", "release": OLD, "cannotUpdate": BY_HAND});
-            main.set_config(&config);
-        });
-        settle(runtime);
     }
 
     fn port(&self) -> u16 {
@@ -96,20 +84,9 @@ fn offered(runtime: &Runtime<App>) -> bool {
     by_ssh && plan.rows.iter().any(|row| row.what == Some(What::Server))
 }
 
-fn wait_for_offer(there: &Setup, runtime: &mut Runtime<App>) {
-    let start = Instant::now();
-    while !offered(runtime) {
-        let plan = runtime.state.everything();
-        assert!(start.elapsed() < PATIENCE, "no offer: {plan:?}");
-        std::thread::sleep(Duration::from_millis(50));
-        // Its server may have said again what it is.
-        there.is_old(runtime);
-    }
-}
-
 /// Presses the arrow and "Update".
-fn update(there: &Setup, runtime: &mut Runtime<App>) {
-    wait_for_offer(there, runtime);
+fn update(runtime: &mut Runtime<App>) {
+    until(runtime, "the offer", offered);
     press(runtime, "release");
     press(runtime, "updates-go");
 }
@@ -132,7 +109,7 @@ fn is_done(runtime: &mut Runtime<App>, there: &Setup) {
 fn one_press_brings_the_server_that_this_app_started_there_to_its_release() {
     let (there, mut runtime) = Setup::new();
     there.there.set("slow", true);
-    update(&there, &mut runtime);
+    update(&mut runtime);
     until(&mut runtime, "the machine to take it on", |runtime| {
         let run = runtime.state.everything.run().expect("a run");
         run.steps[0].handed.is_some()
@@ -162,7 +139,7 @@ fn one_press_brings_the_server_that_this_app_started_there_to_its_release() {
 fn one_that_does_not_start_says_why_and_is_tried_again() {
     let (there, mut runtime) = Setup::new();
     there.there.new_one_starts(false);
-    update(&there, &mut runtime);
+    update(&mut runtime);
     // Somebody else has the port as soon as its server stops, so it comes back on another one.
     let port = there.port();
     let taken = RefCell::new(None);
@@ -182,8 +159,7 @@ fn one_that_does_not_start_says_why_and_is_tried_again() {
     until(&mut runtime, "the connection", connected);
 
     there.there.new_one_starts(true);
-    // The one that came back is a new process, which says again what it is.
-    wait_for_offer(&there, &mut runtime);
+    until(&mut runtime, "the offer once more", offered);
     press(&mut runtime, "updates-go");
     is_done(&mut runtime, &there);
 }
@@ -239,7 +215,7 @@ fn a_server_there_that_can_replace_itself_does() {
 fn a_connection_that_breaks_meanwhile_loses_nothing() {
     let (there, mut runtime) = Setup::new();
     there.there.set("slow", true);
-    update(&there, &mut runtime);
+    update(&mut runtime);
     until(&mut runtime, "the download there", |_| {
         !there.there.updates().is_empty()
     });
@@ -264,7 +240,8 @@ fn a_server_that_this_app_did_not_start_stays_and_says_why() {
         !connected(runtime)
     });
     until(&mut runtime, "the connection", connected);
-    there.is_old(&mut runtime);
+    let says_why = |runtime: &Runtime<App>| runtime.state.everything().skipped().next().is_some();
+    until(&mut runtime, "what the server says of itself", says_why);
     let plan = runtime.state.everything();
     assert_eq!(plan.updating().count(), 0);
     let skipped: Vec<&str> = plan.skipped().map(|(_, why)| why).collect();

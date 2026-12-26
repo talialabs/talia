@@ -570,7 +570,7 @@ impl App {
         }
         let origin = session.origin.clone();
         let own = Own {
-            route: Route::paired(&saved, session),
+            route: Route::paired_with(&saved, session, self.device_key().as_ref()),
             shut: None,
         };
         (origin, own)

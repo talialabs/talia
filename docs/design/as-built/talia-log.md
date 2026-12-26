@@ -45,12 +45,14 @@ and needs the `Store` and the `Env`.
 
   | What | Goes when | Stays |
   | --- | --- | --- |
-  | commands, file edits, searches, other tool calls, reasoning | their thread was not touched for 30 days, a subagent's for 2 | failed and unfinished ones, what is shown inline, a stopped recording's call |
+  | commands, file edits, searches, other tool calls, reasoning | their thread was not touched for 30 days, a subagent's for 2 | messages, answers, plans, checkpoints, failed and unfinished ones, what is shown inline, a stopped recording's call |
   | long input and output of commands and other tool calls (over 4 KiB) | 2 days after a compaction later in the same conversation | the call, how it ended, both ends of the input, the last 2,000 characters a command printed |
 
   Nothing goes from a thread at work, a side chat, a thread that a live fork or a waiting merge-back reads, or one whose
   row is damaged. Upstream also deletes the nodes of finished calls in threads that go on, and makes them up again in
-  every reader; talia keeps them. Upstream's limit of 128 KiB for each value of a new call is not here either.
+  every reader; talia keeps them. The mark `deleted-steps:<thread>` in `orchestration_v2_projection_metadata` tells
+  `talia-timeline` that rows went, and `expired-output:<thread>` until where output did; both go with the thread. An
+  import of T3 Code's settings leaves this one off. Upstream's limit of 128 KiB for each value of a new call is not here either.
 
   All other receipts stay for ever. A pass runs a minute after the start and
   every six hours (`compacted-at-v2` beside the database says when the last one
@@ -70,7 +72,7 @@ Here (`maintain.rs`):
   was written meanwhile, on the writer's connection. Without this the log
   reaches the 20,000 frames at which a person's commit copies it. Where a
   reader holds the log, the pass goes on and waits again after as much more.
-- Each of the 19 writes of a purged thread is paced the same way.
+- Each of the 20 writes of a purged thread is paced the same way.
 
 At info level a walk says when its first row is about to go, how far it is every
 five minutes (percent by sequence), whether it deletes or only reads, and at the

@@ -342,6 +342,8 @@ pub struct BackgroundTask {
     #[serde(deserialize_with = "or_default")]
     pub needs_user_action: bool,
     pub needs_user_action_at: Option<String>,
+    /// What they have to do, as the agent said it: talia's own (`background/action.rs`).
+    pub user_action: Option<Value>,
     // What the lines over the message field say of it (`background.rs`).
     pub description: Option<String>,
     pub command: Option<String>,

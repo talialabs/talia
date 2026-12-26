@@ -416,6 +416,8 @@ fn signed_in_the_server_there_is_started_paired_with_and_stopped() {
     })
     .expect("paired through the door");
     assert_eq!(session.environment_id, environment.environment_id);
+    // Not bound to this device's key.
+    assert!(!talia_native_testing::token_of(&session).starts_with("DPoP"));
     // The one that runs is used again.
     assert_eq!(link.server(launcher, false).expect("the same"), port);
 

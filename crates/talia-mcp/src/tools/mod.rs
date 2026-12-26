@@ -24,6 +24,7 @@ mod secret;
 mod tasks;
 mod themes;
 mod threads;
+mod user_action;
 mod widgets;
 mod workflows;
 mod worktrees;

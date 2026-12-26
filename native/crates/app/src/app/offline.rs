@@ -3,13 +3,18 @@
 
 use std::time::{Duration, Instant};
 
+use rune::Tx;
 use talia_native_client::View;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::failure::Failure;
-use talia_native_client::offline::{awaiting, countdown, headline};
+use talia_native_client::glance::Link;
+use talia_native_client::offline::details::{Around, advice, copied};
+use talia_native_client::offline::{awaiting, countdown, headline, in_short};
 use talia_native_client::time::Millis;
+use talia_native_client::updates;
 
 use super::first_run::Trouble;
+use super::notices::Notice;
 use super::{App, Main, Screen, Server};
 
 /// How long the app that closes waits for the copy to be written.
@@ -36,6 +41,8 @@ pub struct State {
     lost: bool,
     /// Why the last attempt failed, for while the next one is under way.
     reason: Option<Failure>,
+    /// "Details" of it stand open, here and in the row of the server.
+    details: bool,
     /// The connection changed, and the next tick says when: to the next attempt from then.
     changed: Option<Millis>,
     now: Millis,
@@ -51,10 +58,14 @@ pub struct Banner {
     /// "Trying again in 4s", while an attempt is waited for.
     pub countdown: Option<String>,
     pub headline: Option<String>,
+    /// Beside the title, where nothing happens by itself: why in a few words, for the closed notice
+    /// only, or how the device is approved.
     pub reason: Option<String>,
+    /// What to try first.
+    pub advice: Option<String>,
     /// The server has to be asked again by hand: nothing happens by itself.
     pub blocked: bool,
-    /// Somebody has to approve this device on the machine: `reason` says how, and nothing is wrong.
+    /// Somebody has to approve this device on the machine, and nothing is wrong.
     pub awaits: bool,
     /// "Pair again" is a way out.
     pub pair: bool,
@@ -77,6 +88,27 @@ fn approval(why: &Failure) -> String {
 }
 
 impl App {
+    /// "Details" of the connection to a server, shown or not.
+    pub(crate) fn toggle_connection_details(&mut self, id: &str, _: &mut Tx) {
+        if let Some(main) = self.server_mut(id) {
+            main.toggle_details();
+        }
+    }
+
+    /// "Copy diagnostics": onto the clipboard and nowhere else.
+    pub(crate) fn copy_diagnostics(&mut self, id: &str, tx: &mut Tx) {
+        let Some(main) = self.server_mut(id) else {
+            return;
+        };
+        let Some(why) = main.why_unconnected() else {
+            return;
+        };
+        tx.copy(copied(&main.environment, why, &main.around()));
+        if let Some(main) = self.main_mut() {
+            main.notify(Notice::success("Diagnostics copied"));
+        }
+    }
+
     /// The app closes: what each server's copy waits to write goes to the disk now, and what was
     /// last asked of each server leaves.
     pub(crate) fn keep_before_quit(&mut self) {
@@ -149,6 +181,7 @@ impl Main {
                 offline.reason = None;
                 offline.changed = None;
                 offline.lost = false;
+                offline.details = false;
             }
             Connection::Waiting { reason, failures } => {
                 offline.reason = Some(reason.clone());
@@ -215,6 +248,37 @@ impl Main {
         self.why_unconnected().is_some_and(Failure::awaits_approval)
     }
 
+    /// How the server is reached, where it is not, as the lists of threads and the map say it.
+    pub(crate) fn link(&self) -> Option<Link> {
+        let link = Link::of(&self.view.connection)?;
+        Some(if self.awaits_approval() {
+            Link::Unapproved
+        } else {
+            link
+        })
+    }
+
+    pub(crate) fn toggle_details(&mut self) {
+        self.offline.details = !self.offline.details;
+    }
+
+    pub(crate) fn shows_details(&self) -> bool {
+        self.offline.details
+    }
+
+    /// What "Details" says beside the failure.
+    pub(crate) fn around(&self) -> Around {
+        Around {
+            attempt: match &self.view.connection {
+                Connection::Connecting { failures } if *failures > 0 => Some(failures + 1),
+                Connection::Waiting { failures, .. } if *failures > 0 => Some(*failures),
+                _ => None,
+            },
+            retry_at: self.offline.retry_at,
+            server: updates::said(&self.server_config().value()["environment"]),
+        }
+    }
+
     #[must_use]
     pub fn connection_banner(&self) -> Option<Banner> {
         let state = &self.view.connection;
@@ -234,9 +298,21 @@ impl Main {
             Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
-        let connecting = matches!(state, Connection::Connecting { .. });
+        let given_up = match state {
+            Connection::Blocked { way_out, .. } => Some(*way_out),
+            _ => None,
+        };
         // An attempt that somebody asked for begins anew.
         let failure = self.why_unconnected().filter(|_| awaits || !first);
+        let reason = if awaits {
+            failure.map(approval)
+        } else {
+            { failure.zip(given_up) }.map(|(why, way_out)| in_short(host, why, way_out))
+        };
+        let advice = { failure.filter(|_| !awaits) }
+            .map(|why| advice(host, why, blocked))
+            // With a trouble there is no reason beside it, and its own words say this.
+            .filter(|advice| offline.trouble.is_none() || reason.as_ref() != Some(advice));
         Some(Banner {
             title: if awaits {
                 awaiting(host)
@@ -248,11 +324,8 @@ impl Main {
             countdown: { offline.retry_at.filter(|_| !awaits) }
                 .map(|at| countdown(at - offline.now)),
             headline: failure.filter(|_| !awaits).map(|why| headline(host, why)),
-            reason: if awaits {
-                failure.map(approval)
-            } else {
-                failure.filter(|_| !connecting).map(Failure::to_string)
-            },
+            reason,
+            advice,
             blocked,
             awaits,
             pair,

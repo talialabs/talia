@@ -28,6 +28,7 @@ pub use detail::{detail, turn_item};
 pub use error::{Error, Result};
 pub use expire::{is_expired, without_output};
 pub use fold::{DeferredWork, FOLDING, Fold, Work};
+pub use history::DELETED_STEPS;
 pub use item::Item;
 pub use projection::{Projection, VisibleItem};
 pub use read::{

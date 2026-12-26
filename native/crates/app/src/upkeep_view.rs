@@ -101,7 +101,7 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
     // them, as in the web app.
     let project = main.settings_scope().is_some();
     if project || !main.can_clean("storageCleanup") {
-        let database = (!project).then(|| database::rows(look, main, layer));
+        let database = (!project).then(|| database::rows(look, app, main, layer));
         return page
             .child(worktrees)
             .children(database.flatten())
@@ -128,7 +128,7 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
         .children(run)
         // Machines report their databases after the page is drawn, so what is offered of them is
         // last of its part and pushes nothing of it down.
-        .children(database::rows(look, main, layer))
+        .children(database::rows(look, app, main, layer))
         .child(updates(look, main))
         .child(background::rows(look, main, layer))
         .child(to_diagnostics(look, main))

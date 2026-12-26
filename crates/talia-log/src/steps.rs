@@ -20,6 +20,7 @@ use talia_kernel::Env;
 use talia_model::{Timestamp, TurnItem};
 use talia_store::WriteTx;
 use talia_store::rusqlite::{OptionalExtension, params};
+pub(crate) use talia_timeline::DELETED_STEPS;
 
 use crate::Log;
 use crate::error::Failure;
@@ -126,7 +127,12 @@ struct IdleThread {
 
 /// The next steps of a thread that is still as idle as it was. Returns how many
 /// went.
-fn delete_steps(tx: &WriteTx<'_>, thread: &str, updated_at: &str) -> Result<usize, Failure> {
+fn delete_steps(
+    tx: &WriteTx<'_>,
+    thread: &str,
+    updated_at: &str,
+    now: &str,
+) -> Result<usize, Failure> {
     let sql = format!(
         "DELETE FROM orchestration_v2_projection_turn_items
         WHERE rowid IN (
@@ -161,6 +167,9 @@ fn delete_steps(tx: &WriteTx<'_>, thread: &str, updated_at: &str) -> Result<usiz
         if let Some(of) = of {
             node.execute([of])?;
         }
+    }
+    if !gone.is_empty() {
+        note(tx, DELETED_STEPS, thread, 0, now)?;
     }
     Ok(gone.len())
 }
@@ -288,10 +297,10 @@ impl Log {
                         return Ok(deleted);
                     }
                     report.deletes();
-                    let of = Arc::clone(&thread);
+                    let (of, noted) = (Arc::clone(&thread), now.to_string());
                     let delete = pace.write(|| {
                         self.store()
-                            .write(move |tx| delete_steps(tx, &of.id, &of.updated_at))
+                            .write(move |tx| delete_steps(tx, &of.id, &of.updated_at, &noted))
                     });
                     let gone = delete.await?;
                     deleted += gone as u64;
@@ -405,7 +414,7 @@ impl Log {
                 let write = pace.write(|| {
                     self.store().write(move |tx| {
                         let changed = shorten(tx, &of, &at, &rows)?;
-                        note(tx, &of, cursor, &noted)?;
+                        note(tx, EXPIRED_OUTPUT, &of, cursor, &noted)?;
                         Ok::<_, Failure>(changed)
                     })
                 });
@@ -455,8 +464,14 @@ fn shorten(
     Ok(changed)
 }
 
-/// Until where the output of the thread is gone, unless the thread went away.
-fn note(tx: &WriteTx<'_>, thread: &str, through: i64, now: &str) -> Result<(), Failure> {
+/// What is gone of the thread, and until where, unless the thread went away.
+fn note(
+    tx: &WriteTx<'_>,
+    what: &str,
+    thread: &str,
+    through: i64,
+    now: &str,
+) -> Result<(), Failure> {
     let sql = "SELECT 1 FROM orchestration_v2_projection_threads
         WHERE thread_id = ?1 AND deleted_at IS NULL";
     let there = tx.query_row(sql, [thread], |_| Ok(())).optional()?;
@@ -467,12 +482,7 @@ fn note(tx: &WriteTx<'_>, thread: &str, through: i64, now: &str) -> Result<(), F
             VALUES (?1, ?2, ?3, ?4)
             ON CONFLICT(projection_name) DO UPDATE SET
               last_sequence = excluded.last_sequence, updated_at = excluded.updated_at",
-            params![
-                format!("{EXPIRED_OUTPUT}{thread}"),
-                SCHEMA_VERSION,
-                through,
-                now
-            ],
+            params![format!("{what}{thread}"), SCHEMA_VERSION, through, now],
         )?;
     }
     Ok(())

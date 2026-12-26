@@ -538,6 +538,17 @@ async fn a_fold_whose_first_row_is_deleted_opens_with_the_rest() -> anyhow::Resu
                 let gone = "DELETE FROM orchestration_v2_projection_turn_items
                     WHERE turn_item_id = ?1";
                 assert_eq!(conn.execute(gone, [&anchor])?, 1);
+                // A row that nobody deleted is no row of this thread, as ever.
+                let unmark = "DELETE FROM orchestration_v2_projection_metadata
+                    WHERE projection_name = ?1";
+                let mark = format!("{}{}", folding::DELETED_STEPS, made.thread);
+                conn.execute(unmark, [&mark])?;
+                let refused = page(conn, None, &thread, &open, None);
+                assert!(matches!(refused, Err(Error::InvalidCursor)));
+                let marked = "INSERT INTO orchestration_v2_projection_metadata
+                    (projection_name, schema_version, last_sequence, updated_at)
+                    VALUES (?1, 2, 0, '')";
+                conn.execute(marked, [&mark])?;
                 for (cache, step) in [(None, None), (Some(&cache), None), (None, Some(1))] {
                     let after = ids(&page(conn, cache, &thread, &open, step)?)?;
                     assert!(!after.contains(&anchor), "{after:?}");

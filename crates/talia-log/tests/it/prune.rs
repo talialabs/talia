@@ -862,9 +862,10 @@ async fn a_sweep_of_deleted_threads_rests_for_each_write() {
     }
     stop.cancel();
     // Two tombstones of events, a batch of each of eleven tables and of the
-    // events, two of effects, the imported marker and two titles.
+    // events, two of effects, the imported marker, those of deleted tool calls and
+    // two titles.
     let rested: Duration = clock.rested.lock().unwrap().iter().sum();
-    assert_eq!(rested, STEP * 19);
+    assert_eq!(rested, STEP * 20);
 }
 
 /// A pass that takes minutes to find nothing is not silent about it.

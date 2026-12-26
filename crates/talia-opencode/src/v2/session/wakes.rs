@@ -4,7 +4,7 @@
 //! `runWake`, `takeRunningWake`, `replay` and `discardWakes` of
 //! `v2/adapter.ts`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use hyper::Method;
@@ -15,7 +15,7 @@ use talia_prims::timeout;
 use talia_provider::{AdapterError, ContinuationDelivery, ContinuationRequest, StartTurn};
 
 use super::background::Reported;
-use super::shells::Ended;
+use super::shells::{Ended, Mark};
 use super::turn::{End, Since};
 use super::{CONFIRM, Shared, State, encoded, gone};
 use crate::session::Out;
@@ -41,9 +41,8 @@ pub(super) struct Wake {
 #[derive(Default)]
 pub(super) struct HeldShells {
     pub ended: HashMap<String, Ended>,
-    /// Those the agent waits for, and those only a person can end.
-    pub awaited: HashSet<String>,
-    pub needs_user: HashSet<String>,
+    /// How the agent marked them.
+    pub marks: HashMap<String, Mark>,
 }
 
 /// What another client sent to the session.
@@ -165,36 +164,19 @@ impl State {
     }
 
     /// Marks a shell that no run shows yet. False when no wake launched it.
-    pub(super) fn mark_in_wake(
-        &mut self,
-        native: &str,
-        shell: &str,
-        awaited: bool,
-        needs_user: bool,
-    ) -> bool {
+    pub(super) fn mark_in_wake(&mut self, native: &str, shell: &str, mark: &Mark) -> bool {
         let Some(wake) = self.wake_with(native, shell) else {
             return false;
         };
-        let mark = |marked: &mut HashSet<String>, on: bool| {
-            if on {
-                marked.insert(shell.to_owned());
-            } else {
-                marked.remove(shell);
-            }
-        };
-        mark(&mut wake.shells.awaited, awaited);
-        mark(&mut wake.shells.needs_user, needs_user);
+        wake.shells.marks.insert(shell.to_owned(), mark.clone());
         true
     }
 
-    /// Whether a shell that no run shows yet is waited for, and whether only a
-    /// person can end it.
-    pub(super) fn marks_in_wake(&mut self, native: &str, shell: &str) -> (bool, bool) {
-        self.wake_with(native, shell)
-            .map(|it| &it.shells)
-            .map_or((false, false), |it| {
-                (it.awaited.contains(shell), it.needs_user.contains(shell))
-            })
+    /// How a shell is marked that no run shows yet.
+    pub(super) fn mark_in_wake_of(&mut self, native: &str, shell: &str) -> Mark {
+        let wake = self.wake_with(native, shell);
+        let mark = wake.and_then(|it| it.shells.marks.get(shell).cloned());
+        mark.unwrap_or_default()
     }
 
     /// An execution of `native` began that nobody asked for (`onWake`). It

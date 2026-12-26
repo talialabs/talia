@@ -313,5 +313,6 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<Said> {
         body: Some(body),
         ends: vec![dismiss],
         alert: false,
+        brief: false,
     })
 }

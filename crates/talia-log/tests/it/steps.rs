@@ -137,6 +137,19 @@ impl World {
             .collect()
     }
 
+    /// The threads with the mark that steps of them were deleted.
+    async fn marked(&self) -> Vec<String> {
+        let read = self.store.read(|conn| {
+            let sql = "SELECT substr(projection_name, length(?1) + 1)
+                FROM orchestration_v2_projection_metadata
+                WHERE projection_name LIKE ?1 || '%' ORDER BY 1";
+            let mut statement = conn.prepare(sql)?;
+            let rows = statement.query_map([talia_timeline::DELETED_STEPS], |row| row.get(0))?;
+            Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<String>, _>>()?)
+        });
+        read.await.unwrap()
+    }
+
     async fn pass(&self) -> Steps {
         self.log.prune_steps().await.unwrap()
     }
@@ -320,6 +333,9 @@ async fn steps_of_idle_threads_go_and_what_a_person_reads_stays() {
     assert_eq!(now[..2], [kept, kept]);
     assert!(now[2..].iter().all(|items| items[..] == ALL));
 
+    // Those two say so, for the folds that a client still shows of them.
+    assert_eq!(world.marked().await, ["thread:child", "thread:main"]);
+
     // Nothing is left to do.
     assert_eq!(world.pass().await, Steps::default());
 }
@@ -420,6 +436,7 @@ async fn nothing_goes_unless_the_setting_is_on() {
     let log = Log::new(world.store.clone(), env);
     assert_eq!(log.prune_steps().await.unwrap(), Steps::default());
     assert_eq!(world.payloads("main").await, before);
+    assert!(world.marked().await.is_empty());
 }
 
 /// However far a pass is, no write begins once the setting is off.

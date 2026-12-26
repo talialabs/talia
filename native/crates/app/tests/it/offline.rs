@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
+use rune::{Env, Key, KeyEvent, NetworkKind, NetworkStatus, Runtime, clipboard};
 use talia_native::app::offline::Banner;
 use talia_native::app::{App, Main, Server as Screen};
 use talia_native::{SIZE, host_with};
@@ -16,6 +16,7 @@ use talia_native_client::{Action, Store, Wake};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
+use crate::turns::reached;
 use crate::{FRAME, enter, scene, settle};
 
 fn start(store: &Store) -> Runtime<App> {
@@ -393,6 +394,9 @@ fn the_banner_says_why_and_when() {
         banner.headline.as_deref(),
         Some("talia on Workshop did not accept this device")
     );
+    // The closed notice has room for a few words: the reason is the first of them.
+    let refused = banner.reason.as_deref();
+    assert_eq!(refused, Some("Sign-in refused. Pair again."));
 }
 
 fn banner(runtime: &Runtime<App>) -> Banner {
@@ -425,6 +429,8 @@ fn the_banner_names_the_part_that_failed() {
         expired.headline.as_deref(),
         Some("This device's session on Workshop expired")
     );
+    let reason = expired.reason.expect("a reason");
+    assert!(reason.starts_with("Session expired."), "{reason}");
     // Where it stopped is known, and why is not.
     let unknown = banner(&scene("offline-unknown"));
     assert_eq!(
@@ -481,7 +487,10 @@ fn the_row_of_a_machine_says_what_failed() {
     };
     let runtime = row("offline-row-tunnel");
     assert!(is_drawn(&runtime, "Tower's tunnel is offline"));
-    assert!(is_drawn(&runtime, "(endpoint_request_failed)"));
+    let first = "Make sure Tower is awake and talia is running on it.";
+    assert!(is_drawn(&runtime, first));
+    // What the service said helps nobody at first.
+    assert!(!is_drawn(&runtime, "(endpoint_request_failed)"));
     let runtime = row("offline-row-unapproved");
     assert!(is_drawn(&runtime, "Waiting for approval"));
     assert!(is_drawn(
@@ -489,6 +498,136 @@ fn the_row_of_a_machine_says_what_failed() {
         "Tower is waiting to approve this device"
     ));
     assert!(is_drawn(&runtime, "It shows code K7QX-29MD."));
+}
+
+#[test]
+fn details_of_a_machine_say_where_it_stopped_and_what_to_try_and_stay_while_it_tries() {
+    let mut runtime = scene("offline-row-tunnel");
+    settle(&mut runtime);
+    let shown = [
+        "Tower tunnel",
+        "Not checked",
+        "attempt 2",
+        "port 7844",
+        "(endpoint_request_failed)",
+        "tunnel_down",
+    ];
+    assert!(!is_drawn(&runtime, "Tower tunnel"));
+    runtime.click("machine-details:env-tower");
+    settle(&mut runtime);
+    for words in shown {
+        assert!(is_drawn(&runtime, words), "{words}");
+    }
+    runtime.click("machine-retry:env-tower");
+    settle(&mut runtime);
+    let shows = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.screen_of_mut("env-tower").expect("a server");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    let asked = runtime.state.screen_of_mut("env-tower").expect("a server");
+    let Screen::Scripted(asked) = &asked.server else {
+        panic!("a scene has no server");
+    };
+    assert!(asked.iter().any(|one| matches!(one, Action::RetryNow)));
+    // The next attempt takes nothing away; that it is connected does, and it does not come back.
+    let main = runtime.state.screen_of_mut("env-tower").expect("a server");
+    let away = main.view.connection.clone();
+    shows(&mut runtime, away.clone());
+    shows(&mut runtime, Connection::Connecting { failures: 2 });
+    assert!(is_drawn(&runtime, "Tower tunnel") && is_drawn(&runtime, "attempt 3"));
+    shows(&mut runtime, Connection::Connected { failures: 0 });
+    assert!(!is_drawn(&runtime, "Tower tunnel"));
+    shows(&mut runtime, away);
+    assert!(is_drawn(&runtime, "Tower's tunnel is offline"));
+    assert!(!is_drawn(&runtime, "Tower tunnel"));
+}
+
+/// The headline, and after it what to try, each once. The short reason is for the closed notice.
+#[test]
+fn a_session_that_ended_is_said_once() {
+    let count = |runtime: &Runtime<App>, words: &str| {
+        let all = runtime.elements();
+        let texts = all.iter().filter_map(|one| one.text.as_deref());
+        texts.filter(|text| text.contains(words)).count()
+    };
+    let mut runtime = scene("offline-expired");
+    settle(&mut runtime);
+    assert!(is_drawn(&runtime, "Session expired."));
+    reached(&mut runtime, "connection-details");
+    crate::stands(&mut runtime);
+    let once = |runtime: &Runtime<App>, host: &str| {
+        let headline = format!("This device's session on {host} expired");
+        assert_eq!(count(runtime, &headline), 1);
+        assert_eq!(count(runtime, "Retry, or sign out of Talia Connect"), 1);
+        assert_eq!(count(runtime, "Session expired."), 0);
+    };
+    once(&runtime, "Workshop");
+    runtime.click("connection-details");
+    settle(&mut runtime);
+    crate::stands(&mut runtime);
+    once(&runtime, "Workshop");
+    let mut runtime = scene("offline-row-expired");
+    settle(&mut runtime);
+    once(&runtime, "Tower");
+}
+
+#[test]
+fn a_place_that_nobody_named_has_no_cross() {
+    let runtime = scene("offline-row-details-banner");
+    assert!(is_drawn(&runtime, "Probably failed"));
+    assert!(!is_drawn(&runtime, "×"));
+    let runtime = scene("offline-row-details");
+    assert!(is_drawn(&runtime, "×"));
+}
+
+#[test]
+fn copy_diagnostics_copies_what_is_known_and_no_code() {
+    let copies = |runtime: &mut Runtime<App>, key: &str| {
+        let board = clipboard::memory();
+        runtime.use_clipboard(&board);
+        runtime.click(key);
+        settle(runtime);
+        assert!(is_drawn(runtime, "Diagnostics copied"), "{key}");
+        board.text().expect("a text").to_string()
+    };
+    let mut runtime = scene("offline-row-details");
+    let text = copies(&mut runtime, "machine-copy:env-tower");
+    assert!(
+        text.starts_with("talia connection to Tower: Tower's tunnel is offline"),
+        "{text}"
+    );
+    assert!(text.contains("Tower tunnel: FAILED"), "{text}");
+    // The code is on the screen, and stays there.
+    let mut runtime = scene("offline-row-details-unapproved");
+    assert!(is_drawn(&runtime, "K7QX-29MD"));
+    let text = copies(&mut runtime, "machine-copy:env-tower");
+    assert!(text.contains("waiting for approval"), "{text}");
+    for part in ["K7QX", "29MD"] {
+        assert!(!text.contains(part), "{text}");
+    }
+    // The notice over the message field has the same, and its own button to try again.
+    let mut runtime = scene("offline-tunnel");
+    reached(&mut runtime, "connection-details");
+    runtime.click("connection-details");
+    settle(&mut runtime);
+    crate::stands(&mut runtime);
+    let text = copies(&mut runtime, "connection-copy");
+    assert!(text.contains("Workshop tunnel: FAILED"), "{text}");
+}
+
+#[test]
+fn a_machine_that_waits_for_approval_is_not_called_reconnecting() {
+    for name in ["offline-unapproved", "offline-map-unapproved"] {
+        let mut runtime = scene(name);
+        settle(&mut runtime);
+        assert!(is_drawn(&runtime, "Waiting for approval"), "{name}");
+        assert!(!is_drawn(&runtime, "Reconnecting"), "{name}");
+    }
 }
 
 fn wakes(runtime: &Runtime<App>) -> Vec<Wake> {

@@ -47,7 +47,7 @@ use ways::Entry;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
 /// can read it: whoever else holds a session hands it to one of them. One that is good with this
-/// device's key alone is also given out to be renewed ([`Direct::renewal`]). An empty one was not given by
+/// device's key alone is also given out to be renewed ([`Token::renewal`]). An empty one was not given by
 /// the Keychain ([`Unopened::session`]).
 #[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
@@ -62,6 +62,50 @@ impl Token {
     /// The name of what is kept for this token, which does not give it away.
     pub(crate) fn digest(&self) -> String {
         crate::offline::digest(&self.0)
+    }
+
+    /// `token` as it is saved for a server that was paired by its address, where it is good with this
+    /// device's key alone. An app from before sends all of it as a plain one, which no server takes.
+    pub(crate) fn bound(token: &Self, ends: Ends) -> Self {
+        Self(format!("{}{}", ends.mark(), token.0))
+    }
+
+    /// What [`Token::bound`] was made of. None: it is a plain one.
+    pub(crate) fn as_bound(&self) -> Option<(Self, Ends)> {
+        { [Ends::Unused, Ends::InAnHour].into_iter() }
+            .find_map(|ends| Some((self.0.strip_prefix(ends.mark())?.into(), ends)))
+    }
+
+    /// What the machine is sent for the next one, to be proven with the key it is bound to.
+    pub(crate) fn renewal(&self) -> [(&'static str, &str); 4] {
+        const ACCESS: &str = "urn:ietf:params:oauth:token-type:access_token";
+        [
+            (
+                "grant_type",
+                "urn:ietf:params:oauth:grant-type:token-exchange",
+            ),
+            ("subject_token", &self.0),
+            ("subject_token_type", ACCESS),
+            ("requested_token_type", ACCESS),
+        ]
+    }
+}
+
+/// When a session ends that is bound to this device's key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ends {
+    /// Once it was not renewed for as long as the server says, which is thirty days.
+    Unused,
+    /// An hour after it was made: the server does not renew it.
+    InAnHour,
+}
+
+impl Ends {
+    fn mark(self) -> &'static str {
+        match self {
+            Self::Unused => "DPoP ",
+            Self::InAnHour => "DPoP-hour ",
+        }
     }
 }
 
@@ -92,6 +136,16 @@ pub struct Session {
     pub environment_id: String,
     pub label: String,
     pub token: Token,
+}
+
+impl Session {
+    /// Whether the server gave it for an hour and does not renew it, so that the person has to pair
+    /// once more after that.
+    #[must_use]
+    pub fn ends_in_an_hour(&self) -> bool {
+        let bound = self.token.as_bound();
+        bound.is_some_and(|(_, ends)| ends == Ends::InAnHour)
+    }
 }
 
 /// Never shows the token, so that a session can be logged.

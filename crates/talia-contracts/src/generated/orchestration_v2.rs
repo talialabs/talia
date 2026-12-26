@@ -1706,6 +1706,8 @@ pub struct OrchestrationV2CommandMessageDispatch {
     pub idle_compaction: Option<Option<OrchestrationV2IdleCompaction>>,
     #[serde(rename = "retryOfRunId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub retry_of_run_id: Option<Option<RunId>>,
+    #[serde(rename = "doneTaskIds", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub done_task_ids: Option<Option<Vec<String>>>,
     #[serde(rename = "freshContext", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub fresh_context: Option<Option<bool>>,
     #[serde(rename = "outputSchema", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
@@ -5094,6 +5096,8 @@ pub struct OrchestrationV2PendingBackgroundTaskBackgroundTask {
     pub needs_user_action: Option<Option<lit::True>>,
     #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub needs_user_action_at: Option<Option<String>>,
+    #[serde(rename = "userAction", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
+    pub user_action: Option<Option<serde_json::Value>>,
     pub kind: lit::BackgroundTask,
 }
 
@@ -5122,6 +5126,8 @@ pub struct OrchestrationV2PendingBackgroundTaskCommand {
     pub needs_user_action: Option<Option<lit::True>>,
     #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub needs_user_action_at: Option<Option<String>>,
+    #[serde(rename = "userAction", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
+    pub user_action: Option<Option<serde_json::Value>>,
     pub kind: lit::Command,
 }
 
@@ -5150,6 +5156,8 @@ pub struct OrchestrationV2PendingBackgroundTaskMonitor {
     pub needs_user_action: Option<Option<lit::True>>,
     #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub needs_user_action_at: Option<Option<String>>,
+    #[serde(rename = "userAction", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
+    pub user_action: Option<Option<serde_json::Value>>,
     pub kind: lit::Monitor,
 }
 
@@ -5178,6 +5186,8 @@ pub struct OrchestrationV2PendingBackgroundTaskSubagent {
     pub needs_user_action: Option<Option<lit::True>>,
     #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub needs_user_action_at: Option<Option<String>>,
+    #[serde(rename = "userAction", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
+    pub user_action: Option<Option<serde_json::Value>>,
     pub kind: lit::Subagent,
     #[serde(rename = "providerInstanceId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub provider_instance_id: Option<Option<ProviderInstanceId>>,

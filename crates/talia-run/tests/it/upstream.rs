@@ -105,7 +105,12 @@ impl Play {
         }
     }
 
-    async fn step(&mut self, step: &Value) {
+    /// Of the scenario, by its place in it.
+    pub fn at(&self, index: usize) -> Value {
+        self.scenario["steps"][index].clone()
+    }
+
+    pub async fn step(&mut self, step: &Value) {
         let world = &self.world;
         // The run can have stopped listening.
         let sent = match (step.get("emit"), step.get("die")) {

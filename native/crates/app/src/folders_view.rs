@@ -339,7 +339,7 @@ fn outline_corner(look: &Look, section: Section, shown: Shown, when: &str) -> El
         Some(mark) => el()
             .key("mark")
             .role("img")
-            .label(mark.words())
+            .label(mark.said())
             .child(glance_view::sign_of(look, mark)),
         None => el(),
     }

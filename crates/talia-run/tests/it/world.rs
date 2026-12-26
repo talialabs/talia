@@ -53,6 +53,8 @@ struct State {
     usage_reads: Vec<String>,
     calls: HashMap<&'static str, usize>,
     fail_writes: usize,
+    /// Why they fail: SQLite's code, or nothing that another try could help.
+    refusal: Option<i32>,
     /// What the hub behind the instance says, if there is one.
     hub: Option<Value>,
     events: Option<AdapterEvents>,
@@ -151,6 +153,13 @@ impl World {
 
     pub fn fail_writes(&self, count: usize) {
         self.state().fail_writes = count;
+    }
+
+    /// Until it is called again with `None`.
+    pub fn refuse_writes(&self, code: Option<i32>) {
+        let mut state = self.state();
+        state.fail_writes = code.map_or(0, |_| usize::MAX);
+        state.refusal = code;
     }
 
     /// What the failure rows say.
@@ -354,6 +363,21 @@ impl State {
             }
             Guard::TurnItemUnchanged(item) => (Some("item"), same("turn-item", json!(item))),
             Guard::SubagentUnchanged(row) => (Some("subagent"), same("subagent", json!(row))),
+            Guard::NotEndedAfter { record, at } => {
+                let row = match &record {
+                    WorkRecord::Node(id) => self.row("node", id.as_str()),
+                    WorkRecord::Subagent(id) => self.row("subagent", id.as_str()),
+                    WorkRecord::TurnItem(id) => self.row("turn-item", id.as_str()),
+                    WorkRecord::ProviderTurn(id) => self.row("provider-turn", id.as_str()),
+                };
+                let ended = row.is_some_and(|row| {
+                    let active = ["pending", "running", "waiting"];
+                    let ended = Timestamp::parse(row["completedAt"].as_str().unwrap_or_default());
+                    !active.contains(&row["status"].as_str().unwrap())
+                        && ended.is_ok_and(|ended| ended > at)
+                });
+                (Some("notEnded"), !ended)
+            }
             Guard::ProviderThreadUnchanged(_) => panic!("this crate does not use the guard"),
         }
     }
@@ -362,9 +386,16 @@ impl State {
 #[async_trait]
 impl EventSink for World {
     async fn write(&self, write: Write) -> Result<Written, SinkError> {
+        let refusal = self.state().refusal;
         let failed = |events: usize| SinkError::Write {
             event_count: events,
-            cause: Some(broken("the disk")),
+            cause: Some(refusal.map_or_else(
+                || broken("the disk"),
+                |code| {
+                    let error = rusqlite::ffi::Error::new(code);
+                    cause(rusqlite::Error::SqliteFailure(error, None))
+                },
+            )),
         };
         let events: Vec<Value> = write.events.iter().map(|event| json!(event)).collect();
         let without_id = |event: &Value| {

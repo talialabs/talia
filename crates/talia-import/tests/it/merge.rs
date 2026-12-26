@@ -1171,7 +1171,7 @@ async fn what_talia_does_not_have_is_named() {
     let path = home.from().join("userdata/settings.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let mut theirs: Value = serde_json::from_str(&text).unwrap();
-    theirs["deleteOldToolCalls"] = json!(true);
+    theirs["aNewerSetting"] = json!(true);
     // Nobody can use its key here, so nobody is asked for it.
     let token = json!({"name": "TOKEN", "value": "made-up", "sensitive": true});
     theirs["providerInstances"]["pilot"] = json!({
@@ -1210,7 +1210,7 @@ async fn what_talia_does_not_have_is_named() {
         .collect();
     assert_eq!(titles, ["Done with", "Pinned"]);
     let text = merged.to_string();
-    let unknown = "talia does not have this setting (1):\n    deleteOldToolCalls\n";
+    let unknown = "talia does not have this setting (1):\n    aNewerSetting\n";
     for said in [said, unknown] {
         assert!(text.contains(said), "{said} is not in {text}");
     }
@@ -1219,7 +1219,7 @@ async fn what_talia_does_not_have_is_named() {
     assert_eq!(talia.merge(&home).await.unrunnable, []);
 
     let text = home.import().await.unwrap().to_string();
-    let unknown = "as talia does not have this setting:\n  deleteOldToolCalls\n";
+    let unknown = "as talia does not have this setting:\n  aNewerSetting\n";
     for said in [said, unknown] {
         assert!(text.contains(said), "{said} is not in {text}");
     }

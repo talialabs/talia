@@ -14,7 +14,6 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::folders::{
     Dot, Entry as Thread, Kept, Look, Order, newest_first, pinned_first, ranked, sections,
 };
-use talia_native_client::glance::Link;
 use talia_native_client::shell::Section;
 use talia_native_client::shell::groups::{Group, Member, grouped};
 use talia_native_client::wire::Project;
@@ -193,7 +192,7 @@ fn tree(screens: &Screens, main: &Main, shown: &str, all: &[Listed]) -> Tree {
             Thread {
                 server: &it.server,
                 row: &it.row,
-                link: screen.and_then(|(_, screen)| Link::of(&screen.view.connection)),
+                link: screen.and_then(|(_, screen)| screen.link()),
             }
         })
         .collect();

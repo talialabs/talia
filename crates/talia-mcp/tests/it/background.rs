@@ -132,6 +132,41 @@ async fn what_runs_is_marked_and_the_rest_is_named() {
 }
 
 #[tokio::test]
+async fn what_the_user_has_to_do_goes_to_the_agents_task() {
+    let agent = agent("session:t-running", true);
+    let server = Server::over(Some(Arc::new(Live(Arc::clone(&agent))))).await;
+    let said = json!({
+        "taskIds": ["bg-1"], "needsUserAction": true, "action": "Approve the sign-in",
+        "link": {"url": "https://example.com/device"},
+        "steps": [{"text": "Type the code", "code": "WXKD-7788"}],
+    });
+    let answer = wait(&server, said.clone()).await;
+    assert_eq!(answer["matched"], json!(["bg-1"]), "{answer}");
+    let mut kept = said.clone();
+    let kept_fields = kept.as_object_mut().unwrap();
+    kept_fields.retain(|key, _| !["taskIds", "needsUserAction"].contains(&key.as_str()));
+    assert_eq!(agent.awaited()[0].user_action, Some(kept));
+
+    // What does not fit marks nothing.
+    let mut bad = said.clone();
+    bad["link"]["url"] = "javascript:alert(1)".into();
+    let answer = wait(&server, bad).await;
+    assert_eq!(answer["code"], "invalid_request", "{answer}");
+    let mut alone = said.clone();
+    alone["needsUserAction"] = false.into();
+    let answer = wait(&server, alone).await;
+    assert_eq!(answer["code"], "invalid_request", "{answer}");
+    assert_eq!(agent.awaited().len(), 1);
+
+    // Taken back, whatever is said beside it.
+    let mut back = said;
+    back["waiting"] = false.into();
+    wait(&server, back).await;
+    let last = agent.awaited().pop().unwrap();
+    assert_eq!((last.awaited, last.user_action), (false, None));
+}
+
+#[tokio::test]
 async fn an_agent_that_cannot_wait_or_is_not_there() {
     let cannot = agent("session:t-running", false);
     let server = Server::over(Some(Arc::new(Live(cannot)))).await;

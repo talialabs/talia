@@ -34,7 +34,7 @@ pub use event::{
 pub use input::*;
 pub use mcp::{
     MCP_SERVER, McpCapability, McpProject, McpServer, McpSession, McpSessions, McpTools,
-    StartupFailure,
+    StartupFailure, USER_ACTION_INSTRUCTIONS,
 };
 pub use native::{NativeLog, NativeSink, SessionLog};
 pub use session::{

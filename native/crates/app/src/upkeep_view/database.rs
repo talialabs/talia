@@ -2,7 +2,7 @@
 //! are changed: this server rewrites its database while it runs. Beside it the switch that deletes
 //! old tool calls, which the web app has under Labs.
 
-use rune::{El, Tx, col, row, text};
+use rune::{El, Tx, row, text};
 use talia_native_client::upkeep::database::DELETES_OLD;
 use talia_native_parts::button::{Button, Size, Variant};
 
@@ -12,16 +12,19 @@ use crate::look::{Look, SMALL};
 use crate::settings_page::{setting, switch};
 
 /// The section, when there is something in it.
-pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
-    let mut rows: Vec<El> = old_tool_calls(look, main, layer).into_iter().collect();
+pub(super) fn rows(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> Option<El> {
+    let mut rows: Vec<El> = old_tool_calls(look, app, main, layer).into_iter().collect();
     rows.extend(offer(look, main, layer).into_iter().flatten());
     (!rows.is_empty()).then(|| section(look, "storage-database", "Database", rows))
 }
 
-/// The switch of this machine alone.
-fn old_tool_calls(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
+/// The switch of this machine alone, which is named where there is more than one.
+fn old_tool_calls(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     let on = main.deletes_old_tool_calls()?;
-    let machine = main.machine_name();
+    let mut title = "Delete old tool calls".to_owned();
+    if app.machines.known.len() > 1 {
+        title = format!("{title} on {}", main.machine_name());
+    }
     let why = policy(main, &[DELETES_OLD]);
     let control = switch(look, on)
         .key("old-tool-calls")
@@ -31,47 +34,27 @@ fn old_tool_calls(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
                 main.press_old_tool_calls();
             }
         });
-    let size = main.database_size();
-    let size = size.map_or_else(String::new, |size| {
-        format!(" The database on {machine} is {size} now.")
-    });
-    let about = format!(
-        "Deletes for good what agents did step by step in threads that nobody has used for 30 \
-         days: commands, file edits, searches, other tool calls and reasoning. Messages and \
-         answers stay.{size}"
-    );
-    if main.asking_old_tool_calls() {
-        layer.push(old_tool_calls_question(look, main));
+    let mut about = "Deletes agents' tool calls and reasoning in threads unused for 30 days. \
+                     Messages stay."
+        .to_owned();
+    if let Some(size) = main.database_size() {
+        about = format!("{about} Database: {size}.");
     }
-    let title = format!("Delete old tool calls on {machine}");
+    if main.asking_old_tool_calls() {
+        layer.push(old_tool_calls_question(look, &title));
+    }
     let control = vec![locked(control, why.as_deref())];
     Some(setting(look, &title, &about, None, control).key("old-tool-calls-row"))
 }
 
-fn old_tool_calls_question(look: &Look, main: &Main) -> El {
-    let machine = main.machine_name();
-    let size = main.database_size();
-    let size = size.map_or_else(String::new, |size| format!("The database is {size} now. "));
-    let words = [
-        "This cannot be undone. talia deletes:".to_owned(),
-        "• 30 days after a thread was last used, its commands, file edits, searches, other tool \
-         calls and reasoning. In the thread of a subagent, after 2 days."
-            .to_owned(),
-        "• 2 days after a thread was compacted, the long input and output of the tool calls \
-         before that. The calls themselves stay."
-            .to_owned(),
-        "Messages, answers, plans, failed steps and checkpoints stay. Side chats, and what a fork \
-         still shows, stay whole."
-            .to_owned(),
-        format!(
-            "{size}talia looks every 6 hours, and deletes only while the database is larger than \
-             1 GiB."
-        ),
-    ];
-    let words = words.map(|words| text(words).font(SMALL.lh(18.0)).color(look.muted).wrap());
-    let words = col()
-        .gap(8.0)
-        .children(words)
+fn old_tool_calls_question(look: &Look, title: &str) -> El {
+    let words = "Tool calls and reasoning are deleted for good in threads unused for 30 days \
+                 (subagents: 2 days). In compacted threads, long tool input and output go after 2 \
+                 days. Messages, answers and plans stay.";
+    let words = text(words)
+        .font(SMALL.lh(18.0))
+        .color(look.muted)
+        .wrap()
         .key("old-tool-calls-question-words");
     let cancel = Button::new("Cancel")
         .variant(Variant::Secondary)
@@ -86,7 +69,7 @@ fn old_tool_calls_question(look: &Look, main: &Main) -> El {
         .press_on_return()
         // It has the keyboard when the question opens, so that Return says no.
         .autofocus();
-    let go = Button::new("Delete old tool calls")
+    let go = Button::new("Delete")
         .variant(Variant::Destructive)
         .size(Size::Xs)
         .build(look.paint())
@@ -101,7 +84,7 @@ fn old_tool_calls_question(look: &Look, main: &Main) -> El {
     asked(
         look,
         "old-tool-calls-question",
-        format!("Delete old tool calls on {machine}?"),
+        format!("{title}?"),
         vec![words, buttons],
         Main::old_tool_calls_question_shown,
         Main::keep_old_tool_calls,

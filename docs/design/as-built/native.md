@@ -720,6 +720,15 @@ says of it; `app/src/background_view.rs` draws the lines in the pill over the me
 with their details and the one Stop (`thread.stop`; there is no stop for one
 task).
 
+- What only the user can do is `client/src/background/action.rs` (what is read of the
+  agent's words, and what is left out) and `app/src/action_view.rs`. "Done"
+  (`Main::say_done`) is a message of its own: it takes nothing out of the field and
+  puts nothing back into it. It hides the mark by its task and time (`Done` in
+  `app/src/app/background.rs`), so one set anew shows. A server that does not know
+  `doneTaskIds` leaves the mark to the agent: it is shown again if it is still there
+  when the turn with the message is over. The sidebar shows what the server says.
+  While a turn runs the thread's row has no list of tasks (`background` is None): that
+  neither ends a `Done` nor may be read as "nothing waits".
 - The sidebar's row names the tasks only when no run is live; while one is, they
   are derived from the thread's turn items, as the web app does it.
 - A backgrounded Claude command's item is "completed", so it prints nothing
@@ -1760,6 +1769,13 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   starts a new line. No bigger field: the web's desktop app has no such control.
 
 Words in a line over the message field stand in a column, not a row: a row keeps them on one line and they run out of a narrow pane (217: the composer's notice, the warning over a link's words, "Asking <machine>…", the error of a question).
+The line of the pill may be no wider than the field (`pill_view::foot`): a child of a row does not
+shrink by itself in Rune, so without that its own `flex_wrap` never took effect and its buttons were
+cut off. The width stands on a box around the line. Rune's engine (45b360c) measures a line that
+wraps at its own `max_w`, or inside another one that wraps, one row high, and the pill, which is as
+high as what is measured, then cuts off the rest; taffy 0.17 measures the same tree right. Upstream
+hides what a notice says beside its title in a field under 400 px and gives it behind an "i"; here
+it goes under the title.
 
 ## A pasted key
 
@@ -3130,7 +3146,19 @@ thread and the width of the list stay.
   - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
     it cannot be reached.
 - The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
-  in no `Debug`, and does not belong into anything that is copied.
+  in no `Debug`, and in nothing that is copied.
+- "Details" (`offline/details.rs`, `connection_details_view.rs`) stands in the notice and in the
+  machine's row, and is open in both or in neither. Other than the web app's:
+  - Where nobody named the part that failed, the likely one says "Probably failed" with a "?". The × is
+    for what was seen to fail. A machine that waits for approval has neither.
+  - Under the headline stands the first of "What to try", not the raw sentence: that is in the details.
+    Only a connection that was given up shows the failure's own words, if they name no part of the way.
+    A step that begins with the headline's sentence goes on after it, and the short reason stands in the
+    closed notice alone (`Said::brief`).
+  - What is copied leaves out words that another program wrote (`Failure::foreign`), and goes over the
+    rest word by word: it hides rather too much. It has no steps, as they may hold the code.
+- A machine that waits for approval says so in the list of threads and on the map (`Main::link`), where the
+  web app says "Reconnecting".
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
   leaving it), and also at the end of a turn and when the app closes, which
   waits half a second for it.
@@ -4453,7 +4481,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
 - "Delete old tool calls" in the same section, where the server has the capability of that name: for the shown machine
-  alone, also under "All environments". On asks first and says what goes and when; off does not. Not under Labs, as
+  alone, named where there is more than one, also under "All environments". On asks first and says what goes and when;
+  off does not. The words are short on purpose; when a pass runs and what else stays is in `talia-log.md`. Not under Labs, as
   upstream has it: there it would be for all machines, and away from the size of the database.
 - One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
   cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
@@ -5130,6 +5159,65 @@ and what a folder says are recorded from the web app's own code
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
 
+## Pairing by address with this device's key (`connect/by_address.rs`, `by_key.rs`, `device.rs`)
+
+As `preparePairingRegistration` in upstream's `connection/onboarding.ts`: the code goes with a proof of the
+device's key, and the session is good with that key alone, for an hour, and renewed with it.
+
+There is one key for this device (`device-key.json`, on a Mac the Keychain's `talia-device-key`), for Talia Connect,
+"Pair directly" and these pairings, so that a machine has one device to remove. It is made when it is first needed,
+whoever is signed in, and no other account service, sign-out or damaged `connect.json` changes it. An app from before
+had one for each service in `connect.json`: the first use takes over that of the service in use, else the first of
+another. That file stays as it is, so that app goes on with its key and its sign-in after going back. Where the first
+start was with this version, that app finds no key and makes one of its own for Talia Connect: the sign-in and every
+machine stay, but a machine that asks its owner about each device asks again. Forward again, the device's key counts.
+While there is a key that cannot be read (a locked Keychain, or that of the signed talia) none is made.
+
+| Way | Now |
+| --- | --- |
+| A link, address and code, a code of `talia pair` | bound to the key |
+| "Add route" by address, "Pair again" at an address | the same |
+| A machine that a linked server offers (`linked.rs`) | the same |
+| The code that a starting server prints | **not bound**, see below |
+| Over SSH, this computer's own server | plain, as before: nothing is sent over a network that others are on |
+| A link between two servers | not touched, no app takes part |
+| Paired before | plain, as it was: not changed, not renewed, not asked for again |
+| A server without `accessTokenRenewal`, or a key that cannot be had | plain, as before |
+
+- What is saved is the first token with `DPoP ` before it, at the place where a plain one would be. It is written
+  once: both servers renew for any token the session had, also one that is over (`talia-auth`'s
+  `dpop-renewal.json` has upstream's answers), so what follows is in memory only and nothing is lost by a crash.
+- An app from before reads the file as ever, sends that text as a plain token, hears 401 and says "Pair again". Its
+  other machines, and this entry, stay.
+- `ByKey::next` is the one place where the end is moved. As in upstream a session ends when it was not used for 30
+  days; a plain one ends 30 days after it was made.
+- A key that is gone, or that is of another device, is not made anew for a server that was paired: "Pair again".
+- Who removes the device at the machine ends every session of its key there, and its unused codes. So this computer's
+  own server, when it was paired by a link and gets a sign-in with every scope, keeps the one before until that runs
+  out (`Marker::by_key`): to end it from the new one would end what else the key opens there.
+- A session whose first renewal is refused is tried once as it was saved: pairing may have had no answer to whether
+  it is renewed, and then its first hour is still good. Not when the server says that the session expired or was
+  revoked: then nothing more is sent.
+- What the server says of the end is kept (`Unopened::SignIn`), also where it refuses the socket: "This device's
+  session on … expired" or "… access to … was revoked", with "Pair again". A machine that does not answer is only
+  away: what the app holds stays, and it tries again.
+- A proof is for an address. Behind a proxy that changes `Host`, or does not say `X-Forwarded-Proto: https`, the
+  server refuses it (`request_mismatch`), and the app says what the proxy has to pass on. It asks for no plain token.
+- `http::own_session` has no key. `first_run` asks with it what a saved sign-in of this computer's own server may
+  do; for one that somebody paired by a link it hears nothing, and takes it for one that may do less.
+- **The code that a starting server prints** (`talia serve`, `t3 serve`) buys a bound session for one hour that is
+  not renewed. Nothing says so before. In upstream's app one pairs again after the hour. Here the app asks at once
+  for a renewal; if the server refuses the session itself (401 `invalid_credential`, not only the proof), it uses
+  the session to ask for a code with the same rights and changes that for a plain token at the same address: a fixed
+  30 days, not bound to the key, as such a code gave before. It is not bound on purpose: with a proof
+  the second code would give a session that is renewed without end, more than the server means such a code to give and
+  more than upstream has. So removing the device's other sessions does not end this one. If one of the two steps fails, the unused code
+  is taken back, the hour stays (saved with `DPoP-hour `), and the app says that it must be paired again then.
+  Nothing is tried twice. The first session ends after its hour, and until then the machine lists the device twice:
+  the new session cannot end it alone, as removing it ends every session of the key.
+- Over plain HTTP somebody in between can say "not renewed", or leave `accessTokenRenewal` out, and get the plain
+  pairing of before. Upstream believes the second one, too.
+
 ## Talia Connect in the app (`client/src/connect/`, `app/src/app/connect.rs`)
 
 Signing in to the account in this app, and machines that are reached through it.
@@ -5146,7 +5234,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Two running apps take turns by `connect.lock` (20 seconds at most, as the other may have a question
   of the Keychain open). One hears that the other signed out when it next asks the service, and within
   a minute while a machine is open over Connect; until then it goes on.
-- `connect.json` beside `sessions.json`: this device's key and the sign-in, for each service apart.
+- `connect.json` beside `sessions.json`: the sign-in, for each service apart; `device-key.json`: this device's key.
   With a Keychain the two secrets are there. They are not in `keychain-entries`: an older version of
   the app removes every entry there that no session names. The key stays after signing out, as
   upstream's does, so a machine that approved this device knows it again. A talia that may not use the
@@ -5610,6 +5698,8 @@ Anybody who knows the address can ask under any name, so what counts is the code
   a pairing field that field: by itself Rune scrolls to a button alone, and to a field not at all.
 - A yes whose answer was lost, or that was perhaps never sent, is not called a failure as upstream does: the notice says that the machine
   may have been added, and the list is asked for anew.
+- A list that comes while a yes or no is on its way is not taken, and asked for again after the answer: the service may already have
+  done it, and a machine that it turned away would pass for one that was let in, which the account's machines are asked for.
 - Asked every 10 seconds while the rows or the question show or a machine that was let in is
   awaited, else every minute, and only while the window is visible.
 

@@ -1111,13 +1111,10 @@ fn old_tool_calls_are_deleted_only_after_the_question() {
     let mut runtime = scene("settings-maintenance-database");
     show(&mut runtime, "old-tool-calls");
     let words = said(&runtime);
-    assert!(
-        words.contains("The database on workshop is 8.0 GiB now."),
-        "{words}"
-    );
+    assert!(words.contains("Database: 8.0 GiB."), "{words}");
     click(&mut runtime, "old-tool-calls");
     let words = said(&runtime);
-    for part in ["This cannot be undone.", "30 days", "2 days"] {
+    for part in ["deleted for good", "30 days", "2 days"] {
         assert!(words.contains(part), "{words}");
     }
     click(&mut runtime, "old-tool-calls-cancel");

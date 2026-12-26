@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rune::{El, TextStyle, Tx, col, el, icon, row, text};
-use talia_native_client::glance::{self, Link, Mark as Word};
+use talia_native_client::glance::{self, Mark as Word};
 use talia_native_client::group_icon;
 use talia_native_client::shell::inbox::{self, Kind, Mark};
 use talia_native_client::thread_groups::Part;
@@ -99,7 +99,7 @@ fn said(app: &App, head: &Head, threads: &[Listed]) -> Option<(Word, Mark)> {
     let before = app.short_kept().unread_before();
     let found = { head.rows.iter() }.filter_map(|&at| {
         let it = threads.get(at)?;
-        let link = Link::of(&app.server_screen(&it.server)?.view.connection);
+        let link = app.server_screen(&it.server)?.link();
         let word = glance::shown(&it.row, link).mark?;
         let rank = thread_groups_view::rank(word)?;
         let mark = inbox::mark(&it.row, link, before, app.now)?;

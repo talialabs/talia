@@ -121,11 +121,14 @@ impl State {
             if !command.is_empty() {
                 task["description"] = command.into();
             }
-            if shell.awaited {
+            if shell.mark.awaited {
                 task["awaited"] = true.into();
             }
-            if shell.needs_user {
+            if shell.mark.needs_user {
                 task["needsUserAction"] = true.into();
+            }
+            if let Some(action) = &shell.mark.action {
+                task["userAction"] = action.clone();
             }
             let child = self
                 .threads
@@ -160,7 +163,13 @@ impl State {
         let said = said.unwrap_or_default();
         let said = said.as_array().map_or(&[][..], Vec::as_slice);
         let same = |(said, now): (&Value, &Value)| {
-            let compared = ["taskId", "description", "awaited", "needsUserAction"];
+            let compared = [
+                "taskId",
+                "description",
+                "awaited",
+                "needsUserAction",
+                "userAction",
+            ];
             compared.iter().all(|key| said[key] == now[key])
                 && (said["kind"] != "subagent" && now["kind"] != "subagent"
                     || said["childThreadId"] == now["childThreadId"])

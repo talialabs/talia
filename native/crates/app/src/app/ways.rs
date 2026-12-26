@@ -317,6 +317,7 @@ impl Main {
             access,
             compact_first: compacts && resume::compacts_first(false, &typed),
             fresh: self.fresh.remove(thread),
+            done: Vec::new(),
         };
         self.doubts.remove(thread);
         self.forget_gone_draft(thread);

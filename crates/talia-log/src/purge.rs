@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 use crate::Log;
 use crate::error::Failure;
 use crate::maintain::{Pace, Report};
-use crate::steps::EXPIRED_OUTPUT;
+use crate::steps::{DELETED_STEPS, EXPIRED_OUTPUT};
 
 /// Titles default to the first message, so a tombstone cannot keep the real one.
 const DELETED_TITLE: &str = "Deleted thread";
@@ -336,7 +336,8 @@ impl Log {
             pace.write(|| {
                 run(format!(
                     "DELETE FROM orchestration_v2_projection_metadata
-                WHERE projection_name = '{EXPIRED_OUTPUT}' || ?1 AND {STILL_DELETED}"
+                WHERE projection_name IN ('{EXPIRED_OUTPUT}' || ?1, '{DELETED_STEPS}' || ?1)
+                  AND {STILL_DELETED}"
                 ))
             })
             .await?;
