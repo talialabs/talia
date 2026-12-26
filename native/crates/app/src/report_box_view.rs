@@ -31,6 +31,9 @@ const NAME: &str = "Report a problem with talia";
 /// In a window of this size, or in the pane that ends in the window's corner.
 pub(crate) fn button(app: &App, look: &Look, window: Option<(f32, f32)>) -> Option<El> {
     let (_, main) = app.report_screen()?;
+    if !main.has_report_button() {
+        return None;
+    }
     let (sign, open) = (main.report_sign(), main.report_box_open());
     let said = match sign {
         Sign::Quiet => NAME.to_owned(),
@@ -238,9 +241,12 @@ fn new(look: &Look, main: &Main) -> El {
         .items_center()
         .child(choose)
         .child(
-            quiet(look, "Only words go into the issue, no pictures or files.")
-                .grow(1.0)
-                .min_w(0.0),
+            quiet(
+                look,
+                "Pictures and files help the agent. They are not published.",
+            )
+            .grow(1.0)
+            .min_w(0.0),
         )
         .child(primary(
             look,

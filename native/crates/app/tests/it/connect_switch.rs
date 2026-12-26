@@ -216,12 +216,12 @@ fn why_it_failed_stands_in_the_row() {
     end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
     assert_eq!(switch(&runtime), OFF);
     assert_eq!(titles(&mut runtime)[0], "Could not update Talia Connect");
-    assert!(shows(&runtime, "its 3 machines, which"));
+    assert!(shows(&runtime, "its 5 machines, which"));
     // It stays for as long as the machine stands so, and goes when somebody linked it elsewhere.
     state_is(&mut runtime, &unlinked());
     assert!(runtime.find("talia-connect-note").is_some());
     state_is(&mut runtime, &ours(&stage));
-    assert!(!shows(&runtime, "its 3 machines, which"));
+    assert!(!shows(&runtime, "its 5 machines, which"));
     assert!(runtime.find(SETTINGS).is_none());
 
     // One goes first on the page of the account.
@@ -494,6 +494,15 @@ fn where_it_cannot_be_switched_the_row_has_the_command_to_copy() {
     later(6.0);
     settle(&mut runtime);
     assert_eq!(asks(&mut runtime), before + 1);
+}
+
+/// Whoever is asked to run something on another machine runs it here.
+#[test]
+fn over_ssh_the_row_has_one_line_for_this_computer() {
+    let runtime = scene_timed("connect-switch-ssh", goes_on);
+    assert!(shows(&runtime, "run this in a terminal on this computer:"));
+    let line = format!("ssh -t workshop '{LINE}'");
+    assert_eq!(text_of(&runtime, COMMAND), Some(line));
 }
 
 /// The command signs in by itself: nobody is asked here to do it first, for nothing.

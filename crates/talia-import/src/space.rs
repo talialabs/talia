@@ -21,6 +21,9 @@ pub(crate) struct Written {
     pub is_written_anew: bool,
     /// Attachments and conversations.
     pub files: u64,
+    /// What a talia in use needs besides: a copy of its own database from
+    /// before, and room for the rows that come.
+    pub beside: u64,
 }
 
 impl Written {
@@ -38,7 +41,7 @@ impl Written {
             true => self.database + self.live + self.live / 10,
             false => 0,
         };
-        upgraded.max(twice) + self.files
+        upgraded.max(twice) + self.files + self.beside
     }
 
     /// In the temporary folder, where an upgrade sorts for its new indexes.
@@ -156,6 +159,7 @@ mod tests {
             is_upgraded,
             is_written_anew,
             files: 10 * MB,
+            beside: 0,
         }
     }
 

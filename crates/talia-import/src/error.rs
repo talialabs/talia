@@ -14,12 +14,15 @@ pub enum Error {
 
     #[error(
         "The data at {home} is from a newer version than this talia knows (database migration \
-         {found}; talia knows up to {newest}). Update talia, then import again."
+         {found}; talia knows up to {newest}), and has changed too much for it: {changed}. Update \
+         talia, then import again."
     )]
     TooNew {
         home: PathBuf,
         found: u32,
         newest: u32,
+        /// What talia needs and is not there as it knows it.
+        changed: String,
     },
 
     #[error("{0} is not the database of a server: {1}")]
@@ -55,6 +58,13 @@ pub enum Error {
     )]
     NoDatabase(PathBuf),
 
+    #[error(
+        "{0} says what was imported before, and cannot be read. Without it an import could bring \
+         back what somebody removed here. Nothing was changed. Put back the file from a backup, or \
+         remove it if nothing was imported yet."
+    )]
+    UnreadableNote(PathBuf),
+
     #[error("There is not enough free disk space, and nothing was copied. {}", lines(.0))]
     NoSpace(Vec<Shortage>),
 
@@ -88,6 +98,13 @@ pub enum Error {
 
     #[error("Could not read the old threads: {0}")]
     OldThreads(#[from] crate::legacy::Error),
+
+    #[error("Could not {what}: {}", in_full(&**.source))]
+    Merge {
+        what: &'static str,
+        #[source]
+        source: talia_kernel::Cause,
+    },
 
     #[error("Could not stop the copied work: {}", in_full(&**.0))]
     Park(#[source] talia_kernel::Cause),
@@ -123,6 +140,11 @@ pub(crate) fn file<'a>(what: &'static str, path: &'a Path) -> impl FnOnce(io::Er
         path: path.to_owned(),
         source,
     }
+}
+
+/// For an error with a [`cause`](talia_kernel::cause) around it.
+pub(crate) fn merge(what: &'static str) -> impl FnOnce(talia_kernel::Cause) -> Error {
+    move |source| Error::Merge { what, source }
 }
 
 pub(crate) fn park(error: impl std::error::Error + Send + Sync + 'static) -> Error {

@@ -386,7 +386,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Devices => device_settings_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, layer),
-        Page::Reports => crate::fault_reports_view::page(look, main, app.now),
+        Page::Reports => crate::fault_reports_view::page(look, app, main, app.now),
         Page::Labs => crate::labs_view::page(look, main, layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, layer),

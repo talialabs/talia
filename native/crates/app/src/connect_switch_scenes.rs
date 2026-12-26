@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::connect::{Ask, Failure, Heard, Known, LinkStep, SignIn, Told};
+use talia_native_client::ssh::Target;
 use talia_native_client::{Action, Event};
 
 pub use crate::access_scenes::may_everything;
@@ -37,6 +38,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-switch-older", |app| older(app, false)),
     ("connect-switch-older-dark", |app| older(app, true)),
+    ("connect-switch-ssh", |app| over_ssh(app, false)),
+    ("connect-switch-ssh-dark", |app| over_ssh(app, true)),
 ];
 
 #[must_use]
@@ -162,12 +165,12 @@ pub fn told(main: &mut Main, told: Told) {
 /// The account has all the machines that it may have.
 #[must_use]
 pub fn no_place() -> Failure {
-    let words = "Your account already has its 3 machines, which is all it may have. Take one out \
+    let words = "Your account already has its 5 machines, which is all it may have. Take one out \
         of the account that you do not use, then turn this on again.";
     Failure {
         words: words.to_owned(),
         short: words.to_owned(),
-        full: Some(3),
+        full: Some(5),
         trace: None,
         listed: false,
         otherwise: None,
@@ -231,6 +234,14 @@ fn failed(app: &mut App, dark: bool) {
     there(app, dark, "press");
     if let Some(main) = app.main_mut() {
         main.show_connect_failure(not_given());
+    }
+}
+
+/// An older server that the app gets to over SSH: what is to be run is a line for this computer.
+fn over_ssh(app: &mut App, dark: bool) {
+    older(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_in.ssh = Target::typed("workshop", "", "").ok();
     }
 }
 

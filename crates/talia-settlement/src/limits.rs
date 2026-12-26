@@ -167,7 +167,7 @@ pub(crate) fn is_the_others(imported: Option<&Arc<dyn ImportedWork>>, limited: &
     imported.is_some_and(|imported| {
         imported.has_thread(&limited.thread.id)
             && imported
-                .imported_at()
+                .thread_imported_at(&limited.thread.id)
                 .is_none_or(|at| limited.run_requested_at <= at)
     })
 }

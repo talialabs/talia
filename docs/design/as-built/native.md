@@ -4315,8 +4315,18 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - `app/about.rs`, `about_view.rs`, `client/{command_link,about_licenses}.rs`. The command is a link
   `~/.local/bin/talia` to the program the app uses. A link or file of something else is never
   touched; a link of an older installation is replaced. Only the running app has a computer to
-  install on (`About::computer`): a test says its own. No "Add to PATH" (it would write a shell's
-  files); the row says which folder to add. Not on Windows.
+  install on (`About::computer`): a test says its own. Not on Windows. The palette's "Install the talia
+  command in your terminal" opens the page and presses nothing.
+- No folder of a new Mac's `PATH` (`/etc/paths`) can be written to without a password, so the link is in
+  `~/.local/bin` there too. No "Add to PATH" (it would write a shell's files): the row has the line to
+  copy, as `talia install` says it, and for a shell it does not know only the folder. It is a condition ("if a new terminal does not find it") as an app that
+  Finder starts has not the `PATH` of a terminal.
+- An app on a disk image (a read-only disk below `/Volumes`) or translocated by macOS makes no link: its
+  path ends with it. An update of the app puts the next one at the same path, so the link stays good;
+  after a move the row says that the link leads nowhere, and Install puts it right. After a move of an app
+  that also had another name than the download's, the link counts as something else's.
+- The app's server has its data in `~/.talia` (`serve --service --base-dir`), where the command looks by
+  itself: `talia connect` finds the running one by its lock, and a second `talia serve` ends with 78.
 - The licences are `client/data/licenses.json.gz`, made by `native/scripts/licenses` from both lock
   files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
   test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
@@ -4683,7 +4693,9 @@ Where the server on this computer has no projects and no threads, the window say
 `client/src/first_run/welcome.rs` has the web app's rules (what an agent is, which folders are
 picked, groups, the words), `app/src/first_run_view.rs` draws.
 
-- Before the agents: signing in to Talia Connect, with "Skip for now" (see "The setup after a sign-in").
+- Three pages (`app/src/app/welcome_pages.rs`): agents and projects; "Import from T3 Code", where the server found one; Talia Connect
+  (see "The setup after a sign-in"). A page that has nothing to ask is left out. Which of the later two is shown is kept in the device's
+  settings (`talia:first-start-page:v1`), so an app that is closed on it goes on there.
 - Agents: the three first ones always, the others once they are on this computer (else behind "Add
   more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
   program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
@@ -4704,8 +4716,23 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   another port, the connection went and stayed away) or had a folder fail does not mark the welcome
   as done: the next screen of that server offers it again. Create and import are sent again after a
   broken connection, with the same command id, and the server leaves out what it has.
-- Settings, Projects, "Import projects and their threads" opens the welcome at the projects, also
-  without a ready agent; "Back" and Escape leave it.
+- On a server that lists sessions one by one (`agentSessionList`, talia's own) the projects' part is
+  that list instead: `client/src/first_run/sessions.rs` (rules), `app/src/app/sessions.rs` (state and
+  import), `app/src/sessions_view.rs`. Folders with their sessions, a box for each and for the folder,
+  a search over titles, first messages and folders, "Last 30 days", "All" and "None" for what the
+  search leaves. Ticked at first are the last 30 days, without what is here, was deleted in talia or
+  comes with T3 Code. The import goes folder by folder and says "Importing 12 of 42…"; the page then
+  says what came and lists what did not, with the reason, until "Done". At the first start that page is
+  passed over when all came. The session ids that were ticked are kept in `import.json` too. A list of
+  up to 30 sessions is shown open, longer ones by folder; an open folder shows 30 rows and "Show more".
+- Settings, Projects, "Import projects and their threads" opens the welcome at the projects, which are
+  then above the agents, also without a ready agent; "Back" and Escape leave it.
+- Import from T3 Code (`appImport`, talia's own: the server found one on its computer): a page of the first start, after what was
+  picked before is through, with "Import" and "Skip for now"; a row in Settings, Projects;
+  and a card in the welcome that is opened from there. On that page "Import" is written down and begins after the last page, whose place its
+  thread would take otherwise; the page is forgotten before it begins, so it begins once. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
+  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. The thread takes the default model if that is one of
+  Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
 - Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).
@@ -5097,7 +5124,9 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   it.
 - `connect/roster.rs` is the list of the account's machines and how each is; `Account::refresh` asks
   for it at a new sign-in, when Environments or the account's page opens, and by their button. It is
-  of one sign-in and empty after it.
+  of one sign-in and empty after it. How many tunnels the account may have comes with it, from
+  `GET /v1/client/t3chat-link`: only for "2 of 5 tunnels in use", which is not there until the service has
+  answered. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
 
 ### What is seen of it
 
@@ -5421,7 +5450,9 @@ link state says beforehand whether it would.
   not there. While it stands on the page or in the setup, the machine is asked every 5 s and not every 30, so
   that the switch comes by itself once it was run.
 - The words say where to run it: "this computer" is the server that the setup names so (`App::this_computer`),
-  any other goes by the name it has in the app.
+  any other goes by the name it has in the app. Where the app has a way there over SSH it is one line for this
+  computer, `ssh -t <host> '<command>'`, with the user and the port that stood in the form when the person added it
+  and nothing that `ssh` looked up (`Target::runs`).
 
 ### The setup after a sign-in (`app/connect_setup.rs`, `connect_setup_view.rs`)
 
@@ -5446,10 +5477,10 @@ link state says beforehand whether it would.
   say how it stands (upstream waits for ever, and nobody would see the other machines). A press counts only
   once what it is on has stood for a double click; "Not now" has the keyboard; a press beside it does nothing.
 - Left out: "Publish agent activity", which this app cannot do.
-- `DesktopSignInStep.tsx` is the first page of the welcome, with one button for the browser's page in place of
-  upstream's methods. It is not shown when the welcome is opened from the settings, when the policy forbids
-  Talia Connect, or once somebody was signed in during this run. "Skip for now" gives up a sign-in that is
-  under way and is kept under the web app's key. The page after it takes no press for a moment.
+- `DesktopSignInStep.tsx`, upstream's first page, is the last of the welcome here (decided for talia: agents and projects need no account),
+  with one button for the browser's page in place of upstream's methods. It is not shown when the welcome is opened from the settings,
+  when the policy forbids Talia Connect, or once somebody was signed in during this run. "Skip for now" gives up a sign-in that is
+  under way and is kept under the web app's key. A sign-in ends the page once the dialog above is closed; until then it has "Go on".
 
 ### Machines that ask to join (`connect/requests.rs`)
 
@@ -6472,6 +6503,8 @@ points on, else the list. The choice of the list is not kept over a start.
   `talia-launch-slots`); load balancing ("Auto balance") chooses machines, not accounts, and has no part in it. "Try again" sends
   the whole failed message once more (`retry::payload`), with another account if its own is at the limit. Where none has room
   the box says when the first one resets.
+- **Settings, Reports** says what the button is for, and hides it (`reportButton`, kept on this device). The box is then opened
+  there or from the command palette, and what waits is still in it.
 - **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
   `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
   Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.

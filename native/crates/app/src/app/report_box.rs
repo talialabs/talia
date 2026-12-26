@@ -16,7 +16,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
 use talia_native_client::fault_reports::{Public, asks_to_pair, refused, sent};
 use talia_native_client::report_box::{
-    self as rules, Answer, Around, Checked, NoModel, Refused, THREAD, TITLE, WRITING,
+    self as rules, Answer, Around, BUTTON, Checked, NoModel, Refused, THREAD, TITLE, WRITING,
 };
 use talia_native_client::requests::Decision;
 use talia_native_client::send::{Outgoing, with_sources};
@@ -391,6 +391,15 @@ impl Main {
         let own = row.map(|row| row.selection.clone());
         let refused = self.report_refused(report);
         rules::model(self.server_config().value(), own, refused.as_ref(), now)
+    }
+
+    #[must_use]
+    pub fn has_report_button(&self) -> bool {
+        self.device().value(BUTTON) != false
+    }
+
+    pub fn show_report_button(&mut self, on: bool) {
+        self.keep_preference(BUTTON, if on { Value::Null } else { json!(false) });
     }
 
     /// Why a report stopped, and whether "Try again" can help.
@@ -1270,6 +1279,14 @@ impl App {
         } else {
             self.show_report_box(tx);
         }
+    }
+
+    /// What the button would show, of whichever server it is: for where there is no button.
+    pub(crate) fn report_sign(&self) -> Sign {
+        let all = self.all_screens().map(|(_, main)| main);
+        // A server that has not answered yet is in no list.
+        let all = all.chain(self.report_screen().map(|(_, main)| main));
+        all.map(Main::report_sign).max().unwrap_or_default()
     }
 
     /// Opens the box, wherever one is in the app.

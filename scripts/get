@@ -319,6 +319,8 @@ talia is installed. It needs git and an agent that is signed in, such as \`claud
   Start it:      $talia serve
                  then open the link after \`Pairing URL:\` (works once, for five minutes)
   As a service:  $talia service install
+  From anywhere: $talia connect
+                 signs you in and runs it in the background
   Your data:     ~/.talia   (the log: ~/.talia/userdata/logs/talia.log)
   Newer ones:    $talia update
 

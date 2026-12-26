@@ -2,20 +2,111 @@
 //! text it would have in public, and the button that sends that one. There is no way to send
 //! several, or to send later ones by themselves.
 
-use rune::{El, col, row, text};
+use rune::{El, col, el, icon, row, text};
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::link_button;
-use crate::app::Main;
+use crate::app::report_box::Sign;
+use crate::app::{App, Main};
+use crate::icons;
 use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, heading, setting, switch};
 use crate::sign_in_view::{alert, button, words};
 use crate::tools_view::saying;
 
-pub(crate) fn page(look: &Look, main: &Main, now: i64) -> El {
+/// What the button is for, to somebody who has never pressed it.
+const ABOUT: [&str; 4] = [
+    "Press this button in the window's lower right corner when something in talia is wrong or \
+     missing, and say it in your own words.",
+    "An agent makes an issue of it, with a Claude account of this server. You read the exact text \
+     and can change it. Nothing is published until you press “File issue”.",
+    "The issue is public on GitHub, under the account this server is signed in to there. Leave out \
+     names and anything private.",
+    "An agent looks at the issues there and often repairs the fault by itself.",
+];
+
+pub(crate) fn page(look: &Look, app: &App, main: &Main, now: i64) -> El {
+    col()
+        .key("settings-reports-page")
+        .gap(24.0)
+        .child(own(look, app, main))
+        .child(kept(look, main, now))
+}
+
+/// The person's own reports: what the button is, whether it is there, and those that wait.
+fn own(look: &Look, app: &App, main: &Main) -> El {
+    // As it is drawn in the corner (`report_box_view`).
+    let sign = el()
+        .key("report-button-picture")
+        .size(32.0, 32.0)
+        .radius(8.0)
+        .center()
+        .border(1.0, look.line)
+        .child(icon(&icons::BUG, 16.0).color(look.muted));
+    let about = row()
+        .key("report-about")
+        .px(16.0)
+        .py(14.0)
+        .gap(14.0)
+        .child(sign)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(8.0)
+                .children(ABOUT.map(|line| words(look, line))),
+        );
+    let on = main.has_report_button();
+    let shown = switch(look, on)
+        .key("report-button-shown")
+        .label("Show the report button")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.show_report_button(!on);
+            }
+        });
+    // The box is of the server where one waits, and shows that one first.
+    let (state, words) = match app.report_sign() {
+        Sign::Quiet => ("Also without the button.", "Write a report"),
+        Sign::Working => ("One is being written.", "Open"),
+        Sign::NeedsYou => ("One needs you.", "Open"),
+    };
+    let write = Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(App::show_report_box)
+        .key("report-write")
+        .press_on_return();
+    let rows = vec![
+        about,
+        setting(
+            look,
+            "Show the report button",
+            "In this app, for every server.",
+            None,
+            vec![shown],
+        ),
+        setting(
+            look,
+            "Report a problem with talia",
+            state,
+            None,
+            vec![write],
+        ),
+    ];
+    col()
+        .key("settings-report-box")
+        .gap(10.0)
+        .child(heading(look, "The report button"))
+        .child(card(look, rows))
+}
+
+/// The faults that agents noted, kept by the server.
+fn kept(look: &Look, main: &Main, now: i64) -> El {
     let section = col()
         .key("settings-reports")
         .gap(10.0)

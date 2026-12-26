@@ -13,13 +13,37 @@ use serde_json::Value;
 use talia_contracts_rpc::AgentSessionSource as Source;
 use talia_prims::js;
 
-use super::parse::{self, ClaudeFields, MAX_MESSAGES, Role};
+use super::Why;
+use super::parse::{self, ClaudeFields, Role};
 use super::record::Record;
 
 pub(super) const MAX_TRANSCRIPT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-/// Of what is kept of one session, in memory.
-const MAX_HISTORY_BYTES: u64 = 32 * 1024 * 1024;
-const MAX_RECORDS: usize = 100_000;
+/// A line longer than this never ends.
+const MAX_LINE_BYTES: u64 = 128 * 1024 * 1024;
+
+/// How much of one session is taken.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Most {
+    pub messages: usize,
+    /// Of what is kept of it, in memory.
+    bytes: u64,
+    records: usize,
+}
+
+impl Most {
+    /// The latest messages, as upstream takes them.
+    pub(super) const LATEST: Self = Self {
+        messages: 200,
+        bytes: 32 * 1024 * 1024,
+        records: 100_000,
+    };
+    /// All of it, short of what no conversation comes to.
+    pub(super) const ALL: Self = Self {
+        messages: usize::MAX,
+        bytes: 512 * 1024 * 1024,
+        records: 2_000_000,
+    };
+}
 
 /// Which file this is, as upstream records it (`transcriptIdentity`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,8 +88,8 @@ pub(super) struct Snapshot {
 
 /// What a Claude session's thread shows is its first prompt and its latest
 /// messages, so a long one keeps only those.
-#[derive(Default)]
 struct Window {
+    most: usize,
     recent: VecDeque<(usize, Record, u64)>,
     first_user: Option<(usize, Option<Record>)>,
     pushed: usize,
@@ -80,7 +104,7 @@ impl Window {
             self.first_user = Some((self.pushed, None));
         }
         self.recent.push_back((self.pushed, record, bytes));
-        if self.recent.len() <= MAX_MESSAGES {
+        if self.recent.len() <= self.most {
             return 0;
         }
         let Some((number, record, bytes)) = self.recent.pop_front() else {
@@ -107,6 +131,7 @@ impl Window {
 
 struct Reading {
     source: Source,
+    most: Most,
     records: Vec<Record>,
     window: Window,
     cwd: Option<String>,
@@ -122,7 +147,7 @@ fn not_blank(value: &Value) -> Option<String> {
 }
 
 /// Whether a record is part of what the thread shows or links it together.
-fn retained(source: Source, record: &Record) -> bool {
+pub(super) fn retained(source: Source, record: &Record) -> bool {
     match source {
         // Any Pi line can be a link of the branch in use.
         Source::Pi => true,
@@ -181,7 +206,7 @@ impl Reading {
         };
         if let Some(mut record) = record {
             let weight = record.weight();
-            if self.history + weight > MAX_HISTORY_BYTES {
+            if self.history + weight > self.most.bytes {
                 return false;
             }
             if self.source != Source::Pi && self.cwd.is_none() {
@@ -210,21 +235,22 @@ impl Reading {
                 }
             }
         }
-        self.records.len() <= MAX_RECORDS
+        self.records.len() <= self.most.records
     }
 }
 
-/// The records of `path`, `None` when it cannot be taken. `expected` is what
-/// the file was when it was listed. `prefix` reads only so many bytes, on top
-/// of `history` bytes already held. `decompression` is what may still be
-/// unpacked.
+/// The records of `path`, or why it cannot be taken. `expected` is what the
+/// file was when it was listed. `prefix` reads only so many bytes, on top of
+/// `history` bytes already held. `decompression` is what may still be unpacked.
 pub(super) fn read(
     path: &str,
     expected: &Identity,
     source: Source,
+    most: Most,
     decompression: &mut u64,
     prefix: Option<(u64, u64)>,
-) -> Option<Snapshot> {
+) -> Result<Snapshot, Why> {
+    let gone = |_| Why::Unreadable;
     let packed = compressed(path);
     let to_end = packed && prefix.is_none();
     let wanted = match prefix {
@@ -232,21 +258,33 @@ pub(super) fn read(
         None if packed => MAX_TRANSCRIPT_BYTES.min(*decompression),
         None => expected.size,
     };
-    if (!packed && wanted > expected.size) || wanted > MAX_TRANSCRIPT_BYTES {
-        return None;
+    if !packed && wanted > expected.size {
+        return Err(Why::Changed);
     }
-    let file = File::open(Path::new(path)).ok()?;
-    if Identity::of(path, &file.metadata().ok()?) != *expected {
-        return None;
+    if wanted > MAX_TRANSCRIPT_BYTES {
+        return Err(Why::TooLarge);
     }
+    let file = File::open(Path::new(path)).map_err(gone)?;
+    let same = |file: &File| -> Result<(), Why> {
+        let now = Identity::of(path, &file.metadata().map_err(gone)?);
+        (now == *expected).then_some(()).ok_or(Why::Changed)
+    };
+    same(&file)?;
     let mut source_bytes: Box<dyn Read + '_> = match packed {
-        true => Box::new(zstd::Decoder::new(BufReader::new(&file)).ok()?),
+        true => Box::new(zstd::Decoder::new(BufReader::new(&file)).map_err(gone)?),
         false => Box::new(&file),
     };
     let mut reading = Reading {
         source,
+        most,
         records: Vec::new(),
-        window: Window::default(),
+        window: Window {
+            most: most.messages,
+            recent: VecDeque::new(),
+            first_user: None,
+            pushed: 0,
+            dropped: 0,
+        },
         cwd: None,
         claude: ClaudeFields::default(),
         history: prefix.map_or(0, |(_, history)| history),
@@ -256,13 +294,13 @@ pub(super) fn read(
     let mut read = 0;
     while read < wanted {
         let most = usize::try_from(wanted - read).map_or(chunk.len(), |left| left.min(chunk.len()));
-        let count = source_bytes.read(&mut chunk[..most]).ok()?;
+        let count = source_bytes.read(&mut chunk[..most]).map_err(gone)?;
         if count == 0 {
             // How long a packed rollout is shows only at its end.
             if to_end {
                 break;
             }
-            return None;
+            return Err(Why::Changed);
         }
         read += count as u64;
         if packed {
@@ -273,29 +311,27 @@ pub(super) fn read(
             line.extend_from_slice(&rest[..newline]);
             rest = &rest[newline + 1..];
             if !reading.line(&line) {
-                return None;
+                return Err(Why::TooLarge);
             }
             line.clear();
         }
         line.extend_from_slice(rest);
         // A line that never ends would take all memory.
-        if line.len() as u64 > 4 * MAX_HISTORY_BYTES {
-            return None;
+        if line.len() as u64 > MAX_LINE_BYTES {
+            return Err(Why::TooLarge);
         }
     }
     // A packed rollout that fills the budget is only whole if it ends here.
-    if to_end && read == wanted && source_bytes.read(&mut chunk[..1]).ok()? > 0 {
-        return None;
+    if to_end && read == wanted && source_bytes.read(&mut chunk[..1]).map_err(gone)? > 0 {
+        return Err(Why::TooLarge);
     }
     if !line.is_empty() && !reading.line(&line) {
-        return None;
+        return Err(Why::TooLarge);
     }
     drop(source_bytes);
-    if Identity::of(path, &file.metadata().ok()?) != *expected {
-        return None;
-    }
+    same(&file)?;
     let dropped = reading.window.dropped;
-    Some(Snapshot {
+    Ok(Snapshot {
         records: match source {
             Source::ClaudeAgent => reading.window.records(),
             Source::Codex | Source::Pi => reading.records,
