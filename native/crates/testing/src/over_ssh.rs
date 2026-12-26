@@ -29,6 +29,7 @@ update)
   exit 0
   ;;
 serve)
+  while [ -e "$HOME/stuck" ] && [ "${here##*/}" = 2222222 ]; do sleep 0.05; done
   if [ -e "$here/broken" ]; then
     echo "This version does not start." >&2
     exit 1
@@ -37,6 +38,17 @@ serve)
 esac
 exec "$here/server" "$@"
 "#;
+
+/// Whether the process is there and has not ended.
+#[must_use]
+pub fn lives(pid: u32) -> bool {
+    let asked = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output();
+    let said = asked.map(|asked| asked.stdout).unwrap_or_default();
+    let state = String::from_utf8_lossy(&said).trim().to_owned();
+    !state.is_empty() && !state.starts_with('Z')
+}
 
 /// The home folder of that machine. The older release is installed.
 pub struct TwoReleases(PathBuf);
@@ -68,7 +80,46 @@ impl TwoReleases {
         Self(home.to_owned())
     }
 
+    /// Somebody installs the newer release in a terminal there, which restarts nothing.
+    ///
+    /// # Panics
+    /// When the link cannot be made.
+    pub fn install_the_new_one(&self) {
+        let app = self.0.join(".local/share/talia-app");
+        std::fs::remove_file(&app).expect("no link");
+        symlink("talia-apps/2222222", app).expect("a link");
+    }
+
+    fn noted(&self, file: &str) -> Option<u32> {
+        let noted = std::fs::read_to_string(self.0.join(".talia").join(file)).ok()?;
+        noted.trim().parse().ok().filter(|pid| lives(*pid))
+    }
+
+    /// The program that puts another version in the server's place, while it is at it.
+    #[must_use]
+    pub fn updater(&self) -> Option<u32> {
+        self.noted("userdata/self-update.pid")
+    }
+
+    /// The process that this app has noted as its server, while it lives.
+    #[must_use]
+    pub fn noted_server(&self, app: &str) -> Option<u32> {
+        self.noted(&format!("ssh-launch/{app}/server.pid"))
+    }
+
+    /// Whether somebody has the lock of an update.
+    ///
+    /// # Panics
+    /// When there is no such file.
+    #[must_use]
+    pub fn update_is_locked(&self) -> bool {
+        let file = self.0.join(".talia/userdata/self-update.lock");
+        let file = std::fs::File::open(file).expect("the lock");
+        file.try_lock().is_err()
+    }
+
     /// A file in the home folder that `talia update` looks for: `slow`, `no-network`, `no-news`.
+    /// With `stuck` the server of the newer release has been started and does nothing yet.
     ///
     /// # Panics
     /// When it cannot be written or removed.

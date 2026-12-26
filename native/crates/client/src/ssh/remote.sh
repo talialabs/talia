@@ -23,9 +23,17 @@ if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then
   rm -f "$log.tail"
 fi
 
+# What the program with this number is called with. Small machines have no `ps`, or one without
+# these options.
+words_of() {
+  words=$(ps -ww -p "$1" -o command= 2>/dev/null)
+  [ -n "$words" ] || words=$({ tr '\0' ' ' <"/proc/$1/cmdline"; } 2>/dev/null)
+  echo "$words"
+}
+
 # The number of a server that ended may be another program's by now.
 serving() {
-  case $(ps -ww -p "$1" -o command= 2>/dev/null) in
+  case $(words_of "$1") in
   *"serve --base-dir $base"*) return 0 ;;
   esac
   return 1
@@ -34,12 +42,12 @@ serving() {
 # Whether the server that runs is one that this app started.
 own_one() { alive && [ -f "$own/server.pid" ] && [ "$(cat "$own/server.pid")" = "$(field pid)" ]; }
 
-# Whether the program that the file $1 names is there and is called with $2. One that `ps` cannot
-# tell of counts.
+# Whether the program that the file $1 names is there and is called with $2. One of which nothing
+# can be told counts.
 at_work() {
   with=$(cat "$1" 2>/dev/null)
   [ -n "$with" ] && kill -0 "$with" 2>/dev/null || return 1
-  case $(ps -ww -p "$with" -o command= 2>/dev/null) in
+  case $(words_of "$with") in
   "" | *" $2"*) return 0 ;;
   esac
   return 1
@@ -52,7 +60,7 @@ replacing() { at_work "$base/userdata/self-update.pid" "service "; }
 # Only a server that this app started is stopped.
 if [ "$mode" = stop ]; then
   if own_one; then
-    # Not to be told (a `ps` without -p): nothing is killed, and the record stays.
+    # Not to be told: nothing is killed, and the record stays.
     if ! serving "$(field pid)"; then
       echo talia-left
       exit 0
@@ -138,7 +146,9 @@ allows updates from here. Run \`talia update\` on that machine, and start talia 
     runs=$(/usr/sbin/lsof -a -p "$(field pid)" -d txt -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1)
   runs=${runs%/*}
   apps=$(cd "$HOME/.local/share/talia-apps" 2>/dev/null && pwd -P)
-  if [ -z "$apps" ] || [ "${runs%/*}" != "$apps" ]; then
+  # The same one, or a newer one that somebody has installed there since.
+  installed=$(cd "$app" 2>/dev/null && pwd -P)
+  if [ -z "$apps" ] || [ "${runs%/*}" != "$apps" ] || [ "${installed%/*}" != "$apps" ]; then
     cannot "The talia that runs there is not the installed one. Run \`talia update\` on that \
 machine, and start talia again."
   fi
@@ -155,7 +165,7 @@ machine, and start talia again."
       failed "talia $goal is not among the releases for that machine yet. Try again in a while."
     else
       # The server that it starts writes there, too.
-      "$app/talia" service take-over "$launcher" "$goal" "$id" >>"$log" 2>&1
+      "$app/talia" service take-over "$launcher" "$goal" "$id" "${installed##*/}" >>"$log" 2>&1
       known=$(head -n 1 "$own/update" 2>/dev/null)
       [ "${known%% *}" = "$id" ] ||
         failed "The new version there did not take over. The one before may still run."
@@ -165,6 +175,21 @@ machine, and start talia again."
   echo "$!" >"$own/update.pid"
   echo talia-updating
   exit 0
+fi
+
+# The program that was putting another version in the server's place was killed on the way: the rest
+# is done first, so that a version that does not start still makes room for the one before. It does
+# nothing where a server was ready since. An older talia does not know how.
+if { [ "$mode" = fresh ] || ! alive; } && ! replacing && grep -Eq \
+  '"status":"(pending|begun|installed|going-back)"' "$base/userdata/self-update.json" 2>/dev/null; then
+  nohup "$program" service finish-left "$base" >>"$log" 2>&1 </dev/null &
+  rest=$!
+  waited=0
+  while [ "$waited" -lt 30 ] && kill -0 "$rest" 2>/dev/null && ! replacing; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  own_one && mode=keep
 fi
 
 # The new server is waited for. One that runs already is good, also when another did not answer.

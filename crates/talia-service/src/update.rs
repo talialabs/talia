@@ -188,7 +188,7 @@ fn change_of(bytes: u64) -> Option<Change> {
 }
 
 /// The database could not be read.
-fn unseen(error: &talia_store::Error) -> Refused {
+pub(crate) fn unseen(error: &talia_store::Error) -> Refused {
     Refused(format!(
         "Could not look into the database: {error}. Nothing was changed."
     ))

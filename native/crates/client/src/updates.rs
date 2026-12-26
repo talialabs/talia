@@ -239,8 +239,8 @@ pub struct Offer {
 }
 
 /// Puts into an event with the server's environment what the server says of its installation
-/// elsewhere (`/.well-known/t3/environment`): a talia up to 0.1.0-rehearsal.36 leaves it out of its
-/// configuration and of `ready`.
+/// elsewhere (`/.well-known/t3/environment`): a talia from before `with_installation` (talia-config)
+/// leaves it out of its configuration and of `ready`.
 pub(crate) fn complete(event: &mut Value, installation: &Value) {
     for place in ["/config", "/payload"] {
         let place = format!("{place}/environment/capabilities");
@@ -289,8 +289,8 @@ const OLDER: &str = "An older talia runs there. As the background service it fet
                      version by itself, within about an hour, and then it can be updated here. \
                      `talia update` on that machine does it at once.";
 
-/// What a talia up to 0.1.0-rehearsal.36 says when it was not started as the service, before the
-/// rest of its sentence. Never changed: those servers go on saying it.
+/// What a talia that cannot be replaced from outside says when it was not started as the service,
+/// before the rest of its sentence. Never changed: those servers go on saying it.
 const BY_HAND: &str = "talia was started by hand there, not as its background service.";
 
 /// A server of talia that is older than `goal`, the release this app is of or goes to: its

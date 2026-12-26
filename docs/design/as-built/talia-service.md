@@ -173,7 +173,7 @@ program that they run once.
    For talia's own app, `capabilities.serverInstallation` says at all times: `release`, and either
    `updatesTo: "newest"` or `cannotUpdate`, the reason in words for a person (`ahead::why_not`, the policy).
    The contract's type drops a kind that upstream does not know, so `talia-config` puts it back into the
-   configuration and `ready` (`with_installation`); until 0.1.0-rehearsal.36 only the descriptor had it.
+   configuration and `ready` (`with_installation`); an older talia has it only in the descriptor.
 3. **The press** (`feature.rs`): `server.updateServer` and its stream, with `environment:maintain`. A client
    can name upstream's version, which is what the web app asks for and means the one that waits, or the waiting
    version itself, or one between that and its own, because the hour can have brought a newer one than the client has
@@ -250,20 +250,36 @@ starts the installed talia with the same arguments, folder and environment, in a
 it is `talia service finish-by-hand <id> <data>`, of the version that ran; it has `self-update.lock` as its standard
 input and its number in `self-update.pid`. Nobody starts it again, so it goes through its tries itself.
 
+The next server takes the port of the one before, also on the way back, because its clients know it by that. Where neither the
+arguments nor `T3CODE_PORT` choose one, that is `--port 0 --port <port>`: the last one counts, and by the first one the next update
+knows that the server may have any. It gets any when another program has taken the port meanwhile.
+
+**A version that is installed already** and newer than the server (somebody ran `talia update`, which restarts only the service, or
+another server of the same installation brought it) counts as what waits (`ahead::installed`). Nothing is fetched and GitHub is not asked,
+also not whether it was withdrawn: it runs from the next start on anyhow. The policy, the channel, the database and the way back are as ever; the
+journal begins at `begun`. There is one installed version for all servers of an account: a way back makes the older one that for all of them, and
+another one that runs the newer version goes on with it until it is started again.
+
 A server says `updatesTo` only where it can be told that nothing else would start it again (`by_hand::why_not`):
 - talia's app started it over SSH, by the note `ssh-launch/<app>/server.pid`; or, on Linux only:
-- it has no terminal (tmux gives one), its parent is init or the user's systemd, its group is that of a sign-in or
-  none, and it is in no container.
+- it has no terminal (tmux gives one), its parent is init, the user's systemd or the program of an update that has just started it, its
+  group is that of a sign-in or none, and it is in no container. Where `/etc/inittab` has a `respawn` line that names talia, init counts as
+  somebody else; a line with a script of another name is not seen.
 
 A Mac says none of that in a way that could be relied on, so there only the first counts. Whatever cannot be read counts as
 somebody else's. A service that is installed as well rules both out: two would want the data.
 
-`talia service take-over <app> <release> <id>` is for servers from before this, which the app's script calls after `talia
-update`. It checks the note, the policy, the channel and that the installed release is at least the one that is named, and else puts the
-link back to the version before. How it ended is in `ssh-launch/<app>/update` and in the journal.
+`talia service take-over <app> <release> <id> <installed>` is for servers from before this, which the app's script calls after `talia
+update`. It checks the note, the policy, the channel and that the installed release is at least the one that is named, and that the new one runs and can read the
+data. Whatever fails before the server is stopped puts the link back to `<installed>`, the version that was installed before the `talia update`, which can
+be newer than the one that runs. How it ended is in `ssh-launch/<app>/update` and in the journal.
 
-**The gap**: the machine goes down in between. Nothing starts the server with the machine then, as before; the app's next connection
-starts what is installed.
+**The gap**: the program is killed, or the machine goes down, after the old server was stopped. Nobody goes on by himself.
+- A server that the app started over SSH: at the app's next connection the script finds the open journal and no server, and calls `talia service
+  finish-left <data>`. That looks after the new server if it still starts, else starts the installed version, and goes back when that fails.
+  When a server was ready since, it only closes the journal: somebody can have used it. Until that connection no server may run.
+- One that somebody started by hand stays down, or the new version goes on starting with nobody to go back. `talia serve` starts what is
+  installed, and the link `talia-app` put back on the older folder goes back (docs/running.md, "How to go back").
 
 ## The service
 

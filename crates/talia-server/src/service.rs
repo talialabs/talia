@@ -135,21 +135,24 @@ fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
 }
 
 /// How this server was started, for whoever starts its next one: with what is
-/// text, and without what only its first start had.
+/// text, and without what only its first start had. `has_port`: somebody chose
+/// its port.
 #[must_use]
-pub fn started_by_hand(no_browser: bool) -> Serves {
+pub fn started_by_hand(no_browser: bool, has_port: bool) -> Serves {
     let arguments = std::env::args_os()
         .skip(1)
         .map(|word| word.into_string().ok());
     let arguments: Option<Vec<String>> = arguments.collect();
-    let (Some(mut arguments), Ok(folder)) = (arguments, std::env::current_dir()) else {
+    let (Some(arguments), Ok(folder)) = (arguments, std::env::current_dir()) else {
         return Serves::Nobody;
     };
+    let start = Start::new(arguments, folder, has_port);
     // Nobody asked for a window at the next start.
-    if !no_browser {
-        arguments.push("--no-browser".to_owned());
-    }
-    Serves::ByHand(Start { arguments, folder })
+    Serves::ByHand(if no_browser {
+        start
+    } else {
+        start.with("--no-browser")
+    })
 }
 
 /// The server's part of updating itself.
@@ -174,7 +177,10 @@ pub fn self_update(serves: Serves) -> SelfUpdateFeature {
 
 /// `program` is this one's file, links resolved.
 pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
-    if matches!(command, Command::FinishByHand { .. } | Command::TakeOver(_)) {
+    if matches!(
+        command,
+        Command::FinishByHand { .. } | Command::TakeOver(_) | Command::FinishLeft { .. }
+    ) {
         // The server that started this, or the connection over SSH, ends on the
         // way. An error: it leads a session already.
         let _ = rustix::process::setsid();

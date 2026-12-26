@@ -4102,8 +4102,8 @@ Missing or not tried:
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
 - **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim_servers`, each
   tick; `updates::offer` with a `goal`). The server's `serverVersion` stays upstream's through many releases, so
-  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. Servers up to
-  0.1.0-rehearsal.36 say it only at `/.well-known/t3/environment`, which every connection reads first: it is put into their
+  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. Servers from
+  before `with_installation` (talia-service.md) say it only at `/.well-known/t3/environment`, which every connection reads first: it is put into their
   configuration and `ready` where they leave it out (`updates::complete`). The press names the release and
   the server fetches it then. What already waits there and is as new or newer is taken instead. A server from before
   those fields that has nothing waiting is told of in words only: its release is not known, and it refuses a version it does not

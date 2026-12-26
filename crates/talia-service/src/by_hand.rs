@@ -18,8 +18,12 @@
 //!   it over SSH has its machine run `talia update`, which checks and installs
 //!   as ever and restarts nothing, and then the installed version:
 //!   `service take-over` ([`take_over`]).
+//!
+//! When the program that does it is killed on the way, the app's script has the
+//! rest done at its next connection: `service finish-left` ([`finish_left`]).
 
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -32,10 +36,13 @@ use crate::command::{self, APPS};
 use crate::journal::{self, Begun, Record, Status};
 use crate::manager::{self, STOP, State};
 use crate::release::{self, Channel};
+use crate::update::unseen;
 use crate::{Around, Install, Refused, Service, ahead, one_line, press, server};
 
 /// What a talia is called with to finish an update of such a server.
 pub(crate) const COMMAND: &str = "finish-by-hand";
+/// These too put another version in the place of such a server.
+const COMMANDS: [&str; 3] = [COMMAND, "take-over", "finish-left"];
 
 /// Held by the program that is at an update.
 const LOCK: &str = "self-update.lock";
@@ -49,6 +56,12 @@ const OUTPUT: &str = "server.log";
 const RESULT: &str = "update";
 
 const LOOK: Duration = Duration::from_millis(500);
+/// Half an hour: how long another update of the server is waited for.
+const TURN: u32 = 30 * 60 * 2;
+/// What an update adds to the arguments of a server that took any port, with the
+/// one that it had: the last one counts, and the first one says that it was
+/// free to choose.
+const ANY_PORT: [&str; 3] = ["--port", "0", "--port"];
 
 /// How a server was started.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +71,50 @@ pub struct Start {
     pub arguments: Vec<String>,
     /// Where it was started.
     pub folder: PathBuf,
+    /// Whether somebody chose its port. Else it took a free one.
+    #[serde(default)]
+    pub has_port: bool,
+}
+
+/// Where the options end: what follows is the project's folder.
+fn end_of_options(arguments: &[String]) -> usize {
+    let end = arguments.iter().position(|word| word == "--");
+    end.unwrap_or(arguments.len())
+}
+
+impl Start {
+    /// `arguments` are those of the process. `has_port`: they, or a variable,
+    /// name one.
+    #[must_use]
+    pub fn new(mut arguments: Vec<String>, folder: PathBuf, has_port: bool) -> Self {
+        let end = end_of_options(&arguments);
+        let added = end.checked_sub(ANY_PORT.len() + 1);
+        let added = added.filter(|from| arguments[*from..end - 1] == ANY_PORT);
+        if let Some(from) = added {
+            arguments.drain(from..end);
+        }
+        Self {
+            arguments,
+            folder,
+            has_port: has_port && added.is_none(),
+        }
+    }
+
+    /// With another option before what is no option.
+    #[must_use]
+    pub fn with(mut self, option: &str) -> Self {
+        let end = end_of_options(&self.arguments);
+        self.arguments.insert(end, option.to_owned());
+        self
+    }
+
+    fn on(&self, port: u16) -> Vec<String> {
+        let mut arguments = self.arguments.clone();
+        let end = end_of_options(&arguments);
+        let words = ANY_PORT.map(str::to_owned);
+        arguments.splice(end..end, words.into_iter().chain([port.to_string()]));
+        arguments
+    }
 }
 
 /// Who runs the server that this process is.
@@ -112,10 +169,25 @@ impl ByHand {
             base_dir: self.base_dir.clone(),
             host: self.host.clone(),
             lan: self.lan,
-            port: self.port,
+            // Any other is as good where nobody chose one.
+            port: if self.start.has_port { self.port } else { 0 },
             static_dir: self.static_dir.clone(),
             log_level: None,
         }
+    }
+
+    /// The arguments of the next one. The clients know the server by its port, so
+    /// it is on the same one again, unless another program has taken that
+    /// meanwhile and it may have any.
+    fn arguments(&self) -> Vec<String> {
+        let is_taken = || {
+            let bound = TcpListener::bind((self.host.as_str(), self.port));
+            bound.is_err_and(|error| error.kind() == std::io::ErrorKind::AddrInUse)
+        };
+        if self.start.has_port || is_taken() {
+            return self.start.arguments.clone();
+        }
+        self.start.on(self.port)
     }
 }
 
@@ -151,11 +223,11 @@ pub(crate) fn why_not(around: &Around, base_dir: &Path, pid: u32) -> Option<&'st
              else would start it again. Stop it, run `talia update` there, and start it again.",
         );
     }
-    held(around, pid)
+    held(around, base_dir, pid)
 }
 
 /// What else holds a process on Linux. What cannot be read counts as something.
-fn held(around: &Around, pid: u32) -> Option<&'static str> {
+fn held(around: &Around, base_dir: &Path, pid: u32) -> Option<&'static str> {
     const TERMINAL: &str = "talia was started by hand in a terminal there. Stop it with Ctrl+C, \
                             run `talia update` on that machine, and start it again.";
     const CONTAINER: &str = "talia runs in a container there, which would lose the new version \
@@ -180,9 +252,20 @@ fn held(around: &Around, pid: u32) -> Option<&'static str> {
     if *terminal != "0" {
         return Some(TERMINAL);
     }
-    // Whoever started it has gone: it is init's, or the user's manager's.
-    let parent = read(format!("proc/{parent}/comm")).unwrap_or_default();
-    if !["systemd", "init"].contains(&parent.trim()) {
+    // Whoever started it has gone: it is init's, or the user's manager's. Or it
+    // was the program of an update, which ends as soon as it has seen it.
+    let name = read(format!("proc/{parent}/comm")).unwrap_or_default();
+    let is_updater = || {
+        let words = read(format!("proc/{parent}/cmdline")).unwrap_or_default();
+        noted(&mark(base_dir)).map(|pid| pid.to_string()).as_deref() == Some(*parent)
+            && words.split('\0').any(|word| COMMANDS.contains(&word))
+    };
+    let is_left = match name.trim() {
+        "systemd" => true,
+        "init" => !is_in_inittab(&read("etc/inittab".to_owned()).unwrap_or_default()),
+        _ => is_updater(),
+    };
+    if !is_left {
         return Some(SOMEBODY);
     }
     // A group of a sign-in or of a terminal's window, and of no unit. A machine
@@ -198,6 +281,21 @@ fn held(around: &Around, pid: u32) -> Option<&'static str> {
         name.ends_with(".scope") && kinds.iter().any(|kind| name.starts_with(kind))
     };
     (!name.is_some_and(|name| name.is_empty() || of_sign_in(name))).then_some(SOMEBODY)
+}
+
+/// Whether init itself starts talia again when it ends: a line is
+/// `id:runlevels:action:process`. What a script of another name starts is not
+/// seen.
+fn is_in_inittab(text: &str) -> bool {
+    text.lines().any(|line| {
+        let mut fields = line.trim_start().splitn(4, ':');
+        let is_off = line.trim_start().starts_with('#');
+        !is_off
+            && fields.nth(2) == Some("respawn")
+            && fields
+                .next()
+                .is_some_and(|process| process.contains("talia"))
+    })
 }
 
 struct Live {
@@ -219,8 +317,14 @@ pub struct Process {
 
 impl Process {
     pub(crate) fn new(about: ByHand) -> Self {
+        let pid = about.pid;
+        Self::that(about, Some(pid))
+    }
+
+    /// `pid`: the one that runs now, if any does.
+    fn that(about: ByHand, pid: Option<u32>) -> Self {
         let live = Live {
-            pid: Some(about.pid),
+            pid,
             child: None,
             last: about.pid,
             said_before: 0,
@@ -263,6 +367,12 @@ impl Process {
 fn runs(pid: u32) -> bool {
     // One that ended and that nobody has asked about has no program.
     server::lives(pid) && (cfg!(target_os = "macos") || server::program_of(pid).is_some())
+}
+
+/// The number of one that ended can be another program's by now.
+fn is_talia(around: &Around, pid: u32) -> bool {
+    let apps = around.home.join(APPS).canonicalize().ok();
+    { server::program_of(pid).zip(apps) }.is_some_and(|(it, apps)| it.starts_with(apps))
 }
 
 /// In the place of a service manager, for one server.
@@ -322,14 +432,7 @@ impl<'a> Detached<'a> {
         let Some(pid) = self.process.pid() else {
             return Ok(());
         };
-        // The number of one that ended can be another program's by now.
-        let apps = self.around.home.join(APPS).canonicalize().ok();
-        let is_talia = || {
-            server::program_of(pid)
-                .zip(apps)
-                .is_some_and(|(it, apps)| it.starts_with(apps))
-        };
-        if !is_child && !is_talia() {
+        if !is_child && !is_talia(self.around, pid) {
             return Err(Refused(format!(
                 "Process {pid} is not the talia that ran here before."
             )));
@@ -376,7 +479,7 @@ impl<'a> Detached<'a> {
         // Its output goes where this one's goes: to where the server's went.
         let mut command = std::process::Command::new(&program);
         command
-            .args(&start.arguments)
+            .args(self.process.about.arguments())
             .current_dir(folder)
             .stdin(Stdio::null());
         if let Some(path) = &self.around.path {
@@ -473,14 +576,18 @@ fn lock(base_dir: &Path) -> Result<Option<std::fs::File>, Refused> {
     }
 }
 
+fn mark(base_dir: &Path) -> PathBuf {
+    server::state(base_dir).path().join(MARK)
+}
+
 /// The number of this process where the app's script looks, until this ends.
 struct Mark(PathBuf);
 
 impl Mark {
     fn new(base_dir: &Path) -> Result<Self, Refused> {
-        let path = server::state(base_dir).path().join(MARK);
+        let path = mark(base_dir);
         std::fs::write(&path, format!("{}\n", std::process::id()))
-            .map_err(|error| Refused(format!("Could not write {}: {error}", path.display())))?;
+            .map_err(|error| Refused(format!("Could not write {}: {error}.", path.display())))?;
         Ok(Self(path))
     }
 }
@@ -501,7 +608,11 @@ pub(crate) async fn finish(id: &str, base_dir: &Path, around: &Around) -> Result
         return Ok("There is nothing to finish.\n".to_owned());
     };
     let _mark = Mark::new(base_dir)?;
-    let process = Arc::new(Process::new(hand));
+    finish_with(id, Process::new(hand), around).await
+}
+
+async fn finish_with(id: &str, process: Process, around: &Around) -> Result<String, Refused> {
+    let process = Arc::new(process);
     let around = Around {
         by_hand: Some(Arc::clone(&process)),
         inside: false,
@@ -521,6 +632,78 @@ pub(crate) async fn finish(id: &str, base_dir: &Path, around: &Around) -> Result
     done
 }
 
+/// Nobody goes on with this one.
+fn close(base_dir: &Path, mut record: Record, why: &str) -> Result<(), Refused> {
+    record.status = Status::Failed;
+    record.reason = Some(why.to_owned());
+    let path = journal::path(base_dir);
+    journal::write(&path, &record)
+        .map_err(|error| Refused(format!("Could not write {}: {error}", path.display())))
+}
+
+/// `talia service finish-left <data folder>`, by the app's script, which found no
+/// server and the journal of an update that is not over: the program that was at
+/// it is gone, killed for example. This goes on where that one was, so that a new
+/// version that does not start still makes room for the one before. The script
+/// starts what is installed when no server runs after this.
+pub(crate) async fn finish_left(base_dir: &Path, around: &Around) -> Result<String, Refused> {
+    const NOTHING: &str = "There is nothing to finish.\n";
+    // Until the end of this program.
+    let Some(_lock) = lock(base_dir)? else {
+        return Ok(NOTHING.to_owned());
+    };
+    let record = journal::read(&journal::path(base_dir));
+    let Some(record) = record.filter(|record| record.status.is_open()) else {
+        return Ok(NOTHING.to_owned());
+    };
+    let Some(mut hand) = record.by_hand.clone() else {
+        return Ok(NOTHING.to_owned());
+    };
+    // Nothing was changed then, or a server was ready since: somebody can have
+    // used it, and going back would take that away.
+    let is_over = { record.begun.as_ref() }
+        .is_none_or(|begun| server::was_ready(base_dir, &begun.last_ready));
+    if is_over {
+        let why = "The program that installs the update ended before it was done.";
+        close(base_dir, record, why)?;
+        return Ok(format!("{why}\n"));
+    }
+    // The last one that it started. One that no app started is somebody's own.
+    let Some(last) = hand.launched.iter().find_map(|note| noted(note)) else {
+        return Ok(NOTHING.to_owned());
+    };
+    hand.pid = last;
+    let pid = Some(last).filter(|pid| runs(*pid) && is_talia(around, *pid));
+    if pid.is_none() && server::has_owner(base_dir)? {
+        return Err(Refused("Another talia has the data there.".to_owned()));
+    }
+    let _mark = Mark::new(base_dir)?;
+    finish_with(&record.id, Process::that(hand, pid), around).await
+}
+
+/// What somebody who goes on finds when the next version, in `now`, is the
+/// installed one already, and `before` still runs: as if a program that did the
+/// first steps had been killed. Refuses what would only be seen after them.
+pub(crate) async fn begun(
+    around: &Around,
+    base_dir: &Path,
+    before: PathBuf,
+    now: &Path,
+) -> Result<Begun, Refused> {
+    around.check_runs(now).await?;
+    let checked = around.check_database(base_dir, now).await;
+    let migration = checked.map_err(|unfit| unfit.why)?;
+    // Without it there is no way back.
+    around.installer().await?;
+    let kept = talia_store::kept(&server::state(base_dir)).map_err(|error| unseen(&error))?;
+    Ok(Begun {
+        before,
+        migration,
+        copies: kept.into_iter().map(|copy| copy.path).collect(),
+        last_ready: server::last_ready(base_dir),
+    })
+}
+
 /// What the app asks for over SSH.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TakeOver {
@@ -530,12 +713,16 @@ pub struct TakeOver {
     pub goal: String,
     /// Of the update, by which the app knows how it ended.
     pub id: String,
+    /// The name of the version's folder that was the installed one before
+    /// `talia update`. It can be newer than the one that runs.
+    pub installed: String,
 }
 
-/// `talia service take-over <launcher> <release> <id>`, by the version that
+/// `talia service take-over <launcher> <release> <id> <installed>`, by the version that
 /// `talia update` has just installed: the server that the app started over SSH,
-/// which runs the version before, is replaced, or that version is the installed
-/// one again.
+/// which runs the version before, is replaced, or what was installed is that
+/// again: the new one would start by itself with the next connection, and nobody
+/// would look after it.
 pub(crate) async fn take_over(ask: &TakeOver, around: &Around) -> Result<String, Refused> {
     let base_dir = around.home.join(".talia");
     let done = take(ask, &base_dir, around).await;
@@ -558,11 +745,108 @@ pub(crate) async fn take_over(ask: &TakeOver, around: &Around) -> Result<String,
 }
 
 async fn take(ask: &TakeOver, base_dir: &Path, around: &Around) -> Result<String, Refused> {
-    let refused = |why: &str| Refused(why.to_owned());
+    let mut left = TURN;
     // Until the end of this program.
-    let Some(_lock) = lock(base_dir)? else {
-        return Err(refused("Another update of this server is at work."));
+    let _lock = loop {
+        match lock(base_dir) {
+            Ok(Some(lock)) => break lock,
+            Ok(None) if left > 0 => left -= 1,
+            // What is installed may be what that one looks after.
+            Ok(None) => {
+                return Err(Refused(
+                    "Another update of this server is at work and does not end. What was fetched \
+                     is installed there, and starts when talia is started there the next time."
+                        .to_owned(),
+                ));
+            }
+            Err(why) => return Err(undone(why, ask, around).await),
+        }
+        around.clock.sleep(LOOK).await;
     };
+    let (_mark, record) = match prepared(ask, base_dir, around).await {
+        Ok(Some(prepared)) => prepared,
+        Ok(None) => {
+            let now = around.installed_folder();
+            let release = now.and_then(|now| around.release_in(&now));
+            return Ok(format!(
+                "talia {} runs already.\n",
+                release.unwrap_or_default()
+            ));
+        }
+        Err(why) => return Err(undone(why, ask, around).await),
+    };
+    let Some(hand) = record.by_hand.clone() else {
+        return Ok(String::new());
+    };
+    let (old, release) = (hand.pid, record.release);
+    let said = finish_with(&ask.id, Process::new(hand), around).await;
+    let record = journal::read(&journal::path(base_dir)).filter(|record| record.id == ask.id);
+    let Some(record) = record else {
+        return said;
+    };
+    if record.status == Status::Committed {
+        return said;
+    }
+    let why = record.reason.clone().unwrap_or_else(|| match &said {
+        Ok(said) => one_line(said),
+        Err(why) => why.0.clone(),
+    });
+    // It was never stopped, and serves on.
+    if server::record(base_dir).is_some_and(|running| running.pid == old) {
+        if record.status.is_open() {
+            close(base_dir, record, &why)?;
+        }
+        let installed = around.installed_folder();
+        let is_ours = installed.and_then(|now| around.release_in(&now)) == Some(release);
+        return Err(match is_ours {
+            true => undone(Refused(why), ask, around).await,
+            false => Refused(why),
+        });
+    }
+    match record.status {
+        Status::RolledBack => Err(Refused(format!("{why}\nThe version before runs again."))),
+        _ => Err(Refused(why)),
+    }
+}
+
+/// After an error with the server as it was: what was installed before `talia
+/// update` is that again. Gives what to tell.
+async fn undone(why: Refused, ask: &TakeOver, around: &Around) -> Refused {
+    const NOTHING: &str = "Nothing was changed.";
+    let why = why.0.trim().trim_end_matches(NOTHING).trim_end();
+    let before = around.home.join(APPS).join(&ask.installed).canonicalize();
+    let now = around.installed_folder();
+    let back = async {
+        let gone =
+            |error: std::io::Error| Refused(format!("{} is not there: {error}.", ask.installed));
+        let before = before.map_err(gone)?;
+        if now.as_ref() == Some(&before) {
+            return Ok(());
+        }
+        let lock = command::lock(around)?;
+        let installer = around.installer().await?;
+        installer.take(&before, &lock, true).await.map(drop)
+    };
+    let error = match back.await {
+        Ok(()) => return Refused(format!("{why} {NOTHING}")),
+        Err(error) => error,
+    };
+    let release = now.as_ref().and_then(|now| around.release_in(now));
+    Refused(format!(
+        "{why}\ntalia {} is installed there now, and the version before could not be put back: \
+         {error}\nIt starts when talia is started there the next time.",
+        release.unwrap_or_default()
+    ))
+}
+
+/// Everything before the server is touched, up to the journal. None: it is of the
+/// installed version already.
+async fn prepared(
+    ask: &TakeOver,
+    base_dir: &Path,
+    around: &Around,
+) -> Result<Option<(Mark, Record)>, Refused> {
+    let refused = |why: &str| Refused(why.to_owned());
     if !release::is_exact(&ask.goal) {
         return Err(refused("That is no release of talia."));
     }
@@ -583,48 +867,29 @@ async fn take(ask: &TakeOver, base_dir: &Path, around: &Around) -> Result<String
         ));
     };
     let release = around.release_in(&now).unwrap_or_default();
-    let why = if noted(&note) != Some(running.pid) {
-        Some("The talia that runs there was not started by this app.".to_owned())
-    } else if let Some(why) = why_not(around, base_dir, running.pid) {
-        Some(why.to_owned())
-    } else if let Some(why) = ahead::forbidden(around, Channel::of(&release)) {
-        Some(why)
-    } else if Channel::of(&release) != Channel::of(&ask.goal)
+    if noted(&note) != Some(running.pid) {
+        return Err(refused(
+            "The talia that runs there was not started by this app.",
+        ));
+    }
+    if let Some(why) = why_not(around, base_dir, running.pid) {
+        return Err(refused(why));
+    }
+    if let Some(why) = ahead::forbidden(around, Channel::of(&release)) {
+        return Err(Refused(why));
+    }
+    if Channel::of(&release) != Channel::of(&ask.goal)
         || release::compare(&release, &ask.goal).is_lt()
     {
-        Some(format!(
+        return Err(Refused(format!(
             "talia {} is not among the releases yet: the newest one for that machine is {release}.",
             ask.goal
-        ))
-    } else {
-        None
-    };
-    if let Some(why) = why {
-        if before != now {
-            // It would start by itself with the next connection, and nobody
-            // would look after it.
-            let lock = command::lock(around)?;
-            around.installer().await?.take(&before, &lock, true).await?;
-        }
-        return Err(Refused(format!("{why} Nothing was changed.")));
+        )));
     }
     if before == now {
-        return Ok(format!("talia {release} runs already.\n"));
+        return Ok(None);
     }
 
-    let database = server::state(base_dir);
-    let unseen = |error: talia_store::Error| {
-        Refused(format!(
-            "Could not look into the database: {error}. talia was not restarted."
-        ))
-    };
-    let kept = talia_store::kept(&database).map_err(unseen)?;
-    let begun = Begun {
-        before: before.clone(),
-        migration: talia_store::last_migration(&database).map_err(unseen)?,
-        copies: kept.into_iter().map(|copy| copy.path).collect(),
-        last_ready: server::last_ready(base_dir),
-    };
     // What the app's script starts it with.
     let text = |path: &Path| path.to_str().map(str::to_owned);
     let folder = text(base_dir).ok_or_else(|| refused("The home folder's name is no text."))?;
@@ -640,15 +905,17 @@ async fn take(ask: &TakeOver, base_dir: &Path, around: &Around) -> Result<String
         arguments: arguments.map(str::to_owned).to_vec(),
         folder: std::fs::read_link(format!("/proc/{}/cwd", running.pid))
             .unwrap_or_else(|_| around.home.clone()),
+        has_port: false,
     };
-    let speaks = ahead::says(around, &now).await.unwrap_or_default();
+    // The script starts no second server from here on.
+    let mark = Mark::new(base_dir)?;
+    let begun = begun(around, base_dir, before.clone(), &now).await?;
     let record = Record {
         id: ask.id.clone(),
         from_version: ahead::says(around, &before).await.unwrap_or_default(),
-        target_version: speaks,
+        target_version: ahead::says(around, &now).await.unwrap_or_default(),
         from_release: around.release_in(&before).unwrap_or_default(),
         release,
-        // As if a program that did the first steps had been killed.
         status: Status::Begun,
         tries: 0,
         reason: None,
@@ -657,19 +924,35 @@ async fn take(ask: &TakeOver, base_dir: &Path, around: &Around) -> Result<String
     };
     let path = journal::path(base_dir);
     journal::write(&path, &record)
-        .map_err(|error| Refused(format!("Could not write {}: {error}", path.display())))?;
-    let said = finish(&ask.id, base_dir, around).await;
-    let record = journal::read(&path).filter(|record| record.id == ask.id);
-    let Some(record) = record else {
-        return said;
-    };
-    let why = record.reason.unwrap_or_else(|| match &said {
-        Ok(said) => one_line(said),
-        Err(why) => why.0.clone(),
-    });
-    match record.status {
-        Status::Committed => said,
-        Status::RolledBack => Err(Refused(format!("{why}\nThe version before runs again."))),
-        _ => Err(Refused(why)),
+        .map_err(|error| Refused(format!("Could not write {}: {error}.", path.display())))?;
+    Ok(Some((mark, record)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_server_that_took_any_port_keeps_it_and_may_still_have_another() {
+        for (first, next) in [
+            ("serve", "serve --port 0 --port 4774"),
+            ("serve --port 0", "serve --port 0 --port 0 --port 4774"),
+            ("--lan -- serve", "--lan --port 0 --port 4774 -- serve"),
+        ] {
+            let start = Start::new(words(first), "/".into(), false);
+            assert_eq!(start.on(4774), words(next));
+            // The next one reads its own arguments, and they do not grow.
+            let again = Start::new(words(next), "/".into(), true);
+            assert_eq!(again, start, "{first}");
+        }
+        let chosen = Start::new(words("serve --port 4774"), "/".into(), true);
+        assert!(chosen.has_port);
+        assert_eq!(chosen.arguments, words("serve --port 4774"));
+        let quiet = Start::new(words("-- here"), "/".into(), false).with("--no-browser");
+        assert_eq!(quiet.arguments, words("--no-browser -- here"));
     }
 }

@@ -226,7 +226,8 @@ machine loses power in the moment in which it installs, `talia service status` s
 It offers nothing when you built talia yourself, run a preview, or when your organisation manages updates of
 T3 Code on the machine. A talia that you started by hand is replaced by a press too, with the options it had, but
 only where nothing else would start it again: not in a terminal or tmux, not in a container, not under a unit or a
-supervisor of your own, and not on a Mac. Otherwise it says why, and what to do.
+supervisor of your own, and not on a Mac. Otherwise it says why, and what to do. It comes back on its port. Nothing
+starts it by itself when the machine loses power meanwhile: start it again as you did before.
 
 **A machine that talia's app reached over SSH** goes with the others: one press of "Update" in the app brings its
 server to the same release. An older one that cannot be asked is updated by its own `talia update`, which the app has

@@ -72,7 +72,8 @@ What gives access, and how it is kept in:
 
 ### An update of the server there
 
-Two ways, and the first one is only for servers up to 0.1.0-rehearsal.36, which say "started by hand" and refuse:
+Two ways, and the first one is only for a server that says "not as its background service" and refuses, as all from before
+`by_hand.rs` in talia-service do (the app goes by the sentence, not by the version):
 
 - `remote.sh update <id> <release>`: the machine runs its installed `talia update`, detached from the connection, and then
   the version that this has installed: `talia service take-over`, which looks at everything again (talia-service.md).
@@ -85,8 +86,12 @@ service is installed as well; not on a machine with a managed policy, which the 
 does not look at it). The release and the id are checked for their letters before they are words of a command.
 
 While a program there replaces the server (`self-update.pid`), no mode of the script starts one: it waits up to 100 seconds
-and then says `talia-updating`, and the app keeps the sign-in and asks again. A new server may have another port, so while
-one is away for its update the app asks for the port every few seconds and leads the door there.
+and then says `talia-updating`, and the app keeps the sign-in and asks again. A program is known by its number and its words, from
+`ps` or, where that says nothing, `/proc`. The new server takes the port of the one before; only when another program has got
+that meanwhile it has another, so while one is away for its update the app asks for the port every few seconds and leads the door there.
+
+When that program was killed and no server runs, the script has the rest done before it starts one: `talia service finish-left`
+(talia-service.md).
 
 A machine whose way over SSH stands behind another one is not signed in to over SSH; such an old server there keeps
 its "started by hand".

@@ -1613,10 +1613,8 @@ async fn the_sentence_is_the_one_that_was_shown_to_upstreams_clients() {
 
 /// `/proc` says that `parent` started this process, on this `terminal`.
 async fn by_hand(machine: &Machine) -> Server {
-    let start = Start {
-        arguments: vec!["serve".to_owned(), "--no-browser".to_owned()],
-        folder: machine.home().to_owned(),
-    };
+    let arguments = vec!["serve".to_owned(), "--no-browser".to_owned()];
+    let start = Start::new(arguments, machine.home().to_owned(), false);
     let serves = Serves::ByHand(start);
     Server::started(machine, machine.base_dir(), around(machine), serves).await
 }
@@ -1692,6 +1690,34 @@ async fn a_server_started_by_hand_updates_itself_only_where_nothing_else_holds_i
         refused.starts_with("talia runs in a container"),
         "{refused}"
     );
+    std::fs::remove_file(&container).unwrap();
+    // The program that has just put it there, for the moment that it still looks.
+    let proc = machine.around.root.join("proc");
+    seen(&machine.around, own, 77, 0, session);
+    let mark = machine.base_dir().join("userdata/self-update.pid");
+    std::fs::write(&mark, "77\n").unwrap();
+    // The number of one that ended is another program's by now.
+    std::fs::write(proc.join("77/cmdline"), "supervisor\0talia\0").unwrap();
+    assert!(cannot().starts_with("Something else"), "{}", cannot());
+    let words = "/x/talia\0service\0finish-by-hand\0one\0/x/.talia\0";
+    std::fs::write(proc.join("77/cmdline"), words).unwrap();
+    assert_eq!(cannot(), "");
+    std::fs::remove_file(mark).unwrap();
+    assert!(cannot().starts_with("Something else"), "{}", cannot());
+    // An init that starts programs again itself.
+    seen(&machine.around, own, 1, 0, "/");
+    std::fs::write(proc.join("1/comm"), "init\n").unwrap();
+    assert_eq!(cannot(), "");
+    let table = machine.around.root.join("etc/inittab");
+    std::fs::create_dir_all(table.parent().unwrap()).unwrap();
+    let others = "::respawn:/sbin/getty\n#::respawn:/x/talia serve\ntl::once:/x/talia serve\n";
+    std::fs::write(&table, others).unwrap();
+    assert_eq!(cannot(), "");
+    let ours = format!("{others}tl:2345:respawn:/x/talia serve\n");
+    std::fs::write(&table, ours).unwrap();
+    assert!(cannot().starts_with("Something else"), "{}", cannot());
+    seen(&machine.around, own, 1, 0, session);
+    std::fs::write(&container, "").unwrap();
     // The app's own note of what it started is enough.
     let note = machine.base_dir().join("ssh-launch/abc");
     std::fs::create_dir_all(&note).unwrap();
@@ -1708,25 +1734,28 @@ async fn a_server_started_by_hand_updates_itself_only_where_nothing_else_holds_i
     );
 }
 
-#[tokio::test]
-async fn a_server_started_by_hand_is_replaced_by_a_press() {
-    let mut there = There::new(READY).await;
-    // Only 0.1.0 is installed, and 0.2.0 is at GitHub.
-    let folder = apps(&there.machine).join("2222222");
-    std::fs::remove_file(app(&there.machine)).unwrap();
-    std::os::unix::fs::symlink("talia-apps/1111111", app(&there.machine)).unwrap();
-    std::fs::remove_dir_all(folder).unwrap();
-    std::fs::remove_dir_all(there.machine.base_dir().join("ssh-launch")).unwrap();
-    let new = there.machine.home().join("new");
-    of_release(&package_with(&new, "2222222", HEAD), "0.2.0");
-    program(&there.machine, &new, HEAD, READY);
-    hub_with("0.2.0", packed(&new, "talia-linux-x64")).serve(&mut there.machine);
+/// The server of release 0.1.0, which somebody started by hand and nothing else holds.
+async fn of_somebody(there: &There) -> Server {
     let machine = &there.machine;
+    let _ = std::fs::remove_dir_all(machine.base_dir().join("ssh-launch"));
     let own = std::process::id();
     machine.leave_record(own);
     seen(&machine.around, own, 1, 0, "/user.slice/session-4.scope");
-
+    let of_new = std::fs::read_link(app(machine)).unwrap();
+    link(machine, "talia-apps/1111111");
     let server = by_hand(machine).await;
+    link(machine, of_new.to_str().unwrap());
+    server
+}
+
+fn link(machine: &Machine, to: &str) {
+    std::fs::remove_file(app(machine)).unwrap();
+    std::os::unix::fs::symlink(to, app(machine)).unwrap();
+}
+
+/// A press, while the program outside does its part.
+async fn press_by_hand(there: &There, server: &Server, target: &str) -> Vec<Value> {
+    let machine = &there.machine;
     let outside = async {
         let file = machine.bin().join("handed");
         let words = loop {
@@ -1737,7 +1766,7 @@ async fn a_server_started_by_hand_is_replaced_by_a_press() {
         };
         let (id, folder) = words.trim().split_once(' ').unwrap();
         assert_eq!(folder, machine.base_dir().display().to_string());
-        let around = is_of(&there);
+        let around = is_of(there);
         let finish = Command::FinishByHand {
             id: id.to_owned(),
             base_dir: folder.into(),
@@ -1746,17 +1775,104 @@ async fn a_server_started_by_hand_is_replaced_by_a_press() {
         machine.set("done", "");
         done.map_err(|why| why.to_string())
     };
-    let press = server.press_with(json!({ "targetVersion": "0.2.0" }));
+    let press = server.press_with(json!({ "targetVersion": target }));
     let ((seen, pressed), done) = tokio::join!(press, outside);
     done.unwrap();
     pressed.unwrap();
     assert_eq!(seen.last().unwrap()["type"], "complete");
-    assert_eq!(installed(machine), "2222222");
+    seen
+}
+
+fn last_started(machine: &Machine) -> String {
     let started = std::fs::read_to_string(machine.bin().join("started")).unwrap();
-    let last = format!(
-        "2222222 {} serve --no-browser",
-        machine.home().canonicalize().unwrap().display()
-    );
-    assert_eq!(started.lines().last(), Some(last.as_str()));
+    started.lines().last().unwrap().to_owned()
+}
+
+/// As it was started, on the port that its clients know.
+fn of_version(machine: &Machine, commit: &str) -> String {
+    format!(
+        "{commit} {} serve --no-browser --port 0 --port {}",
+        machine.home().canonicalize().unwrap().display(),
+        machine.port
+    )
+}
+
+#[tokio::test]
+async fn a_server_started_by_hand_is_replaced_by_a_press() {
+    let mut there = There::new(READY).await;
+    // Only 0.1.0 is installed, and 0.2.0 is at GitHub.
+    link(&there.machine, "talia-apps/1111111");
+    std::fs::remove_dir_all(apps(&there.machine).join("2222222")).unwrap();
+    let new = there.machine.home().join("new");
+    of_release(&package_with(&new, "2222222", HEAD), "0.2.0");
+    program(&there.machine, &new, HEAD, READY);
+    hub_with("0.2.0", packed(&new, "talia-linux-x64")).serve(&mut there.machine);
+    let machine = &there.machine;
+    let server = of_somebody(&there).await;
+    press_by_hand(&there, &server, "0.2.0").await;
+    assert_eq!(installed(machine), "2222222");
+    assert_eq!(last_started(machine), of_version(machine, "2222222"));
     assert_eq!(journal(machine)["status"], "committed");
+}
+
+/// Somebody ran `talia update` there, which restarts nothing. GitHub does not answer, and does
+/// not have to.
+#[tokio::test]
+async fn a_version_that_is_installed_already_is_restarted_into() {
+    let there = There::new(READY).await;
+    let machine = &there.machine;
+    let server = of_somebody(&there).await;
+    press_by_hand(&there, &server, "0.2.0").await;
+    assert_eq!(installed(machine), "2222222");
+    assert_eq!(last_started(machine), of_version(machine, "2222222"));
+    let journal = journal(machine);
+    assert_eq!(journal["status"], "committed");
+    assert_eq!(journal["fromRelease"], "0.1.0");
+}
+
+#[tokio::test]
+async fn an_installed_version_that_does_not_start_makes_room_for_the_one_that_ran() {
+    let there = There::new("echo 'it is broken' >&2\nexit 1\n").await;
+    let machine = &there.machine;
+    let server = of_somebody(&there).await;
+    press_by_hand(&there, &server, "0.2.0").await;
+    assert_eq!(installed(machine), "1111111");
+    assert_eq!(last_started(machine), of_version(machine, "1111111"));
+    assert_eq!(journal(machine)["status"], "rolled-back");
+}
+
+#[tokio::test]
+async fn an_installed_version_is_offered_and_refused_as_any_other() {
+    let mut there = There::new(READY).await;
+    hub("0.2.0").serve(&mut there.machine);
+    let machine = &there.machine;
+    let server = of_somebody(&there).await;
+    server.hour().await;
+    let offered = "talia 0.1.0 (0.2.0 is ready)";
+    assert_eq!(server.says().as_deref(), Some(offered));
+    // What nobody has.
+    let ask = async |target: &str| server.ask(json!({ "targetVersion": target })).await;
+    let why = ask("0.3.0").await.unwrap_err();
+    assert!(why.starts_with("talia 0.3.0 is not among"), "{why}");
+    assert_eq!(server.says().as_deref(), Some(offered));
+    // One that does not run is not tried.
+    let new = apps(machine).join("2222222/talia");
+    let talia = std::fs::read(&new).unwrap();
+    std::fs::write(&new, "#!/bin/sh\nexit 3\n").unwrap();
+    let why = ask("0.2.0").await.unwrap_err();
+    assert!(why.contains("does not run"), "{why}");
+    std::fs::write(&new, talia).unwrap();
+
+    let policy = machine.around.root.join("etc/t3code/policy.json");
+    std::fs::create_dir_all(policy.parent().unwrap()).unwrap();
+    let off = r#"{"organization":"Acme","limits":{"updates":{"mode":"off"}}}"#;
+    std::fs::write(policy, off).unwrap();
+    for target in ["0.2.0", SPEAKS] {
+        let why = ask(target).await.unwrap_err();
+        assert!(why.starts_with("Acme manages"), "{why}");
+    }
+    server.hour().await;
+    assert_eq!(server.says(), None);
+    assert!(!machine.bin().join("handed").exists());
+    assert_eq!(installed(machine), "2222222");
 }

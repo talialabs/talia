@@ -502,7 +502,7 @@ async fn each_action_types_its_own_command() {
     assert_eq!(typed, [(1, json!(" one\r")), (2, json!(" two\r"))]);
 }
 
-/// A talia up to 0.1.0-rehearsal.36 leaves out of its configuration what its description says.
+/// An older talia leaves out of its configuration what its description says.
 #[tokio::test]
 async fn how_a_server_was_installed_is_known_although_its_configuration_leaves_it_out() {
     let (mut worker, _actions, mut said) = worker();

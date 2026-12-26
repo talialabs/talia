@@ -8,8 +8,11 @@
 //! that is newer itself, makes the server look at once and not at the next hour:
 //! the same look with the same checks, for the newest release of this server's
 //! own channel, whatever was named. What installs it runs outside the service
-//! (`press.rs`), because the server ends on the way.
+//! (`press.rs`), because the server ends on the way. For a server that somebody
+//! started by hand the installed version can be the newer one already: that
+//! counts as what waits, and is only started.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -191,9 +194,35 @@ impl Updates {
         *self.cannot.lock().unwrap_or_else(PoisonError::into_inner) = cannot;
     }
 
+    /// What waits, after it can have changed.
+    fn see_waits(&self) {
+        let installed = || Some(ahead::installed(&self.around().ok()?)?.1);
+        let still = self.waits();
+        let still = still.filter(|waits| installed().as_ref() == Some(&waits.version));
+        self.set_waits(ahead::newer(&self.around).or(still));
+    }
+
+    /// The installed version as one that waits, when only the restart is left.
+    async fn installed(&self, around: &Around) -> Option<waiting::Release> {
+        let (folder, version) = ahead::installed(around)?;
+        let speaks = ahead::says(around, &folder).await;
+        Some(waiting::Release {
+            version,
+            speaks: speaks.unwrap_or_else(|| self.speaks.to_owned()),
+            files: BTreeMap::new(),
+        })
+    }
+
     /// The package of `waits`, looked at once more before it is installed, here
     /// and at GitHub. What is not to be installed any more is offered no more.
-    async fn ready(&self, waits: &waiting::Release) -> Result<PathBuf, Refused> {
+    /// GitHub is not asked of the installed one: that runs from the next start
+    /// on, whoever makes it.
+    async fn ready(&self, around: &Around, waits: &waiting::Release) -> Result<PathBuf, Refused> {
+        if let Some((folder, version)) = ahead::installed(around)
+            && version == waits.version
+        {
+            return Ok(folder);
+        }
         let why = match waiting::package(&self.around, waits).await {
             Err(why) => why,
             Ok(package) => {
@@ -243,6 +272,10 @@ impl Updates {
             };
             match looked {
                 Ok(waits) => {
+                    let waits = match waits {
+                        None => self.installed(&around).await,
+                        waits => waits,
+                    };
                     if waits != before
                         && let Some(waits) = &waits
                     {
@@ -263,7 +296,7 @@ impl Updates {
                     warned = Some(why);
                     // What waited can have been replaced on the way, or a policy
                     // has come.
-                    self.set_waits(ahead::newer(&self.around));
+                    self.see_waits();
                 }
             }
         }
@@ -306,6 +339,10 @@ impl Updates {
             return Ok(waits);
         }
         let around = self.around()?;
+        if let Some(installed) = self.installed(&around).await.filter(has_it) {
+            self.set_waits(Some(installed.clone()));
+            return Ok(installed);
+        }
         let clock = Arc::clone(&self.env.get().clock);
         let (pause, mut tries) = PUBLISHED;
         let waits = loop {
@@ -318,10 +355,14 @@ impl Updates {
                     clock.sleep(pause).await;
                 }
                 Err(unfit) => {
-                    self.set_waits(ahead::newer(&self.around));
+                    self.see_waits();
                     return Err(unfit.why);
                 }
             }
+        };
+        let waits = match waits {
+            None => self.installed(&around).await,
+            waits => waits,
         };
         self.set_waits(waits.clone());
         waits.filter(has_it).ok_or_else(|| {
@@ -409,7 +450,7 @@ impl Updates {
                 return Err(refusal(ONE_AT_A_TIME));
             }
             say(Step::Stage(json!({ "stage": "downloading" })));
-            self.ready(&waits).await?;
+            self.ready(&self.around()?, &waits).await?;
             say(Step::Done(result(None)));
             return Ok(());
         }
@@ -437,7 +478,7 @@ impl Updates {
             }
         };
         // It can be gone, or older than what somebody else has installed.
-        self.set_waits(ahead::newer(&self.around));
+        self.see_waits();
         self.installing.store(false, Ordering::SeqCst);
         // Whoever pressed meanwhile was told that this one is in progress, and waits for its end.
         let is_its = |record: Record| record.id == id && !record.status.is_open();
@@ -459,8 +500,18 @@ impl Updates {
         if service.manager.has_handed_over().await? {
             return Err(Refused(ONE_AT_A_TIME.to_owned()));
         }
-        let package = self.ready(waits).await?;
-        around.check_database(&options.base_dir, &package).await?;
+        let package = self.ready(around, waits).await?;
+        let own = around.program_file.as_ref().and_then(|file| file.parent());
+        let own = own.and_then(|own| own.canonicalize().ok());
+        let is_installed =
+            around.by_hand.is_some() && around.installed_folder().as_ref() == Some(&package);
+        let begun = match own.filter(|_| is_installed) {
+            Some(own) => Some(by_hand::begun(around, &options.base_dir, own, &package).await?),
+            None => {
+                around.check_database(&options.base_dir, &package).await?;
+                None
+            }
+        };
         // Whoever installs at this moment. It is let go of for the program.
         drop(command::lock(around)?);
         let program = around.program_file.as_deref().unwrap_or(Path::new(""));
@@ -471,10 +522,13 @@ impl Updates {
             from_release: self.own.clone().unwrap_or_default(),
             target_version: waits.speaks.clone(),
             release: waits.version.clone(),
-            status: Status::Pending,
+            status: match begun {
+                Some(_) => Status::Begun,
+                None => Status::Pending,
+            },
             tries: 0,
             reason: None,
-            begun: None,
+            begun,
             by_hand: around.by_hand.as_ref().map(|it| it.about().clone()),
         };
         journal::write(&path, &record)

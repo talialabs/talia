@@ -69,6 +69,7 @@ fn is_this_apps(link: &Link, home: &Path, there: &TwoReleases) {
 fn its_machine_brings_the_server_to_the_newer_release() {
     let scripted = Scripted::new(json!({}));
     let (link, there, old) = started(&scripted);
+    let port = link.server(APP, false).expect("its port");
     link.update(APP, "one", NEW).expect("taken on");
     // The answer was lost, and it is asked again: nothing is begun twice.
     link.update(APP, "one", NEW).expect("known");
@@ -82,6 +83,8 @@ fn its_machine_brings_the_server_to_the_newer_release() {
     assert_ne!(new, old);
     // Of an update that it has not heard of it says so.
     assert_eq!(link.look(APP, "two", NEW), Ok(Updating::Lost));
+    // It is where its clients know it, although nobody chose the port.
+    assert_eq!(link.server(APP, false), Ok(port));
     is_this_apps(&link, &scripted.there(), &there);
 }
 
@@ -199,6 +202,58 @@ fn no_server_is_started_beside_one_that_is_being_replaced() {
     // The mark of one that has ended holds nobody up.
     assert!(mark.exists());
     assert_eq!(there.serving().expect("it runs").1, OLD);
+}
+
+/// Nothing on that machine would go on by itself.
+#[test]
+fn an_update_whose_program_is_killed_is_finished_at_the_next_connection() {
+    let scripted = Scripted::new(json!({}));
+    let (link, there, old) = started(&scripted);
+    there.set("stuck", true);
+    link.update(APP, "one", NEW).expect("taken on");
+    // The old server is stopped and the new one started, which is not ready.
+    let new = until("the new server", || {
+        there.noted_server(APP).filter(|pid| *pid != old)
+    });
+    let updater = there.updater().expect("it looks after it");
+    let killed = std::process::Command::new("kill")
+        .args(["-9", &updater.to_string()])
+        .status();
+    assert!(killed.expect("kill").success());
+    until("its end", || there.updater().is_none().then_some(()));
+    // Nobody hears that this one does not start.
+    there.new_one_starts(false);
+    there.set("stuck", false);
+    until("the end of the new server", || {
+        (there.noted_server(APP) != Some(new)).then_some(())
+    });
+    assert_eq!((there.serving(), there.installed()), (None, Some(NEW)));
+
+    until("the server", || match link.server(APP, false) {
+        Err(SshError::Updating(_)) => None,
+        reached => Some(reached.expect("its port")),
+    });
+    assert_eq!(there.serving().expect("it runs").1, OLD);
+    assert_eq!(there.installed(), Some(OLD));
+    is_this_apps(&link, &scripted.there(), &there);
+}
+
+/// The number of a program that ended is another one's by now, and nothing says so but `/proc`.
+#[test]
+fn an_old_mark_holds_nobody_up_where_there_is_no_ps() {
+    if !Path::new("/proc/self/cmdline").exists() {
+        return;
+    }
+    let scripted = Scripted::new(json!({ "absent": ["ps"] }));
+    let there = TwoReleases::new(&scripted.there());
+    let state = scripted.there().join(".talia/userdata");
+    std::fs::create_dir_all(&state).expect("a folder");
+    let mark = format!("{}\n", std::process::id());
+    std::fs::write(state.join("self-update.pid"), mark).expect("the mark");
+    let link = connect(&scripted.options(), &devbox(), |_, _| String::new()).expect("connected");
+    link.server(APP, false).expect("a server");
+    assert_eq!(there.serving().expect("it runs").1, OLD);
+    is_this_apps(&link, &scripted.there(), &there);
 }
 
 /// Why the machine does not do it. Nothing is fetched then.

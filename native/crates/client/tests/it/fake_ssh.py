@@ -59,7 +59,7 @@ def server_path():
     or screen fails ahead of the system's own folders (a Mac's hold the real ones)."""
     absent = os.path.join(here, "absent")
     os.makedirs(absent, exist_ok=True)
-    for tool in NOT_THERE:
+    for tool in NOT_THERE + scenario.get("absent", []):
         program = os.path.join(absent, tool)
         if not os.path.exists(program):
             made = f"{program}.{os.getpid()}"

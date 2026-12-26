@@ -12,14 +12,14 @@ use talia_native::app::{App, Main};
 use talia_native_client::Store;
 use talia_native_client::updates::{Method, Stage, Way};
 use talia_native_testing::PATIENCE;
-use talia_native_testing::over_ssh::{NEW, OLD, TwoReleases};
+use talia_native_testing::over_ssh::{NEW, OLD, TwoReleases, lives};
 
 use crate::server::until;
 use crate::settle;
 use crate::ssh::{Machines, added, connected};
 use crate::updates::{press, says};
 
-/// What the server of 0.1.0-rehearsal.36 says of itself. The one of this checkout can already be
+/// What a server says of itself that cannot be replaced from outside. The one of this checkout can already be
 /// asked, so the test puts this in its place.
 const BY_HAND: &str = "talia was started by hand there, not as its background service. Stop it, \
                        run `talia update` on that machine, and start it again.";
@@ -31,7 +31,14 @@ struct Setup {
 }
 
 impl Setup {
+    /// With a server that is too old to be asked.
     fn new() -> (Self, Runtime<App>) {
+        let (it, mut runtime) = Self::as_it_is();
+        it.is_old(&mut runtime);
+        (it, runtime)
+    }
+
+    fn as_it_is() -> (Self, Runtime<App>) {
         let machines = Machines::new();
         let there = TwoReleases::new(&machines.there());
         let store = Store::new(machines.there().join("../store"));
@@ -43,9 +50,7 @@ impl Setup {
         added(&mut runtime);
         // Signed in without a question from here on.
         machines.asks(&[]);
-        let it = Self { machines, there };
-        it.is_old(&mut runtime);
-        (it, runtime)
+        (Self { machines, there }, runtime)
     }
 
     fn is_old(&self, runtime: &mut Runtime<App>) {
@@ -181,6 +186,53 @@ fn one_that_does_not_start_says_why_and_is_tried_again() {
     wait_for_offer(&there, &mut runtime);
     press(&mut runtime, "updates-go");
     is_done(&mut runtime, &there);
+}
+
+/// The way of every later release: the server is asked, and its own program does the rest, here from
+/// the press to the end. The newer release is installed there already, so nothing is fetched.
+#[test]
+fn a_server_there_that_can_replace_itself_does() {
+    let (there, mut runtime) = Setup::as_it_is();
+    let (old, _) = there.there.serving().expect("it runs");
+    let port = there.port();
+    there.there.install_the_new_one();
+    there.there.set("stuck", true);
+    until(&mut runtime, "the offer", |runtime| {
+        let offer = runtime.state.main().and_then(Main::server_offer);
+        let is_asked = offer.is_some_and(|offer| {
+            let asked = matches!(offer.way, Way::Run { method, .. } if method != Method::Ssh);
+            asked && offer.to == NEW
+        });
+        let plan = runtime.state.everything();
+        is_asked && plan.rows.iter().any(|row| row.what == Some(What::Server))
+    });
+    press(&mut runtime, "release");
+    press(&mut runtime, "updates-go");
+
+    // The program that does it outlives the server that has started it.
+    until(&mut runtime, "the end of the old server", |_| !lives(old));
+    let updater = there.there.updater().expect("it goes on");
+    let group = std::process::Command::new("ps")
+        .args(["-o", "pgid=", "-p", &updater.to_string()])
+        .output()
+        .expect("ps");
+    let group = String::from_utf8(group.stdout).expect("text");
+    assert_eq!(group.trim(), updater.to_string(), "a session of its own");
+    // It got the lock from the server and never took it itself.
+    assert!(there.there.update_is_locked());
+    let input = format!("/proc/{updater}/fd/0");
+    if let Ok(input) = std::fs::read_link(input) {
+        assert!(input.ends_with("self-update.lock"), "{}", input.display());
+    }
+
+    there.there.set("stuck", false);
+    is_done(&mut runtime, &there);
+    assert_eq!(there.port(), port);
+    // Nobody asked its `talia update`.
+    assert!(there.there.updates().is_empty());
+    until(&mut runtime, "the end of the program", |_| {
+        there.there.updater().is_none() && !there.there.update_is_locked()
+    });
 }
 
 #[test]

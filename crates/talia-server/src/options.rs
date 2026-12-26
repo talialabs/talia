@@ -636,6 +636,7 @@ fn service(
         // The same for a server without them (`by_hand.rs` in talia-service).
         "finish-by-hand" => return finish_by_hand(&arguments, around),
         "take-over" => return take_over(&arguments),
+        "finish-left" => return finish_left(&arguments, around),
         "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
         "start" => {
@@ -716,20 +717,38 @@ fn finish_by_hand(
     }
 }
 
-/// The arguments after `service take-over`: the app, the release and the id.
+/// The argument after `service finish-left`: the data folder.
+fn finish_left(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
+    match arguments {
+        [folder] if let Some(folder) = folder.to_str().filter(|it| !it.starts_with('-')) => {
+            let base_dir = around.path(folder)?;
+            let left = talia_service::Command::FinishLeft { base_dir };
+            Ok(Command::Service(left))
+        }
+        _ => Err(UsageError(
+            "service finish-left is for talia's app alone".to_owned(),
+        )),
+    }
+}
+
+/// The arguments after `service take-over`: the app, the release, the id and the
+/// name of the version's folder that was installed.
 fn take_over(arguments: &[OsString]) -> Result<Command, UsageError> {
     let words: Vec<&str> = arguments.iter().filter_map(|word| word.to_str()).collect();
     match words.as_slice() {
-        [launcher, goal, id]
-            if arguments.len() == 3
+        [launcher, goal, id, installed]
+            if arguments.len() == 4
                 && (1..=64).contains(&launcher.len())
                 && launcher.bytes().all(|byte| byte.is_ascii_hexdigit())
-                && is_id(id) =>
+                && is_id(id)
+                && !installed.starts_with('.')
+                && !installed.contains('/') =>
         {
             let ask = talia_service::TakeOver {
                 launcher: (*launcher).to_owned(),
                 goal: (*goal).to_owned(),
                 id: (*id).to_owned(),
+                installed: (*installed).to_owned(),
             };
             Ok(Command::Service(talia_service::Command::TakeOver(ask)))
         }
@@ -2201,17 +2220,28 @@ mod tests {
             launcher: "0af".to_owned(),
             goal: "0.2.0".to_owned(),
             id: "0a-1".to_owned(),
+            installed: "0afe123".to_owned(),
         };
         assert_eq!(
-            read("service take-over 0af 0.2.0 0a-1"),
+            read("service take-over 0af 0.2.0 0a-1 0afe123"),
             Ok(talia_service::Command::TakeOver(ask))
+        );
+        assert_eq!(
+            read("service finish-left /home/u/.talia"),
+            Ok(talia_service::Command::FinishLeft {
+                base_dir: "/home/u/.talia".into(),
+            })
         );
         for wrong in [
             "finish-by-hand 0a-1",
             "finish-by-hand --id /x",
-            "take-over 0af 0.2.0",
-            "take-over ../a 0.2.0 0a-1",
-            "take-over 0af 0.2.0 --id",
+            "finish-left",
+            "finish-left --base-dir",
+            "take-over 0af 0.2.0 0a-1",
+            "take-over ../a 0.2.0 0a-1 0afe123",
+            "take-over 0af 0.2.0 --id 0afe123",
+            "take-over 0af 0.2.0 0a-1 ..",
+            "take-over 0af 0.2.0 0a-1 ../x",
         ] {
             assert!(read(&format!("service {wrong}")).is_err(), "{wrong}");
         }

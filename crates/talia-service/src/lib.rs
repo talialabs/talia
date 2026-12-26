@@ -142,6 +142,11 @@ pub enum Command {
     },
     /// The end of an update over SSH: only the app's script asks for it.
     TakeOver(TakeOver),
+    /// The rest of an update of the server with this data folder, whose program
+    /// was killed: the same.
+    FinishLeft {
+        base_dir: PathBuf,
+    },
     /// Keep the server's memory when agents fill the machine's.
     Protect(Protect),
     /// `talia install`: the command `talia`.
@@ -313,6 +318,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
             return by_hand::finish(&id, &base_dir, around).await;
         }
         Command::TakeOver(ask) => return by_hand::take_over(&ask, around).await,
+        Command::FinishLeft { base_dir } => return by_hand::finish_left(&base_dir, around).await,
         _ => {}
     }
     let mut reached = Manager::reach(around).await;
@@ -355,6 +361,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         | Command::Fetch(_)
         | Command::Finish(_)
         | Command::FinishByHand { .. }
+        | Command::FinishLeft { .. }
         | Command::TakeOver(_) => Ok(String::new()),
     }
 }
@@ -647,7 +654,7 @@ impl Service<'_> {
         let mut port = options.port;
         if let Some(ours) = ours
             && is_ours
-            && record.is_some_and(|record| record.port == port)
+            && record.is_some_and(|record| port == 0 || record.port == port)
         {
             if ours.host == options.host {
                 return Ok(());
