@@ -787,9 +787,14 @@ fn a_list_that_is_closed_connects_nothing_more() {
     assert_eq!(destination, "again");
     assert!(matches!(&listed(&runtime)[0], (_, false, How::Failed(_))));
 
-    // Closed while the one is asked about and the other waits.
-    tick(&mut runtime, "box2");
-    runtime.update(|app, _| app.ssh_many_connect());
+    // Closed while the one is asked about and the other waits. The question lies over the boxes:
+    // this one was ticked a moment before it came.
+    let many = runtime.state.ssh.many.as_ref().expect("the list");
+    let first = many.rows[0].host.target.key();
+    runtime.update(|app, _| {
+        app.ssh_many_tick(&first);
+        app.ssh_many_connect();
+    });
     assert_eq!(listed(&runtime)[0].2, How::Waits);
     let before = calls(&machines);
     runtime.update(|app, _| app.ssh_many_close());
