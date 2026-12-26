@@ -1,0 +1,136 @@
+//! Several machines over SSH, one after the other: the person ticks which. Each says what became
+//! of it, and none is tried again by itself.
+
+use std::path::PathBuf;
+
+use talia_native_client::ssh::{Host, Saved, Target, hosts};
+
+use super::App;
+
+/// The list, while it is open.
+pub struct Many {
+    pub rows: Vec<Row>,
+}
+
+pub struct Row {
+    pub host: Host,
+    pub ticked: bool,
+    pub how: How,
+}
+
+/// How far a machine of the list is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum How {
+    #[default]
+    Offered,
+    Waits,
+    Connecting,
+    /// It is here now, by this name.
+    Added(String),
+    Failed(String),
+}
+
+impl Row {
+    /// Whether its box can be changed.
+    #[must_use]
+    pub fn is_free(&self) -> bool {
+        matches!(self.how, How::Offered | How::Failed(_))
+    }
+}
+
+impl Many {
+    /// How many "Connect" would begin with.
+    #[must_use]
+    pub fn chosen(&self) -> usize {
+        { self.rows.iter() }
+            .filter(|row| row.ticked && row.is_free())
+            .count()
+    }
+
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        { self.rows.iter() }.any(|row| matches!(row.how, How::Waits | How::Connecting))
+    }
+}
+
+impl App {
+    /// "Choose…": reads the hosts. Nothing is ticked, and those that are in talia are left out.
+    pub fn ssh_many_open(&mut self) {
+        let test = self.ssh.home.clone();
+        let own = { std::env::var_os("T3CODE_HOME") }.filter(|_| test.is_none());
+        let Some(home) = test.or_else(|| std::env::var_os("HOME").map(PathBuf::from)) else {
+            return;
+        };
+        let other = own.map_or_else(|| home.join(".t3"), PathBuf::from);
+        let saved = Saved::read(&self.store).machines;
+        let is_here = |target: &Target| {
+            (saved.values()).any(|here| here.alias == target.alias && here.port == target.port)
+        };
+        let rows = hosts(&home, &other.join("userdata"))
+            .into_iter()
+            .filter(|host| !is_here(&host.target))
+            .map(|host| Row {
+                host,
+                ticked: false,
+                how: How::Offered,
+            });
+        self.ssh.many = Some(Many {
+            rows: rows.collect(),
+        });
+    }
+
+    /// "Close". What waits is not begun, and the one under way is given up unless its code is used.
+    pub fn ssh_many_close(&mut self) {
+        self.ssh.many = None;
+        self.ssh_gives_up_many();
+    }
+
+    pub fn ssh_many_tick(&mut self, key: &str) {
+        let many = self.ssh.many.as_mut();
+        let mut rows = many.into_iter().flat_map(|many| many.rows.iter_mut());
+        if let Some(row) = rows.find(|row| row.is_free() && row.host.target.key() == key) {
+            row.ticked = !row.ticked;
+        }
+    }
+
+    /// "Connect": those that are ticked, in turn.
+    pub fn ssh_many_connect(&mut self) {
+        let Some(many) = &mut self.ssh.many else {
+            return;
+        };
+        for row in many.rows.iter_mut().filter(|row| row.is_free()) {
+            // What failed before and is not ticked now keeps its words.
+            if row.ticked {
+                row.how = How::Waits;
+            }
+        }
+        self.ssh_many_next();
+    }
+
+    fn ssh_many_next(&mut self) {
+        let Some(many) = &mut self.ssh.many else {
+            return;
+        };
+        if many.rows.iter().any(|row| row.how == How::Connecting) {
+            return;
+        }
+        let Some(row) = many.rows.iter_mut().find(|row| row.how == How::Waits) else {
+            return;
+        };
+        row.how = How::Connecting;
+        let target = row.host.target.clone();
+        self.ssh_start_of_many(target);
+    }
+
+    /// The machine `key` of the list is through, and the next one begins. Nobody waits for the
+    /// words where the list was closed.
+    pub(super) fn ssh_many_ended(&mut self, key: &str, how: How) {
+        let many = self.ssh.many.as_mut();
+        let mut rows = many.into_iter().flat_map(|many| many.rows.iter_mut());
+        if let Some(row) = rows.find(|row| row.host.target.key() == key) {
+            row.ticked = false;
+            row.how = how;
+        }
+        self.ssh_many_next();
+    }
+}

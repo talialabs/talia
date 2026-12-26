@@ -9,6 +9,7 @@
 
 mod hosts;
 mod link;
+mod many;
 
 use std::io::{self, Write as _};
 
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 pub use hosts::{Found, From, discover, parse_known_hosts};
 pub use link::{Door, Kind, Link, Opening, Options, Question, Step};
+pub use many::{Host, hosts};
 
 use crate::store::Store;
 
