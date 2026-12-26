@@ -865,6 +865,10 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     day.press("button", "New thread");
     day.press("button", "Work in");
     day.press("menuitemradio", "New worktree");
+    // Without a branch to begin from, the message is refused: the server's list may take a moment.
+    day.until("its base branch", |day| {
+        day.shows("button", "Base branch: From main")
+    });
     day.say("Count the lamps");
     day.sees("You said: Count the lamps");
     day.rests();
