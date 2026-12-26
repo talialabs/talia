@@ -18,7 +18,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 use crate::settings_page::{card, heading};
 
-const SIGN_IN: &str = "Sign in to Talia Connect";
+pub(crate) const SIGN_IN: &str = "Sign in to Talia Connect";
 
 fn button(
     look: &Look,
@@ -56,7 +56,7 @@ fn small(look: &Look, words: impl Into<String>) -> El {
 
 /// What stands under the offer: that the browser waits, with a way to give up, or why nobody is
 /// signed in.
-fn under(look: &Look, app: &App, at: &str) -> Vec<El> {
+pub(crate) fn under(look: &Look, app: &App, at: &str) -> Vec<El> {
     match app.connect_sign_in() {
         Some(SignIn::Under(step)) => {
             let words = match step {
@@ -280,12 +280,11 @@ fn unlisted(look: &Look, why: &str) -> El {
         }))
 }
 
-/// One that is saved without the account can get the way over it (`CloudEnvironmentConnectRows`).
-fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
-    let id = listed.linked.environment_id.clone();
-    let label = listed.label().to_owned();
-    let is_saved = app.lacks_way_over_account(&id);
-    let (not_yet, add, named) = if is_saved {
+/// How a machine of the account stands that is not saved, or saved without the account, and the
+/// words and the name of the button that changes that (`CloudEnvironmentConnectRows`).
+pub(crate) fn not_yet(app: &App, listed: &Listed) -> (String, Option<(&'static str, String)>) {
+    let label = listed.label();
+    let (not_yet, add, named) = if app.lacks_way_over_account(&listed.linked.environment_id) {
         (
             "Saved without Talia Connect",
             "Add route",
@@ -302,19 +301,12 @@ fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
         Reach::Offline { why } => why.clone().unwrap_or_else(|| state("Relay offline")),
         Reach::Unknown { why } => why.clone(),
     };
-    let add = (!listed.other_version).then(|| {
-        let id = id.clone();
-        button(
-            look,
-            format!("connect-add:{id}"),
-            add,
-            named,
-            ButtonVariant::Neutral,
-            move |app, _| app.add_of_account(&id),
-        )
-    });
+    (words, (!listed.other_version).then_some((add, named)))
+}
+
+/// A machine of the account, with `end` at its right.
+pub(crate) fn machine_row(look: &Look, label: &str, words: String, end: Option<El>) -> El {
     row()
-        .key(format!("connect-machine:{id}"))
         .role("listitem")
         .px(16.0)
         .py(12.0)
@@ -326,10 +318,32 @@ fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+                .child(
+                    text(label.to_owned())
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .truncate(),
+                )
                 .child(small(look, words)),
         )
-        .children(add)
+        .children(end)
+}
+
+fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
+    let id = listed.linked.environment_id.clone();
+    let (words, add) = not_yet(app, listed);
+    let key = format!("connect-machine:{id}");
+    let add = add.map(|(add, named)| {
+        button(
+            look,
+            format!("connect-add:{id}"),
+            add,
+            named,
+            ButtonVariant::Neutral,
+            move |app, _| app.add_of_account(&id),
+        )
+    });
+    machine_row(look, listed.label(), words, add).key(key)
 }
 
 /// In the question before a server is removed: that the account keeps it

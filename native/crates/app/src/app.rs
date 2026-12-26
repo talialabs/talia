@@ -46,6 +46,7 @@ pub mod companions;
 pub mod connect;
 mod connect_devices;
 pub(crate) mod connect_requests;
+pub(crate) mod connect_setup;
 mod connect_switch;
 pub mod continuation;
 pub mod conversation;
@@ -479,6 +480,8 @@ pub struct App {
     connect_devices: connect_devices::Devices,
     /// The machines that ask to join the person's account.
     pub(crate) connect_requests: connect_requests::State,
+    /// What comes after a sign-in to Talia Connect.
+    pub(crate) connect_setup: connect_setup::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -1019,6 +1022,7 @@ impl App {
             second: second_machine::State::default(),
             connect_devices: connect_devices::Devices::default(),
             connect_requests: connect_requests::State::default(),
+            connect_setup: connect_setup::State::default(),
         };
         let device = app.store.device();
         app.smoothing = smoothing(&device);
@@ -1691,6 +1695,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_connect_devices(tx);
     changed |= app.tend_host_requests(tx);
     changed |= app.tend_connect_switch(tx);
+    changed |= app.tend_connect_setup(tx);
     changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();

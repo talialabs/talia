@@ -53,6 +53,8 @@ pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
         Some(At::Web) => {
             let place = el()
                 .key(crate::web_engine::KEY)
+                .role("document")
+                .label("Preview")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0);

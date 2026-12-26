@@ -4537,6 +4537,7 @@ Where the server on this computer has no projects and no threads, the window say
 `client/src/first_run/welcome.rs` has the web app's rules (what an agent is, which folders are
 picked, groups, the words), `app/src/first_run_view.rs` draws.
 
+- Before the agents: signing in to Talia Connect, with "Skip for now" (see "The setup after a sign-in").
 - Agents: the three first ones always, the others once they are on this computer (else behind "Add
   more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
   program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
@@ -4984,8 +4985,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Other machines are offered the address that the account has (`App::link_urls`), never the one that
   leads nowhere; over SSH there is none to offer.
 - Deregister takes a machine out of the account; the saved server stays, as upstream's does.
-- Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
-  dialog after the first sign-in. The first screen offers the sign-in beside pairing.
+- The first screen (no server yet) offers the sign-in beside pairing.
 
 ### Several ways to one machine (`routes.rs`, `client/ways.rs`, `store/ways.rs`, the app's `server_ways.rs`)
 
@@ -5116,6 +5116,34 @@ check on every connection that it is that one.
   (`cloud.installRelayClient`) are not built.
 - Compared with upstream by `tests/upstream/connect_switch.mjs`: how a link state is read, the row's
   sentences, the bodies of the requests.
+
+### The setup after a sign-in (`app/connect_setup.rs`, `connect_setup_view.rs`)
+
+- Upstream's `ConnectOnboardingDialog.tsx`. It opens when this run saw nobody signed in and then
+  somebody; whoever is signed in at the start is not asked. "Don't show this again" is kept per account
+  under the web app's key, and not when the sign-in ends under the open dialog. On an empty first screen
+  the request is dropped, as the account's machines come there by themselves.
+- It links the server on this computer (`App::this_computer`) that it named when it opened, whichever is
+  shown, and only by "Continue". It ends no link, and does not offer a server that is linked to another
+  account, but says where that link is ended (upstream offers it, and its server refuses). The state
+  of the link is asked for as on Sharing & access (`want_connect_state`); what a press does, its steps and
+  its failures are the switch's own.
+- Approval of new devices is off unless it is ticked. It is saved first, and nothing is linked until the
+  server has confirmed it. The row is missing for a server that does not know the setting; upstream shows it.
+- Where nothing can be linked (no permission, the organization's policy, an old server, another account
+  service) the first step is left out as upstream does it, and the second says why, which upstream does not.
+  Without a server on this computer nothing is said.
+- It comes by itself, so it waits: for a second without a key or a movement of the pointer, until no menu,
+  list or dialog is open and the field with the keyboard is empty (a terminal and a password count as
+  full, and so do a web page and a phone's screen while they have the keyboard: on a Mac the app does not
+  hear a page's keys), until a press on the switch that led to the sign-in is through, and up to 10 s for the server to
+  say how it stands (upstream waits for ever, and nobody would see the other machines). A press counts only
+  once what it is on has stood for a double click; "Not now" has the keyboard; a press beside it does nothing.
+- Left out: "Publish agent activity", which this app cannot do.
+- `DesktopSignInStep.tsx` is the first page of the welcome, with one button for the browser's page in place of
+  upstream's methods. It is not shown when the welcome is opened from the settings, when the policy forbids
+  Talia Connect, or once somebody was signed in during this run. "Skip for now" gives up a sign-in that is
+  under way and is kept under the web app's key. The page after it takes no press for a moment.
 
 ### Machines that ask to join (`connect/requests.rs`)
 

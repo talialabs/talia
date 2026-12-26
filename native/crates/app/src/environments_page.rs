@@ -175,6 +175,16 @@ pub(crate) fn of_row(look: &Look, key: String, words: &str, named: String) -> El
         .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
 }
 
+/// How a saved server is. `connecting`: it is being reached over SSH.
+pub(crate) fn state_words(connection: Option<&Connection>, connecting: bool) -> &'static str {
+    match connection {
+        _ if connecting => "Connecting…",
+        Some(Connection::Connected { .. }) => "Connected",
+        Some(Connection::Connecting { .. }) => "Connecting…",
+        Some(Connection::Waiting { .. } | Connection::Blocked { .. }) | None => "Not connected",
+    }
+}
+
 /// `details`: it is alone on the map, with all that there is to it.
 fn entry(
     look: &Look,
@@ -191,12 +201,7 @@ fn entry(
     // It may be connected over the account while the connection by SSH is made.
     let connected = matches!(connection, Some(Connection::Connected { .. }));
     let connecting = !connected && app.ssh.connecting(id);
-    let state = match connection {
-        _ if connecting => "Connecting…",
-        Some(Connection::Connected { .. }) => "Connected",
-        Some(Connection::Connecting { .. }) => "Connecting…",
-        Some(Connection::Waiting { .. } | Connection::Blocked { .. }) | None => "Not connected",
-    };
+    let state = state_words(connection, connecting);
     let why = match connection {
         Some(Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. })
             if !connecting =>
