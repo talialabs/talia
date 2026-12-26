@@ -36,6 +36,7 @@ const TAKEN: i32 = 78;
 /// After this many starts in a row that found the folder taken, the app says so. It goes on.
 const TAKEN_STARTS: u32 = 90;
 const PAIR_PATIENCE: Duration = Duration::from_secs(30);
+const HUNG: &str = "`talia pair` did not finish.";
 /// How long a server is given to end while the app quits, as upstream gives its own; then it is
 /// killed.
 const END_PATIENCE: Duration = Duration::from_secs(5);
@@ -284,6 +285,8 @@ fn run(mut watch: Watch, mut orders: mpsc::UnboundedReceiver<Order>) {
                 Some(Order::Removed(id)) => {
                     if Marker::read(&watch.store).environment_id.as_deref() == Some(id.as_str()) {
                         watch.had(&id);
+                        // Nothing is to take the place of what is gone.
+                        watch.have_asked();
                     }
                 }
                 Some(Order::EveryScope(session)) => {
@@ -332,6 +335,8 @@ struct Paired {
 enum NotPaired {
     /// The program is from before `talia pair --administrative`, as it says itself.
     UnknownFlag,
+    /// The program hung.
+    TimedOut,
     Failed(Vec<String>),
 }
 
@@ -608,7 +613,10 @@ impl Watch {
                 environment_id: id.clone(),
                 session: None,
             });
-            if let Some(session) = self.pair_for_every_scope(&origin, &id).await {
+            if !saved {
+                // Removed, or not kept: what is made for it would bring it back.
+                self.have_asked();
+            } else if let Some(session) = self.pair_for_every_scope(&origin, &id).await {
                 self.say(Status::Ready {
                     origin,
                     environment_id: id,
@@ -698,7 +706,12 @@ impl Watch {
         let before = if saved {
             self.saved_one(origin, environment_id).await
         } else {
-            Saved::default()
+            // The app went by one that it could not keep, or that was removed since: nobody has
+            // its token.
+            Saved {
+                session: Marker::read(&self.store).goes_by,
+                less: false,
+            }
         };
         let mut marker = Marker::read(&self.store);
         marker.less = Some(before.less);
@@ -710,6 +723,8 @@ impl Watch {
             match paired.await {
                 Ok(paired) => return Ok(paired.session),
                 Err(NotPaired::UnknownFlag) => self.note_no_every_scope(),
+                // It would hang once more, for as long.
+                Err(NotPaired::TimedOut) => return Err(vec![HUNG.to_owned()]),
                 // It may pass. The app needs a sign-in now, and asks for the rest of the scopes
                 // once it has one.
                 Err(NotPaired::Failed(_)) => {}
@@ -719,6 +734,7 @@ impl Watch {
         match paired.await {
             Ok(paired) => Ok(paired.session),
             Err(NotPaired::Failed(lines)) => Err(lines),
+            Err(NotPaired::TimedOut) => Err(vec![HUNG.to_owned()]),
             Err(NotPaired::UnknownFlag) => Err(Vec::new()),
         }
     }
@@ -779,7 +795,7 @@ impl Watch {
         let session = self.lacks.as_ref()?.session.clone();
         let marker = Marker::read(&self.store);
         // One that another running copy of the app has made is on its way there.
-        let made = { marker.made.iter() }.any(|made| alive(made.by));
+        let made = { marker.made.iter() }.any(Made::runs);
         let not_now = made || self.widened || marker.less == Some(true);
         if not_now || self.cannot_give_every_scope() {
             self.have_asked();
@@ -802,7 +818,7 @@ impl Watch {
                 self.note_no_every_scope();
                 self.have_asked();
             }
-            Err(NotPaired::Failed(_)) => {
+            Err(NotPaired::Failed(_) | NotPaired::TimedOut) => {
                 let Some(lacks) = &mut self.lacks else {
                     return None;
                 };
@@ -847,7 +863,7 @@ impl Watch {
         command.kill_on_drop(true);
         let printed = tokio::time::timeout(PAIR_PATIENCE, command.output()).await;
         let printed = printed
-            .map_err(|_| said("`talia pair` did not finish."))?
+            .map_err(|_| NotPaired::TimedOut)?
             .map_err(|error| said(&format!("`talia pair` could not be run: {error}")))?;
         let out = String::from_utf8_lossy(&printed.stdout);
         let Some(link) = pairing_url(&out) else {
@@ -883,10 +899,7 @@ impl Watch {
                 marker.replaces.push(replaces.to_owned());
             }
             if let Some((made, _)) = &own {
-                marker.made.push(Made {
-                    session: made.clone(),
-                    by: std::process::id(),
-                });
+                marker.made.push(Made::here(made));
             }
         });
         Ok(Paired {

@@ -345,8 +345,8 @@ async fn a_sign_in_of_an_older_app_gets_another_beside_it_once() {
     assert!(may && new != id);
     // Which one is to be ended is known also after a quit, and that nobody goes by the new one yet.
     let marker = Marker::read(&store);
-    assert_eq!(marker.replaces, [id.clone()]);
-    assert_eq!(marker.made_here(), [new.clone()]);
+    assert_eq!(marker.replaces, std::slice::from_ref(&id));
+    assert_eq!(marker.made_here(), std::slice::from_ref(&new));
     supervisor.goes_by(&new, Extent::Every);
     supervisor.ended(&id);
     supervisor.every_scope(&id);
@@ -455,6 +455,52 @@ async fn a_failure_that_passes_does_not_cost_the_scopes() {
     assert_eq!((extent, times_asked(&home)), (Extent::Every, 3));
     assert_eq!(Marker::read(&store).made_here(), [new]);
     drop(supervisor);
+}
+
+/// The person removes it while a sign-in with every scope is being made for it.
+#[tokio::test]
+async fn a_computer_that_is_removed_meanwhile_does_not_come_back() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let store = Store::in_home(&home.path().join("home"));
+    let session = by_a_link(&home).await;
+    store.save(&session).expect("it is kept");
+    let (id, _) = id_and_extent(&session).await;
+    // The first question is never answered; a second one would be.
+    let hangs = format!(
+        "[ $(wc -l < '{}') -gt 1 ] || exec sleep 60",
+        home.path().join("asked").display()
+    );
+    let local = Local {
+        program: Some(asked_for_every_scope(&home, &hangs)),
+        ..local(&home)
+    };
+    let (supervisor, mut told) = look_after(local, &store);
+    settled(&mut told).await;
+    supervisor.every_scope(&id);
+    let asked = async {
+        while times_asked(&home) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let asked = tokio::time::timeout(PATIENCE, asked).await;
+    asked.expect("it is being made");
+
+    store.remove(&session.environment_id).expect("removed");
+    supervisor.removed(&session.environment_id);
+    supervisor.have_asked().await;
+    // Nor when it is asked for by a screen that has not closed yet.
+    supervisor.every_scope(&id);
+    supervisor.have_asked().await;
+    supervisor.try_again();
+    let said = settled(&mut told).await;
+    assert!(matches!(said, Status::Ready { session: None, .. }));
+    none_made(&mut told);
+    assert_eq!(times_asked(&home), 1);
+    assert!(Marker::read(&store).made.is_empty());
+    drop(supervisor);
+    server.kill().await;
 }
 
 /// The server has another port than the saved sign-in: the app signs in anew by itself.

@@ -117,20 +117,30 @@ fn what_is_left_over_of_other_sign_ins() {
     let ended = gone.id();
     gone.wait().unwrap();
     let made = |session: &str, by: u32| Made {
-        session: session.to_owned(),
         by,
+        ..Made::here(session)
+    };
+    // The computer was started anew, and the number is another process's by now.
+    let before = Made {
+        boot: Some("the run before".to_owned()),
+        ..Made::here("before")
     };
     let here = std::process::id();
     let mut marker = Marker {
         replaces: vec!["old".to_owned()],
-        made: vec![made("lost", ended), made("under way", here)],
+        made: vec![made("lost", ended), before, made("under way", here)],
         ..Marker::default()
     };
-    assert_eq!(marker.left_over("new"), ["old", "lost"]);
-    assert_eq!(marker.left_over("old"), ["lost"], "not gone over yet");
-    assert_eq!(marker.left_over("lost"), ["old"]);
+    assert_eq!(marker.left_over("new"), ["old", "lost", "before"]);
+    assert_eq!(
+        marker.left_over("old"),
+        ["lost", "before"],
+        "not gone over yet"
+    );
+    assert_eq!(marker.left_over("lost"), ["old", "before"]);
     assert_eq!(marker.made_here(), ["under way"]);
 
+    marker.went_by("before", Extent::Every);
     marker.went_by("under way", Extent::Every);
     assert_eq!(marker.made, [made("lost", ended)]);
     assert_eq!(marker.less, Some(false));

@@ -250,8 +250,8 @@ fn what_a_quit_left_of_other_sign_ins_is_ended_at_the_next_start() {
     let by = gone.id();
     gone.wait().expect("it ends");
     let made = [&lost, &new_id].map(|session| Made {
-        session: session.clone(),
         by,
+        ..Made::here(session)
     });
     let marker = Marker {
         replaces: vec![older],
@@ -299,6 +299,38 @@ fn a_new_sign_in_that_cannot_be_kept_is_ended() {
         store(&home).load().map(|kept| kept.token),
         Some(older.token)
     );
+}
+
+/// Nor does each start leave one behind, where not even the first can be kept.
+#[test]
+fn first_sign_ins_that_cannot_be_kept_do_not_pile_up() {
+    let home = Home::new();
+    let beside = crate::kept_folder(&home.path().join("home")).join("sessions.json.new");
+    std::fs::create_dir_all(beside.join("in the way")).expect("a folder");
+    let tokio = tokio();
+    // One server for both starts, so that it is seen what is left there.
+    let server = tokio.block_on(Server::start(&home, 0));
+    let mut before = None;
+    for _ in 0..2 {
+        let mut runtime = start(&home, server_program());
+        if before.is_none() {
+            past_the_welcome(&mut runtime);
+        }
+        until(&mut runtime, "its screen", |runtime| {
+            runtime.state.main().is_some()
+        });
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(Page::Access);
+        until(&mut runtime, "one session with every scope", |runtime| {
+            alone(&home, runtime) && configures(runtime)
+        });
+        drop(runtime);
+        assert!(store(&home).machines().is_empty());
+        let goes_by = Marker::read(&store(&home)).goes_by;
+        assert!(goes_by.is_some() && goes_by != before);
+        before = goes_by;
+    }
+    tokio.block_on(server.kill());
 }
 
 /// A history of Claude Code with one thread, about a folder of the user's.

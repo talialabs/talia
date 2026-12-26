@@ -4533,8 +4533,12 @@ SSH or over Talia Connect has what it was given.
   (`Keeper::goes_by`).
 - No session with every right stays that nobody holds. Each that is made is written down by its id before the
   app is told of it (`made`), with the one it is to replace (`replaces`). One that cannot be saved is ended at
-  once, and after a quit in between the next start ends all that the app does not go by. Left: a quit between
-  the server's answer and that note, which are one request apart.
+  once, and after a quit in between the next start ends all that the app does not go by. A first one that
+  cannot be saved is gone by in memory until the app quits, and the next start replaces it. A maker is told from another
+  process of its number by the run of the computer (`boot`). Left: a quit between the server's answer and that
+  note, which are one request apart.
+- A computer that is removed while its other sign-in is being made stays removed: that attempt ends, and
+  none is begun for a server that is not saved.
 - With a Keychain, a new token that it does not take is not kept at all, so none is in the file in clear.
 - A sign-in that lacks a standard scope was made for less by somebody (`less`). It is left alone, and what is
   made in its place by itself, as after a changed port, has the standard scopes at most. An app from before did
