@@ -753,10 +753,10 @@ fn header(
             IconButton::new(&icons::CLOSE, "Close settings")
                 .size(Square::Sm)
                 .icon_size(14.0)
+                .help("Close (Esc)")
                 .build(look.paint())
                 .key("close-settings")
                 .press_on_return()
-                .help("Close (Esc)")
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.close_settings();
@@ -846,9 +846,9 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
     IconButton::new(&icons::RESET, name)
         .size(Square::Micro)
         .icon_size(12.0)
+        .help(name)
         .build(look.paint())
         .key(key)
-        .help(name)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);

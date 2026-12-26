@@ -176,10 +176,11 @@ fn field(
             .variant(Variant::Ghost)
             .size(Square::Micro)
             .disabled(form.busy)
+            .help(format!("Show {}", input.label))
+            .on(shown)
             .build(look.paint())
             .checked(shown)
             .key("reveal")
-            .help(format!("Show {}", input.label))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.reveal_secret(&item, index);

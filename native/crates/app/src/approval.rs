@@ -634,11 +634,11 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
                     .icon_color(look.waiting),
                 None => button,
             };
-            let button = button.build(look.paint()).on_press(act);
             let button = match help {
                 Some(help) => button.help(help),
                 None => button,
             };
+            let button = button.build(look.paint()).on_press(act);
             let button = button.key(key).press_on_return();
             button.shrink().min_w(0.0)
         };
@@ -663,6 +663,8 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
                 true => Size::Micro,
                 false => Size::Default,
             })
+            // On the card its words alone say that the diff is open.
+            .on(drawn.in_pill && card.diff)
             .build(look.paint())
             .checked(card.diff)
             .on_press(move |app: &mut App| {

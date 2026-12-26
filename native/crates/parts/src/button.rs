@@ -328,6 +328,15 @@ impl Look {
 /// The settings that both kinds have.
 macro_rules! shared {
     () => {
+        /// The words of its tooltip. What reads the screen aloud says them after the name, unless
+        /// they are the name. Not `help` of what is built: that is shown and never read, for the
+        /// kit says of every button that it has no description.
+        #[must_use]
+        pub fn help(mut self, words: impl Into<String>) -> Self {
+            self.help = Some(words.into());
+            self
+        }
+
         #[must_use]
         pub fn variant(mut self, variant: Variant) -> Self {
             self.look.variant = variant;
@@ -400,6 +409,7 @@ pub struct Button {
     after: Option<&'static Icon>,
     keys: Option<&'static str>,
     keys_seen: bool,
+    help: Option<String>,
     look: Look,
 }
 
@@ -413,6 +423,7 @@ impl Button {
             after: None,
             keys: None,
             keys_seen: false,
+            help: None,
             look: Look::new(Variant::Default),
         }
     }
@@ -499,6 +510,7 @@ impl Button {
         let pulled = |sign: El| sign.mx(-values::ICON_PULL);
         let spinner = || look.spinner(paint, bounds.icon, &dress);
         let before = { self.before }.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress));
+        let twice = self.help.as_ref() == Some(&self.words);
         let mut button = rune_kit::Button::new(self.words)
             .disabled(look.disabled)
             .aria_disabled(look.unavailable || look.loading)
@@ -523,6 +535,9 @@ impl Button {
         if let Some(keys) = self.keys {
             button = button.shortcut(keys);
         }
+        if let Some(help) = self.help {
+            button = button.help(help);
+        }
         let built = button
             .build(kit)
             .h(bounds.high)
@@ -530,8 +545,13 @@ impl Button {
             .px(bounds.pad)
             .gap(bounds.gap)
             .radius(bounds.corner);
-        look.finish(built, paint, &dress)
+        look.finish(once(built, twice), paint, &dress)
     }
+}
+
+/// Without a description where it would only say the name again.
+fn once(built: El, twice: bool) -> El {
+    if twice { built.description("") } else { built }
 }
 
 /// An icon alone, without what a press does.
@@ -540,6 +560,7 @@ pub struct IconButton {
     name: String,
     glyph: &'static Icon,
     size: Square,
+    help: Option<String>,
     look: Look,
 }
 
@@ -551,6 +572,7 @@ impl IconButton {
             name: name.into(),
             glyph,
             size: Square::default(),
+            help: None,
             look: Look::new(Variant::Ghost),
         }
     }
@@ -567,14 +589,19 @@ impl IconButton {
         let (bounds, look) = (self.size.bounds(), self.look);
         let dress = look.dress(paint);
         let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
-        let built = rune_kit::IconButton::from_el(sign)
-            .label(self.name)
+        let twice = self.help.as_ref() == Some(&self.name);
+        let button = rune_kit::IconButton::from_el(sign).label(self.name);
+        let button = match self.help {
+            Some(help) => button.help(help),
+            None => button,
+        };
+        let built = button
             .disabled(look.disabled)
             .aria_disabled(look.unavailable || look.loading)
             .skin(dress.skin.clone())
             .side(bounds.high)
             .build(paint.kit)
             .radius(bounds.corner);
-        look.finish(built, paint, &dress)
+        look.finish(once(built, twice), paint, &dress)
     }
 }

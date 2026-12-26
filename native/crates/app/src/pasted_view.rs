@@ -168,6 +168,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         .icon_size(14.0)
         .variant(Variant::Ghost)
         .size(Square::Micro)
+        .on(shown)
         .build(look.paint())
         .checked(shown)
         .on_press(move |app: &mut App| act(app, |main| main.reveal_key(id)))

@@ -132,9 +132,9 @@ fn toolbar(look: &Look, main: &Main) -> El {
         .icon_size(14.0)
         .variant(Variant::Outline)
         .unavailable(closed)
+        .help("Open keybindings.json")
         .build(look.paint())
         .key("keybinding-file")
-        .help("Open keybindings.json")
         .on_press(move |app: &mut App| {
             if let Some(path) = &file {
                 act(app, |main| {

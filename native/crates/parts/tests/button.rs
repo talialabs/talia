@@ -77,6 +77,7 @@ struct Page {
     after: bool,
     keys: Option<&'static str>,
     keys_seen: bool,
+    help: Option<&'static str>,
     on: bool,
     disabled: bool,
     unavailable: bool,
@@ -125,6 +126,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     if page.keys_seen {
         words = words.show_shortcut();
     }
+    if let Some(help) = page.help {
+        words = words.help(help);
+    }
     let mut alone = IconButton::new(&DOT, "Send it now")
         .variant(page.variant)
         .size(page.square)
@@ -135,6 +139,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
         .turning(page.turning);
     if let Some(color) = page.icon_color {
         (words, alone) = (words.icon_color(color), alone.icon_color(color));
+    }
+    if let Some(help) = page.help {
+        alone = alone.help(help);
     }
     // What a press does is always there: the button itself has to keep it from being done.
     let [words, alone] = [
@@ -180,6 +187,7 @@ fn window(theme: &str) -> Runtime<Page> {
             after: false,
             keys: None,
             keys_seen: false,
+            help: None,
             on: false,
             disabled: false,
             unavailable: false,
@@ -590,6 +598,29 @@ fn one_that_is_off_or_at_work_is_dimmed_and_takes_no_press() {
         assert_eq!(spinners(&runtime), if loading { 2 } else { 0 });
         assert_eq!(runtime.state.presses, 2);
     }
+}
+
+/// What reads the screen aloud says after the name of each of the two.
+fn described(runtime: &Runtime<Page>) -> [Option<String>; 2] {
+    ["Send it", "Send it now"].map(|name| {
+        let nodes = runtime.accessibility_tree().nodes;
+        let found = nodes.iter().find(|(_, node)| node.label() == Some(name));
+        let (_, node) = found.unwrap_or_else(|| panic!("no {name}"));
+        node.description().map(str::to_owned)
+    })
+}
+
+#[test]
+fn its_help_is_read_aloud_unless_it_is_its_name() {
+    let mut runtime = window("dark");
+    assert_eq!(described(&runtime), [None, None]);
+    change(&mut runtime, |page| page.help = Some("It cannot be undone"));
+    let said = || Some("It cannot be undone".to_owned());
+    assert_eq!(described(&runtime), [said(), said()]);
+    change(&mut runtime, |page| page.help = Some("Send it"));
+    assert_eq!(described(&runtime), [None, Some("Send it".to_owned())]);
+    change(&mut runtime, |page| page.help = Some("Send it now"));
+    assert_eq!(described(&runtime), [Some("Send it now".to_owned()), None]);
 }
 
 #[test]

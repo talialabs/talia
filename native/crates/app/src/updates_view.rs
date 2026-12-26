@@ -157,9 +157,9 @@ fn close(look: &Look, key: &str, label: &str, press: Press) -> El {
     IconButton::new(&icons::CLOSE, label)
         .size(Square::Micro)
         .icon_size(12.0)
+        .help(label)
         .build(look.paint())
         .key(key.to_owned())
-        .help(label)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);

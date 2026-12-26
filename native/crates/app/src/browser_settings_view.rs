@@ -118,9 +118,9 @@ fn size(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 IconButton::new(&icons::ROTATE, turn)
                     .size(Square::Xs)
                     .icon_size(14.0)
+                    .help(turn)
                     .build(look.paint())
                     .key("browser-size-turn")
-                    .help(turn)
                     .on_press(|app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.turn_browser_size();
