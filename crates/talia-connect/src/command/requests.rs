@@ -13,17 +13,23 @@ use crate::files::FileError;
 use crate::jwt::SigningKey;
 use crate::link::LinkError;
 use crate::place::Place;
-use crate::request::{AGAIN, Address, Asker, HostRequest, Reported, Stands, ended, thumbprint};
+use crate::request::{
+    AGAIN, Address, Asker, HostRequest, Reported, Stands, ended, said, thumbprint,
+};
 use crate::web::Web;
 
 /// How long `unlink` tries to tell the service.
 const WITHDRAWS: Duration = Duration::from_secs(5);
+/// How long a server may take to see the request; it looks every 2 seconds.
+const TAKES_UP: Duration = Duration::from_secs(5);
 
 const ALREADY: &str = "This machine is already linked to Talia Connect. Nothing changed.";
 const NONE: &str = "No Talia Connect request on this machine.";
 const ENDED: &str = "Talia Connect was ended on this machine meanwhile, so it does not ask any \
     more.";
 const RUNS: &str = "talia runs here and links it.";
+const NOT_TAKEN_UP: &str = "talia runs here, but has not taken this up yet. It may be a version \
+    that cannot: should this machine not be linked after the approval, restart talia.";
 const RUNS_NOT: &str = "talia does not run here. Start it with `talia up`, so that it can link \
     this machine after the approval.";
 
@@ -147,6 +153,7 @@ pub(super) async fn ask(
         last_error: None,
         ends,
         wish: None,
+        server: None,
     };
     let (keep, had_wish) = (request.clone(), wish.is_some());
     let kept = files.aside(move |files| {
@@ -181,7 +188,17 @@ pub(super) async fn ask(
         Some(Running {
             test_session: true, ..
         }) => TEST_SESSION,
-        Some(_) => RUNS,
+        Some(running) => {
+            let ours = |request: &HostRequest| {
+                let server = request.server;
+                server.is_some_and(|server| running.pid.is_none_or(|pid| pid == server))
+            };
+            let taken_up = around.wait(TAKES_UP, || {
+                let now = files.request().ok().flatten()?;
+                (now.id == request.id && ours(&now)).then_some(RUNS)
+            });
+            taken_up.await.unwrap_or(NOT_TAKEN_UP)
+        }
         None => RUNS_NOT,
     };
     let shown = Shown {
@@ -292,16 +309,15 @@ pub(super) async fn withdraw(around: &Around<'_>, request: &HostRequest) -> Stri
     let whose = &request.masked_address;
     let done = format!("✓ The request to join the account for {whose} is ended.\n");
     let why = match timeout(clock, WITHDRAWS, asked).await {
-        Some(Ok(Ok(_))) => return done,
-        Some(Ok(Err(error))) => match ended(&error) {
-            Some(Stands::Linked) => {
+        Some(Ok(answer)) => match (said(&answer), answer) {
+            (Some(Stands::Linked), _) => {
                 return format!(
                     "{done}It was approved just before that, so that account may still list this \
                      machine. Remove it there.\n"
                 );
             }
-            Some(_) => return done,
-            None => error.to_string(),
+            (None, Err(error)) => error.to_string(),
+            _ => return done,
         },
         Some(Err(error)) => error.to_string(),
         None => "Talia Connect did not answer in time.".to_owned(),

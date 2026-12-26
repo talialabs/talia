@@ -3,6 +3,7 @@
 //! that a request which was ended never becomes a link.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -248,14 +249,15 @@ async fn a_yes_counts_whenever_it_comes_and_whoever_has_said_it_gets_the_machine
     later(&server, LOOK).await;
     server.service.hears(1).await;
 
-    // Another server, days later, and the account of whoever said yes.
+    // Another server, days later, and the account of whoever said yes. This
+    // machine's clock says that the time is over; the service's counts.
     server.stop().await;
     let mut answer = made(&recorded);
     answer["body"]["cloudUserId"] = json!("user_who_said_yes");
     server
         .service
         .always([("poll", view("approved")), ("link", answer)]);
-    server.clock.advance(3 * 24 * 60 * MINUTE).await;
+    server.clock.advance(8 * 24 * 60 * MINUTE).await;
     server.start().await;
     let said = server.says("opening").await;
     let link = server.files.link().unwrap().unwrap();
@@ -268,6 +270,8 @@ async fn a_yes_counts_whenever_it_comes_and_whoever_has_said_it_gets_the_machine
     // It is a link like any other from then on.
     server.service.got();
     server.stop().await;
+    // Nothing of a tunnel that was held open outlives the process.
+    server.lent = Arc::default();
     server.start().await;
     server.tunnel_is(State::Connected).await;
     server.says("open").await;
@@ -298,7 +302,8 @@ enum End {
 const ENDS: [End; 4] = [End::Cancel, End::Unlink, End::Logout, End::App];
 
 impl End {
-    async fn come(self, server: &Linked) {
+    /// What the person reads.
+    async fn come(self, server: &Linked) -> String {
         let command = match self {
             Self::Cancel => CANCEL,
             Self::Unlink => Command::Unlink,
@@ -306,7 +311,7 @@ impl End {
             Self::App => {
                 let answer = server.asks("unlink", &Value::Null).await;
                 assert_eq!(answer.status, 200, "{answer:?}");
-                return;
+                return String::new();
             }
         };
         let said = runs(server, command).await.unwrap();
@@ -314,6 +319,7 @@ impl End {
             said.contains("cancelled") || said.contains("ended"),
             "{said}"
         );
+        said
     }
 }
 
@@ -357,11 +363,8 @@ async fn an_end_that_comes_while_the_link_is_made_wins() {
     let recorded = recorded();
     for end in [End::Unlink, End::Logout, End::App] {
         let mut server = asked(&recorded).await;
-        let linked = json!({ "status": 409, "body": {
-            "_tag": "RelayHostRequestConflictError", "code": "host_request_conflict",
-            "status": "linked", "traceId": "trace-1",
-        } });
-        server.service.always([("cancel", linked)]);
+        // As the service answers when it is too late.
+        server.service.always([("cancel", view("linked"))]);
         server
             .service
             .answers([view("approved"), held(made(&recorded))]);
@@ -369,7 +372,9 @@ async fn an_end_that_comes_while_the_link_is_made_wins() {
         server.service.hears(2).await;
         let _runs = owner(&server);
         // It does not wait for the service, which goes on with the link.
-        end.come(&server).await;
+        let said = end.come(&server).await;
+        let is_told = said.contains("may still list this machine. Remove it there.");
+        assert_eq!(is_told, !matches!(end, End::App), "{said}");
         server.service.let_go();
         a_moment().await;
         is_over(&server).await;
@@ -383,11 +388,7 @@ async fn an_end_that_comes_while_the_link_is_made_wins() {
 async fn a_cancel_that_comes_too_late_says_so() {
     let recorded = recorded();
     let mut server = asked(&recorded).await;
-    let linked = json!({ "status": 409, "body": {
-        "_tag": "RelayHostRequestConflictError", "code": "host_request_conflict",
-        "status": "linked", "traceId": "trace-1",
-    } });
-    server.service.always([("cancel", linked)]);
+    server.service.always([("cancel", view("linked"))]);
     server
         .service
         .answers([view("approved"), held(made(&recorded))]);
@@ -671,5 +672,98 @@ async fn a_yes_waits_until_the_users_own_tunnel_is_gone() {
     std::fs::remove_dir_all(&own).unwrap();
     later(&server, FAST).await;
     stands(&server, "linked").await;
+    server.stop().await;
+}
+
+/// The service uses up the yes before it links, and only this machine knows
+/// that it did not get that far.
+#[tokio::test]
+async fn a_yes_that_was_used_for_nothing_says_so() {
+    let recorded = recorded();
+    let mut server = asked(&recorded).await;
+    server
+        .service
+        .answers([view("approved"), held(made(&recorded))]);
+    server.start().await;
+    server.service.hears(2).await;
+    server.stop().await;
+    server.service.let_go();
+    server.service.always([("poll", view("linked"))]);
+    server.start().await;
+    let why = stands(&server, "failed").await["lastError"].clone();
+    assert!(text(&why).contains("did not finish linking. Run"), "{why}");
+    is_over(&server).await;
+
+    // Another request is as good as the first.
+    server.service.answers([view_of(OTHER, "pending")]);
+    server.service.always([
+        ("poll", view_of(OTHER, "approved")),
+        ("link", made(&recorded)),
+    ]);
+    runs(&server, ask("theo@example.com")).await.unwrap();
+    server.clock.advance(LOOK).await;
+    stands(&server, "linked").await;
+    server.stop().await;
+}
+
+/// What cannot be written down is not begun with, and not asked more often.
+#[tokio::test]
+async fn a_full_disk_uses_up_no_yes() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let recorded = recorded();
+    let mut server = asked(&recorded).await;
+    server
+        .service
+        .always([("poll", view("approved")), ("link", made(&recorded))]);
+    let secrets = server.path("secrets");
+    let mode = |mode| {
+        std::fs::set_permissions(&secrets, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o500);
+    if std::fs::write(secrets.join("root can"), "").is_ok() {
+        return;
+    }
+    server.start().await;
+    server.service.hears(1).await;
+    for _ in 0..3 {
+        a_moment().await;
+        server.clock.advance(LOOK).await;
+    }
+    a_moment().await;
+    assert_eq!(server.service.count(), 0);
+    later(&server, FAST).await;
+    let got = server.service.hears(1).await;
+    assert!(got.iter().all(|got| got.path.ends_with("/poll")), "{got:?}");
+    mode(0o700);
+    later(&server, FAST).await;
+    stands(&server, "linked").await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_server_that_knows_no_requests_is_not_said_to_link() {
+    let recorded = recorded();
+    let mut server = machine(&recorded).await;
+    let asks = async |server: &Linked| {
+        server.service.answers([view("pending")]);
+        let time = async {
+            for _ in 0..4 {
+                a_moment().await;
+                server.clock.advance(LOOK).await;
+            }
+        };
+        let (said, ()) = tokio::join!(runs(server, ask("theo@example.com")), time);
+        said.unwrap()
+    };
+    // Something runs, and does not take it up.
+    let _runs = owner(&server);
+    let said = asks(&server).await;
+    assert!(said.contains("has not taken this up yet"), "{said}");
+    server.service.always([("poll", view("pending"))]);
+    server.start().await;
+    server.service.hears(1).await;
+    let said = asks(&server).await;
+    assert!(said.contains("talia runs here and links it."), "{said}");
     server.stop().await;
 }

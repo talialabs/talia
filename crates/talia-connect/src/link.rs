@@ -13,7 +13,7 @@ use url::Url;
 use crate::asked::Asked;
 use crate::files::{Link, Tunnel};
 use crate::jwt::{self, PublicKey, SigningKey};
-use crate::request::{Asker, HostRequest};
+use crate::request::{Asker, HostRequest, Stands, said};
 use crate::service::{
     Given, Kind, Linked, Machine, Origin, Registered, Service, ServiceError, View,
 };
@@ -310,8 +310,16 @@ impl Linker {
     /// on it: this machine does not ask for that link any more.
     pub(crate) async fn withdraw(&self, request: &HostRequest) {
         let asked = async { self.asker().await?.cancel(request).await };
-        if let Err(error) = asked.await {
-            tracing::warn!("A request of this machine may still be shown in the account: {error}");
+        let answer = asked.await;
+        match (said(&answer), answer) {
+            (Some(Stands::Linked), _) => tracing::warn!(
+                "A request of this machine was approved just before it ended. The account may \
+                 still list this machine; remove it there."
+            ),
+            (None, Err(error)) => {
+                tracing::warn!("The account may still show a request of this machine: {error}");
+            }
+            _ => {}
         }
     }
 

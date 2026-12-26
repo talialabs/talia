@@ -154,8 +154,12 @@ request's id and this machine's key, computed as upstream does.
   request ends as `failed` and a new one is needed, as upstream.
 - An approval that is used up at the moment of an `unlink` leaves the machine in
   the account's list, without a way in. This machine cannot take itself out: the
-  service has no such request for a machine without a sign-in. `unlink` says so
-  if the service has told it, and else the log does.
+  service has no such request for a machine without a sign-in. The service
+  answers a `cancel` that comes too late as any other, with 200 and `linked`, and
+  then `unlink` says so; after an app's unlink the log does.
+- The server writes its process id into the record when it takes it up. `--for`
+  waits for that up to 5 seconds, since a server of an older version that still
+  runs knows no requests.
 - The link is as one that an app brought (`wanted.json` without a service), with
   the request's id, so `status` can say where it is from.
 - The address goes to the service and nowhere else: the record, the texts and

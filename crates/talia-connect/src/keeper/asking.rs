@@ -38,8 +38,18 @@ pub(super) struct Asking {
     due: Duration,
     under_way: Option<Pin<Box<dyn Future<Output = Answer> + Send>>>,
     answer: Option<Answer>,
-    /// What was logged last, so that it is not said every few seconds.
+    /// What was logged last, so that it is not said every few seconds. Holds
+    /// until an answer came without any trouble.
     trouble: Option<String>,
+    /// Whether there was any with the last answer.
+    has_trouble: bool,
+}
+
+/// Without the number that each answer has for itself.
+fn gist(why: &str) -> &str {
+    let ids = [" Trace ID: ", " Cloudflare Ray ID: "];
+    let ends = ids.into_iter().filter_map(|id| why.find(id));
+    &why[..ends.min().unwrap_or(why.len())]
 }
 
 impl Asking {
@@ -53,10 +63,24 @@ impl Asking {
         self.under_way = None;
     }
 
-    fn warn(&mut self, why: String) {
-        if self.trouble.as_ref() != Some(&why) {
+    /// Whether `why` is another trouble than the last one.
+    fn is_news(&mut self, why: &str) -> bool {
+        self.has_trouble = true;
+        let is_news = self.trouble.as_deref() != Some(gist(why));
+        self.trouble = Some(gist(why).to_owned());
+        is_news
+    }
+
+    fn warn(&mut self, why: &str) {
+        if self.is_news(why) {
             tracing::warn!("Talia Connect, this machine's request: {why}");
-            self.trouble = Some(why);
+        }
+    }
+
+    /// The last answer is dealt with.
+    fn settle(&mut self) {
+        if !std::mem::take(&mut self.has_trouble) {
+            self.trouble = None;
         }
     }
 }
@@ -66,7 +90,7 @@ impl Keeper {
     pub(super) async fn ask_after(&self, course: &mut Course, asking: &mut Asking) {
         if let Err(error) = self.step(course, asking).await {
             // One of the files.
-            asking.warn(error.to_string());
+            asking.warn(&error.to_string());
         }
     }
 
@@ -84,8 +108,20 @@ impl Keeper {
                 ..Asking::default()
             };
         }
+        let server = Some(std::process::id());
+        if request.server != server {
+            // For `--for`, which waits for it. Nothing else depends on that, so one
+            // that cannot be written is tried again and not talked about.
+            let known = self.stands(&request.id, move |request| request.server = server);
+            let _ = known.await;
+        }
         if let Some(answer) = asking.answer.take() {
+            asking.has_trouble = false;
             let heard = self.heard(course, asking, &request, answer).await;
+            if let Err(error) = &heard {
+                asking.warn(&error.to_string());
+            }
+            asking.settle();
             let is_new = self.now().saturating_sub(asking.since) < FAST_FOR;
             let pause = if is_new { FAST } else { SLOW };
             // `due` may be later, when the service said so.
@@ -123,7 +159,6 @@ impl Keeper {
             Ok(view) => view,
             Err(error) => return self.unheard(asking, request, &error).await,
         };
-        asking.trouble = None;
         if view.status == Stands::Linked {
             // One that was made, and only not written down as such, counts.
             let is_linked = self.files.is_linked()?;
@@ -169,7 +204,7 @@ impl Keeper {
             return Ok(());
         }
         if let Err(why) = self.approved(course, asking, &request, &challenge).await? {
-            asking.warn(why.clone());
+            asking.warn(&why);
             let stands = self.stands(&request.id, |request| request.last_error = Some(why));
             stands.await?;
         }
@@ -186,7 +221,7 @@ impl Keeper {
         let status = ended(error);
         self.wait_as_told(asking, error);
         if !matches!(error, LinkError::Service(error) if error.is_answer) {
-            asking.warn(error.to_string());
+            asking.warn(&error.to_string());
             return Ok(());
         }
         let mut why = error.to_string();
@@ -222,6 +257,12 @@ impl Keeper {
             return Ok(Err(STILL_OPEN.to_owned()));
         }
         let turn = self.desk.turn(&self.files);
+        // That took a while. For a request that was ended or replaced meanwhile no
+        // approval is used up: the account would list a machine that has no link.
+        let open = self.files.open_request()?;
+        if open.is_none_or(|open| open.id != request.id) {
+            return Ok(Ok(()));
+        }
         let wish = Wish {
             since: self.env.now().to_string(),
             place: None,
@@ -284,5 +325,29 @@ impl Keeper {
                 Ok(()) = ends.changed() => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_same_trouble_is_said_once() {
+        let mut asking = Asking::default();
+        // Each poll takes up its answer, and has trouble or none.
+        let mut news = |why: Option<&str>| {
+            asking.has_trouble = false;
+            let is_news = why.is_some_and(|why| asking.is_news(why));
+            asking.settle();
+            is_news
+        };
+        assert!(news(Some("It is away. Trace ID: 1.")));
+        assert!(!news(Some("It is away. Trace ID: 2.")));
+        assert!(news(Some("HTTP 502. Cloudflare Ray ID: a.")));
+        assert!(!news(Some("HTTP 502. Cloudflare Ray ID: b.")));
+        assert!(news(Some("It is away. Trace ID: 3.")));
+        assert!(!news(None));
+        assert!(news(Some("It is away. Trace ID: 4.")));
     }
 }

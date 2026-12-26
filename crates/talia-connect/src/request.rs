@@ -128,6 +128,10 @@ pub(crate) struct HostRequest {
     /// ended it, which does not count that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wish: Option<String>,
+    /// The process id of the server that asks after it. An older one, which
+    /// knows no requests, does not write that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<u32>,
 }
 
 impl HostRequest {
@@ -295,6 +299,15 @@ impl Asker<'_> {
         let proof = self.proof(&request.service, Act::Cancel { request_id })?;
         let service = self.service(&request.service);
         Ok(service.host_request(request_id, "cancel", &proof).await?)
+    }
+}
+
+/// How the service says that a request stands, whether that is a yes or a no to
+/// what it was asked.
+pub(crate) fn said(answer: &Result<View, LinkError>) -> Option<Stands> {
+    match answer {
+        Ok(view) => Some(view.status),
+        Err(error) => ended(error),
     }
 }
 

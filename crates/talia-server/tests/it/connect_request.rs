@@ -162,7 +162,8 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
     assert!(!state.join("secrets/connect-link.bin").exists());
     assert!(!state.join("secrets/connect-request.bin").exists());
     // Asked once more, and thought better of.
-    ask(&["connect", "--for", PERSON]).await;
+    let said = ask(&["connect", "--for", PERSON]).await;
+    assert!(said.contains("talia runs here and links it."), "{said}");
     let said = ask(&["connect", "request", "cancel"]).await;
     assert_eq!(said, "Request cancelled. It cannot be approved now.\n");
 

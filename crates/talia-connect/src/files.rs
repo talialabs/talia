@@ -633,14 +633,18 @@ fn forget(path: &Path) -> Result<(), FileError> {
     gone(path).map_err(failed(path))
 }
 
-/// As [`forget`], and it does not come back when the machine loses its power.
+/// As [`forget`], and it does not come back when the machine loses its power,
+/// as far as the file system can promise that. It is gone by then, so a folder
+/// that cannot be synced, as on some network drives, is no reason to stop.
 fn forget_for_good(path: &Path) -> Result<(), FileError> {
     forget(path)?;
     let folder = path.parent().unwrap_or(Path::new("."));
-    match File::open(folder).and_then(|folder| folder.sync_all()) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(failed(path)(error)),
-        _ => Ok(()),
+    if let Err(error) = File::open(folder).and_then(|folder| folder.sync_all())
+        && error.kind() != ErrorKind::NotFound
+    {
+        tracing::debug!(%error, folder = %folder.display(), "could not sync a folder");
     }
+    Ok(())
 }
 
 /// As [`write`], but a file that is there stays as it is.
