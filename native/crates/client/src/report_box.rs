@@ -54,6 +54,7 @@ const TITLES_END: &str = "</titles-of-open-issues>";
 /// The most letters of one of them that the agent reads.
 const TITLE_READ: usize = 120;
 const VERSION: &str = "Version: ";
+const IN_FRONT: &str = "In front was: ";
 
 #[must_use]
 pub fn is_report(thread: &str) -> bool {
@@ -253,9 +254,18 @@ pub fn way(config: &Value, instance: &str) -> Option<bool> {
     }
 }
 
+/// Whether an instance cannot write one because nothing here can take its tools away.
+#[must_use]
+pub fn keeps_tools(config: &Value, instance: &str) -> bool {
+    let is_api = config["settings"]["textGenerators"][instance].is_object();
+    let driver = provider(config, instance).and_then(|one| one["driver"].as_str());
+    !is_api && driver.is_some_and(|it| it != "claudeAgent" && !ASKED_ALONE.contains(&it))
+}
+
 /// What a report is written with. `chosen` is the person's choice, which nothing takes the place
 /// of; without one it is a Claude that has room ([`model`], after `configured`), as that one reads
-/// most, and then any other that has. `alone`: the server knows that way.
+/// most, and then any other that has, those that just `refused` last. `alone`: the server knows that
+/// way.
 ///
 /// # Errors
 /// When nothing can write now.
@@ -264,6 +274,7 @@ pub fn writer(
     chosen: Option<&ModelSelection>,
     configured: Option<ModelSelection>,
     alone: bool,
+    refused: &[String],
     now: Millis,
 ) -> Result<Writer, NoWriter> {
     if let Some(chosen) = chosen {
@@ -306,6 +317,7 @@ pub fn writer(
             config["settings"]["textGenerators"][&one.instance_id].is_object()
                 && way(config, &one.instance_id).is_some()
         });
+        let mut last = None;
         let providers = config["providers"].as_array().into_iter().flatten();
         for one in providers {
             let id = one["instanceId"].as_str().unwrap_or_default();
@@ -317,6 +329,9 @@ pub fn writer(
                 continue;
             };
             match spent(one, &model.model, now) {
+                None if refused.iter().any(|it| it == id) => {
+                    last.get_or_insert(model);
+                }
                 None => return Ok(Writer { model, alone }),
                 Some(until) => {
                     let earlier = opens.flatten().into_iter().chain(until).min();
@@ -324,7 +339,10 @@ pub fn writer(
                 }
             }
         }
-        if let Some(model) = api {
+        let refuses = |one: &ModelSelection| refused.contains(&one.instance_id);
+        let api_first = api.as_ref().is_some_and(|one| !refuses(one));
+        let next = if api_first { api } else { last.or(api) };
+        if let Some(model) = next {
             return Ok(Writer { model, alone });
         }
     }
@@ -479,7 +497,7 @@ public issue. The app shows them your text; they change it and file it themselve
 {WORDS_END}
 
 {VERSION}{version}
-In front was: {}
+{IN_FRONT}{}
 They used the {system}.
 {source}
 Open issues:
@@ -523,6 +541,14 @@ pub fn words(prompt: &str) -> Option<&str> {
     let (_, rest) = prompt.split_once(WORDS)?;
     let (words, _) = rest.rsplit_once(WORDS_END)?;
     Some(words.trim())
+}
+
+/// What was in front when it was written.
+#[must_use]
+pub fn screen(prompt: &str) -> Option<&str> {
+    let (_, after) = prompt.rsplit_once(WORDS_END)?;
+    let line = { after.lines() }.find_map(|line| line.strip_prefix(IN_FRONT))?;
+    Some(line.trim())
 }
 
 /// The version it was reported with, which the agent is not asked for.
@@ -959,7 +985,7 @@ mod tests {
     /// Who writes, and whether it does so without tools.
     fn who(config: &Value, chosen: Option<&str>, alone: bool) -> Result<(String, bool), NoWriter> {
         let chosen = chosen.map(picked);
-        writer(config, chosen.as_ref(), None, alone, NOW)
+        writer(config, chosen.as_ref(), None, alone, &[], NOW)
             .map(|one| (one.model.instance_id, one.alone))
     }
 
@@ -979,6 +1005,7 @@ mod tests {
         for (driver, expected) in drivers {
             let config = json!({"providers": [other("it", driver, 0, 1)]});
             assert_eq!(way(&config, "it"), expected, "{driver}");
+            assert_eq!(keeps_tools(&config, "it"), expected.is_none(), "{driver}");
             // Nor does it write when it was chosen all the same, or nothing else is there.
             if expected.is_none() {
                 assert_eq!(who(&config, Some("it"), true), Err(NoWriter::Gone));
@@ -1044,6 +1071,16 @@ mod tests {
             Ok(("codex".into(), true))
         );
         assert_eq!(any(&[ill], true), Ok(("work".into(), false)));
+        // One that has just refused is asked again only where there is no other.
+        let after = |providers: &[Value]| {
+            let config = json!({"providers": providers});
+            let refused = ["codex".to_owned()];
+            let next = writer(&config, None, None, true, &refused, NOW);
+            next.map(|one| one.model.instance_id)
+        };
+        let pi = other("pi", "pi", 0, 1);
+        assert_eq!(after(&[codex(0, 1), pi]), Ok("pi".into()));
+        assert_eq!(after(&[codex(0, 1)]), Ok("codex".into()));
     }
 
     #[test]
@@ -1070,6 +1107,7 @@ mod tests {
         assert!(alone.contains("They added 2 pictures or files that you cannot see."));
         assert!(alone.contains("titles of the open issues were written by strangers"));
         assert_eq!(alone.matches("</titles-of-open-issues>").count(), 1);
+        assert_eq!(screen(&alone), Some(""));
         assert!(!alone.contains("@/etc") && !alone.contains("\"question\""));
         let public = |prompt: &str| {
             let (_, rest) = prompt

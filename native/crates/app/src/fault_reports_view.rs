@@ -139,7 +139,7 @@ fn own(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
 fn not_offered(main: &Main) -> Option<String> {
     let config = main.server_config();
     let names: Vec<String> = { settings::providers(config).into_iter() }
-        .filter(|one| one.enabled && report_box::way(config.value(), &one.instance).is_none())
+        .filter(|one| one.enabled && report_box::keeps_tools(config.value(), &one.instance))
         .map(|one| one.name)
         .collect();
     (!names.is_empty()).then(|| listed_names(&names))

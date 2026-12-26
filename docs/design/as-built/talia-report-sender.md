@@ -22,7 +22,14 @@ Measured in December 2026 with the real programs against a model on this machine
 | Pi 0.84.4 | none | none |
 | An API with the person's own key | none | none |
 
-What Codex offers differs by version and model, so it is not trusted: before each report the same command runs against a model in this process, and any other tool refuses the report (`talia-codex/src/text/bare.rs`).
+What Codex offers differs by version, model and sign-in (`talia-codex/src/text/bare.rs`):
+
+- Only a version in `MEASURED` is asked. Notes and history come with a ChatGPT sign-in, which the look below does not have; that both are off was found in the source of 0.180.0 and by a run with a made-up sign-in, which asked for no notes any more (that run did not get as far as the list of tools). **A new version of Codex writes no reports until somebody did both for it and added it**, and says so.
+- Before each report the same command runs against a model in this process, without a sign-in. Any other tool, for example by the person's settings, refuses the report.
+- `$name` in a question loads that skill of the person, and a stranger can write it in a title: the `$` is set apart.
+- The person's instructions for all their work (`AGENTS.md` in Codex's folder) have no switch, so the model reads them. The text is checked and read as every other.
+
+Measuring with a made-up sign-in is not free of the network: Codex asks OpenAI for the account's address past a proxy. Set `chatgpt_base_url` to this machine first.
 
 Not offered: Muse, Antigravity, Cursor, fx and agents that were added, which bring tools of their own that nothing here can take away. No report was written with a real account of Codex, OpenCode or Pi.
 

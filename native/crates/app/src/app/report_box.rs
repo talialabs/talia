@@ -68,6 +68,8 @@ pub struct State {
     instead: bool,
     /// The server knows no other way than Claude.
     only_claude: bool,
+    /// Those that were asked without tools and wrote nothing: another one goes first.
+    refused: Vec<String>,
 }
 
 /// Where the words come from that a model without tools writes a report of.
@@ -242,6 +244,17 @@ impl Report {
             Kind::User { text, .. } => Some(text.as_str()),
             _ => None,
         })
+    }
+
+    /// How many pictures and files the agent was given.
+    fn attached(&self) -> usize {
+        let items = self.view.iter().flat_map(|view| view.items.iter());
+        { items }
+            .find_map(|item| match &item.kind {
+                Kind::User { attachments, .. } => Some(attachments.len()),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     /// What it is called in the box: its title, or how the person's words begin.
@@ -456,7 +469,14 @@ impl Main {
         let config = self.server_config().value();
         let chosen = self.report_choice().filter(|_| !self.report_box.instead);
         let configured = start::configured_model(config, project);
-        rules::writer(config, chosen.as_ref(), configured, alone, now)
+        rules::writer(
+            config,
+            chosen.as_ref(),
+            configured,
+            alone,
+            &self.report_box.refused,
+            now,
+        )
     }
 
     /// What this server calls a provider or a model API.
@@ -476,7 +496,14 @@ impl Main {
             let choice = self.report_choice().filter(|_| chosen);
             let alone = !self.report_box.only_claude;
             let configured = start::configured_model(config, "");
-            rules::writer(config, choice.as_ref(), configured, alone, now)
+            rules::writer(
+                config,
+                choice.as_ref(),
+                configured,
+                alone,
+                &self.report_box.refused,
+                now,
+            )
         };
         match writer(!self.report_box.instead) {
             Ok(writer) if writer.alone => Some(Note::Alone(format!(
@@ -531,7 +558,8 @@ impl Main {
     fn report_stand_in(&self, now: Millis) -> Option<Writer> {
         let config = self.server_config().value();
         let alone = !self.report_box.only_claude;
-        let writer = rules::writer(config, None, None, alone, now).ok()?;
+        let writer =
+            rules::writer(config, None, None, alone, &self.report_box.refused, now).ok()?;
         writer.alone.then_some(writer)
     }
 
@@ -799,6 +827,7 @@ impl Main {
     /// Has a model without tools write the text. There is no thread: what comes back is kept here
     /// as a text that the person changed is.
     fn write_alone(&mut self, from: From, model: &ModelSelection, prompt: String) {
+        let writer = model.instance_id.clone();
         self.call(rules::write(model, &prompt), move |main, answer| {
             let said = match answer {
                 Ok(said) => rules::written(&said, &prompt),
@@ -806,8 +835,14 @@ impl Main {
             };
             let (public, same) = match said {
                 Ok(written) => written,
-                Err(why) => return main.not_written(&from, why),
+                Err(why) => {
+                    if !main.report_box.refused.contains(&writer) {
+                        main.report_box.refused.push(writer);
+                    }
+                    return main.not_written(&from, why);
+                }
             };
+            main.report_box.refused.retain(|one| *one != writer);
             let thread = format!("{ALONE}{}", main.uuid());
             let kept = format!("{}\n{}", public.title, public.body);
             main.keep_report_words(&rules::changed_key(&thread), kept);
@@ -826,7 +861,6 @@ impl Main {
                     }
                 }
             }
-            main.check_report(&thread);
         });
     }
 
@@ -836,6 +870,7 @@ impl Main {
             From::Stopped(thread, turn) => {
                 if let Some(one) = self.report_mut(thread) {
                     one.replied = None;
+                    one.asked_again = false;
                     one.not_asked = Some((turn.clone(), format!("Not written. {why}")));
                 }
             }
@@ -844,24 +879,29 @@ impl Main {
 
     /// The words of a report that stopped go to a model without tools.
     fn write_stopped_alone(&mut self, thread: &str, model: ModelSelection) {
-        let around = Around {
-            app: super::releases::built_as().map(str::to_owned),
-            screen: "not known any more".to_owned(),
-            source: false,
-        };
         let Some(one) = self.report_mut(thread) else {
             return;
         };
-        let Some(words) = one.prompt().and_then(rules::words).map(str::to_owned) else {
+        let asked = one.prompt();
+        let Some(words) = asked.and_then(rules::words).map(str::to_owned) else {
             return;
         };
+        let around = Around {
+            app: super::releases::built_as().map(str::to_owned),
+            screen: { asked.and_then(rules::screen) }
+                .unwrap_or("unknown")
+                .to_owned(),
+            source: false,
+        };
+        let unseen = one.attached();
         let turn = one.turn();
         one.replied = Some(turn.clone());
+        one.asked_again = true;
         one.not_asked = None;
         let from = From::Stopped(thread.to_owned(), turn);
         self.call(rules::look(), move |main, answer| match answer {
             Ok(look) if rules::writes_alone(&look) => {
-                let prompt = rules::prompt_alone(&words, &around, &look, 0);
+                let prompt = rules::prompt_alone(&words, &around, &look, unseen);
                 main.write_alone(from, &model, prompt);
             }
             Ok(_) => {
@@ -886,6 +926,11 @@ impl Main {
             if self.report_mut(&thread).is_none() {
                 let report = self.kept_report(&thread);
                 self.report_box.all.push(report);
+            }
+            // No thread of it says that the connection is there.
+            let unseen = |one: &mut Report| one.looked_at.is_none() && !one.checking;
+            if self.report_mut(&thread).is_some_and(unseen) {
+                self.check_report(&thread);
             }
         }
     }

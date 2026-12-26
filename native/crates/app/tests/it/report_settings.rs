@@ -92,7 +92,7 @@ fn the_page_says_who_writes_and_who_cannot() {
     let mut runtime = scene("settings-reports-writer");
     assert_eq!(main_of(&runtime).report_choice(), Some(codex()));
     assert!(said(&runtime).contains("Not offered: Muse."));
-    press(&mut runtime, "report-writer-model");
+    press(&mut runtime, "report-writer-model-trigger");
     let words = said(&runtime);
     for offered in [
         "Any with usage left",
@@ -230,7 +230,6 @@ fn at_its_limit_another_one_writes_only_after_a_press() {
     // That was for this one report.
     assert_eq!(main_of(&runtime).report_choice(), Some(codex()));
     press(&mut runtime, "report-button");
-    press(&mut runtime, "report-back");
     assert!(said(&runtime).contains("Codex is at its usage limit."));
 }
 
@@ -285,4 +284,50 @@ fn a_report_of_another_server_is_found_there_too() {
     assert!(said(&runtime).contains("One needs you."));
     press(&mut runtime, "report-write");
     assert!(there(&runtime, "report-file"), "{}", said(&runtime));
+}
+
+/// The connection is replaced while another program writes: no answer comes, so it can be tried
+/// again, and only then.
+#[test]
+fn a_replaced_connection_ends_the_wait_for_another_program() {
+    let mut runtime = scene("report-no-room");
+    let mut config = accounts(100);
+    let codex = writers()["providers"][1].clone();
+    let providers = config["providers"].as_array_mut().expect("the accounts");
+    providers.push(codex);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    // Words in the message field of the thread itself end no wait.
+    main.keep_draft(READY, "My own words".into());
+    settle(&mut runtime);
+    press(&mut runtime, "report-again");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.report_tick(talia_native::scenes::NOW);
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("An agent is writing the issue."));
+    runtime.update(|app, _| app.replace_scripted());
+    settle(&mut runtime);
+    assert!(!said(&runtime).contains("An agent is writing the issue."));
+}
+
+/// "Any" does not ask the same one again that has just written nothing.
+#[test]
+fn any_goes_on_with_another_one_after_a_refusal() {
+    let mut runtime = with_codex(10);
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let all = config["providers"].as_array_mut().expect("providers");
+    all.retain(|one| one["driver"] != "claudeAgent");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    main.choose_report_writer(None);
+    settle(&mut runtime);
+    press(&mut runtime, "report-send");
+    answer(&mut runtime, LOOK, Ok(new_look()));
+    answer(&mut runtime, WRITE, Ok(json!({"why": "It could act."})));
+    press(&mut runtime, "report-button");
+    assert!(said(&runtime).contains("OpenCode writes it from your words only."));
+    press(&mut runtime, "report-send");
+    answer(&mut runtime, LOOK, Ok(new_look()));
+    let (_, call) = asked(&runtime, WRITE).pop().expect("a call");
+    assert_eq!(call.payload["selection"]["instanceId"], "opencode");
 }

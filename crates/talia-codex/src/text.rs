@@ -293,6 +293,10 @@ async fn write(
         instance,
         cwd: &cwd,
     };
+    let measured = match no_tools {
+        true => Some(job.measured().await?),
+        false => None,
+    };
     let servers = job.servers().await?;
     let mut own = EXEC.of(&instance.settings.launch_args);
     if no_tools {
@@ -302,6 +306,13 @@ async fn write(
     let selection = &question.selection;
     let custom = &instance.settings.custom_models;
     let (model, fell_back) = model(catalog, custom, selection.model.as_str());
+    if no_tools && model != selection.model.as_str() {
+        // A person chose it, and nothing takes its place by itself.
+        return Err(format!(
+            "This Codex account does not have the model {} now. Choose another one.",
+            selection.model
+        ));
+    }
     // The options were chosen for another model.
     let chosen = (!fell_back).then_some(selection);
     let effort = chosen.and_then(|it| params::text_option(it, "reasoningEffort"));
@@ -368,7 +379,11 @@ async fn write(
     }
     args.push("-".to_owned());
 
-    let ran = job.run(args, &question.prompt).await;
+    let prompt = match no_tools {
+        true => bare::without_skills(&question.prompt),
+        false => question.prompt.clone(),
+    };
+    let ran = job.run(args, &prompt).await;
     let ran = ran.map_err(|error| match &error {
         Error::Spawn { cause, .. } if cause.kind() == std::io::ErrorKind::NotFound => {
             "Codex CLI (`codex`) is required but not available on PATH.".to_owned()
@@ -386,6 +401,10 @@ async fn write(
         } else {
             format!("Codex CLI command failed: {detail}")
         });
+    }
+    // Another one was put in its place meanwhile: nobody knows which was asked.
+    if measured.is_some() && job.version().await != measured {
+        return Err("Codex was updated meanwhile. Try again.".to_owned());
     }
     let answer = tokio::fs::read_to_string(&output).await;
     let answer = answer.map_err(|_| "Failed to read Codex output file.".to_owned())?;

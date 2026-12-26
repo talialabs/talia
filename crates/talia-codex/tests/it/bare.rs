@@ -8,14 +8,14 @@ use talia_kernel::{TextGenerator as _, TextQuestion};
 
 use crate::codex::{factory_with, from};
 
-const WORDS: &str = "What a person wrote.";
+const WORDS: &str = "What a person wrote about $deploy.";
 const SCRIPT: &str = r##"#!/bin/bash
 dir=$(dirname "$0")
 all="$*"
 case $all in
 *"debug models"*) cat "$dir/models"; exit ;;
 *"mcp list"*) echo '[]'; exit ;;
---version) echo 'codex-cli 0.180.0'; exit ;;
+--version) echo "codex-cli $(cat "$dir/version")"; exit ;;
 esac
 input=$(cat)
 if [[ $all =~ model_providers.talia_look=.*http://127.0.0.1:([0-9]+)/v1 ]]; then
@@ -44,12 +44,17 @@ struct Asked {
 }
 
 async fn ask(offers: Option<&Value>, models: &str) -> Asked {
+    ask_one(offers, models, "0.180.0", "mine").await
+}
+
+async fn ask_one(offers: Option<&Value>, models: &str, version: &str, model: &str) -> Asked {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path();
     let program = dir.join("codex");
     std::fs::write(&program, SCRIPT).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
     std::fs::write(dir.join("models"), models).unwrap();
+    std::fs::write(dir.join("version"), version).unwrap();
     if let Some(offers) = offers {
         std::fs::write(dir.join("offers"), offers.to_string()).unwrap();
     }
@@ -64,7 +69,7 @@ async fn ask(offers: Option<&Value>, models: &str) -> Asked {
             "binaryPath": program, "customModels": ["mine"],
             "launchArgs": "--strict-config --enable shell_tool -c features.shell_tool=true",
         } }),
-        selection: from(json!({ "instanceId": "codex", "model": "mine" })),
+        selection: from(json!({ "instanceId": "codex", "model": model })),
         cwd: dir.display().to_string(),
         prompt: WORDS.to_owned(),
         attachments: Vec::new(),
@@ -98,7 +103,9 @@ const MODELS: &str = r#"{"models":[{"slug":"mine","shell_type":"unified_exec"}]}
 async fn a_codex_without_tools_is_asked() {
     let asked = ask(Some(&only_the_harmless_one()), MODELS).await;
     assert_eq!(asked.answer, Ok(json!({ "title": "Written" })));
-    assert_eq!(asked.words.as_deref(), Some(WORDS));
+    // A stranger's `$name` would load that skill.
+    let words = asked.words.as_deref();
+    assert_eq!(words, Some("What a person wrote about $ deploy."));
     assert_ne!(asked.looked, WORDS);
     assert!(asked.has_models);
     let args: Vec<&str> = asked.args.lines().collect();
@@ -107,6 +114,8 @@ async fn a_codex_without_tools_is_asked() {
     let last = |what: &str| args.iter().rposition(|arg| *arg == what);
     assert!(last("features.shell_tool=false") > last("features.shell_tool=true"));
     assert!(last("features.shell_tool=false") > last("shell_tool"));
+    assert!(args.contains(&"features.context_management=false"));
+    assert!(args.contains(&"notify=[]"));
     assert!(args.contains(&"web_search=\"disabled\""));
     assert!(!asked.args.contains("talia_look"));
 }
@@ -132,4 +141,15 @@ async fn a_codex_with_any_tool_is_not_asked() {
     let asked = ask(Some(&only_the_harmless_one()), "error").await;
     assert!(asked.answer.is_err());
     assert_eq!(asked.words, None);
+}
+
+/// What an unknown one offers with a sign-in cannot be seen, and another model
+/// than the chosen one is not taken.
+#[tokio::test]
+async fn another_version_or_model_is_not_asked() {
+    let offers = only_the_harmless_one();
+    let asked = ask_one(Some(&offers), MODELS, "0.181.0", "mine").await;
+    let why = asked.answer.unwrap_err();
+    assert!(why.contains("This one is 0.181.0."), "{why}");
+    assert_eq!((asked.words, &*asked.looked), (None, ""));
 }

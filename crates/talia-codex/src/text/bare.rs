@@ -2,13 +2,18 @@
 //! wrote (a report about talia). talia's own, not upstream's.
 //!
 //! No switch of Codex takes all tools away, and which ones a model is offered
-//! differs by version and by model. So two things are done: every tool that can
-//! be turned off is ([`FLAGS`], [`without_tools`]), and then **the same command
-//! is run against a model that is this program**, on this machine, which reads
-//! what Codex would offer ([`look`]). Anything but the one tool that is known to
-//! do nothing in `codex exec` refuses the question, and so does everything that
-//! cannot be read. Measured with 0.180.0; an older or newer one that is
-//! different is refused and not trusted.
+//! differs by version, model, provider and sign-in. So three things are done:
+//!
+//! 1. Only a version that was measured, and whose source was read for this, is
+//!    asked at all ([`MEASURED`]): what depends on the sign-in cannot be seen
+//!    from here.
+//! 2. Every tool that can be turned off is ([`FLAGS`], [`without_tools`]).
+//! 3. The same command is run against a model that is this program, on this
+//!    machine, which reads what Codex would offer with the person's settings
+//!    ([`Job::look`]). Anything but the one tool that is known to do nothing in
+//!    `codex exec` refuses the question, and so does what cannot be read.
+//!
+//! It runs with `-s read-only` as every text does.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -27,14 +32,21 @@ use super::Job;
 const LIMIT: Duration = Duration::from_secs(30);
 const MOST: usize = 16 * 1024 * 1024;
 const MOST_HEAD: usize = 64 * 1024;
+/// The versions that were measured without tools and read for tools that come
+/// with a sign-in (`docs/design/as-built/talia-report-sender.md` says how).
+const MEASURED: [&str; 1] = ["0.180.0"];
 /// Asks the person something. There is none in `codex exec`, which says so to
-/// the model.
-const HARMLESS: &str = "request_user_input";
-const REFUSED: &str = "This Codex cannot be kept from its tools, so it writes no reports. Update Codex, or choose another provider.";
+/// the model. Newer models get it in a group.
+const HARMLESS: [&str; 2] = [
+    "function request_user_input",
+    "message_user/function request_user_input",
+];
+const REFUSED: &str =
+    "This Codex cannot be kept from its tools, so it writes no reports. Choose another provider.";
 
 /// Every feature that brings a tool. One that a version does not know is
 /// ignored by it.
-pub(super) const FLAGS: [&str; 16] = [
+pub(super) const FLAGS: [&str; 20] = [
     "features.shell_tool=false",
     "features.unified_exec=false",
     "features.multi_agent=false",
@@ -49,8 +61,17 @@ pub(super) const FLAGS: [&str; 16] = [
     "features.in_app_browser=false",
     "features.plugins=false",
     "features.apps=false",
+    // Notes and history: only with a ChatGPT sign-in, so [`Job::look`] does not
+    // see them.
+    "features.context_management=false",
+    "features.token_budget=false",
+    // Switches that OpenAI sets from afar.
+    "features.statsig_gates=false",
     "web_search=\"disabled\"",
-    // The person's own instructions for work are not for a public text.
+    // It would be told the whole question.
+    "notify=[]",
+    // Instructions for the work in a project. Those for all of the person's
+    // work (`AGENTS.md` in Codex's folder) have no switch.
     "project_doc_max_bytes=0",
 ];
 
@@ -66,6 +87,8 @@ fn without_tools(models: &str) -> Option<Value> {
             ("apply_patch_tool_type", Value::Null),
             ("experimental_supported_tools", json!([])),
             ("supports_search_tool", json!(false)),
+            ("supports_experimental_context", json!(false)),
+            ("token_budget", Value::Null),
         ] {
             model.insert(key.to_owned(), value);
         }
@@ -73,7 +96,32 @@ fn without_tools(models: &str) -> Option<Value> {
     Some(models)
 }
 
+/// Codex puts the file of a skill into the question where `$its-name` stands in
+/// it, and a stranger can write that.
+pub(super) fn without_skills(prompt: &str) -> String {
+    prompt.replace('$', "$ ")
+}
+
 impl Job<'_> {
+    /// The version of this Codex, if it is one that can be asked without tools.
+    pub(super) async fn measured(&self) -> Result<String, String> {
+        let version = self.version().await.unwrap_or_default();
+        if MEASURED.contains(&version.as_str()) {
+            return Ok(version);
+        }
+        tracing::warn!(version, "this Codex was not measured; no report is written");
+        Err(format!(
+            "Reports are written only by a Codex that was checked to have no tools then: version \
+             {}. This one is {}. Choose another provider.",
+            MEASURED.join(", "),
+            if version.is_empty() {
+                "unknown"
+            } else {
+                &version
+            }
+        ))
+    }
+
     /// Writes the models to `file`, from which the question reads them.
     pub(super) async fn models_without_tools(&self, file: &Path) -> Result<(), String> {
         let refused = |reason: &str| {
@@ -124,7 +172,8 @@ impl Job<'_> {
         };
         let asked = timeout(&*self.host.env.clock, LIMIT, asked).await.flatten();
         let offered = asked.map(|asked| offered(&asked)).unwrap_or_default();
-        if offered.len() == 1 && offered.contains(HARMLESS) {
+        let harmless = |tool: &String| HARMLESS.contains(&tool.as_str());
+        if offered.len() == 1 && offered.iter().all(harmless) {
             return Ok(());
         }
         tracing::warn!(?offered, "Codex has tools; no report is written");
@@ -132,8 +181,8 @@ impl Job<'_> {
     }
 }
 
-/// The names of all tools anywhere in what a model is asked. Newer models get
-/// theirs in the input, in groups.
+/// All tools anywhere in what a model is asked, each with its groups and its
+/// kind. Newer models get theirs in the input, in groups.
 fn offered(asked: &Value) -> BTreeSet<String> {
     fn read(value: &Value, found: &mut BTreeSet<String>) {
         match value {
@@ -141,7 +190,7 @@ fn offered(asked: &Value) -> BTreeSet<String> {
             Value::Object(fields) => {
                 for (key, value) in fields {
                     match value.as_array().filter(|_| key == "tools") {
-                        Some(tools) => tools.iter().for_each(|tool| one(tool, found)),
+                        Some(tools) => tools.iter().for_each(|tool| one(tool, "", found)),
                         None => read(value, found),
                     }
                 }
@@ -149,12 +198,19 @@ fn offered(asked: &Value) -> BTreeSet<String> {
             _ => {}
         }
     }
-    fn one(tool: &Value, found: &mut BTreeSet<String>) {
-        if tool["tools"].is_array() {
-            return read(tool, found);
+    fn one(tool: &Value, groups: &str, found: &mut BTreeSet<String>) {
+        let name = tool["name"].as_str().unwrap_or_default();
+        if let Some(tools) = tool["tools"].as_array() {
+            let groups = format!("{groups}{name}/");
+            // An empty group is nothing that is known.
+            if tools.is_empty() {
+                found.insert(groups);
+                return;
+            }
+            return tools.iter().for_each(|tool| one(tool, &groups, found));
         }
-        let name = tool["name"].as_str().or_else(|| tool["type"].as_str());
-        found.insert(name.unwrap_or("unknown").to_owned());
+        let kind = tool["type"].as_str().unwrap_or("unknown");
+        found.insert(format!("{groups}{kind} {name}"));
     }
     let mut found = BTreeSet::new();
     read(asked, &mut found);
@@ -223,15 +279,27 @@ mod tests {
             {"type": "namespace", "name": "goals", "tools": [{"type": "function", "name": "get_goal"}]},
         ]});
         let found: Vec<String> = offered(&old).into_iter().collect();
-        assert_eq!(found, ["exec_command", "get_goal", "web_search"]);
+        assert_eq!(
+            found,
+            [
+                "function exec_command",
+                "goals/function get_goal",
+                "web_search "
+            ]
+        );
         let new = json!({"input": [{"type": "additional_tools", "tools": [
             {"type": "namespace", "name": "message_user",
                 "tools": [{"type": "function", "name": "request_user_input"}]},
         ]}]});
         let found: Vec<String> = offered(&new).into_iter().collect();
-        assert_eq!(found, [HARMLESS]);
+        assert_eq!(found, [HARMLESS[1]]);
+        // The same name in another group is another tool.
+        let other = json!({"tools": [{"type": "namespace", "name": "mcp__x",
+            "tools": [{"type": "function", "name": "request_user_input"}]}]});
+        let found: Vec<String> = offered(&other).into_iter().collect();
+        assert_eq!(found, ["mcp__x/function request_user_input"]);
         assert!(offered(&json!({"input": "tools"})).is_empty());
-        assert!(offered(&json!({"tools": [{}]})).contains("unknown"));
+        assert!(offered(&json!({"tools": [{}]})).contains("unknown "));
     }
 
     #[test]
@@ -242,6 +310,7 @@ mod tests {
         assert_eq!(models["models"][0]["priority"], 2);
         assert_eq!(models["models"][0]["shell_type"], "disabled");
         assert_eq!(models["models"][0]["tool_mode"], "direct");
+        assert_eq!(models["models"][0]["supports_experimental_context"], false);
         assert!(without_tools("[]").is_none());
         assert!(without_tools("no").is_none());
     }
