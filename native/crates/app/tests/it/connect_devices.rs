@@ -244,7 +244,7 @@ fn a_code_that_changed_is_not_approved_by_the_press_on_the_old_one() {
     let ask = Ask::ApproveDevice {
         link: "first".into(),
     };
-    assert_eq!(asked(&mut runtime, DESK), [ask.clone()]);
+    assert_eq!(asked(&mut runtime, DESK), std::slice::from_ref(&ask));
 
     // The same for the message.
     let mut runtime = machines(true, snapshot(&[first()], &[]), snapshot(&[], &[]));
