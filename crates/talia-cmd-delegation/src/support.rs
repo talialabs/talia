@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talia_kernel::{Decide, DispatchError, Env, Reads, RecordFilter, cause};
 use talia_model::*;
-use talia_provider::{AdapterCatalog, ProviderAdapter};
+use talia_provider::{AdapterCatalog, ProviderAdapter, adapter_missing};
 use talia_rules::provider_turn_for_run;
 
 /// The value of a field that may be absent or `undefined`.
@@ -169,13 +169,16 @@ pub(crate) async fn adapter(
         Some(adapters) => adapters.get(instance).await,
         None => None,
     };
-    found.ok_or_else(|| DispatchError::Adapter {
-        command_id: command.command_id().clone(),
-        provider_instance_id: instance.clone(),
-        cause: Some(cause(match instance.as_str() {
-            "grok" => "The legacy Grok Build ACP integration was retired. Choose another provider to continue.".to_owned(),
-            _ => format!("No orchestration provider adapter is registered for {instance}."),
-        })),
+    found.ok_or_else(|| {
+        let why = match adapters {
+            Some(adapters) => adapters.missing(instance),
+            None => adapter_missing(instance, instance.as_str()),
+        };
+        DispatchError::Adapter {
+            command_id: command.command_id().clone(),
+            provider_instance_id: instance.clone(),
+            cause: Some(cause(why)),
+        }
     })
 }
 

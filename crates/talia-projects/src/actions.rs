@@ -67,7 +67,7 @@ impl ProjectActions for Actions {
         let mutation: ProjectMutation =
             serde_json::from_value(command).map_err(|error| Some(error.to_string()))?;
         let projects = Arc::clone(&self.projects);
-        let done = crate::rpc::apply(projects, Arc::clone(&self.clones), mutation).await;
+        let done = crate::rpc::apply(projects, Arc::clone(&self.clones), mutation, None).await;
         let row = done.map_err(|error| told(&error))?;
         self.shown(&row).await.map_err(|_| None)
     }

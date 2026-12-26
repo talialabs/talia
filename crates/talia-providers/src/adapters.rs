@@ -9,7 +9,7 @@ use serde_json::Value;
 use talia_app::Want;
 use talia_contracts::{ProviderInstanceId, ServerSettings};
 use talia_kernel::{DriverList, SecretReader};
-use talia_provider::{AdapterCatalog, InstanceMetadata, ProviderAdapter};
+use talia_provider::{AdapterCatalog, InstanceMetadata, ProviderAdapter, adapter_missing};
 
 use crate::config::{self, Instance};
 use crate::secrets::{self, Carried, LastRead, Remembered};
@@ -168,6 +168,12 @@ impl AdapterCatalog for Adapters {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
         let instance = self.configured(instance)?;
         self.adapter(&instance).await
+    }
+
+    fn missing(&self, id: &ProviderInstanceId) -> String {
+        let configured = self.configured(id);
+        let driver = configured.as_ref().map_or(id.as_str(), |one| one.driver());
+        adapter_missing(id, driver)
     }
 
     /// With its secrets in, so that a rotated one is a change like any other.

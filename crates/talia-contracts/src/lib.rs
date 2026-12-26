@@ -60,14 +60,15 @@ pub const ADDED_METHODS: &[RpcMethod] = &[
 ];
 
 /// The capabilities that upstream's contract does not have: those that go with
-/// [`ADDED_METHODS`], and the notices on phones (`talia-notices`). The
-/// contract's type of them drops what it does not know, so whoever tells them
-/// adds these after.
+/// [`ADDED_METHODS`], the notices on phones (`talia-notices`), and the pictures
+/// a server keeps as icons (`talia-projects`). The contract's type of them drops
+/// what it does not know, so whoever tells them adds these after.
 pub const ADDED_CAPABILITIES: &[&str] = &[
     "agentSessionImportProgress",
     "agentSessionList",
     "appImport",
     "phoneNotices",
+    "projectIconUploads",
 ];
 
 #[cfg(test)]

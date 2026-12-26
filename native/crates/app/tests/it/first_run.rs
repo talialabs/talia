@@ -654,6 +654,7 @@ fn settings_projects_opens_the_welcome_at_its_projects() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Projects);
     settle(&mut runtime);
+    assert!(says(&runtime, "Brings your past sessions of Claude Code"));
     press(&mut runtime, "import-projects");
     assert_eq!(main_of(&runtime).settings_page(), None);
     assert!(says(&runtime, "Projects"));

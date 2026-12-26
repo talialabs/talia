@@ -10,6 +10,13 @@ server asks about them.
 - The same over HTTP: `GET /api/projects` and `POST /api/projects/mutate`
   (`project/http.ts`). `upstream/http.mjs` records upstream's server answering
   them, `tests/it/http.rs` compares status, headers' framing and body.
+- `faviconUpload` of `project.update`, talia's own (`src/pictures.rs`): the id of a pending upload
+  (`attachments.createUploadUrl`) that becomes the project's icon. The server copies it to
+  `<data>/project-icons/<sha256>.<kind>` and sets that as `faviconPath`, so upstream's web app draws it like any picture
+  outside the project. No new method and no new right: both calls need `orchestration:operate`. The kind is read from the
+  contents, never from the name (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, ICNS, SVG; up to 10 MB); an SVG is served with
+  the policy of every icon. A picture that no project names any more is removed when a project gets another icon or is
+  deleted. Only over RPC, not in `POST /api/projects/mutate`. The capability is `projectIconUploads`.
 - Repository identity (`src/identity/`): upstream's resolver (`git`, `ssh -G`
   for an SSH alias) behind its cache, asked in the background by every read,
   and once for every project when the server starts, as upstream's startup does.

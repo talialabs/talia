@@ -117,6 +117,12 @@ impl Main {
         capabilities["projectOrganization"] == true
     }
 
+    /// The server keeps an uploaded picture as a project's icon; talia's own.
+    pub(crate) fn keeps_project_pictures(&self) -> bool {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        capabilities["projectIconUploads"] == true
+    }
+
     #[must_use]
     pub fn importing_scripts(&self) -> bool {
         self.project_setup.importing

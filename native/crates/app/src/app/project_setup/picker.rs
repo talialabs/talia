@@ -6,6 +6,7 @@ use talia_native_client::project_setup::icon::{self, Chosen};
 
 use super::super::Main;
 use crate::app::notices::Notice;
+use crate::app::project_copies::is_outside;
 
 /// What the picker's three tabs choose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,7 +181,14 @@ impl Main {
         let id = project.id.clone();
         // As it is, also when a newer server keeps what this app cannot read.
         let (picture, icon) = self.icon_choice(project);
-        self.change_icon(&id, picture, icon);
+        match picture {
+            Some(path) if is_outside(&path) => {
+                if !self.still_giving_icon() {
+                    self.spread_picture(&id, path);
+                }
+            }
+            picture => self.change_icon(&id, picture, icon),
+        }
     }
 
     pub(crate) fn give_icon(
@@ -196,13 +204,19 @@ impl Main {
         );
     }
 
-    /// One change of the icon is on its way at a time.
     fn change_icon(&mut self, project: &str, picture: Option<String>, icon: Option<Value>) {
-        if self.giving_icon() {
-            self.notify(Notice::warning("The last icon is still being saved"));
-            return;
+        if !self.still_giving_icon() {
+            self.give_icon_to(project, picture, icon);
         }
-        self.give_icon_to(project, picture, icon);
+    }
+
+    /// One change of the icon is on its way at a time, which is said.
+    fn still_giving_icon(&mut self) -> bool {
+        let giving = self.giving_icon();
+        if giving {
+            self.notify(Notice::warning("The last icon is still being saved"));
+        }
+        giving
     }
 
     /// What the server answered for this picture before may not hold now.

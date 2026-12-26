@@ -188,6 +188,9 @@ fn what_talia_adds_is_no_fault() {
     check("projects.writeFile", &write).unwrap();
     check_refusal("projects.writeFile", "ProjectFileChangedError").unwrap();
     check_refusal("projects.writeFile", "ProjectWriteFileError").unwrap();
+    let picture = json!({"type": "project.update", "commandId": "c", "projectId": "p",
+        "projectIcon": null, "faviconUpload": "pending-1"});
+    check("projects.mutate", &picture).unwrap();
     let icon = json!({"sourcePath": "favicon.svg", "sourceChangedAt": 1_600_000_000_000_i64});
     check_answer("assets.createUrl", &icon, Missing::Allowed).unwrap();
     let step = json!({"type": "progress", "updateId": "u", "targetVersion": "1"});

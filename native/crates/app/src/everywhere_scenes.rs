@@ -93,6 +93,7 @@ fn project(app: &mut App) {
     let give = |main: &mut Main| {
         let mut config = main.server_config().value().clone();
         config["environment"]["capabilities"]["projectOrganization"] = json!(true);
+        config["environment"]["capabilities"]["projectIconUploads"] = json!(true);
         main.set_config(&config);
     };
     if let Some(main) = app.main_mut() {
@@ -102,6 +103,16 @@ fn project(app: &mut App) {
     }
     if let Some(tower) = app.scripted_aside("env-tower") {
         give(tower);
+    }
+}
+
+/// "Desk" has a picture that was chosen before servers kept such pictures.
+fn picture(app: &mut App) {
+    project(app);
+    if let Some(main) = app.main_mut() {
+        let shell = std::sync::Arc::make_mut(&mut main.view.shell);
+        let project = std::sync::Arc::make_mut(&mut shell.projects[0]);
+        project.favicon_path = Some("/srv/pictures/mark.png".to_owned());
     }
 }
 
@@ -143,5 +154,6 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-everywhere-devices", devices),
     ("settings-everywhere-maintenance", maintenance),
     ("settings-everywhere-project", project),
+    ("settings-everywhere-picture", picture),
     ("settings-everywhere-actions", actions),
 ];
