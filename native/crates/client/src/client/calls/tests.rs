@@ -81,6 +81,7 @@ pub(in crate::client) fn worker() -> (
         posting: Default::default(),
         hurried: false,
         unapproved: 0,
+        installation: None,
     };
     (worker, actions, said)
 }
@@ -502,6 +503,42 @@ async fn each_action_types_its_own_command() {
         }
     }
     assert_eq!(typed, [(1, json!(" one\r")), (2, json!(" two\r"))]);
+}
+
+/// An older talia leaves out of its configuration what its description says.
+#[tokio::test]
+async fn how_a_server_was_installed_is_known_although_its_configuration_leaves_it_out() {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut link, _server) = link().await;
+    let installation = json!({"kind": "talia", "release": "0.1.0-rehearsal.36"});
+    worker.installation = Some(installation.clone());
+    let follow = Follow::always(crate::settings::SUBSCRIBE, json!({}));
+    let follow = Action::Follow { number: 1, follow };
+    assert!(worker.act(&mut link, follow).await.is_ok());
+    let request = worker.followed[0].request.expect("asked");
+    let event = |capabilities: Value| {
+        let config = json!({"environment": {"capabilities": capabilities}});
+        let event = json!({"version": 1, "type": "snapshot", "config": config});
+        RawValue::from_string(event.to_string()).expect("JSON")
+    };
+    let newer = json!({"kind": "talia", "release": "0.1.0-rehearsal.40"});
+    let events = [
+        event(json!({})),
+        event(json!({"serverInstallation": newer})),
+    ];
+    assert!(worker.follow_values(request, &events));
+    let heard = loop {
+        let event = said.try_recv().expect("the events");
+        if let Event::Streamed { news, .. } = event
+            && let News::Values(values) = news
+        {
+            break values;
+        }
+    };
+    let of = |event: &Value| {
+        event["config"]["environment"]["capabilities"]["serverInstallation"].clone()
+    };
+    assert_eq!([of(&heard[0]), of(&heard[1])], [installation, newer]);
 }
 
 /// The answer to the call with this number, and what was answered before it.

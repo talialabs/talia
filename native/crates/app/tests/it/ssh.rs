@@ -38,12 +38,12 @@ fn read_it(runtime: &mut Runtime<App>) {
 }
 
 /// The scripted `ssh`, the other machine's home folder and this one's.
-struct Machines {
+pub(crate) struct Machines {
     folder: tempfile::TempDir,
 }
 
 impl Machines {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let at = folder.path();
         for part in ["there/.local/share/talia-app", "here/.ssh", "temp"] {
@@ -63,14 +63,14 @@ impl Machines {
     }
 
     /// What `ssh` asks, in turn, and the answer each wants.
-    fn asks(&self, asks: &[[&str; 2]]) {
+    pub(crate) fn asks(&self, asks: &[[&str; 2]]) {
         let at = self.folder.path();
         let scenario = json!({ "home": at.join("there"), "asks": asks });
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
 
     /// Ends the signed-in connection from outside, as a network that went does.
-    fn break_off(&self) {
+    pub(crate) fn break_off(&self) {
         let master = std::fs::read_to_string(self.folder.path().join("master")).expect("a master");
         let ended = std::process::Command::new("kill")
             .arg(master)
@@ -79,7 +79,11 @@ impl Machines {
         assert!(ended.success());
     }
 
-    fn open(&self, store: &Store) -> Runtime<App> {
+    pub(crate) fn there(&self) -> std::path::PathBuf {
+        self.folder.path().join("there")
+    }
+
+    pub(crate) fn open(&self, store: &Store) -> Runtime<App> {
         let host = host_with(store.clone(), clock);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         let at = self.folder.path();
@@ -135,13 +139,13 @@ fn asked(runtime: &Runtime<App>) -> bool {
     runtime.state.ssh.asked().is_some()
 }
 
-fn connected(runtime: &Runtime<App>) -> bool {
+pub(crate) fn connected(runtime: &Runtime<App>) -> bool {
     let main = runtime.state.main();
     main.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }))
 }
 
 /// A machine added by its password and shown: its id.
-fn added(runtime: &mut Runtime<App>) -> String {
+pub(crate) fn added(runtime: &mut Runtime<App>) -> String {
     ask(runtime);
     answer(runtime);
     until(runtime, "the machine's screen", connected);

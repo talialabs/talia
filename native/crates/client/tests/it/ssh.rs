@@ -112,12 +112,12 @@ fn a_machine_is_saved_under_no_address_and_without_a_secret() {
 }
 
 /// The scripted `ssh`, and the folder that is the other machine.
-struct Scripted {
+pub(crate) struct Scripted {
     folder: tempfile::TempDir,
 }
 
 impl Scripted {
-    fn new(scenario: Value) -> Self {
+    pub(crate) fn new(scenario: Value) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let home = folder.path().join("there");
         std::fs::create_dir_all(home.join(".local/share/talia-app")).expect("a folder");
@@ -132,7 +132,7 @@ impl Scripted {
         Self { folder }
     }
 
-    fn there(&self) -> PathBuf {
+    pub(crate) fn there(&self) -> PathBuf {
         self.folder.path().join("there")
     }
 
@@ -142,7 +142,7 @@ impl Scripted {
         self
     }
 
-    fn options(&self) -> Options {
+    pub(crate) fn options(&self) -> Options {
         Options {
             ssh: self.folder.path().join("ssh"),
             config: None,
@@ -152,7 +152,7 @@ impl Scripted {
     }
 
     /// Each time `ssh` was run, with its arguments.
-    fn runs(&self) -> Vec<Vec<String>> {
+    pub(crate) fn runs(&self) -> Vec<Vec<String>> {
         self.calls()
             .lines()
             .map(|line| serde_json::from_str(line).expect("arguments"))
@@ -188,7 +188,7 @@ fn stop_recorded(home: &Path) {
 }
 
 /// Goes on until it is connected or not, answering each question with what `answer` says.
-fn connect(
+pub(crate) fn connect(
     options: &Options,
     target: &Target,
     mut answer: impl FnMut(Kind, &str) -> String,
@@ -498,7 +498,7 @@ fn given_up_at_a_question_nothing_is_left() {
 }
 
 /// An `sshd` of this test's own, for the real `ssh`. It listens on `127.0.0.1` only.
-struct Sshd {
+pub(crate) struct Sshd {
     folder: tempfile::TempDir,
     server: std::process::Child,
     port: u16,
@@ -512,11 +512,11 @@ impl Drop for Sshd {
     }
 }
 
-const PHRASE: &str = "a phrase of the test";
+pub(crate) const PHRASE: &str = "a phrase of the test";
 
 impl Sshd {
     /// None where there is no `sshd`.
-    fn start() -> Option<Self> {
+    pub(crate) fn start() -> Option<Self> {
         let program = Path::new("/usr/sbin/sshd");
         if !program.exists() {
             eprintln!("no sshd here: the real ssh is not tried");
@@ -592,7 +592,11 @@ impl Sshd {
         Some(sshd)
     }
 
-    fn options(&self) -> Options {
+    pub(crate) fn there(&self) -> PathBuf {
+        self.folder.path().join("there")
+    }
+
+    pub(crate) fn options(&self) -> Options {
         Options {
             config: Some(self.folder.path().join("ssh_config")),
             temp: self.folder.path().join("temp"),

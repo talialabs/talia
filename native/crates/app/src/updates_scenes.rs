@@ -98,6 +98,24 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         app.everything.open = true;
         app.everything.unfolded = Some(true);
     }),
+    ("updates-ssh", over_ssh),
+    ("updates-ssh-running", over_ssh_run),
+    ("updates-ssh-failed", |app| {
+        over_ssh_run(app);
+        back(app, "lighthouse");
+        let why = "talia 1a2b3c4, release 0.1.0-rehearsal.40 does not start:\nThe port is taken.\n\
+                   The version before runs again.";
+        if let Some(main) = app.server_mut("harbour")
+            && let Some(number) = main.updates.run().map(|run| run.number())
+        {
+            main.failed_over_ssh(number, why.to_owned());
+        }
+    }),
+    ("updates-ssh-done", |app| {
+        over_ssh_run(app);
+        back(app, "lighthouse");
+        back(app, "harbour");
+    }),
     ("update-running", |app| {
         running(app, false);
     }),
@@ -252,13 +270,10 @@ fn offered_talia(app: &mut App, dark: bool, (this, own): (&str, &str), others: &
 /// Four machines are behind, and so is this app where it is of the old release. One of them cannot
 /// update itself.
 fn machines(app: &mut App, dark: bool, this: &str) {
-    let by_hand = json!({"kind": "talia", "release": OLD, "cannotUpdate": "talia was started by \
-        hand there, not as its background service. Stop it, run `talia update` on that machine, \
-        and start it again."});
     let others = [
         ("Harbour", updates_to_newest(OLD)),
         ("Attic", updates_to_newest("0.1.0-rehearsal.30")),
-        ("Workshop", by_hand),
+        ("Workshop", by_hand()),
     ];
     offered_talia(app, dark, (this, OLD), &others);
     let mut ready = Update::new(this, true, true);
@@ -274,6 +289,41 @@ fn machines(app: &mut App, dark: bool, this: &str) {
     }
     app.everything.open = true;
     app.everything.unfolded = Some(true);
+}
+
+/// What a server says of itself that is of the old release and that somebody has started.
+fn by_hand() -> Value {
+    json!({"kind": "talia", "release": OLD, "cannotUpdate": "talia was started by hand there, not \
+        as its background service. Stop it, run `talia update` on that machine, and start it \
+        again."})
+}
+
+/// Two were started by hand. "Harbour" was by this app, over SSH, which is new already.
+fn over_ssh(app: &mut App) {
+    let others = [("Harbour", by_hand()), ("Workshop", by_hand())];
+    offered_talia(app, false, (NEW, OLD), &others);
+    app.updater.show(Update::new(NEW, true, true), None);
+    app.ssh.assume_ours("harbour");
+    app.aim_servers();
+    for id in ["lighthouse", "harbour", "workshop"] {
+        if let Some(main) = app.server_mut(id) {
+            session(main);
+        }
+    }
+    app.everything.open = true;
+    app.everything.unfolded = Some(true);
+}
+
+/// "Update" was pressed: one restarts, and the machine of the other fetches the new version.
+fn over_ssh_run(app: &mut App) {
+    over_ssh(app);
+    app.update_everything();
+    accepts(app, "lighthouse");
+    if let Some(main) = app.server_mut("harbour")
+        && let Some(number) = main.updates.run().map(|run| run.number())
+    {
+        main.taken_over_ssh(number, "harbour".to_owned());
+    }
 }
 
 /// "Update" was pressed: one still downloads, one installs, and one restarts.

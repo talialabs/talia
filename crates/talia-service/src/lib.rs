@@ -9,6 +9,7 @@
 //! it has shown them.
 
 mod ahead;
+mod by_hand;
 mod called;
 mod command;
 mod ensure;
@@ -41,6 +42,7 @@ use std::time::Duration;
 use talia_prims::{Clock, DateTimeUtc};
 
 pub use crate::ahead::SPEAKS;
+pub use crate::by_hand::{Process, Serves, Start, TakeOver};
 pub use crate::called::Called;
 pub use crate::command::misplaced;
 pub use crate::ensure::{Ensured, ensure};
@@ -131,6 +133,19 @@ pub enum Command {
     /// The end of the update with this id that somebody pressed for: only a
     /// server asks for it (`press.rs`).
     Finish(String),
+    /// The same for a server that somebody started by hand, with this data
+    /// folder (`by_hand.rs`).
+    FinishByHand {
+        id: String,
+        base_dir: PathBuf,
+    },
+    /// The end of an update over SSH: only the app's script asks for it.
+    TakeOver(TakeOver),
+    /// The rest of an update of the server with this data folder, whose program
+    /// was killed: the same.
+    FinishLeft {
+        base_dir: PathBuf,
+    },
     /// Keep the server's memory when agents fill the machine's.
     Protect(Protect),
     /// `talia install`: the command `talia`.
@@ -179,6 +194,8 @@ pub struct Around {
     /// Whether the control group of this process is the service's. launchd has
     /// none: there its parents say it.
     pub inside: bool,
+    /// The server that an update replaces, when no service manager runs it.
+    pub by_hand: Option<Arc<Process>>,
     /// Where `systemctl`, `launchctl` and the like are looked for. None: the `PATH` of
     /// this process.
     pub path: Option<OsString>,
@@ -309,6 +326,11 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::RemoveAll { yes } => return command::uninstall(around, yes).await,
         Command::Fetch(fetch) => return fetch::run(&fetch, around).await,
         Command::Finish(id) => return press::finish(&id, around).await,
+        Command::FinishByHand { id, base_dir } => {
+            return by_hand::finish(&id, &base_dir, around).await;
+        }
+        Command::TakeOver(ask) => return by_hand::take_over(&ask, around).await,
+        Command::FinishLeft { base_dir } => return by_hand::finish_left(&base_dir, around).await,
         _ => {}
     }
     let installs = matches!(command, Command::Install(_) | Command::Up(_));
@@ -336,7 +358,10 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::AddCommand
         | Command::RemoveAll { .. }
         | Command::Fetch(_)
-        | Command::Finish(_) => Ok(String::new()),
+        | Command::Finish(_)
+        | Command::FinishByHand { .. }
+        | Command::FinishLeft { .. }
+        | Command::TakeOver(_) => Ok(String::new()),
     }
 }
 
@@ -436,6 +461,22 @@ impl Service<'_> {
         self.around.command(words)
     }
 
+    /// The command that starts talia again when it has ended.
+    fn start_command(&self) -> String {
+        match &self.manager {
+            Manager::ByHand(detached) => self.command(&detached.command()),
+            _ => self.command("service restart"),
+        }
+    }
+
+    /// The command that says how it is.
+    fn status_command(&self) -> String {
+        match &self.manager {
+            Manager::ByHand(_) => self.command("status"),
+            _ => self.command("service status"),
+        }
+    }
+
     /// The command that prints a way in to this service.
     fn pair(&self, options: &Install) -> String {
         let folder = self.around.folder_words(options);
@@ -485,6 +526,9 @@ impl Service<'_> {
     /// The installed unit. An error for one that `install` did not write, and for
     /// one of another home.
     fn installed(&self) -> Result<Option<Install>, Refused> {
+        if let Manager::ByHand(detached) = &self.manager {
+            return Ok(Some(detached.options()));
+        }
         self.refuse_other_home()?;
         let path = self.manager.unit();
         match std::fs::read_to_string(&path) {
@@ -609,7 +653,7 @@ impl Service<'_> {
         let mut port = options.port;
         if let Some(ours) = ours
             && is_ours
-            && record.is_some_and(|record| record.port == port)
+            && record.is_some_and(|record| port == 0 || record.port == port)
         {
             if ours.host == options.host {
                 return Ok(());
@@ -966,7 +1010,7 @@ impl Service<'_> {
         format!(
             "talia is still starting after a minute, as it does when it changes a large database. \
              `{}` says when it is ready.",
-            self.command("service status")
+            self.status_command()
         )
     }
 

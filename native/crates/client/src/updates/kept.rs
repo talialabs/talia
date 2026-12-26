@@ -101,6 +101,7 @@ mod tests {
                 to: "0.2.0".to_owned(),
                 talia: true,
                 until: 5,
+                ssh: false,
             }),
             ..failed.clone()
         };
