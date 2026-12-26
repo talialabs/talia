@@ -1,0 +1,208 @@
+use serde_json::Value;
+
+use super::super::label_as;
+use super::*;
+
+const CONNECT: &str =
+    "https://0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.connect.invalid";
+
+/// The address talia saves for one of the script's.
+fn saved(address: &str) -> String {
+    match address {
+        "connect" => CONNECT.to_owned(),
+        "ssh" => "http://0123456789abcdef.ssh.invalid".to_owned(),
+        _ => address.to_owned(),
+    }
+}
+
+/// Address, whether it was found, and what it is called, of the whole list.
+fn listed(own: &[String], told: &FoundWays) -> Vec<(String, bool, String)> {
+    let mut all: Vec<_> = { own.iter() }
+        .map(|way| (way.clone(), false, super::super::label(way)))
+        .collect();
+    for (at, one) in told.among(own) {
+        let label = label_as(&one.origin, one.kind());
+        all.insert(at, (one.origin.clone(), true, label));
+    }
+    all
+}
+
+#[test]
+fn what_a_machine_tells_goes_among_the_ways_as_upstreams() {
+    let said = include_str!("../../../tests/upstream/expected/routes_found.json");
+    let said: Value = serde_json::from_str(said).unwrap();
+    let cases = said["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let own: Vec<String> = { case["saved"].as_array().unwrap().iter() }
+            .map(|one| saved(one.as_str().unwrap()))
+            .collect();
+        // Nothing is taken over SSH, which the worker sees to.
+        let opens = case["over"] == "connect";
+        let mut told = FoundWays::default();
+        for step in case["steps"].as_array().unwrap() {
+            let before = listed(&own, &told);
+            if opens {
+                told.hear(&step["told"], CONNECT, true);
+            }
+            let mut now = listed(&own, &told);
+            let routes = step["routes"].as_array().unwrap();
+            // Upstream uses the number of a network that may be any, over plain HTTP. Here it is not
+            // taken unless it is Tailscale's.
+            let taken = |one: &&Value| one["kind"] != "vpn";
+            let differs = !routes.iter().all(|one| taken(&one));
+            assert!(differs || step["news"] == (before != now), "{step}");
+            let mut expected: Vec<_> = { routes.iter().filter(taken) }
+                .map(|one| {
+                    let label = one["label"].as_str().unwrap().replace("T3", "Talia");
+                    let found = one["found"].as_bool().unwrap();
+                    (saved(one["address"].as_str().unwrap()), found, label)
+                })
+                .collect();
+            // The place is another one there: `behind_talia_connect_where_it_was_put_first`.
+            if own.len() > 1 && own[0] == CONNECT {
+                now.sort();
+                expected.sort();
+            }
+            assert_eq!(now, expected, "{step}");
+        }
+        let left: Vec<String> = own.iter().filter(|way| *way != CONNECT).cloned().collect();
+        let expected: Vec<_> = { case["left"].as_array().unwrap().iter() }
+            .map(|one| saved(one["address"].as_str().unwrap()))
+            .collect();
+        assert_eq!(left, expected);
+        assert!(told.among(&left).is_empty());
+    }
+}
+
+/// Different from upstream, which puts them before it.
+#[test]
+fn behind_talia_connect_where_it_was_put_first() {
+    const LAN: &str = "http://192.168.1.10:3773";
+    const PUBLIC: &str = "https://desk.example.com";
+    const FOUND: [&str; 2] = ["http://10.0.0.7:3773", "https://desk.tail1234.ts.net"];
+    let told = serde_json::json!([
+        {"httpBaseUrl": FOUND[0], "kind": "lan"},
+        {"httpBaseUrl": FOUND[1], "kind": "tailnet"},
+    ]);
+    let mut ways = FoundWays::default();
+    assert!(ways.hear(&told, CONNECT, true));
+    let [near, tailscale] = FOUND;
+    for (own, all) in [
+        (&[CONNECT][..], &[near, tailscale, CONNECT][..]),
+        (&[LAN, CONNECT], &[LAN, near, tailscale, CONNECT]),
+        (&[CONNECT, LAN], &[CONNECT, LAN, near, tailscale]),
+        (&[CONNECT, PUBLIC], &[CONNECT, near, tailscale, PUBLIC]),
+        (
+            &[PUBLIC, CONNECT, LAN],
+            &[PUBLIC, CONNECT, LAN, near, tailscale],
+        ),
+    ] {
+        let own: Vec<String> = own.iter().map(|one| (*one).to_owned()).collect();
+        let now: Vec<String> = { listed(&own, &ways).into_iter() }
+            .map(|(address, ..)| address)
+            .collect();
+        assert_eq!(now, all);
+    }
+}
+
+#[test]
+fn over_another_way_one_goes_and_none_comes() {
+    let (one, two) = ("http://192.168.1.10:3773", "http://10.0.0.7:3773");
+    let tells = |origins: &[&str]| -> Value {
+        let one = |origin: &&str| serde_json::json!({"httpBaseUrl": origin, "kind": "lan"});
+        origins.iter().map(one).collect()
+    };
+    let mut told = FoundWays::default();
+    assert!(told.hear(&tells(&[one]), CONNECT, true));
+    assert!(!told.hear(&tells(&[one, two]), CONNECT, false));
+    let origins: Vec<_> = told.found.iter().map(|one| &*one.origin).collect();
+    assert_eq!(origins, [one]);
+    assert!(told.hear(&tells(&[two]), CONNECT, false));
+    assert!(told.found.is_empty());
+
+    // Another way over the account begins with none.
+    assert!(told.hear(&tells(&[one]), CONNECT, true));
+    let other = CONNECT.replace("012345", "543210");
+    assert!(told.among(std::slice::from_ref(&other)).is_empty());
+    assert!(told.hear(&tells(&[one, two]), &other, false));
+    assert!(told.found.is_empty());
+}
+
+#[test]
+fn a_machine_that_tells_of_very_many_is_heard_of_some() {
+    let tells = |count: usize| -> Value {
+        // Each twice, which counts once.
+        let one = |at: usize| format!("http://10.0.{}.{}:3773", at / 2 / 256, at / 2 % 256);
+        (0..count * 2)
+            .map(|at| serde_json::json!({"httpBaseUrl": one(at), "kind": "lan"}))
+            .collect()
+    };
+    let mut told = FoundWays::default();
+    assert!(told.hear(&tells(MOST), CONNECT, true));
+    assert_eq!(told.found.len(), MOST);
+    assert!(!told.hear(&tells(5_000), CONNECT, true));
+    assert_eq!(told.found.len(), MOST);
+}
+
+#[test]
+fn it_is_asked_before_an_address_that_nothing_encrypts() {
+    let one = |origin: &str, tailscale| Found {
+        origin: origin.to_owned(),
+        tailscale,
+    };
+    for asks in [
+        one("http://192.168.1.10:3773", false),
+        // What the machine says of it does not make it one of Tailscale's.
+        one("http://192.168.1.10:3773", true),
+        one("http://desk.local:3773", true),
+        one("http://desk:3773", true),
+        one("http://desk.example.com", true),
+        one("http://10.0.0.7", false),
+        one("http://172.16.0.1:3773", false),
+        one("http://172.31.255.254:3773", false),
+        one("http://169.254.1.2:3773", false),
+        one("http://ts.net.example.com", true),
+        one("http://[fd00::1]:3773", true),
+        one("http://[fe80::1]:3773", false),
+    ] {
+        assert!(asks.asks() && asks.is_used(), "{asks:?}");
+        assert_eq!(asks.over(), Some(Over::Home), "{asks:?}");
+    }
+    for never in [
+        one("http://172.15.255.254:3773", false),
+        one("http://172.32.0.1:3773", false),
+        one("http://203.0.113.7:3773", true),
+        // Other networks give out these numbers too.
+        one("http://100.80.1.2:3773", false),
+        one("http://[::ffff:100.80.1.2]:3773", false),
+        one("http://100.128.1.2:3773", true),
+        one("http://[2001:db8::1]:3773", true),
+        one("no address", true),
+    ] {
+        assert!(!never.asks() && !never.is_used(), "{never:?}");
+        assert_eq!(never.over(), Some(Over::Home), "{never:?}");
+        let told = serde_json::json!([{
+            "httpBaseUrl": never.origin,
+            "kind": if never.tailscale { "tailnet" } else { "lan" },
+        }]);
+        assert!(!FoundWays::default().hear(&told, "", true), "{never:?}");
+    }
+    for encrypted in [
+        one("https://192.168.1.10:3773", false),
+        one("https://desk.local", false),
+        one("https://desk.tail1234.ts.net", true),
+        one("https://203.0.113.7", false),
+    ] {
+        assert!(!encrypted.asks() && encrypted.is_used());
+        assert_eq!(encrypted.over(), None);
+    }
+    for by_tailscale in [
+        one("http://100.80.1.2:3773", true),
+        one("http://[fd7a:115c:a1e0::1]:3773", false),
+        one("http://desk.tail1234.ts.net:3773", false),
+    ] {
+        assert!(!by_tailscale.asks() && by_tailscale.is_used());
+        assert_eq!(by_tailscale.over(), Some(Over::Tailscale));
+    }
+}

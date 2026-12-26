@@ -111,6 +111,8 @@ impl Store {
             self.write(&mut all, true)?;
             return Ok(Left::Way);
         }
+        // First, so that no yes outlives the server.
+        self.forget_unencrypted(environment_id)?;
         all.remove(environment_id);
         self.write(&mut all, true)?;
         // A filter left behind does no harm.

@@ -1,0 +1,26 @@
+{
+  "answer": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "holdWebhooksWhileOffline": false,
+    "linkRevoked": false,
+    "linkableHere": false,
+    "connectRight": "press",
+    "connectCommand": "~/.local/share/talia-app/talia connect"
+  },
+  "read": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "holdWebhooksWhileOffline": false,
+    "linkRevoked": false,
+    "linkableHere": false
+  }
+}

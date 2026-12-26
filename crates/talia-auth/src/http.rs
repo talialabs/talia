@@ -23,6 +23,7 @@ use talia_prims::DateTimeUtc;
 
 use crate::answer;
 use crate::check::TicketUse;
+use crate::connect_right::ConnectRight;
 use crate::core::{Descriptor, Issued, Verified, replayed};
 use crate::desktop;
 use crate::error::AuthError;
@@ -125,6 +126,11 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
         "/api/auth/connect-devices/revoke",
         post(route(service, revoke_device)),
     );
+    // Not upstream's.
+    posts(
+        "/api/talia/connect-right",
+        post(route(service, connect_right)),
+    );
 }
 
 impl Service {
@@ -152,11 +158,17 @@ impl Service {
     }
 
     fn require(&self, session: &Verified, scope: Scope) -> Result<(), Response> {
-        if session.scopes.contains(&scope) {
-            Ok(())
-        } else {
-            Err(answer::scope_required(self.random.as_ref(), scope))
-        }
+        self.unless_lacking(session.scopes.contains(&scope), scope)
+    }
+
+    /// `require` for a scope that another client is to get.
+    fn require_to_give(&self, session: &Verified, scope: Scope) -> Result<(), Response> {
+        self.unless_lacking(session.may_give(scope), scope)
+    }
+
+    fn unless_lacking(&self, may: bool, scope: Scope) -> Result<(), Response> {
+        may.then_some(())
+            .ok_or_else(|| answer::scope_required(self.random.as_ref(), scope))
     }
 }
 
@@ -577,7 +589,7 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
     service.require(&session, Scope::AccessWrite)?;
     if let Some(access) = request.access {
         for scope in links::scopes_of(access) {
-            service.require(&session, scope)?;
+            service.require_to_give(&session, scope)?;
         }
         // Without a purpose it approves one agent's sign-in.
         let purpose = request.purpose.is_some().then_some("peer-link");
@@ -603,7 +615,7 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
         return Err(answer::invalid_request(random, "invalid_scope"));
     }
     for scope in &scopes {
-        service.require(&session, *scope)?;
+        service.require_to_give(&session, *scope)?;
     }
     let key = service.binding(&session, request.bind_to_session_key.as_ref())?;
     let label = request.label.map(String::from);
@@ -728,4 +740,29 @@ async fn revoke_device(service: Arc<Service>, parts: Parts, body: axum::body::Bo
         .await
         .map_err(|error| service.refuse(&error, FAILED))?;
     Ok(answer::ok(&Revoked { revoked }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Right {
+    connect_right: ConnectRight,
+}
+
+/// Gives the session that asks what it needs to switch Talia Connect on, or says why not.
+async fn connect_right(service: Arc<Service>, parts: Parts, _: axum::body::Body) -> Answer {
+    const FAILED: &str = "connect_right_failed";
+    let session = service.check(&parts).await?;
+    let caller = session.id.clone();
+    let connect_right = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.give_connect_right(tx, &caller))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    if connect_right == ConnectRight::Has {
+        return Ok(answer::ok(&Right { connect_right }));
+    }
+    let standard = scopes::standard();
+    let lacks = { standard.iter() }.find(|scope| !session.scopes.contains(scope));
+    let lacks = lacks.copied().unwrap_or(Scope::RelayConfigure);
+    Err(answer::scope_required(service.random.as_ref(), lacks))
 }

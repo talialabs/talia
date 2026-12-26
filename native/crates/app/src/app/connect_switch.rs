@@ -9,7 +9,7 @@ use rune::{Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::connect::{
     Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
-    Row, SignIn, Told, looks_like_a_tunnel,
+    Row, SignIn, Told, looks_like_a_tunnel, over_connect,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
@@ -21,6 +21,8 @@ use super::{App, Main};
 const WAKE: WakeKey = WakeKey::new(290);
 /// As the web app: the machine looks at its tunnel again as often.
 const AGAIN: Millis = 30_000;
+/// While the row has a command to run on the machine: what came of it is seen soon.
+const SOON: Millis = 5_000;
 
 const READ: &str = "relay:read";
 const WRITE: &str = "relay:write";
@@ -59,6 +61,8 @@ pub struct State {
     service: Option<String>,
     /// A press has ended, and the account's list is of before it.
     unlisted: bool,
+    /// It is the server of the computer that the app runs on.
+    this_computer: bool,
 }
 
 struct Switching {
@@ -148,7 +152,20 @@ impl Main {
             doing: state.switching.as_ref().map(|one| one.step),
             failure: state.failure.as_ref(),
             away: state.stale,
+            own: match &self.view.way {
+                Some(way) => !over_connect(&way.saved),
+                None => !self.over_connect(),
+            },
+            this_computer: state.this_computer,
+            name: self.connect_name(),
         })
+    }
+
+    /// What the app calls the machine, as in [`Main::server_label`].
+    fn connect_name(&self) -> Option<&str> {
+        let said = self.server_config().value()["environment"]["label"].as_str();
+        let own = Some(self.environment.as_str()).filter(|name| !name.is_empty());
+        own.or(said).filter(|name| !name.trim().is_empty())
     }
 
     /// The switch "Hold webhooks while offline".
@@ -389,6 +406,10 @@ impl Main {
         // what was done last: a change that failed may have been made in part.
         self.connect_switch.due = None;
         self.connect_switch.unlisted = true;
+        if on {
+            // It may have been given the right.
+            self.ask_session();
+        }
         let notice = match done {
             Ok(note) => {
                 let (title, words) = if on {
@@ -470,7 +491,10 @@ impl Main {
         if self.may(READ) != Some(true) && ended.is_none() {
             return None;
         }
-        match self.connect_switch.due.filter(|due| *due > now) {
+        let runs = self.connect_row().is_some_and(|row| row.command.is_some());
+        let sooner = if runs { AGAIN - SOON } else { 0 };
+        let due = self.connect_switch.due.map(|due| due - sooner);
+        match due.filter(|due| *due > now) {
             Some(due) => Some(due),
             None => {
                 self.ask_connect_state(now);
@@ -490,11 +514,14 @@ impl App {
         let sign_in = self.connect_sign_in().cloned();
         let (mut changed, mut due, mut asks) = (false, None, false);
         for server in self.all_servers() {
+            // As the setup after a sign-in names it.
+            let here = self.this_computer() == Some(&*server);
             let Some(main) = self.server_mut(&server) else {
                 continue;
             };
             changed |= main.hear_link_behind();
             let state = &mut main.connect_switch;
+            changed |= std::mem::replace(&mut state.this_computer, here) != here;
             if state.sign_in != sign_in || state.service.as_deref() != service {
                 state.sign_in.clone_from(&sign_in);
                 state.service = service.map(str::to_owned);

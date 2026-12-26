@@ -54,6 +54,8 @@ const LAST_LOOK: Duration = Duration::from_secs(10);
 pub enum Step {
     /// The service is asked for a link.
     Asking,
+    /// The machine is asked to let this app link it.
+    Allowing,
     /// The machine signs that it is the one.
     Signing,
     /// The service makes the tunnel.
@@ -73,6 +75,7 @@ impl Step {
     pub fn words(self) -> &'static str {
         match self {
             Self::Asking => "Asking Talia Connect to link this machine.",
+            Self::Allowing => "Asking the machine to let this app switch it on.",
             Self::Signing => "Waiting for the machine to confirm.",
             Self::Making => "Talia Connect is making the tunnel.",
             Self::Opening => {
@@ -203,6 +206,7 @@ pub(super) const ELSEWHERE: &str = "This machine is linked with another service,
     Connect. End that link where it was made, then turn this on here.";
 const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
     was linked.";
+const NOT_GIVEN: &str = "Could not switch Talia Connect on";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
@@ -636,14 +640,23 @@ impl Inner {
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
         tell(Told::Step(Step::Asking));
         let service = &self.asker.place.service;
-        // Asked now, and not what was heard when the page was drawn.
-        match state(keys).await {
+        // Asked now, and not what was heard when the page was drawn. What it says of a sign-in is of
+        // the one that asks, and another way may go by another.
+        let first = keys.pinned();
+        match state(&first).await {
             Known::Read(state) if state.is_elsewhere(service) => {
                 return Err(Failure::new(ELSEWHERE));
             }
             Known::Read(state) if state.is_anothers(user) => return Err(Failure::new(ANOTHERS)),
             // Somebody else was faster.
             Known::Read(state) if !state.needs_link() => return Ok(()),
+            Known::Read(state) if state.is_given_right() => {
+                tell(Told::Step(Step::Allowing));
+                let given = machine(&first, "/api/talia/connect-right", None).await;
+                given.map_err(|not| not.failure(NOT_GIVEN))?;
+                still()?;
+                tell(Told::Step(Step::Asking));
+            }
             Known::Read(state) if !state.linkable_here() => return Err(Failure::new(NO_CONFIGURE)),
             Known::Read(_) => {}
             Known::Failed(why) => return Err(Failure::new(why)),
