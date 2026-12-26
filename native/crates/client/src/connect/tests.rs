@@ -24,6 +24,7 @@ use crate::store::connect::Kept;
 use crate::store::{Store, Vault};
 use crate::transport::Trust;
 
+mod by_address;
 mod links;
 mod requests;
 #[allow(dead_code, reason = "the tests with a real server use the rest of it")]

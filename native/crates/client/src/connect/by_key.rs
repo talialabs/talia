@@ -90,8 +90,9 @@ impl ByKey {
         let address = format!("{}/oauth/token", session.origin);
         let proof = key.prove("POST", &address, None, &device.world().once());
         let proof = proof.map_err(|bad| Unopened::Failed(bad.to_string()))?;
-        let answer = keys.exchange(&session.origin, &proof, &token.renewal());
-        let (status, body) = answer.await?;
+        let fields = token.renewal();
+        let answer = keys.exchange(&session.origin, &proof, &fields).await;
+        let (status, body) = answer?;
         if !status.is_success() {
             let refusal = Refusal::of_machine(status.as_u16(), &body);
             // The person can pair it once more.
